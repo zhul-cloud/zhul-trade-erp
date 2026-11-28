@@ -13,7 +13,7 @@
 | 目标与影响范围 | 生产部署流程。新服务的镜像要有健康检查，部署才能判为成功。不改服务器上的部署脚本 |
 | 起点 commit / 工作分支 | develop `30944b5b`，合入 main `790e618d`；`release/1.53.0` |
 | OpenSpec | 不适用：属于部署缺陷修复 |
-| PR / 目标分支 | 发版 PR（release/1.53.0 → main），见台账关联 |
+| PR / 目标分支 | [#519](https://github.com/zhul-cloud/zhul-trade-erp/pull/519)（release/1.53.0 → main） |
 | 合并证据 | 未合并 |
 | 目标版本 / 环境 | v1.53.0，生产 |
 
