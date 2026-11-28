@@ -21,4 +21,7 @@ COPY package.json ./
 COPY src ./src
 USER pwuser
 EXPOSE 8910
+# 部署脚本等每个容器变成 healthy；没有健康检查时状态一直是 running，v1.52.0 部署因此判为失败
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:'+(process.env.SITE_PUBLISHER_PORT||8910)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 CMD ["node", "src/server.js"]
