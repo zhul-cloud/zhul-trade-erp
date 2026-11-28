@@ -92,6 +92,8 @@ const globalCss = (
   .zhul-view-tabs[data-attached] > .ant-tabs-nav { margin-bottom: 0; border-radius: 10px 10px 0 0; clip-path: inset(-32px -32px 0 -32px); ${mode === 'light' ? '' : 'border-bottom: none;'} }
   .zhul-view-tabs[data-attached] > .ant-tabs-nav::before { display: block; border-bottom-color: ${p.hairline}; }
   .zhul-view-tabs > .ant-tabs-nav .ant-tabs-tab { padding: 13px 0; }
+  /* 滚动条细条化（评审 S2）：Windows 默认是两端带箭头的粗灰条；滑块浅灰、轨道透明，深色主题随令牌变深 */
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${p.faint} 60%, transparent) transparent; }
   /* 状态标签：语义色 12% 浅底 + 语义色字，12px，高 24，圆角 4；antd 的颜色名归到语义色，不带颜色的为中性（见 antd.ts 的 Tag 令牌） */
   .ant-tag { font-size: 12px; line-height: 22px; border-radius: 4px; padding-inline: 8px; }
   html body .ant-tag.ant-tag-success, html body .ant-tag.ant-tag-green, html body .ant-tag.ant-tag-lime { ${tag(p.green, p.greenSoft)} }
@@ -106,8 +108,9 @@ const globalCss = (
   .ant-pagination { display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; }
   .ant-pagination .ant-pagination-options { order: -1; margin-inline: 0 auto; }
   .ant-pagination .ant-pagination-total-text:empty { display: none; }
-  /* 只有一页且不超过 10 条时不显示分页（规范「组件标准 · 分页」）：页码只有 1、表格不到第 11 行，页面不用传总数 */
-  .ant-table-wrapper:not(:has(.ant-table-tbody > tr:nth-child(11 of .ant-table-row))) .ant-table-pagination:not(:has(.ant-pagination-item-2)) { display: none; }
+  /* 只有一页且不超过 10 条时不显示分页（规范「组件标准 · 分页」）：页码只有 1、表格不到第 11 行，页面不用传总数。
+     不能按「没有页码 2」判断：页数多时翻到后面，页码折成「1 … 8 9 10 … 18」也没有 2，分页会整个消失（UI-122） */
+  .ant-table-wrapper:not(:has(.ant-table-tbody > tr:nth-child(11 of .ant-table-row))) .ant-table-pagination:not(:has(.ant-pagination-item:not(.ant-pagination-item-1))) { display: none; }
   .ant-pagination .ant-pagination-item, .ant-pagination .ant-pagination-prev, .ant-pagination .ant-pagination-next,
   .ant-pagination .ant-pagination-jump-prev, .ant-pagination .ant-pagination-jump-next {
     min-width: 32px; height: 32px; line-height: 30px; border-radius: 16px; border-color: transparent;
