@@ -2,6 +2,7 @@ package com.zhul.erp.modules.website;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhul.erp.framework.tenant.TenantContext;
+import com.zhul.erp.modules.product.support.MpnNormalizer;
 import com.zhul.erp.modules.website.service.SiteImportService;
 import com.zhul.erp.modules.website.service.SitePublisherClient;
 import com.zhul.erp.support.TenantContractSupport;
@@ -105,13 +106,13 @@ class SiteImportContractTest extends TenantContractSupport {
         Map<String, Object> im1 = siteProduct(" itimbrand ", "im-1 ", "itimbrand-im-1", "Overview A");
         im1.put("authenticity_note", "Genuine");
         done(job, Map.of("exported", Map.of("products", List.of(im1, siteProduct(BRAND, "X-9", "itimbrand-x-9", "X"),
-                siteProduct(ALIAS, "IM-2", "itimshort-im-2", "Overview B")))));
+                siteProduct(ALIAS, "IM 2", "itimshort-im-2", "Overview B")))));
 
         JsonNode d = ok(call(get("/api/v1/websites/jobs/" + job.path("id").asLong()), a));
         assertEquals("已完成", d.path("statusName").asText());
         JsonNode r = d.path("result");
         assertEquals(3, r.path("total").asInt());
-        assertEquals(2, r.path("matched").size(), "按品牌别名也能匹配");
+        assertEquals(2, r.path("matched").size(), "按品牌别名、归一化型号（空格、符号不同）也能匹配");
         assertEquals(p2, r.path("matched").get(1).path("productId").asLong());
         assertEquals(p1, r.path("matched").get(0).path("productId").asLong());
         assertEquals(1, r.path("matched").get(0).path("photos").asInt());
@@ -286,7 +287,7 @@ class SiteImportContractTest extends TenantContractSupport {
 
     private long product(String mpn) {
         jdbc.update("insert into product (tenant_id, brand_id, mpn_raw, mpn_normalized, product_name, category_id, archive_status) "
-                + "values (0, ?, ?, ?, ?, ?, 2)", brand, mpn, mpn.toLowerCase() + System.nanoTime(), BRAND + " " + mpn, CATEGORY);
+                + "values (0, ?, ?, ?, ?, ?, 2)", brand, mpn, MpnNormalizer.normalize(mpn), BRAND + " " + mpn, CATEGORY);
         return jdbc.queryForObject("select id from product where brand_id = ? and mpn_raw = ?", Long.class, brand, mpn);
     }
 }
