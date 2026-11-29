@@ -21,6 +21,8 @@ import com.zhul.erp.modules.product.entity.ProductBrandDO;
 import com.zhul.erp.modules.product.entity.ProductDO;
 import com.zhul.erp.modules.product.repository.ProductBrandMapper;
 import com.zhul.erp.modules.product.repository.ProductMapper;
+import com.zhul.erp.modules.product.support.BrandResolver;
+import com.zhul.erp.modules.product.support.MpnNormalizer;
 import com.zhul.erp.modules.website.constants.WebsiteConstants;
 import com.zhul.erp.modules.website.dto.SiteJobVO;
 import com.zhul.erp.modules.website.entity.WebsiteProductDO;
@@ -78,6 +80,7 @@ public class SiteImportService {
     private final ListingTaskMapper taskMapper;
     private final ProductMapper productMapper;
     private final ProductBrandMapper brandMapper;
+    private final BrandResolver brandResolver;
     private final SiteDataService siteData;
     private final SitePreviewService previews;
     private final SiteReleaseDispatcher dispatcher;
@@ -88,6 +91,7 @@ public class SiteImportService {
     public SiteImportService(WebsiteSiteService sites, WebsiteSiteMapper siteMapper, WebsiteSiteJobMapper jobMapper,
                              WebsiteProductMapper websiteProductMapper, WebsiteReleaseMapper releaseMapper,
                              ListingTaskMapper taskMapper, ProductMapper productMapper, ProductBrandMapper brandMapper,
+                             BrandResolver brandResolver,
                              SiteDataService siteData, SitePreviewService previews, SiteReleaseDispatcher dispatcher,
                              SitePublisherClient client, TransactionTemplate tx, ObjectMapper objectMapper) {
         this.sites = sites;
@@ -98,6 +102,7 @@ public class SiteImportService {
         this.taskMapper = taskMapper;
         this.productMapper = productMapper;
         this.brandMapper = brandMapper;
+        this.brandResolver = brandResolver;
         this.siteData = siteData;
         this.previews = previews;
         this.dispatcher = dispatcher;
@@ -309,28 +314,38 @@ public class SiteImportService {
         return previews.changes(json(sp), erp).stream().map(c -> c.field()).toList();
     }
 
+    /**
+     * 站点商品按「品牌 + 型号」匹配商品档案，规则与商品主数据一致：品牌按名称和别名识别（{@link BrandResolver}），
+     * 型号按归一化型号比较（{@link MpnNormalizer}，忽略大小写、空格和符号）。返回键见 {@link #key}。
+     */
     private Map<String, ProductDO> match(List<Map<String, Object>> products) {
-        Map<String, List<Long>> brandIds = new HashMap<>();
-        for (ProductBrandDO b : brandMapper.selectList(new LambdaQueryWrapper<ProductBrandDO>()
-                .select(ProductBrandDO::getId, ProductBrandDO::getBrandName))) {
-            brandIds.computeIfAbsent(norm(b.getBrandName()), k -> new ArrayList<>()).add(b.getId());
-        }
-        Map<String, Set<String>> modelsByBrand = new HashMap<>();
+        Map<String, Long> brandIds = new HashMap<>();
+        Map<Long, Set<String>> mpnsByBrand = new HashMap<>();
         for (Map<String, Object> sp : products) {
-            modelsByBrand.computeIfAbsent(norm(str(sp.get("brand"))), k -> new LinkedHashSet<>()).add(str(sp.get("model")).trim());
-        }
-        Map<String, ProductDO> out = new HashMap<>();
-        for (Map.Entry<String, Set<String>> e : modelsByBrand.entrySet()) {
-            List<Long> ids = brandIds.get(e.getKey());
-            if (ids == null || e.getValue().isEmpty()) {
-                continue;
+            String brand = str(sp.get("brand"));
+            Long id = brandIds.computeIfAbsent(norm(brand), k -> brandResolver.resolve(brand));
+            String mpn = MpnNormalizer.normalize(str(sp.get("model")));
+            if (id != null && StringUtils.hasText(mpn)) {
+                mpnsByBrand.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(mpn);
             }
+        }
+        Map<String, ProductDO> byBrandMpn = new HashMap<>();
+        for (Map.Entry<Long, Set<String>> e : mpnsByBrand.entrySet()) {
             for (ProductDO p : productMapper.selectList(new LambdaQueryWrapper<ProductDO>()
                     .eq(ProductDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
                     .eq(ProductDO::getArchiveStatus, ProductConstants.ARCHIVE_DONE)
-                    .in(ProductDO::getBrandId, ids).in(ProductDO::getMpnRaw, e.getValue())
+                    .eq(ProductDO::getBrandId, e.getKey()).in(ProductDO::getMpnNormalized, e.getValue())
                     .isNull(ProductDO::getDeletedAt).orderByAsc(ProductDO::getId))) {
-                out.putIfAbsent(e.getKey() + "\n" + norm(p.getMpnRaw()), p);
+                byBrandMpn.putIfAbsent(e.getKey() + "\n" + p.getMpnNormalized(), p);
+            }
+        }
+        Map<String, ProductDO> out = new HashMap<>();
+        for (Map<String, Object> sp : products) {
+            Long id = brandIds.get(norm(str(sp.get("brand"))));
+            ProductDO p = id == null ? null
+                    : byBrandMpn.get(id + "\n" + MpnNormalizer.normalize(str(sp.get("model"))));
+            if (p != null) {
+                out.put(key(str(sp.get("brand")), str(sp.get("model"))), p);
             }
         }
         return out;

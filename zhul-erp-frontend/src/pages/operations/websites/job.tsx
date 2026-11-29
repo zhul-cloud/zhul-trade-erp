@@ -521,9 +521,11 @@ const ImportView: React.FC<{
               color: palette.orange,
             }}
           >
-            {r.warnings.map((w) => (
-              <div key={w}>{w}</div>
-            ))}
+            {/* 早期的导入任务里提示是对象，按文字显示，避免整页报错 */}
+            {r.warnings.map((w) => {
+              const text = typeof w === 'string' ? w : JSON.stringify(w);
+              return <div key={text}>{text}</div>;
+            })}
           </div>
         </Card>
       )}
