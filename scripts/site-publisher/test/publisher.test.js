@@ -23,7 +23,7 @@ Object.assign(process.env, {
 
 const { start, validateJob } = require('../src/server');
 const { makeRedactor } = require('../src/util');
-const { diffCatalogs } = require('../src/jobs');
+const { diffCatalogs, checkTimeout, timeouts } = require('../src/jobs');
 const { remotePath } = require('../src/site');
 
 const BARE = path.join(TMP, 'site.git');
@@ -258,6 +258,13 @@ test('diffCatalogs ignores key order and null versus missing fields', () => {
   assert.deepStrictEqual(r.differences, []);
   const changed = diffCatalogs([{ model: 'A', brand: 'Schneider' }], [{ model: 'A', brand: 'Schneider Electric' }]);
   assert.deepStrictEqual(changed.differences.map((d) => d.field), ['brand']);
+});
+
+test('page checks get 10 s per page, never less than the step limit', () => {
+  const t = timeouts();
+  assert.strictEqual(checkTimeout(t, []), 3 * 60000);
+  assert.strictEqual(checkTimeout(t, new Array(10).fill({})), 3 * 60000);
+  assert.strictEqual(checkTimeout(t, new Array(250).fill({})), 2500000);
 });
 
 test('diffCatalogs ignores release bookkeeping', () => {

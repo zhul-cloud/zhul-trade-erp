@@ -150,12 +150,13 @@ public class SitePreviewService {
         if (siteProducts.slugConflict(site.getId(), wp.getSlug(), wp.getId())) {
             b.add(conflict(wp.getSlug()));
         }
-        if (SiteProductService.locked(wp) && !Objects.equals(wp.getSlug(), siteProducts.computedSlug(p))) {
-            b.add("已发布商品的品牌、系列或型号改了，链接会变");
-        }
 
         // 提醒项
         List<String> w = vo.getWarnings();
+        // 站点采用 ERP 下发的锁定链接，页面地址不变，只提醒
+        if (SiteProductService.locked(wp) && !Objects.equals(wp.getSlug(), siteProducts.computedSlug(p))) {
+            w.add("品牌、系列或型号改过，链接保持原来的");
+        }
         if (data.get("sell_price") == null) {
             w.add("没有售价（站点显示询价）");
         }
