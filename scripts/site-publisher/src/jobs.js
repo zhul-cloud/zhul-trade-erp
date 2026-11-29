@@ -16,6 +16,12 @@ function timeouts(cfg = {}) {
   return { build: 10 * MIN, deploy: 10 * MIN, other: 3 * MIN, ...cfg };
 }
 
+/* Page checks open every page one by one in a headless browser, so the limit grows with
+   the number of pages: at least `other`, plus 10 s per page. */
+function checkTimeout(t, checks) {
+  return Math.max(t.other, (checks || []).length * 10000);
+}
+
 /* ---------- check (synchronous) ---------- */
 
 async function check({ site, secrets }, { redact, workRoot }) {
@@ -125,7 +131,7 @@ async function publish(job, ctx) {
       });
       await ctx.step('build', () => buildIn(repoDir, path.join(repoDir, 'erp', 'site-data.json'), ctx));
       local = await ctx.step('local_check', async () => {
-        const res = await verifyPages(repoDir, job.checks, { root: repoDir, fallback: job.site.url }, ctx, t.other);
+        const res = await verifyPages(repoDir, job.checks, { root: repoDir, fallback: job.site.url }, ctx, checkTimeout(t, job.checks));
         if (!res.ok) throw new StepError(`本地检查：${failures(res)}`, JSON.stringify(res.results.filter((r) => !r.ok)));
         return res.results;
       });
@@ -166,7 +172,7 @@ async function publish(job, ctx) {
 
   const online = await ctx.step('online_check', async () => {
     const checks = (job.checks || []).map((c) => ({ ...c, release: job.release }));
-    const res = await verifyPages(repoDir, checks, {}, ctx, t.other);
+    const res = await verifyPages(repoDir, checks, {}, ctx, checkTimeout(t, checks));
     if (res.ok) return { value: res.results, warn: null };
     const bad = res.results.filter((r) => !r.ok);
     const unreachable = bad.every((r) => r.errors.some((e) => /net::ERR_|Timeout|timed out/i.test(e)));
@@ -331,4 +337,4 @@ function indexNow(siteUrl, key, urls) {
   });
 }
 
-module.exports = { check, importJob, compare, publish, diffCatalogs, timeouts, repoPath };
+module.exports = { check, importJob, compare, publish, diffCatalogs, timeouts, checkTimeout, repoPath };
