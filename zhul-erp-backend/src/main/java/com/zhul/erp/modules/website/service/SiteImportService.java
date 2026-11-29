@@ -116,16 +116,23 @@ public class SiteImportService {
     /** 导入现有商品 */
     public SiteJobVO startImport(Long siteId) {
         WebsiteSiteDO site = requireTakeover(siteId);
-        return submit(site, IMPORT, null);
+        return submit(site, IMPORT, null, null);
     }
 
     /** 一致性比对：用 ERP 现在会生成的站点数据构建，与仓库现有数据逐个字段比较 */
     public SiteJobVO startCompare(Long siteId) {
         WebsiteSiteDO site = requireTakeover(siteId);
-        return submit(site, COMPARE, site);
+        // 站点品类是站点数据的必填项，没有对照时站点构建会失败；先拦下并说明要做什么
+        Map<Long, Map<String, Object>> catalog = erpCatalog(site);
+        long noCategory = catalog.values().stream().filter(d -> d.get("cat") == null).count();
+        if (noCategory > 0) {
+            throw new BizException("还有 " + noCategory + " 个站点商品的品类没有对照站点品类，请先在「品类对照」里设置");
+        }
+        return submit(site, COMPARE, site, catalog);
     }
 
-    private SiteJobVO submit(WebsiteSiteDO site, String type, WebsiteSiteDO compareSite) {
+    private SiteJobVO submit(WebsiteSiteDO site, String type, WebsiteSiteDO compareSite,
+                             Map<Long, Map<String, Object>> catalog) {
         WebsiteSiteJobDO job = tx.execute(s -> {
             siteMapper.lock(site.getId(), TenantContext.getTenantId());
             if (jobMapper.selectCount(new LambdaQueryWrapper<WebsiteSiteJobDO>().eq(WebsiteSiteJobDO::getSiteId, site.getId())
@@ -155,7 +162,8 @@ public class SiteImportService {
         body.put("secrets", sites.publisherSecrets(site.getId()));
         try {
             if (compareSite != null) {
-                body.put("siteData", dispatcher.siteData(site, job.getJobNo(), erpCatalog(site)));
+                // 比对不是发布，没有发布单号；站点要求 release 为 WP 开头的发布单号或为空
+                body.put("siteData", dispatcher.siteData(site, null, catalog));
             }
             SitePublisherClient.Reply reply = client.submitJob(body);
             if (reply.status() != 202) {
