@@ -174,9 +174,15 @@ class SiteImportContractTest extends TenantContractSupport {
         JsonNode err = fail(call(post("/api/v1/websites/" + siteId + "/takeover"), a));
         assertTrue(err.path("message").asText().contains("一致性比对"));
 
+        jdbc.update("delete from website_category_map where tenant_id = ? and site_id = ?", A, siteId);
+        err = fail(call(post("/api/v1/websites/" + siteId + "/compare"), a));
+        assertEquals("还有 1 个站点商品的品类没有对照站点品类，请先在「品类对照」里设置", err.path("message").asText());
+        jdbc.update("insert into website_category_map (tenant_id, site_id, category_id, site_category) values (?, ?, ?, 'drives')",
+                A, siteId, CATEGORY);
         JsonNode cmp = ok(call(post("/api/v1/websites/" + siteId + "/compare"), a));
         Map<String, Object> body = submitted();
         assertEquals("compare", body.get("type"));
+        assertFalse(objectMapper.valueToTree(body.get("siteData")).hasNonNull("release"), "比对不带发布单号");
         JsonNode products = objectMapper.valueToTree(body.get("siteData")).path("products");
         List<String> models = new ArrayList<>();
         products.forEach(p -> models.add(p.path("model").asText()));
