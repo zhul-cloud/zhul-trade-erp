@@ -17,8 +17,10 @@ import com.zhul.erp.modules.listing.service.ListingTaskService;
 import com.zhul.erp.modules.media.service.MediaIndexer;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.content.support.MarketingPlatform;
+import com.zhul.erp.modules.product.entity.ProductBrandAliasDO;
 import com.zhul.erp.modules.product.entity.ProductBrandDO;
 import com.zhul.erp.modules.product.entity.ProductDO;
+import com.zhul.erp.modules.product.repository.ProductBrandAliasMapper;
 import com.zhul.erp.modules.product.repository.ProductBrandMapper;
 import com.zhul.erp.modules.product.repository.ProductMapper;
 import com.zhul.erp.modules.website.constants.WebsiteConstants;
@@ -78,6 +80,7 @@ public class SiteImportService {
     private final ListingTaskMapper taskMapper;
     private final ProductMapper productMapper;
     private final ProductBrandMapper brandMapper;
+    private final ProductBrandAliasMapper brandAliasMapper;
     private final SiteDataService siteData;
     private final SitePreviewService previews;
     private final SiteReleaseDispatcher dispatcher;
@@ -88,6 +91,7 @@ public class SiteImportService {
     public SiteImportService(WebsiteSiteService sites, WebsiteSiteMapper siteMapper, WebsiteSiteJobMapper jobMapper,
                              WebsiteProductMapper websiteProductMapper, WebsiteReleaseMapper releaseMapper,
                              ListingTaskMapper taskMapper, ProductMapper productMapper, ProductBrandMapper brandMapper,
+                             ProductBrandAliasMapper brandAliasMapper,
                              SiteDataService siteData, SitePreviewService previews, SiteReleaseDispatcher dispatcher,
                              SitePublisherClient client, TransactionTemplate tx, ObjectMapper objectMapper) {
         this.sites = sites;
@@ -98,6 +102,7 @@ public class SiteImportService {
         this.taskMapper = taskMapper;
         this.productMapper = productMapper;
         this.brandMapper = brandMapper;
+        this.brandAliasMapper = brandAliasMapper;
         this.siteData = siteData;
         this.previews = previews;
         this.dispatcher = dispatcher;
@@ -314,6 +319,14 @@ public class SiteImportService {
         for (ProductBrandDO b : brandMapper.selectList(new LambdaQueryWrapper<ProductBrandDO>()
                 .select(ProductBrandDO::getId, ProductBrandDO::getBrandName))) {
             brandIds.computeIfAbsent(norm(b.getBrandName()), k -> new ArrayList<>()).add(b.getId());
+        }
+        // 站点上的品牌常写简称（Mitsubishi、Schneider），按品牌别名也能匹配到商品档案的品牌
+        for (ProductBrandAliasDO al : brandAliasMapper.selectList(new LambdaQueryWrapper<ProductBrandAliasDO>()
+                .select(ProductBrandAliasDO::getBrandId, ProductBrandAliasDO::getAlias))) {
+            List<Long> ids = brandIds.computeIfAbsent(norm(al.getAlias()), k -> new ArrayList<>());
+            if (!ids.contains(al.getBrandId())) {
+                ids.add(al.getBrandId());
+            }
         }
         Map<String, Set<String>> modelsByBrand = new HashMap<>();
         for (Map<String, Object> sp : products) {
