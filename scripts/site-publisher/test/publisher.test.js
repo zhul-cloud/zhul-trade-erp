@@ -249,6 +249,17 @@ test('compare builds in a throw-away worktree and lists field differences', asyn
   assert.strictEqual(bareLog().length, before, 'compare never commits');
 });
 
+test('diffCatalogs ignores key order and null versus missing fields', () => {
+  const r = diffCatalogs(
+    [{ model: 'A', faq: [{ q: 'x', a: 'y' }], photo: null, deep_ru: { faq: [{ q: '1', a: '2' }], intro: 'i' } }],
+    [{ model: 'A', faq: [{ a: 'y', q: 'x' }], deep_ru: { intro: 'i', faq: [{ a: '2', q: '1' }] } }]
+  );
+  assert.strictEqual(r.same, 1);
+  assert.deepStrictEqual(r.differences, []);
+  const changed = diffCatalogs([{ model: 'A', brand: 'Schneider' }], [{ model: 'A', brand: 'Schneider Electric' }]);
+  assert.deepStrictEqual(changed.differences.map((d) => d.field), ['brand']);
+});
+
 test('diffCatalogs ignores release bookkeeping', () => {
   const r = diffCatalogs([{ model: 'A', spec: 'x', release: 'WP1' }], [{ model: 'A', spec: 'x', release: 'WP2' }]);
   assert.strictEqual(r.same, 1);
