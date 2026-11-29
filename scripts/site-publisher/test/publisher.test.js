@@ -24,6 +24,7 @@ Object.assign(process.env, {
 const { start, validateJob } = require('../src/server');
 const { makeRedactor } = require('../src/util');
 const { diffCatalogs } = require('../src/jobs');
+const { remotePath } = require('../src/site');
 
 const BARE = path.join(TMP, 'site.git');
 const DEPLOY = path.join(TMP, 'deploy');
@@ -147,6 +148,14 @@ test('job validation names the missing piece', () => {
   assert.match(validateJob({ ...ok, site: site({ deploy: { host: 'h', port: 22, user: 'u', path: '/x; rm -rf /' } }) }), /部署目录/);
 });
 
+test('deploy path: leading ~/ resolves against the login home', () => {
+  assert.strictEqual(remotePath('~/www/example.com/public_html'), 'www/example.com/public_html');
+  assert.strictEqual(remotePath('~'), '.');
+  assert.strictEqual(remotePath('www/x'), 'www/x');
+  assert.strictEqual(remotePath('/home/u/www'), '/home/u/www');
+  assert.strictEqual(remotePath('~user/www'), '~user/www');
+});
+
 test('redactor hides secrets, private key lines and URL credentials', () => {
   const key = fs.readFileSync(KEY, 'utf8');
   const r = makeRedactor([REPO_TOKEN, key]);
@@ -225,7 +234,7 @@ test('import returns the exported catalog and its warnings', async () => {
   const { final } = await submit({ jobId: 'i1', type: 'import' });
   assert.strictEqual(final.status, 'success');
   assert.deepStrictEqual(final.result.exported.products.map((p) => p.model), ['A1', 'B2']);
-  assert.deepStrictEqual(final.result.exportWarnings, [{ type: 'orphan', key: 'x' }]);
+  assert.deepStrictEqual(final.result.exportWarnings, ['素材对照表里的「x」在站点商品里找不到']);
 });
 
 test('compare builds in a throw-away worktree and lists field differences', async () => {

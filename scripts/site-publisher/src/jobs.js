@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { StepError, run, must, tail, adapterErrors, lastJson, tempDir } = require('./util');
-const { siteKey, credentials, assertUsableKey, sshArgs, sshError, gitError, syncRepo, pushHead, SSH_BIN } = require('./site');
+const { siteKey, credentials, assertUsableKey, remotePath, sshArgs, sshError, gitError, syncRepo, pushHead, SSH_BIN } = require('./site');
 
 const ADAPTER = ['erp/build.sh', 'erp/verify.js', 'erp/export-existing.js'];
 const RSYNC_EXCLUDES = ['.git', '.gstack', '.DS_Store', 'node_modules', '/erp'];
@@ -47,9 +47,10 @@ async function check({ site, secrets }, { redact, workRoot }) {
     await item('deploy', async () => {
       await assertUsableKey(keyFile, redact);
       const d = site.deploy;
-      const probe = `${d.path.replace(/\/+$/, '')}/.erp-write-test-${process.pid}`;
+      const dir = remotePath(d.path);
+      const probe = `${dir.replace(/\/+$/, '')}/.erp-write-test-${process.pid}`;
       const r = await run(SSH_BIN, [...sshArgs(site, keyFile, knownHosts(workRoot)), `${d.user}@${d.host}`,
-        `test -d '${d.path}' && touch '${probe}' && rm -f '${probe}' && echo erp-write-ok`], { redact, timeoutMs: MIN });
+        `test -d '${dir}' && touch '${probe}' && rm -f '${probe}' && echo erp-write-ok`], { redact, timeoutMs: MIN });
       if (r.code === 0 && r.out.includes('erp-write-ok')) return '通过';
       throw new StepError(sshError(r.out) || '目标目录不存在或没有写权限');
     });
@@ -65,6 +66,17 @@ async function check({ site, secrets }, { redact, workRoot }) {
 
 /* ---------- import / compare / publish (asynchronous) ---------- */
 
+const WARN_FIELDS = { photos: '图片', videos: '视频' };
+
+/* 适配脚本的读取提示是对象（{type, field, key} 等），ERP 按文字显示，在这里转成中文 */
+function warningText(w) {
+  if (typeof w === 'string') return w;
+  if (!w || typeof w !== 'object') return String(w);
+  if (w.type === 'orphan') return `${WARN_FIELDS[w.field] || w.field || '素材'}对照表里的「${w.key}」在站点商品里找不到`;
+  if (w.type === 'no_image') return `「${w.model}」没有图片`;
+  return JSON.stringify(w);
+}
+
 async function importJob(job, ctx) {
   const { repoDir } = await prepare(job, ctx);
   const exported = await ctx.step('export', async () => {
@@ -72,7 +84,7 @@ async function importJob(job, ctx) {
     const r = await run('node', ['erp/export-existing.js', '--out', out], { cwd: repoDir, redact: ctx.redact, timeoutMs: ctx.t.other });
     if (r.code !== 0) throw new StepError(adapterMessage(r.out, '导出现有商品失败'), tail(r.out));
     const warn = lastJson(r.out);
-    return { value: JSON.parse(fs.readFileSync(out, 'utf8')), warnings: warn && warn.warnings ? warn.warnings : [] };
+    return { value: JSON.parse(fs.readFileSync(out, 'utf8')), warnings: (warn && warn.warnings ? warn.warnings : []).map(warningText) };
   });
   return { exported: exported.value, exportWarnings: exported.warnings, commit: await head(repoDir, ctx) };
 }
@@ -142,7 +154,7 @@ async function publish(job, ctx) {
       await assertUsableKey(ctx.keyFile, ctx.redact);
       const d = job.site.deploy;
       const rsh = [SSH_BIN, ...sshArgs(job.site, ctx.keyFile, knownHosts(ctx.workRoot))].map(shellQuote).join(' ');
-      const args = ['-az', '--checksum', '-e', rsh, ...RSYNC_EXCLUDES.map((x) => `--exclude=${x}`), `${repoDir}/`, `${d.user}@${d.host}:${d.path.replace(/\/*$/, '/')}`];
+      const args = ['-az', '--checksum', '-e', rsh, ...RSYNC_EXCLUDES.map((x) => `--exclude=${x}`), `${repoDir}/`, `${d.user}@${d.host}:${remotePath(d.path).replace(/\/*$/, '/')}`];
       const r = await run('rsync', args, { redact: ctx.redact, timeoutMs: t.deploy });
       if (r.code !== 0) throw new StepError(sshError(r.out) || `同步到部署服务器失败（rsync 退出码 ${r.code}）`, tail(r.out));
     });

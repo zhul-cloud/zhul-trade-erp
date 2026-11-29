@@ -42,6 +42,7 @@ class SiteImportContractTest extends TenantContractSupport {
 
     private static final int A = 99772;
     private static final String BRAND = "ITIMBrand";
+    private static final String ALIAS = "ITIMShort";
     private static final long CATEGORY = 5L;
     private static final String TOKEN = "it-import-token";
 
@@ -65,6 +66,8 @@ class SiteImportContractTest extends TenantContractSupport {
         when(publisher.submitJob(any())).thenReturn(new SitePublisherClient.Reply(202, null));
         jdbc.update("insert into product_brand (tenant_id, brand_name, status) values (0, ?, 1)", BRAND);
         brand = jdbc.queryForObject("select id from product_brand where brand_name = ?", Long.class, BRAND);
+        jdbc.update("insert into product_brand_alias (tenant_id, brand_id, alias, alias_key) values (0, ?, ?, ?)",
+                brand, ALIAS, ALIAS.toLowerCase());
         p1 = product("IM-1");
         p2 = product("IM-2");
         loginAsAdmin("it_im_admin");
@@ -85,6 +88,7 @@ class SiteImportContractTest extends TenantContractSupport {
             jdbc.update("delete from " + t + " where tenant_id = ?", A);
         }
         jdbc.update("delete from product where brand_id in (select id from product_brand where brand_name = ?)", BRAND);
+        jdbc.update("delete from product_brand_alias where alias = ?", ALIAS);
         jdbc.update("delete from product_brand where brand_name = ?", BRAND);
     }
 
@@ -100,13 +104,15 @@ class SiteImportContractTest extends TenantContractSupport {
         // 品牌、型号大小写和首尾空格不同也能匹配；X-9 没有档案；authenticity_note 是站点独有字段
         Map<String, Object> im1 = siteProduct(" itimbrand ", "im-1 ", "itimbrand-im-1", "Overview A");
         im1.put("authenticity_note", "Genuine");
-        done(job, Map.of("exported", Map.of("products", List.of(im1, siteProduct(BRAND, "X-9", "itimbrand-x-9", "X")))));
+        done(job, Map.of("exported", Map.of("products", List.of(im1, siteProduct(BRAND, "X-9", "itimbrand-x-9", "X"),
+                siteProduct(ALIAS, "IM-2", "itimshort-im-2", "Overview B")))));
 
         JsonNode d = ok(call(get("/api/v1/websites/jobs/" + job.path("id").asLong()), a));
         assertEquals("已完成", d.path("statusName").asText());
         JsonNode r = d.path("result");
-        assertEquals(2, r.path("total").asInt());
-        assertEquals(1, r.path("matched").size());
+        assertEquals(3, r.path("total").asInt());
+        assertEquals(2, r.path("matched").size(), "按品牌别名也能匹配");
+        assertEquals(p2, r.path("matched").get(1).path("productId").asLong());
         assertEquals(p1, r.path("matched").get(0).path("productId").asLong());
         assertEquals(1, r.path("matched").get(0).path("photos").asInt());
         assertEquals(BRAND + " IM-1", r.path("matched").get(0).path("name").asText(), "已匹配带商品名称");
