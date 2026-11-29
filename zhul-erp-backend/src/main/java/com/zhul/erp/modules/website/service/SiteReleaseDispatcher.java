@@ -252,9 +252,9 @@ public class SiteReleaseDispatcher {
 
     /** 最近一次导入（已完成或已确认）里没有匹配到商品档案的站点商品 */
     List<Map<String, Object>> onlyOnSite(Long siteId) {
-        WebsiteSiteJobDO job = jobMapper.selectOne(new LambdaQueryWrapper<WebsiteSiteJobDO>()
+        WebsiteSiteJobDO job = jobMapper.selectNewest(new LambdaQueryWrapper<WebsiteSiteJobDO>()
                 .eq(WebsiteSiteJobDO::getSiteId, siteId).eq(WebsiteSiteJobDO::getJobType, "import")
-                .in(WebsiteSiteJobDO::getStatus, 2, 4).orderByDesc(WebsiteSiteJobDO::getId).last("LIMIT 1"));
+                .in(WebsiteSiteJobDO::getStatus, 2, 4));
         if (job == null || !StringUtils.hasText(job.getResult())) {
             return List.of();
         }

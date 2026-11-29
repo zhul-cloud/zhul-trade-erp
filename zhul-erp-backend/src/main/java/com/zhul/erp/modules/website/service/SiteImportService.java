@@ -587,7 +587,10 @@ public class SiteImportService {
     /** 站点最近的导入、比对任务（最近在前） */
     public List<SiteJobVO> list(Long siteId) {
         sites.get(siteId);
-        return jobMapper.selectList(new LambdaQueryWrapper<WebsiteSiteJobDO>().eq(WebsiteSiteJobDO::getSiteId, siteId)
+        // 列表不带 result（每条可达数百 KB），否则排序时超出数据库排序内存
+        return jobMapper.selectList(new LambdaQueryWrapper<WebsiteSiteJobDO>()
+                        .select(WebsiteSiteJobDO.class, f -> !"result".equals(f.getColumn()))
+                        .eq(WebsiteSiteJobDO::getSiteId, siteId)
                         .orderByDesc(WebsiteSiteJobDO::getId).last("LIMIT 50"))
                 .stream().map(j -> {
                     SiteJobVO v = toVO(j);
@@ -628,9 +631,8 @@ public class SiteImportService {
 
     /** 最近一次一致性比对还没确认的差异条数；最近的比对不是「已完成」时为 null（站点管理列表用） */
     public Integer latestPending(Long siteId) {
-        WebsiteSiteJobDO j = jobMapper.selectOne(new LambdaQueryWrapper<WebsiteSiteJobDO>()
-                .eq(WebsiteSiteJobDO::getSiteId, siteId).eq(WebsiteSiteJobDO::getJobType, COMPARE)
-                .orderByDesc(WebsiteSiteJobDO::getId).last("LIMIT 1"));
+        WebsiteSiteJobDO j = jobMapper.selectNewest(new LambdaQueryWrapper<WebsiteSiteJobDO>()
+                .eq(WebsiteSiteJobDO::getSiteId, siteId).eq(WebsiteSiteJobDO::getJobType, COMPARE));
         return j == null || j.getStatus() != JOB_DONE ? null : pending(j);
     }
 
@@ -669,16 +671,15 @@ public class SiteImportService {
     }
 
     private WebsiteSiteJobDO latest(Long siteId, String type) {
-        return jobMapper.selectOne(new LambdaQueryWrapper<WebsiteSiteJobDO>().eq(WebsiteSiteJobDO::getSiteId, siteId)
-                .eq(WebsiteSiteJobDO::getJobType, type).in(WebsiteSiteJobDO::getStatus, JOB_DONE, JOB_CONFIRMED)
-                .orderByDesc(WebsiteSiteJobDO::getId).last("LIMIT 1"));
+        return jobMapper.selectNewest(new LambdaQueryWrapper<WebsiteSiteJobDO>().eq(WebsiteSiteJobDO::getSiteId, siteId)
+                .eq(WebsiteSiteJobDO::getJobType, type).in(WebsiteSiteJobDO::getStatus, JOB_DONE, JOB_CONFIRMED));
     }
 
     private WebsiteSiteJobDO latestConfirmed(Long siteId) {
-        return jobMapper.selectOne(new LambdaQueryWrapper<WebsiteSiteJobDO>().eq(WebsiteSiteJobDO::getSiteId, siteId)
-                .eq(WebsiteSiteJobDO::getJobType, IMPORT).eq(WebsiteSiteJobDO::getStatus, JOB_CONFIRMED)
-                .orderByDesc(WebsiteSiteJobDO::getId).last("LIMIT 1"));
+        return jobMapper.selectNewest(new LambdaQueryWrapper<WebsiteSiteJobDO>().eq(WebsiteSiteJobDO::getSiteId, siteId)
+                .eq(WebsiteSiteJobDO::getJobType, IMPORT).eq(WebsiteSiteJobDO::getStatus, JOB_CONFIRMED));
     }
+
 
     private List<Map<String, Object>> accepted(WebsiteSiteJobDO j) {
         if (!StringUtils.hasText(j.getAccepted())) {
