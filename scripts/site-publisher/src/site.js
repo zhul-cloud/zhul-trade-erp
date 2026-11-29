@@ -49,6 +49,12 @@ async function assertUsableKey(keyFile, redact) {
   if (r.code !== 0) throw new StepError('部署私钥有密码保护或格式不对；发布服务需要不带密码的私钥');
 }
 
+/* 部署目录：去掉开头的 ~/，按登录用户的主目录解析（目录放在单引号里，shell 不会展开 ~） */
+function remotePath(p) {
+  const s = String(p || '').replace(/^~(\/+|$)/, '');
+  return s || '.';
+}
+
 function sshArgs(site, keyFile, knownHosts) {
   return ['-p', String(site.deploy.port), '-i', keyFile, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes',
     '-o', 'StrictHostKeyChecking=accept-new', '-o', `UserKnownHostsFile=${knownHosts}`, '-o', 'ConnectTimeout=20'];
@@ -128,4 +134,4 @@ async function pushHead({ repoDir, branch, gitEnv, redact, timeoutMs, retries = 
   return false;
 }
 
-module.exports = { siteKey, validateSite, credentials, assertUsableKey, sshArgs, sshError, gitError, syncRepo, pushHead, SSH_BIN };
+module.exports = { siteKey, validateSite, credentials, assertUsableKey, remotePath, sshArgs, sshError, gitError, syncRepo, pushHead, SSH_BIN };
