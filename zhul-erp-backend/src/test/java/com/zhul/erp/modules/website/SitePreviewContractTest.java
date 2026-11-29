@@ -141,13 +141,14 @@ class SitePreviewContractTest extends TenantContractSupport {
         assertEquals(List.of("正在发布中"), blockers(t1));
         jdbc.update("update listing_task set status = 1 where id = ?", t1);
 
-        // 已锁定的链接与重算的不一致
+        // 已锁定的链接与重算的不一致：站点用锁定的链接，不拦，只提醒
         jdbc.update("update website_product set slug_locked = 1 where tenant_id = ? and product_id = ?", A, p1);
         jdbc.update("update product set mpn_raw = 'PV-1B' where id = ?", p1);
         listingMedia("PV-1B");
-        assertEquals(List.of("已发布商品的品牌、系列或型号改了，链接会变"), blockers(t1));
-        jdbc.update("update product set mpn_raw = 'PV-1' where id = ?", p1);
         assertEquals(List.of(), blockers(t1));
+        assertTrue(texts(preview(t1).get(0).path("warnings")).contains("品牌、系列或型号改过，链接保持原来的"));
+        jdbc.update("update product set mpn_raw = 'PV-1' where id = ?", p1);
+        assertFalse(texts(preview(t1).get(0).path("warnings")).contains("品牌、系列或型号改过，链接保持原来的"));
     }
 
     @Test

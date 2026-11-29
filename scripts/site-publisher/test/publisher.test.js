@@ -23,7 +23,7 @@ Object.assign(process.env, {
 
 const { start, validateJob } = require('../src/server');
 const { makeRedactor } = require('../src/util');
-const { diffCatalogs } = require('../src/jobs');
+const { diffCatalogs, checkTimeout, timeouts } = require('../src/jobs');
 const { remotePath } = require('../src/site');
 
 const BARE = path.join(TMP, 'site.git');
@@ -247,6 +247,24 @@ test('compare builds in a throw-away worktree and lists field differences', asyn
   assert.deepStrictEqual(final.result.differences.map((d) => `${d.model}.${d.field}`), ['A1.spec', 'B2.spec']);
   assert.deepStrictEqual(final.result.onlyInErp, ['C3']);
   assert.strictEqual(bareLog().length, before, 'compare never commits');
+});
+
+test('diffCatalogs ignores key order and null versus missing fields', () => {
+  const r = diffCatalogs(
+    [{ model: 'A', faq: [{ q: 'x', a: 'y' }], photo: null, deep_ru: { faq: [{ q: '1', a: '2' }], intro: 'i' } }],
+    [{ model: 'A', faq: [{ a: 'y', q: 'x' }], deep_ru: { intro: 'i', faq: [{ a: '2', q: '1' }] } }]
+  );
+  assert.strictEqual(r.same, 1);
+  assert.deepStrictEqual(r.differences, []);
+  const changed = diffCatalogs([{ model: 'A', brand: 'Schneider' }], [{ model: 'A', brand: 'Schneider Electric' }]);
+  assert.deepStrictEqual(changed.differences.map((d) => d.field), ['brand']);
+});
+
+test('page checks get 10 s per page, never less than the step limit', () => {
+  const t = timeouts();
+  assert.strictEqual(checkTimeout(t, []), 3 * 60000);
+  assert.strictEqual(checkTimeout(t, new Array(10).fill({})), 3 * 60000);
+  assert.strictEqual(checkTimeout(t, new Array(250).fill({})), 2500000);
 });
 
 test('diffCatalogs ignores release bookkeeping', () => {

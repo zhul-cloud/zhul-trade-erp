@@ -16,6 +16,12 @@ function timeouts(cfg = {}) {
   return { build: 10 * MIN, deploy: 10 * MIN, other: 3 * MIN, ...cfg };
 }
 
+/* Page checks open every page one by one in a headless browser, so the limit grows with
+   the number of pages: at least `other`, plus 10 s per page. */
+function checkTimeout(t, checks) {
+  return Math.max(t.other, (checks || []).length * 10000);
+}
+
 /* ---------- check (synchronous) ---------- */
 
 async function check({ site, secrets }, { redact, workRoot }) {
@@ -125,7 +131,7 @@ async function publish(job, ctx) {
       });
       await ctx.step('build', () => buildIn(repoDir, path.join(repoDir, 'erp', 'site-data.json'), ctx));
       local = await ctx.step('local_check', async () => {
-        const res = await verifyPages(repoDir, job.checks, { root: repoDir, fallback: job.site.url }, ctx, t.other);
+        const res = await verifyPages(repoDir, job.checks, { root: repoDir, fallback: job.site.url }, ctx, checkTimeout(t, job.checks));
         if (!res.ok) throw new StepError(`本地检查：${failures(res)}`, JSON.stringify(res.results.filter((r) => !r.ok)));
         return res.results;
       });
@@ -166,7 +172,7 @@ async function publish(job, ctx) {
 
   const online = await ctx.step('online_check', async () => {
     const checks = (job.checks || []).map((c) => ({ ...c, release: job.release }));
-    const res = await verifyPages(repoDir, checks, {}, ctx, t.other);
+    const res = await verifyPages(repoDir, checks, {}, ctx, checkTimeout(t, checks));
     if (res.ok) return { value: res.results, warn: null };
     const bad = res.results.filter((r) => !r.ok);
     const unreachable = bad.every((r) => r.errors.some((e) => /net::ERR_|Timeout|timed out/i.test(e)));
@@ -231,8 +237,24 @@ async function exportFrom(dir, ctx, name) {
   return JSON.parse(fs.readFileSync(out, 'utf8'));
 }
 
-/* Field-level comparison keyed by model. `slug` is computed by the site and `release` is
-   ERP bookkeeping, so neither counts as a content difference. */
+/* Content-only form of a value: object keys sorted, null treated as absent. The site's
+   export and ERP's payload write the same object with keys in different orders. */
+function canonical(v) {
+  if (v === null || v === undefined) return undefined;
+  if (Array.isArray(v)) return v.map((x) => (x === null ? null : canonical(x)));
+  if (typeof v === 'object') {
+    const out = {};
+    for (const k of Object.keys(v).sort()) {
+      const c = canonical(v[k]);
+      if (c !== undefined) out[k] = c;
+    }
+    return out;
+  }
+  return v;
+}
+
+/* Field-level comparison keyed by model. `release` is ERP bookkeeping, so it does not
+   count as a content difference. */
 function diffCatalogs(siteProducts, erpProducts) {
   const ignore = new Set(['release']);
   const byModel = (list) => new Map((list || []).map((p) => [p.model, p]));
@@ -244,7 +266,7 @@ function diffCatalogs(siteProducts, erpProducts) {
     const ep = e.get(model);
     if (!ep) continue;
     const fields = [...new Set([...Object.keys(sp), ...Object.keys(ep)])].filter((k) => !ignore.has(k));
-    const diffs = fields.filter((k) => JSON.stringify(sp[k]) !== JSON.stringify(ep[k]))
+    const diffs = fields.filter((k) => JSON.stringify(canonical(sp[k])) !== JSON.stringify(canonical(ep[k])))
       .map((k) => ({ model, field: k, site: sp[k], erp: ep[k] }));
     if (diffs.length) differences.push(...diffs); else same += 1;
   }
@@ -315,4 +337,4 @@ function indexNow(siteUrl, key, urls) {
   });
 }
 
-module.exports = { check, importJob, compare, publish, diffCatalogs, timeouts, repoPath };
+module.exports = { check, importJob, compare, publish, diffCatalogs, timeouts, checkTimeout, repoPath };
