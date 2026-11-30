@@ -82,7 +82,7 @@ const BackgroundReportPage: React.FC = () => {
   const { palette } = useAppTheme();
   const [report, setReport] = useState<BackgroundReportDetail | null>();
   usePageTitle(
-    report ? `背调报告 ${report.reportNo}` : undefined,
+    report ? `背调报告 ${report.reportNo}` : '背调报告',
     report?.reportNo,
   );
   const [customerName, setCustomerName] = useState('');

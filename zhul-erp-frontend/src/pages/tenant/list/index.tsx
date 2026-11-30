@@ -315,7 +315,13 @@ const TenantListPage: React.FC = () => {
       width: 110,
       render: (_, r) => <Tag color="blue">{r.packageName}</Tag>,
     },
-    { title: '联系人', dataIndex: 'contactName', search: false, width: 90 },
+    {
+      title: '联系人',
+      dataIndex: 'contactName',
+      search: false,
+      width: 110,
+      ellipsis: true,
+    },
     {
       title: '联系手机',
       dataIndex: 'contactPhone',

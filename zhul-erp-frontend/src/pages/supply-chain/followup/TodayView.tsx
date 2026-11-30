@@ -351,9 +351,7 @@ export const TodayView: React.FC<{
               : '本周没有其他到期的型号。'}
           </div>
           <div style={{ marginTop: 16 }}>
-            <Button type="primary" onClick={onBrowse}>
-              去供应覆盖看缺口
-            </Button>
+            <Button onClick={onBrowse}>去供应覆盖看缺口</Button>
           </div>
         </div>
       </Card>

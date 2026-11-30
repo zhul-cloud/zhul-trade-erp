@@ -206,7 +206,7 @@ const HistoryMigrationPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title={`历史迁移：${tenantName}`}
+        title={tenantName ? `历史迁移：${tenantName}` : '历史迁移'}
         help="把飞书旧系统的数据导入这个租户。先干跑核对数量，再正式执行；正式执行完自动与旧报表核对，出问题可以按批次回滚"
       />
 

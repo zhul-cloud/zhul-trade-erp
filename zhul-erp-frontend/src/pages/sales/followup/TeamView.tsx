@@ -338,6 +338,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       title: name,
       key: `b${i}`,
       width: 72,
+      align: 'right' as const,
       render: (_: unknown, o: TeamOwner) => {
         const board = i + 1;
         const open = [
@@ -359,6 +360,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       title: '今天要跟',
       key: 'today',
       width: 72,
+      align: 'right' as const,
       render: (_, o) => (
         <NumButton
           value={o.todayDue}
@@ -371,6 +373,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       title: '逾期',
       key: 'overdue',
       width: 56,
+      align: 'right' as const,
       render: (_, o) => (
         <NumButton
           value={o.overdue}
@@ -383,6 +386,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       title: '多次延后',
       key: 'snoozes',
       width: 72,
+      align: 'right' as const,
       render: (_, o) => (
         <span
           style={{
@@ -503,8 +507,8 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
   return (
     <>
       {toolbar}
-      {/* 三行：商机到售后、客户经营、主动开发（K16） */}
-      {[tiles.slice(0, 7), tiles.slice(7, 10), tiles.slice(10)].map(
+      {/* 三行：商机到售后、客户经营（老客户成交归这一行，7 张一行时名称被截断，UI-126）、主动开发（K16） */}
+      {[tiles.slice(0, 6), tiles.slice(6, 10), tiles.slice(10)].map(
         (row, ri) => (
           <MetricGrid
             key={row[0]?.label ?? ri}

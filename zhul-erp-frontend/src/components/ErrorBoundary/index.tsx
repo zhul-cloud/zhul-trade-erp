@@ -1,6 +1,8 @@
 import { getIntl } from '@umijs/max';
-import { Button, Card, Result } from 'antd';
+import { Button } from 'antd';
 import React from 'react';
+import { EmptyState } from '@/components/EmptyState';
+import { Panel } from '@/components/ListLayout';
 
 function isChunkLoadError(error: Error): boolean {
   return (
@@ -28,16 +30,16 @@ function renderErrorFallback(
   const isChunkError = isChunkLoadError(error);
 
   return (
-    <Card variant="borderless" style={{ margin: 24 }}>
-      <Result
-        status="error"
+    <Panel style={{ padding: 24 }}>
+      <EmptyState
+        kind="error"
         title={intl.formatMessage({
           id: isChunkError ? 'app.error.chunk.title' : 'app.error.render.title',
           defaultMessage: isChunkError
             ? 'Failed to load page'
             : 'Something went wrong',
         })}
-        subTitle={intl.formatMessage({
+        description={intl.formatMessage({
           id: getSubTitleId(isChunkError, isOffline),
           defaultMessage:
             isChunkError && isOffline
@@ -46,34 +48,38 @@ function renderErrorFallback(
                 ? 'Page resources failed to load. Please reload and try again.'
                 : 'Sorry, an error occurred on this page. Please reload or go back to the home page.',
         })}
-        extra={[
-          isChunkError && (
-            <Button type="primary" key="retry" onClick={onRetry}>
-              {intl.formatMessage({
-                id: 'app.error.retry',
-                defaultMessage: 'Retry',
-              })}
-            </Button>
-          ),
-          <Button
-            type={isChunkError ? 'default' : 'primary'}
-            key="reload"
-            onClick={onReload}
-          >
-            {intl.formatMessage({
-              id: 'app.error.reload',
-              defaultMessage: 'Reload Page',
-            })}
-          </Button>,
-          <Button href="/" key="home">
-            {intl.formatMessage({
-              id: 'app.error.home',
-              defaultMessage: 'Back Home',
-            })}
-          </Button>,
-        ].filter(Boolean)}
+        action={
+          <div style={{ display: 'flex', gap: 8 }}>
+            {[
+              isChunkError && (
+                <Button type="primary" key="retry" onClick={onRetry}>
+                  {intl.formatMessage({
+                    id: 'app.error.retry',
+                    defaultMessage: 'Retry',
+                  })}
+                </Button>
+              ),
+              <Button
+                type={isChunkError ? 'default' : 'primary'}
+                key="reload"
+                onClick={onReload}
+              >
+                {intl.formatMessage({
+                  id: 'app.error.reload',
+                  defaultMessage: 'Reload Page',
+                })}
+              </Button>,
+              <Button href="/" key="home">
+                {intl.formatMessage({
+                  id: 'app.error.home',
+                  defaultMessage: 'Back Home',
+                })}
+              </Button>,
+            ].filter(Boolean)}
+          </div>
+        }
       />
-    </Card>
+    </Panel>
   );
 }
 

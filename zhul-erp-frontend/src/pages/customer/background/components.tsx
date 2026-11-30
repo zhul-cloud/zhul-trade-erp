@@ -138,7 +138,7 @@ export const ConclusionBox: React.FC<{
         <Flame size="1em" style={{ color: fg }} />
         <span
           style={{
-            fontSize: compact ? 16 : 17,
+            fontSize: 16,
             fontWeight: 600,
             color: fg,
             whiteSpace: 'nowrap',

@@ -516,7 +516,7 @@ const FxSettlementPage: React.FC = () => {
         </CopyText>
       ),
     },
-    { title: '结汇日期', dataIndex: 'settleDate', width: 110 },
+    { title: '结汇日期', dataIndex: 'settleDate', width: 120 },
     ...(bu.enabled
       ? [
           {
@@ -529,11 +529,10 @@ const FxSettlementPage: React.FC = () => {
           },
         ]
       : []),
-    { title: '币种', dataIndex: 'currencyCode', width: 70 },
     {
       title: '结汇金额',
       dataIndex: 'amount',
-      width: 130,
+      width: 144,
       align: 'right',
       render: (v: number, r) => (
         <span style={num}>{formatAmount(v, r.currencyCode)}</span>

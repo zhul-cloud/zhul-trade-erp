@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
@@ -665,6 +666,11 @@ const UnclaimedTab: React.FC<{
     },
   ];
 
+  // 1366 宽放不下全部列：附件、说明、事业部、实收人民币默认收起，宽屏自动补上
+  const columnsSet = useColumnSettings('finance-receipts-unclaimed', columns, {
+    hidden: ['所属事业部', '实收人民币', '附件', '说明'],
+  });
+
   return (
     <div>
       <Form form={form} component={false}>
@@ -713,14 +719,18 @@ const UnclaimedTab: React.FC<{
         </FilterCard>
       </Form>
       {/* 结果数交给 MainCard：第一次加载不闪「共 0 条」，之后重新查询不消失、不让操作行跳 */}
-      <MainCard count={data?.unclaimed?.length ?? 0} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={data?.unclaimed?.length ?? 0}
+        loading={loading}
+      >
         <Table<ReceiptRow>
           rowKey="id"
-          columns={columns}
+          columns={columnsSet.columns}
           dataSource={data?.unclaimed}
           loading={loading}
           pagination={false}
-          scroll={{ x: tableScrollX(columns) }}
+          scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{ emptyText: tableEmpty('没有未认领的到账', loading) }}
         />
       </MainCard>
