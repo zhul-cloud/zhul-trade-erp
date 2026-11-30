@@ -1,5 +1,5 @@
 import XMarkdown from '@ant-design/x-markdown';
-import { useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import { App, Button, Dropdown, Skeleton } from 'antd';
 import {
@@ -162,7 +162,18 @@ const BackgroundReportPage: React.FC = () => {
   let body: React.ReactNode;
   let actions: React.ReactNode = null;
   if (error) {
-    body = <ErrorHint page message={error} onRetry={load} />;
+    body = (
+      <ErrorHint
+        page
+        message={error}
+        onRetry={load}
+        action={
+          <Button onClick={() => history.push(`/customer/list/${customerId}`)}>
+            打开客户
+          </Button>
+        }
+      />
+    );
   } else if (report === undefined) {
     body = (
       <div className="zhul-card" style={{ padding: 24 }}>

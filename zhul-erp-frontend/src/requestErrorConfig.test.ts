@@ -1,4 +1,5 @@
 import { message } from 'antd';
+import { isBizMessage } from '@/utils/bizMessage';
 import { errorConfig } from './requestErrorConfig';
 
 jest.mock('antd', () => ({
@@ -27,6 +28,27 @@ const caught = (fn: () => unknown) => {
   }
   throw new Error('应当抛出错误');
 };
+
+describe('业务拒绝的原因记下来，ErrorHint 据此不给重试（UI-127）', () => {
+  it('HTTP 200 的业务拒绝记下，非 2xx 不记', async () => {
+    const onFulfilled = (
+      errorConfig.responseInterceptors?.[0] as unknown as [
+        (r: unknown) => Promise<unknown>,
+      ]
+    )[0];
+    await expect(
+      onFulfilled({ data: { code: 500, message: '认领后才能操作' } }),
+    ).rejects.toThrow('认领后才能操作');
+    expect(isBizMessage('认领后才能操作')).toBe(true);
+    caught(() =>
+      onRejected({
+        message: 'x',
+        response: { status: 500, data: { code: 500, message: '系统出错' } },
+      }),
+    );
+    expect(isBizMessage('系统出错')).toBe(false);
+  });
+});
 
 describe('非 2xx 响应统一显示后端的中文原因', () => {
   beforeEach(() => jest.clearAllMocks());

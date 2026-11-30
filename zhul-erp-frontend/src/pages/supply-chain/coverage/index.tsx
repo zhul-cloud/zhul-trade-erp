@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { FilterCard, FilterField, HelpTip, PageHeader, ViewTabs } from '@/components/ListLayout';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { Card, CoverBar, HeatPill, useCoverColors, useOptions, useUsers } from '../components';
 import { ProjectModal } from '../dialogs';
@@ -335,7 +336,7 @@ const CoverageMatrixPage: React.FC = () => {
       </div>
       <Card style={{ overflow: 'hidden' }}>
         {error ? (
-          <EmptyState kind="error" title={error} />
+          <ErrorHint message={error} onRetry={load} />
         ) : !data ? (
           <div style={{ padding: 20 }}>
             <Skeleton active paragraph={{ rows: 8 }} />
