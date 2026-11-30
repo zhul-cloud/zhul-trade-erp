@@ -1,6 +1,7 @@
 import { Link } from '@umijs/max';
 import {
   Button,
+  Pagination,
   Progress,
   Select,
   Skeleton,
@@ -33,6 +34,9 @@ import {
   supplyApi,
   type Team,
 } from '../service';
+
+/** 「需要主管看一眼」每页条数 */
+const ATTENTION_PAGE = 8;
 
 const PERIODS = [
   { value: 30, label: '近 30 天' },
@@ -83,11 +87,12 @@ const RankList: React.FC<{
           style={{
             display: 'grid',
             gridTemplateColumns: reason
-              ? '100px minmax(0, 1fr) 50px'
-              : '90px minmax(0, 1fr) 110px 60px 60px',
-            gap: 10,
+              ? '100px minmax(0, 1fr) auto'
+              : 'minmax(0, 1fr) auto auto',
+            columnGap: 12,
+            rowGap: 4,
             alignItems: 'center',
-            padding: '5px 0',
+            padding: '6px 0',
             fontSize: 13,
           }}
         >
@@ -95,16 +100,36 @@ const RankList: React.FC<{
             <Button
               type="link"
               size="small"
-              style={{ padding: 0, justifyContent: 'flex-start' }}
+              title={r.label}
+              style={{
+                padding: 0,
+                justifyContent: 'flex-start',
+                minWidth: 0,
+              }}
               onClick={() => onJump(r)}
             >
-              {r.label}
+              <span
+                style={{
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {r.label}
+              </span>
             </Button>
           ) : (
             <span>{r.label}</span>
           )}
           <span
-            style={{ height: 6, borderRadius: 3, background: palette.hairline }}
+            style={{
+              height: 6,
+              borderRadius: 3,
+              background: palette.hairline,
+              // 名称、数量、操作一行，进度条另起一行占满：三栏并排时不再互相压住（UI-126）
+              ...(reason ? {} : { order: 1, gridColumn: '1 / -1' }),
+            }}
           >
             <span
               style={{
@@ -120,11 +145,11 @@ const RankList: React.FC<{
             <span>{r.times} 次</span>
           ) : (
             <>
-              <span>
-                {r.models} 个型号 · {r.times} 次
-              </span>
-              <span style={{ color: r.open ? palette.orange : palette.mute }}>
-                待解决 {r.open}
+              <span className="num" style={{ whiteSpace: 'nowrap' }}>
+                {r.models} 个型号 · {r.times} 次{' '}
+                <span style={{ color: r.open ? palette.orange : palette.mute }}>
+                  · 待解决 {r.open}
+                </span>
               </span>
               {r.projectId ? (
                 <Link to={PATHS.project(r.projectId)}>专项</Link>
@@ -160,8 +185,11 @@ const TeamView: React.FC<{
   const [team, setTeam] = useState<Team>();
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  // 需要主管看的条目可能有几百条，分页显示，不把页面撑到几万像素高（UI-126）
+  const [attentionPage, setAttentionPage] = useState(1);
   useEffect(() => {
     setTeam(undefined);
+    setAttentionPage(1);
     setError('');
     const { live, cancel } = liveRequests();
     // 失败显示原因与重试，不能一直转骨架屏（audit UI-091）
@@ -249,20 +277,22 @@ const TeamView: React.FC<{
         </div>
       ),
     },
-    { title: '名下型号', dataIndex: 'models', width: 72 },
-    { title: '无渠道', dataIndex: 'noChannel', width: 56 },
-    { title: '未验证', dataIndex: 'lead', width: 56 },
-    { title: '需确认', dataIndex: 'confirm', width: 56 },
+    { title: '名下型号', dataIndex: 'models', width: 72, align: 'right' },
+    { title: '无渠道', dataIndex: 'noChannel', width: 56, align: 'right' },
+    { title: '未验证', dataIndex: 'lead', width: 56, align: 'right' },
+    { title: '需确认', dataIndex: 'confirm', width: 56, align: 'right' },
     {
       title: '今天要跟',
       width: 72,
       dataIndex: 'dueToday',
+      align: 'right',
       render: (v, r) => (r.ownerId ? v : '—'),
     },
     {
       title: '逾期',
       width: 56,
       dataIndex: 'overdue',
+      align: 'right',
       render: (v: number, r) =>
         r.ownerId ? (
           <span style={{ color: v ? palette.red : undefined }}>{v}</span>
@@ -274,6 +304,7 @@ const TeamView: React.FC<{
       title: '多次延后',
       width: 72,
       dataIndex: 'multiDefer',
+      align: 'right',
       render: (v: number, r) =>
         r.ownerId ? (
           <span style={{ color: v ? palette.red : undefined }}>{v}</span>
@@ -285,6 +316,7 @@ const TeamView: React.FC<{
       title: '本周记处理',
       width: 88,
       dataIndex: 'records',
+      align: 'right',
       render: (v, r) => (r.ownerId ? v : '—'),
     },
   ];
@@ -501,53 +533,81 @@ const TeamView: React.FC<{
           {t.attention.length === 0 && (
             <div style={{ color: palette.mute }}>暂时没有需要关注的</div>
           )}
-          <div style={{ display: 'grid', gap: 10 }}>
-            {t.attention.map((a) => (
-              <div
-                key={`${a.kind}-${a.demandId ?? a.projectId}`}
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  background: palette.inset,
-                  display: 'grid',
-                  gap: 4,
-                }}
-              >
-                <span
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr)',
+              gap: 10,
+            }}
+          >
+            {t.attention
+              .slice(
+                (attentionPage - 1) * ATTENTION_PAGE,
+                attentionPage * ATTENTION_PAGE,
+              )
+              .map((a) => (
+                <div
+                  key={`${a.kind}-${a.demandId ?? a.projectId}`}
                   style={{
-                    display: 'inline-flex',
-                    gap: 8,
-                    alignItems: 'center',
+                    padding: 12,
+                    borderRadius: 10,
+                    background: palette.inset,
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(0, 1fr)',
+                    gap: 4,
                   }}
                 >
-                  <Pill tone={ATTENTION[a.kind].tone}>
-                    {ATTENTION[a.kind].label}
-                  </Pill>
-                  <b>{a.title}</b>
-                </span>
-                {a.detail && <span style={{ fontSize: 13 }}>{a.detail}</span>}
-                <span
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: 12,
-                    color: palette.mute,
-                  }}
-                >
-                  {a.ownerName ?? ''}
-                  <Link
-                    to={
-                      a.projectId
-                        ? PATHS.project(a.projectId)
-                        : PATHS.demand(a.demandId ?? 0)
-                    }
+                  <span
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      alignItems: 'flex-start',
+                    }}
                   >
-                    查看
-                  </Link>
-                </span>
-              </div>
-            ))}
+                    <span style={{ flexShrink: 0 }}>
+                      <Pill tone={ATTENTION[a.kind].tone}>
+                        {ATTENTION[a.kind].label}
+                      </Pill>
+                    </span>
+                    <b style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {a.title}
+                    </b>
+                  </span>
+                  {a.detail && <span style={{ fontSize: 13 }}>{a.detail}</span>}
+                  <span
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: 12,
+                      color: palette.mute,
+                    }}
+                  >
+                    {a.ownerName ?? ''}
+                    <Link
+                      to={
+                        a.projectId
+                          ? PATHS.project(a.projectId)
+                          : PATHS.demand(a.demandId ?? 0)
+                      }
+                    >
+                      查看
+                    </Link>
+                  </span>
+                </div>
+              ))}
           </div>
+          {t.attention.length > ATTENTION_PAGE && (
+            <Pagination
+              simple
+              size="small"
+              align="center"
+              style={{ marginTop: 12 }}
+              current={attentionPage}
+              pageSize={ATTENTION_PAGE}
+              total={t.attention.length}
+              onChange={setAttentionPage}
+            />
+          )}
         </Card>
       </div>
     </div>

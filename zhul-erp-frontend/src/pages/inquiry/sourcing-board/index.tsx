@@ -625,8 +625,8 @@ const SourcingBoardPage: React.FC = () => {
                             display: 'grid',
                             gridTemplateColumns:
                               tab === UNASSIGNED
-                                ? '24px 260px 120px minmax(0, 1fr) auto'
-                                : '260px 140px minmax(0, 1fr) auto',
+                                ? '24px minmax(0, 260px) 96px minmax(96px, 1fr) auto'
+                                : 'minmax(0, 260px) 140px minmax(96px, 1fr) auto',
                             gap: 14,
                             alignItems: 'center',
                             padding: '14px 20px',
@@ -731,6 +731,7 @@ const SourcingBoardPage: React.FC = () => {
                               <span
                                 style={{
                                   fontWeight: 600,
+                                  whiteSpace: 'nowrap',
                                   color:
                                     (t.waitingMinutes ?? 0) > 120
                                       ? palette.orange
@@ -1198,7 +1199,8 @@ const ReviewList: React.FC<{
           key={t.id}
           style={{
             display: 'grid',
-            gridTemplateColumns: '280px 200px minmax(0, 1fr) auto',
+            gridTemplateColumns:
+              'minmax(0, 280px) 160px minmax(96px, 1fr) auto',
             gap: 14,
             alignItems: 'center',
             padding: '16px 20px',

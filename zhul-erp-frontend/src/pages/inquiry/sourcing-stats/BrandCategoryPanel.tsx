@@ -13,6 +13,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
+import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   type BrandCategoryRow,
@@ -213,6 +214,7 @@ const BrandCategoryPanel: React.FC = () => {
   ];
 
   const rows = (by === 'brand' ? data?.brands : data?.categories) ?? [];
+  const pager = usePagination(20, 'brand-category', rows.length);
 
   return (
     <div>
@@ -301,7 +303,8 @@ const BrandCategoryPanel: React.FC = () => {
           loading={loading}
           columns={columns}
           dataSource={rows}
-          pagination={false}
+          // 品牌有几百个：分页，不整表铺开（UI-126）
+          pagination={pager}
           showSorterTooltip={false}
           scroll={{ x: tableScrollX(columns) }}
           locale={{

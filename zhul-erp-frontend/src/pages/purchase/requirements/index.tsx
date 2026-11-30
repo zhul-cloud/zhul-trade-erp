@@ -403,7 +403,7 @@ const RequirementList: React.FC = () => {
     {
       title: '目标价',
       dataIndex: 'targetPrice',
-      width: 120,
+      width: 136,
       align: 'right',
       render: (v?: number | null) =>
         v == null ? (

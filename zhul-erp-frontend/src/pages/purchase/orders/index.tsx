@@ -266,8 +266,12 @@ const PurchaseOrderList: React.FC = () => {
             <PayStatusPill status={r.payStatus} />
             {r.payStatus === PAY_STATUS.PARTIAL && (
               <div style={{ fontSize: 12, color: palette.sub }}>
-                {formatAmount(r.paidAmount, r.currencyCode)} /{' '}
-                {formatAmount(r.payableAmount, r.currencyCode)}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {formatAmount(r.paidAmount, r.currencyCode)} /
+                </span>{' '}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {formatAmount(r.payableAmount, r.currencyCode)}
+                </span>
               </div>
             )}
             {!!r.creditAmount && r.creditAmount > 0 && (

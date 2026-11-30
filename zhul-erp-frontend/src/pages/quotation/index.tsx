@@ -371,7 +371,7 @@ const QuotationList: React.FC = () => {
             ]}
             onMore={() =>
               confirmDanger({
-                title: '删除这张草稿？',
+                title: `删除草稿「${r.quotationNo}」？`,
                 content: '删除后不能恢复，询盘里的型号可以重新报价',
                 onOk: () => remove(r.id),
               })

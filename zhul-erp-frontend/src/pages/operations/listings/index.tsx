@@ -147,7 +147,7 @@ const ListingTasksPage: React.FC = () => {
     {
       title: '商品',
       key: 'product',
-      width: 260,
+      width: 244,
       fixed: 'left',
       render: (_, r) => (
         <div>
@@ -186,7 +186,7 @@ const ListingTasksPage: React.FC = () => {
     {
       title: '各平台',
       key: 'platforms',
-      width: 330,
+      width: 312,
       render: (_, r) => (
         <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
           {r.tasks.map((t) => (

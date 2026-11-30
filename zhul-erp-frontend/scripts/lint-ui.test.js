@@ -55,6 +55,10 @@ describe('lint:ui', () => {
 
   it('字号不在字阶里报错（15、17）', () => {
     expect(rules('const a = { fontSize: 15 };')).toContain('font-scale:error');
+    // 条件式里的 17 也要拦（UI-126）
+    expect(rules('const a = { fontSize: c ? 16 : 17 };')).toContain(
+      'font-scale:error',
+    );
     expect(rules('const a = { fontSize: 16 };')).not.toContain(
       'font-scale:error',
     );
@@ -129,6 +133,12 @@ describe('lint:ui', () => {
     expect(
       rules('const a = <span title={`$' + '{r.markedBy} 标记`}>x</span>;'),
     ).toContain('user-name:error');
+    expect(
+      rules("const a = [{ label: '登记人', value: r.paidBy }];"),
+    ).toContain('user-name:error');
+    expect(rules('const a = <span>{a.by} 接受</span>;')).toContain(
+      'user-name:error',
+    );
     expect(
       rules('const a = <span><UserName value={r.confirmedBy} /></span>;'),
     ).not.toContain('user-name:error');

@@ -92,8 +92,18 @@ const globalCss = (
   .zhul-view-tabs[data-attached] > .ant-tabs-nav { margin-bottom: 0; border-radius: 10px 10px 0 0; clip-path: inset(-32px -32px 0 -32px); ${mode === 'light' ? '' : 'border-bottom: none;'} }
   .zhul-view-tabs[data-attached] > .ant-tabs-nav::before { display: block; border-bottom-color: ${p.hairline}; }
   .zhul-view-tabs > .ant-tabs-nav .ant-tabs-tab { padding: 13px 0; }
-  /* 滚动条细条化（评审 S2）：Windows 默认是两端带箭头的粗灰条；滑块浅灰、轨道透明，深色主题随令牌变深 */
-  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${p.faint} 60%, transparent) transparent; }
+  /* 滚动条细条化（评审 S2）：Windows 默认是两端带箭头的粗灰条；滑块浅灰、轨道透明，深色主题随令牌变深。
+     Chromium 用 ::-webkit-scrollbar 才能去掉两端的箭头（写了 scrollbar-width 就不认它），其他浏览器用标准属性（UI-126） */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, ${p.faint} 55%, transparent); }
+  ::-webkit-scrollbar-thumb:hover { background: ${p.faint}; }
+  /* antd 在表格滚动层上写死了 scrollbar-color，会让 Chromium 退回系统滚动条；恢复成上面的样式 */
+  html body .ant-table-wrapper :is(.ant-table-content, .ant-table-body, .ant-table-container, .ant-table-sticky-scroll) { scrollbar-color: auto; scrollbar-width: auto; }
+  @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${p.faint} 60%, transparent) transparent; } }
+  /* 只给程序聚焦用的标题（tabindex=-1，如向导换步后把焦点移到标题）不画焦点框；菜单项等能操作的不受影响 */
+  :is(h1, h2, h3)[tabindex='-1']:focus-visible { outline: none !important; }
   /* 状态标签：语义色 12% 浅底 + 语义色字，12px，高 24，圆角 4；antd 的颜色名归到语义色，不带颜色的为中性（见 antd.ts 的 Tag 令牌） */
   .ant-tag { font-size: 12px; line-height: 22px; border-radius: 4px; padding-inline: 8px; }
   html body .ant-tag.ant-tag-success, html body .ant-tag.ant-tag-green, html body .ant-tag.ant-tag-lime { ${tag(p.green, p.greenSoft)} }

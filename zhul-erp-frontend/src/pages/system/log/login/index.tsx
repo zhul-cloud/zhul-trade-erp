@@ -122,7 +122,7 @@ const LoginLogPage: React.FC = () => {
     {
       title: '登录结果',
       dataIndex: 'result',
-      width: 110,
+      width: 104,
       align: 'center',
       search: false,
       render: (_, r) => (
@@ -141,14 +141,14 @@ const LoginLogPage: React.FC = () => {
     {
       title: '登录IP',
       dataIndex: 'ip',
-      width: 150,
+      width: 140,
       search: false,
       render: ellipsisRender,
     },
     {
       title: '登录地点',
       dataIndex: 'location',
-      width: 150,
+      width: 120,
       ellipsis: true,
       search: false,
       render: (_, r) => (
@@ -160,21 +160,21 @@ const LoginLogPage: React.FC = () => {
     {
       title: '浏览器',
       dataIndex: 'browser',
-      width: 150,
+      width: 146,
       ellipsis: true,
       search: false,
     },
     {
       title: '操作系统',
       dataIndex: 'os',
-      width: 130,
+      width: 120,
       search: false,
       render: ellipsisRender,
     },
     {
       title: '登录时间',
       dataIndex: 'operateTime',
-      width: 170,
+      width: 186,
       search: false,
       valueType: 'dateTime',
     },

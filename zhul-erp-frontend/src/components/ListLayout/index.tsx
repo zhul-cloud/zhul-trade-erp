@@ -498,93 +498,106 @@ const SummaryInline: React.FC<{
 };
 
 /**
- * 3 个及以上指标：一张白卡，等宽分栏、竖线分隔（D69）。每栏一行「名称 + 数值」，数值 16/600；
+ * 3 个及以上指标：一张白卡，竖线分栏（D69）。每栏一行「名称 + 数值」，数值 16/600；
  * 副文字和口径一起收进名称旁的帮助图标（对比图 R35 方案 B，UI-117）：卡高 52，1366×768 下列表首屏 5 行。
+ * 栏宽按内容分（金额长的栏宽一些），名称不截断；一行放不下时整条改成名称在上、数值在下（UI-126：
+ * 等宽分栏时，真实金额把「收入」「毛利」挤成一个字）。
  */
 const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
   const { palette } = useAppTheme();
+  const ref = useRef<HTMLDivElement>(null);
+  const [stack, setStack] = useState(false);
+  const signature = items.map((it) => `${it.label}${it.value}`).join('|');
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      let need = 0;
+      for (const cell of Array.from(el.children)) {
+        const [name, value] = Array.from(cell.children) as HTMLElement[];
+        need += (name?.offsetWidth ?? 0) + (value?.offsetWidth ?? 0) + 8 + 40;
+      }
+      setStack(need > el.clientWidth);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [signature]);
   return (
     <Panel
       as="section"
       aria-label="汇总"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
-        padding: '14px 0',
-        marginBottom: 16,
-      }}
+      style={{ padding: '14px 0', marginBottom: 16 }}
     >
-      {items.map((it, i) => {
-        const tip =
-          it.help && it.sub ? (
-            <>
-              {it.help}
-              <div style={{ marginTop: 4 }}>{it.sub}</div>
-            </>
-          ) : (
-            (it.help ?? it.sub)
-          );
-        return (
-          <div
-            key={summaryKeyOf(it)}
-            style={{
-              minWidth: 0,
-              padding: '0 20px',
-              borderLeft: i ? `1px solid ${palette.hairline}` : undefined,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <span
+      <div ref={ref} style={{ display: 'flex' }}>
+        {items.map((it, i) => {
+          const tip =
+            it.help && it.sub ? (
+              <>
+                {it.help}
+                <div style={{ marginTop: 4 }}>{it.sub}</div>
+              </>
+            ) : (
+              (it.help ?? it.sub)
+            );
+          return (
+            <div
+              key={summaryKeyOf(it)}
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
+                flex: '1 1 auto',
                 minWidth: 0,
-                fontSize: 13,
-                color: palette.mute,
+                padding: '0 20px',
+                borderLeft: i ? `1px solid ${palette.hairline}` : undefined,
+                display: 'flex',
+                flexDirection: stack ? 'column' : 'row',
+                alignItems: stack ? 'flex-start' : 'center',
+                gap: stack ? 2 : 8,
               }}
             >
               <span
                 style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  flex: 'none',
+                  fontSize: 13,
+                  color: palette.mute,
                   whiteSpace: 'nowrap',
                 }}
               >
-                {it.label}
+                <span>{it.label}</span>
+                {tip && (
+                  <HelpTip
+                    title={tip}
+                    // 口径和副文字合在一起时，读屏也能读到两段
+                    label={
+                      [it.help, it.sub]
+                        .filter(
+                          (x) => typeof x === 'string' || typeof x === 'number',
+                        )
+                        .join('；') || undefined
+                    }
+                  />
+                )}
               </span>
-              {tip && (
-                <HelpTip
-                  title={tip}
-                  // 口径和副文字合在一起时，读屏也能读到两段
-                  label={
-                    [it.help, it.sub]
-                      .filter(
-                        (x) => typeof x === 'string' || typeof x === 'number',
-                      )
-                      .join('；') || undefined
-                  }
-                />
-              )}
-            </span>
-            <span
-              className="num"
-              style={{
-                flex: 'none',
-                fontSize: 16,
-                fontWeight: 600,
-                lineHeight: '24px',
-                color: palette.ink,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {summaryValue(it)}
-            </span>
-          </div>
-        );
-      })}
+              <span
+                className="num"
+                style={{
+                  flex: 'none',
+                  fontSize: 16,
+                  fontWeight: 600,
+                  lineHeight: '24px',
+                  color: palette.ink,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {summaryValue(it)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </Panel>
   );
 };

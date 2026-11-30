@@ -75,10 +75,16 @@ const Outputs: React.FC<{
     >
       {sorted.map((o) => {
         const portrait = o.aspect === '9:16';
-        const w = portrait ? 200 : 420;
-        const h = portrait ? 356 : 236;
         return (
-          <div key={o.id} style={{ width: w }}>
+          // 竖屏定宽，横屏占剩余宽度：主栏 600 宽也能并排，不空半边
+          <div
+            key={o.id}
+            style={
+              portrait
+                ? { width: 200 }
+                : { flex: '1 1 320px', minWidth: 0, maxWidth: 420 }
+            }
+          >
             {/* biome-ignore lint/a11y/useMediaCaption: 字幕已烧录在画面里 */}
             <video
               controls
@@ -90,8 +96,8 @@ const Outputs: React.FC<{
               }
               src={links[o.videoAttachmentId]?.url}
               style={{
-                width: w,
-                height: h,
+                width: '100%',
+                aspectRatio: portrait ? '9 / 16' : '16 / 9',
                 borderRadius: 12,
                 // lint-ui-ignore hardcoded-color: 视频播放区的黑底属于画面本身（上下留边），不随主题变
                 background: '#000',

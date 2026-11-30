@@ -26,6 +26,7 @@ import {
   Upload,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import { PageHeader } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -174,6 +175,7 @@ const PI_PLACEHOLDERS: { group: string; rows: [string, string][] }[] = [
 
 const DocumentTemplatePage: React.FC = () => {
   const { message, modal } = App.useApp();
+  const confirmDanger = useConfirmDanger();
   const { palette } = useAppTheme();
   const wide = useWide();
   const access = useAccess() as Record<string, boolean>;
@@ -422,7 +424,15 @@ const DocumentTemplatePage: React.FC = () => {
           ]}
           onMore={(key) => {
             if (key === 'default') setDefault(v);
-            if (key === 'toggle') toggle(v);
+            if (key !== 'toggle') return;
+            if (!v.enabled) toggle(v);
+            else
+              confirmDanger({
+                title: `停用「V${v.versionNo}」？`,
+                content: '停用后不能设为默认版本，需要时可以再启用。',
+                okText: '停用',
+                onOk: () => toggle(v),
+              });
           }}
         />
       ),

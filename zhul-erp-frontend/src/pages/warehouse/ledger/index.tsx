@@ -18,7 +18,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { categoryApi } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatDateTime, formatMoney } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { FilterCard, ModelCell, useWarehouses } from '../inventoryParts';
@@ -188,13 +188,14 @@ const LedgerPage: React.FC = () => {
       </Link>
     );
   };
-  const money = (v: number) => formatAmount(v ?? 0, 'CNY');
+  // 整表都是人民币：币种写在工具栏，单元格只写数字（S12，同库存月结）
+  const money = (v: number) => formatMoney(v ?? 0);
 
   const columns: TableColumnsType<LedgerRow> = [
     {
       title: '品牌 · 型号',
       dataIndex: 'model',
-      width: 220,
+      width: 170,
       fixed: 'left',
       render: (_, r) => (
         <ModelCell model={r.model} brand={r.brand} category={r.category} />
@@ -204,63 +205,63 @@ const LedgerPage: React.FC = () => {
       title: '期初数量',
       align: 'right' as const,
       dataIndex: 'openingQty',
-      width: 90,
+      width: 84,
       render: (v: number, r) => movesLink(r, v, true),
     },
     {
       title: '期初金额',
       align: 'right' as const,
       dataIndex: 'openingAmount',
-      width: 120,
+      width: 106,
       render: money,
     },
     {
       title: '本月入库',
       align: 'right' as const,
       dataIndex: 'inQty',
-      width: 90,
+      width: 84,
       render: (v: number, r) => movesLink(r, v),
     },
     {
       title: '入库金额',
       align: 'right' as const,
       dataIndex: 'inAmount',
-      width: 120,
+      width: 106,
       render: money,
     },
     {
       title: '本月出库',
       align: 'right' as const,
       dataIndex: 'outQty',
-      width: 90,
+      width: 84,
       render: (v: number, r) => movesLink(r, v),
     },
     {
       title: '出库金额',
       align: 'right' as const,
       dataIndex: 'outAmount',
-      width: 120,
+      width: 106,
       render: money,
     },
     {
       title: '成本调整',
       align: 'right' as const,
       dataIndex: 'adjustAmount',
-      width: 110,
+      width: 96,
       render: (v: number) => <SignedMoney value={v} />,
     },
     {
       title: '期末数量',
       align: 'right' as const,
       dataIndex: 'closingQty',
-      width: 90,
+      width: 84,
       render: (v: number) => <b>{v}</b>,
     },
     {
       title: '期末金额',
       align: 'right' as const,
       dataIndex: 'closingAmount',
-      width: 120,
+      width: 106,
       render: money,
     },
   ];
@@ -350,18 +351,25 @@ const LedgerPage: React.FC = () => {
       ) : (
         <MainCard
           left={
-            period?.status === 1 ? (
-              <span
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Pill tone="green">已结账</Pill>
-                {period.closedByName}{' '}
-                {formatDateTime(period.closedAt).slice(0, 16)} 结账
-                <HelpTip title="显示结账时的快照；之后的成本调整记在当前未结账月份" />
-              </span>
-            ) : (
-              period && <Pill tone="orange">{period.month} 未结账</Pill>
-            )
+            <>
+              {period?.status === 1 ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Pill tone="green">已结账</Pill>
+                  {period.closedByName}{' '}
+                  {formatDateTime(period.closedAt).slice(0, 16)} 结账
+                  <HelpTip title="显示结账时的快照；之后的成本调整记在当前未结账月份" />
+                </span>
+              ) : (
+                period && <Pill tone="orange">{period.month} 未结账</Pill>
+              )}
+              <span style={{ color: palette.mute }}>金额单位 CNY</span>
+            </>
           }
           right={
             <Button

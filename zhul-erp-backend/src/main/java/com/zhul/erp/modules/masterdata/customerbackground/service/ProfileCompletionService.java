@@ -82,7 +82,7 @@ public class ProfileCompletionService {
     // ---------------------------------------------------------------- 左侧：待补全的客户
 
     /**
-     * 范围：数据范围内启用、还没建档（完整度不足 5/5）的客户。
+     * 范围：数据范围内启用、还没建档（完整度不足 5/5）的客户；不含公海客户（认领前不能修改，选中只会报错，BUS-108）。
      * 排序：成交客户在前，按经营等级 S、A、B、C，同级按综合分数；未成交的按潜力评级，同星数按最近活动。
      */
     public CompletionQueueVO queue(int page, int pageSize, Long ownerId) {
@@ -90,6 +90,7 @@ public class ProfileCompletionService {
         LambdaQueryWrapper<CustomerDO> w = new LambdaQueryWrapper<CustomerDO>()
                 .eq(CustomerDO::getTenantId, tenantId)
                 .eq(CustomerDO::getStatus, 1)
+                .eq(CustomerDO::getInPool, 0)
                 .isNull(CustomerDO::getDeletedAt)
                 .and(x -> x.ne(CustomerDO::getProfileMask, ProfileField.ALL_DONE).or().isNull(CustomerDO::getProfileMask));
         dataScopeResolver.current().apply(w, CustomerDO::getOwnerId);

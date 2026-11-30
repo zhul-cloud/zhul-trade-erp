@@ -258,7 +258,7 @@ const SupplierListPage: React.FC = () => {
     {
       title: '主营品牌',
       dataIndex: 'productScopes',
-      width: 260,
+      width: 246,
       render: (_: unknown, r) => <ScopeBrandTags scopes={r.productScopes} />,
     },
     {

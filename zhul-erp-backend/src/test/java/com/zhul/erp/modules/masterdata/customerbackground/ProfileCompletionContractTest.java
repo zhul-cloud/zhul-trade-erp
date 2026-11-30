@@ -286,4 +286,16 @@ class ProfileCompletionContractTest extends IntegrationTestBase {
         assertEquals(mine, q.path("records").path(0).path("customerId").asLong());
         assertEquals(2, ok(call(get(QUEUE))).path("total").asInt(), "不传业务员不过滤");
     }
+
+    /** 公海客户认领前不能修改（spec master-data/customer-pool），不进补全队列（BUS-108） */
+    @Test
+    void queue_excludesPoolCustomers() throws Exception {
+        long mine = customer("Owned customer");
+        long pooled = customer("Pool customer");
+        jdbc.update("update customer set in_pool = 1, pool_at = now(), biz_grade = 1 where id = ?", pooled);
+
+        JsonNode q = ok(call(get(QUEUE)));
+        assertEquals(1, q.path("total").asInt());
+        assertEquals(mine, q.path("records").path(0).path("customerId").asLong());
+    }
 }

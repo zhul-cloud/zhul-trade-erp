@@ -43,10 +43,9 @@ export const StatusPill: React.FC<{ status?: number }> = ({ status }) => {
 
 /** 分组卡片：图标 + 标题，下方是内容 */
 export const SectionCard: React.FC<{
-  icon: React.ReactNode;
   title: string;
   children: React.ReactNode;
-}> = ({ icon, title, children }) => {
+}> = ({ title, children }) => {
   const { palette } = useAppTheme();
   const id = `supplier-section-${title}`;
   return (
@@ -70,7 +69,6 @@ export const SectionCard: React.FC<{
           color: palette.ink,
         }}
       >
-        <span style={{ color: palette.link, fontSize: 16 }}>{icon}</span>
         {title}
       </h2>
       {children}

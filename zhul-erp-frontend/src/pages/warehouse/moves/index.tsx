@@ -124,14 +124,14 @@ const MovesPage: React.FC = () => {
     {
       title: '发生时间',
       dataIndex: 'moveTime',
-      width: 150,
+      width: 168,
       fixed: 'left',
       render: (v: string) => formatDateTime(v).slice(0, 16),
     },
     {
       title: '业务类型',
       dataIndex: 'bizName',
-      width: 130,
+      width: 118,
       render: (_: string, r) => (
         <b style={{ color: palette.ink }}>{bizText(r)}</b>
       ),
@@ -147,7 +147,7 @@ const MovesPage: React.FC = () => {
     {
       title: '来源单号',
       dataIndex: 'docNo',
-      width: 170,
+      width: 162,
       render: (v: string | undefined, r) => {
         const href = docHref(r.docType, r.docId);
         return (
@@ -176,7 +176,7 @@ const MovesPage: React.FC = () => {
         <ModelCell model={r.model} brand={r.brand} category={r.category} />
       ),
     },
-    { title: '仓库', dataIndex: 'warehouseName', width: 130 },
+    { title: '仓库', dataIndex: 'warehouseName', width: 122 },
     { title: '批次', dataIndex: 'batchNo', width: 170 },
     {
       title: '状态',

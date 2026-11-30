@@ -13,15 +13,7 @@ import {
   Skeleton,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import {
-  Info,
-  Landmark,
-  LayoutGrid,
-  Lock,
-  Paperclip,
-  Phone,
-  Wallet,
-} from 'lucide-react';
+import { Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { PageHeader } from '@/components/ListLayout';
@@ -412,7 +404,7 @@ const SupplierFormPage: React.FC = () => {
             />
           )}
 
-          <SectionCard icon={<Info size="1em" />} title="基本信息">
+          <SectionCard title="基本信息">
             <div style={grid}>
               <Form.Item
                 label="供应商编码"
@@ -492,7 +484,7 @@ const SupplierFormPage: React.FC = () => {
             </div>
           </SectionCard>
 
-          <SectionCard icon={<Landmark size="1em" />} title="工商信息">
+          <SectionCard title="工商信息">
             <div style={grid}>
               <Form.Item
                 name="creditCode"
@@ -539,7 +531,7 @@ const SupplierFormPage: React.FC = () => {
             </div>
           </SectionCard>
 
-          <SectionCard icon={<Phone size="1em" />} title="联系信息">
+          <SectionCard title="联系信息">
             <div style={grid}>
               <Form.Item
                 name="contactName"
@@ -597,7 +589,7 @@ const SupplierFormPage: React.FC = () => {
             </div>
           </SectionCard>
 
-          <SectionCard icon={<Wallet size="1em" />} title="结算信息">
+          <SectionCard title="结算信息">
             <Form.Item name="accounts" noStyle>
               <AccountListEditor supplierName={supplierName ?? ''} />
             </Form.Item>
@@ -615,7 +607,7 @@ const SupplierFormPage: React.FC = () => {
                 },
               ]}
             >
-              <PaymentTermsEditor />
+              <PaymentTermsEditor emptyText="" />
             </Form.Item>
             <div style={{ ...grid, marginTop: 20 }}>
               <Form.Item
@@ -634,11 +626,11 @@ const SupplierFormPage: React.FC = () => {
             </div>
           </SectionCard>
 
-          <SectionCard icon={<LayoutGrid size="1em" />} title="主营产品">
+          <SectionCard title="主营产品">
             <ProductScopeEditor />
           </SectionCard>
 
-          <SectionCard icon={<Paperclip size="1em" />} title="附件">
+          <SectionCard title="附件">
             <Form.Item name="attachments" noStyle>
               <AttachmentEditor supplierId={editing ? Number(id) : undefined} />
             </Form.Item>
