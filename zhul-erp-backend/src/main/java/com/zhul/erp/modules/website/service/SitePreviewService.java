@@ -123,8 +123,16 @@ public class SitePreviewService {
         if (!StringUtils.hasText(vo.getSiteCategory())) {
             b.add("品类没有对照站点品类");
         }
-        if (!StringUtils.hasText((String) data.get("spec"))) {
-            b.add("缺少一句话规格");
+        String spec = (String) data.get("spec");
+        String specRu = (String) data.get("spec_ru");
+        boolean ruSite = langs.stream().anyMatch(l -> "ru".equals(l.code()));
+        if (!StringUtils.hasText(spec)) {
+            b.add("缺少英文一句话规格");
+        } else if (hasChinese(spec)) {
+            b.add("英文一句话规格里有中文");
+        }
+        if (ruSite && hasChinese(specRu)) {
+            b.add("俄文一句话规格里有中文");
         }
         Map<String, Object> original = siteData.originalOf(wp);
         for (SiteLanguage l : langs) {
@@ -153,6 +161,9 @@ public class SitePreviewService {
 
         // 提醒项
         List<String> w = vo.getWarnings();
+        if (ruSite && StringUtils.hasText(spec) && !StringUtils.hasText(specRu)) {
+            w.add("没有俄文一句话规格（俄文页显示英文）");
+        }
         // 站点采用 ERP 下发的锁定链接，页面地址不变，只提醒
         if (SiteProductService.locked(wp) && !Objects.equals(wp.getSlug(), siteProducts.computedSlug(p))) {
             w.add("品牌、系列或型号改过，链接保持原来的");
@@ -273,5 +284,10 @@ public class SitePreviewService {
 
     private static boolean empty(Object v) {
         return v == null || (v instanceof Collection<?> c && c.isEmpty());
+    }
+
+    /** 是否含汉字：站点页面不出现中文（档案、资料只存中文，误写到站点时拦下） */
+    static boolean hasChinese(String text) {
+        return text != null && text.codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN);
     }
 }

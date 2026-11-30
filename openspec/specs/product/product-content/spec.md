@@ -564,7 +564,7 @@ frontmatter 有 `schema: 2` 的文件按「商品内容规范 v2」解析；没�
 - **关键词库**：「优先级 | 分类 | Keyword | 搜索意图 | 事实依据」，优先级 P1/P2/P3 对应核心、主要、长尾。
 - **阿里国际站、中国制造网**：三级标题为标题（「版本 | English title | 字符数 | 角度」，第一行为推荐）、选用关键词（每行一个，须在关键词库里）、产品属性（「Attribute | Value」）、卖点（不限条数与长度）、产品详情、FAQ、询盘引导语。
 - **中国制造网用工业产品页版式**：标题、选用关键词之后，用四个加粗二级标题 `## **Technical Specifications**`（「Specification | Details」→ 产品属性）、`## **Key Features and Benefits**`（五项加粗编号小标题加说明 → 卖点，每项一条「小标题: 说明」）、`## **Product Details**`（→ 产品详情）、`## **FAQ**`（`**1. Question?**` 换行后答案 → FAQ），最后是 `### 询盘引导语`。这四个区块紧跟在中国制造网（或阿里国际站）之后时归回该平台，不当作新章节；营销包下载模板按此版式生成中国制造网章节。
-- **独立站**：三级标题为 SEO 字段（「Field | English copy」，含 SEO Title、Meta Description、H1、URL Slug）、首屏定义块、页面正文、FAQ、图片说明文字（「图片 | English Alt Text」）。
+- **独立站**：三级标题为 SEO 字段（「Field | English copy」，含 SEO Title、Meta Description、H1、URL Slug、Spec Summary；Spec Summary 是该语言的一句话规格，写入多语言规格摘要）、首屏定义块、页面正文、FAQ、图片说明文字（「图片 | English Alt Text」）。
 - **独立站俄文**：英文营销文件里的「## 独立站俄文」章节，三级标题与独立站相同，内容写俄文；上传时拆成单独一项，按独立站俄文写入。只含「## 独立站」的 `lang: ru` 文件同样按独立站俄文写入。
 - **社媒**：三级标题以 LinkedIn、Facebook 开头的每一节是一篇帖子；以 YouTube 开头的每一节是一个视频方案，原文保存。
 

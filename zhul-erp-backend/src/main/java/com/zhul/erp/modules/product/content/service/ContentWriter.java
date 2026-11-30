@@ -551,6 +551,10 @@ public class ContentWriter {
             if (f.containsKey(ContentV2Parser.URL_SLUG)) {
                 row.setUrlSlug(f.get(ContentV2Parser.URL_SLUG));
             }
+            if (f.containsKey(ContentV2Parser.SPEC_SUMMARY) && !ContentConstants.FACTS_LANG.equals(lang)) {
+                // 站点该语言的一句话规格写进多语言摘要（product_locale），中文摘要只由商品资料写
+                writeSummary(productMapper.selectById(productId), lang, f.get(ContentV2Parser.SPEC_SUMMARY));
+            }
             parts.add("SEO 字段 " + f.size());
         }
         if (alts != null) {

@@ -64,7 +64,7 @@
 
 ### `## 独立站`
 
-- `### SEO 字段`：`Field | English copy`，行为 `SEO Title`、`Meta Description`、`H1`、`URL Slug`；标题和摘要实际计数，字符目标为编辑建议。已有网址时 slug 只是建议。
+- `### SEO 字段`：`Field | English copy`，行为 `SEO Title`、`Meta Description`、`H1`、`URL Slug`、`Spec Summary`；标题和摘要实际计数，字符目标为编辑建议。已有网址时 slug 只是建议。`Spec Summary` 是一句话英文规格（≤300 字符，如 `S7-1200 CPU 1212C, DC/DC/DC, 8 DI / 6 DQ, 2 AI`），站点商品卡片和技术详情的 Specification 显示它；只写已核实的事实，参数未知时写产品类型和需核对的内容，不写中文。
 - `### 首屏定义块`：40–60 词，直接回答这是什么、适用于什么。
 - `### 页面正文`：产品摘要、规格表、Features & Buyer Benefits、Applications、Compatibility & Selection、可验证文档链接和 Fouwell 询价 CTA（≤5000 字）。
 - `### FAQ`：5–8 条，格式同上；最后一条以 Markdown 链接引导到 `https://www.fouwell.com/`。
@@ -74,7 +74,7 @@
 
 ### `## 独立站俄文`
 
-紧接在 `## 独立站` 之后，三级标题与独立站完全相同（`### SEO 字段`、`### 首屏定义块`、`### 页面正文`、`### FAQ`、`### 图片说明文字`），内容写俄文：按俄语买家的搜索与阅读习惯重新组织，不逐句直译；型号、单位、条件与英文版一致。SEO 字段表的 Field 列保留英文名称，URL Slug 用拉丁字母。FAQ 最后一条同样引导到 `https://www.fouwell.com/`。ERP 要独立站英文、俄文都写入才算营销完成，默认必须写；用户明确不要俄文时才省略。
+紧接在 `## 独立站` 之后，三级标题与独立站完全相同（`### SEO 字段`、`### 首屏定义块`、`### 页面正文`、`### FAQ`、`### 图片说明文字`），内容写俄文：按俄语买家的搜索与阅读习惯重新组织，不逐句直译；型号、单位、条件与英文版一致。SEO 字段表的 Field 列保留英文名称，URL Slug 用拉丁字母，Spec Summary 写俄文一句话规格。FAQ 最后一条同样引导到 `https://www.fouwell.com/`。ERP 要独立站英文、俄文都写入才算营销完成，默认必须写；用户明确不要俄文时才省略。
 
 ### `## 社媒`
 

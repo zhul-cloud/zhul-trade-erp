@@ -131,13 +131,13 @@ public class SiteDataService {
         Map<String, Object> erp = new LinkedHashMap<>();
         Map<String, LocalDateTime> updated = new HashMap<>();
 
-        // 一句话规格（英文、俄文）
+        // 一句话规格（英文、俄文）：只取该语言的摘要，不退回商品档案的中文摘要（档案只存中文）
         Map<String, ProductLocaleDO> locales = localeMapper.selectList(new LambdaQueryWrapper<ProductLocaleDO>()
                         .eq(ProductLocaleDO::getProductId, p.getId()))
                 .stream().collect(Collectors.toMap(ProductLocaleDO::getLang, Function.identity(), (a, b) -> a));
         ProductLocaleDO en = locales.get("en");
         ProductLocaleDO ru = locales.get("ru");
-        erp.put("spec", en != null && StringUtils.hasText(en.getSpecSummary()) ? en.getSpecSummary() : p.getSpecSummary());
+        erp.put("spec", en == null ? null : en.getSpecSummary());
         updated.put("spec", en == null ? null : en.getUpdateTime());
         erp.put("spec_ru", ru == null ? null : ru.getSpecSummary());
         updated.put("spec_ru", ru == null ? null : ru.getUpdateTime());

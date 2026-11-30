@@ -83,7 +83,8 @@ class SitePreviewContractTest extends TenantContractSupport {
         JsonNode r = preview(t1).get(0);
         assertEquals(List.of(), texts(r.path("blockers")));
         assertTrue(r.path("publishable").asBoolean());
-        assertEquals(List.of("没有售价（站点显示询价）", "没有视频", "品牌在非正品名单里（页面不出现正品说法）", "商品资料没有核对"),
+        assertEquals(List.of("没有俄文一句话规格（俄文页显示英文）", "没有售价（站点显示询价）", "没有视频",
+                        "品牌在非正品名单里（页面不出现正品说法）", "商品资料没有核对"),
                 texts(r.path("warnings")));
         assertEquals("https://it-pv.example.com/products/itpvbrand-pv-1/", r.path("liveUrls").path("en").asText());
         assertEquals("https://it-pv.example.com/ru/products/itpvbrand-pv-1/", r.path("liveUrls").path("ru").asText());
@@ -120,9 +121,15 @@ class SitePreviewContractTest extends TenantContractSupport {
         jdbc.update("insert into website_category_map (tenant_id, site_id, category_id, site_category) values (?, ?, ?, 'drives')",
                 A, siteId, CATEGORY);
 
-        // 没有一句话规格
+        // 没有英文一句话规格：不退回商品档案的中文摘要
         jdbc.update("delete from product_locale where product_id = ?", p1);
-        assertEquals(List.of("缺少一句话规格"), blockers(t1));
+        jdbc.update("update product set spec_summary = '变频器 7.5 kW' where id = ?", p1);
+        assertEquals(List.of("缺少英文一句话规格"), blockers(t1));
+        // 英文、俄文一句话规格里有中文
+        jdbc.update("insert into product_locale (tenant_id, product_id, lang, spec_summary) values (0, ?, 'en', '变频器 Inverter'), "
+                + "(0, ?, 'ru', 'Преобразователь 变频器')", p1, p1);
+        assertEquals(List.of("英文一句话规格里有中文", "俄文一句话规格里有中文"), blockers(t1));
+        jdbc.update("delete from product_locale where product_id = ?", p1);
         jdbc.update("insert into product_locale (tenant_id, product_id, lang, spec_summary) values (0, ?, 'en', 'Inverter')", p1);
 
         // 没有任何图片
