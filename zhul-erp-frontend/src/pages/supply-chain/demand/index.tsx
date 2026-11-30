@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { DocLogCard, SectionTitle } from '@/components/DocFields/DocPage';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import SupplierSelect from '@/pages/inquiry/my-tasks/SupplierSelect';
@@ -287,13 +288,16 @@ const ChannelModal: React.FC<{
     setPrimary(current?.supplierId);
     setBackup(undefined);
   }, [current?.supplierId]);
+  const errs = useFieldErrors(
+    {
+      primary: !primary && !backup && '主渠道和备选渠道至少选一个供应商',
+    },
+    detail,
+  );
   if (!detail) return null;
   const backups = channels.filter((c) => c.role !== 1).map((c) => c.supplierId);
   const submit = async () => {
-    if (!primary && !backup) {
-      message.warning('请选择供应商');
-      return;
-    }
+    if (!errs.validate()) return;
     setSaving(true);
     try {
       const all = backup ? [...backups, backup] : backups;
@@ -324,14 +328,16 @@ const ChannelModal: React.FC<{
         <div style={{ display: 'grid', gap: 6 }}>
           <span>主渠道</span>
           <SupplierSelect
+            block
             value={primary}
             label={current?.supplierName}
             onChange={(v) => setPrimary(v)}
           />
+          {errs.error('primary')}
         </div>
         <div style={{ display: 'grid', gap: 6 }}>
           <span>添加备选渠道</span>
-          <SupplierSelect value={backup} onChange={(v) => setBackup(v)} />
+          <SupplierSelect block value={backup} onChange={(v) => setBackup(v)} />
         </div>
       </div>
     </Modal>
@@ -352,6 +358,12 @@ const MergeModal: React.FC<{
     setKeep(undefined);
     setOptions([]);
   }, [d?.id]);
+  const errs = useFieldErrors(
+    {
+      keep: !keep && '请选择要保留的型号',
+    },
+    d,
+  );
   if (!d) return null;
   const search = (keyword: string) => {
     if (!keyword.trim()) return;
@@ -361,10 +373,7 @@ const MergeModal: React.FC<{
       .catch(() => setOptions([]));
   };
   const submit = async () => {
-    if (!keep) {
-      message.warning('请选择要保留的型号');
-      return;
-    }
+    if (!errs.validate() || !keep) return;
     setSaving(true);
     try {
       await supplyApi.merge(keep, d.id);
@@ -393,6 +402,7 @@ const MergeModal: React.FC<{
         」的需求信号、覆盖渠道和所在专项都会并到下面选的型号，当前型号随后删除，不能撤销。
       </div>
       <Select
+        status={errs.status('keep')}
         style={{ width: '100%' }}
         placeholder="搜索同品牌的型号，选择要保留的一方"
         value={keep}
@@ -404,6 +414,7 @@ const MergeModal: React.FC<{
         }))}
         notFoundContent="输入型号搜索"
       />
+      {errs.error('keep')}
     </Modal>
   );
 };

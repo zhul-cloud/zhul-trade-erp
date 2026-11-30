@@ -221,26 +221,28 @@ const PendingTab: React.FC<{
     {
       title: '待确认写法',
       dataIndex: 'name',
-      width: 240,
+      width: 190,
       render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span>,
     },
     {
       title: '出现在',
       key: 'where',
-      width: 260,
+      width: 210,
       render: (_: unknown, row) => <Where row={row} />,
     },
     {
       title: '建议',
       key: 'suggest',
-      width: 300,
+      width: 220,
       render: (_: unknown, row) => suggestion(row),
     },
     {
       title: '首次出现',
       dataIndex: 'firstSeen',
-      width: 180,
-      render: (v: string) => <span className="num">{formatDateTime(v)}</span>,
+      width: 110,
+      render: (v: string) => (
+        <span className="num">{formatDateTime(v).slice(0, 10)}</span>
+      ),
     },
     {
       // lint-ui-ignore row-actions: 待审品牌的审核队列，保留文字按钮

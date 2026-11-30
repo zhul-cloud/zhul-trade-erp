@@ -1,7 +1,6 @@
 import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
-  Alert,
   App,
   Button,
   Checkbox,
@@ -27,7 +26,10 @@ import React, {
   useState,
 } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { Callout } from '@/components/Callout';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -41,6 +43,7 @@ import {
 import { AttachmentWall, usePreview } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { attrTone } from '@/theme/palette';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
@@ -243,8 +246,7 @@ export const PayeeAccountPicker: React.FC<{
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <span
                   style={{
-                    fontFamily:
-                      'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    fontFamily: MONO_FONT,
                     fontWeight: 600,
                     fontSize: 14,
                   }}
@@ -514,19 +516,20 @@ export const RegisterPaymentDrawer: React.FC<{
     setAlloc(autoFill(rows, round2(next + extra)));
   };
 
+  const errs = useFieldErrors(
+    {
+      account: method !== METHOD.ADVANCE && !accountId && '请选择我方付款账户',
+      files: files.length === 0 && '请上传付款截图',
+    },
+    open,
+  );
   const submit = async () => {
     if (!balanced) {
       message.error('核销合计须等于付款金额加欠款抵扣');
       return;
     }
-    if (files.length === 0) {
-      message.error('请上传付款截图');
-      return;
-    }
-    if (method !== METHOD.ADVANCE && !accountId) {
-      message.error('请选择我方付款账户');
-      return;
-    }
+    if (!errs.validate()) return;
+
     setSaving(true);
     try {
       await paymentApi.register({
@@ -630,6 +633,7 @@ export const RegisterPaymentDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(820px, 96vw)"
@@ -807,6 +811,7 @@ export const RegisterPaymentDrawer: React.FC<{
               flex
             >
               <Select
+                status={errs.status('account')}
                 style={{ width: '100%' }}
                 value={accountId}
                 onChange={setAccountId}
@@ -817,6 +822,7 @@ export const RegisterPaymentDrawer: React.FC<{
                 }))}
                 notFoundContent={`没有${method === METHOD.PRIVATE ? `对私${wallet ? `银行卡或${PAY_CHANNEL_NAMES[channel]}` : ''}` : '对公'}的 ${currency} 账户，请先在「收款账户」里添加`}
               />
+              {errs.error('account')}
             </Field>
           )}
           <Field label="付款日期" required width={180}>
@@ -911,14 +917,14 @@ export const RegisterPaymentDrawer: React.FC<{
           </div>
         )}
         {creditRows.length > 0 && (
-          <Alert
-            type="info"
-            showIcon
-            title={`这家收款方有欠款 ${formatAmount(
+          <Callout>
+            <div
+              style={{ fontWeight: 600, color: palette.ink }}
+            >{`这家收款方有欠款 ${formatAmount(
               creditRows.reduce((s, r) => s + r.creditAmount, 0),
               currency,
-            )}，可以抵扣`}
-            description={
+            )}，可以抵扣`}</div>
+            {
               <Space orientation="vertical" style={{ width: '100%' }}>
                 {creditRows.map((r) => (
                   <div
@@ -957,7 +963,7 @@ export const RegisterPaymentDrawer: React.FC<{
                 ))}
               </Space>
             }
-          />
+          </Callout>
         )}
         <div>
           <div style={{ fontWeight: 600, color: palette.ink, marginBottom: 8 }}>
@@ -997,6 +1003,7 @@ export const RegisterPaymentDrawer: React.FC<{
             max={10}
             accept={ACCEPT_PROOF}
           />
+          {errs.error('files')}
           <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
             银行回单、支付宝或微信截图，图片或 PDF
           </div>
@@ -1021,7 +1028,6 @@ export const Field: React.FC<{
   width?: number;
   children: React.ReactNode;
 }> = ({ label, required, flex, width, children }) => {
-  const { palette } = useAppTheme();
   return (
     <div
       style={{
@@ -1030,10 +1036,7 @@ export const Field: React.FC<{
         minWidth: flex ? 200 : undefined,
       }}
     >
-      <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-        {required && <span style={{ color: palette.red }}>* </span>}
-        {label}
-      </div>
+      <FieldLabel required={required}>{label}</FieldLabel>
       {children}
     </div>
   );
@@ -1077,11 +1080,16 @@ export const RefundModal: React.FC<{
       .catch(() => setAccounts([]));
   }, [payable]);
 
+  const errs = useFieldErrors(
+    {
+      amount: !amount && '请填写退款金额',
+      account: !accountId && '请选择收款账户',
+      files: files.length === 0 && '请上传退款截图',
+    },
+    payable,
+  );
   const submit = async () => {
-    if (!payable || !amount || !accountId || files.length === 0) {
-      message.error('请填写退款金额、收款账户并上传截图');
-      return;
-    }
+    if (!errs.validate() || !payable || !amount || !accountId) return;
     setSaving(true);
     try {
       await paymentApi.refund({
@@ -1120,6 +1128,7 @@ export const RefundModal: React.FC<{
           required
         >
           <InputNumber<number>
+            status={errs.status('amount')}
             min={0.01}
             max={payable?.creditAmount}
             precision={2}
@@ -1127,6 +1136,7 @@ export const RefundModal: React.FC<{
             value={amount}
             onChange={setAmount}
           />
+          {errs.error('amount')}
         </Field>
         {currency !== 'CNY' && (
           <Field label="实收人民币" required>
@@ -1141,6 +1151,7 @@ export const RefundModal: React.FC<{
         )}
         <Field label="收款账户" required>
           <Select
+            status={errs.status('account')}
             style={{ width: '100%' }}
             value={accountId}
             onChange={setAccountId}
@@ -1149,6 +1160,7 @@ export const RefundModal: React.FC<{
               label: <BankAccountLabel account={a} name />,
             }))}
           />
+          {errs.error('account')}
         </Field>
         <Field label="退款日期" required>
           <DatePicker
@@ -1166,6 +1178,7 @@ export const RefundModal: React.FC<{
             max={10}
             accept={ACCEPT_PROOF}
           />
+          {errs.error('files')}
         </Field>
         <Field label="说明">
           <Input
@@ -1323,7 +1336,8 @@ export const PaymentLineTable: React.FC<{
             (l.accountName ?? '—')
           ) : l.method === METHOD.ADVANCE ? (
             <span>
-              <Pill tone={PAY_WAY_TONE.advance}>员工垫付</Pill> {l.advanceUser}
+              <Pill tone={PAY_WAY_TONE.advance}>员工垫付</Pill>{' '}
+              <UserName value={l.advanceUser} />
             </span>
           ) : l.method === METHOD.PRIVATE ? (
             <span>
@@ -1572,13 +1586,17 @@ const PayableCompactBody: React.FC<{ payable: Payable }> = ({ payable: p }) => {
               <>
                 <span>{l.payDate}</span>
                 <span>
-                  {l.kind === 2
-                    ? (l.accountName ?? '—')
-                    : l.method === METHOD.ADVANCE
-                      ? `员工垫付 ${l.advanceUser ?? ''}`
-                      : l.method === METHOD.PRIVATE
-                        ? `私对私 ${l.payerAccount ?? ''}`
-                        : (l.accountName ?? '—')}
+                  {l.kind === 2 ? (
+                    (l.accountName ?? '—')
+                  ) : l.method === METHOD.ADVANCE ? (
+                    <>
+                      员工垫付 <UserName value={l.advanceUser} />
+                    </>
+                  ) : l.method === METHOD.PRIVATE ? (
+                    `私对私 ${l.payerAccount ?? ''}`
+                  ) : (
+                    (l.accountName ?? '—')
+                  )}
                 </span>
                 {l.attachments.length > 0 && (
                   <ProofLinks files={l.attachments} />

@@ -96,6 +96,7 @@ import {
 } from '@/utils/dict';
 import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import { useBusy } from '@/utils/useBusy';
 import {
   Card,
   CHANNEL,
@@ -425,6 +426,7 @@ const PiDetail: React.FC = () => {
   const [bargainOpen, setBargainOpen] = useState(false);
   const [markLost, setMarkLost] = useState(true);
   const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopening, runReopen] = useBusy();
   const [reopenUntil, setReopenUntil] = useState<string>();
   const previewAbort = useRef<AbortController | undefined>(undefined);
 
@@ -2368,7 +2370,7 @@ const PiDetail: React.FC = () => {
                   {r.receiptNo && (
                     <button
                       type="button"
-                      className="zhul-link"
+                      className="zhul-link zhul-link-doc"
                       style={{ fontSize: 12 }}
                       onClick={() => history.push(`/finance/receipts/${r.id}`)}
                     >
@@ -2827,7 +2829,8 @@ const PiDetail: React.FC = () => {
         title="重新打开 PI"
         okText="重新打开"
         onCancel={() => setReopenOpen(false)}
-        onOk={async () => {
+        confirmLoading={reopening}
+        onOk={runReopen(async () => {
           try {
             apply(await piApi.reopen(pi.id, reopenUntil));
             setReopenOpen(false);
@@ -2835,7 +2838,7 @@ const PiDetail: React.FC = () => {
           } catch (e) {
             message.error(readBizError(e).message);
           }
-        }}
+        })}
       >
         <p style={{ color: palette.sub }}>
           PI

@@ -14,6 +14,8 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   DICT_REFUND_REASON,
   REFUND_METHODS,
@@ -39,19 +41,6 @@ import {
 
 const fmt = (d?: Dayjs | null) =>
   d ? d.second(0).format('YYYY-MM-DDTHH:mm:ss') : undefined;
-
-const Label: React.FC<{ text: string; required?: boolean }> = ({
-  text,
-  required,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      {required && <span style={{ color: palette.red }}>* </span>}
-      {text}
-    </div>
-  );
-};
 
 /** 负责人候选：本租户启用的用户 */
 export const useOwnerOptions = () => {
@@ -208,20 +197,21 @@ export const CreateAfterSalesModal: React.FC<{
     }
   };
 
+  const errs = useFieldErrors(
+    {
+      order:
+        mode === 'order' &&
+        !picked &&
+        '请选择订单，没有订单就切换为「没有订单」',
+      customer: mode !== 'order' && !customerId && '请选择客户',
+      symptom: !symptom.trim() && '请填写问题现象',
+    },
+    open,
+  );
   const submit = async () => {
     const withOrder = mode === 'order';
-    if (withOrder && !picked) {
-      message.error('请选择订单，或切换为「没有订单」');
-      return;
-    }
-    if (!withOrder && !customerId) {
-      message.error('请选择客户');
-      return;
-    }
-    if (!symptom.trim()) {
-      message.error('请填写问题现象');
-      return;
-    }
+    if (!errs.validate()) return;
+
     const items = withOrder
       ? lines
           .filter((l) => l.picked && (l.quantity ?? 0) > 0)
@@ -305,33 +295,38 @@ export const CreateAfterSalesModal: React.FC<{
         )}
         {mode === 'order' ? (
           <div>
-            <Label text="订单" required />
+            <FieldLabel required>订单</FieldLabel>
             {order ? (
               <b style={{ color: palette.ink }}>
                 {order.soNo} · {order.customerName}
               </b>
             ) : (
-              <Select
-                showSearch={{ filterOption: false, onSearch: searchOrders }}
-                style={{ width: '100%' }}
-                placeholder="按订单号或客户搜索"
-                value={picked?.id}
-                onChange={async (id) => {
-                  try {
-                    applyOrder(await orderApi.detail(id));
-                  } catch (e) {
-                    message.error(readBizError(e).message);
-                  }
-                }}
-                options={orderOptions}
-                aria-label="订单"
-              />
+              <>
+                <Select
+                  status={errs.status('order')}
+                  showSearch={{ filterOption: false, onSearch: searchOrders }}
+                  style={{ width: '100%' }}
+                  placeholder="按订单号或客户搜索"
+                  value={picked?.id}
+                  onChange={async (id) => {
+                    try {
+                      applyOrder(await orderApi.detail(id));
+                    } catch (e) {
+                      message.error(readBizError(e).message);
+                    }
+                  }}
+                  options={orderOptions}
+                  aria-label="订单"
+                />
+                {errs.error('order')}
+              </>
             )}
           </div>
         ) : (
           <div>
-            <Label text="客户" required />
+            <FieldLabel required>客户</FieldLabel>
             <Select
+              status={errs.status('customer')}
               showSearch={{ filterOption: false, onSearch: searchCust }}
               style={{ width: '100%' }}
               placeholder="搜索客户"
@@ -340,10 +335,11 @@ export const CreateAfterSalesModal: React.FC<{
               options={customerOptions}
               aria-label="客户"
             />
+            {errs.error('customer')}
           </div>
         )}
         <div>
-          <Label text="有问题的型号" />
+          <FieldLabel>有问题的型号</FieldLabel>
           <div
             style={{
               border: `1px solid ${palette.hairline}`,
@@ -476,12 +472,13 @@ export const CreateAfterSalesModal: React.FC<{
           )}
         </div>
         <div>
-          <Label text="问题等级" />
+          <FieldLabel>问题等级</FieldLabel>
           <LevelPicker value={level} onChange={setLevel} />
         </div>
         <div>
-          <Label text="问题现象" required />
+          <FieldLabel required>问题现象</FieldLabel>
           <Input.TextArea
+            status={errs.status('symptom')}
             rows={2}
             maxLength={1000}
             value={symptom}
@@ -489,10 +486,11 @@ export const CreateAfterSalesModal: React.FC<{
             placeholder="如 伺服报警 AL.16，轴无法运行；客户已断电"
             aria-label="问题现象"
           />
+          {errs.error('symptom')}
         </div>
         <div style={grid2}>
           <div>
-            <Label text="客户诉求" />
+            <FieldLabel>客户诉求</FieldLabel>
             <Input
               maxLength={500}
               value={request}
@@ -502,7 +500,7 @@ export const CreateAfterSalesModal: React.FC<{
             />
           </div>
           <div>
-            <Label text="收到时间" />
+            <FieldLabel>收到时间</FieldLabel>
             <DatePicker
               showTime={{ format: 'HH:mm' }}
               format="YYYY-MM-DD HH:mm"
@@ -514,7 +512,7 @@ export const CreateAfterSalesModal: React.FC<{
           </div>
         </div>
         <div>
-          <Label text="证据附件（图片、视频、PDF）" />
+          <FieldLabel>证据附件（图片、视频、PDF）</FieldLabel>
           <AttachmentWall
             ownerType="AFTER_SALES"
             value={files}
@@ -525,7 +523,7 @@ export const CreateAfterSalesModal: React.FC<{
         </div>
         <div style={grid2}>
           <div>
-            <Label text="负责人" />
+            <FieldLabel>负责人</FieldLabel>
             <Select
               showSearch={{ optionFilterProp: 'label' }}
               style={{ width: '100%' }}
@@ -537,7 +535,7 @@ export const CreateAfterSalesModal: React.FC<{
             />
           </div>
           <div>
-            <Label text="下次更新客户时间" />
+            <FieldLabel>下次更新客户时间</FieldLabel>
             <DatePicker
               showTime={{ format: 'HH:mm' }}
               format="YYYY-MM-DD HH:mm"
@@ -603,7 +601,7 @@ export const PlanModal: React.FC<{
     <Modal
       open={open}
       onCancel={onClose}
-      width={620}
+      width={720}
       title={`处理 ${data.asNo}`}
       okText="保存"
       okButtonProps={{
@@ -644,7 +642,7 @@ export const PlanModal: React.FC<{
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <div>
-          <Label text="问题等级" />
+          <FieldLabel>问题等级</FieldLabel>
           <LevelPicker value={level} onChange={setLevel} />
           {levelChanged && (
             <Input
@@ -658,7 +656,7 @@ export const PlanModal: React.FC<{
           )}
         </div>
         <div>
-          <Label text="原因与责任" />
+          <FieldLabel>原因与责任</FieldLabel>
           <Select
             style={{ width: '100%' }}
             value={reason}
@@ -668,7 +666,7 @@ export const PlanModal: React.FC<{
           />
         </div>
         <div>
-          <Label text="处理方案（可多选）" />
+          <FieldLabel>处理方案（可多选）</FieldLabel>
           <Checkbox.Group
             value={sol}
             onChange={(v) => setSol(v as string[])}
@@ -679,7 +677,7 @@ export const PlanModal: React.FC<{
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}
         >
           <div>
-            <Label text="负责人" />
+            <FieldLabel>负责人</FieldLabel>
             <Select
               showSearch={{ optionFilterProp: 'label' }}
               style={{ width: '100%' }}
@@ -690,7 +688,7 @@ export const PlanModal: React.FC<{
             />
           </div>
           <div>
-            <Label text="下次更新客户时间" />
+            <FieldLabel>下次更新客户时间</FieldLabel>
             <DatePicker
               showTime={{ format: 'HH:mm' }}
               format="YYYY-MM-DD HH:mm"
@@ -702,7 +700,7 @@ export const PlanModal: React.FC<{
           </div>
         </div>
         <div>
-          <Label text="下一步行动" />
+          <FieldLabel>下一步行动</FieldLabel>
           <Input
             maxLength={300}
             value={nextAction}
@@ -739,6 +737,13 @@ export const CloseModal: React.FC<{
       setCaseNote('');
     }
   }, [open, data]);
+  const errs = useFieldErrors(
+    {
+      reason: !reason && '请选择最终原因与责任',
+      result: !result.trim() && '请填写处理结果',
+    },
+    open,
+  );
   const total =
     Number(data.refundCny ?? 0) +
     Number(data.expenseCny ?? 0) +
@@ -750,9 +755,9 @@ export const CloseModal: React.FC<{
       width={560}
       title={`结案 ${data.asNo}`}
       okText="确认结案"
-      okButtonProps={{ loading: busy, disabled: !reason || !result.trim() }}
+      okButtonProps={{ loading: busy }}
       onOk={async () => {
-        if (!reason) return;
+        if (!errs.validate() || !reason) return;
         setBusy(true);
         try {
           onDone(
@@ -774,8 +779,9 @@ export const CloseModal: React.FC<{
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         <div>
-          <Label text="最终原因与责任" required />
+          <FieldLabel required>最终原因与责任</FieldLabel>
           <Select
+            status={errs.status('reason')}
             style={{ width: '100%' }}
             value={reason}
             onChange={setReason}
@@ -784,10 +790,12 @@ export const CloseModal: React.FC<{
               .map((r) => ({ value: r.code, label: r.name }))}
             aria-label="最终原因与责任"
           />
+          {errs.error('reason')}
         </div>
         <div>
-          <Label text="处理结果" required />
+          <FieldLabel required>处理结果</FieldLabel>
           <Input.TextArea
+            status={errs.status('result')}
             rows={3}
             maxLength={1000}
             value={result}
@@ -795,9 +803,10 @@ export const CloseModal: React.FC<{
             placeholder="如 供应商检测确认编码器故障，换新发出；客户确认运行正常"
             aria-label="处理结果"
           />
+          {errs.error('result')}
         </div>
         <div>
-          <Label text="案例沉淀（选填）" />
+          <FieldLabel>案例沉淀（选填）</FieldLabel>
           <Input.TextArea
             rows={2}
             maxLength={500}
@@ -877,6 +886,13 @@ export const RefundRequestModal: React.FC<{
     return cancel;
   }, [open, soId, message]);
   const cur = info?.currencyCode ?? 'USD';
+  const errs = useFieldErrors(
+    {
+      amount: !amount && '请填写申请金额',
+      reason: !reason && '请选择原因',
+    },
+    open,
+  );
   return (
     <Modal
       open={open}
@@ -884,9 +900,9 @@ export const RefundRequestModal: React.FC<{
       width={600}
       title="申请退款"
       okText="提交申请"
-      okButtonProps={{ loading: busy, disabled: !amount || !reason }}
+      okButtonProps={{ loading: busy }}
       onOk={async () => {
-        if (!amount || !reason) return;
+        if (!errs.validate() || !amount || !reason) return;
         setBusy(true);
         try {
           const q = await refundRequestApi.apply({
@@ -936,8 +952,9 @@ export const RefundRequestModal: React.FC<{
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
         >
           <div>
-            <Label text={`金额（${cur}）`} required />
+            <FieldLabel required>{`金额（${cur}）`}</FieldLabel>
             <InputNumber<number>
+              status={errs.status('amount')}
               min={0.01}
               max={info?.available}
               precision={2}
@@ -946,20 +963,23 @@ export const RefundRequestModal: React.FC<{
               style={{ width: '100%' }}
               aria-label="申请金额"
             />
+            {errs.error('amount')}
           </div>
           <div>
-            <Label text="原因" required />
+            <FieldLabel required>原因</FieldLabel>
             <Select
+              status={errs.status('reason')}
               style={{ width: '100%' }}
               value={reason}
               onChange={setReason}
               options={reasons.map((r) => ({ value: r.code, label: r.name }))}
               aria-label="原因"
             />
+            {errs.error('reason')}
           </div>
         </div>
         <div>
-          <Label text="建议去向" />
+          <FieldLabel>建议去向</FieldLabel>
           <div
             style={{
               display: 'grid',
@@ -1088,6 +1108,10 @@ export const ReplacementModal: React.FC<{
   const patch = (key: string, p: Partial<ReplacementRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
   const chosen = rows.filter((r) => r.checked);
+  const errs = useFieldErrors(
+    { chosen: chosen.length === 0 && '请至少选择一个补发型号' },
+    open,
+  );
   const declaredTotal = chosen.reduce(
     (s, r) => s + (r.quantity ?? 0) * (r.declaredPrice ?? 0),
     0,
@@ -1109,10 +1133,7 @@ export const ReplacementModal: React.FC<{
       okText="生成补发订单"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
-        if (chosen.length === 0) {
-          message.error('请至少选择一个补发型号');
-          return;
-        }
+        if (!errs.validate()) return;
         setBusy(true);
         try {
           const next = await afterSalesApi.replace(
@@ -1274,6 +1295,7 @@ export const ReplacementModal: React.FC<{
         >
           手填型号（补寄配件）
         </Button>
+        {errs.error('chosen')}
         <div
           style={{
             padding: '12px 14px',

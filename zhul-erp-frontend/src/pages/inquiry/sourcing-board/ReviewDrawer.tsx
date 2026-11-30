@@ -198,6 +198,7 @@ const ReviewDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={!!taskId}
       onClose={onClose}
       size={wide ? 820 : '100%'}

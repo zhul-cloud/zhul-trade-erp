@@ -3,6 +3,7 @@ import { App, Button, Input, Modal, Space, Upload } from 'antd';
 import { CloudUpload } from 'lucide-react';
 import React, { useState } from 'react';
 import ChunkUploadList, { useChunkUploads } from '@/components/ChunkUploadList';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
   ATTACHMENT_ACCEPT,
@@ -57,16 +58,18 @@ const AppendModal: React.FC<{
     });
   };
 
+  const errs = useFieldErrors(
+    {
+      content:
+        !content.trim() &&
+        files.length === 0 &&
+        plates.length === 0 &&
+        '请粘贴追加的内容，或在下面上传附件',
+    },
+    open,
+  );
   const start = async (manual: boolean) => {
-    if (
-      !manual &&
-      !content.trim() &&
-      files.length === 0 &&
-      plates.length === 0
-    ) {
-      message.error('请粘贴追加的内容或上传附件');
-      return;
-    }
+    if (!manual && !errs.validate()) return;
     setSaving(true);
     try {
       const a = await inquiryApi.startAppend(inquiryId, {
@@ -128,6 +131,7 @@ const AppendModal: React.FC<{
         只解析这次追加的内容；确认后新型号接在原有型号后面，待询价的会生成新的询价任务，原有型号和报价不受影响。
       </div>
       <Input.TextArea
+        status={errs.status('content')}
         rows={5}
         maxLength={20000}
         value={content}
@@ -135,6 +139,7 @@ const AppendModal: React.FC<{
         placeholder="把客户新发来的型号粘贴到这里"
         style={{ marginBottom: 12 }}
       />
+      {errs.error('content')}
       <Upload.Dragger
         multiple
         accept={ATTACHMENT_ACCEPT}

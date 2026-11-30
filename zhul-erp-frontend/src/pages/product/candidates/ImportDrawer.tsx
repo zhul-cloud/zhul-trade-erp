@@ -216,6 +216,7 @@ export const ImportDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={close}
       size="min(1100px, 96vw)"

@@ -1083,7 +1083,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
           {detail.tasks.map((t) => (
             <Card key={t.id} style={{ padding: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ color: palette.link, fontWeight: 600 }}>
+                <span style={{ color: palette.ink, fontWeight: 600 }}>
                   {t.taskCode}
                 </span>
                 <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
@@ -1329,7 +1329,11 @@ const DownstreamList: React.FC<{
                 style={{ display: 'flex', justifyContent: 'space-between' }}
               >
                 {path ? (
-                  <Link to={path(r.id)} onClick={onNavigate}>
+                  <Link
+                    to={path(r.id)}
+                    onClick={onNavigate}
+                    className="zhul-link zhul-link-doc"
+                  >
                     {r.no}
                   </Link>
                 ) : (

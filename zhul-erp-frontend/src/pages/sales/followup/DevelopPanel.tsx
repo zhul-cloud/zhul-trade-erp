@@ -13,6 +13,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Flag, Repeat } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import FieldLabel from '@/components/FieldLabel';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -450,9 +451,7 @@ export const StopDevelopModal: React.FC<{
           {item?.suggestNurture && ' · 序列发完仍没回复'}
         </div>
       </div>
-      <div style={{ fontSize: 13, marginBottom: 6 }}>
-        <span style={{ color: palette.red }}>* </span>停止原因
-      </div>
+      <FieldLabel required>停止原因</FieldLabel>
       <div style={{ display: 'grid', gap: 8 }}>
         {STOP_GROUPS.map((g) => {
           const on = groupOf(reason) === g.key;
@@ -494,12 +493,9 @@ export const StopDevelopModal: React.FC<{
           );
         })}
       </div>
-      <div style={{ fontSize: 13, margin: '12px 0 6px' }}>
-        {reason === STOP.OTHER && (
-          <span style={{ color: palette.red }}>* </span>
-        )}
+      <FieldLabel required={reason === STOP.OTHER} style={{ marginTop: 12 }}>
         说明{reason === STOP.OTHER ? '' : '（选填）'}
-      </div>
+      </FieldLabel>
       <Input.TextArea
         rows={2}
         maxLength={200}

@@ -50,6 +50,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/ListLayout';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import type { Palette } from '@/theme/palette';
 import { POPUP_SHADOW } from '@/theme/palette';
 import {
@@ -822,9 +823,7 @@ const AiSettingsPage: React.FC = () => {
     if (c.mode === 'api') {
       subtitle = c.hasKey ? (
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontFamily: 'JetBrains Mono, monospace' }}>
-            {c.apiKeyMasked}
-          </span>
+          <span style={{ fontFamily: MONO_FONT }}>{c.apiKeyMasked}</span>
           {canEdit && isSel && !showKeyEditor && (
             <Button
               type="link"

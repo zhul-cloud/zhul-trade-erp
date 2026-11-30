@@ -17,6 +17,9 @@ import {
 import dayjs from 'dayjs';
 import { Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
 import { useCountries } from '@/pages/product/components/useCountries';
 import type { ProductOption } from '@/pages/product/service';
@@ -199,12 +202,9 @@ export const ConvertOrderModal: React.FC<{
           </Checkbox>
           {payLater && (
             <div style={{ marginTop: 10 }}>
-              <div
-                style={{ marginBottom: 6, fontSize: 13, color: palette.sub }}
-              >
-                原因 <span style={{ color: palette.red }}>*</span>{' '}
-                <span style={{ color: palette.mute }}>200 字以内</span>
-              </div>
+              <FieldLabel required hint="200 字以内">
+                原因
+              </FieldLabel>
               <Input.TextArea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -217,9 +217,7 @@ export const ConvertOrderModal: React.FC<{
           )}
         </div>
       )}
-      <div style={{ marginBottom: 6, fontSize: 13, color: palette.sub }}>
-        销售日期 <span style={{ color: palette.red }}>*</span>
-      </div>
+      <FieldLabel required>销售日期</FieldLabel>
       <DatePicker
         style={{ width: '100%' }}
         value={date}
@@ -602,13 +600,14 @@ export const CreateOrderDrawer: React.FC<{
 
   const head = (text: string, width: number | string, required = false) => (
     <div style={{ width, fontSize: 12, color: palette.mute, flexShrink: 0 }}>
+      {required && <span style={{ color: palette.red }}>* </span>}
       {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
     </div>
   );
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(1240px, 96vw)"
@@ -635,12 +634,9 @@ export const CreateOrderDrawer: React.FC<{
       }
     >
       {source ? (
-        <Alert
+        <Callout
           style={{ marginBottom: 16 }}
-          type="info"
-          showIcon
-          title={`已复制 ${source} 的客户、型号、数量、单价和费用，请核对后创建；订单号、销售日期、收款与进度都重新开始。`}
-        />
+        >{`已复制 ${source} 的客户、型号、数量、单价和费用，请核对后创建；订单号、销售日期、收款与进度都重新开始。`}</Callout>
       ) : (
         <div style={{ color: palette.mute, fontSize: 13, marginBottom: 16 }}>
           没有走报价单和 PI
@@ -714,9 +710,7 @@ export const CreateOrderDrawer: React.FC<{
           title={`${unarchived.map((l) => l.reorderModel).join('、')} 还没有商品档案：建档后在该行搜索选中，不需要的直接删掉这一行`}
         />
       )}
-      <b style={{ display: 'block', marginBottom: 8 }}>
-        型号 <span style={{ color: palette.red }}>*</span>
-      </b>
+      <b style={{ display: 'block', marginBottom: 8 }}>型号</b>
       <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
         <div
           style={{
@@ -726,7 +720,7 @@ export const CreateOrderDrawer: React.FC<{
             color: palette.mute,
           }}
         >
-          型号<span style={{ color: palette.red }}> *</span>
+          <span style={{ color: palette.red }}>* </span>型号
         </div>
         {head('品牌', 110)}
         {head('品类', 110)}
@@ -931,12 +925,10 @@ export const CreateOrderDrawer: React.FC<{
           aria-label="备注"
         />
       </div>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginTop: 16 }}
-        title="新 / 老客户自动判断：这个客户之前有有效订单的记为老客户。汇率取当前系统汇率。"
-      />
+      <Callout style={{ marginTop: 16 }}>
+        新 /
+        老客户自动判断：这个客户之前有有效订单的记为老客户。汇率取当前系统汇率。
+      </Callout>
     </Drawer>
   );
 };
@@ -1064,12 +1056,9 @@ export const ProgressModal: React.FC<{
         onChange={(e) => setNote(e.target.value)}
       />
       {code && (
-        <Alert
-          type="info"
-          showIcon
+        <Callout
           style={{ marginTop: 14 }}
-          title={`订单状态取所有型号中最靠前的进度：更新后本单为「${slowestName}」`}
-        />
+        >{`订单状态取所有型号中最靠前的进度：更新后本单为「${slowestName}」`}</Callout>
       )}
     </Modal>
   );
@@ -1455,6 +1444,7 @@ export const NewOrderDrawer: React.FC<{
   return (
     <>
       <Drawer
+        mask={{ closable: false }}
         open={open && !pi}
         onClose={onClose}
         size="min(880px, 96vw)"
@@ -1551,15 +1541,11 @@ export const NewOrderDrawer: React.FC<{
             {list === undefined ? (
               <Skeleton active paragraph={{ rows: 4 }} />
             ) : list.length === 0 ? (
-              <Alert
-                type="info"
-                showIcon
-                title={
-                  keyword.trim()
-                    ? '没有符合条件的 PI'
-                    : '现在没有可以转订单的 PI：PI 需要已发送、有水单或到账，且没有未发送的新版本'
-                }
-              />
+              <Callout>
+                {keyword.trim()
+                  ? '没有符合条件的 PI'
+                  : '现在没有可以转订单的 PI：PI 需要已发送、有水单或到账，且没有未发送的新版本'}
+              </Callout>
             ) : (
               list.map((p) => {
                 const on = picked === p.id;
@@ -1743,6 +1729,12 @@ export const EditFeesModal: React.FC<{
     );
   }, [order]);
 
+  const errs = useFieldErrors(
+    {
+      reason: !reason.trim() && '请填写修改原因',
+    },
+    order,
+  );
   if (!order) return null;
   const cur = order.currencyCode;
   const collected = order.fees.filter((f) => f.feeType === FEE_COLLECTION);
@@ -1775,10 +1767,7 @@ export const EditFeesModal: React.FC<{
   const changed = newTotal !== order.totalAmount;
 
   const submit = async () => {
-    if (!reason.trim()) {
-      message.error('请填写修改原因');
-      return;
-    }
+    if (!errs.validate()) return;
     // 费用订单没有型号，删光费用会成为 0 元订单（audit BUS-069）
     if (order.source === 4 && toFeeInputs(rows).length === 0) {
       message.error('费用订单至少要保留一行费用，不需要了请取消订单');
@@ -1862,10 +1851,9 @@ export const EditFeesModal: React.FC<{
           <div style={{ color: palette.sub }}>订单毛利按新合计重新计算</div>
         )}
       </div>
-      <b style={{ display: 'block', marginBottom: 6 }}>
-        修改原因 <span style={{ color: palette.red }}>*</span>
-      </b>
+      <FieldLabel required>修改原因</FieldLabel>
       <Input.TextArea
+        status={errs.status('reason')}
         rows={2}
         maxLength={200}
         showCount
@@ -1874,6 +1862,7 @@ export const EditFeesModal: React.FC<{
         onChange={(e) => setReason(e.target.value)}
         aria-label="修改原因"
       />
+      {errs.error('reason')}
     </Modal>
   );
 };
@@ -1933,10 +1922,9 @@ export const CreateFeeOrderModal: React.FC<{
   };
 
   const label = (text: string, required = false) => (
-    <div style={{ fontSize: 13, color: palette.sub, margin: '16px 0 8px' }}>
+    <FieldLabel required={required} style={{ marginTop: 16 }}>
       {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
+    </FieldLabel>
   );
 
   return (

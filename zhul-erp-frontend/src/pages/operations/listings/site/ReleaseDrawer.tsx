@@ -15,6 +15,7 @@ import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { formatDateTime } from '@/utils/format';
 import { usePermission } from '@/utils/permission';
 import { readBizError } from '../service';
@@ -32,7 +33,7 @@ import {
   stepName,
 } from './service';
 
-export const MONO = "'SFMono-Regular', Menlo, Consolas, monospace";
+export const MONO = MONO_FONT;
 
 type Tone = React.ComponentProps<typeof Pill>['tone'];
 export const RELEASE_TONE: Record<number, Tone> = {

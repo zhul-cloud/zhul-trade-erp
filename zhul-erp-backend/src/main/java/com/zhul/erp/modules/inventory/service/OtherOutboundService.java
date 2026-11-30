@@ -232,7 +232,7 @@ public class OtherOutboundService {
         }
         o.setAmountCny(total);
         mapper.updateById(o);
-        String text = InvConstants.OO_TYPE_NAMES.get(type) + "：" + picks.stream().mapToInt(Pick::qty).sum() + " 个，¥" + total
+        String text = InvConstants.OO_TYPE_NAMES.get(type) + "：" + picks.stream().mapToInt(Pick::qty).sum() + " 个，CNY " + total
                 + (o.getReason().isEmpty() ? "" : "，" + o.getReason())
                 + (source == null ? "" : "（来源 " + source.docNo() + "）");
         if (source == null) {

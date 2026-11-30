@@ -13,6 +13,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { CircleAlert, CircleCheck, Zap } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { ChoiceChips } from '@/components/ListLayout';
 import { useAppTheme } from '@/theme/AppTheme';
 import { BOARD_LABEL, Card, fmtDate, iso, SnoozeButton } from './components';
@@ -225,7 +226,6 @@ export const BatchFollowupModal: React.FC<{
   };
   const [channel, setChannel] = useState(1);
   const [note, setNote] = useState('');
-  const [nextError, setNextError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<BatchResult>();
   /** 保存时的勾选：保存后列表刷新、勾选清空，结果里仍要用 */
@@ -241,7 +241,6 @@ export const BatchFollowupModal: React.FC<{
     setDateTouched(false);
     setChannel(1);
     setNote('');
-    setNextError(false);
   }, [open]);
 
   const skips: { p: Picked; reason: string }[] = [];
@@ -275,15 +274,16 @@ export const BatchFollowupModal: React.FC<{
     if (open && !dateTouched) setNextDate(dayjs(suggestDay));
   }, [open, dateTouched, suggestDay]);
 
+  const errs = useFieldErrors(
+    {
+      next: !nextAction.trim() && '请写下一步要做什么',
+      date: !nextDate && '请选择什么时候做下一步',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!nextAction.trim()) {
-      setNextError(true);
-      return;
-    }
-    if (!nextDate) {
-      message.warning('请选择什么时候做下一步');
-      return;
-    }
+    if (!errs.validate() || !nextDate) return;
+
     setSaving(true);
     try {
       const r = await followupApi.batchRecord({
@@ -318,8 +318,8 @@ export const BatchFollowupModal: React.FC<{
         margin: '14px 0 6px',
       }}
     >
+      {required && <span style={{ color: palette.red }}>* </span>}
       {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
     </div>
   );
 
@@ -408,18 +408,12 @@ export const BatchFollowupModal: React.FC<{
         <Input
           value={nextAction}
           maxLength={NEXT_MAX}
-          status={nextError ? 'error' : undefined}
+          status={errs.status('next')}
           placeholder="例如：3 天后再发一次报价提醒，附最新库存"
-          onChange={(e) => {
-            setNextAction(e.target.value);
-            if (e.target.value.trim()) setNextError(false);
-          }}
+          onChange={(e) => setNextAction(e.target.value)}
         />
-        {nextError && (
-          <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
-            请写下一步要做什么
-          </div>
-        )}
+        {errs.error('next')}
+
         {label('什么时候', true)}
         <Space wrap>
           <ChoiceChips
@@ -434,6 +428,7 @@ export const BatchFollowupModal: React.FC<{
             }}
           />
           <DatePicker
+            status={errs.status('date')}
             size="small"
             style={{ height: 28 }}
             value={nextDate}
@@ -447,6 +442,7 @@ export const BatchFollowupModal: React.FC<{
             </span>
           )}
         </Space>
+        {errs.error('date')}
         {label('方式')}
         <Segmented
           value={channel}

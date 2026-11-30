@@ -4,6 +4,8 @@ import { App, Button, InputNumber, Modal, Segmented, Table } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CustomerCell } from '@/components/DocFields';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { readBizError } from '@/pages/sales/service';
@@ -12,7 +14,6 @@ import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   emptyPayout,
-  FieldLabel,
   PayoutFields,
   type PayoutValue,
   PlatformRefundFields,
@@ -228,6 +229,17 @@ const ProcessModal: React.FC<{
     }
   }, [target]);
 
+  const errs = useFieldErrors(
+    {
+      amount:
+        (!amount || (target && amount > target.row.pending)) &&
+        `金额须大于 0 且不超过 ${formatAmount(target?.row.pending ?? 0, target?.row.currencyCode ?? '')}`,
+      actualCny:
+        mode === 'REFUND' && !payout.actualCny && '请填写实际转出人民币',
+      files: mode === 'REFUND' && payout.files.length === 0 && '请上传凭证',
+    },
+    target,
+  );
   if (!target) return null;
   const r = target.row;
   const cur = r.currencyCode;
@@ -240,14 +252,7 @@ const ProcessModal: React.FC<{
   const viaPlatform = platform.length > 0;
 
   const submit = async () => {
-    if (!amount || amount > r.pending) {
-      message.error(`金额须大于 0 且不超过 ${formatAmount(r.pending, cur)}`);
-      return;
-    }
-    if (mode === 'REFUND' && (!payout.actualCny || payout.files.length === 0)) {
-      message.error('请填写实际转出人民币并上传凭证');
-      return;
-    }
+    if (!errs.validate() || !amount) return;
     setSaving(true);
     try {
       const list = await creditApi.processOverpaid({
@@ -315,7 +320,7 @@ const ProcessModal: React.FC<{
           ]}
         />
         <div>
-          <FieldLabel text={`金额（${cur}）`} required />
+          <FieldLabel required>{`金额（${cur}）`}</FieldLabel>
           <InputNumber<number>
             min={0.01}
             max={r.pending}
@@ -326,13 +331,15 @@ const ProcessModal: React.FC<{
               if (viaPlatform)
                 setPayout((p) => ({ ...p, actualCny: bookOf(v) ?? null }));
             }}
+            status={errs.status('amount')}
             style={{ width: '100%' }}
             aria-label="金额"
           />
+          {errs.error('amount')}
         </div>
         {mode === 'REFUND' && (
           <div>
-            <FieldLabel text="退回方式" required />
+            <FieldLabel required>退回方式</FieldLabel>
             <Segmented
               value={viaPlatform ? 'PLATFORM' : 'OFFLINE'}
               options={[
@@ -395,12 +402,14 @@ const ProcessModal: React.FC<{
               value={payout}
               onChange={setPayout}
               bookValue={bookValue}
+              errs={errs}
             />
           ) : (
             <PayoutFields
               value={payout}
               onChange={setPayout}
               bookValue={bookValue}
+              errs={errs}
             />
           ))}
         <div style={{ fontSize: 12, color: palette.mute }}>

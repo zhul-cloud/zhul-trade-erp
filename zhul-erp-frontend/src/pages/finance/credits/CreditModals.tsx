@@ -10,6 +10,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Calculator, Paperclip, Send, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { customerApi } from '@/pages/customer/service';
 import { readBizError } from '@/pages/sales/service';
 import { AttachmentWall } from '@/pages/warehouse/components';
@@ -21,20 +23,6 @@ import { ACCEPT_PROOF } from '../payables/components';
 import { type CreditAccount, creditApi, WITHDRAW_METHODS } from './service';
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
-
-/** 字段标题：必填带红星 */
-export const FieldLabel: React.FC<{
-  text: string;
-  required?: boolean;
-}> = ({ text, required }) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      {required && <span style={{ color: palette.red }}>* </span>}
-      {text}
-    </div>
-  );
-};
 
 /** 分组标题：图标 + 名称 */
 export const Section: React.FC<{ icon: React.ReactNode; title: string }> = ({
@@ -102,12 +90,19 @@ export const FxDiff: React.FC<{ value?: number; actual?: number | null }> = ({
   );
 };
 
+/** 转出字段的校验错误，由弹窗的 useFieldErrors 提供 */
+interface PayoutErrors {
+  status: (k: 'actualCny' | 'files') => 'error' | undefined;
+  error: (k: 'actualCny' | 'files') => React.ReactNode;
+}
+
 /** 多收原路退回平台：日期、实际退出人民币、平台退款截图（平台名称与订单号由后端按原收款记录） */
 export const PlatformRefundFields: React.FC<{
   value: PayoutValue;
   onChange: (v: PayoutValue) => void;
   bookValue?: number;
-}> = ({ value, onChange, bookValue }) => (
+  errs: PayoutErrors;
+}> = ({ value, onChange, bookValue, errs }) => (
   <>
     <div
       style={{
@@ -117,7 +112,7 @@ export const PlatformRefundFields: React.FC<{
       }}
     >
       <div>
-        <FieldLabel text="退回日期" required />
+        <FieldLabel required>退回日期</FieldLabel>
         <DatePicker
           value={value.date}
           allowClear={false}
@@ -127,21 +122,23 @@ export const PlatformRefundFields: React.FC<{
         />
       </div>
       <div>
-        <FieldLabel text="实际退出人民币" required />
+        <FieldLabel required>实际退出人民币</FieldLabel>
         <InputNumber<number>
           min={0.01}
           precision={2}
           prefix="CNY"
           value={value.actualCny}
+          status={errs.status('actualCny')}
           onChange={(v) => onChange({ ...value, actualCny: v })}
           style={{ width: '100%' }}
           aria-label="实际退出人民币"
         />
+        {errs.error('actualCny')}
       </div>
     </div>
     <FxDiff value={bookValue} actual={value.actualCny} />
     <div>
-      <FieldLabel text="凭证（平台退款截图）" required />
+      <FieldLabel required>凭证（平台退款截图）</FieldLabel>
       <AttachmentWall
         ownerType="REFUND"
         value={value.files}
@@ -149,6 +146,7 @@ export const PlatformRefundFields: React.FC<{
         max={10}
         accept={ACCEPT_PROOF}
       />
+      {errs.error('files')}
     </div>
   </>
 );
@@ -187,7 +185,8 @@ export const PayoutFields: React.FC<{
   onChange: (v: PayoutValue) => void;
   /** 账面价值（人民币），用于实时显示汇兑差额 */
   bookValue?: number;
-}> = ({ value, onChange, bookValue }) => (
+  errs: PayoutErrors;
+}> = ({ value, onChange, bookValue, errs }) => (
   <>
     <div
       style={{
@@ -197,7 +196,7 @@ export const PayoutFields: React.FC<{
       }}
     >
       <div>
-        <FieldLabel text="转出日期" required />
+        <FieldLabel required>转出日期</FieldLabel>
         <DatePicker
           value={value.date}
           allowClear={false}
@@ -207,7 +206,7 @@ export const PayoutFields: React.FC<{
         />
       </div>
       <div>
-        <FieldLabel text="转出方式" required />
+        <FieldLabel required>转出方式</FieldLabel>
         <AutoComplete
           value={value.methodName}
           options={WITHDRAW_METHODS.map((m) => ({ value: m.value }))}
@@ -217,19 +216,21 @@ export const PayoutFields: React.FC<{
         />
       </div>
       <div>
-        <FieldLabel text="实际转出人民币" required />
+        <FieldLabel required>实际转出人民币</FieldLabel>
         <InputNumber<number>
           min={0.01}
           precision={2}
           prefix="CNY"
           value={value.actualCny}
+          status={errs.status('actualCny')}
           onChange={(v) => onChange({ ...value, actualCny: v })}
           style={{ width: '100%' }}
           aria-label="实际转出人民币"
         />
+        {errs.error('actualCny')}
       </div>
       <div>
-        <FieldLabel text="收款账户" />
+        <FieldLabel>收款账户</FieldLabel>
         <Input
           value={value.payeeAccount}
           maxLength={128}
@@ -240,7 +241,7 @@ export const PayoutFields: React.FC<{
     </div>
     <FxDiff value={bookValue} actual={value.actualCny} />
     <div>
-      <FieldLabel text="凭证（转账截图）" required />
+      <FieldLabel required>凭证（转账截图）</FieldLabel>
       <AttachmentWall
         ownerType="REFUND"
         value={value.files}
@@ -248,6 +249,7 @@ export const PayoutFields: React.FC<{
         max={10}
         accept={ACCEPT_PROOF}
       />
+      {errs.error('files')}
     </div>
   </>
 );
@@ -274,6 +276,14 @@ export const WithdrawModal: React.FC<{
     }
   }, [open, account]);
 
+  const errs = useFieldErrors(
+    {
+      amount: !amount && '请填写转出金额',
+      actualCny: !payout.actualCny && '请填写实际转出人民币',
+      files: payout.files.length === 0 && '请上传转账截图',
+    },
+    open,
+  );
   if (!account) return null;
   const cur = account.currencyCode;
   // 账面价值按可用余额的平均锁定价值估算；实际以先进先出为准
@@ -284,10 +294,7 @@ export const WithdrawModal: React.FC<{
   const over = amount != null && amount > account.available;
 
   const submit = async () => {
-    if (!amount || over || !payout.actualCny || payout.files.length === 0) {
-      message.error('请填写转出金额、实际转出人民币并上传凭证');
-      return;
-    }
+    if (!errs.validate() || !amount || over) return;
     setSaving(true);
     try {
       const r = await creditApi.withdraw({
@@ -347,16 +354,17 @@ export const WithdrawModal: React.FC<{
         </div>
         <Section icon={<Send size="1em" />} title="转出信息" />
         <div>
-          <FieldLabel text={`转出金额（${cur}）`} required />
+          <FieldLabel required>{`转出金额（${cur}）`}</FieldLabel>
           <InputNumber<number>
             min={0.01}
             precision={2}
             value={amount}
             onChange={setAmount}
-            status={over ? 'error' : undefined}
+            status={over ? 'error' : errs.status('amount')}
             style={{ width: '100%' }}
             aria-label="转出金额"
           />
+          {errs.error('amount')}
           {over && (
             <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
               可用余额只有 {formatAmount(account.available, cur)}
@@ -369,6 +377,7 @@ export const WithdrawModal: React.FC<{
           value={payout}
           onChange={setPayout}
           bookValue={bookValue}
+          errs={errs}
         />
         <Input
           placeholder="说明（选填）"
@@ -401,7 +410,6 @@ export const AdjustModal: React.FC<{
   const [amount, setAmount] = useState<number | null>(null);
   const [cny, setCny] = useState<number | null>(null);
   const [reason, setReason] = useState('');
-  const [touched, setTouched] = useState(false);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -431,7 +439,6 @@ export const AdjustModal: React.FC<{
     setAmount(null);
     setCny(null);
     setReason('');
-    setTouched(false);
     setFiles([]);
   }, [open, account]);
 
@@ -441,21 +448,20 @@ export const AdjustModal: React.FC<{
     setUnitId((cur) => cur ?? bu.myUnitId);
   }, [open, account, bu.enabled, bu.myUnitId]);
 
-  const reasonMissing = touched && !reason.trim();
+  const errs = useFieldErrors(
+    {
+      customer: !customerId && '请选择客户',
+      unit: bu.enabled && !account && unitId == null && '请选择事业部',
+      amount: !amount && '请填写金额，不能为 0',
+      cny: (amount ?? 0) > 0 && !cny && '请填写人民币价值',
+      reason: !reason.trim() && '请填写调整原因',
+    },
+    open,
+  );
   const submit = async () => {
-    setTouched(true);
-    if (!customerId || !amount || !reason.trim()) {
-      return;
-    }
     // 启用事业部后余额按「客户 + 币种 + 事业部」隔离，不选事业部的余额哪张 PI 都抵扣不了
-    if (bu.enabled && !account && unitId == null) {
-      message.error('请选择事业部');
-      return;
-    }
-    if (amount > 0 && !cny) {
-      message.error('请填写人民币价值');
-      return;
-    }
+    if (!errs.validate() || !customerId || !amount) return;
+
     setSaving(true);
     try {
       await creditApi.adjust({
@@ -506,8 +512,9 @@ export const AdjustModal: React.FC<{
           }}
         >
           <div>
-            <FieldLabel text="客户" required />
+            <FieldLabel required>客户</FieldLabel>
             <Select
+              status={errs.status('customer')}
               value={customerId}
               onChange={setCustomerId}
               options={customers}
@@ -517,17 +524,20 @@ export const AdjustModal: React.FC<{
               showSearch={{ filterOption: false, onSearch: search }}
               onFocus={() => customers.length === 0 && search('')}
             />
+            {errs.error('customer')}
           </div>
           {bu.enabled && (
             <div>
-              <FieldLabel text="事业部" required />
+              <FieldLabel required>事业部</FieldLabel>
               <Select
+                status={errs.status('unit')}
                 value={unitId}
                 onChange={setUnitId}
                 disabled={!!account}
                 options={bu.units.map((u) => ({ value: u.id, label: u.name }))}
                 style={{ width: '100%' }}
               />
+              {errs.error('unit')}
             </div>
           )}
         </div>
@@ -540,7 +550,7 @@ export const AdjustModal: React.FC<{
           }}
         >
           <div>
-            <FieldLabel text="币种" required />
+            <FieldLabel required>币种</FieldLabel>
             <Select
               value={currency}
               onChange={setCurrency}
@@ -553,18 +563,21 @@ export const AdjustModal: React.FC<{
             />
           </div>
           <div>
-            <FieldLabel text="金额（负数为减少）" required />
+            <FieldLabel required>金额（负数为减少）</FieldLabel>
             <InputNumber<number>
+              status={errs.status('amount')}
               precision={2}
               value={amount}
               onChange={setAmount}
               style={{ width: '100%' }}
               aria-label="调整金额"
             />
+            {errs.error('amount')}
           </div>
           <div>
-            <FieldLabel text="人民币价值" required={(amount ?? 0) > 0} />
+            <FieldLabel required={(amount ?? 0) > 0}>人民币价值</FieldLabel>
             <InputNumber<number>
+              status={errs.status('cny')}
               min={0.01}
               precision={2}
               prefix="CNY"
@@ -574,6 +587,7 @@ export const AdjustModal: React.FC<{
               style={{ width: '100%' }}
               aria-label="人民币价值"
             />
+            {errs.error('cny')}
           </div>
         </div>
         <div style={{ fontSize: 12, color: palette.mute, marginTop: -8 }}>
@@ -582,20 +596,16 @@ export const AdjustModal: React.FC<{
             : '按旧系统的账面价值填写'}
         </div>
         <div>
-          <FieldLabel text="调整原因" required />
+          <FieldLabel required>调整原因</FieldLabel>
           <Input.TextArea
             value={reason}
             maxLength={500}
             rows={2}
-            status={reasonMissing ? 'error' : undefined}
+            status={errs.status('reason')}
             placeholder="请说明为什么调整，如「旧 ERP 余额迁移」"
             onChange={(e) => setReason(e.target.value)}
           />
-          {reasonMissing && (
-            <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
-              请填写调整原因
-            </div>
-          )}
+          {errs.error('reason')}
         </div>
         <div>
           <Section icon={<Paperclip size="1em" />} title="凭证（选填）" />

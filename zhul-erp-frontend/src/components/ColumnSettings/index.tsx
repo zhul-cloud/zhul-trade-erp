@@ -162,6 +162,15 @@ export const autoFill = <C extends Col>(
   };
 };
 
+/** 竖向滚动条的最大宽度（各系统 7–17px），留余量 */
+const SCROLLBAR = 20;
+/**
+ * 表格区宽度变窄立即跟，变宽要超过滚动条宽度才补列：补上的「创建」「更新」是两行，行会变高，
+ * 页面刚好一屏高时竖向滚动条随补列出现、随收列消失，宽度差几像素，来回补收会让页面报错（UI-129）
+ */
+export const nextAvail = (old: number, w: number) =>
+  w < old || w - old >= SCROLLBAR ? w : old;
+
 /** 按租户加登录账号区分（不同租户可能有同名账号） */
 const userKey = () => {
   try {
@@ -312,7 +321,7 @@ export function useColumnSettings<C extends Col>(
           (sel?.offsetWidth ?? 0) -
           (expand?.offsetWidth ?? 0),
       );
-      setAvail((old) => (Math.abs(old - w) >= 1 ? w : old));
+      setAvail((old) => nextAvail(old, w));
     };
     measure();
     const ro = new ResizeObserver(measure);

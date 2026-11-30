@@ -35,6 +35,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -107,8 +108,11 @@ public class BossWidgets {
             if (perm.canAccessMenu(FX)) {
                 List<FxPendingVO> pending = fx.pending();
                 tags = W.note(pending.isEmpty() ? "未结汇外币：没有" : "未结汇外币");
-                tags.setTags(pending.stream()
-                        .map(p -> p.getCurrencyCode() + " " + p.getBalance().setScale(2, RoundingMode.HALF_UP).toPlainString())
+                // 各事业部分开结汇，这里按币种合计，同一币种只出现一次
+                Map<String, BigDecimal> byCurrency = new LinkedHashMap<>();
+                pending.forEach(p -> byCurrency.merge(p.getCurrencyCode(), p.getBalance(), BigDecimal::add));
+                tags.setTags(byCurrency.entrySet().stream()
+                        .map(e -> e.getKey() + " " + money(e.getValue()))
                         .toList());
             }
             return W.of(items.isEmpty() ? null : W.metrics(items), tags);

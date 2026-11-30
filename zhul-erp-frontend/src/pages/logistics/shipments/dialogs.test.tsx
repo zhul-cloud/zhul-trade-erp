@@ -43,9 +43,9 @@ beforeEach(() => jest.clearAllMocks());
 it('默认我们的货代：运单号必填；改选客户的货代后只填日期即可确认已交货代', async () => {
   (logisticsApi.ship as jest.Mock).mockResolvedValue(sh);
   open();
-  expect(
-    screen.getByRole('button', { name: /确认出运/ }).hasAttribute('disabled'),
-  ).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: /确认出运/ }));
+  expect(await screen.findByText('请填写运单号')).toBeTruthy();
+  expect(logisticsApi.ship).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('客户的货代'));
   const ok = screen.getByRole('button', { name: /确认已交货代/ });
   expect(ok.hasAttribute('disabled')).toBe(false);

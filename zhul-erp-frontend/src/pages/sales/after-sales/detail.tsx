@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RelatedDocsCard } from '@/components/DocFields/DocPage';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import {
   useOnReactivate,
@@ -117,6 +118,10 @@ const AfterSalesDetail: React.FC = () => {
   // 跟进记录写了内容或传了附件还没保存：离开前确认（audit UI-066）
   useUnsavedGuard(!!note.trim() || noteFiles.length > 0);
 
+  const errs = useFieldErrors({
+    note: !note.trim() && '请填写跟进内容',
+  });
+
   if (error) return <ErrorHint page message={error} onRetry={load} />;
   if (!a) return <Skeleton active paragraph={{ rows: 12 }} />;
 
@@ -164,10 +169,7 @@ const AfterSalesDetail: React.FC = () => {
   );
 
   const saveNote = async () => {
-    if (!note.trim()) {
-      message.error('请填写跟进内容');
-      return;
-    }
+    if (!errs.validate()) return;
     setSaving(true);
     try {
       setA(
@@ -349,6 +351,7 @@ const AfterSalesDetail: React.FC = () => {
           }}
         >
           <Input.TextArea
+            status={errs.status('note')}
             id="after-sales-note"
             rows={2}
             maxLength={1000}
@@ -357,6 +360,7 @@ const AfterSalesDetail: React.FC = () => {
             placeholder="写下这次跟进的内容、客户回复或供应商结论…"
             aria-label="跟进内容"
           />
+          {errs.error('note')}
           <div
             style={{
               display: 'flex',
@@ -464,7 +468,7 @@ const AfterSalesDetail: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <button
                 type="button"
-                className="zhul-link"
+                className="zhul-link zhul-link-doc"
                 onClick={() => history.push(`/sales/orders/${r.soId}`)}
               >
                 {r.soNo}
@@ -859,7 +863,7 @@ const AfterSalesDetail: React.FC = () => {
                 {' · 订单 '}
                 <button
                   type="button"
-                  className="zhul-link"
+                  className="zhul-link zhul-link-doc"
                   onClick={() => history.push(`/sales/orders/${a.soId}`)}
                 >
                   {a.soNo}

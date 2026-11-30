@@ -3,6 +3,8 @@ import { App, DatePicker, Input, Modal, Segmented, Select, Space } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { Pill } from '@/pages/inquiry/shared/components';
 import type { Tone } from '@/pages/inquiry/shared/constants';
 import {
@@ -122,15 +124,16 @@ export const PayModal: React.FC<{
       })
       .catch(() => setAccounts([]));
   }, [target]);
+  const errs = useFieldErrors(
+    {
+      account: !accountId && '请选择付款账户',
+      files: files.length === 0 && '请上传转账截图',
+    },
+    target,
+  );
   const submit = async () => {
-    if (!target || files.length === 0) {
-      message.error('请上传转账截图');
-      return;
-    }
-    if (!accountId) {
-      message.error('请选择付款账户');
-      return;
-    }
+    if (!errs.validate() || !target || !accountId) return;
+
     setSaving(true);
     try {
       const body = {
@@ -210,48 +213,63 @@ export const PayModal: React.FC<{
             ))}
           </div>
         )}
-        <Segmented<number>
-          value={method}
-          onChange={(m) => {
-            setMethod(m);
-            // 公司对公选对公账户，私对私选对私账户
-            const list = accounts.filter(
-              (a) => (a.accountType === 2) === (m === 3),
-            );
-            setAccountId((list.find((a) => a.isDefault) ?? list[0])?.id);
-          }}
-          options={[
-            { label: '公司对公', value: 1 },
-            { label: '私对私', value: 3 },
-          ]}
-        />
-        <Select
-          aria-label="付款账户"
-          style={{ width: '100%' }}
-          value={accountId}
-          onChange={setAccountId}
-          placeholder={method === 3 ? '选择对私账户' : '选择对公账户'}
-          notFoundContent={`没有${method === 3 ? '对私' : '对公'}的人民币账户，请先在「收款账户」里添加`}
-          options={accounts
-            .filter((a) => (a.accountType === 2) === (method === 3))
-            .map((a) => ({
-              value: a.id,
-              label: <BankAccountLabel account={a} name />,
-            }))}
-        />
-        <DatePicker
-          value={date}
-          onChange={(d) => d && setDate(d)}
-          disabledDate={(d) => d.isAfter(dayjs(), 'day')}
-          allowClear={false}
-        />
-        <AttachmentWall
-          ownerType="REIMBURSE"
-          value={files}
-          onChange={setFiles}
-          max={10}
-          accept={ACCEPT_PROOF}
-        />
+        <div>
+          <FieldLabel required>付款方式</FieldLabel>
+          <Segmented<number>
+            value={method}
+            onChange={(m) => {
+              setMethod(m);
+              // 公司对公选对公账户，私对私选对私账户
+              const list = accounts.filter(
+                (a) => (a.accountType === 2) === (m === 3),
+              );
+              setAccountId((list.find((a) => a.isDefault) ?? list[0])?.id);
+            }}
+            options={[
+              { label: '公司对公', value: 1 },
+              { label: '私对私', value: 3 },
+            ]}
+          />
+        </div>
+        <div>
+          <FieldLabel required>付款账户</FieldLabel>
+          <Select
+            status={errs.status('account')}
+            aria-label="付款账户"
+            style={{ width: '100%' }}
+            value={accountId}
+            onChange={setAccountId}
+            placeholder={method === 3 ? '选择对私账户' : '选择对公账户'}
+            notFoundContent={`没有${method === 3 ? '对私' : '对公'}的人民币账户，请先在「收款账户」里添加`}
+            options={accounts
+              .filter((a) => (a.accountType === 2) === (method === 3))
+              .map((a) => ({
+                value: a.id,
+                label: <BankAccountLabel account={a} name />,
+              }))}
+          />
+          {errs.error('account')}
+        </div>
+        <div>
+          <FieldLabel required>付款日期</FieldLabel>
+          <DatePicker
+            value={date}
+            onChange={(d) => d && setDate(d)}
+            disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+            allowClear={false}
+          />
+        </div>
+        <div>
+          <FieldLabel required>转账截图</FieldLabel>
+          <AttachmentWall
+            ownerType="REIMBURSE"
+            value={files}
+            onChange={setFiles}
+            max={10}
+            accept={ACCEPT_PROOF}
+          />
+          {errs.error('files')}
+        </div>
         {batch && (
           <div style={{ fontSize: 12, color: palette.mute }}>
             截图会挂到每张报销单上；确认后每张报销单各生成一张报销付款单

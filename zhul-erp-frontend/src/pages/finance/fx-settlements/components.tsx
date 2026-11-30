@@ -18,7 +18,7 @@ export const ReceiptWho: React.FC<{ r: ReceiptRow }> = ({ r }) => {
   return (
     <div>
       {r.piNo ? (
-        <span style={{ color: palette.link }}>{r.piNo}</span>
+        <span style={{ color: palette.ink, fontWeight: 600 }}>{r.piNo}</span>
       ) : (
         <span style={{ color: palette.mute }}>未认领</span>
       )}

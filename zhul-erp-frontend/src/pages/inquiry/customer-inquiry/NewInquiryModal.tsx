@@ -473,11 +473,7 @@ const NewInquiryModal: React.FC<{
             rules={[{ required: true, message: '请选择询盘等级' }]}
             extra="S 最优先、C 最低；采购按等级决定先处理哪个询盘，之后可在详情里调整"
           >
-            <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
-              options={levelOptions}
-            />
+            <Radio.Group optionType="button" options={levelOptions} />
           </Form.Item>
           {opps && (
             <Form.Item
@@ -506,7 +502,7 @@ const NewInquiryModal: React.FC<{
                           gap: 8,
                         }}
                       >
-                        <span style={{ color: palette.link }}>
+                        <span style={{ color: palette.ink }}>
                           {o.opportunityCode}
                         </span>
                         <Pill tone="violet">{o.stageName}</Pill>

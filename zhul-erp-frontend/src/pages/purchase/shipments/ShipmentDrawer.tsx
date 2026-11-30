@@ -14,6 +14,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Check, Image, Info, List, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import FieldLabel from '@/components/FieldLabel';
 import { type Forwarder, forwarderApi } from '@/pages/logistics/service';
 import {
   AttachmentWall,
@@ -215,6 +216,7 @@ const ShipmentDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       size="min(820px, 96vw)"
       onClose={onClose}
@@ -278,9 +280,7 @@ const ShipmentDrawer: React.FC<{
           </div>
           {direct && (
             <div style={{ marginBottom: 12 }}>
-              <div style={{ color: palette.sub, marginBottom: 6 }}>
-                货代 <span style={{ color: palette.red }}>*</span>
-              </div>
+              <FieldLabel required>货代</FieldLabel>
               <Select
                 value={forwarderId}
                 onChange={setForwarderId}

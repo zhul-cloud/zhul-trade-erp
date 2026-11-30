@@ -463,7 +463,7 @@ public class PurchaseRequirementServiceImpl implements PurchaseRequirementServic
         int max = x.ordered() > 0 ? notOrdered : r.getQuantity() - 1;
         int n = req.getQuantity();
         if (max <= 0) {
-            throw new BizException("这条需求已经全部下单，不能拆分");
+            throw new BizException(x.ordered() > 0 ? "这条需求已经全部下单，不能拆分" : "需求只有 1 个，不能拆分");
         }
         if (n > max) {
             throw new BizException("最多能拆出 " + max + " 个");

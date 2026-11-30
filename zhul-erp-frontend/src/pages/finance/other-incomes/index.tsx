@@ -17,6 +17,8 @@ import { Eye, Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   FilterCard,
   FilterField,
@@ -88,11 +90,16 @@ export const IncomeModal: React.FC<{
         : (bu.myUnitId ?? PUBLIC_UNIT),
     );
   }, [open, editing, bu.myUnitId]);
+  const errs = useFieldErrors(
+    {
+      category: !category && '请选择类别',
+      amount: !amount && '请填写金额',
+      remark: !remark.trim() && '请填写说明',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!category || !amount || !remark.trim()) {
-      message.error('请填写类别、金额与说明');
-      return;
-    }
+    if (!errs.validate() || !category || !amount) return;
     const body = {
       incomeDate: date.format('YYYY-MM-DD'),
       category,
@@ -115,10 +122,7 @@ export const IncomeModal: React.FC<{
     }
   };
   const label = (t: string, req = true) => (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      {req && <span style={{ color: palette.red }}>* </span>}
-      {t}
-    </div>
+    <FieldLabel required={req}>{t}</FieldLabel>
   );
   return (
     <Modal
@@ -148,6 +152,7 @@ export const IncomeModal: React.FC<{
           <div style={{ flex: '1 1 150px' }}>
             {label('类别')}
             <Select
+              status={errs.status('category')}
               value={category}
               onChange={setCategory}
               style={{ width: '100%' }}
@@ -158,10 +163,12 @@ export const IncomeModal: React.FC<{
                   label: c.name,
                 }))}
             />
+            {errs.error('category')}
           </div>
           <div style={{ flex: '1 1 150px' }}>
             {label('金额')}
             <InputNumber<number>
+              status={errs.status('amount')}
               min={0.01}
               precision={2}
               prefix="CNY"
@@ -171,6 +178,7 @@ export const IncomeModal: React.FC<{
               style={{ width: '100%' }}
               aria-label="金额"
             />
+            {errs.error('amount')}
           </div>
         </div>
         {bu.enabled && (
@@ -188,11 +196,13 @@ export const IncomeModal: React.FC<{
         <div>
           {label('说明')}
           <Input
+            status={errs.status('remark')}
             maxLength={500}
             placeholder="如 信保 9 月返点"
             value={remark}
             onChange={(e) => setRemark(e.target.value)}
           />
+          {errs.error('remark')}
         </div>
         {editing ? (
           <div style={{ fontSize: 12, color: palette.mute }}>

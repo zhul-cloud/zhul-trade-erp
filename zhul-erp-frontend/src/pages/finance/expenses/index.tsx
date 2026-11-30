@@ -1,7 +1,6 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
-  Alert,
   App,
   Button,
   Checkbox,
@@ -18,9 +17,12 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   FilterCard,
   FilterField,
@@ -240,29 +242,41 @@ export const ExpenseDrawer: React.FC<{
   const allocTotal = round2(allocs.reduce((s, a) => s + (a.amount ?? 0), 0));
   const allocOk = allocs.length === 0 || allocTotal === round2(amount ?? 0);
 
+  const errs = useFieldErrors(
+    {
+      name: !name.trim() && '请填写名称',
+      amount: !amount && '请填写金额',
+      bank:
+        !editing &&
+        method === METHOD.PRIVATE &&
+        !bankAccountId &&
+        '请选择付款账户',
+      payeeName:
+        !editing &&
+        method === METHOD.PRIVATE &&
+        !payeeAccountName.trim() &&
+        '请填写对方户名',
+      payeeNo:
+        !editing &&
+        method === METHOD.PRIVATE &&
+        !payeeAccountNo.trim() &&
+        '请填写对方账号',
+      files:
+        !editing &&
+        method === METHOD.PRIVATE &&
+        files.length === 0 &&
+        '私对私请上传付款凭证',
+    },
+    open,
+  );
   const save = async () => {
-    if (!name.trim() || !amount) {
-      message.error('请填写名称和金额');
-      return;
-    }
+    if (!errs.validate() || !amount) return;
     if (!allocOk) {
       message.error('分摊合计须等于费用金额');
       return;
     }
     const isPrivate = !editing && method === METHOD.PRIVATE;
     if (isPrivate) {
-      if (!bankAccountId) {
-        message.error('请选择付款账户');
-        return;
-      }
-      if (!payeeAccountName.trim() || !payeeAccountNo.trim()) {
-        message.error('请填写对方户名和账号');
-        return;
-      }
-      if (files.length === 0) {
-        message.error('私对私请上传付款凭证');
-        return;
-      }
     }
     const body: SaveExpenseBody = {
       name: name.trim(),
@@ -312,14 +326,12 @@ export const ExpenseDrawer: React.FC<{
   };
 
   const label = (text: string, required = true) => (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      {required && <span style={{ color: palette.red }}>* </span>}
-      {text}
-    </div>
+    <FieldLabel required={required}>{text}</FieldLabel>
   );
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(780px, 96vw)"
@@ -336,22 +348,22 @@ export const ExpenseDrawer: React.FC<{
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         {locked && (
-          <Alert
-            type="info"
-            showIcon
-            title="金额、币种、收款方、付款方式与发生日期不能修改，录错请作废后重新登记"
-          />
+          <Callout>
+            金额、币种、收款方、付款方式与发生日期不能修改，录错请作废后重新登记
+          </Callout>
         )}
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
             {label('名称')}
             <Input
+              status={errs.status('name')}
               value={name}
               onChange={(e) => setName(e.target.value)}
               aria-label="名称"
               maxLength={64}
               placeholder="如 补发运费"
             />
+            {errs.error('name')}
           </div>
           <div style={{ width: 160 }}>
             {label('费用类别')}
@@ -485,6 +497,7 @@ export const ExpenseDrawer: React.FC<{
           <div style={{ width: 200 }}>
             {label('金额')}
             <InputNumber<number>
+              status={errs.status('amount')}
               min={0.01}
               precision={2}
               disabled={locked}
@@ -493,6 +506,7 @@ export const ExpenseDrawer: React.FC<{
               onChange={setAmount}
               aria-label="金额"
             />
+            {errs.error('amount')}
           </div>
         </div>
         {bu.enabled && (
@@ -550,6 +564,7 @@ export const ExpenseDrawer: React.FC<{
               <div style={{ flex: '1 1 100%' }}>
                 {label('付款账户')}
                 <Select
+                  status={errs.status('bank')}
                   style={{ width: '100%' }}
                   value={bankAccountId}
                   onChange={setBankAccountId}
@@ -561,6 +576,7 @@ export const ExpenseDrawer: React.FC<{
                   }))}
                   notFoundContent={`没有对私的 ${currency} 账户，请先在「收款账户」里添加`}
                 />
+                {errs.error('bank')}
               </div>
               <div>
                 {label('对方收款方式')}
@@ -578,21 +594,25 @@ export const ExpenseDrawer: React.FC<{
               <div style={{ flex: 1, minWidth: 160 }}>
                 {label('户名')}
                 <Input
+                  status={errs.status('payeeName')}
                   value={payeeAccountName}
                   onChange={(e) => setPayeeAccountName(e.target.value)}
                   aria-label="对方户名"
                   maxLength={50}
                 />
+                {errs.error('payeeName')}
               </div>
               <div style={{ flex: 1, minWidth: 180 }}>
                 {label('账号')}
                 <Input
+                  status={errs.status('payeeNo')}
                   value={payeeAccountNo}
                   onChange={(e) => setPayeeAccountNo(e.target.value)}
                   aria-label="对方账号"
                   maxLength={50}
                   placeholder={payeeChannel === 3 ? '银行卡号' : '手机号或账号'}
                 />
+                {errs.error('payeeNo')}
               </div>
             </div>
           )}
@@ -750,6 +770,7 @@ export const ExpenseDrawer: React.FC<{
                 max={10}
                 accept={ACCEPT_PROOF}
               />
+              {errs.error('files')}
             </div>
             <div>
               {label('说明', false)}

@@ -175,6 +175,29 @@ export const layout: RunTimeLayoutConfig = ({
   initialState,
   setInitialState,
 }) => {
+  /** 内容区外壳：样式同步、顶栏和主要内容容器，正常页面和无权限页共用 */
+  const shell = (body: React.ReactNode) => (
+    <>
+      <ShellThemeSync />
+      <ShellStyle />
+      <PasteToUpload />
+      <SiteFavicon
+        siteName={initialState?.appearance?.siteName}
+        logoUrl={initialState?.appearance?.logoUrl}
+      />
+      <SkipLink target="main-content" />
+      <TopBar>
+        <ThemeSettings />
+        <LangDropdown />
+        <NotificationBell />
+        <UserMenu />
+      </TopBar>
+      {/* 内容区：「跳到主要内容」的目标；antd 的 Layout.Content 已是 <main>，这里用 div */}
+      <div id="main-content" tabIndex={-1} style={{ outline: 'none' }}>
+        {body}
+      </div>
+    </>
+  );
   return {
     // 侧栏是悬浮卡片（外壳原型 F1）：宽 244，左侧留 16 的边距，所以占位 260；收起后图标栏 64，占位 80
     siderWidth: SIDER_WIDTH,
@@ -279,8 +302,9 @@ export const layout: RunTimeLayoutConfig = ({
     // Replace ProLayout's default ErrorBoundary with our offline-aware version,
     // so chunk load errors show friendly messages instead of "Something went wrong."
     ErrorBoundary,
-    // 没有页面权限：用公共空状态的「无权限」，不用 antd Result 的默认插画（UI-117，检查表 #20）
-    unAccessible: (
+    // 没有页面权限：用公共空状态的「无权限」，不用 antd Result 的默认插画（UI-117，检查表 #20）；
+    // umi 会用它替换整个内容区，所以外壳（顶栏、页签、样式）要一起渲染，否则顶栏消失、侧栏贴边（UI-129）
+    unAccessible: shell(
       <Panel style={{ padding: 24 }}>
         <EmptyState
           kind="forbidden"
@@ -292,41 +316,22 @@ export const layout: RunTimeLayoutConfig = ({
             </Link>
           }
         />
-      </Panel>
+      </Panel>,
     ),
-    // 增加一个 loading 的状态
-    childrenRender: (children) => (
-      <>
-        <ShellThemeSync />
-        <ShellStyle />
-        <PasteToUpload />
-        <SiteFavicon
-          siteName={initialState?.appearance?.siteName}
-          logoUrl={initialState?.appearance?.logoUrl}
-        />
-        <SkipLink target="main-content" />
-        <TopBar>
-          <ThemeSettings />
-          <LangDropdown />
-          <NotificationBell />
-          <UserMenu />
-        </TopBar>
-        {/* 内容区：「跳到主要内容」的目标；antd 的 Layout.Content 已是 <main>，这里用 div */}
-        <div id="main-content" tabIndex={-1} style={{ outline: 'none' }}>
-          {initialState?.currentUser ? (
-            <PageTabs
-              userKey={String(initialState.currentUser.userid ?? '')}
-              homePath={homePath(initialState)}
-              canOpen={(p) =>
-                (initialState.currentUser?.permissions ?? []).includes(p)
-              }
-            />
-          ) : (
-            children
-          )}
-        </div>
-      </>
-    ),
+    childrenRender: (children) =>
+      shell(
+        initialState?.currentUser ? (
+          <PageTabs
+            userKey={String(initialState.currentUser.userid ?? '')}
+            homePath={homePath(initialState)}
+            canOpen={(p) =>
+              (initialState.currentUser?.permissions ?? []).includes(p)
+            }
+          />
+        ) : (
+          children
+        ),
+      ),
     ...initialState?.settings,
     // 放在 settings 之后：浏览器标签标题「页面名称 - 系统名称」取外观，覆盖 defaultSettings 里写死的名称
     title: initialState?.appearance?.siteName ?? initialState?.settings?.title,

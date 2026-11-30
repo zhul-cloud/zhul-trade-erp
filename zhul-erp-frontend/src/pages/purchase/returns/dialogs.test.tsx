@@ -48,9 +48,7 @@ it('寄出：缺快递不提交；填了运费勾公司支付，不带垫付人'
   );
   const ok = screen.getByRole('button', { name: /寄\s*出/ });
   fireEvent.click(ok);
-  expect(
-    await screen.findByText('请填写寄出日期、快递公司和快递单号'),
-  ).toBeTruthy();
+  expect(await screen.findByText('请填写快递单号')).toBeTruthy();
   expect(purchaseReturnApi.ship).not.toHaveBeenCalled();
 
   expect(screen.queryByText('公司支付（不进待报销）')).toBeNull();
@@ -91,7 +89,7 @@ it('完成：售后退货必须填退款或抵扣，填 0 也可以', async () =
   const ok = screen.getByRole('button', { name: /完\s*成/ });
   fireEvent.click(ok);
   expect(
-    await screen.findByText('请填写供应商退款或抵扣金额（没有就填 0）'),
+    await screen.findByText('请填写供应商退款或抵扣金额，没有就填 0'),
   ).toBeTruthy();
   expect(purchaseReturnApi.complete).not.toHaveBeenCalled();
 

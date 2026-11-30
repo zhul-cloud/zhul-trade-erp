@@ -388,6 +388,7 @@ const ShootDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={id !== undefined}
       onClose={onClose}
       size="min(760px, 96vw)"

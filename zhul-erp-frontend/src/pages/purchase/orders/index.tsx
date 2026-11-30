@@ -25,6 +25,7 @@ import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { STOCK, useUserOptions } from '@/pages/sales/orders/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
@@ -321,7 +322,7 @@ const PurchaseOrderList: React.FC = () => {
         <div>
           <EllipsisText
             text={r.firstModel ?? '—'}
-            style={{ fontFamily: 'monospace' }}
+            style={{ fontFamily: MONO_FONT }}
           />
           {sub(
             palette.mute,

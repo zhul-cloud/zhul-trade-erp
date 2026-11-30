@@ -14,6 +14,8 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { LoaderCircle, UploadIcon, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { useLevels } from '@/pages/inquiry/shared/components';
 import { LEVEL_DEFAULT } from '@/pages/inquiry/shared/constants';
 import { inquiryApi } from '@/pages/inquiry/shared/service';
@@ -133,9 +135,7 @@ export const CloseModal: React.FC<{
           ? '无效商机不再出现在进行中，但会计入当天该渠道的「无效」统计。之后可以重新打开。'
           : `输单后商机结束，仍计入「有效」统计。之后可以重新打开，回到 ${detail.stageCode} ${detail.stageName}。`}
       </p>
-      <div style={{ marginBottom: 8 }}>
-        原因 <span style={{ color: palette.red }}>*</span>
-      </div>
+      <FieldLabel required>原因</FieldLabel>
       <Radio.Group
         value={reason}
         onChange={(e) => setReason(e.target.value)}
@@ -435,6 +435,15 @@ export const CreateInquiryModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const { levelOptions } = useLevels();
 
+  const errs = useFieldErrors(
+    {
+      content:
+        !attachmentId &&
+        !content.trim() &&
+        '请填写询盘内容，或在下面选一个附件作为解析来源',
+    },
+    open,
+  );
   return (
     <Modal
       open={open}
@@ -455,10 +464,7 @@ export const CreateInquiryModal: React.FC<{
       onCancel={onClose}
       onOk={async () => {
         const att = detail.attachments.find((a) => a.id === attachmentId);
-        if (!att && !content.trim()) {
-          message.error('请填写询盘内容，或选择一个附件作为解析来源');
-          return;
-        }
+        if (!errs.validate()) return;
         setSaving(true);
         let attachments: { fileKey: string; fileName: string }[] = [];
         if (att) {
@@ -515,7 +521,6 @@ export const CreateInquiryModal: React.FC<{
       </div>
       <Radio.Group
         optionType="button"
-        buttonStyle="solid"
         value={level}
         onChange={(e) => setLevel(e.target.value)}
         options={levelOptions}
@@ -523,11 +528,13 @@ export const CreateInquiryModal: React.FC<{
       />
       <div style={{ marginBottom: 8 }}>询盘内容</div>
       <Input.TextArea
+        status={errs.status('content')}
         rows={5}
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="客户的原始询盘内容，AI 会据此解析型号和数量"
       />
+      {errs.error('content')}
       <div style={{ margin: '16px 0 8px' }}>备注</div>
       <Input.TextArea
         rows={2}

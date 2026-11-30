@@ -10,6 +10,7 @@ import {
 } from 'antd';
 import { Download, GitBranch, Info, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { rowAlert } from '@/components/RowAlert';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -271,6 +272,7 @@ const BargainDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(1100px, 96vw)"
@@ -315,11 +317,7 @@ const BargainDrawer: React.FC<{
         {formatAmount(s.costTotal, 'CNY')} · 当前毛利率 {pct(margin0)}
       </div>
       {!s.costed ? (
-        <Alert
-          type="info"
-          showIcon
-          title="这张 PI 的型号都没有采购成本价，无法测算"
-        />
+        <Callout>这张 PI 的型号都没有采购成本价，无法测算</Callout>
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
           <div

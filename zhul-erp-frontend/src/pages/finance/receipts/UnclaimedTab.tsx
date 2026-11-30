@@ -26,6 +26,8 @@ import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   CardTitle,
   FilterCard,
@@ -63,7 +65,6 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const UNCLAIMED_HELP = {
   keyword: '可搜：付款人、说明、金额（去掉千分位逗号后匹配）',
 } as const;
-const label: React.CSSProperties = { fontSize: 13, marginBottom: 6 };
 
 /** 付款方式与线上 / 线下 */
 export const MethodCell: React.FC<{ r: ReceiptRow }> = ({ r }) => (
@@ -152,8 +153,16 @@ const RegisterModal: React.FC<{
     }
   }, [banks, bankId]);
 
+  const errs = useFieldErrors(
+    {
+      amount: !amount && '请填写到账金额',
+      date: !date && '请选择到账日期',
+      bank: !bankId && '请选择收款账户',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!amount || !date || !bankId) return;
+    if (!errs.validate() || !amount || !date || !bankId) return;
     setBusy(true);
     try {
       const created = await ledgerApi.registerUnclaimed({
@@ -195,7 +204,6 @@ const RegisterModal: React.FC<{
       title="登记未认领到账"
       okText="登记"
       confirmLoading={busy}
-      okButtonProps={{ disabled: !amount || amount <= 0 || !date || !bankId }}
       onOk={submit}
     >
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
@@ -210,7 +218,7 @@ const RegisterModal: React.FC<{
         }}
       >
         <div>
-          <div style={{ ...label, color: palette.sub }}>币种</div>
+          <FieldLabel required>币种</FieldLabel>
           <Select
             style={{ width: '100%' }}
             value={currency}
@@ -220,8 +228,9 @@ const RegisterModal: React.FC<{
           />
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>到账金额</div>
+          <FieldLabel required>到账金额</FieldLabel>
           <InputNumber
+            status={errs.status('amount')}
             style={{ width: '100%' }}
             prefix={currency}
             min={0.01}
@@ -230,20 +239,24 @@ const RegisterModal: React.FC<{
             onChange={setAmount}
             aria-label="到账金额"
           />
+          {errs.error('amount')}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>到账日期</div>
+          <FieldLabel required>到账日期</FieldLabel>
           <DatePicker
+            status={errs.status('date')}
             style={{ width: '100%' }}
             value={date}
             onChange={setDate}
             aria-label="到账日期"
           />
+          {errs.error('date')}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>收款账户</div>
+          <FieldLabel required>收款账户</FieldLabel>
           <Select
             style={{ width: '100%' }}
+            status={errs.status('bank')}
             value={bankId}
             onChange={setBankId}
             placeholder={
@@ -266,9 +279,10 @@ const RegisterModal: React.FC<{
             }))}
             aria-label="收款账户"
           />
+          {errs.error('bank')}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>付款方式</div>
+          <FieldLabel>付款方式</FieldLabel>
           <PaymentMethodSelect
             online={false}
             value={method}
@@ -276,9 +290,7 @@ const RegisterModal: React.FC<{
           />
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>
-            付款人（银行流水上的名称）
-          </div>
+          <FieldLabel>付款人（银行流水上的名称）</FieldLabel>
           <Input
             value={payer}
             maxLength={128}
@@ -289,7 +301,7 @@ const RegisterModal: React.FC<{
       </div>
       <FxEstimateHint currency={currency} />
       <div style={{ marginTop: 12 }}>
-        <div style={{ ...label, color: palette.sub }}>说明（选填）</div>
+        <FieldLabel>说明（选填）</FieldLabel>
         <Input
           value={note}
           maxLength={300}
@@ -298,10 +310,7 @@ const RegisterModal: React.FC<{
         />
       </div>
       <div style={{ marginTop: 12 }}>
-        <div style={{ ...label, color: palette.sub }}>
-          附件{' '}
-          <span style={{ fontSize: 12, color: palette.mute }}>最多 5 个</span>
-        </div>
+        <FieldLabel hint="最多 5 个">附件</FieldLabel>
         <Upload.Dragger
           multiple
           fileList={files}
@@ -339,6 +348,7 @@ const FilesModal: React.FC<{ row?: ReceiptRow; onClose: () => void }> = ({
   return (
     <>
       <Modal
+        mask={{ closable: true }}
         open={!!row}
         onCancel={onClose}
         footer={null}

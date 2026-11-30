@@ -34,6 +34,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CountryText } from '@/components/CountryText';
@@ -41,6 +42,8 @@ import { CustomerCell } from '@/components/DocFields';
 import { DescRemarkCell } from '@/components/DocFields/ItemRemark';
 import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { FoldToggle } from '@/components/FoldToggle';
 import {
   FilterCard,
@@ -51,7 +54,6 @@ import {
   QuickFilters,
   type Scope,
   ScopeSwitch,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -641,16 +643,8 @@ const RequirementList: React.FC = () => {
     <div>
       <PageHeader
         help={HELP.page}
-        extra={
-          <ScopeSwitch
-            value={scope}
-            onChange={(v) => reset(() => setScope(v))}
-          />
-        }
-      />
-      {stats && (
-        <SummaryBar
-          items={[
+        summary={
+          stats && [
             {
               key: 'inDraft',
               label: '已排入草稿',
@@ -681,9 +675,15 @@ const RequirementList: React.FC = () => {
                 </button>
               ),
             },
-          ]}
-        />
-      )}
+          ]
+        }
+        extra={
+          <ScopeSwitch
+            value={scope}
+            onChange={(v) => reset(() => setScope(v))}
+          />
+        }
+      />
       <FilterCard
         onSearch={searchNow}
         onReset={() =>
@@ -1132,12 +1132,15 @@ export const RemoveModal: React.FC<{
   const partial = ordered > 0;
   const needNote = reason === 'other' && !note.trim();
 
+  const errs = useFieldErrors(
+    {
+      note: needNote && '请填写删除说明',
+    },
+    target,
+  );
   const submit = async () => {
     if (!target) return;
-    if (needNote) {
-      message.error('请填写删除说明');
-      return;
-    }
+    if (!errs.validate()) return;
     setBusy(true);
     try {
       await requirementApi.remove(target.id, {
@@ -1227,9 +1230,7 @@ export const RemoveModal: React.FC<{
             />
           )}
           <div>
-            <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-              删除原因 <span style={{ color: palette.red }}>*</span>
-            </div>
+            <FieldLabel required>删除原因</FieldLabel>
             <Radio.Group
               optionType="button"
               value={reason}
@@ -1238,6 +1239,7 @@ export const RemoveModal: React.FC<{
               aria-label="删除原因"
             />
             <Input.TextArea
+              status={errs.status('note')}
               style={{ marginTop: 8 }}
               rows={2}
               maxLength={180}
@@ -1248,16 +1250,13 @@ export const RemoveModal: React.FC<{
               }
               aria-label="删除说明"
             />
+            {errs.error('note')}
           </div>
-          <Alert
-            type="info"
-            showIcon
-            title={
-              partial
-                ? `删除后需求数量变为 ${ordered}，状态为「已下单」；销售订单上这 ${n} 个记为「不需采购」。`
-                : '客户不要这个型号了，请在销售订单上用「部分取消」。'
-            }
-          />
+          <Callout>
+            {partial
+              ? `删除后需求数量变为 ${ordered}，状态为「已下单」；销售订单上这 ${n} 个记为「不需采购」。`
+              : '客户不要这个型号了，请在销售订单上用「部分取消」。'}
+          </Callout>
         </div>
       )}
     </Modal>
@@ -1356,11 +1355,11 @@ const SplitModal: React.FC<{
             )}
           </div>
           {max <= 0 ? (
-            <Alert
-              type="info"
-              showIcon
-              title="这条需求已经全部下单，不能拆分"
-            />
+            <Callout>
+              {target.orderedQty > 0
+                ? '这条需求已经全部下单，不能拆分'
+                : '需求只有 1 个，不能拆分'}
+            </Callout>
           ) : (
             <>
               <div
