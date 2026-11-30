@@ -40,6 +40,8 @@ public final class ContentV2Parser {
     public static final String META_DESCRIPTION = "meta_description";
     public static final String H1 = "h1";
     public static final String URL_SLUG = "url_slug";
+    /** 独立站该语言的一句话规格（站点商品卡片、技术详情的 Specification） */
+    public static final String SPEC_SUMMARY = "spec_summary";
 
     public static final String CHANNEL_LINKEDIN = "LinkedIn";
     public static final String CHANNEL_FACEBOOK = "Facebook";
@@ -711,7 +713,7 @@ public final class ContentV2Parser {
         }
     }
 
-    /** SEO 字段：「Field | English copy」，Field 为 SEO Title、Meta Description、H1、URL Slug */
+    /** SEO 字段：「Field | English copy」，Field 为 SEO Title、Meta Description、H1、URL Slug、Spec Summary */
     private static void parseSeoFields(List<String> content, ContentDraft.Block block) {
         for (ContentMarkdownParser.TableRow row : ContentMarkdownParser.table(content, block)) {
             List<String> c = row.cells();
@@ -720,7 +722,10 @@ public final class ContentV2Parser {
             }
             String n = normalize(c.get(0));
             String value = c.get(1);
-            if (n.contains("seotitle") || n.equals("title") || n.startsWith("seo标题")) {
+            if (n.contains("specsummary") || n.startsWith("一句话规格")) {
+                ContentMarkdownParser.check(block, row.lineNo(), "Spec Summary", value, ContentSection.SUMMARY.maxLength());
+                block.getFields().put(SPEC_SUMMARY, value);
+            } else if (n.contains("seotitle") || n.equals("title") || n.startsWith("seo标题")) {
                 ContentMarkdownParser.check(block, row.lineNo(), "SEO Title", value, ContentSection.SEO_TITLE.maxLength());
                 block.getFields().put(SEO_TITLE, value);
             } else if (n.contains("description") || n.startsWith("seo描述")) {

@@ -399,6 +399,12 @@ class ContentSchemaV2ContractTest extends InquiryContractSupport {
         String all = marketingV2("""
                 ## 独立站
 
+                ### SEO 字段
+
+                | Field | English copy |
+                | --- | --- |
+                | Spec Summary | VFD-M AC drive, 1.5 kW, 230 V single-phase |
+
                 ### 首屏定义块
 
                 Delta VFD015M21A is a VFD-M drive.
@@ -410,6 +416,7 @@ class ContentSchemaV2ContractTest extends InquiryContractSupport {
                 | Field | English copy |
                 | --- | --- |
                 | SEO Title | Delta VFD015M21A преобразователь частоты |
+                | Spec Summary | Преобразователь частоты VFD-M, 1,5 кВт, 230 В |
 
                 ### 首屏定义块
 
@@ -424,6 +431,13 @@ class ContentSchemaV2ContractTest extends InquiryContractSupport {
         assertTrue(c.hasNonNull("enAt") && c.hasNonNull("ruAt"), c.toString());
         assertEquals("Delta VFD015M21A преобразователь частоты", c.path("langs").path("ru").path("seoTitle").asText());
         assertEquals(4, c.path("status").asInt(), "独立站英文、俄文都写入后任务已完成");
+        // 独立站的 Spec Summary 写进该语言的一句话规格，中文摘要不动
+        assertEquals("VFD-M AC drive, 1.5 kW, 230 V single-phase", jdbc.queryForObject(
+                "select spec_summary from product_locale where product_id = ? and lang = 'en'", String.class, product));
+        assertEquals("Преобразователь частоты VFD-M, 1,5 кВт, 230 В", jdbc.queryForObject(
+                "select spec_summary from product_locale where product_id = ? and lang = 'ru'", String.class, product));
+        assertFalse(String.valueOf(jdbc.queryForObject("select spec_summary from product where id = ?", String.class, product))
+                .startsWith("VFD-M AC drive"));
 
         // 默认营销包含独立站俄文章节
         String pkg = perform(get(TASKS + "/marketing/package").param("productIds", String.valueOf(product)), admin)

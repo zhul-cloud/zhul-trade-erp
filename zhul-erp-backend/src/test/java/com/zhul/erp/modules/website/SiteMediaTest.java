@@ -9,6 +9,9 @@ import com.zhul.erp.modules.listing.service.ListingTaskService;
 import com.zhul.erp.modules.media.dto.MediaItemVO;
 import com.zhul.erp.modules.media.service.MediaLibraryService;
 import com.zhul.erp.modules.media.support.MediaCategory;
+import com.zhul.erp.modules.video.constants.VideoConstants;
+import com.zhul.erp.modules.video.entity.VideoOutputDO;
+import com.zhul.erp.modules.video.repository.VideoOutputMapper;
 import com.zhul.erp.modules.website.service.SiteMediaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,7 @@ class SiteMediaTest {
     private ListingTaskService listing;
     private MediaLibraryService library;
     private SiteMediaService service;
+    private VideoOutputMapper outputs;
     private final ListingTaskDO task = new ListingTaskDO();
 
     @BeforeEach
@@ -49,7 +53,8 @@ class SiteMediaTest {
         Files.writeString(priv, "jpg", StandardCharsets.UTF_8);
         listing = mock(ListingTaskService.class);
         library = mock(MediaLibraryService.class);
-        service = new SiteMediaService(listing, library, files);
+        outputs = mock(VideoOutputMapper.class);
+        service = new SiteMediaService(listing, library, files, outputs);
 
         MediaItemVO own = new MediaItemVO();
         own.setItemId(501L);
@@ -105,6 +110,44 @@ class SiteMediaTest {
         MediaItemVO v = new MediaItemVO();
         v.setItemId(502L);
         v.setKind(2);
+        return v;
+    }
+
+    /** 视频任务生成的竖屏视频不放到站点，横屏和手工上传的视频照常放 */
+    @Test
+    void portraitVideoFromVideoTask_isSkipped() {
+        MediaItemVO landscape = video(601L, VideoConstants.OWNER_OUTPUT, 9L, "https://bucket.example.com/v/16x9.mp4");
+        MediaItemVO portrait = video(602L, VideoConstants.OWNER_OUTPUT, 8L, "https://bucket.example.com/v/9x16.mp4");
+        MediaItemVO manual = video(603L, "PRODUCT", 11692L, "https://bucket.example.com/v/manual.mp4");
+        when(listing.siteMedia(any())).thenReturn(new ListingTaskService.SiteMedia(List.of(landscape, portrait, manual), false));
+        VideoOutputDO p = new VideoOutputDO();
+        p.setId(8L);
+        p.setAspect(VideoConstants.PORTRAIT);
+        when(outputs.selectList(any())).thenReturn(List.of(p));
+        for (long id : new long[] {601L, 602L, 603L}) {
+            when(library.listingSource(id)).thenReturn(new MediaLibraryService.FileSource(null, null, id + ".mp4",
+                    "https://bucket.example.com/v/" + id + ".mp4", false));
+        }
+
+        SiteMediaService.Result r = service.of(7L, "siemens-x", task, "Siemens X", false);
+
+        assertThat(r.videos()).extracting(m -> m.get("src"))
+                .containsExactly("https://bucket.example.com/v/601.mp4", "https://bucket.example.com/v/603.mp4");
+    }
+
+    @Test
+    void noVideoFromVideoTask_doesNotQueryOutputs() {
+        service.of(7L, "siemens-x", task, "Siemens X", false);
+        verify(outputs, never()).selectList(any());
+    }
+
+    private static MediaItemVO video(Long itemId, String sourceType, Long sourceId, String url) {
+        MediaItemVO v = new MediaItemVO();
+        v.setItemId(itemId);
+        v.setKind(2);
+        v.setSourceType(sourceType);
+        v.setSourceId(sourceId);
+        v.setPublicUrl(url);
         return v;
     }
 }
