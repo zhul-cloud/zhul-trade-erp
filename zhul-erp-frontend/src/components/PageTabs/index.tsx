@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import { UNSAFE_LocationContext, useNavigationType } from 'react-router';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import { useAppTheme } from '@/theme/AppTheme';
 import { edgeShadow } from '@/theme/palette';
 import { findMenu } from '@/utils/menuName';
@@ -66,7 +67,8 @@ export const Pane: React.FC<{
     <div style={active ? undefined : { display: 'none' }}>
       <PaneContext.Provider value={info}>
         <UNSAFE_LocationContext.Provider value={cached.loc}>
-          {cached.element}
+          {/* 一个页面出错只影响这一页：外壳、标签栏和其他标签照常用（UI-126） */}
+          <ErrorBoundary>{cached.element}</ErrorBoundary>
         </UNSAFE_LocationContext.Provider>
       </PaneContext.Provider>
     </div>
@@ -684,7 +686,7 @@ const PageTabs: React.FC<{
       <BackBar tree={tree} />
       {panes}
       {/* 地址还没归到标签（理论上不会发生）时直接显示页面，不留空白 */}
-      {!matched && outlet}
+      {!matched && <ErrorBoundary>{outlet}</ErrorBoundary>}
     </>
   );
 };

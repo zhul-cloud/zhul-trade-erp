@@ -214,7 +214,7 @@ const LINE_RULES = [
     level: 'error',
     message:
       '字号只用 12、13、14、16、20、24（看板主角数字 28）：15、17 不在字阶里，标题、强调数字用 16（检查表 #6，UI-117）',
-    re: /\bfontSize:\s*(15|17)\b|font-size:\s*(15|17)px/,
+    re: /\bfontSize:[^,}\n]*\b(15|17)\b|font-size:\s*(15|17)px/,
   },
   {
     id: 'choice-primary',
@@ -566,7 +566,7 @@ function checkSource(src, rel) {
 
   // 账号字段（…By、operator）直接显示：要经 UserName / useUserName 换成姓名。
   // 只看 JSX 子节点、title 属性、模板字符串里的值；作比较、作条件、传给 value / by 属性或 useUserName 的不算
-  const ACCOUNT_FIELD = /^([a-z]+By|operator)$/;
+  const ACCOUNT_FIELD = /^([a-z]+By|by|operator)$/;
   walk(sf, (n) => {
     if (!ts.isPropertyAccessExpression(n) || !ACCOUNT_FIELD.test(n.name.text))
       return;
@@ -588,6 +588,13 @@ function checkSource(src, rel) {
         return;
       const shown =
         ts.isTemplateSpan(p) ||
+        // 详情字段 { label, value: x.paidBy }
+        (ts.isPropertyAssignment(p) &&
+          p.initializer === c &&
+          p.name.getText(sf) === 'value' &&
+          p.parent.properties.some(
+            (x) => x.name && x.name.getText(sf) === 'label',
+          )) ||
         (ts.isJsxExpression(p) &&
           (ts.isJsxElement(p.parent) ||
             ts.isJsxFragment(p.parent) ||

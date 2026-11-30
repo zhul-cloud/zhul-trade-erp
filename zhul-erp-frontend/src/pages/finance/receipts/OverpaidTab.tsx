@@ -65,7 +65,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '来源单号',
       key: 'no',
-      width: 200,
+      width: 140,
       render: (_, r) => (
         <div>
           <button
@@ -94,7 +94,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 200,
+      width: 150,
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -106,7 +106,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '合计',
       key: 'total',
-      width: 130,
+      width: 116,
       align: 'right',
       render: (_, r) => (
         <span style={num}>{formatAmount(r.total, r.currencyCode)}</span>
@@ -115,7 +115,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '已到账',
       key: 'received',
-      width: 130,
+      width: 116,
       align: 'right',
       render: (_, r) => (
         <span style={num}>{formatAmount(r.received, r.currencyCode)}</span>
@@ -124,7 +124,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '待处理多收',
       key: 'pending',
-      width: 150,
+      width: 128,
       align: 'right',
       render: (_, r) => (
         <div style={{ ...num }}>
@@ -140,16 +140,16 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '到账汇率',
       dataIndex: 'rate',
-      width: 110,
+      width: 112,
       align: 'right',
       render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
     },
-    { title: '业务员', dataIndex: 'salesName', width: 100 },
+    { title: '业务员', dataIndex: 'salesName', width: 80 },
     {
       // lint-ui-ignore row-actions: 工作队列，多收款逐笔处理（转余额或退回），保留按钮
       title: '操作',
       key: 'op',
-      width: 220,
+      width: 190,
       fixed: 'right',
       render: (_, r) =>
         canProcess ? (
@@ -162,7 +162,6 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
             </Button>
             <Button
               size="small"
-              type="primary"
               onClick={() => setProcessing({ row: r, mode: 'REFUND' })}
             >
               退回客户

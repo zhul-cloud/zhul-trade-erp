@@ -156,7 +156,7 @@ const Step3: React.FC = () => {
           <Input.Password
             size="large"
             prefix={<Lock size="1em" />}
-            placeholder="请输入新密码（8-32位，含字母和数字）"
+            placeholder="8–32 位，含字母和数字"
             maxLength={32}
             autoFocus
             onChange={(e) => {

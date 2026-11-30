@@ -453,7 +453,7 @@ const BankAccountPage: React.FC = () => {
               );
             if (key === 'off')
               confirmDanger({
-                title: `停用 ${r.bankName}？`,
+                title: `停用「${r.bankName}」？`,
                 content:
                   '停用后开 PI 时不能再选这个账户，已发送的 PI 不受影响。',
                 okText: '停用',

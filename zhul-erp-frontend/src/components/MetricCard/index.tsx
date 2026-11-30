@@ -489,12 +489,14 @@ export const MetricTile: React.FC<{
       {sub != null && (
         <div
           title={typeof sub === 'string' ? sub : undefined}
+          // 说明写不下时折到第二行，不截断（窄屏 6 张一行时原来只看得到一半，UI-126）
           style={{
             fontSize: 12,
             color: palette.mute,
             overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
           }}
         >
           {sub}

@@ -313,7 +313,7 @@ const OrderList: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 190,
+      width: 182,
       render: (v: string, r) => (
         <CustomerCell
           name={v}

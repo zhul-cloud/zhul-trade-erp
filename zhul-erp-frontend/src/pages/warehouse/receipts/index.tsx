@@ -140,7 +140,7 @@ const Receipts: React.FC = () => {
     {
       title: '预计到货',
       dataIndex: 'expectedArrivalDate',
-      width: 110,
+      width: 122,
       render: (v: string | undefined, r) => (
         <ArrivalCell date={v} overdue={r.arrivalOverdue} />
       ),

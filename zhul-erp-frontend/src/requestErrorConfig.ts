@@ -4,6 +4,7 @@ import { getIntl } from '@umijs/max';
 import { message, notification } from 'antd';
 import axios from 'axios';
 import { refreshToken as refreshTokenApi } from '@/services/zhul/auth';
+import { rememberBizMessage } from '@/utils/bizMessage';
 import {
   clearToken,
   getToken,
@@ -43,6 +44,8 @@ function buildBizError(
   const error: any = new Error(msg);
   // 保留原始响应：各页面的 readBizError 会优先读 response.data.message
   if (response) error.response = response;
+  // 没有 response 的是 HTTP 200 的业务拒绝
+  else rememberBizMessage(msg);
   error.name = 'BizError';
   error.info = {
     errorCode: code,

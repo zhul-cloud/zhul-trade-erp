@@ -159,8 +159,7 @@ const PendingPanel: React.FC<{ canEdit: boolean; version: number }> = ({
               <div
                 style={{
                   display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
+                  alignItems: 'flex-start',
                   gap: 8,
                   marginBottom: 8,
                 }}
@@ -173,17 +172,27 @@ const PendingPanel: React.FC<{ canEdit: boolean; version: number }> = ({
                   }}
                   aria-label={`全选 ${g.customerName ?? ''}`}
                 />
-                <CustomerCell
-                  name={g.customerName}
-                  country={g.customerCountry}
-                  type={g.customerType}
-                  contact={g.customerContact}
-                />
-                <Pill tone="gray">{g.forwarderName}</Pill>
-                <span style={{ flex: 1 }} />
+                {/* 客户、货代在左占满剩余宽度，按钮固定右上：名称长短不同的卡排法一致（UI-126） */}
+                <div
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <CustomerCell
+                    name={g.customerName}
+                    country={g.customerCountry}
+                    type={g.customerType}
+                    contact={g.customerContact}
+                  />
+                  <Pill tone="gray">{g.forwarderName}</Pill>
+                </div>
                 {canEdit && (
                   <Button
-                    type="primary"
                     size="small"
                     icon={<Plus size="1em" />}
                     disabled={n === 0}
@@ -362,7 +371,7 @@ const Shipments: React.FC = () => {
       title: '运费',
       align: 'right',
       dataIndex: 'freight',
-      width: 110,
+      width: 130,
       render: (v: number | null | undefined, r) =>
         v === null || v === undefined ? (
           '—'
@@ -443,7 +452,7 @@ const Shipments: React.FC = () => {
     {
       title: '型号 · 数量',
       key: 'items',
-      width: 200,
+      width: 178,
       render: (_, r) =>
         r.firstModel ? (
           <div style={{ minWidth: 0 }}>

@@ -210,7 +210,10 @@ const MenuPage: React.FC = () => {
   const loadTree = async () => {
     const data = await getMenuTree();
     setRawTree(data);
-    setExpandedKeys(flattenIds(data));
+    // 首次只展开一级（全部展开有一万多像素高）；增删改后重新取数保留当前展开状态（UI-126）
+    setExpandedKeys((prev) =>
+      prev.length ? prev : data.map((n: MenuItem) => n.id),
+    );
   };
 
   useEffect(() => {

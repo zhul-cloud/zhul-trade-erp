@@ -643,8 +643,8 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
     {
       title: '提交时间',
       dataIndex: 'submittedAt',
-      width: 170,
-      render: (v: string) => formatDateTime(v),
+      width: 166,
+      render: (v: string) => formatDateTime(v).slice(0, 16),
     },
     {
       title: '项数',
@@ -668,7 +668,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
     {
       title: '付款日期',
       dataIndex: 'payDate',
-      width: 110,
+      width: 122,
       render: (v?: string) => v || '—',
     },
     ...auditColumns<Reimbursement>(),

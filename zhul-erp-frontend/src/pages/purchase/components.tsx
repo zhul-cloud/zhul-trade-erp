@@ -211,7 +211,14 @@ export const PaymentTermsEditor: React.FC<{
   value?: PaymentTerm[];
   onChange?: (terms: PaymentTerm[]) => void;
   disabled?: boolean;
-}> = ({ value = [], onChange = () => {}, disabled }) => {
+  /** 没填时的提示；选填的场合（供应商默认付款条件）传空 */
+  emptyText?: string;
+}> = ({
+  value = [],
+  onChange = () => {},
+  disabled,
+  emptyText = '还没填付款条件，确认下单前须填写',
+}) => {
   const { palette } = useAppTheme();
   const preset = presetOf(value);
   const choose = (p: Preset) => {
@@ -340,7 +347,7 @@ export const PaymentTermsEditor: React.FC<{
         }}
       >
         {value.length === 0
-          ? '还没填付款条件，确认下单前须填写'
+          ? emptyText
           : preset === 'custom' && total !== 100
             ? `各期比例合计须为 100%（现在 ${total}%）`
             : termsText(value)}

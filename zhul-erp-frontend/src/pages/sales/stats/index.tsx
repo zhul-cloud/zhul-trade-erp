@@ -309,7 +309,7 @@ const SalesStatsPage: React.FC = () => {
     {
       title: '毛利',
       key: 'profit',
-      width: 140,
+      width: 156,
       align: 'right',
       render: (_, r) =>
         r.revenue.all ? (
@@ -525,7 +525,7 @@ const SalesStatsPage: React.FC = () => {
           </div>
         </FilterField>
         {bu.enabled && (
-          <FilterField label="事业部">
+          <FilterField label="事业部" span="auto">
             <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
           </FilterField>
         )}

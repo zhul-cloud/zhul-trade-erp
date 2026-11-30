@@ -4,6 +4,7 @@ import { App, Segmented, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { tableEmpty } from '@/components/EmptyState';
@@ -113,7 +114,7 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: groupTitle,
       key: 'label',
-      width: groupBy === 'CUSTOMER' ? 260 : 200,
+      width: groupBy === 'CUSTOMER' ? 240 : 160,
       fixed: 'left',
       render: (_, g) =>
         groupBy === 'CUSTOMER' ? (
@@ -180,14 +181,14 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: '实际成本',
       key: 'cost',
-      width: 140,
+      width: 150,
       align: 'right',
       render: (_, g) => <span style={num}>{cny(g.totals.cost)}</span>,
     },
     {
       title: '毛利',
       key: 'profit',
-      width: 160,
+      width: 180,
       align: 'right',
       sorter: (a, b) => a.totals.profit - b.totals.profit,
       render: (_, g) => (
@@ -200,8 +201,11 @@ const ProfitStatsPage: React.FC = () => {
           >
             {cny(g.totals.profit)}
           </b>
-          <div style={{ fontSize: 12, color: palette.mute }}>
-            新 {cny(g.totals.newProfit)} · 老 {cny(g.totals.oldProfit)}
+          <div
+            style={{ fontSize: 12, color: palette.mute, whiteSpace: 'nowrap' }}
+          >
+            <div>新 {cny(g.totals.newProfit)}</div>
+            <div>老 {cny(g.totals.oldProfit)}</div>
           </div>
         </div>
       ),
@@ -308,6 +312,11 @@ const ProfitStatsPage: React.FC = () => {
     },
   ];
 
+  // 1366 宽放不下全部列：新老客户、线上线下的拆分默认收起（汇总条里也有），宽屏自动补上
+  const columnsSet = useColumnSettings('finance-profit-stats', columns, {
+    hidden: ['新客户 / 老客户收入', '线上 / 线下收入'],
+  });
+
   return (
     <div>
       <PageHeader help={HELP.page} />
@@ -336,7 +345,7 @@ const ProfitStatsPage: React.FC = () => {
           </div>
         </FilterField>
         {bu.enabled && (
-          <FilterField label="事业部">
+          <FilterField label="事业部" span="auto">
             <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
           </FilterField>
         )}
@@ -400,6 +409,7 @@ const ProfitStatsPage: React.FC = () => {
         />
       )}
       <MainCard
+        settings={columnsSet.settings}
         left={
           <>
             <span>分组</span>
@@ -428,10 +438,10 @@ const ProfitStatsPage: React.FC = () => {
         <Table<ProfitGroup>
           rowKey="key"
           loading={loading}
-          columns={columns}
+          columns={columnsSet.columns}
           dataSource={groups}
           pagination={false}
-          scroll={{ x: tableScrollX(columns) }}
+          scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{ emptyText: tableEmpty('这段时间没有订单', loading) }}
           expandable={{
             expandRowByClick: true,

@@ -58,7 +58,7 @@ const PeriodsPage: React.FC = () => {
     {
       title: '月份',
       dataIndex: 'month',
-      width: 100,
+      width: 80,
       fixed: 'left',
       render: (v: string) => (
         <Link to={periodPath(v)}>
@@ -69,67 +69,65 @@ const PeriodsPage: React.FC = () => {
     {
       title: '状态',
       dataIndex: 'statusName',
-      width: 90,
+      // 结账人、结账时间放状态下面，1366 宽不横向滚动（UI-126）
+      width: 126,
       render: (v: string, r) => (
-        <Pill tone={r.status === PERIOD_CLOSED ? 'green' : 'orange'}>{v}</Pill>
+        <div>
+          <Pill tone={r.status === PERIOD_CLOSED ? 'green' : 'orange'}>
+            {v}
+          </Pill>
+          {r.closedAt && (
+            <div style={{ fontSize: 12, color: palette.mute }}>
+              {r.closedByName} {formatDateTime(r.closedAt).slice(5, 16)}
+            </div>
+          )}
+        </div>
       ),
     },
     // 汇总按算式排（ui-design-patterns「汇总数字按算式排」）：期初 + 入库 − 出库 + 在库调整 = 期末
     {
       title: '期初库存金额',
       dataIndex: 'openingAmount',
-      width: 140,
+      width: 114,
       align: 'right',
       render: (v: number) => formatMoney(v),
     },
     {
       title: '+ 本月入库',
       dataIndex: 'inAmount',
-      width: 140,
+      width: 114,
       align: 'right',
       render: (v: number) => formatMoney(v),
     },
     {
       title: '− 本月出库',
       dataIndex: 'outAmount',
-      width: 140,
+      width: 114,
       align: 'right',
       render: (v: number) => formatMoney(v),
     },
     {
-      title: '+ 在库成本调整',
+      title: '+ 在库调整',
       dataIndex: 'stockAdjustAmount',
-      width: 130,
+      width: 104,
       align: 'right',
       render: (v: number) => <SignedMoney value={v} />,
     },
     {
       title: '= 期末库存金额',
       dataIndex: 'closingAmount',
-      width: 150,
+      width: 126,
       align: 'right',
       render: (v: number) => <b>{formatMoney(v)}</b>,
     },
     {
       title: '本月销售成本',
       dataIndex: 'cogsAmount',
-      width: 140,
+      width: 112,
       align: 'right',
       render: (v: number) => (
         <span style={{ color: palette.sub }}>{formatMoney(v)}</span>
       ),
-    },
-    {
-      title: '结账人',
-      dataIndex: 'closedByName',
-      width: 100,
-      render: (v?: string) => v || '—',
-    },
-    {
-      title: '结账时间',
-      dataIndex: 'closedAt',
-      width: 160,
-      render: (v?: string) => (v ? formatDateTime(v).slice(0, 16) : '—'),
     },
     {
       title: '操作',
