@@ -19,6 +19,8 @@ import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   CardTitle,
   FilterCard,
@@ -146,11 +148,19 @@ const RegisterModal: React.FC<{
     });
   }, [pool, amount]);
 
+  const errs = useFieldErrors(
+    {
+      currency: !currency && '请选择币种',
+      amount: !amount && '请填写结汇金额',
+      rate: !rate && '请填写结汇汇率',
+      cny: !cny && '请填写实际入账人民币',
+      account: !accountId && '请选择入账账户',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!currency || !amount || !rate || !cny || !accountId) {
-      message.error('请填写币种、结汇金额、结汇汇率、实际入账人民币与入账账户');
+    if (!errs.validate() || !currency || !amount || !rate || !cny || !accountId)
       return;
-    }
     setSaving(true);
     try {
       const s = await fxApi.create({
@@ -174,19 +184,14 @@ const RegisterModal: React.FC<{
     }
   };
 
-  const label = (t: string) => (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      <span style={{ color: palette.red }}>* </span>
-      {t}
-    </div>
-  );
+  const label = (t: string) => <FieldLabel required>{t}</FieldLabel>;
 
   return (
     <Modal
       open={open}
       title="登记结汇单"
       width={900}
-      okText="确认结汇"
+      okText="结汇"
       cancelText="取消"
       footer={pending.length === 0 ? null : undefined}
       confirmLoading={saving}
@@ -229,6 +234,7 @@ const RegisterModal: React.FC<{
             <div>
               {label('币种')}
               <Select
+                status={errs.status('currency')}
                 value={currency}
                 onChange={setCurrency}
                 style={{ width: '100%' }}
@@ -237,10 +243,12 @@ const RegisterModal: React.FC<{
                   label: p.currencyCode,
                 }))}
               />
+              {errs.error('currency')}
             </div>
             <div>
               {label('结汇金额')}
               <InputNumber<number>
+                status={errs.status('amount')}
                 min={0.01}
                 max={pool?.balance}
                 precision={2}
@@ -253,13 +261,10 @@ const RegisterModal: React.FC<{
                 style={{ width: '100%' }}
                 aria-label="结汇金额"
               />
+              {errs.error('amount')}
             </div>
             <div>
-              <div
-                style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}
-              >
-                手续费
-              </div>
+              <FieldLabel>手续费</FieldLabel>
               <InputNumber<number>
                 min={0}
                 max={amount ?? undefined}
@@ -278,6 +283,7 @@ const RegisterModal: React.FC<{
             <div>
               {label('结汇汇率')}
               <InputNumber<number>
+                status={errs.status('rate')}
                 min={0.000001}
                 precision={6}
                 value={rate}
@@ -288,10 +294,12 @@ const RegisterModal: React.FC<{
                 style={{ width: '100%' }}
                 aria-label="结汇汇率"
               />
+              {errs.error('rate')}
             </div>
             <div>
               {label('实际入账人民币')}
               <InputNumber<number>
+                status={errs.status('cny')}
                 min={0.01}
                 precision={2}
                 value={cny}
@@ -303,6 +311,7 @@ const RegisterModal: React.FC<{
                 style={{ width: '100%' }}
                 aria-label="实际入账人民币"
               />
+              {errs.error('cny')}
               {manual && amount && cny ? (
                 <div
                   style={{ fontSize: 12, color: palette.orange, marginTop: 4 }}
@@ -333,6 +342,7 @@ const RegisterModal: React.FC<{
             <div style={{ flex: '1 1 320px' }}>
               {label('入账账户')}
               <Select
+                status={errs.status('account')}
                 value={accountId}
                 onChange={setAccountId}
                 style={{ width: '100%' }}
@@ -341,6 +351,7 @@ const RegisterModal: React.FC<{
                   label: <BankAccountLabel account={a} name />,
                 }))}
               />
+              {errs.error('account')}
             </div>
             <div style={{ flex: '1 1 320px' }}>
               <div

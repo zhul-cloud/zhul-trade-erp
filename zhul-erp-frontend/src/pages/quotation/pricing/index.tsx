@@ -13,6 +13,7 @@ import {
 } from 'antd';
 import { ArrowRight, Lock, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { ConditionPill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -491,7 +492,7 @@ const PricingStrategyPage: React.FC = () => {
 
           <Card title="计算示例">
             <div
-              style={{ fontSize: 13, color: palette.link, lineHeight: '24px' }}
+              style={{ fontSize: 13, color: palette.sub, lineHeight: '24px' }}
             >
               <div>
                 按毛利率：CNY 2,640.00 ÷ (1 − 10%) = CNY 2,933.33 ÷ 汇率
@@ -596,12 +597,9 @@ const PricingStrategyPage: React.FC = () => {
         {formError && (
           <div style={{ color: palette.red, marginTop: 8 }}>{formError}</div>
         )}
-        <Alert
-          style={{ marginTop: 16 }}
-          type="info"
-          showIcon
-          title="修改后新建与重新计算的报价行使用新值；已建的报价单保留当时的建议值快照，已发送的不受影响。修改会记入操作日志。"
-        />
+        <Callout style={{ marginTop: 16 }}>
+          修改后新建与重新计算的报价行使用新值；已建的报价单保留当时的建议值快照，已发送的不受影响。修改会记入操作日志。
+        </Callout>
       </Modal>
 
       <Modal

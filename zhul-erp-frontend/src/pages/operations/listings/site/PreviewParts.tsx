@@ -233,9 +233,7 @@ export const PageContent: React.FC<{
                 }}
               >
                 <span style={{ width: 180, color: palette.sub }}>{k}</span>
-                <span style={{ fontFamily: MONO, color: palette.ink }}>
-                  {v}
-                </span>
+                <span style={{ color: palette.ink }}>{v}</span>
               </div>
             ))}
           </div>
@@ -406,7 +404,7 @@ export const SiteDataCard: React.FC<{
               color: palette.mute,
             }}
           >
-            ¥{money(pr.unitPriceCny)} × {pr.factor} ÷ {pr.rate}
+            CNY {money(pr.unitPriceCny)} × {pr.factor} ÷ {pr.rate}
             {pr.rateDate && ` · ${pr.rateDate} 汇率`}
           </div>
         )}

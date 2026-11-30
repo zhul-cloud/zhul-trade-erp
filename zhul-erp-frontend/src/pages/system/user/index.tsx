@@ -49,6 +49,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { seriesFor, textOn } from '@/theme/palette';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import { useBusy } from '@/utils/useBusy';
 import type { UserItem, UserStats } from './service';
 import {
   createUser,
@@ -173,6 +174,7 @@ const UserPage: React.FC = () => {
     }
   };
 
+  const [resetting, runReset] = useBusy();
   const handleResetPwd = async (): Promise<void> => {
     if (resetPwdUser === null) return;
     const { newPassword } = await pwdForm.validateFields();
@@ -237,7 +239,7 @@ const UserPage: React.FC = () => {
           name="phone"
           label="手机号"
           placeholder="请输入手机号"
-          colProps={{ span: 8 }}
+          colProps={{ span: 12 }}
           fieldProps={{ maxLength: 11 }}
           rules={[{ required: true, message: '请输入手机号' }]}
         />
@@ -245,14 +247,14 @@ const UserPage: React.FC = () => {
           name="email"
           label="邮箱"
           placeholder="请输入邮箱"
-          colProps={{ span: 16 }}
+          colProps={{ span: 12 }}
           fieldProps={{ maxLength: 100 }}
         />
         <ProFormText
           name="nickname"
           label="昵称"
           placeholder="请输入昵称"
-          colProps={{ span: 24 }}
+          colProps={{ span: 12 }}
           fieldProps={{ maxLength: 64 }}
         />
       </ProForm.Group>
@@ -429,6 +431,8 @@ const UserPage: React.FC = () => {
                 if (enabled) {
                   confirmDanger({
                     title: `禁用用户「${record.name || record.username}」？`,
+                    content:
+                      '禁用后不能登录，已登录的会退出；历史单据上照常显示姓名。',
                     okText: '禁用',
                     onOk: () => handleStatusChange(record),
                   });
@@ -439,6 +443,8 @@ const UserPage: React.FC = () => {
               if (key === 'delete') {
                 confirmDanger({
                   title: `删除用户「${record.name || record.username}」？`,
+                  content:
+                    '删除后不能登录，用户名不能再次使用；历史单据上照常显示姓名。',
                   onOk: () => handleDelete(record.id),
                 });
               }
@@ -607,7 +613,8 @@ const UserPage: React.FC = () => {
       <Modal
         title={`重置「${resetPwdUser?.name || resetPwdUser?.username || ''}」的密码`}
         open={resetPwdOpen}
-        onOk={handleResetPwd}
+        confirmLoading={resetting}
+        onOk={runReset(handleResetPwd)}
         okText="重置密码"
         onCancel={() => {
           setResetPwdOpen(false);

@@ -31,6 +31,7 @@ import {
   Upload,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { ChangeStamp } from '@/components/DocFields/ActualModel';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
@@ -788,14 +789,11 @@ const MyTasksPage: React.FC = () => {
             />
           )}
           {p.drafts.length > 0 && (
-            <Alert
-              type="info"
-              title={`业务员的草稿报价单 ${p.drafts
-                .map((d) => `${d.quotationNo}（${d.models.join('、')}）`)
-                .join(
-                  '、',
-                )} 用了这些价格，撤回后草稿里的成本价不会自动变；重新提交回价后，请提醒业务员在报价单里重新取价。`}
-            />
+            <Callout>{`业务员的草稿报价单 ${p.drafts
+              .map((d) => `${d.quotationNo}（${d.models.join('、')}）`)
+              .join(
+                '、',
+              )} 用了这些价格，撤回后草稿里的成本价不会自动变；重新提交回价后，请提醒业务员在报价单里重新取价。`}</Callout>
           )}
         </div>
       ),
@@ -984,7 +982,7 @@ const MyTasksPage: React.FC = () => {
                 }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ color: palette.link, fontWeight: 600 }}>
+                  <span style={{ color: palette.ink, fontWeight: 600 }}>
                     {t.taskCode}
                   </span>
                   <LevelPill value={t.level} />
@@ -1201,19 +1199,11 @@ const MyTasksPage: React.FC = () => {
             </Card>
 
             {!editable && (
-              <Alert
-                type="info"
-                showIcon
-                title="回价只能查看：询盘已取消，或型号都已报给客户"
-              />
+              <Callout>回价只能查看：询盘已取消，或型号都已报给客户</Callout>
             )}
             {detail.task.returnReasonLabel &&
               detail.items.some((i) => i.quoteStatus === 1) && (
-                <Alert
-                  type="info"
-                  showIcon
-                  title={`${detail.task.returnedByName ?? ''}转来 · 原因：${detail.task.returnReasonLabel}${detail.task.returnNote ? ` · ${detail.task.returnNote}` : ''}`}
-                />
+                <Callout>{`${detail.task.returnedByName ?? ''}转来 · 原因：${detail.task.returnReasonLabel}${detail.task.returnNote ? ` · ${detail.task.returnNote}` : ''}`}</Callout>
               )}
             {plates.unmatched}
             {detail.items.length > 1 && (

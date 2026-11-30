@@ -10,6 +10,8 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useEffect, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import type { AfterSales } from '@/pages/sales/after-sales/service';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
@@ -58,11 +60,17 @@ const AfterSalesExpense: React.FC<{
     setFiles([]);
   }, [open]);
 
+  const errs = useFieldErrors(
+    {
+      name: !name.trim() && '请填写费用名称',
+      payee: !payee.trim() && '请填写收款方',
+      amount: !amount && '请填写金额',
+      item: !soItemId && '请选择计入哪个型号',
+    },
+    open,
+  );
   const label = (t: string, required = true) => (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      {required && <span style={{ color: palette.red }}>* </span>}
-      {t}
-    </div>
+    <FieldLabel required={required}>{t}</FieldLabel>
   );
 
   return (
@@ -72,11 +80,9 @@ const AfterSalesExpense: React.FC<{
       width={600}
       title={`登记费用 · ${afterSales.asNo}`}
       okText="保存费用单"
-      okButtonProps={{
-        loading: busy,
-        disabled: !name.trim() || !amount || !soItemId || !payee.trim(),
-      }}
+      okButtonProps={{ loading: busy }}
       onOk={async () => {
+        if (!errs.validate()) return;
         if (!amount || !soItemId) return;
         setBusy(true);
         try {
@@ -113,11 +119,13 @@ const AfterSalesExpense: React.FC<{
           <div>
             {label('费用名称')}
             <Input
+              status={errs.status('name')}
               value={name}
               maxLength={50}
               onChange={(e) => setName(e.target.value)}
               aria-label="费用名称"
             />
+            {errs.error('name')}
           </div>
           <div>
             {label('发生日期')}
@@ -133,16 +141,19 @@ const AfterSalesExpense: React.FC<{
           <div>
             {label('收款方')}
             <Input
+              status={errs.status('payee')}
               value={payee}
               maxLength={50}
               onChange={(e) => setPayee(e.target.value)}
               placeholder="如 顺丰、当地维修商"
               aria-label="收款方"
             />
+            {errs.error('payee')}
           </div>
           <div>
             {label('金额（CNY）')}
             <InputNumber<number>
+              status={errs.status('amount')}
               min={0.01}
               precision={2}
               value={amount}
@@ -150,11 +161,13 @@ const AfterSalesExpense: React.FC<{
               style={{ width: '100%' }}
               aria-label="金额"
             />
+            {errs.error('amount')}
           </div>
         </div>
         <div>
           {label('计入哪个型号的成本')}
           <Select
+            status={errs.status('item')}
             style={{ width: '100%' }}
             value={soItemId}
             onChange={setSoItemId}
@@ -164,6 +177,7 @@ const AfterSalesExpense: React.FC<{
             }))}
             aria-label="分摊型号"
           />
+          {errs.error('item')}
         </div>
         <div>
           {label('付款方式')}

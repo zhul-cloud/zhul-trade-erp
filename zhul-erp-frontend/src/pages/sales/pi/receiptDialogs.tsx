@@ -14,6 +14,8 @@ import dayjs from 'dayjs';
 import { Info, Paperclip, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePaymentMethods } from '@/utils/dict';
@@ -27,7 +29,6 @@ import {
   readBizError,
 } from '../service';
 
-const label: React.CSSProperties = { fontSize: 13, marginBottom: 6 };
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
 /** 付款方式下拉：online 为 true 时只列线上项，false 只列线下项；value 为空时取默认项 */
@@ -133,7 +134,18 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
     }
   };
 
+  const errs = useFieldErrors(
+    {
+      method: !method && '请选择付款方式',
+      orderNo: !orderNo.trim() && '请填写平台订单号',
+      amount: !amount && '请填写客户付款金额',
+      fee: feeError && '平台手续费不能超过付款金额',
+      date: !date && '请选择到账日期',
+    },
+    open,
+  );
   const submit = () => {
+    if (!errs.validate()) return;
     if (after < 0) {
       modal.confirm({
         title: `多收 ${formatAmount(-after, cur)}，将记为预收`,
@@ -156,20 +168,7 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
         <Button key="cancel" onClick={onClose}>
           取消
         </Button>,
-        <Button
-          key="ok"
-          type="primary"
-          loading={busy}
-          disabled={
-            !method ||
-            !orderNo.trim() ||
-            !amount ||
-            amount <= 0 ||
-            !date ||
-            feeError
-          }
-          onClick={submit}
-        >
+        <Button key="ok" type="primary" loading={busy} onClick={submit}>
           登记
         </Button>,
       ]}
@@ -185,21 +184,25 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
         }}
       >
         <div>
-          <div style={{ ...label, color: palette.sub }}>付款方式（线上）</div>
+          <FieldLabel required>付款方式（线上）</FieldLabel>
           <PaymentMethodSelect online value={method} onChange={setMethod} />
+          {errs.error('method')}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>平台订单号</div>
+          <FieldLabel required>平台订单号</FieldLabel>
           <Input
+            status={errs.status('orderNo')}
             value={orderNo}
             maxLength={64}
             onChange={(e) => setOrderNo(e.target.value)}
             aria-label="平台订单号"
           />
+          {errs.error('orderNo')}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>客户付款金额</div>
+          <FieldLabel required>客户付款金额</FieldLabel>
           <InputNumber
+            status={errs.status('amount')}
             style={{ width: '100%' }}
             prefix={cur}
             min={0.01}
@@ -208,12 +211,13 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
             onChange={setAmount}
             aria-label="客户付款金额"
           />
+          {errs.error('amount')}
           <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
             剩余 {formatAmount(pi?.remainingAmount ?? 0, cur)}
           </div>
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>平台手续费</div>
+          <FieldLabel>平台手续费</FieldLabel>
           <InputNumber
             style={{ width: '100%' }}
             prefix={cur}
@@ -231,16 +235,18 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
           )}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>到账日期</div>
+          <FieldLabel required>到账日期</FieldLabel>
           <DatePicker
+            status={errs.status('date')}
             style={{ width: '100%' }}
             value={date}
             onChange={setDate}
             aria-label="到账日期"
           />
+          {errs.error('date')}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>实收</div>
+          <FieldLabel>实收</FieldLabel>
           <b style={{ ...num, fontSize: 16, color: palette.ink }}>
             {formatAmount(Math.max(net, 0), cur)}
           </b>
@@ -254,7 +260,7 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
         </div>
       )}
       <div style={{ marginTop: 12 }}>
-        <div style={{ ...label, color: palette.sub }}>说明（选填）</div>
+        <FieldLabel>说明（选填）</FieldLabel>
         <Input
           value={note}
           maxLength={300}
@@ -442,7 +448,7 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
       )}
       {slips.length > 0 && rows && rows.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <div style={{ ...label, color: palette.sub }}>对应的水单（选填）</div>
+          <FieldLabel>对应的水单（选填）</FieldLabel>
           <Select
             style={{ width: '100%' }}
             allowClear

@@ -222,7 +222,7 @@ const Step3: React.FC = () => {
             size="large"
             loading={loading}
           >
-            确认重置
+            重置密码
           </Button>
         </Form.Item>
       </Form>

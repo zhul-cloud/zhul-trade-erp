@@ -66,7 +66,7 @@ const Amount: React.FC<{
                 {path ? (
                   <button
                     type="button"
-                    className="zhul-link"
+                    className="zhul-link zhul-link-doc"
                     onClick={() => history.push(path)}
                   >
                     {s.no}
@@ -379,7 +379,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
               <Pill tone="gray">售后补发</Pill>
               <button
                 type="button"
-                className="zhul-link"
+                className="zhul-link zhul-link-doc"
                 onClick={() => history.push(`/sales/orders/${r.soId}`)}
               >
                 {r.soNo}
@@ -387,7 +387,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
               {r.afterSalesNo && (
                 <button
                   type="button"
-                  className="zhul-link"
+                  className="zhul-link zhul-link-doc"
                   onClick={() =>
                     history.push(`/sales/after-sales/${r.afterSalesId}`)
                   }
@@ -430,7 +430,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
               <b style={{ color: palette.ink }}>退款</b>
               <button
                 type="button"
-                className="zhul-link"
+                className="zhul-link zhul-link-doc"
                 onClick={() => history.push(`/finance/refunds/${r.id}`)}
               >
                 {r.refundNo}

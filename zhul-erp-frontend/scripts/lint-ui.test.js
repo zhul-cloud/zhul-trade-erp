@@ -161,6 +161,55 @@ describe('lint:ui', () => {
     ).not.toContain('ok-text:error');
   });
 
+  it('必填校验弹全局提示报错，业务失败提示放行', () => {
+    expect(rules("if (!a) { message.error('请填写名称'); return; }")).toContain(
+      'toast-validate:error',
+    );
+    expect(rules("if (!a) message.warning('至少选一个型号');")).toContain(
+      'toast-validate:error',
+    );
+    expect(rules('message.error(readBizError(e).message);')).not.toContain(
+      'toast-validate:error',
+    );
+  });
+
+  it('必填红星在标签后报错，在标签前放行', () => {
+    expect(
+      rules('const a = <div>货代 <span style={s}>*</span></div>;'),
+    ).toContain('required-star:error');
+    expect(
+      rules('const a = <div>{text}{req && <span style={s}> *</span>}</div>;'),
+    ).toContain('required-star:error');
+    expect(
+      rules('const a = <div>{req && <span style={s}>* </span>}{text}</div>;'),
+    ).not.toContain('required-star:error');
+  });
+
+  it('按钮文字不写「确认」前缀，业务动作放行', () => {
+    expect(rules('const a = <Modal onOk={f} okText="确认退款" />;')).toContain(
+      'confirm-prefix:error',
+    );
+    expect(rules('const a = <Button>确定处理</Button>;')).toContain(
+      'confirm-prefix:error',
+    );
+    expect(rules('const a = <Button>{x ? `确认付款` : 1}</Button>;')).toContain(
+      'confirm-prefix:error',
+    );
+    for (const ok of ['确认收货', '确认已付', '退款', '确定'])
+      expect(rules(`const a = <Button>${ok}</Button>;`)).not.toContain(
+        'confirm-prefix:error',
+      );
+  });
+
+  it('写死等宽字体报错，用 MONO_FONT 放行', () => {
+    expect(
+      rules("const a = <b style={{ fontFamily: 'Menlo, monospace' }}>x</b>;"),
+    ).toContain('mono-font:error');
+    expect(
+      rules('const a = <b style={{ fontFamily: MONO_FONT }}>x</b>;'),
+    ).not.toContain('mono-font:error');
+  });
+
   it('属性标签用状态色报错，灰与属性色放行（D75）', () => {
     expect(rules('<Pill tone="orange">对私</Pill>')).toContain(
       'attr-tone:error',

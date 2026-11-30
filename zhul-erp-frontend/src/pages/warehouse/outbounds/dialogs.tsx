@@ -14,6 +14,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Car, Check, Info } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
 import {
   BoxEditor,
   boxesProblem,
@@ -171,6 +172,7 @@ export const PackDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={key !== undefined}
       onClose={onClose}
       size="min(860px, 96vw)"
@@ -357,7 +359,15 @@ export const HandOverModal: React.FC<{
   });
   const forwarder = outbounds[0]?.forwarderName;
 
+  const errs = useFieldErrors(
+    {
+      carrier: !carrier.trim() && '请填写快递公司',
+      freight: freight === null && '请填写运费，没有填 0',
+    },
+    open,
+  );
   const submit = async () => {
+    if (!errs.validate()) return;
     setBusy(true);
     try {
       await outboundApi.handOver({
@@ -402,10 +412,9 @@ export const HandOverModal: React.FC<{
             type="primary"
             icon={<Car size="1em" />}
             loading={busy}
-            disabled={!carrier.trim() || freight === null}
             onClick={submit}
           >
-            确认交快递
+            交快递
           </Button>
         </>
       }
@@ -425,13 +434,17 @@ export const HandOverModal: React.FC<{
       >
         {field(
           '快递公司',
-          <AutoComplete
-            value={carrier}
-            options={CARRIERS.filter((c) => c.value !== '供应商送货')}
-            onChange={setCarrier}
-            style={{ width: '100%' }}
-            aria-label="快递公司"
-          />,
+          <>
+            <AutoComplete
+              status={errs.status('carrier')}
+              value={carrier}
+              options={CARRIERS.filter((c) => c.value !== '供应商送货')}
+              onChange={setCarrier}
+              style={{ width: '100%' }}
+              aria-label="快递公司"
+            />
+            {errs.error('carrier')}
+          </>,
         )}
         {field(
           '快递单号',
@@ -464,17 +477,21 @@ export const HandOverModal: React.FC<{
         )}
         {field(
           <span>
-            运费 <span style={{ color: palette.red }}>*</span>
+            <span style={{ color: palette.red }}>* </span>运费
           </span>,
-          <InputNumber
-            value={freight}
-            min={0}
-            precision={2}
-            prefix="CNY"
-            onChange={(v) => setFreight(v === null ? null : Number(v))}
-            style={{ width: '100%' }}
-            aria-label="运费"
-          />,
+          <>
+            <InputNumber
+              status={errs.status('freight')}
+              value={freight}
+              min={0}
+              precision={2}
+              prefix="CNY"
+              onChange={(v) => setFreight(v === null ? null : Number(v))}
+              style={{ width: '100%' }}
+              aria-label="运费"
+            />
+            {errs.error('freight')}
+          </>,
         )}
         {field(
           '垫付人',

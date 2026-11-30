@@ -4,6 +4,7 @@ import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { formatDateTime } from '@/utils/format';
 import {
   MODE_AUTO,
@@ -17,7 +18,7 @@ import {
 type Tone = React.ComponentProps<typeof Pill>['tone'];
 
 /** 网址、单号、代码等用等宽字体 */
-export const MONO = "'SFMono-Regular', Menlo, Consolas, monospace";
+export const MONO = MONO_FONT;
 
 /** 发布单状态：1-排队中、2-执行中、3-已完成、4-失败、5-部署失败 */
 export const RELEASE_TONE: Record<number, Tone> = {
@@ -89,7 +90,7 @@ export const ReleasesDrawer: React.FC<{
               title: '发布单',
               dataIndex: 'releaseNo',
               render: (v: string) => (
-                <span style={{ fontFamily: MONO }}>{v}</span>
+                <span style={{ fontWeight: 600 }}>{v}</span>
               ),
             },
             {
@@ -111,12 +112,16 @@ export const ReleasesDrawer: React.FC<{
             {
               title: '发起',
               key: 'by',
-              width: 220,
+              width: 160,
               render: (_, r) => (
-                <span style={{ color: palette.sub }}>
-                  <UserName value={r.createBy} /> ·{' '}
-                  {formatDateTime(r.createTime)}
-                </span>
+                <>
+                  <div>
+                    <UserName value={r.createBy} />
+                  </div>
+                  <div style={{ fontSize: 12, color: palette.mute }}>
+                    {formatDateTime(r.createTime)}
+                  </div>
+                </>
               ),
             },
             {

@@ -71,7 +71,7 @@ const LastReleaseCell: React.FC<{ site: Site }> = ({ site: s }) => {
   return (
     <div>
       <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-        <span style={{ fontFamily: MONO }}>{r.releaseNo}</span>
+        <b>{r.releaseNo}</b>
         <Pill tone={RELEASE_TONE[r.status] ?? 'gray'}>{r.statusName}</Pill>
       </span>
       <Sub>

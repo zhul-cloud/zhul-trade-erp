@@ -87,7 +87,7 @@ export const PutIntoPoolModal: React.FC<{
       }
       onCancel={onClose}
       onOk={submit}
-      okText="确认放入"
+      okText="放入公海"
       cancelText="取消"
       confirmLoading={saving}
       destroyOnHidden
@@ -273,7 +273,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '放入时间 · 放入人',
       key: 'pool',
-      width: 140,
+      width: 160,
       render: (_, r) => (
         <div>
           <span className="num">{formatDateTime(r.poolAt).slice(0, 16)}</span>

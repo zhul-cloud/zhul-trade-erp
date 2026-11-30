@@ -195,6 +195,7 @@ export const AccountDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       title="科目设置"
       size={560}

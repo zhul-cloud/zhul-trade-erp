@@ -2,7 +2,9 @@ import { Button, Checkbox, Form, Input, Modal, Segmented } from 'antd';
 import { Landmark, Plus, User } from 'lucide-react';
 import React, { useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
+import { attrTone } from '@/theme/palette';
 import {
   ACCOUNT_CORPORATE,
   ACCOUNT_NO_PATTERN,
@@ -70,24 +72,11 @@ const groupDigits = (no: string) =>
   no.includes('*') ? no : no.replace(/(\d{4})(?=\d)/g, '$1 ');
 
 const TypePill: React.FC<{ type: number }> = ({ type }) => {
-  const { palette } = useAppTheme();
   const corporate = type === ACCOUNT_CORPORATE;
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        height: 22,
-        padding: '0 8px',
-        borderRadius: 11,
-        fontSize: 12,
-        fontWeight: 600,
-        color: corporate ? palette.link : palette.orange,
-        background: corporate ? palette.neutralSoft : palette.orangeSoft,
-      }}
-    >
+    <Pill tone={attrTone(corporate ? 0 : 1)}>
       {corporate ? '对公' : '对私'}
-    </span>
+    </Pill>
   );
 };
 
@@ -116,7 +105,7 @@ export const AccountCard: React.FC<{
         padding: '14px 18px',
         borderRadius: 12,
         background: palette.inset,
-        border: `1px solid ${row.defaultAccount ? palette.primaryLine : palette.hairline}`,
+        border: `1px solid ${palette.hairline}`,
       }}
     >
       <span
@@ -130,8 +119,8 @@ export const AccountCard: React.FC<{
           flex: 'none',
           borderRadius: 10,
           fontSize: 18,
-          color: corporate ? palette.link : palette.orange,
-          background: corporate ? palette.neutralSoft : palette.orangeSoft,
+          color: palette.sub,
+          background: palette.neutralSoft,
         }}
       >
         {corporate ? <Landmark size="1em" /> : <User size="1em" />}
@@ -149,22 +138,7 @@ export const AccountCard: React.FC<{
           <span style={{ fontWeight: 600, color: palette.ink }}>
             {row.accountName}
           </span>
-          {row.defaultAccount && (
-            <span
-              style={{
-                height: 22,
-                lineHeight: '22px',
-                padding: '0 8px',
-                borderRadius: 11,
-                fontSize: 12,
-                fontWeight: 600,
-                color: palette.green,
-                background: palette.greenSoft,
-              }}
-            >
-              默认
-            </span>
-          )}
+          {row.defaultAccount && <Pill tone="gray">默认</Pill>}
         </div>
         <div
           style={{

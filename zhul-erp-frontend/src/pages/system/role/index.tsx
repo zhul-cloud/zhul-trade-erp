@@ -12,7 +12,6 @@ import {
 import { useAccess } from '@umijs/max';
 import {
   App,
-  Badge,
   Button,
   Form,
   Input,
@@ -44,6 +43,7 @@ import {
   PageHeader,
   SummaryBar,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import {
@@ -64,7 +64,9 @@ import {
 import type { DeptTreeOption } from '@/pages/system/user/service';
 import { getDeptTreeOptions } from '@/pages/system/user/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { type AttrTone, attrTone } from '@/theme/palette';
 import { usePagination } from '@/utils/pageSize';
+import { isPlatformAccount } from '@/utils/platform';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { RoleItem, RoleStats } from './service';
 import {
@@ -91,10 +93,10 @@ const SCOPE_OPTIONS = [
   { value: 3, title: '仅本人数据（默认）', desc: '仅可查看本人创建的数据' },
 ];
 
-const typeTagMap: Record<number, { text: string; color: string }> = {
-  1: { text: '目录', color: 'blue' },
-  2: { text: '菜单', color: 'green' },
-  3: { text: '按钮', color: 'orange' },
+const typeTagMap: Record<number, { text: string; color: AttrTone }> = {
+  1: { text: '目录', color: attrTone(0) },
+  2: { text: '菜单', color: attrTone(1) },
+  3: { text: '按钮', color: attrTone(2) },
 };
 
 type DrawerMode = 'create' | 'edit';
@@ -145,14 +147,18 @@ const toAntdTree = (list: MenuItem[]): any[] =>
     title: (
       <Space size={6}>
         {item.name}
-        <Tag color={typeTagMap[item.type]?.color}>
+        <Pill tone={typeTagMap[item.type]?.color ?? 'gray'}>
           {typeTagMap[item.type]?.text}
-        </Tag>
+        </Pill>
       </Space>
     ),
     key: item.id,
     children: item.children ? toAntdTree(item.children) : undefined,
   }));
+
+/** 平台内置角色对各公司只读：能看权限，不能改、不能禁用（后端 RoleServiceImpl.requireOwned） */
+const LOCKED = '内置角色由平台维护，不能修改';
+const isLocked = (r: RoleItem) => r.isBuiltIn === 1 && !isPlatformAccount();
 
 const RolePage: React.FC = () => {
   const pager = usePagination(20);
@@ -425,9 +431,9 @@ const RolePage: React.FC = () => {
       search: false,
       render: (_, record) =>
         record.status === 1 ? (
-          <Badge status="success" text="启用" />
+          <Pill tone="green">启用</Pill>
         ) : (
-          <Badge status="error" text="禁用" />
+          <Pill tone="gray">禁用</Pill>
         ),
       valueEnum: {
         0: { text: '禁用', status: 'Error' },
@@ -454,6 +460,7 @@ const RolePage: React.FC = () => {
       width: rowActionsWidth(3),
       render: (_, record) => {
         const enabled = record.status === 1;
+        const locked = isLocked(record);
         return (
           <RowActions
             inline={[
@@ -461,11 +468,12 @@ const RolePage: React.FC = () => {
                 key: 'edit',
                 label: '编辑',
                 icon: <Pencil size={18} />,
+                disabledReason: locked ? LOCKED : undefined,
                 onClick: () => openEdit(record),
               },
               canAssign && {
                 key: 'assign',
-                label: '分配权限',
+                label: locked ? '查看权限' : '分配权限',
                 icon: <ShieldCheck size={18} />,
                 onClick: () => openAssign(record),
               },
@@ -476,6 +484,11 @@ const RolePage: React.FC = () => {
                 label: enabled ? '禁用' : '启用',
                 icon: enabled ? <Ban size={16} /> : <CircleCheck size={16} />,
                 danger: enabled,
+                disabledReason: locked
+                  ? LOCKED
+                  : enabled && record.userCount > 0
+                    ? `还有 ${record.userCount} 人在用，请先给他们换角色`
+                    : undefined,
               },
               canDelete &&
                 record.isBuiltIn !== 1 && {
@@ -490,6 +503,7 @@ const RolePage: React.FC = () => {
                 if (enabled) {
                   confirmDanger({
                     title: `禁用角色「${record.name}」？`,
+                    content: '禁用后给用户选角色时不再出现，可以随时启用。',
                     okText: '禁用',
                     onOk: () => handleToggleStatus(record),
                   });
@@ -633,7 +647,7 @@ const RolePage: React.FC = () => {
       <DrawerForm
         submitter={{ searchConfig: { submitText: '保存' } }}
         name="roleEdit"
-        title={isEdit ? `编辑角色 - ${editingRole?.name ?? ''}` : '新增角色'}
+        title={isEdit ? `编辑角色 · ${editingRole?.name ?? ''}` : '新增角色'}
         width={480}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
@@ -650,7 +664,7 @@ const RolePage: React.FC = () => {
               }
             : { permissionScope: 3, workbenchTemplate: 'general', status: true }
         }
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
       >
         <ProFormText
           name="name"
@@ -678,13 +692,8 @@ const RolePage: React.FC = () => {
 
         <Form.Item
           name="permissionScope"
-          label={
-            <span>
-              数据权限范围 <span style={{ color: p.red }}>*</span>
-            </span>
-          }
+          label="数据权限范围"
           rules={[{ required: true, message: '请选择数据权限范围' }]}
-          style={{ marginBottom: 0 }}
         >
           <Radio.Group style={{ width: '100%' }}>
             <Space orientation="vertical" style={{ width: '100%' }}>
@@ -745,41 +754,54 @@ const RolePage: React.FC = () => {
           fieldProps={{ rows: 3, maxLength: 256 }}
         />
 
-        <ProFormSwitch name="status" label="状态" />
+        <ProFormSwitch
+          name="status"
+          label="状态"
+          disabled={
+            editingRole?.status === 1 && (editingRole.userCount ?? 0) > 0
+          }
+          extra={
+            editingRole?.status === 1 && (editingRole.userCount ?? 0) > 0
+              ? `还有 ${editingRole.userCount} 人在用，不能禁用，请先给他们换角色`
+              : undefined
+          }
+        />
       </DrawerForm>
 
       {/* 分配权限 */}
       <DrawerForm
         name="rolePerm"
-        title={`分配权限 - ${permRole?.name ?? ''}`}
+        title={`${permRole && isLocked(permRole) ? '查看权限' : '分配权限'} · ${permRole?.name ?? ''}`}
         width={480}
         open={permOpen}
         onOpenChange={setPermOpen}
         submitter={{
           render: () => [
             <Button key="cancel" onClick={() => setPermOpen(false)}>
-              取消
+              {permRole && isLocked(permRole) ? '关闭' : '取消'}
             </Button>,
-            <Button
-              key="save"
-              type="primary"
-              disabled={permLoading}
-              onClick={async () => {
-                if (!permRole || permLoading) return;
-                try {
-                  await assignRoleMenus(permRole.code, checkedKeys);
-                  message.success('权限保存成功');
-                  setPermOpen(false);
-                } catch {
-                  message.error('权限保存失败');
-                }
-              }}
-            >
-              保存权限
-            </Button>,
+            permRole && isLocked(permRole) ? null : (
+              <Button
+                key="save"
+                type="primary"
+                disabled={permLoading}
+                onClick={async () => {
+                  if (!permRole || permLoading) return;
+                  try {
+                    await assignRoleMenus(permRole.code, checkedKeys);
+                    message.success('权限保存成功');
+                    setPermOpen(false);
+                  } catch {
+                    message.error('权限保存失败');
+                  }
+                }}
+              >
+                保存权限
+              </Button>
+            ),
           ],
         }}
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
       >
         <div style={{ marginBottom: 12 }}>
           <Space size={16}>

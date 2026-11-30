@@ -15,6 +15,7 @@ import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { formatDateTime } from '@/utils/format';
 import { usePermission } from '@/utils/permission';
 import { readBizError } from '../service';
@@ -32,7 +33,7 @@ import {
   stepName,
 } from './service';
 
-export const MONO = "'SFMono-Regular', Menlo, Consolas, monospace";
+export const MONO = MONO_FONT;
 
 type Tone = React.ComponentProps<typeof Pill>['tone'];
 export const RELEASE_TONE: Record<number, Tone> = {
@@ -215,7 +216,7 @@ export const ReleaseDrawer: React.FC<{
       destroyOnHidden
       title={
         <div>
-          <div style={{ fontFamily: MONO }}>发布单 {r?.releaseNo ?? ''}</div>
+          <div>发布单 {r?.releaseNo ?? ''}</div>
           <div style={{ fontSize: 12, fontWeight: 400, color: palette.mute }}>
             每一步都有超时：构建、部署各 10 分钟，其他 3 分钟
           </div>
@@ -498,9 +499,7 @@ export const ReleaseDrawer: React.FC<{
                       fontSize: 13,
                     }}
                   >
-                    <b style={{ fontFamily: MONO, width: 180, flexShrink: 0 }}>
-                      {it.model}
-                    </b>
+                    <b style={{ width: 180, flexShrink: 0 }}>{it.model}</b>
                     <span
                       style={{
                         flex: 1,

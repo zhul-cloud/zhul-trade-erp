@@ -2,6 +2,7 @@ import { App, Button, Modal } from 'antd';
 import dayjs from 'dayjs';
 import { Box, Zap } from 'lucide-react';
 import React, { useState } from 'react';
+import EllipsisText from '@/components/EllipsisText';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/product/components/Pills';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -69,61 +70,39 @@ export const AiCell: React.FC<{
       {text}
     </button>
   );
+  const short = (t?: string) => formatDateTime(t).slice(5, 16);
   let line: React.ReactNode = null;
+  let action: React.ReactNode = null;
   if (job.status === AI_STATUS.QUEUED) {
-    line = (
-      <>
-        {job.queueAhead ? `前面还有 ${job.queueAhead} 个` : '马上开始'}
-        {canEdit && <> · {link('取消', () => onCancel(job))}</>}
-      </>
-    );
+    line = job.queueAhead ? `前面还有 ${job.queueAhead} 个` : '马上开始';
+    action = canEdit && link('取消', () => onCancel(job));
   } else if (job.status === AI_STATUS.RUNNING) {
-    line = (
-      <>
-        已用 {elapsed(job.startedAt)}
-        {canEdit && <> · {link('取消', () => onCancel(job))}</>}
-      </>
-    );
+    line = `已用 ${elapsed(job.startedAt)}`;
+    action = canEdit && link('取消', () => onCancel(job));
   } else if (job.status === AI_STATUS.PENDING) {
-    line = (
-      <>
-        {formatDateTime(job.completedAt)} 完成 ·{' '}
-        {link('查看结果', () => onView(job))}
-      </>
-    );
+    line = `${short(job.completedAt)} 完成`;
+    action = link('查看结果', () => onView(job));
   } else if (job.status === AI_STATUS.IMPORTED) {
     // 确认人显示姓名，不露出账号（UI-118）
     line = (
       <>
-        {formatDateTime(job.confirmedAt)} · <UserName value={job.confirmedBy} />
+        {short(job.confirmedAt)} · <UserName value={job.confirmedBy} />
         确认
       </>
     );
   } else if (job.status === AI_STATUS.FAILED) {
-    line = (
-      <>
-        <span title={job.failReason}>{job.failReason || 'AI 处理失败'}</span>
-        {canEdit && <> · {link('重新生成', onRetry)}</>}
-      </>
-    );
+    line = <EllipsisText text={job.failReason || 'AI 处理失败'} />;
+    action = canEdit && link('重新生成', onRetry);
   } else {
-    line = job.failReason || '已取消';
+    line = <EllipsisText text={job.failReason || '已取消'} />;
   }
   return (
-    <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-      <Pill tone={meta.tone}>{meta.label}</Pill>
-      <div
-        style={{
-          fontSize: 12,
-          color: palette.mute,
-          maxWidth: 220,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {line}
+    <div style={{ display: 'grid', gap: 4 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <Pill tone={meta.tone}>{meta.label}</Pill>
+        {action}
       </div>
+      <div style={{ fontSize: 12, color: palette.mute }}>{line}</div>
     </div>
   );
 };

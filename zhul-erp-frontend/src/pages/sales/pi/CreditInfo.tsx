@@ -149,7 +149,7 @@ const CreditInfo: React.FC<{
       <Modal
         open={open}
         title="抵扣客户余额"
-        okText="确认抵扣"
+        okText="抵扣"
         cancelText="取消"
         confirmLoading={saving}
         onCancel={() => setOpen(false)}

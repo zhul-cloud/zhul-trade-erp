@@ -258,7 +258,6 @@ export const ModelQtyCell: React.FC<{
       <div
         title={summary}
         style={{
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
           fontWeight: 600,
           color: palette.ink,
           overflow: 'hidden',
@@ -286,6 +285,7 @@ export const ModelQtyCell: React.FC<{
       </div>
       {open && (
         <Modal
+          mask={{ closable: true }}
           open
           width={showBrand ? 640 : 480}
           title={
@@ -349,8 +349,6 @@ export const ModelQtyCell: React.FC<{
                 render: (v: string) => (
                   <span
                     style={{
-                      fontFamily:
-                        'ui-monospace, SFMono-Regular, Menlo, monospace',
                       fontWeight: 600,
                     }}
                   >

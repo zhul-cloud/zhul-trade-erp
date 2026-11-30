@@ -210,7 +210,7 @@ const Product: React.FC<{ brand?: string; model: string; name?: string }> = ({
     <div>
       <span style={{ color: palette.sub }}>{brand || '—'}</span>
       <span style={{ color: palette.mute }}> · </span>
-      <b style={{ fontFamily: MONO }}>{model}</b>
+      <b>{model}</b>
       {name && (
         <div style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}>
           {name}
@@ -321,7 +321,7 @@ const ImportView: React.FC<{
     {
       title: '型号',
       key: 'model',
-      render: (_, u) => <b style={{ fontFamily: MONO }}>{str(u.model)}</b>,
+      render: (_, u) => <b>{str(u.model)}</b>,
     },
     {
       title: '链接别名',
@@ -393,9 +393,7 @@ const ImportView: React.FC<{
                     {
                       title: '型号',
                       dataIndex: 'model',
-                      render: (v: string) => (
-                        <b style={{ fontFamily: MONO }}>{v}</b>
-                      ),
+                      render: (v: string) => <b>{v}</b>,
                     },
                   ]}
                 />
@@ -484,7 +482,7 @@ const ImportView: React.FC<{
                 <span style={{ color: palette.sub, width: 110, flexShrink: 0 }}>
                   {str(u.brand) || '—'}
                 </span>
-                <b style={{ fontFamily: MONO }}>{str(u.model)}</b>
+                <b>{str(u.model)}</b>
               </div>
             ))}
             {unmatched.length > 5 && (
@@ -572,7 +570,7 @@ const ImportView: React.FC<{
               disabled={r.matched.length === 0}
               onClick={confirm}
             >
-              确认导入 {r.matched.length} 个
+              导入 {r.matched.length} 个
             </Button>
           </>
         }
@@ -656,10 +654,7 @@ const CompareView: React.FC<{
   const [view, setView] = useState<Diff>();
 
   const accept = async (items: DiffKey[], why: string) => {
-    if (!why.trim()) {
-      message.error('请写明接受差异的原因');
-      return false;
-    }
+    if (!why.trim()) return false;
     setSaving(true);
     try {
       onChanged(await siteApi.accept(job.id, items, why.trim()));
@@ -743,24 +738,17 @@ const CompareView: React.FC<{
     {
       title: '处理',
       key: 'action',
-      width: 220,
+      width: 300,
       render: (_, d) => {
         const a = accepted.get(diffKey(d));
         return (
           <div>
-            {a ? (
-              <>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              {a && (
                 <span style={{ color: palette.green, fontWeight: 600 }}>
                   <Check size="1em" /> 已接受
                 </span>
-                <div
-                  style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}
-                >
-                  <UserName value={a.by} /> · {a.reason}
-                </div>
-              </>
-            ) : null}
-            <span style={{ display: 'inline-flex', gap: 12 }}>
+              )}
               {!a && editable && (
                 <Button
                   type="link"
@@ -771,7 +759,7 @@ const CompareView: React.FC<{
                     setOneReason('');
                   }}
                 >
-                  确认接受
+                  接受
                 </Button>
               )}
               <Button
@@ -782,7 +770,22 @@ const CompareView: React.FC<{
               >
                 查看
               </Button>
-            </span>
+            </div>
+            {a && (
+              <div
+                title={a.reason}
+                style={{
+                  fontSize: 12,
+                  color: palette.mute,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+              >
+                <UserName value={a.by} /> · {a.reason}
+              </div>
+            )}
           </div>
         );
       },
@@ -813,7 +816,7 @@ const CompareView: React.FC<{
           {
             title: '型号',
             key: 'model',
-            render: (_, m: string) => <b style={{ fontFamily: MONO }}>{m}</b>,
+            render: (_, m: string) => <b>{m}</b>,
           },
         ]}
       />
@@ -1002,8 +1005,8 @@ const CompareView: React.FC<{
       {footer}
       <Modal
         open={!!one}
-        title="确认接受这条差异？"
-        okText="确认接受"
+        title="接受这条差异？"
+        okText="接受"
         confirmLoading={saving}
         okButtonProps={{ disabled: !oneReason.trim() }}
         onCancel={() => setOne(undefined)}
@@ -1018,8 +1021,7 @@ const CompareView: React.FC<{
       >
         {one && (
           <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
-            {brands[one.model] ?? ''}{' '}
-            <b style={{ fontFamily: MONO }}>{one.model}</b> 的
+            {brands[one.model] ?? ''} <b>{one.model}</b> 的
             {fieldLabel(one.field)}：以 ERP 为准后发布时用 ERP 生成值
           </div>
         )}
@@ -1033,6 +1035,7 @@ const CompareView: React.FC<{
         />
       </Modal>
       <Modal
+        mask={{ closable: true }}
         open={!!view}
         title={view ? `${view.model} · ${fieldLabel(view.field)}` : ''}
         footer={null}

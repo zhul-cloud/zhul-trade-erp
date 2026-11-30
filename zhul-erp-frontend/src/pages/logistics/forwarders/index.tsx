@@ -225,6 +225,7 @@ export const ForwarderDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(760px, 96vw)"

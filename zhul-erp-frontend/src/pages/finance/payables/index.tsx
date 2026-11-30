@@ -189,7 +189,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '编号',
       dataIndex: 'payableNo',
-      width: 128,
+      width: 152,
       fixed: 'left',
       render: (v: string, r) => (
         <CopyText text={v}>
@@ -228,7 +228,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '状态',
       dataIndex: 'status',
-      width: 120,
+      width: 110,
       render: (v: number, r) => (
         <Space size={6}>
           <PayStatusPill status={v} />
@@ -250,7 +250,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '下一期到期',
       key: 'due',
-      width: 142,
+      width: 134,
       render: (_, r) => (
         <DueTag date={r.nextDueDate} state={r.dueState} days={r.dueDays} />
       ),

@@ -250,7 +250,7 @@ public class QuoteLinkage {
             b.append(" · ").append(where);
         }
         if (price != null) {
-            b.append(" · ").append("CNY".equals(cur) || cur == null ? "¥" : cur + " ").append(price.toPlainString());
+            b.append(" · ").append("CNY".equals(cur) || cur == null ? "CNY " : cur + " ").append(price.toPlainString());
         }
         if (StringUtils.hasText(lead)) {
             b.append(" · ").append(lead);

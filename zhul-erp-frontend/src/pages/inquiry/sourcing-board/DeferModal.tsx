@@ -133,7 +133,7 @@ const DeferModal: React.FC<{
               }}
             >
               <span style={{ display: 'inline-flex', gap: 8 }}>
-                <b style={{ color: palette.link }}>{preview.inquiryCode}</b>
+                <b style={{ color: palette.ink }}>{preview.inquiryCode}</b>
                 <LevelPill value={preview.level} />
               </span>
               <span style={{ color: palette.sub, fontSize: 13 }}>

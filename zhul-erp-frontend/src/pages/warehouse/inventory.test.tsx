@@ -336,7 +336,7 @@ it('仓库档案：切换库存模式要二次确认，确认后才保存', asyn
   ).toBeGreaterThan(0);
   expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: '确认修改' }));
+    fireEvent.click(screen.getByRole('button', { name: /^修\s*改$/ }));
   });
   await waitFor(() =>
     expect(calls).toContainEqual({

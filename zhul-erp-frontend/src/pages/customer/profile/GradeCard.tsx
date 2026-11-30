@@ -454,6 +454,7 @@ export const RfmModal: React.FC<{
 
   return (
     <Modal
+      mask={{ closable: true }}
       open={open}
       title={
         <div>

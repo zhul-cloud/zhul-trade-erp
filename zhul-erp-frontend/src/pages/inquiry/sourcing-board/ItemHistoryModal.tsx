@@ -68,6 +68,7 @@ const ItemHistoryModal: React.FC<{
 
   return (
     <Modal
+      mask={{ closable: true }}
       open={!!item}
       title={
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>

@@ -156,6 +156,13 @@ public class RoleServiceImpl implements RoleService {
             wrapper.set(RoleDO::getPermissionScope, request.getPermissionScope());
         }
         if (request.getStatus() != null) {
+            // 禁用不收回已有用户的权限，所以有人在用时不能禁用，先换角色（SEC-025）
+            if (request.getStatus() == 0 && !Integer.valueOf(0).equals(role.getStatus())) {
+                long used = usedCount(role.getCode());
+                if (used > 0) {
+                    throw new BizException("还有 " + used + " 名用户在用这个角色，请先给他们换角色再禁用");
+                }
+            }
             wrapper.set(RoleDO::getStatus, request.getStatus());
         }
         if (StringUtils.hasText(request.getWorkbenchTemplate())) {
@@ -229,11 +236,7 @@ public class RoleServiceImpl implements RoleService {
         if (role.getIsBuiltIn() != null && role.getIsBuiltIn() == 1) {
             throw new BizException("内置角色不可删除");
         }
-        // 平台角色会被各公司的用户引用，在用人数要统计全部租户
-        Long usedCount = TenantScope.platform(() -> userBasicMapper.selectCount(
-                new LambdaQueryWrapper<UserBasicDO>().eq(UserBasicDO::getRoleCode, role.getCode())
-                        .ne(UserBasicDO::getStatus, UserService.STATUS_DELETED)));
-        if (usedCount > 0) {
+        if (usedCount(role.getCode()) > 0) {
             throw new BizException("该角色已有用户使用，无法删除");
         }
         roleOrgMapper.delete(new LambdaQueryWrapper<RoleOrgDO>().eq(RoleOrgDO::getRoleCode, role.getCode()));
@@ -262,6 +265,13 @@ public class RoleServiceImpl implements RoleService {
             throw new BizException("工作台模板不存在");
         }
         return code.trim();
+    }
+
+    /** 在用人数（不含已删除的用户）：平台角色会被各公司的用户引用，要统计全部租户 */
+    private long usedCount(String roleCode) {
+        return TenantScope.platform(() -> userBasicMapper.selectCount(
+                new LambdaQueryWrapper<UserBasicDO>().eq(UserBasicDO::getRoleCode, roleCode)
+                        .ne(UserBasicDO::getStatus, UserService.STATUS_DELETED)));
     }
 
     private List<RoleVO> toVoList(List<RoleDO> roles) {

@@ -15,10 +15,13 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Search, TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   FilterCard,
   FilterField,
@@ -140,17 +143,13 @@ export const WithdrawItemModal: React.FC<{
               {target.advanceUserName ? ` · ${target.advanceUserName}` : ''}
             </div>
           </div>
-          <Alert
-            type="info"
-            showIcon
-            title={
-              target.sourceType === 4
-                ? '撤回即作废这张费用单，不再报销'
-                : target.sourceType === 5
-                  ? '撤回即作废这条退款登记，应付单的欠款随之恢复'
-                  : '撤回即作废这笔垫付，不再报销；应付单的已付相应减少'
-            }
-          />
+          <Callout>
+            {target.sourceType === 4
+              ? '撤回即作废这张费用单，不再报销'
+              : target.sourceType === 5
+                ? '撤回即作废这条退款登记，应付单的欠款随之恢复'
+                : '撤回即作废这笔垫付，不再报销；应付单的已付相应减少'}
+          </Callout>
           <Input.TextArea
             value={reason}
             maxLength={200}
@@ -186,11 +185,15 @@ const RefundReceivedModal: React.FC<{
     setRemark('');
     setKey(newKey());
   }, [target]);
+  const errs = useFieldErrors(
+    {
+      amount: !amount && '请填写退款金额',
+      files: files.length === 0 && '请上传收款截图',
+    },
+    target,
+  );
   const submit = async () => {
-    if (!target || !amount || files.length === 0) {
-      message.error('请填写金额并上传收款截图');
-      return;
-    }
+    if (!errs.validate() || !target || !amount) return;
     setSaving(true);
     try {
       await reimburseApi.refundReceived({
@@ -216,7 +219,7 @@ const RefundReceivedModal: React.FC<{
     <Modal
       open={!!target}
       title={`登记已收到退款 · ${target?.payeeName ?? ''}`}
-      okText="确认登记"
+      okText="登记"
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}
@@ -227,41 +230,55 @@ const RefundReceivedModal: React.FC<{
           {target?.payableNo}（{target?.sourceNo}）欠款{' '}
           {formatAmount(target?.creditAmount, target?.currencyCode)}
         </div>
-        <InputNumber<number>
-          aria-label="退款金额"
-          min={0.01}
-          max={target?.creditAmount}
-          precision={2}
-          style={{ width: '100%' }}
-          value={amount}
-          onChange={setAmount}
-          prefix={target?.currencyCode}
-        />
-        {target && target.currencyCode !== 'CNY' && (
+        <div>
+          <FieldLabel required>退款金额</FieldLabel>
           <InputNumber<number>
-            aria-label="收到的人民币"
-            min={0}
+            status={errs.status('amount')}
+            aria-label="退款金额"
+            min={0.01}
+            max={target?.creditAmount}
             precision={2}
             style={{ width: '100%' }}
-            value={amountCny}
-            onChange={setAmountCny}
-            prefix="CNY"
-            placeholder="收到的人民币"
+            value={amount}
+            onChange={setAmount}
+            prefix={target?.currencyCode}
           />
+          {errs.error('amount')}
+        </div>
+        {target && target.currencyCode !== 'CNY' && (
+          <div>
+            <FieldLabel>收到的人民币</FieldLabel>
+            <InputNumber<number>
+              aria-label="收到的人民币"
+              min={0}
+              precision={2}
+              style={{ width: '100%' }}
+              value={amountCny}
+              onChange={setAmountCny}
+              prefix="CNY"
+            />
+          </div>
         )}
-        <DatePicker
-          value={date}
-          onChange={(d) => d && setDate(d)}
-          disabledDate={(d) => d.isAfter(dayjs(), 'day')}
-          allowClear={false}
-        />
-        <AttachmentWall
-          ownerType="PAYMENT"
-          value={files}
-          onChange={setFiles}
-          max={10}
-          accept={ACCEPT_PROOF}
-        />
+        <div>
+          <FieldLabel required>收款日期</FieldLabel>
+          <DatePicker
+            value={date}
+            onChange={(d) => d && setDate(d)}
+            disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+            allowClear={false}
+          />
+        </div>
+        <div>
+          <FieldLabel required>收款截图</FieldLabel>
+          <AttachmentWall
+            ownerType="PAYMENT"
+            value={files}
+            onChange={setFiles}
+            max={10}
+            accept={ACCEPT_PROOF}
+          />
+          {errs.error('files')}
+        </div>
         <Input
           placeholder="说明（选填）"
           value={remark}

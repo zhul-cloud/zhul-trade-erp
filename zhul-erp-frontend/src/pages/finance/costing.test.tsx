@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { request } from '@umijs/max';
 import { App } from 'antd';
@@ -246,7 +247,11 @@ it('库存月结：结账先看汇总与提醒，确认后才结账', async () =
   ).toBeTruthy();
   expect(calls.some((c) => c.url.endsWith('/close'))).toBe(false);
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /确认结账/ }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: /^结\s*账$/,
+      }),
+    );
   });
   await waitFor(() =>
     expect(
@@ -272,7 +277,7 @@ it('库存月结：反结账必须填原因', async () => {
   await act(async () => {
     fireEvent.click(item);
   });
-  const ok = await screen.findByRole('button', { name: '确认反结账' });
+  const ok = await screen.findByRole('button', { name: '反结账' });
   expect(ok.hasAttribute('disabled')).toBe(true);
   await act(async () => {
     fireEvent.change(screen.getByRole('textbox'), {

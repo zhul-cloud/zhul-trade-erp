@@ -28,12 +28,14 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
+import FieldLabel from '@/components/FieldLabel';
 import { PageHeader } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -273,7 +275,11 @@ const DocumentTemplatePage: React.FC = () => {
     const old = versions?.find((x) => x.isDefault);
     modal.confirm({
       title: `把 V${v.versionNo} 设为默认版本？`,
-      icon: <Star size="1em" style={{ color: palette.orange }} />,
+      icon: (
+        <span className="anticon" style={{ color: palette.orange }}>
+          <Star size="1em" />
+        </span>
+      ),
       content: `设为默认后，所有业务员导出的${current?.name.split(' ')[0] ?? '单据'}都使用 V${v.versionNo}${old ? `（原默认 V${old.versionNo}）` : ''}。本次切换会记入操作日志。建议先「预览导出」确认效果。`,
       okText: '设为默认',
       onOk: async () => {
@@ -588,7 +594,7 @@ const DocumentTemplatePage: React.FC = () => {
               autoSize={{ minRows: 4, maxRows: 12 }}
               maxLength={2000}
               style={{
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontFamily: MONO_FONT,
                 fontSize: 13,
               }}
               aria-label="文字报价模版内容"
@@ -669,9 +675,9 @@ const DocumentTemplatePage: React.FC = () => {
             }
           />
         )}
-        <div style={{ margin: '16px 0 6px', color: palette.sub }}>
-          版本说明 <span style={{ color: palette.red }}>*</span>
-        </div>
+        <FieldLabel required style={{ marginTop: 16 }}>
+          版本说明
+        </FieldLabel>
         <Input
           value={note}
           maxLength={200}
@@ -693,6 +699,7 @@ const DocumentTemplatePage: React.FC = () => {
       </Modal>
 
       <Modal
+        mask={{ closable: true }}
         open={textPreview != null}
         title="文字报价（示例数据）"
         footer={null}

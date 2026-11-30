@@ -26,7 +26,6 @@ export const ModelCell: React.FC<{
       <b
         style={{
           color: palette.ink,
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         }}
       >
         {model || '—'}
@@ -217,9 +216,7 @@ export const showStockShortage = (
               }}
             >
               <span>
-                <b style={{ fontFamily: 'ui-monospace, Menlo, monospace' }}>
-                  {i.model}
-                </b>
+                <b>{i.model}</b>
                 {detail?.docNo ? (
                   <span style={{ color: 'var(--z-mute)' }}>
                     {' '}

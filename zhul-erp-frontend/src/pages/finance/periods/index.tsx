@@ -58,7 +58,7 @@ const PeriodsPage: React.FC = () => {
     {
       title: '月份',
       dataIndex: 'month',
-      width: 80,
+      width: 96,
       fixed: 'left',
       render: (v: string) => (
         <Link to={periodPath(v)}>
@@ -70,7 +70,7 @@ const PeriodsPage: React.FC = () => {
       title: '状态',
       dataIndex: 'statusName',
       // 结账人、结账时间放状态下面，1366 宽不横向滚动（UI-126）
-      width: 126,
+      width: 122,
       render: (v: string, r) => (
         <div>
           <Pill tone={r.status === PERIOD_CLOSED ? 'green' : 'orange'}>
@@ -88,28 +88,28 @@ const PeriodsPage: React.FC = () => {
     {
       title: '期初库存金额',
       dataIndex: 'openingAmount',
-      width: 114,
+      width: 124,
       align: 'right',
       render: (v: number) => formatMoney(v),
     },
     {
       title: '+ 本月入库',
       dataIndex: 'inAmount',
-      width: 114,
+      width: 124,
       align: 'right',
       render: (v: number) => formatMoney(v),
     },
     {
       title: '− 本月出库',
       dataIndex: 'outAmount',
-      width: 114,
+      width: 124,
       align: 'right',
       render: (v: number) => formatMoney(v),
     },
     {
       title: '+ 在库调整',
       dataIndex: 'stockAdjustAmount',
-      width: 104,
+      width: 100,
       align: 'right',
       render: (v: number) => <SignedMoney value={v} />,
     },
@@ -133,7 +133,7 @@ const PeriodsPage: React.FC = () => {
       title: '操作',
       key: 'op',
       // 查看、结账放行内（不能结账时悬停看原因），反结账收进「更多」（ui-redesign S6）
-      width: rowActionsWidth(3),
+      width: rowActionsWidth(2),
       fixed: 'right',
       render: (_, r) => (
         <RowActions
@@ -144,14 +144,18 @@ const PeriodsPage: React.FC = () => {
               icon: <Eye size={18} />,
               onClick: () => history.push(periodPath(r.month)),
             },
-            r.status !== PERIOD_CLOSED &&
-              canClose && {
-                key: 'close',
-                label: '结账',
-                icon: <Lock size={18} />,
-                disabledReason: r.closable ? undefined : r.closeBlock,
-                onClick: () => setClosing(r.month),
-              },
+            // 已结账的行没有「结账」，不留空位：「更多」直接跟在「查看」后面，操作列两位就够
+            ...(r.status !== PERIOD_CLOSED && canClose
+              ? [
+                  {
+                    key: 'close',
+                    label: '结账',
+                    icon: <Lock size={18} />,
+                    disabledReason: r.closable ? undefined : r.closeBlock,
+                    onClick: () => setClosing(r.month),
+                  },
+                ]
+              : []),
           ]}
           more={[
             r.reopenable &&

@@ -330,6 +330,7 @@ const ReferencePicker: React.FC<{
 
   return (
     <Modal
+      mask={{ closable: true }}
       open={id !== undefined}
       title="用参考素材发布"
       footer={null}

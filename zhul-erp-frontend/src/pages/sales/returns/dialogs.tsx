@@ -1,5 +1,7 @@
 import { App, Checkbox, Input, InputNumber, Modal, Select, Space } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   DICT_REFUND_REASON,
   REFUND_METHODS,
@@ -22,19 +24,6 @@ const RQ_DEFAULT_REASON = 'QUALITY';
 /** 数量 × 成交单价，四舍五入（HALF_UP）到 2 位，与后端生成退款明细一致 */
 export const lineRefund = (quantity: number, unitPrice?: number) =>
   Math.round((quantity * (unitPrice ?? 0) + Number.EPSILON) * 100) / 100;
-
-const Label: React.FC<{ text: string; required?: boolean }> = ({
-  text,
-  required,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-      {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
-  );
-};
 
 /**
  * 确认退货（spec sales/after-sales「销售退货单」）：确认后生成退货入库单；
@@ -84,6 +73,10 @@ export const ConfirmReturnModal: React.FC<{
       ) / 100,
     [amounts],
   );
+  const errs = useFieldErrors(
+    { total: refund && total <= 0 && '请填写退款金额' },
+    data,
+  );
   if (!data) return null;
   return (
     <Modal
@@ -94,10 +87,7 @@ export const ConfirmReturnModal: React.FC<{
       okText="确认退货"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
-        if (refund && total <= 0) {
-          message.error('请填写退款金额');
-          return;
-        }
+        if (!errs.validate()) return;
         setBusy(true);
         try {
           const r = await salesReturnApi.confirm(
@@ -205,6 +195,7 @@ export const ConfirmReturnModal: React.FC<{
                 </div>
               ))}
             </div>
+            {errs.error('total')}
             <div
               style={{
                 display: 'grid',
@@ -213,7 +204,7 @@ export const ConfirmReturnModal: React.FC<{
               }}
             >
               <div>
-                <Label text="退款原因" required />
+                <FieldLabel required>退款原因</FieldLabel>
                 <Select
                   style={{ width: '100%' }}
                   value={reason}
@@ -226,7 +217,7 @@ export const ConfirmReturnModal: React.FC<{
                 />
               </div>
               <div>
-                <Label text="建议去向" required />
+                <FieldLabel required>建议去向</FieldLabel>
                 <Select
                   style={{ width: '100%' }}
                   value={method}
@@ -429,6 +420,13 @@ export const CreateReturnModal: React.FC<{
     0,
   );
   const cols = refund ? '1fr 64px 64px 110px 120px' : '1fr 64px 64px 110px';
+  const lines = Object.entries(qty)
+    .filter(([, v]) => (v ?? 0) > 0)
+    .map(([k, v]) => ({ soItemId: Number(k), quantity: v as number }));
+  const errs = useFieldErrors(
+    { lines: lines.length === 0 && '请填写退货数量' },
+    open,
+  );
   return (
     <Modal
       open={open}
@@ -446,13 +444,7 @@ export const CreateReturnModal: React.FC<{
       okText="生成销售退货单"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
-        const lines = Object.entries(qty)
-          .filter(([, v]) => (v ?? 0) > 0)
-          .map(([k, v]) => ({ soItemId: Number(k), quantity: v as number }));
-        if (lines.length === 0) {
-          message.error('请填写退货数量');
-          return;
-        }
+        if (!errs.validate()) return;
         setBusy(true);
         try {
           const r = await salesReturnApi.create({
@@ -550,6 +542,7 @@ export const CreateReturnModal: React.FC<{
             ))}
           </div>
         )}
+        {errs.error('lines')}
         <div
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
         >

@@ -10,6 +10,8 @@ import {
 } from 'antd';
 import { Crown, Flag, Lightbulb } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import NewInquiryModal from '@/pages/inquiry/customer-inquiry/NewInquiryModal';
 import { inquiryApi } from '@/pages/inquiry/shared/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -93,11 +95,14 @@ export const AnnualPlanModal: React.FC<{
       ? Math.round((Number(plan.dealtAmount) / target) * 100)
       : undefined;
 
+  const errs = useFieldErrors(
+    {
+      target: (target == null || target < 0) && '请填写年度目标',
+    },
+    open,
+  );
   const save = async () => {
-    if (target == null || target < 0) {
-      message.warning('请填写年度目标');
-      return;
-    }
+    if (!errs.validate() || target == null) return;
     setSaving(true);
     try {
       const p = await followupApi.savePlan(customerId, {
@@ -138,10 +143,11 @@ export const AnnualPlanModal: React.FC<{
         今年已成交 {formatAmount(plan?.dealtAmount ?? 0, 'CNY')}
         （未取消订单本位币合计，不含售后补发）
       </div>
-      <div style={{ fontWeight: 600, margin: '14px 0 6px' }}>
-        <span style={{ color: palette.red }}>* </span>年度目标（本位币，元）
-      </div>
+      <FieldLabel required style={{ marginTop: 14 }}>
+        年度目标（本位币，元）
+      </FieldLabel>
       <InputNumber
+        status={errs.status('target')}
         style={{ width: 240 }}
         min={0}
         precision={2}
@@ -149,14 +155,13 @@ export const AnnualPlanModal: React.FC<{
         value={target}
         onChange={(v) => setTarget(v == null ? null : Number(v))}
       />
+      {errs.error('target')}
       {percent != null && (
         <span style={{ marginLeft: 12, color: palette.sub, fontSize: 13 }}>
           完成 {percent}%
         </span>
       )}
-      <div style={{ fontWeight: 600, margin: '14px 0 6px' }}>
-        重点品类或品牌
-      </div>
+      <FieldLabel style={{ marginTop: 14 }}>重点品类或品牌</FieldLabel>
       <Input
         maxLength={PLAN_FOCUS_MAX}
         showCount
@@ -164,7 +169,7 @@ export const AnnualPlanModal: React.FC<{
         value={focus}
         onChange={(e) => setFocus(e.target.value)}
       />
-      <div style={{ fontWeight: 600, margin: '14px 0 6px' }}>备注</div>
+      <FieldLabel style={{ marginTop: 14 }}>备注</FieldLabel>
       <Input.TextArea
         maxLength={PLAN_NOTE_MAX}
         showCount

@@ -15,6 +15,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   FilterCard,
   FilterField,
@@ -304,22 +306,26 @@ const RuleModal: React.FC<{
     setDays(value.days ?? 3);
     setRemark(value.remark ?? '');
   }, [value]);
+  const errs = useFieldErrors(
+    {
+      carrier: !carrier.trim() && '请填写快递公司',
+      days: !days && '请填写运输天数',
+    },
+    value,
+  );
   if (!value) return null;
   const label = (text: string, required?: boolean) => (
-    <div style={{ color: palette.sub, marginBottom: 6 }}>
-      {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
+    <FieldLabel required={required}>{text}</FieldLabel>
   );
   return (
     <Modal
       open
       title={value.id ? '编辑快递时效' : '新增快递时效'}
       okText="保存"
-      okButtonProps={{ disabled: !carrier.trim() || !days, loading: busy }}
+      confirmLoading={busy}
       onCancel={onClose}
       onOk={async () => {
-        if (!days) return;
+        if (!errs.validate() || !days) return;
         setBusy(true);
         const body = {
           carrier: carrier.trim(),
@@ -345,12 +351,12 @@ const RuleModal: React.FC<{
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
           gap: 12,
-          marginTop: 8,
         }}
       >
         <div>
           {label('快递公司', true)}
           <AutoComplete
+            status={errs.status('carrier')}
             value={carrier}
             options={CARRIERS}
             onChange={setCarrier}
@@ -358,6 +364,7 @@ const RuleModal: React.FC<{
             placeholder="如 顺丰"
             aria-label="快递公司"
           />
+          {errs.error('carrier')}
         </div>
         <div>
           {label('发货省份')}
@@ -372,6 +379,7 @@ const RuleModal: React.FC<{
         <div>
           {label('运输天数', true)}
           <InputNumber
+            status={errs.status('days')}
             min={1}
             max={30}
             precision={0}
@@ -381,6 +389,7 @@ const RuleModal: React.FC<{
             style={{ width: '100%' }}
             aria-label="运输天数"
           />
+          {errs.error('days')}
         </div>
         <div>
           {label('备注')}

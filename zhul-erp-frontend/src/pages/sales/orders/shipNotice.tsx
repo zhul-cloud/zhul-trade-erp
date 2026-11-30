@@ -13,6 +13,7 @@ import {
 import dayjs from 'dayjs';
 import { Car, Inbox, Info, Send } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import FieldLabel from '@/components/FieldLabel';
 import { CardTitle } from '@/components/ListLayout';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ObStatusPill } from '@/pages/logistics/components';
@@ -213,9 +214,7 @@ export const ShipNoticeModal: React.FC<{
               background: palette.inset,
             }}
           >
-            <div style={{ color: palette.sub, marginBottom: 6 }}>
-              货代 <span style={{ color: palette.red }}>*</span>
-            </div>
+            <FieldLabel required>货代</FieldLabel>
             <Select
               value={forwarderId}
               onChange={setForwarderId}

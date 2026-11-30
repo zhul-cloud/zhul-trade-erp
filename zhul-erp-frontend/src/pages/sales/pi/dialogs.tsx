@@ -33,6 +33,8 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { EmptyState } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { HelpTip } from '@/components/ListLayout';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { searchCustomers } from '@/services/zhul/masterdata';
@@ -40,6 +42,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
+import { useBusy } from '@/utils/useBusy';
 import { CHANNEL, KIND, PartyAddress, Pill } from '../components';
 import {
   type BankOption,
@@ -57,7 +60,6 @@ import { fxEstimateText, PaymentMethodSelect } from './receiptDialogs';
 import { defaultSlipAmount } from './slipAmount';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
-const label: React.CSSProperties = { fontSize: 13, marginBottom: 6 };
 
 // ---------------------------------------------------------------- 导出
 
@@ -241,8 +243,9 @@ export const SentPromptModal: React.FC<{
   pi?: Pi;
   channel?: number;
   onClose: () => void;
-  onConfirm: (channel: number) => void;
+  onConfirm: (channel: number) => void | Promise<void>;
 }> = ({ pi, channel, onClose, onConfirm }) => {
+  const [sending, runSend] = useBusy();
   const { palette } = useAppTheme();
   const editing = !!pi?.editable;
   const revising = editing && (pi?.currentVersionNo ?? 0) > 0;
@@ -268,7 +271,10 @@ export const SentPromptModal: React.FC<{
           key="ok"
           type="primary"
           icon={<Send size="1em" />}
-          onClick={() => channel != null && onConfirm(channel)}
+          loading={sending}
+          onClick={runSend(async () => {
+            if (channel != null) await onConfirm(channel);
+          })}
         >
           {editing
             ? revising
@@ -386,7 +392,7 @@ export const PartyModal: React.FC<{
     span = 1,
   ) => (
     <div style={{ gridColumn: `span ${span}` }}>
-      <div style={{ ...label, color: palette.sub }}>{text}</div>
+      <FieldLabel>{text}</FieldLabel>
       <Input
         value={(form[key] as string) ?? ''}
         placeholder={placeholder}
@@ -436,9 +442,7 @@ export const PartyModal: React.FC<{
     >
       {type === 3 && (
         <div style={{ marginBottom: 12 }}>
-          <div style={{ ...label, color: palette.sub }}>
-            客户（可选自己负责的其他客户，如母公司付款）
-          </div>
+          <FieldLabel>客户（可选自己负责的其他客户，如母公司付款）</FieldLabel>
           <Select
             showSearch={{ filterOption: false, onSearch: findCustomers }}
             style={{ width: '100%' }}
@@ -609,8 +613,16 @@ export const SlipModal = <T extends ReceiptResult>({
     }
   }, [open, pi]);
 
+  const errs = useFieldErrors(
+    {
+      files: files.length === 0 && '请上传水单',
+      amount: !amount && '请填写付款金额',
+      date: !date && '请选择付款日期',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!pi || !amount || !date) return;
+    if (!errs.validate() || !pi || !amount || !date) return;
     setBusy(true);
     try {
       const res = await pi.uploadSlip(
@@ -639,13 +651,7 @@ export const SlipModal = <T extends ReceiptResult>({
         <Button key="cancel" onClick={onClose}>
           取消
         </Button>,
-        <Button
-          key="ok"
-          type="primary"
-          loading={busy}
-          disabled={files.length === 0 || !amount || amount <= 0 || !date}
-          onClick={submit}
-        >
+        <Button key="ok" type="primary" loading={busy} onClick={submit}>
           上传
         </Button>,
       ]}
@@ -678,6 +684,7 @@ export const SlipModal = <T extends ReceiptResult>({
           JPG、PNG、PDF，单个不超过 10MB，最多 5 个
         </p>
       </Upload.Dragger>
+      {errs.error('files')}
       <div
         style={{
           display: 'grid',
@@ -687,8 +694,9 @@ export const SlipModal = <T extends ReceiptResult>({
         }}
       >
         <div>
-          <div style={{ ...label, color: palette.sub }}>付款金额</div>
+          <FieldLabel required>付款金额</FieldLabel>
           <InputNumber
+            status={errs.status('amount')}
             style={{ width: '100%' }}
             prefix={pi?.currencyCode}
             min={0.01}
@@ -697,6 +705,7 @@ export const SlipModal = <T extends ReceiptResult>({
             onChange={setAmount}
             aria-label="付款金额"
           />
+          {errs.error('amount')}
           {pi && (
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
               合计 {formatAmount(pi.totalAmount, pi.currencyCode)}
@@ -704,17 +713,19 @@ export const SlipModal = <T extends ReceiptResult>({
           )}
         </div>
         <div>
-          <div style={{ ...label, color: palette.sub }}>付款日期</div>
+          <FieldLabel required>付款日期</FieldLabel>
           <DatePicker
+            status={errs.status('date')}
             style={{ width: '100%' }}
             value={date}
             onChange={setDate}
             aria-label="付款日期"
           />
+          {errs.error('date')}
         </div>
       </div>
       <div style={{ marginTop: 12 }}>
-        <div style={{ ...label, color: palette.sub }}>付款方式</div>
+        <FieldLabel>付款方式</FieldLabel>
         <PaymentMethodSelect
           online={false}
           value={method}
@@ -722,7 +733,7 @@ export const SlipModal = <T extends ReceiptResult>({
         />
       </div>
       <div style={{ marginTop: 12 }}>
-        <div style={{ ...label, color: palette.sub }}>说明（选填）</div>
+        <FieldLabel>说明（选填）</FieldLabel>
         <Input
           value={note}
           maxLength={300}
@@ -864,7 +875,16 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     }
   };
 
+  const errs = useFieldErrors(
+    {
+      amount: !amount && '请填写到账金额',
+      date: !date && '请选择到账日期',
+      bank: !bankId && '请选择收款账户',
+    },
+    open,
+  );
   const submit = () => {
+    if (!errs.validate()) return;
     if (after < 0) {
       modal.confirm({
         title: `多收 ${formatAmount(-after, cur)}，将记为预收`,
@@ -884,23 +904,9 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     opts?: { required?: boolean; help?: string; below?: React.ReactNode },
   ) => (
     <div style={{ minWidth: 0 }}>
-      <div
-        style={{
-          ...label,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          color: palette.sub,
-        }}
-      >
-        {opts?.required && (
-          <span aria-hidden style={{ color: palette.red }}>
-            *
-          </span>
-        )}
-        {name}
-        {opts?.help && <HelpTip title={opts.help} />}
-      </div>
+      <FieldLabel required={opts?.required}>
+        {name} {opts?.help && <HelpTip title={opts.help} />}
+      </FieldLabel>
       {input}
       {opts?.below}
     </div>
@@ -992,12 +998,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
           <Button type="text" onClick={onClose}>
             取消
           </Button>
-          <Button
-            type="primary"
-            loading={busy}
-            disabled={!amount || amount <= 0 || !date || !bankId}
-            onClick={submit}
-          >
+          <Button type="primary" loading={busy} onClick={submit}>
             {mismatch ? '确认没收错，继续保存' : '登记'}
           </Button>
         </div>
@@ -1053,8 +1054,13 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             onChange={setAmount}
             aria-label="到账金额"
             aria-required
+            status={errs.status('amount')}
           />,
-          { required: true, help: fxEstimateText(cur), below: amountResult },
+          {
+            required: true,
+            help: fxEstimateText(cur),
+            below: errs.error('amount') ?? amountResult,
+          },
         )}
         {field(
           '到账日期',
@@ -1064,13 +1070,15 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             onChange={setDate}
             aria-label="到账日期"
             aria-required
+            status={errs.status('date')}
           />,
-          { required: true },
+          { required: true, below: errs.error('date') },
         )}
         {field(
           '收款账户',
           <Select
             style={{ width: '100%' }}
+            status={errs.status('bank')}
             value={bankId}
             onChange={setBankId}
             options={bankOptions}
@@ -1104,7 +1112,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             aria-label="收款账户"
             aria-required
           />,
-          { required: true },
+          { required: true, below: errs.error('bank') },
         )}
         {field(
           '对应水单（选填）',

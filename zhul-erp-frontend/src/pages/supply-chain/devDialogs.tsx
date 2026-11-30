@@ -11,6 +11,7 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useEffect, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
 import SupplierSelect from '@/pages/inquiry/my-tasks/SupplierSelect';
 import { ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -82,20 +83,22 @@ export const ExpansionModal: React.FC<{
     return cancel;
   }, [open, brandId, categoryId]);
 
+  const errs = useFieldErrors(
+    {
+      brand: !brandId && '请选择品牌',
+      category: !categoryId && '请选择二级品类',
+      reason: !reason.trim() && '请填写理由',
+    },
+    open,
+  );
   if (!open) return null;
   const editing = !!range?.expansionId;
   // 需求推出的热度：已有主动拓展时无法单独拿到，按当前选择估算，保存后以清单为准
   const demandHeat = range && !editing ? range.heat : 1;
   const need = required(Math.max(heat, demandHeat));
   const submit = async () => {
-    if (!brandId || !categoryId) {
-      message.warning('请选择品牌和二级品类');
-      return;
-    }
-    if (!reason.trim()) {
-      message.warning('请填写理由');
-      return;
-    }
+    if (!errs.validate() || !brandId || !categoryId) return;
+
     setSaving(true);
     try {
       if (editing && range?.expansionId) {
@@ -151,24 +154,28 @@ export const ExpansionModal: React.FC<{
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}
         >
           <div>
-            <Label>品牌</Label>
+            <Label required>品牌</Label>
             <Select
+              status={errs.status('brand')}
               style={{ width: '100%' }}
               showSearch={{ optionFilterProp: 'label' }}
               options={brands}
               value={brandId}
               onChange={setBrandId}
             />
+            {errs.error('brand')}
           </div>
           <div>
-            <Label>二级品类</Label>
+            <Label required>二级品类</Label>
             <Select
+              status={errs.status('category')}
               style={{ width: '100%' }}
               showSearch={{ optionFilterProp: 'label' }}
               options={categories}
               value={categoryId}
               onChange={setCategoryId}
             />
+            {errs.error('category')}
           </div>
         </div>
         {editing && (
@@ -186,14 +193,16 @@ export const ExpansionModal: React.FC<{
         <Hint>
           {HEAT_NAMES[heat]}：要求 {required(heat)} 家合格供应商
         </Hint>
-        <Label>理由</Label>
+        <Label required>理由</Label>
         <Input.TextArea
+          status={errs.status('reason')}
           rows={3}
           maxLength={200}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="如：明年重点拓展欧洲客户，这个品牌在德国、荷兰询盘多"
         />
+        {errs.error('reason')}
         <Label>负责人（选填）</Label>
         <Select
           style={{ width: '100%' }}
@@ -276,29 +285,26 @@ export const CandidateModal: React.FC<{
     setNote('');
   }, [target, canSeeSupplier]);
 
+  const needSupplier = !!target?.link || !!target?.supplier || mode === 'lib';
+  const errs = useFieldErrors(
+    {
+      supplier: needSupplier && !supplierId && '请选择供应商',
+      name: !needSupplier && !name.trim() && '请填写名称',
+    },
+    target,
+  );
   if (!target) return null;
   const link = target.link;
   const preset = target.supplier;
   const fromLib = !!preset || mode === 'lib';
   const submit = async () => {
+    if (!errs.validate()) return;
     setSaving(true);
     try {
-      if (link) {
-        if (!supplierId) {
-          message.warning('请选择供应商');
-          return;
-        }
+      if (link && supplierId) {
         await supplyApi.linkCandidate(link.id, supplierId);
         message.success('已关联供应商库');
       } else {
-        if (fromLib && !supplierId) {
-          message.warning('请选择供应商');
-          return;
-        }
-        if (!fromLib && !name.trim()) {
-          message.warning('请填写名称');
-          return;
-        }
         await supplyApi.addCandidate(target.projectId, {
           supplierId: fromLib ? supplierId : undefined,
           name: fromLib ? undefined : name.trim(),
@@ -349,6 +355,7 @@ export const CandidateModal: React.FC<{
             value={supplierId}
             onChange={(v) => setSupplierId(v)}
           />
+          {errs.error('supplier')}
           <Hint>
             关联后名称以供应商库为准，近 90
             天在这个品牌品类有有效报价或采购订单时自动标为合格。供应商库里还没有的，先去供应商库建档。
@@ -358,7 +365,7 @@ export const CandidateModal: React.FC<{
         <>
           {preset ? (
             <>
-              <Label>供应商</Label>
+              <Label required>供应商</Label>
               <b>{preset.name}</b>
             </>
           ) : (
@@ -376,21 +383,24 @@ export const CandidateModal: React.FC<{
           {!preset &&
             (fromLib ? (
               <>
-                <Label>供应商</Label>
+                <Label required>供应商</Label>
                 <SupplierSelect
                   block
                   value={supplierId}
                   onChange={(v) => setSupplierId(v)}
                 />
+                {errs.error('supplier')}
               </>
             ) : (
               <>
-                <Label>名称</Label>
+                <Label required>名称</Label>
                 <Input
+                  status={errs.status('name')}
                   maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
+                {errs.error('name')}
               </>
             ))}
           <div
@@ -489,6 +499,29 @@ export const CandidateRecordModal: React.FC<{
     setKey(newKey());
   }, [open, candidates, checkedIds]);
 
+  const errs = useFieldErrors(
+    {
+      picked:
+        !candidates.some((c) => checked.includes(c.id)) && '至少选一个候选',
+      content: !content.trim() && '请填写做了什么',
+      abandon: stage === CAND.ABANDONED && !abandon.trim() && '请填写放弃原因',
+      next:
+        !candidateNextOptional(
+          candidates.filter((c) => checked.includes(c.id)),
+          stage,
+        ) &&
+        !next.trim() &&
+        '请填写下一步行动',
+      date:
+        !candidateNextOptional(
+          candidates.filter((c) => checked.includes(c.id)),
+          stage,
+        ) &&
+        !date &&
+        '请选择日期',
+    },
+    open,
+  );
   if (!open) return null;
   const picked = candidates.filter((c) => checked.includes(c.id));
   const optional = candidateNextOptional(picked, stage);
@@ -496,22 +529,8 @@ export const CandidateRecordModal: React.FC<{
     (c) => !c.supplierId && (stage ?? c.stage) === CAND.QUOTED,
   );
   const submit = async () => {
-    if (!picked.length) {
-      message.warning('至少选一个候选');
-      return;
-    }
-    if (!content.trim()) {
-      message.warning('请填写做了什么');
-      return;
-    }
-    if (stage === CAND.ABANDONED && !abandon.trim()) {
-      message.warning('请填写放弃原因');
-      return;
-    }
-    if (!optional && (!next.trim() || !date)) {
-      message.warning('请填写下一步行动与日期');
-      return;
-    }
+    if (!errs.validate()) return;
+
     setSaving(true);
     try {
       const r = await supplyApi.candidateRecord({
@@ -544,7 +563,7 @@ export const CandidateRecordModal: React.FC<{
       okButtonProps={{ loading: saving }}
     >
       <b style={{ fontSize: 16 }}>{title}</b>
-      <Label>这次处理涉及的候选</Label>
+      <Label required>这次处理涉及的候选</Label>
       <div style={{ display: 'grid', gap: 8 }}>
         {candidates.map((c) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: antd Checkbox 在 label 内渲染 input
@@ -590,15 +609,18 @@ export const CandidateRecordModal: React.FC<{
             </span>
           </label>
         ))}
+        {errs.error('picked')}
       </div>
-      <Label>做了什么</Label>
+      <Label required>做了什么</Label>
       <Input.TextArea
+        status={errs.status('content')}
         rows={3}
         maxLength={500}
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="如：对方发来一级代理授权书，报了一个型号的现货价"
       />
+      {errs.error('content')}
       <Label>候选阶段</Label>
       <Radio.Group
         optionType="button"
@@ -612,13 +634,15 @@ export const CandidateRecordModal: React.FC<{
       </Hint>
       {stage === CAND.ABANDONED && (
         <>
-          <Label>放弃原因</Label>
+          <Label required>放弃原因</Label>
           <Input
+            status={errs.status('abandon')}
             maxLength={200}
             value={abandon}
             onChange={(e) => setAbandon(e.target.value)}
             placeholder="如：只做翻新件"
           />
+          {errs.error('abandon')}
         </>
       )}
       {unlinked && (
@@ -645,22 +669,26 @@ export const CandidateRecordModal: React.FC<{
           style={{ display: 'grid', gridTemplateColumns: '1fr 200px', gap: 16 }}
         >
           <div>
-            <Label>下一步行动</Label>
+            <Label required>下一步行动</Label>
             <Input
+              status={errs.status('next')}
               maxLength={200}
               value={next}
               onChange={(e) => setNext(e.target.value)}
               placeholder="如：等对方发代理证明"
             />
+            {errs.error('next')}
           </div>
           <div>
-            <Label>行动日期</Label>
+            <Label required>行动日期</Label>
             <DatePicker
+              status={errs.status('date')}
               style={{ width: '100%' }}
               value={date}
               onChange={setDate}
               disabledDate={(d) => d.isBefore(dayjs(), 'day')}
             />
+            {errs.error('date')}
             <Hint tone="link">推荐：3 天后</Hint>
           </div>
         </div>

@@ -404,7 +404,7 @@ public class OutboundService {
         }
         freight.allocateDomestic(w.getId(), w.getFreight(), ids);
         progress.sync(soItemIds(ids));
-        String sent = (w.getCarrier() + " " + w.getTrackingNo()).trim() + "，运费 ¥" + w.getFreight();
+        String sent = (w.getCarrier() + " " + w.getTrackingNo()).trim() + "，运费 CNY " + w.getFreight();
         obs.forEach(ob -> docLogs.add(DocumentType.OB, ob.getId(), "交快递", sent));
         logService.recordOperateLog(LogisticsConstants.MENU_OUTBOUND, "交国内快递", null, Map.of("outbounds",
                 obs.stream().map(OutboundOrderDO::getObNo).toList(), "tracking", (w.getCarrier() + " " + w.getTrackingNo()).trim(),

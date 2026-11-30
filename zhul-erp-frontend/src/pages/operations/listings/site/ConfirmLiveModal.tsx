@@ -99,7 +99,7 @@ export const ConfirmLiveModal: React.FC<{
         <div style={{ display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ color: palette.sub }}>{t.brand}</span>
-            <b style={{ fontFamily: MONO, fontSize: 16 }}>{t.model}</b>
+            <b style={{ fontSize: 16 }}>{t.model}</b>
             <span style={{ color: palette.mute }}>· {site.name}</span>
             <Pill tone="cyan">{t.statusName}</Pill>
           </div>

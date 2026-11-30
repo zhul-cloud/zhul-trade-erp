@@ -992,7 +992,7 @@ const ConfirmPage: React.FC = () => {
               loading={saving}
               onClick={confirm}
             >
-              确认，生成询价任务
+              生成询价任务
             </Button>
           </>
         }

@@ -706,7 +706,7 @@ public class MyTaskServiceImpl implements MyTaskService {
         return quotes.stream().map(q -> Objects.equals(q.getNoStock(), 1)
                 ? q.getModel() + " 无货 " + q.getNote()
                 : String.join(" ", q.getModel(), InquiryConstants.CHANNELS.getOrDefault(q.getChannel(), ""), q.getShopName(),
-                        "¥" + q.getUnitPriceCny() + (Objects.equals(q.getTaxIncluded(), 1) ? "（含税价 ¥" + q.getUnitPrice() + "，税率 " + q.getTaxRate().stripTrailingZeros().toPlainString() + "%）" : ""),
+                        "CNY " + q.getUnitPriceCny() + (Objects.equals(q.getTaxIncluded(), 1) ? "（含税价 CNY " + q.getUnitPrice() + "，税率 " + q.getTaxRate().stripTrailingZeros().toPlainString() + "%）" : ""),
                         dicts.conditions().label(q.getItemCondition()), dicts.leadTimes().label(q.getLeadTime()),
                         Objects.equals(q.getRecommended(), 1) ? "推荐" : "").trim()).toList();
     }

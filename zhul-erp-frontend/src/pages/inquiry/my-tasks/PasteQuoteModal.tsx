@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
+import FieldLabel from '@/components/FieldLabel';
 import { rowAlert } from '@/components/RowAlert';
 import { useAppTheme } from '@/theme/AppTheme';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -603,9 +604,7 @@ const PasteQuoteModal: React.FC<{
             }}
           >
             <div>
-              <div style={{ color: palette.sub, marginBottom: 6 }}>
-                渠道 <span style={{ color: palette.red }}>*</span>
-              </div>
+              <FieldLabel required>渠道</FieldLabel>
               <Select
                 value={channel}
                 options={CHANNEL_OPTIONS}
@@ -618,10 +617,9 @@ const PasteQuoteModal: React.FC<{
               />
             </div>
             <div>
-              <div style={{ color: palette.sub, marginBottom: 6 }}>
-                {channel === CHANNEL_SUPPLIER ? '供应商' : '店铺名称'}{' '}
-                <span style={{ color: palette.red }}>*</span>
-              </div>
+              <FieldLabel required>
+                {channel === CHANNEL_SUPPLIER ? '供应商' : '店铺名称'}
+              </FieldLabel>
               {channel === CHANNEL_SUPPLIER ? (
                 <SupplierSelect
                   value={supplierId}
@@ -643,9 +641,7 @@ const PasteQuoteModal: React.FC<{
             </div>
           </div>
           <div>
-            <div style={{ color: palette.sub, marginBottom: 6 }}>
-              店家回复原文 <span style={{ color: palette.red }}>*</span>
-            </div>
+            <FieldLabel required>店家回复原文</FieldLabel>
             <Input.TextArea
               value={text}
               rows={8}
@@ -795,7 +791,7 @@ const PasteQuoteModal: React.FC<{
                 >
                   <button
                     type="button"
-                    className="zhul-link"
+                    className="zhul-link zhul-link-doc"
                     onClick={() => carryTo(o)}
                   >
                     {o.taskCode}

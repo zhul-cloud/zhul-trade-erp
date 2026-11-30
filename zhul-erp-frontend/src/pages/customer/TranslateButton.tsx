@@ -42,6 +42,7 @@ export const useContactNameTranslate = <T,>(
       (form.getFieldValue(nameField as never) as unknown) ?? '',
     ).trim();
     if (!name || CJK_PATTERN.test(name)) {
+      // lint-ui-ignore toast-validate: 翻译按钮的前置条件，不是表单提交
       message.warning('请先填写英文姓名');
       return;
     }

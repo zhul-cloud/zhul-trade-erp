@@ -67,6 +67,10 @@ const RULE_NAMES = new Set([
   'num-align',
   'user-name',
   'ok-text',
+  'toast-validate',
+  'required-star',
+  'mono-font',
+  'confirm-prefix',
 ]);
 
 /**
@@ -288,6 +292,14 @@ const MSG = {
     '创建人、确认人、操作人等字段存的是登录账号，显示时用公共 UserName / useUserName 换成姓名（ui-redesign C7）；不是用来显示的（拼 key 等）写 lint-ui-ignore user-name 说明',
   okText:
     '弹窗的主按钮写动作（新增、编辑一律「保存」，危险操作写「删除」「作废」等），不用 antd 默认的「确定」：Modal 写 okText，ModalForm / DrawerForm 写 submitter.searchConfig.submitText',
+  toastValidate:
+    '必填没填不弹全局提示：用 useFieldErrors（src/components/FieldErrors）把错误显示在字段下方并聚焦；确认框里的输入、表格行内选择等写 lint-ui-ignore toast-validate 说明',
+  requiredStar:
+    '必填红星放在标签前：用 FieldLabel required（src/components/FieldLabel），或把红星写在文字前面',
+  confirmPrefix:
+    '按钮直接写动作，不加「确认 / 确定」前缀（「退款」「转移」）；「确认」本身是业务动作或核实的事实（确认收货、确认已付）除外',
+  monoFont:
+    '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
   header:
     '旧页头与面包屑：改用 ListLayout 的 PageHeader（不带说明文字），不显示面包屑',
@@ -627,6 +639,88 @@ function checkSource(src, rel) {
     const mp = attr('modalProps') || attr('drawerProps');
     if (mp && /okText/.test(mp.getText(sf))) return;
     push('ok-text', 'error', MSG.okText, lineOf(el.getStart(sf)));
+  });
+
+  // 必填校验不弹全局提示：message.error / warning 的文字以「请填写、请选择、请上传、请写」等开头
+  walk(sf, (n) => {
+    if (!isPage || !ts.isCallExpression(n)) return;
+    if (!/^message\.(error|warning)$/.test(n.expression.getText(sf))) return;
+    const arg = n.arguments[0];
+    if (
+      arg &&
+      /^['"`](请先?(填|选|上传|写)|至少选|请至少)/.test(arg.getText(sf))
+    )
+      push(
+        'toast-validate',
+        'error',
+        MSG.toastValidate,
+        lineOf(n.getStart(sf)),
+      );
+  });
+
+  // 按钮不写「确认 / 确定」前缀：okText / submitText 和 Button 里的文字
+  const CONFIRM =
+    /^\s*(确认|确定)(?!\s*$|收货|实收|退货|对账|上线|已|并发送|没收错|订单|：| AI 结果)/;
+  const checkConfirm = (x) => {
+    if (!x) return;
+    if (ts.isConditionalExpression(x)) {
+      checkConfirm(x.whenTrue);
+      checkConfirm(x.whenFalse);
+      return;
+    }
+    const text = ts.isTemplateExpression(x) ? x.head.text : x.text;
+    if (typeof text === 'string' && CONFIRM.test(text))
+      push(
+        'confirm-prefix',
+        'error',
+        MSG.confirmPrefix,
+        lineOf(x.getStart(sf)),
+      );
+  };
+  walk(sf, (n) => {
+    if (
+      (ts.isJsxAttribute(n) || ts.isPropertyAssignment(n)) &&
+      /^(okText|submitText)$/.test(n.name.getText(sf))
+    ) {
+      const v = n.initializer;
+      checkConfirm(v && ts.isJsxExpression(v) ? v.expression : v);
+    }
+    if (ts.isJsxElement(n) && n.openingElement.tagName.getText(sf) === 'Button')
+      for (const c of n.children)
+        checkConfirm(ts.isJsxExpression(c) ? c.expression : c);
+  });
+
+  // 等宽字体统一用 MONO_FONT
+  walk(sf, (n) => {
+    if (!isPage) return;
+    if (
+      (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) &&
+      /\bmonospace\b/.test(n.text)
+    )
+      push('mono-font', 'error', MSG.monoFont, lineOf(n.getStart(sf)));
+  });
+
+  // 必填红星在标签前：内容只有「*」的元素前面不能有文字
+  walk(sf, (n) => {
+    if (!ts.isJsxElement(n)) return;
+    const text = n.children.map((c) => c.getText(sf)).join('');
+    if (text.trim() !== '*') return;
+    let c = n;
+    while (
+      c.parent &&
+      !ts.isJsxElement(c.parent) &&
+      !ts.isJsxFragment(c.parent)
+    )
+      c = c.parent;
+    const siblings = c.parent?.children ?? [];
+    const before = siblings.slice(0, siblings.indexOf(c)).some((x) =>
+      x
+        .getText(sf)
+        .replace(/\{' '\}/g, '')
+        .trim(),
+    );
+    if (before)
+      push('required-star', 'error', MSG.requiredStar, lineOf(n.getStart(sf)));
   });
 
   // 表格列里直接写 antd Switch：改用 StatusSwitch（列对象 = 有 render，且有 title、dataIndex 或 key）

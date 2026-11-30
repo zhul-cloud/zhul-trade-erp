@@ -8,8 +8,8 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Badge, Button, Input, Select } from 'antd';
-import { Ban, CircleCheck, Pencil, Search, Trash2 } from 'lucide-react';
+import { App, Button, Input, Select } from 'antd';
+import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
@@ -20,6 +20,7 @@ import {
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { usePagination } from '@/utils/pageSize';
@@ -142,9 +143,9 @@ const PositionPage: React.FC = () => {
       search: false,
       render: (_, record) =>
         record.status === 1 ? (
-          <Badge status="success" text="启用" />
+          <Pill tone="green">启用</Pill>
         ) : (
-          <Badge status="default" text="禁用" />
+          <Pill tone="gray">禁用</Pill>
         ),
       valueEnum: {
         0: { text: '禁用', status: 'Default' },
@@ -228,6 +229,7 @@ const PositionPage: React.FC = () => {
           !!(access as Record<string, unknown>)['system:position:add'] && (
             <Button
               type="primary"
+              icon={<Plus size={18} />}
               onClick={() => {
                 setEditRecord(undefined);
                 setModalOpen(true);

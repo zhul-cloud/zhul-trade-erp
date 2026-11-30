@@ -258,9 +258,7 @@ const SitePanel: React.FC<{
             {
               key: 'no',
               width: 170,
-              render: (_, r) => (
-                <b style={{ fontFamily: MONO }}>{r.releaseNo}</b>
-              ),
+              render: (_, r) => <b>{r.releaseNo}</b>,
             },
             {
               key: 'status',

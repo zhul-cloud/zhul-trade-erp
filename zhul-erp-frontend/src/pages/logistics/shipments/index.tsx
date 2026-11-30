@@ -458,7 +458,6 @@ const Shipments: React.FC = () => {
           <div style={{ minWidth: 0 }}>
             <div
               style={{
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                 fontWeight: 600,
                 color: palette.ink,
                 overflow: 'hidden',

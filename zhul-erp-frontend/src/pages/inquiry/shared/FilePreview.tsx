@@ -201,6 +201,7 @@ export const useFilePreview = () => {
     };
     node = (
       <Modal
+        mask={{ closable: true }}
         open
         width={kind === 'pdf' ? 960 : 900}
         title={

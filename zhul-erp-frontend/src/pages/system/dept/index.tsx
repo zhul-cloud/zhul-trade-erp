@@ -29,6 +29,7 @@ import { readBizError } from '@/pages/crm/opportunity/service';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
+import { useBusy } from '@/utils/useBusy';
 import type { DeptItem } from './service';
 import {
   createDept,
@@ -44,7 +45,7 @@ import {
 type DrawerMode = 'create-top' | 'create-child' | 'edit';
 
 const formatDateTime = (value?: string): string =>
-  value ? value.slice(0, 16).replace('T', ' ') : '-';
+  value ? value.slice(0, 16).replace('T', ' ') : '—';
 
 const flattenTree = (list: DeptItem[]): DeptItem[] => {
   const result: DeptItem[] = [];
@@ -368,6 +369,7 @@ const DeptPage: React.FC = () => {
     setMarkOpen(true);
   };
 
+  const [marking, runMark] = useBusy();
   const submitMark = async () => {
     if (!selectedDept || !markMonth) return;
     try {
@@ -531,7 +533,7 @@ const DeptPage: React.FC = () => {
               >
                 <Field label="部门编码" value={selectedDept.code} />
                 <Field label="部门简称" value={selectedDept.name} />
-                <Field label="部门全称" value={selectedDept.allName || '-'} />
+                <Field label="部门全称" value={selectedDept.allName || '—'} />
                 <Field
                   label="上级部门"
                   value={
@@ -539,12 +541,15 @@ const DeptPage: React.FC = () => {
                     '顶级部门'
                   }
                 />
-                <Field label="负责人" value={selectedDept.leaderName || '-'} />
-                <Field label="联系电话" value={selectedDept.phone || '-'} />
+                <Field label="负责人" value={selectedDept.leaderName || '—'} />
+                <Field label="联系电话" value={selectedDept.phone || '—'} />
                 <Field
                   label="状态"
-                  value={selectedDept.status === 1 ? '启用' : '禁用'}
-                  dot={selectedDept.status === 1 ? p.green : p.mute}
+                  value={
+                    <Pill tone={selectedDept.status === 1 ? 'green' : 'gray'}>
+                      {selectedDept.status === 1 ? '启用' : '禁用'}
+                    </Pill>
+                  }
                 />
                 <Field label="排序号" value={String(selectedDept.sort)} />
                 <Field
@@ -557,7 +562,7 @@ const DeptPage: React.FC = () => {
                 />
               </div>
               <div style={{ marginTop: 20 }}>
-                <Field label="备注" value={selectedDept.remark || '-'} />
+                <Field label="备注" value={selectedDept.remark || '—'} />
               </div>
             </div>
           ) : null}
@@ -689,7 +694,8 @@ const DeptPage: React.FC = () => {
         }
         open={markOpen}
         onCancel={() => setMarkOpen(false)}
-        onOk={submitMark}
+        confirmLoading={marking}
+        onOk={runMark(submitMark)}
         okText="保存"
         cancelText="取消"
         okButtonProps={{ disabled: !markMonth }}
@@ -845,10 +851,9 @@ const DeptPage: React.FC = () => {
   );
 };
 
-const Field: React.FC<{ label: string; value: string; dot?: string }> = ({
+const Field: React.FC<{ label: string; value: React.ReactNode }> = ({
   label,
   value,
-  dot,
 }) => {
   const { palette: p } = useAppTheme();
   return (
@@ -861,22 +866,8 @@ const Field: React.FC<{ label: string; value: string; dot?: string }> = ({
           fontSize: 14,
           fontWeight: 600,
           color: p.ink,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
         }}
       >
-        {dot && (
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: '50%',
-              background: dot,
-              display: 'inline-block',
-            }}
-          />
-        )}
         {value}
       </div>
     </div>

@@ -41,6 +41,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { CountryText } from '@/components/CountryText';
@@ -51,6 +52,8 @@ import {
 import { RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, PageHeader, STICKY_TABLE } from '@/components/ListLayout';
 import { MetricCard } from '@/components/MetricCard';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
@@ -541,7 +544,7 @@ const PurchaseOrderDetail: React.FC = () => {
     {
       title: '目标价',
       dataIndex: 'targetPrice',
-      width: 110,
+      width: 130,
       align: 'right',
       render: (v?: number | null) =>
         v == null ? (
@@ -851,7 +854,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 disabled={termsBad}
                 onClick={() => setConfirmOpen(true)}
               >
-                确认下单
+                下单
               </Button>
             )}
           </>
@@ -1196,12 +1199,9 @@ const PurchaseOrderDetail: React.FC = () => {
                 </div>
               </div>
               {preview.rateUnknown && (
-                <Alert
+                <Callout
                   style={{ marginTop: 12 }}
-                  type="info"
-                  showIcon
-                  title={`${draft.currencyCode} 保存后按系统汇率换算人民币，砍价随之重算`}
-                />
+                >{`${draft.currencyCode} 保存后按系统汇率换算人民币，砍价随之重算`}</Callout>
               )}
             </Card>
           )}
@@ -1269,7 +1269,7 @@ const PurchaseOrderDetail: React.FC = () => {
         >
           {/* 口径放帮助图标，不常显灰字（ui-redesign S10） */}
           <b style={{ color: palette.ink, fontSize: 16 }}>
-            型号（{po.items.length}）
+            {po.items.length} 个型号
           </b>
           <HelpTip title="人民币单价 = 单价 × 汇率；砍价 = (目标价 − 人民币单价) × 数量；目标价为转订单时锁定的采购成本价；开票成本不参与砍价" />
           <span style={{ flex: 1 }} />
@@ -1330,12 +1330,9 @@ const PurchaseOrderDetail: React.FC = () => {
           />
         )}
         {isDraft && (
-          <Alert
-            style={{ marginBottom: 12 }}
-            type="info"
-            showIcon
-            title="单价默认按目标价带出（按汇率折算），谈下来降价了改成实际单价；没有目标价的行要手填。某个型号要换供应商时点「改到其他供应商」。"
-          />
+          <Callout style={{ marginBottom: 12 }}>
+            单价默认按目标价带出（按汇率折算），谈下来降价了改成实际单价；没有目标价的行要手填。某个型号要换供应商时点「改到其他供应商」。
+          </Callout>
         )}
         <Table<PoItem>
           rowKey="id"
@@ -1375,7 +1372,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 <div style={{ width: 170, flexShrink: 0 }}>
                   <button
                     type="button"
-                    className="zhul-link"
+                    className="zhul-link zhul-link-doc"
                     style={{ fontWeight: 600 }}
                     onClick={() => history.push(PATHS.salesOrder(r.soId))}
                   >
@@ -1726,11 +1723,12 @@ const InvoicePanel: React.FC<{
   const done = po.invoiceStatus === 2;
   const cur = po.currencyCode;
 
+  const errs = useFieldErrors({
+    amount: !amount && '请填写开票金额',
+    files: files.length === 0 && '请上传电子发票',
+  });
   const register = async () => {
-    if (!amount || files.length === 0) {
-      message.error('请填写开票金额并上传电子发票');
-      return;
-    }
+    if (!errs.validate() || !amount) return;
     setBusy(true);
     try {
       onChanged(
@@ -1766,6 +1764,7 @@ const InvoicePanel: React.FC<{
       okText: '撤销',
       onOk: async () => {
         if (!reason.trim()) {
+          // lint-ui-ignore toast-validate: 确认框里的输入，确认框没有字段下报错的位置
           message.error('请填写撤销原因');
           throw new Error('reason');
         }
@@ -1826,6 +1825,7 @@ const InvoicePanel: React.FC<{
               aria-label="实际开票日期"
             />
             <InputNumber<number>
+              status={errs.status('amount')}
               min={0.01}
               precision={2}
               value={amount}
@@ -1834,6 +1834,7 @@ const InvoicePanel: React.FC<{
               onChange={setAmount}
               aria-label="开票金额"
             />
+            {errs.error('amount')}
             <InputNumber<number>
               min={0}
               max={100}
@@ -1852,6 +1853,7 @@ const InvoicePanel: React.FC<{
             max={10}
             accept={ACCEPT_PROOF}
           />
+          {errs.error('files')}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ fontSize: 12, color: palette.mute }}>
               按实际发票调整金额或税点时，合计与应付随之重算
@@ -2313,7 +2315,7 @@ export const ConfirmModal: React.FC<{
       title={`确认向「${po.supplierName}」下单`}
       width={520}
       onCancel={onClose}
-      okText="确认下单"
+      okText="下单"
       okButtonProps={{
         disabled: !date || !shipDate || shipBad || missing > 0,
         loading: busy,
@@ -2347,9 +2349,7 @@ export const ConfirmModal: React.FC<{
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
         >
           <div>
-            <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-              下单日期 <span style={{ color: palette.red }}>*</span>
-            </div>
+            <FieldLabel required>下单日期</FieldLabel>
             <DatePicker
               value={date}
               onChange={setDate}
@@ -2359,9 +2359,7 @@ export const ConfirmModal: React.FC<{
             />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-              预计发货日期 <span style={{ color: palette.red }}>*</span>
-            </div>
+            <FieldLabel required>预计发货日期</FieldLabel>
             <DatePicker
               value={shipDate}
               onChange={setShipDate}
@@ -2429,7 +2427,7 @@ export const CancelModal: React.FC<{
       title="取消采购订单"
       width={paid ? 640 : 480}
       onCancel={onClose}
-      okText="确认取消"
+      okText="取消订单"
       okButtonProps={{
         danger: true,
         disabled:

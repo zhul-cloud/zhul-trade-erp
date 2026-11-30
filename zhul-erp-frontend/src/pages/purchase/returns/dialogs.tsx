@@ -12,6 +12,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { TriangleAlert } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import {
   type Payable,
   payableApi,
@@ -29,19 +31,6 @@ import {
   type PurchaseReturn,
   purchaseReturnApi,
 } from './service';
-
-const Label: React.FC<{ text: string; required?: boolean }> = ({
-  text,
-  required,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-      {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
-  );
-};
 
 const noFuture = (d: Dayjs) => d.isAfter(dayjs(), 'day');
 
@@ -72,6 +61,14 @@ export const ShipModal: React.FC<{
     setCompanyPaid(false);
     setProofs([]);
   }, [data]);
+  const errs = useFieldErrors(
+    {
+      date: !date && '请选择寄出日期',
+      carrier: !carrier.trim() && '请填写快递公司',
+      trackingNo: !trackingNo.trim() && '请填写快递单号',
+    },
+    data,
+  );
   if (!data) return null;
   const hasFreight = (freight ?? 0) > 0;
   return (
@@ -83,10 +80,7 @@ export const ShipModal: React.FC<{
       okText="寄出"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
-        if (!date || !carrier.trim() || !trackingNo.trim()) {
-          message.error('请填写寄出日期、快递公司和快递单号');
-          return;
-        }
+        if (!errs.validate() || !date) return;
         setBusy(true);
         try {
           await purchaseReturnApi.ship(data.id, {
@@ -117,17 +111,19 @@ export const ShipModal: React.FC<{
           }}
         >
           <div>
-            <Label text="寄出日期" required />
+            <FieldLabel required>寄出日期</FieldLabel>
             <DatePicker
+              status={errs.status('date')}
               value={date}
               onChange={setDate}
               disabledDate={noFuture}
               style={{ width: '100%' }}
               aria-label="寄出日期"
             />
+            {errs.error('date')}
           </div>
           <div>
-            <Label text="运费（元）" />
+            <FieldLabel>运费（元）</FieldLabel>
             <InputNumber<number>
               min={0}
               precision={2}
@@ -140,23 +136,27 @@ export const ShipModal: React.FC<{
             />
           </div>
           <div>
-            <Label text="快递公司" required />
+            <FieldLabel required>快递公司</FieldLabel>
             <AutoComplete
+              status={errs.status('carrier')}
               options={CARRIERS}
               value={carrier}
               onChange={setCarrier}
               style={{ width: '100%' }}
               aria-label="快递公司"
             />
+            {errs.error('carrier')}
           </div>
           <div>
-            <Label text="快递单号" required />
+            <FieldLabel required>快递单号</FieldLabel>
             <Input
+              status={errs.status('trackingNo')}
               maxLength={64}
               value={trackingNo}
               onChange={(e) => setTrackingNo(e.target.value)}
               aria-label="快递单号"
             />
+            {errs.error('trackingNo')}
           </div>
         </div>
         {hasFreight && (
@@ -235,6 +235,16 @@ export const CompleteModal: React.FC<{
         // 没有应付权限时不显示应付变化
         .catch(() => setPayable(null));
   }, [data]);
+  const errs = useFieldErrors(
+    {
+      date: !date && '请选择签收日期',
+      amount:
+        afterSales &&
+        amount == null &&
+        '请填写供应商退款或抵扣金额，没有就填 0',
+    },
+    data,
+  );
   if (!data) return null;
   const cur = data.currencyCode ?? 'CNY';
   const after = payable ? payable.amount - (amount ?? 0) : 0;
@@ -248,14 +258,8 @@ export const CompleteModal: React.FC<{
       okText="完成"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
-        if (!date) {
-          message.error('请填写签收日期');
-          return;
-        }
-        if (afterSales && amount == null) {
-          message.error('请填写供应商退款或抵扣金额（没有就填 0）');
-          return;
-        }
+        if (!errs.validate() || !date) return;
+
         setBusy(true);
         try {
           await purchaseReturnApi.complete(data.id, {
@@ -275,8 +279,9 @@ export const CompleteModal: React.FC<{
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
         <div>
-          <Label text="签收日期" required />
+          <FieldLabel required>签收日期</FieldLabel>
           <DatePicker
+            status={errs.status('date')}
             value={date}
             onChange={setDate}
             disabledDate={(d) =>
@@ -286,12 +291,14 @@ export const CompleteModal: React.FC<{
             style={{ width: '100%' }}
             aria-label="签收日期"
           />
+          {errs.error('date')}
         </div>
         {afterSales && (
           <>
             <div>
-              <Label text="供应商退款或抵扣" required />
+              <FieldLabel required>供应商退款或抵扣</FieldLabel>
               <InputNumber<number>
+                status={errs.status('amount')}
                 min={0}
                 precision={2}
                 value={amount}
@@ -301,6 +308,7 @@ export const CompleteModal: React.FC<{
                 style={{ width: '100%' }}
                 aria-label="供应商退款或抵扣"
               />
+              {errs.error('amount')}
             </div>
             {payable && (
               <div style={{ display: 'grid', gap: 8, fontSize: 13 }}>
@@ -334,7 +342,7 @@ export const CompleteModal: React.FC<{
           </>
         )}
         <div>
-          <Label text="说明" />
+          <FieldLabel>说明</FieldLabel>
           <Input
             maxLength={300}
             value={note}

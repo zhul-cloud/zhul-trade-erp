@@ -6,7 +6,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { Alert, App, Badge, Button, Input, Select, Space, Tree } from 'antd';
+import { Alert, App, Button, Input, Select, Space, Tree } from 'antd';
 import {
   Ban,
   CircleCheck,
@@ -25,6 +25,7 @@ import {
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import {
@@ -250,9 +251,9 @@ const TenantPackagePage: React.FC = () => {
       align: 'center',
       render: (_, r) =>
         r.status === 1 ? (
-          <Badge status="success" text="启用" />
+          <Pill tone="green">启用</Pill>
         ) : (
-          <Badge status="error" text="禁用" />
+          <Pill tone="gray">禁用</Pill>
         ),
     },
     ...proAuditColumns<TenantPackageItem>(),
@@ -380,7 +381,7 @@ const TenantPackagePage: React.FC = () => {
       <DrawerForm
         submitter={{ searchConfig: { submitText: '保存' } }}
         name="packageEdit"
-        title={editing ? `编辑套餐 — ${editing.name}` : '新增套餐'}
+        title={editing ? `编辑套餐 · ${editing.name}` : '新增套餐'}
         width={720}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
@@ -390,7 +391,7 @@ const TenantPackagePage: React.FC = () => {
             ? { name: editing.name, description: editing.description }
             : {}
         }
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
         submitTimeout={2000}
       >
         <ProFormText
@@ -432,7 +433,7 @@ const TenantPackagePage: React.FC = () => {
         >
           <Space size={16}>
             <span>
-              可用菜单 <span style={{ color: palette.red }}>*</span>
+              <span style={{ color: palette.red }}>* </span>可用菜单
             </span>
             <button
               type="button"

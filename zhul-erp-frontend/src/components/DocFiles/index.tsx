@@ -223,6 +223,7 @@ export const useDocPreview = () => {
   );
   const node = (
     <Modal
+      mask={{ closable: true }}
       open={!!current}
       width={900}
       footer={null}

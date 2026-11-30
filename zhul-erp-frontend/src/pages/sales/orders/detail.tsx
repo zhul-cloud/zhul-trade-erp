@@ -1116,7 +1116,7 @@ const OrderDetail: React.FC = () => {
           >
             <button
               type="button"
-              className="zhul-link"
+              className="zhul-link zhul-link-doc"
               onClick={() => history.push(`/sales/orders/${x.id}`)}
             >
               {x.soNo}
@@ -1478,7 +1478,7 @@ const OrderDetail: React.FC = () => {
                   {r.receiptNo && (
                     <button
                       type="button"
-                      className="zhul-link"
+                      className="zhul-link zhul-link-doc"
                       style={{ fontSize: 12 }}
                       onClick={() => history.push(`/finance/receipts/${r.id}`)}
                     >
@@ -1632,7 +1632,7 @@ const OrderDetail: React.FC = () => {
             {o.originalSoId && (
               <button
                 type="button"
-                className="zhul-link"
+                className="zhul-link zhul-link-doc"
                 onClick={() => history.push(`/sales/orders/${o.originalSoId}`)}
               >
                 {o.originalSoNo}
@@ -1838,7 +1838,7 @@ const OrderDetail: React.FC = () => {
           >
             <button
               type="button"
-              className="zhul-link"
+              className="zhul-link zhul-link-doc"
               onClick={() => history.push(`/sales/after-sales/${x.id}`)}
             >
               {x.asNo}

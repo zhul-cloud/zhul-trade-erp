@@ -4,6 +4,7 @@ import { Alert, App, Button, Input, Skeleton, Space, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Hash, ListOrdered } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { PageHeader } from '@/components/ListLayout';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -210,12 +211,9 @@ const DocumentNumberingPage: React.FC = () => {
               贷项通知单、运费账单；询盘、销售订单、发货批次等内部单据不加。修改前缀只影响之后新建的单据。
             </div>
             {!editable && (
-              <Alert
-                type="info"
-                showIcon
-                style={{ marginTop: 12 }}
-                title="你没有「编辑编号规则」权限，只能查看。"
-              />
+              <Callout style={{ marginTop: 12 }}>
+                你没有「编辑编号规则」权限，只能查看。
+              </Callout>
             )}
           </Card>
           <Card style={{ padding: 20 }}>

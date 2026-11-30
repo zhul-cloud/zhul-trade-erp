@@ -64,7 +64,7 @@ it('批量确认 AI 结果：只提交待确认的，结果逐个列出', async 
   expect(within(dialog).getByText('确认 2 个商品的 AI 结果？')).toBeTruthy();
   expect(within(dialog).getByText(/1 个不是待确认/)).toBeTruthy();
   await act(async () => {
-    fireEvent.click(within(dialog).getByRole('button', { name: '确认写入' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^写\s*入$/ }));
   });
   expect(contentApi.aiConfirmBatch).toHaveBeenCalledWith([10, 20]);
   expect(within(dialog).getByText('营销包：品牌型号对不上')).toBeTruthy();

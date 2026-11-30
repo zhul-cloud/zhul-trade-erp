@@ -221,6 +221,7 @@ const RegisterDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       title="登记商机"
       size={560}

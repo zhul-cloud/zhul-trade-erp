@@ -12,6 +12,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { useAppTheme } from '@/theme/AppTheme';
 import { POPUP_SHADOW } from '@/theme/palette';
 import type { Picked } from './Batch';
@@ -657,20 +658,18 @@ export const AdjustStageModal: React.FC<{
   const from = item?.stageCode;
   const nameOf = (s: string) =>
     s === from ? (item?.stageName ?? '') : (names[s] ?? '');
+  const errs = useFieldErrors(
+    {
+      to: !to && '请选择要调整到的阶段',
+      reason: !reason && '请选择调整原因',
+      note: reason === 'OTHER' && !note.trim() && '请写明为什么调整',
+    },
+    item,
+  );
   const submit = async () => {
     if (!item) return;
-    if (!to) {
-      message.warning('请选择要调整到的阶段');
-      return;
-    }
-    if (!reason) {
-      message.warning('请选择调整原因');
-      return;
-    }
-    if (reason === 'OTHER' && !note.trim()) {
-      message.warning('请写明调整原因');
-      return;
-    }
+    if (!errs.validate() || !to || !reason) return;
+
     setSaving(true);
     try {
       await followupApi.adjustStage(item.id, {
@@ -695,8 +694,8 @@ export const AdjustStageModal: React.FC<{
         margin: '14px 0 6px',
       }}
     >
+      {required && <span style={{ color: palette.red }}>* </span>}
       {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
     </div>
   );
   return (
@@ -749,6 +748,7 @@ export const AdjustStageModal: React.FC<{
           );
         })}
       </div>
+      {errs.error('to')}
       {label('原因', true)}
       <Space wrap size={6}>
         {ADJUST_REASONS.map((r) => (
@@ -767,13 +767,16 @@ export const AdjustStageModal: React.FC<{
           </Button>
         ))}
       </Space>
+      {errs.error('reason')}
       {label('补充说明', reason === 'OTHER')}
       <Input
+        status={errs.status('note')}
         value={note}
         maxLength={NOTE_MAX}
         placeholder={reason === 'OTHER' ? '写明为什么调整' : '选填'}
         onChange={(e) => setNote(e.target.value)}
       />
+      {errs.error('note')}
       {to && from && (
         <div
           style={{
