@@ -15,7 +15,6 @@ import {
   ChevronRight,
   CircleAlert,
   CircleX,
-  Copy,
   Ellipsis,
   FileText,
   Pencil,
@@ -25,10 +24,11 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { CopyText } from '@/components/CopyText';
 import { ActualModelLine } from '@/components/DocFields/ActualModel';
 import DocModelCell, {
+  DocDescription,
   docModelColumn,
-  productHref,
 } from '@/components/DocFields/DocModelCell';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
 import { tableEmpty } from '@/components/EmptyState';
@@ -134,14 +134,8 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const access = useAccess() as Record<string, boolean>;
   const canQuote = !!access.quotationList;
   const canDelete = !!access['inquiry:customer:delete'];
-  // 货源店铺属于供应链内部信息：有「查看货源信息」权限才显示这一列
+  // 货源店铺属于供应链内部信息：有「查看货源信息」权限才显示
   const canSeeShop = !!access['inquiry:supplier:view'];
-  const copyShop = (name: string) =>
-    navigator.clipboard
-      .writeText(name)
-      .then(() => message.success('已复制'))
-      .catch(() => message.error('复制失败，请手动选择复制'));
-
   const load = async () => {
     setError('');
     try {
@@ -269,10 +263,116 @@ const CustomerInquiryDetailPage: React.FC = () => {
   };
 
   const actualEditable = inq.status !== STATUS.CANCELLED && !inq.migrated;
+  const quoteStatus = (r: InquiryItem) =>
+    r.quoted ? (
+      <Pill tone="violet" dot>
+        已报出
+      </Pill>
+    ) : r.priceSource === PRICE_SOURCE_HISTORY ? (
+      <Pill tone="cyan" dot>
+        复用历史价
+      </Pill>
+    ) : r.quoteStatus === ITEM_PENDING ? (
+      <Pill tone="orange" dot>
+        待询价
+      </Pill>
+    ) : r.quoteStatus === ITEM_NO_STOCK ? (
+      <Pill tone="mute" dot>
+        无货
+      </Pill>
+    ) : (
+      <Pill tone="green" dot>
+        已回价
+      </Pill>
+    );
+  const archive = (r: InquiryItem) =>
+    r.archiveStatus === 1 ? (
+      // 型号本身就能点开商品档案，不再放「查看商品」
+      <Pill tone="green">已建档</Pill>
+    ) : r.archiveStatus === 2 ? (
+      <Pill tone="orange">候选中</Pill>
+    ) : r.archiveStatus === 3 ? (
+      <Pill tone="gray">待回填真实型号</Pill>
+    ) : null;
+  const price = (r: InquiryItem) => {
+    if (r.quoteStatus === ITEM_NO_STOCK && !r.selectedQuote) {
+      return (
+        <span style={{ color: palette.mute, fontSize: 12 }}>
+          {noStockText(r.noStockReasonName, r.noStockNote)}
+        </span>
+      );
+    }
+    if (!r.selectedQuote)
+      return (
+        <span style={{ color: palette.mute, fontSize: 12 }}>等待采购回价</span>
+      );
+    const q = r.selectedQuote;
+    return (
+      <span style={{ display: 'inline-flex', flexDirection: 'column' }}>
+        <span style={{ color: palette.ink, fontWeight: 600 }}>
+          <PriceSummary value={q} />
+        </span>
+        <QuoteExtras quote={q} />
+        {q.note && (
+          <span
+            style={{
+              color: palette.sub,
+              fontSize: 12,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            }}
+          >
+            备注：{q.note}
+          </span>
+        )}
+        <span style={{ color: palette.mute, fontSize: 12 }}>
+          {q.daysAgo != null
+            ? q.daysAgo === 0
+              ? '今天'
+              : `${q.daysAgo} 天前`
+            : ''}
+        </span>
+      </span>
+    );
+  };
+  /** 采购成本价那条回价的渠道与店铺 */
+  const shop = (r: InquiryItem) => {
+    const q = r.selectedQuote;
+    if (!q || q.channel == null) return null;
+    return (
+      <span
+        style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}
+      >
+        <span style={{ flex: 'none' }}>
+          <Pill tone={q.channel === CHANNEL_SUPPLIER ? 'accent' : 'orange'}>
+            {channelLabel(q.channel)}
+          </Pill>
+        </span>
+        <CopyText text={q.shopName}>
+          <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+            {q.shopName || '—'}
+          </span>
+        </CopyText>
+      </span>
+    );
+  };
+  // 次要列并到相关列、描述放在型号下面单独一行，左栏里不横向滚动（同询盘确认页 R41，UI-128）
+  const top = {
+    onCell: (r: InquiryItem) => ({
+      style: r.description
+        ? {
+            verticalAlign: 'top' as const,
+            borderBottom: 'none',
+            paddingBottom: 8,
+          }
+        : { verticalAlign: 'top' as const },
+    }),
+  };
   const columns: TableColumnsType<InquiryItem> = [
     docModelColumn<InquiryItem>((r) => r, {
+      ...top,
       title: '型号',
-      width: 260,
+      width: 240,
       render: (_, r) => (
         <DocModelCell
           model={r.confirmedModel}
@@ -290,266 +390,132 @@ const CustomerInquiryDetailPage: React.FC = () => {
               {lifecycleLabel(r.lifecycle)}
             </span>
           )}
-          <ActualModelLine
-            actualModel={r.actualModel}
-            by={r.actualModelBy}
-            at={r.actualModelAt}
-            editable={actualEditable}
-            onSave={async (value) => {
-              const res = await inquiryApi.saveActualModel(
-                inquiryId,
-                r.id,
-                value,
-              );
-              setDetail((d) =>
-                d
-                  ? {
-                      ...d,
-                      items: d.items.map((it) =>
-                        it.id === r.id
-                          ? {
-                              ...it,
-                              actualModel: res.actualModel,
-                              actualModelBy: res.actualModelBy,
-                              actualModelAt: res.actualModelAt,
-                              archiveStatus: res.archiveStatus,
-                              archiveStatusName: res.archiveStatusName,
-                              productId: res.productId,
-                            }
-                          : it,
-                      ),
-                    }
-                  : d,
-              );
-              message.success(value ? '真实型号已保存' : '真实型号已清空');
-            }}
-          />
-          <ItemRemarkLine
-            text={r.itemRemark}
-            by={r.itemRemarkBy}
-            at={r.itemRemarkAt}
-            editable={actualEditable}
-            onSave={async (value) => {
-              const res = await inquiryApi.saveItemRemark(
-                inquiryId,
-                r.id,
-                value,
-              );
-              setDetail((d) =>
-                d
-                  ? {
-                      ...d,
-                      items: d.items.map((it) =>
-                        it.id === r.id
-                          ? {
-                              ...it,
-                              itemRemark: res.remark,
-                              itemRemarkBy: res.remarkBy,
-                              itemRemarkAt: res.remarkAt,
-                            }
-                          : it,
-                      ),
-                    }
-                  : d,
-              );
-              message.success(value ? '型号备注已保存' : '型号备注已清空');
-            }}
-          />
+          <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: 12 }}>
+            <ActualModelLine
+              actualModel={r.actualModel}
+              by={r.actualModelBy}
+              at={r.actualModelAt}
+              editable={actualEditable}
+              onSave={async (value) => {
+                const res = await inquiryApi.saveActualModel(
+                  inquiryId,
+                  r.id,
+                  value,
+                );
+                setDetail((d) =>
+                  d
+                    ? {
+                        ...d,
+                        items: d.items.map((it) =>
+                          it.id === r.id
+                            ? {
+                                ...it,
+                                actualModel: res.actualModel,
+                                actualModelBy: res.actualModelBy,
+                                actualModelAt: res.actualModelAt,
+                                archiveStatus: res.archiveStatus,
+                                archiveStatusName: res.archiveStatusName,
+                                productId: res.productId,
+                              }
+                            : it,
+                        ),
+                      }
+                    : d,
+                );
+                message.success(value ? '真实型号已保存' : '真实型号已清空');
+              }}
+            />
+            <ItemRemarkLine
+              text={r.itemRemark}
+              by={r.itemRemarkBy}
+              at={r.itemRemarkAt}
+              editable={actualEditable}
+              onSave={async (value) => {
+                const res = await inquiryApi.saveItemRemark(
+                  inquiryId,
+                  r.id,
+                  value,
+                );
+                setDetail((d) =>
+                  d
+                    ? {
+                        ...d,
+                        items: d.items.map((it) =>
+                          it.id === r.id
+                            ? {
+                                ...it,
+                                itemRemark: res.remark,
+                                itemRemarkBy: res.remarkBy,
+                                itemRemarkAt: res.remarkAt,
+                              }
+                            : it,
+                        ),
+                      }
+                    : d,
+                );
+                message.success(value ? '型号备注已保存' : '型号备注已清空');
+              }}
+            />
+          </span>
         </DocModelCell>
       ),
     }),
     {
+      ...top,
       title: '数量',
       align: 'right' as const,
-      width: 80,
+      width: 84,
       render: (_, r) => `${r.quantity} ${r.unit || ''}`,
     },
     {
-      title: '回价',
-      width: 110,
-      render: (_, r) =>
-        r.quoted ? (
-          <Pill tone="violet" dot>
-            已报出
-          </Pill>
-        ) : r.priceSource === PRICE_SOURCE_HISTORY ? (
-          <Pill tone="cyan" dot>
-            复用历史价
-          </Pill>
-        ) : r.quoteStatus === ITEM_PENDING ? (
-          <Pill tone="orange" dot>
-            待询价
-          </Pill>
-        ) : r.quoteStatus === ITEM_NO_STOCK ? (
-          <Pill tone="mute" dot>
-            无货
-          </Pill>
-        ) : (
-          <Pill tone="green" dot>
-            已回价
-          </Pill>
-        ),
-    },
-    {
+      ...top,
       title: (
-        <Tooltip title="由采购定的采购成本价：默认取采购标的推荐报价，多人比价时由采购负责人决定；业务员不能修改">
-          <span>采购成本价</span>
-        </Tooltip>
+        <span>
+          回价 ·{' '}
+          <Tooltip title="确认询盘时自动建档：商品库已有的直接关联；没有的进商品候选；写的不是型号的等采购回填真实型号">
+            <span>建档</span>
+          </Tooltip>
+        </span>
       ),
-      width: 300,
-      render: (_, r) => {
-        if (r.quoteStatus === ITEM_NO_STOCK && !r.selectedQuote) {
-          return (
+      key: 'status',
+      width: 124,
+      render: (_, r) => (
+        <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
+          {quoteStatus(r)}
+          {archive(r)}
+          {r.taskCode && (
             <span style={{ color: palette.mute, fontSize: 12 }}>
-              {noStockText(r.noStockReasonName, r.noStockNote)}
+              任务 {r.taskCode.slice(13)}
             </span>
-          );
-        }
-        if (!r.selectedQuote)
-          return (
-            <span style={{ color: palette.mute, fontSize: 12 }}>
-              等待采购回价
-            </span>
-          );
-        const q = r.selectedQuote;
-        return (
-          <span style={{ display: 'inline-flex', flexDirection: 'column' }}>
-            <span style={{ color: palette.ink, fontWeight: 600 }}>
-              <PriceSummary value={q} />
-            </span>
-            <QuoteExtras quote={q} />
-            {q.note && (
-              <span
-                style={{
-                  color: palette.sub,
-                  fontSize: 12,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                备注：{q.note}
-              </span>
-            )}
-            <span style={{ color: palette.mute, fontSize: 12 }}>
-              {q.daysAgo != null
-                ? q.daysAgo === 0
-                  ? '今天'
-                  : `${q.daysAgo} 天前`
-                : ''}
-            </span>
-          </span>
-        );
-      },
+          )}
+        </div>
+      ),
     },
     {
-      title: '任务',
-      dataIndex: 'taskCode',
-      width: 64,
-      render: (v?: string) => (v ? v.slice(13) : '—'),
-    },
-    ...(canSeeShop
-      ? [
-          {
-            title: (
+      ...top,
+      title: (
+        <span>
+          <Tooltip title="由采购定的采购成本价：默认取采购标的推荐报价，多人比价时由采购负责人决定；业务员不能修改">
+            <span>采购成本价</span>
+          </Tooltip>
+          {canSeeShop && (
+            <>
+              {' · '}
               <Tooltip title="采购成本价那条回价的渠道与店铺（供应商渠道为供应商名称），方便自己找店铺问细节">
                 <span>货源店铺</span>
               </Tooltip>
-            ),
-            key: 'shop',
-            width: 220,
-            render: (_: unknown, r: InquiryItem) => {
-              const q = r.selectedQuote;
-              if (!q || q.channel == null) {
-                return <span style={{ color: palette.mute }}>—</span>;
-              }
-              return (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: 2,
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', gap: 6 }}>
-                    <Pill
-                      tone={
-                        q.channel === CHANNEL_SUPPLIER ? 'accent' : 'orange'
-                      }
-                    >
-                      {channelLabel(q.channel)}
-                    </Pill>
-                    <span style={{ fontWeight: 600, wordBreak: 'break-all' }}>
-                      {q.shopName || '—'}
-                    </span>
-                  </span>
-                  {q.shopName && (
-                    <Button
-                      type="link"
-                      size="small"
-                      icon={<Copy size="1em" />}
-                      style={{ padding: 0, height: 'auto' }}
-                      onClick={() => copyShop(q.shopName as string)}
-                    >
-                      复制店铺名
-                    </Button>
-                  )}
-                </span>
-              );
-            },
-          },
-        ]
-      : []),
-    {
-      title: (
-        <Tooltip title="确认询盘时自动建档：商品库已有的直接关联；没有的进商品候选；写的不是型号的等采购回填真实型号">
-          <span>建档</span>
-        </Tooltip>
+            </>
+          )}
+        </span>
       ),
-      key: 'archive',
-      width: 150,
-      render: (_, r) =>
-        r.archiveStatus === 1 ? (
-          <span
-            style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}
-          >
-            <Pill tone="green">已建档</Pill>
-            {r.productId && <Link to={productHref(r.productId)}>查看商品</Link>}
-          </span>
-        ) : r.archiveStatus === 2 ? (
-          <Pill tone="orange">候选中</Pill>
-        ) : r.archiveStatus === 3 ? (
-          <Pill tone="gray">待回填真实型号</Pill>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
-    },
-    {
-      title: '描述',
-      dataIndex: 'description',
-      width: 320,
-      // 描述可能很长（AI 解析出的规格说明）：自动换行，最多显示 4 行，超出部分悬停看全文
-      render: (v?: string) =>
-        v ? (
-          <Tooltip title={v} placement="topLeft">
-            <span
-              style={{
-                color: palette.sub,
-                lineHeight: 1.6,
-                whiteSpace: 'normal',
-                overflowWrap: 'anywhere',
-                display: '-webkit-box',
-                WebkitLineClamp: 4,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-              }}
-            >
-              {v}
-            </span>
-          </Tooltip>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
+      key: 'price',
+      width: 256,
+      render: (_, r) => (
+        <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
+          {price(r)}
+          {canSeeShop && shop(r)}
+        </div>
+      ),
     },
   ];
 
@@ -900,7 +866,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: wide ? 'minmax(0, 1fr) 380px' : 'minmax(0, 1fr)',
+          gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : 'minmax(0, 1fr)',
           gap: 20,
           alignItems: 'start',
         }}
@@ -938,9 +904,25 @@ const CustomerInquiryDetailPage: React.FC = () => {
           <Table<InquiryItem>
             rowKey="id"
             size="middle"
+            tableLayout="fixed"
+            className="zhul-joined-rows"
             scroll={{ x: tableScrollX(columns) }}
             columns={columns}
             dataSource={detail.items}
+            expandable={{
+              showExpandColumn: false,
+              expandedRowKeys: detail.items
+                .filter((r) => r.description)
+                .map((r) => r.id),
+              expandedRowRender: (r) => (
+                <div style={{ display: 'flex', gap: 8, fontSize: 13 }}>
+                  <span style={{ flex: 'none', color: palette.mute }}>
+                    描述
+                  </span>
+                  <DocDescription text={r.description} />
+                </div>
+              ),
+            }}
             pagination={false}
             locale={{
               emptyText: tableEmpty(
