@@ -173,7 +173,7 @@ const RefundModal: React.FC<{
       open={open}
       title={request ? `执行退款申请 ${request.requestNo}` : '登记退款'}
       width={720}
-      okText={request ? '执行并生成退款单' : '确认退款'}
+      okText={request ? '执行并生成退款单' : '退款'}
       cancelText="取消"
       confirmLoading={saving}
       onOk={submit}

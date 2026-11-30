@@ -4,7 +4,6 @@ import { Pencil, Plus } from 'lucide-react';
 import React, { useState } from 'react';
 import { useUserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
-import { MONO_FONT } from '@/theme/fonts';
 
 /** 真实型号最多 128 字（与后端一致） */
 const MAX = 128;
@@ -91,7 +90,6 @@ export const ActualModelEditor: React.FC<{
           style={{
             flex: '1 1 180px',
             minWidth: 180,
-            fontFamily: MONO_FONT,
           }}
         />
         <span style={{ display: 'inline-flex', gap: 8 }}>

@@ -83,7 +83,7 @@ export const ReceiveModal: React.FC<{
           </div>
         </div>
       }
-      okText="确认验收"
+      okText="验收"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
         setBusy(true);

@@ -219,7 +219,7 @@ const RefundReceivedModal: React.FC<{
     <Modal
       open={!!target}
       title={`登记已收到退款 · ${target?.payeeName ?? ''}`}
-      okText="确认登记"
+      okText="登记"
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}

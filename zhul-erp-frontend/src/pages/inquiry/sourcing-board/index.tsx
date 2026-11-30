@@ -1072,7 +1072,7 @@ const SourcingBoardPage: React.FC = () => {
       <Modal
         open={!!preview}
         title="按规则分配 · 预览"
-        okText={`确认分配 ${preview?.filter((p) => p.assigneeId).length ?? 0} 个任务`}
+        okText={`分配 ${preview?.filter((p) => p.assigneeId).length ?? 0} 个任务`}
         cancelText="取消"
         confirmLoading={busy}
         onCancel={() => setPreview(null)}

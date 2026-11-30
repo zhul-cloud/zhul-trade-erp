@@ -854,7 +854,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 disabled={termsBad}
                 onClick={() => setConfirmOpen(true)}
               >
-                确认下单
+                下单
               </Button>
             )}
           </>
@@ -2315,7 +2315,7 @@ export const ConfirmModal: React.FC<{
       title={`确认向「${po.supplierName}」下单`}
       width={520}
       onCancel={onClose}
-      okText="确认下单"
+      okText="下单"
       okButtonProps={{
         disabled: !date || !shipDate || shipBad || missing > 0,
         loading: busy,
@@ -2427,7 +2427,7 @@ export const CancelModal: React.FC<{
       title="取消采购订单"
       width={paid ? 640 : 480}
       onCancel={onClose}
-      okText="确认取消"
+      okText="取消订单"
       okButtonProps={{
         danger: true,
         disabled:

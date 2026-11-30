@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { FilterCard as ListFilterCard } from '@/components/ListLayout';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { MONO_FONT } from '@/theme/fonts';
 import { attrTone } from '@/theme/palette';
 import {
   batchHref,
@@ -27,7 +26,6 @@ export const ModelCell: React.FC<{
       <b
         style={{
           color: palette.ink,
-          fontFamily: MONO_FONT,
         }}
       >
         {model || '—'}
@@ -218,7 +216,7 @@ export const showStockShortage = (
               }}
             >
               <span>
-                <b style={{ fontFamily: MONO_FONT }}>{i.model}</b>
+                <b>{i.model}</b>
                 {detail?.docNo ? (
                   <span style={{ color: 'var(--z-mute)' }}>
                     {' '}

@@ -191,7 +191,7 @@ const RegisterModal: React.FC<{
       open={open}
       title="登记结汇单"
       width={900}
-      okText="确认结汇"
+      okText="结汇"
       cancelText="取消"
       footer={pending.length === 0 ? null : undefined}
       confirmLoading={saving}

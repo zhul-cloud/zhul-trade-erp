@@ -234,7 +234,7 @@ const Footer: React.FC<{
         disabled={disabled}
         onClick={onOk}
       >
-        确认入库
+        入库
       </Button>
     </div>
   );

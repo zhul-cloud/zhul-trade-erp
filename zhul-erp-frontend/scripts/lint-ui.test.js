@@ -185,6 +185,22 @@ describe('lint:ui', () => {
     ).not.toContain('required-star:error');
   });
 
+  it('按钮文字不写「确认」前缀，业务动作放行', () => {
+    expect(rules('const a = <Modal onOk={f} okText="确认退款" />;')).toContain(
+      'confirm-prefix:error',
+    );
+    expect(rules('const a = <Button>确定处理</Button>;')).toContain(
+      'confirm-prefix:error',
+    );
+    expect(rules('const a = <Button>{x ? `确认付款` : 1}</Button>;')).toContain(
+      'confirm-prefix:error',
+    );
+    for (const ok of ['确认收货', '确认已付', '退款', '确定'])
+      expect(rules(`const a = <Button>${ok}</Button>;`)).not.toContain(
+        'confirm-prefix:error',
+      );
+  });
+
   it('写死等宽字体报错，用 MONO_FONT 放行', () => {
     expect(
       rules("const a = <b style={{ fontFamily: 'Menlo, monospace' }}>x</b>;"),

@@ -87,7 +87,7 @@ export const PutIntoPoolModal: React.FC<{
       }
       onCancel={onClose}
       onOk={submit}
-      okText="确认放入"
+      okText="放入公海"
       cancelText="取消"
       confirmLoading={saving}
       destroyOnHidden

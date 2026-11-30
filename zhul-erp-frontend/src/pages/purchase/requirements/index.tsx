@@ -1075,7 +1075,7 @@ const SourceModal: React.FC<{
       title="选定采购渠道"
       width={600}
       onCancel={onClose}
-      okText="确定，排入草稿"
+      okText="排入草稿"
       okButtonProps={{ disabled: !counterpartyReady(value), loading: busy }}
       onOk={submit}
     >

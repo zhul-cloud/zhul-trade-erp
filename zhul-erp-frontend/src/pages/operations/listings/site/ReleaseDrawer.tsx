@@ -216,7 +216,7 @@ export const ReleaseDrawer: React.FC<{
       destroyOnHidden
       title={
         <div>
-          <div style={{ fontFamily: MONO }}>发布单 {r?.releaseNo ?? ''}</div>
+          <div>发布单 {r?.releaseNo ?? ''}</div>
           <div style={{ fontSize: 12, fontWeight: 400, color: palette.mute }}>
             每一步都有超时：构建、部署各 10 分钟，其他 3 分钟
           </div>
@@ -499,9 +499,7 @@ export const ReleaseDrawer: React.FC<{
                       fontSize: 13,
                     }}
                   >
-                    <b style={{ fontFamily: MONO, width: 180, flexShrink: 0 }}>
-                      {it.model}
-                    </b>
+                    <b style={{ width: 180, flexShrink: 0 }}>{it.model}</b>
                     <span
                       style={{
                         flex: 1,

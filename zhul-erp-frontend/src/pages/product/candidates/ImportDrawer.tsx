@@ -248,7 +248,7 @@ export const ImportDrawer: React.FC<{
               loading={loading}
               onClick={confirm}
             >
-              确认导入 {toWrite} 个
+              导入 {toWrite} 个
             </Button>
           </div>
         ) : (

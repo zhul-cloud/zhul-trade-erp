@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.system;
 
+import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.system.dto.SaveRoleRequest;
 import com.zhul.erp.modules.system.service.RoleService;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** 角色数据权限（audit UI-012、UI-013）：只改状态等字段不动数据范围和自定义部门；不传范围新建为仅本人 */
 class RoleScopeContractTest extends IntegrationTestBase {
@@ -33,6 +35,7 @@ class RoleScopeContractTest extends IntegrationTestBase {
     void cleanup() {
         jdbc.update("delete from role_org where role_code like ?", CODE_PREFIX + "%");
         jdbc.update("delete from role where tenant_id = ?", TENANT_ID);
+        jdbc.update("delete from user_basic where tenant_id = ?", TENANT_ID);
         jdbc.update("delete from department where tenant_id = ?", TENANT_ID);
     }
 
@@ -105,5 +108,22 @@ class RoleScopeContractTest extends IntegrationTestBase {
                 Integer.class, TENANT_ID, CODE_PREFIX + "NEW"));
         assertEquals(1, jdbc.queryForObject("select status from role where tenant_id = ? and name = ?",
                 Integer.class, TENANT_ID, CODE_PREFIX + "NEW"));
+    }
+
+    /** 有人在用的角色不能禁用；用户全部换走或删除后可以（SEC-025） */
+    @Test
+    void roleInUseCannotBeDisabled() {
+        String code = CODE_PREFIX + "U";
+        int id = role(code, 3);
+        jdbc.update("insert into user_basic (tenant_id, name, username, role_code, status) values (?, '在用', 'itscope_u', ?, 0)",
+                TENANT_ID, code);
+        BizException e = assertThrows(BizException.class, () -> roleService.updateRole(id, statusOnly(code, 0)));
+        assertEquals("还有 1 名用户在用这个角色，请先给他们换角色再禁用", e.getMessage());
+        roleService.updateRole(id, statusOnly(code, 1));
+
+        jdbc.update("update user_basic set status = 2 where tenant_id = ?", TENANT_ID);
+        roleService.updateRole(id, statusOnly(code, 0));
+        assertEquals(0, jdbc.queryForObject("select status from role where id = ?", Integer.class, id));
+        assertEquals(0, roleService.allRoles().stream().filter(r -> code.equals(r.getCode())).count(), "禁用的角色不进下拉");
     }
 }

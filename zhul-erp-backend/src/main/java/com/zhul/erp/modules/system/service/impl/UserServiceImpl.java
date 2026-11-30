@@ -237,6 +237,9 @@ public class UserServiceImpl implements UserService {
 
         Integer tenantId = TenantContext.getTenantId() != null ? TenantContext.getTenantId() : 0;
         requireRefs(request.getDeptId(), request.getPositionId(), request.getRoleCode());
+        if (StringUtils.hasText(request.getRoleCode())) {
+            requireRoleEnabled(request.getRoleCode());
+        }
 
         UserBasicDO user = new UserBasicDO();
         user.setTenantId(tenantId);
@@ -275,6 +278,11 @@ public class UserServiceImpl implements UserService {
         requireUser(userId);
         requireRefs(request.getDeptId(), request.getPositionId(),
                 StringUtils.hasText(request.getRoleCode()) ? request.getRoleCode() : null);
+        // 换成别的角色时才查是否禁用：原来就是禁用角色的用户仍能改其他资料
+        if (StringUtils.hasText(request.getRoleCode())
+                && !request.getRoleCode().equals(userBasicMapper.selectById(userId).getRoleCode())) {
+            requireRoleEnabled(request.getRoleCode());
+        }
         LambdaUpdateWrapper<UserBasicDO> wrapper = new LambdaUpdateWrapper<UserBasicDO>()
                 .eq(UserBasicDO::getId, userId)
                 .ne(UserBasicDO::getStatus, STATUS_DELETED);
@@ -367,6 +375,13 @@ public class UserServiceImpl implements UserService {
         }
         if (roleCode != null && roleMapper.selectCount(new LambdaQueryWrapper<RoleDO>().eq(RoleDO::getCode, roleCode)) == 0) {
             throw new BizException("角色不存在");
+        }
+    }
+
+    private void requireRoleEnabled(String roleCode) {
+        if (roleMapper.selectCount(new LambdaQueryWrapper<RoleDO>().eq(RoleDO::getCode, roleCode)
+                .eq(RoleDO::getStatus, 1)) == 0) {
+            throw new BizException("角色已禁用，请选择其他角色");
         }
     }
 }
