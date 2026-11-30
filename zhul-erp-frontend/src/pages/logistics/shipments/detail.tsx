@@ -240,7 +240,7 @@ const ShipmentDetail: React.FC = () => {
     {
       title: '销售出库单',
       key: 'src',
-      width: 130,
+      width: 152,
       render: (_, x) => (
         <Link to={x.srcHref} className="zhul-link zhul-link-doc">
           {x.srcNo}
@@ -250,7 +250,7 @@ const ShipmentDetail: React.FC = () => {
     {
       title: '销售订单',
       key: 'so',
-      width: 130,
+      width: 152,
       render: (_, x) =>
         x.soId ? (
           <Link

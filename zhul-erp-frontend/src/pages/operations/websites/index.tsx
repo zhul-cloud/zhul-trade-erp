@@ -151,7 +151,7 @@ const WebsitesPage: React.FC = () => {
     {
       title: '站点',
       key: 'site',
-      width: 240,
+      width: 200,
       fixed: 'left',
       render: (_, s) => (
         <div>
@@ -167,7 +167,7 @@ const WebsitesPage: React.FC = () => {
     {
       title: '语言',
       key: 'languages',
-      width: 100,
+      width: 92,
       render: (_, s) => (
         <span style={{ display: 'inline-flex', gap: 6 }}>
           {s.languages.map((l) => (
@@ -181,31 +181,31 @@ const WebsitesPage: React.FC = () => {
     {
       title: '发布方式',
       key: 'mode',
-      width: 110,
+      width: 100,
       render: (_, s) => <ModePill mode={s.publishMode} />,
     },
     {
       title: '接管状态',
       key: 'takeover',
-      width: 150,
+      width: 112,
       render: (_, s) => <TakeoverCell site={s} />,
     },
     {
       title: '站点商品',
       key: 'products',
-      width: 130,
+      width: 116,
       render: (_, s) => <ProductsCell site={s} />,
     },
     {
       title: '最近发布',
       key: 'release',
-      width: 240,
+      width: 212,
       render: (_, s) => <LastReleaseCell site={s} />,
     },
     {
       title: '状态',
       dataIndex: 'status',
-      width: 80,
+      width: 72,
       render: (v: number) => <StatusPill status={v} />,
     },
     ...auditColumns<Site>(),

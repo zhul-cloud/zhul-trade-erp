@@ -313,7 +313,7 @@ const RefundPage: React.FC = () => {
       align: 'right',
       render: (v: number) => <b style={num}>{formatMoney(v)}</b>,
     },
-    { title: '退款日期', dataIndex: 'refundDate', width: 110 },
+    { title: '退款日期', dataIndex: 'refundDate', width: 122 },
     {
       title: '去向',
       dataIndex: 'method',

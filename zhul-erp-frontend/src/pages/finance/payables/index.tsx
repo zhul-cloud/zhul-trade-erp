@@ -206,7 +206,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '收款方',
       key: 'payee',
-      width: 152,
+      width: 146,
       render: (_, r) => (
         // 名称单行省略，下面一行类型用次要色文字（同客户列；标签 24 高会撑高行，D21）
         <div style={{ minWidth: 0 }}>
@@ -250,7 +250,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '下一期到期',
       key: 'due',
-      width: 150,
+      width: 142,
       render: (_, r) => (
         <DueTag date={r.nextDueDate} state={r.dueState} days={r.dueDays} />
       ),

@@ -98,7 +98,7 @@ const AllTasksTable: React.FC<{
       fixed: 'left',
       title: '任务编号',
       dataIndex: 'taskCode',
-      width: 150,
+      width: 166,
       render: (v: string, r) => (
         <span style={{ fontWeight: 600 }}>
           {v}
@@ -110,24 +110,23 @@ const AllTasksTable: React.FC<{
         </span>
       ),
     },
-    { title: '询盘单号', dataIndex: 'inquiryCode', width: 150 },
     {
       title: '品牌 · 型号数',
       key: 'brand',
-      width: 150,
+      width: 126,
       render: (_, r) => `${r.brand} · ${r.itemCount}`,
     },
     {
       title: '采购员',
       key: 'purchasers',
-      width: 150,
+      width: 100,
       render: (_, r) =>
         r.purchaserNames.length ? r.purchaserNames.join('、') : '—',
     },
     {
       title: '状态',
       key: 'state',
-      width: 130,
+      width: 96,
       render: (_, r) => (
         <span style={{ display: 'inline-flex', gap: 6 }}>
           <Pill tone={STATE_TONE[r.state] ?? 'gray'}>{r.stateName}</Pill>
@@ -142,8 +141,8 @@ const AllTasksTable: React.FC<{
     {
       title: '回价时间',
       dataIndex: 'completedAt',
-      width: 170,
-      render: (v?: string) => (v ? formatDateTime(v) : '—'),
+      width: 166,
+      render: (v?: string) => (v ? formatDateTime(v).slice(0, 16) : '—'),
     },
     ...auditColumns<BoardHistoryRow>(),
   ];

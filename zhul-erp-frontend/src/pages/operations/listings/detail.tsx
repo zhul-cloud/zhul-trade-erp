@@ -5,7 +5,7 @@ import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
-import { PlatformTaskChip, TABS, taskState } from './components';
+import { TABS, taskState } from './components';
 import ListingPanel from './ListingPanel';
 import { type ListingProduct, listingApi, readBizError } from './service';
 
@@ -61,21 +61,8 @@ const ListingProductDetail: React.FC = () => {
             {data.needMedia && <Pill tone="orange">素材待补</Pill>}
           </>
         }
-        sub={
-          <span
-            style={{
-              display: 'inline-flex',
-              gap: 10,
-              alignItems: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
-            {[data.productName, data.category].filter(Boolean).join(' · ')}
-            {data.tasks.map((t) => (
-              <PlatformTaskChip key={t.id} task={t} />
-            ))}
-          </span>
-        }
+        // 各平台的状态写在下面的页签上，页头不再重复一排标签（UI-126）
+        sub={[data.productName, data.category].filter(Boolean).join(' · ')}
         extra={<Link to={`/operations/products/${productId}`}>去营销任务</Link>}
       />
       {/* 每个平台一份内容，用页签切换；独立站每个站点一个任务 */}

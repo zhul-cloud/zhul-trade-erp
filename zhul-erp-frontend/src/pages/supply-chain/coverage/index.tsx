@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { FilterCard, FilterField, HelpTip, PageHeader, ViewTabs } from '@/components/ListLayout';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { Card, CoverBar, HeatPill, useCoverColors, useOptions, useUsers } from '../components';
 import { ProjectModal } from '../dialogs';
@@ -193,6 +194,14 @@ const CoverageMatrixPage: React.FC = () => {
   const gapCells = (data?.cells ?? []).filter((c) => c.gap > 0);
   const gapSum = gapCells.reduce((s, c) => s + c.gap, 0);
   const gapColor = (g: number) => (g <= 0 ? palette.green : g === 1 ? palette.orange : palette.red);
+  const headCell: React.CSSProperties = {
+    position: 'sticky',
+    top: 0,
+    zIndex: 2,
+    background: palette.card,
+    color: palette.mute,
+    fontSize: 13,
+  };
   const drill: Drill = stock ? { stockoutDays: period } : { ownerId, priority };
 
   return (
@@ -306,7 +315,12 @@ const CoverageMatrixPage: React.FC = () => {
                 有缺口 {gapCells.length} 个 · 共缺 {gapSum} 家
               </b>
             )}
-            <Switch size="small" checked={gapsOnly} onChange={setGapsOnly} />
+            <Switch
+              size="small"
+              aria-label="只看有缺口"
+              checked={gapsOnly}
+              onChange={setGapsOnly}
+            />
             只看有缺口
           </span>
         )}
@@ -322,7 +336,7 @@ const CoverageMatrixPage: React.FC = () => {
       </div>
       <Card style={{ overflow: 'hidden' }}>
         {error ? (
-          <EmptyState kind="error" title={error} />
+          <ErrorHint message={error} onRetry={load} />
         ) : !data ? (
           <div style={{ padding: 20 }}>
             <Skeleton active paragraph={{ rows: 8 }} />
@@ -336,7 +350,8 @@ const CoverageMatrixPage: React.FC = () => {
                   : '没有进入覆盖矩阵的型号'
             } />
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          // 品牌有上百行、品类有几十列：在卡内滚动，品类表头与品牌列固定，滚到哪里都看得到是哪个品牌哪个品类（UI-126）
+          <div style={{ overflow: 'auto', maxHeight: 'max(420px, calc(100vh - 160px))' }}>
             <div
               style={{
                 display: 'grid',
@@ -345,9 +360,9 @@ const CoverageMatrixPage: React.FC = () => {
                 minWidth: 160 + cols * 180,
               }}
             >
-              <span style={{ padding: '12px 16px', color: palette.mute, fontSize: 13 }}>品牌</span>
+              <span style={{ ...headCell, padding: '12px 16px', left: 0, zIndex: 3, boxShadow: `-2px 0 0 ${palette.card}` }}>品牌</span>
               {data.categories.map((c) => (
-                <span key={c.id} style={{ padding: '12px 8px', color: palette.mute, fontSize: 13 }}>
+                <span key={c.id} style={{ ...headCell, padding: '12px 8px' }}>
                   {c.name}
                 </span>
               ))}
@@ -355,7 +370,18 @@ const CoverageMatrixPage: React.FC = () => {
                 const [m, t] = brandStock(b.id);
                 return (
                   <React.Fragment key={b.id}>
-                    <div style={{ padding: '14px 16px', borderTop: `1px solid ${palette.hairline}` }}>
+                    <div
+                      style={{
+                        padding: '14px 16px',
+                        borderTop: `1px solid ${palette.hairline}`,
+                        position: 'sticky',
+                        left: 0,
+                        zIndex: 1,
+                        background: palette.card,
+                        // 缩放时左缘会漏出半个像素的内容，用同色外扩盖住
+                        boxShadow: `-2px 0 0 ${palette.card}`,
+                      }}
+                    >
                       <b>{b.name}</b>
                       <div style={{ fontSize: 12, color: palette.sub }}>
                         {stock

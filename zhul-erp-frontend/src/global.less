@@ -96,3 +96,13 @@ ol {
     }
   }
 }
+
+/* 两行一组的表格：展开行（如询盘确认页的描述）接在主行下面，同底色、不画中间的线（UI-127） */
+html body .zhul-joined-rows .ant-table-tbody > tr.ant-table-expanded-row > td.ant-table-cell {
+  padding-top: 0;
+  background: inherit;
+}
+/* 有固定列时 antd 再套一层，左右内边距比单元格多 4，和上面的列对齐 */
+html body .zhul-joined-rows .ant-table-expanded-row-fixed {
+  padding-inline: 8px;
+}

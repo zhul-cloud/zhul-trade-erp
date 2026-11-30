@@ -114,20 +114,20 @@ const NoStockPanel: React.FC = () => {
     {
       title: by === 'brand' ? '品牌' : '品类',
       dataIndex: 'name',
-      width: 160,
+      width: by === 'brand' ? 120 : 160,
       render: (v: string) => <b style={{ color: palette.ink }}>{v}</b>,
     },
     {
       title: '询价型号',
       dataIndex: 'models',
-      width: 90,
+      width: 80,
       align: 'right',
       render: (v: number) => <span style={num}>{v}</span>,
     },
     {
       title: '无货',
       dataIndex: 'noStock',
-      width: 70,
+      width: 60,
       align: 'right',
       render: (v: number, g) =>
         by === 'category' && !g.categoryId ? (
@@ -146,7 +146,7 @@ const NoStockPanel: React.FC = () => {
     {
       title: '无货率',
       dataIndex: 'rate',
-      width: 150,
+      width: by === 'brand' ? 96 : 150,
       render: rateCell,
     },
     ...(by === 'brand'
@@ -154,7 +154,7 @@ const NoStockPanel: React.FC = () => {
           {
             title: '主要原因',
             key: 'reasons',
-            width: 200,
+            width: 120,
             render: (_: unknown, g: NoStockGroup) => (
               <span style={{ color: palette.sub, fontSize: 12 }}>
                 {g.reasons

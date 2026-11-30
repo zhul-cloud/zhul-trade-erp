@@ -10,7 +10,6 @@ import React, {
 } from 'react';
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
-import { MONO_FONT } from '@/theme/fonts';
 import { CompletenessBar } from '../components/CompletenessBar';
 import { BrandMark, LifecyclePill, Pill } from '../components/Pills';
 import {
@@ -1265,17 +1264,6 @@ const WizardInner: React.FC = () => {
                 padding: 24,
               }}
             >
-              <div
-                style={{
-                  fontFamily: MONO_FONT,
-                  fontSize: 12,
-                  letterSpacing: 2,
-                  color: palette.link,
-                  marginBottom: 12,
-                }}
-              >
-                PREVIEW
-              </div>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                 <BrandMark name={draft.brandName ?? '?'} size={44} />
                 <div style={{ minWidth: 0 }}>
@@ -1298,15 +1286,19 @@ const WizardInner: React.FC = () => {
               <div style={{ marginTop: 16 }}>
                 <LifecyclePill value={draft.lifecycleStatus} />
               </div>
-              <p
-                style={{ margin: '16px 0 0', color: palette.sub, fontSize: 13 }}
-              >
-                {step === 1
-                  ? '只有前 2 步是必须的'
-                  : step === 2
+              {step > 1 && (
+                <p
+                  style={{
+                    margin: '16px 0 0',
+                    color: palette.sub,
+                    fontSize: 13,
+                  }}
+                >
+                  {step === 2
                     ? '选错了也没关系，创建后可以改'
                     : '商品已创建，可以随时离开'}
-              </p>
+                </p>
+              )}
             </div>
           </aside>
         )}

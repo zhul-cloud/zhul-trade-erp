@@ -613,7 +613,7 @@ export const FollowupSection: React.FC<{
               '报价 / PI',
               `${data.quoteCount ?? 0} 张报价 · ${data.piCount ?? 0} 张 PI${
                 data.openAmounts.length
-                  ? ` · ${data.openAmounts.map((a) => formatAmount(a.amount, a.currencyCode)).join('、')}`
+                  ? ` · ${data.openAmounts.map((a) => formatAmount(a.amount, a.currencyCode).replace(' ', '\u00a0')).join('、')}`
                   : ''
               }`,
             )}

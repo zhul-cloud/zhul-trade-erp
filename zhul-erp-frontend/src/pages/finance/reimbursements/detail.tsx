@@ -14,6 +14,7 @@ import { DocFilesCard } from '@/components/DocFiles';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { UserName } from '@/components/UserName';
 import { Card, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
@@ -146,7 +147,11 @@ const ReimbursementDetail: React.FC = () => {
             ),
             hidden: !paid,
           },
-          { label: '登记人', value: bx.paidBy, hidden: !paid },
+          {
+            label: '登记人',
+            value: <UserName value={bx.paidBy} />,
+            hidden: !paid,
+          },
           {
             label: '付款说明',
             value: bx.payRemark,
@@ -177,6 +182,8 @@ const ReimbursementDetail: React.FC = () => {
         <Table<AdvanceItem>
           rowKey={keyOf}
           size="middle"
+          // 说明单行省略，列宽按定义，不被长说明撑开
+          tableLayout="fixed"
           pagination={false}
           columns={columns}
           dataSource={bx.lines}

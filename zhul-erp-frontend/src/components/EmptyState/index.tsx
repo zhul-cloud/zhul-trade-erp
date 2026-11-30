@@ -1,16 +1,22 @@
 import { Button } from 'antd';
-import { Inbox, Lock, SearchX, TriangleAlert } from 'lucide-react';
+import { Inbox, Info, Lock, SearchX, TriangleAlert } from 'lucide-react';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
 
-/** 空（首次使用）、无结果（筛选后）、错误、无权限；加载中用骨架屏，不用这个组件 */
-export type EmptyKind = 'empty' | 'noResult' | 'error' | 'forbidden';
+/** 空（首次使用）、无结果（筛选后）、错误、无权限、业务限制（现在不能看或不能做）；加载中用骨架屏，不用这个组件 */
+export type EmptyKind =
+  | 'empty'
+  | 'noResult'
+  | 'error'
+  | 'forbidden'
+  | 'blocked';
 
 const DEFAULTS: Record<EmptyKind, [React.ElementType, string]> = {
   empty: [Inbox, '暂无数据'],
   noResult: [SearchX, '没有符合条件的结果'],
   error: [TriangleAlert, '加载失败'],
   forbidden: [Lock, '没有查看权限'],
+  blocked: [Info, '现在不能操作'],
 };
 
 /**

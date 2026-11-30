@@ -435,8 +435,8 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
     {
       title: '最近出现',
       dataIndex: 'lastSeenAt',
-      width: 150,
-      render: (v?: string) => formatDateTime(v),
+      width: 166,
+      render: (v?: string) => (v ? formatDateTime(v).slice(0, 16) : '—'),
     },
     ...(marked
       ? ([

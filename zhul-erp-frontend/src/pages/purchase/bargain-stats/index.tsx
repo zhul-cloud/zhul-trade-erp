@@ -20,7 +20,7 @@ import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   type BargainGroup,
@@ -100,36 +100,40 @@ const BargainStatsPage: React.FC = () => {
     v == null ? (
       <span style={{ color: palette.mute }}>—</span>
     ) : (
-      <b style={{ ...num, color: deltaOf(v) }}>{cny(v)}</b>
+      <b style={{ ...num, color: deltaOf(v) }}>{formatMoney(v)}</b>
     );
 
   const columns: TableColumnsType<BargainGroup> = [
     {
       title: GROUP_TITLES[groupBy],
       dataIndex: 'label',
-      width: 200,
+      width: 150,
       fixed: 'left',
       render: (v: string) => <b style={{ color: palette.ink }}>{v}</b>,
     },
     {
       title: '采购金额',
       key: 'purchase',
-      width: 140,
+      width: 130,
       align: 'right',
       sorter: (a, b) => a.totals.purchaseAmount - b.totals.purchaseAmount,
-      render: (_, g) => <span style={num}>{cny(g.totals.purchaseAmount)}</span>,
+      render: (_, g) => (
+        <span style={num}>{formatMoney(g.totals.purchaseAmount)}</span>
+      ),
     },
     {
       title: '目标金额',
       key: 'target',
-      width: 140,
+      width: 120,
       align: 'right',
-      render: (_, g) => <span style={num}>{cny(g.totals.targetAmount)}</span>,
+      render: (_, g) => (
+        <span style={num}>{formatMoney(g.totals.targetAmount)}</span>
+      ),
     },
     {
       title: '砍价金额',
       key: 'bargain',
-      width: 130,
+      width: 126,
       align: 'right',
       sorter: (a, b) => a.totals.bargainAmount - b.totals.bargainAmount,
       render: (_, g) => bargainCell(g.totals.bargainAmount),
@@ -137,7 +141,7 @@ const BargainStatsPage: React.FC = () => {
     {
       title: '砍价率',
       key: 'rate',
-      width: 90,
+      width: 100,
       align: 'right',
       sorter: (a, b) =>
         (a.totals.bargainRate ?? 0) - (b.totals.bargainRate ?? 0),
@@ -146,12 +150,12 @@ const BargainStatsPage: React.FC = () => {
     {
       title: '没有目标价',
       key: 'noTarget',
-      width: 120,
+      width: 116,
       align: 'right',
       render: (_, g) =>
         g.totals.noTargetAmount ? (
           <span style={{ ...num, color: palette.mute }}>
-            {cny(g.totals.noTargetAmount)}
+            {formatMoney(g.totals.noTargetAmount)}
           </span>
         ) : (
           <span style={{ color: palette.mute }}>—</span>
@@ -160,11 +164,11 @@ const BargainStatsPage: React.FC = () => {
     {
       title: '质量索赔',
       key: 'claim',
-      width: 110,
+      width: 112,
       align: 'right',
       render: (_, g) =>
         g.totals.claimAmount ? (
-          <span style={num}>{cny(g.totals.claimAmount)}</span>
+          <span style={num}>{formatMoney(g.totals.claimAmount)}</span>
         ) : (
           <span style={{ color: palette.mute }}>—</span>
         ),
@@ -172,11 +176,11 @@ const BargainStatsPage: React.FC = () => {
     {
       title: '开票成本',
       key: 'invoice',
-      width: 110,
+      width: 112,
       align: 'right',
       render: (_, g) =>
         g.totals.invoiceCost ? (
-          <span style={num}>{cny(g.totals.invoiceCost)}</span>
+          <span style={num}>{formatMoney(g.totals.invoiceCost)}</span>
         ) : (
           <span style={{ color: palette.mute }}>—</span>
         ),
@@ -226,7 +230,7 @@ const BargainStatsPage: React.FC = () => {
         v == null ? (
           <span style={{ fontSize: 12, color: palette.mute }}>没有目标价</span>
         ) : (
-          cny(v)
+          formatMoney(v)
         ),
     },
     {
@@ -234,7 +238,7 @@ const BargainStatsPage: React.FC = () => {
       dataIndex: 'netPriceCny',
       width: 110,
       align: 'right',
-      render: (v?: number | null) => (v == null ? '—' : cny(v)),
+      render: (v?: number | null) => (v == null ? '—' : formatMoney(v)),
     },
     {
       title: '砍价',
@@ -256,7 +260,7 @@ const BargainStatsPage: React.FC = () => {
       width: 100,
       align: 'right',
       render: (v: number) =>
-        v ? cny(v) : <span style={{ color: palette.mute }}>—</span>,
+        v ? formatMoney(v) : <span style={{ color: palette.mute }}>—</span>,
     },
   ];
 
@@ -367,6 +371,7 @@ const BargainStatsPage: React.FC = () => {
           <>
             <span>分组</span>
             <HelpTip title="点一行展开采购订单行" />
+            <span style={{ color: palette.mute }}>金额单位 CNY</span>
           </>
         }
         right={

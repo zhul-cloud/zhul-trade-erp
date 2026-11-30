@@ -277,6 +277,7 @@ const AssignRulesPage: React.FC = () => {
             </span>
           </span>
           <Switch
+            aria-label="自动分配"
             style={{ marginLeft: 'auto' }}
             checked={autoAssign}
             disabled={!canEdit}

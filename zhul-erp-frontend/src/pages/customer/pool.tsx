@@ -224,7 +224,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '客户',
       key: 'customer',
-      width: 260,
+      width: 190,
       fixed: 'left',
       render: (_, r) => (
         <div>
@@ -246,12 +246,13 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '来源',
       key: 'source',
-      width: 150,
+      width: 104,
       render: (_, r) =>
         r.aliLevel
           ? `${sourceLabel(r.sourceChannel)} · ${r.aliLevel}`
           : sourceLabel(r.sourceChannel) || '—',
     },
+    // 公海列多，等级列收窄，1366 宽不横向滚动
     ...gradeColumns(sort),
     {
       title: '上一任负责人',
@@ -262,7 +263,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '放入原因',
       dataIndex: 'poolReason',
-      width: 240,
+      width: 150,
       render: (v?: string) => (
         <span style={{ color: palette.sub, whiteSpace: 'normal' }}>
           {v || '—'}
@@ -272,7 +273,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '放入时间 · 放入人',
       key: 'pool',
-      width: 150,
+      width: 140,
       render: (_, r) => (
         <div>
           <span className="num">{formatDateTime(r.poolAt).slice(0, 16)}</span>

@@ -756,7 +756,7 @@ const CompareView: React.FC<{
                 <div
                   style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}
                 >
-                  {a.by} · {a.reason}
+                  <UserName value={a.by} /> · {a.reason}
                 </div>
               </>
             ) : null}
@@ -970,7 +970,11 @@ const CompareView: React.FC<{
   return (
     <>
       <StatRow cols={r.onlyInErp?.length ? 4 : 3}>
-        <Stat label="一致" value={r.same} color={palette.green} />
+        <Stat
+          label="一致"
+          value={r.same}
+          color={r.same > 0 ? palette.green : undefined}
+        />
         <Stat
           label="有差异"
           value={`${diffs.length} 条`}

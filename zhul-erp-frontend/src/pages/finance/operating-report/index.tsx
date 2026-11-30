@@ -281,7 +281,7 @@ const OperatingReportPage: React.FC = () => {
           />
         </FilterField>
         {bu.enabled && (
-          <FilterField label="事业部">
+          <FilterField label="事业部" span="auto">
             <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
           </FilterField>
         )}

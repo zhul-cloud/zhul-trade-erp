@@ -232,15 +232,14 @@ const TenantPackagePage: React.FC = () => {
       dataIndex: 'menuCount',
       search: false,
       width: 110,
-      align: 'center',
-      render: (_, r) => `${r.menuCount} 个菜单`,
+      align: 'right',
     },
     {
       title: '绑定租户数',
       dataIndex: 'tenantCount',
       search: false,
       width: 100,
-      align: 'center',
+      align: 'right',
       render: (_, r) => (r.tenantCount > 0 ? r.tenantCount : '—'),
     },
     {
