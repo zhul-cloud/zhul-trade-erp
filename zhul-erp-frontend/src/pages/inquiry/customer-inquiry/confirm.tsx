@@ -116,9 +116,6 @@ const emptyRow = (): Row => ({
   reuseQuoteId: null,
 });
 
-/** 历史价超过这个天数时提醒考虑重新询价 */
-const STALE_DAYS = 90;
-
 /** 最近一次的询价记录 */
 const latestOf = (quotes: { id: number; daysAgo?: number }[]) =>
   quotes.reduce<{ id: number; daysAgo?: number } | undefined>(
@@ -427,21 +424,72 @@ const ConfirmPage: React.FC = () => {
     }
   };
 
+  // 描述在每个型号下面单独占一行，中文、英文并排：放进窄列里长描述会把行撑得很高，单列又要横向滚动（R41 选 A，UI-127）
+  const descInputs = (r: Row) => (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+        alignItems: 'start',
+        gap: 8,
+        // 与品牌列左缘对齐
+        paddingLeft: 28,
+      }}
+    >
+      <Input.TextArea
+        size="small"
+        placeholder="中文：规格、用途，采购询价用，可不填"
+        autoSize={{ minRows: 1, maxRows: 6 }}
+        maxLength={300}
+        value={r.description}
+        onChange={(e) => patch(r.key, { description: e.target.value })}
+        aria-label="中文描述"
+      />
+      <Input.TextArea
+        size="small"
+        placeholder="EN：给客户看（报价单、PI），可不填"
+        autoSize={{ minRows: 1, maxRows: 6 }}
+        maxLength={300}
+        value={r.descriptionEn}
+        onChange={(e) => patch(r.key, { descriptionEn: e.target.value })}
+        aria-label="英文描述"
+      />
+    </div>
+  );
+  // 一行里有多个输入框、高低不一：都从顶部对齐，逐行核对时同类内容在一条线上
+  // 下面紧跟描述行，中间不画线
+  const top = {
+    onCell: () => ({
+      style: {
+        verticalAlign: 'top' as const,
+        borderBottom: 'none',
+        paddingBottom: 6,
+      },
+    }),
+  };
   const columns: TableColumnsType<Row> = [
     {
+      ...top,
       title: '#',
-      width: 48,
+      width: 28,
       render: (_, r) => (
-        <span style={{ color: palette.mute, fontSize: 12 }}>
+        <span style={{ color: palette.mute, fontSize: 12, lineHeight: '24px' }}>
           {rows.findIndex((x) => x.key === r.key) + 1}
         </span>
       ),
     },
     {
+      ...top,
       title: '品牌 / 品类',
-      width: 190,
+      width: 158,
       render: (_, r) => (
-        <div style={{ display: 'grid', gap: 6 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            gap: 6,
+          }}
+        >
           <BrandCategoryPicker
             kind="brand"
             size="small"
@@ -475,10 +523,17 @@ const ConfirmPage: React.FC = () => {
       ),
     },
     {
+      ...top,
       title: '型号 / 订货号',
-      width: 240,
+      width: 226,
       render: (_, r) => (
-        <div style={{ display: 'grid', gap: 6 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            gap: 6,
+          }}
+        >
           <Input
             size="small"
             placeholder="型号"
@@ -488,6 +543,35 @@ const ConfirmPage: React.FC = () => {
             onBlur={() => lookup(r)}
             onPressEnter={() => lookup(r)}
           />
+          {r.confidence >= CONFIDENCE.CORRECTED && (
+            <span
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              {r.confidence === CONFIDENCE.CORRECTED ? (
+                <Pill tone="cyan">已纠正</Pill>
+              ) : (
+                <Pill tone="orange">
+                  <TriangleAlert size="1em" /> 待核实
+                </Pill>
+              )}
+              {r.originalModel && (
+                <span
+                  style={{
+                    fontSize: 12,
+                    color: palette.mute,
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  原文 {r.originalModel}
+                </span>
+              )}
+            </span>
+          )}
           <Input
             size="small"
             prefix={<span style={{ color: palette.mute }}>订货号</span>}
@@ -497,6 +581,18 @@ const ConfirmPage: React.FC = () => {
             onChange={(e) => patch(r.key, { orderCode: e.target.value })}
             aria-label="订货号"
           />
+          {r.lifecycle === LIFECYCLE_DISCONTINUED && (
+            <Input
+              size="small"
+              prefix={<span style={{ color: palette.mute }}>替代</span>}
+              placeholder="替代型号"
+              aria-label="替代型号"
+              value={r.replacementModel}
+              onChange={(e) =>
+                patch(r.key, { replacementModel: e.target.value })
+              }
+            />
+          )}
           {(() => {
             const mine = plates.filter((p) => owners.get(p.id) === r.key);
             if (mine.length === 0) return null;
@@ -519,94 +615,47 @@ const ConfirmPage: React.FC = () => {
               </div>
             );
           })()}
-          {r.confidence === CONFIDENCE.CORRECTED && (
-            <Pill tone="cyan">已纠正 · 原文 {r.originalModel}</Pill>
-          )}
-          {r.confidence >= CONFIDENCE.PENDING_VERIFY && (
-            <Pill tone="orange">
-              <TriangleAlert size="1em" /> 待核实
-              {r.originalModel ? ` · 原文 ${r.originalModel}` : ''}
-            </Pill>
-          )}
         </div>
       ),
     },
     {
-      title: '描述（中 / EN）',
-      width: 360,
-      render: (_, r) => (
-        <div style={{ display: 'grid', gap: 6, width: 336 }}>
-          <Input.TextArea
-            size="small"
-            placeholder="中文：规格、用途，采购询价用，可不填"
-            autoSize={{ minRows: 1, maxRows: 6 }}
-            maxLength={300}
-            value={r.description}
-            onChange={(e) => patch(r.key, { description: e.target.value })}
-            aria-label="中文描述"
-          />
-          <Input.TextArea
-            size="small"
-            placeholder="EN：给客户看（报价单、PI），可不填"
-            autoSize={{ minRows: 1, maxRows: 6 }}
-            maxLength={300}
-            value={r.descriptionEn}
-            onChange={(e) => patch(r.key, { descriptionEn: e.target.value })}
-            aria-label="英文描述"
-          />
-        </div>
-      ),
-    },
-    {
-      title: '数量',
-      width: 130,
-      render: (_, r) => (
-        <span style={{ display: 'inline-flex', gap: 6 }}>
-          <InputNumber
-            size="small"
-            min={1}
-            precision={0}
-            value={r.quantity}
-            style={{ width: 70 }}
-            onChange={(v) => patch(r.key, { quantity: v ?? 1 })}
-          />
-          <Input
-            size="small"
-            placeholder="单位"
-            value={r.unit}
-            style={{ width: 50 }}
-            onChange={(e) => patch(r.key, { unit: e.target.value })}
-          />
-        </span>
-      ),
-    },
-    {
-      title: '生命周期',
-      width: 170,
+      ...top,
+      title: '数量 / 生命周期',
+      width: 136,
       render: (_, r) => (
         <div style={{ display: 'grid', gap: 6 }}>
+          <span style={{ display: 'flex', gap: 6 }}>
+            <InputNumber
+              size="small"
+              min={1}
+              precision={0}
+              value={r.quantity}
+              style={{ width: 70 }}
+              onChange={(v) => patch(r.key, { quantity: v ?? 1 })}
+              aria-label="数量"
+            />
+            <Input
+              size="small"
+              placeholder="单位"
+              value={r.unit}
+              style={{ width: 44 }}
+              onChange={(e) => patch(r.key, { unit: e.target.value })}
+              aria-label="单位"
+            />
+          </span>
           <Select
             size="small"
             value={r.lifecycle}
             options={lifecycleOptions}
             onChange={(v) => patch(r.key, { lifecycle: v })}
           />
-          {r.lifecycle === LIFECYCLE_DISCONTINUED && (
-            <Input
-              size="small"
-              placeholder="替代型号"
-              value={r.replacementModel}
-              onChange={(e) =>
-                patch(r.key, { replacementModel: e.target.value })
-              }
-            />
-          )}
         </div>
       ),
     },
     {
+      ...top,
       title: '价格来源',
-      width: 250,
+      width: 140,
       render: (_, r) => {
         if (r.matching)
           return (
@@ -615,26 +664,29 @@ const ConfirmPage: React.FC = () => {
             </span>
           );
         const same = r.match?.sameBrand ?? [];
+        // 列窄，操作逐行排，不折在词中间
         const actions: React.CSSProperties = {
-          display: 'flex',
-          gap: 12,
+          display: 'grid',
+          gap: 2,
           fontSize: 12,
+          justifyItems: 'start',
         };
         if (r.reuseQuoteId) {
           const q = same.find((x) => x.id === r.reuseQuoteId);
           return (
             <div style={{ display: 'grid', gap: 4 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>
                 <Pill tone="cyan" dot>
                   复用历史价
                 </Pill>
-                {q && (q.daysAgo ?? 0) > STALE_DAYS && (
-                  <Pill tone="orange">超过 {STALE_DAYS} 天</Pill>
-                )}
               </span>
               {q && (
-                <span style={{ fontSize: 12, color: palette.sub }}>
-                  {formatAmount(q.unitPriceCny)} · <AgeText days={q.daysAgo} />
+                // 报价多久以前由 AgeText 按天数变色提醒，不再另挂「超过 N 天」标签
+                <span
+                  style={{ display: 'grid', fontSize: 12, color: palette.sub }}
+                >
+                  {formatAmount(q.unitPriceCny)}
+                  <AgeText days={q.daysAgo} />
                 </span>
               )}
               <span style={actions}>
@@ -665,9 +717,13 @@ const ConfirmPage: React.FC = () => {
             </span>
             {same.length > 0 && (
               <span style={actions}>
-                <span style={{ color: palette.mute }}>
+                <button
+                  type="button"
+                  className="zhul-link"
+                  onClick={() => toggleExpanded(r.key)}
+                >
                   有 {same.length} 条历史价
-                </span>
+                </button>
                 <button
                   type="button"
                   className="zhul-link"
@@ -682,8 +738,14 @@ const ConfirmPage: React.FC = () => {
               </span>
             )}
             {same.length === 0 && (r.match?.otherBrands.length ?? 0) > 0 && (
-              <span style={{ fontSize: 12, color: palette.mute }}>
-                其他品牌有同型号记录，可展开查看
+              <span style={actions}>
+                <button
+                  type="button"
+                  className="zhul-link"
+                  onClick={() => toggleExpanded(r.key)}
+                >
+                  其他品牌有同型号
+                </button>
               </span>
             )}
           </div>
@@ -691,8 +753,9 @@ const ConfirmPage: React.FC = () => {
       },
     },
     {
+      ...top,
       title: '',
-      width: 48,
+      width: 40,
       render: (_, r) => (
         <Button
           type="text"
@@ -709,8 +772,15 @@ const ConfirmPage: React.FC = () => {
     const same = r.match?.sameBrand ?? [];
     const others = r.match?.otherBrands ?? [];
     return (
-      <div style={{ display: 'grid', gap: 10, padding: '4px 8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'grid', gap: 10, padding: '12px 0 4px 28px' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
           <Database size="1em" style={{ color: palette.info }} />
           <span style={{ fontWeight: 600, color: palette.ink }}>
             询价记录里 {r.brand} {r.confirmedModel}{' '}
@@ -750,8 +820,9 @@ const ConfirmPage: React.FC = () => {
               <span
                 style={{
                   display: 'inline-flex',
+                  flexWrap: 'wrap',
                   alignItems: 'center',
-                  gap: 14,
+                  gap: '4px 14px',
                 }}
               >
                 <b style={{ color: palette.ink, minWidth: 90 }}>
@@ -1027,8 +1098,8 @@ const ConfirmPage: React.FC = () => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: wide ? 'minmax(0, 1fr) 360px' : 'minmax(0, 1fr)',
-          gap: 20,
+          gridTemplateColumns: wide ? 'minmax(0, 1fr) 320px' : 'minmax(0, 1fr)',
+          gap: 16,
           alignItems: 'start',
         }}
       >
@@ -1119,19 +1190,18 @@ const ConfirmPage: React.FC = () => {
                       onChange: (p: number) =>
                         setGroupPages((prev) => ({ ...prev, [g.key]: p })),
                     }}
+                    tableLayout="fixed"
+                    className="zhul-joined-rows"
                     expandable={{
-                      expandedRowKeys: expanded,
-                      onExpandedRowsChange: (keys) =>
-                        setExpanded((prev) => [
-                          ...prev.filter(
-                            (k) => !g.items.some(({ row }) => row.key === k),
-                          ),
-                          ...(keys as string[]),
-                        ]),
-                      rowExpandable: (r) =>
-                        (r.match?.sameBrand.length ?? 0) > 0 ||
-                        (r.match?.otherBrands.length ?? 0) > 0,
-                      expandedRowRender: expandedRow,
+                      // 每行下面的描述一直显示；历史价由价格来源里的「N 条历史价」展开，不留展开图标列
+                      showExpandColumn: false,
+                      expandedRowKeys: g.items.map(({ row }) => row.key),
+                      expandedRowRender: (r) => (
+                        <>
+                          {descInputs(r)}
+                          {expanded.includes(r.key) && expandedRow(r)}
+                        </>
+                      ),
                     }}
                   />
                 ),
