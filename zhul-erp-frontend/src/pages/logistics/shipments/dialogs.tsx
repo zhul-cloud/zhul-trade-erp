@@ -541,7 +541,7 @@ export const ShipModal: React.FC<{
                 ? '确认已取件'
                 : customer
                   ? '确认已交货代'
-                  : '确认出运'}
+                  : '出运'}
           </Button>
         </>
       }

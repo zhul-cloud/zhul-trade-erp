@@ -604,7 +604,7 @@ export const PartialCancelModal: React.FC<{
             <>
               <Button onClick={() => setPreview(undefined)}>上一步</Button>
               <Button type="primary" loading={busy} onClick={submit}>
-                确认部分取消
+                部分取消
               </Button>
             </>
           ) : (

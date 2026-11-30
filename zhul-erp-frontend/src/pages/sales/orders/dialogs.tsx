@@ -1805,7 +1805,7 @@ export const EditFeesModal: React.FC<{
       }
       onCancel={onClose}
       onOk={submit}
-      okText="确认修改"
+      okText="保存"
       okButtonProps={{ loading: busy, disabled: !reason.trim() }}
       cancelText="取消"
       width={640}

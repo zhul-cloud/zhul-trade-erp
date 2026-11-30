@@ -414,7 +414,7 @@ export const HandOverModal: React.FC<{
             loading={busy}
             onClick={submit}
           >
-            确认交快递
+            交快递
           </Button>
         </>
       }

@@ -345,7 +345,7 @@ const ExchangeRatePage: React.FC = () => {
             修改 {editing?.currencyCode} 汇率？
           </span>
         }
-        okText="确认修改"
+        okText="修改"
         onCancel={() => setConfirming(false)}
         onOk={submit}
         confirmLoading={busy}

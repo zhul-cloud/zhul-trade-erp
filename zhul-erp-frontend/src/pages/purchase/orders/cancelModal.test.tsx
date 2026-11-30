@@ -29,7 +29,7 @@ const open = (onConfirm: jest.Mock) =>
     ),
   );
 
-const okButton = () => screen.getByRole('button', { name: /确认取消/ });
+const okButton = () => screen.getByRole('button', { name: /取消订单/ });
 
 beforeEach(() => jest.clearAllMocks());
 

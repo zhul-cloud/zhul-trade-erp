@@ -140,7 +140,7 @@ export const BatchConfirmModal: React.FC<{
               disabled={!pending.length}
               onClick={confirm}
             >
-              确认写入
+              写入
             </Button>
           </Space>
         )

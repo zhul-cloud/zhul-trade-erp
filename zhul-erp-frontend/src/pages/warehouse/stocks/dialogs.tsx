@@ -250,7 +250,7 @@ export const OtherOutboundModal: React.FC<{
           其他出库
         </span>
       }
-      okText="确认出库"
+      okText="出库"
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}

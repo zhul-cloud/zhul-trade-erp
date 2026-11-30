@@ -90,7 +90,7 @@ export const ReleasesDrawer: React.FC<{
               title: '发布单',
               dataIndex: 'releaseNo',
               render: (v: string) => (
-                <span style={{ fontFamily: MONO }}>{v}</span>
+                <span style={{ fontWeight: 600 }}>{v}</span>
               ),
             },
             {

@@ -99,7 +99,7 @@ export const CloseModal: React.FC<{
     <Modal
       open={!!kind}
       title={invalid ? '标记为无效' : '标记为输单'}
-      okText={invalid ? '确认标记无效' : '确认输单'}
+      okText={invalid ? '标记无效' : '标记输单'}
       okButtonProps={{ danger: true, disabled: !reason, loading: saving }}
       cancelText="取消"
       width={520}

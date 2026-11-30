@@ -24,7 +24,6 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { MONO_FONT } from '@/theme/fonts';
 import { formatAmount } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -459,7 +458,6 @@ const Shipments: React.FC = () => {
           <div style={{ minWidth: 0 }}>
             <div
               style={{
-                fontFamily: MONO_FONT,
                 fontWeight: 600,
                 color: palette.ink,
                 overflow: 'hidden',

@@ -233,9 +233,7 @@ export const PageContent: React.FC<{
                 }}
               >
                 <span style={{ width: 180, color: palette.sub }}>{k}</span>
-                <span style={{ fontFamily: MONO, color: palette.ink }}>
-                  {v}
-                </span>
+                <span style={{ color: palette.ink }}>{v}</span>
               </div>
             ))}
           </div>

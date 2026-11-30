@@ -287,7 +287,7 @@ const ProcessModal: React.FC<{
       open
       title="处理多收"
       width={560}
-      okText={mode === 'REFUND' ? '确认退回' : '确认转入'}
+      okText={mode === 'REFUND' ? '退回' : '转入'}
       cancelText="取消"
       confirmLoading={saving}
       onOk={submit}

@@ -106,7 +106,7 @@ const HandleDiscrepancyModal: React.FC<{
           处理到货差异 · {target.typeName} {target.quantity}
         </span>
       }
-      okText="确定处理"
+      okText="处理"
       okButtonProps={{ disabled: invalid, loading: busy }}
       onCancel={onClose}
       onOk={async () => {

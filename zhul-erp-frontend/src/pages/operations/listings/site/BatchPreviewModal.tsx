@@ -203,9 +203,7 @@ export const BatchPreviewModal: React.FC<{
                         <div style={{ fontSize: 12, color: palette.mute }}>
                           {x.brand}
                         </div>
-                        <div style={{ fontFamily: MONO, fontWeight: 600 }}>
-                          {x.model}
-                        </div>
+                        <div style={{ fontWeight: 600 }}>{x.model}</div>
                         {note && (
                           <div
                             style={{
@@ -250,9 +248,7 @@ export const BatchPreviewModal: React.FC<{
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <b style={{ flex: 1, fontFamily: MONO, fontSize: 16 }}>
-                    {p.model}
-                  </b>
+                  <b style={{ flex: 1, fontSize: 16 }}>{p.model}</b>
                   <LangSwitch
                     langs={Object.keys(p.liveUrls)}
                     value={lang}

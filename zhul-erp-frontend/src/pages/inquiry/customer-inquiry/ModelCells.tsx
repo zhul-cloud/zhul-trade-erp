@@ -4,7 +4,6 @@ import { App, Button, Modal, Table, Tooltip } from 'antd';
 import React, { useEffect, useState } from 'react';
 import EllipsisText from '@/components/EllipsisText';
 import { useAppTheme } from '@/theme/AppTheme';
-import { MONO_FONT } from '@/theme/fonts';
 import { formatAmount } from '@/utils/format';
 import { PAGER_STYLE } from '@/utils/pageSize';
 import { PATHS } from '../shared/constants';
@@ -74,7 +73,7 @@ export const ModelCell: React.FC<{
   if (!r.firstModel) return <span style={{ color: palette.mute }}>—</span>;
   return (
     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <EllipsisText text={r.firstModel} style={{ fontFamily: MONO_FONT }} />
+      <EllipsisText text={r.firstModel} style={{ fontWeight: 600 }} />
       {r.totalItemCount > 1 && (
         <span style={{ fontSize: 12, color: palette.mute }}>
           共 {r.totalItemCount} 个 ·{' '}
@@ -97,7 +96,7 @@ export const FirstModelCell: React.FC<{
   if (!model) return <span style={{ color: palette.mute }}>—</span>;
   return (
     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <EllipsisText text={model} style={{ fontFamily: MONO_FONT }} />
+      <EllipsisText text={model} style={{ fontWeight: 600 }} />
       {count > 1 && (
         <span style={{ fontSize: 12, color: palette.mute }}>
           共 {count} 个型号 ·{' '}
@@ -226,7 +225,7 @@ export const PagedModelsModal: React.FC<{
     {
       title: '型号',
       dataIndex: 'model',
-      render: (v: string) => <span style={{ fontFamily: MONO_FONT }}>{v}</span>,
+      render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span>,
     },
     {
       title: '品类',

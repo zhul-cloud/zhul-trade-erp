@@ -214,7 +214,14 @@ describe('AiSettingsPage', () => {
       target: { value: 'sk-proj-new' },
     });
     fireEvent.click(saveButton() as HTMLButtonElement);
-    fireEvent.click(await screen.findByRole('button', { name: '确认保存' }));
+    const ok = await waitFor(() => {
+      const el = document.querySelector(
+        '.ant-modal-confirm-btns .ant-btn-primary',
+      );
+      if (!el) throw new Error('确认框还没打开');
+      return el;
+    });
+    fireEvent.click(ok);
     await waitFor(() => expect(mocked.saveAiConfig).toHaveBeenCalledTimes(1));
     const payload = mocked.saveAiConfig.mock.calls[0][0];
     expect(payload.order).toEqual([

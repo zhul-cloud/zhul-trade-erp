@@ -657,7 +657,7 @@ export const RegisterPaymentDrawer: React.FC<{
             disabled={rows.length === 0}
             onClick={submit}
           >
-            确认登记
+            登记
           </Button>
         </div>
       }
@@ -1116,7 +1116,7 @@ export const RefundModal: React.FC<{
     <Modal
       open={!!payable}
       title={`登记供应商退款 · ${payable?.payeeName ?? ''}`}
-      okText="确认登记"
+      okText="登记"
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}

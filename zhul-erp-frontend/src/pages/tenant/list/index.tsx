@@ -690,7 +690,7 @@ const TenantListPage: React.FC = () => {
         open={renewOpen}
         onCancel={() => setRenewOpen(false)}
         onOk={submitRenew}
-        okText="确认续期"
+        okText="续期"
         confirmLoading={renewSubmitting}
         destroyOnHidden
       >
@@ -778,7 +778,7 @@ const TenantListPage: React.FC = () => {
                   loading={resetSubmitting}
                   onClick={submitReset}
                 >
-                  确认重置
+                  重置密码
                 </Button>,
               ]
         }

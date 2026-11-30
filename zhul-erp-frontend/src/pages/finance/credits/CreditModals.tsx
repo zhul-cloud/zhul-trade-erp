@@ -327,7 +327,7 @@ export const WithdrawModal: React.FC<{
         </div>
       }
       width={560}
-      okText="确认转出"
+      okText="转出"
       cancelText="取消"
       confirmLoading={saving}
       onOk={submit}
@@ -495,7 +495,7 @@ export const AdjustModal: React.FC<{
         </div>
       }
       width={560}
-      okText="确认调整"
+      okText="调整"
       cancelText="取消"
       confirmLoading={saving}
       onOk={submit}

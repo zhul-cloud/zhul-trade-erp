@@ -58,7 +58,7 @@ const ModeCard: React.FC<{ editable: boolean }> = ({ editable }) => {
     modal.confirm({
       title: `改为「${next.label}」？`,
       content: next.hint,
-      okText: '确认修改',
+      okText: '修改',
       onOk: async () => {
         try {
           const r = await warehouseApi.setMode(next.value);

@@ -70,6 +70,7 @@ const RULE_NAMES = new Set([
   'toast-validate',
   'required-star',
   'mono-font',
+  'confirm-prefix',
 ]);
 
 /**
@@ -295,6 +296,8 @@ const MSG = {
     '必填没填不弹全局提示：用 useFieldErrors（src/components/FieldErrors）把错误显示在字段下方并聚焦；确认框里的输入、表格行内选择等写 lint-ui-ignore toast-validate 说明',
   requiredStar:
     '必填红星放在标签前：用 FieldLabel required（src/components/FieldLabel），或把红星写在文字前面',
+  confirmPrefix:
+    '按钮直接写动作，不加「确认 / 确定」前缀（「退款」「转移」）；「确认」本身是业务动作或核实的事实（确认收货、确认已付）除外',
   monoFont:
     '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
@@ -653,6 +656,38 @@ function checkSource(src, rel) {
         MSG.toastValidate,
         lineOf(n.getStart(sf)),
       );
+  });
+
+  // 按钮不写「确认 / 确定」前缀：okText / submitText 和 Button 里的文字
+  const CONFIRM =
+    /^\s*(确认|确定)(?!\s*$|收货|实收|退货|对账|上线|已|并发送|没收错|订单|：| AI 结果)/;
+  const checkConfirm = (x) => {
+    if (!x) return;
+    if (ts.isConditionalExpression(x)) {
+      checkConfirm(x.whenTrue);
+      checkConfirm(x.whenFalse);
+      return;
+    }
+    const text = ts.isTemplateExpression(x) ? x.head.text : x.text;
+    if (typeof text === 'string' && CONFIRM.test(text))
+      push(
+        'confirm-prefix',
+        'error',
+        MSG.confirmPrefix,
+        lineOf(x.getStart(sf)),
+      );
+  };
+  walk(sf, (n) => {
+    if (
+      (ts.isJsxAttribute(n) || ts.isPropertyAssignment(n)) &&
+      /^(okText|submitText)$/.test(n.name.getText(sf))
+    ) {
+      const v = n.initializer;
+      checkConfirm(v && ts.isJsxExpression(v) ? v.expression : v);
+    }
+    if (ts.isJsxElement(n) && n.openingElement.tagName.getText(sf) === 'Button')
+      for (const c of n.children)
+        checkConfirm(ts.isJsxExpression(c) ? c.expression : c);
   });
 
   // 等宽字体统一用 MONO_FONT

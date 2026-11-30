@@ -65,7 +65,7 @@ it('启用事业部时手工调整不选事业部不能提交', async () => {
     target: { value: '旧 ERP 余额迁移' },
   });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /确认调整/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^调\s*整$/ }));
   });
   expect(adjusted).toHaveLength(0);
   expect(await screen.findByText('请选择事业部')).toBeTruthy();

@@ -22,7 +22,6 @@ import { FilterCard } from '@/pages/warehouse/inventoryParts';
 import { docHref } from '@/pages/warehouse/inventoryService';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { MONO_FONT } from '@/theme/fonts';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ReasonPill, SignedMoney } from '../costingParts';
@@ -142,7 +141,6 @@ const CostAdjustmentsPage: React.FC = () => {
           <b
             style={{
               color: palette.ink,
-              fontFamily: MONO_FONT,
             }}
           >
             {v || '—'}

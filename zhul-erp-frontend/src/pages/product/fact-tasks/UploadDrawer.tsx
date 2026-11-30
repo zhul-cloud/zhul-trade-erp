@@ -475,7 +475,7 @@ export const UploadDrawer: React.FC<{
                 disabled={!canConfirm || confirmable === 0}
                 onClick={confirm}
               >
-                {combined ? '确认写入并自动审核' : '确认写入'} {confirmable}{' '}
+                {combined ? '写入并自动审核' : '写入'} {confirmable}{' '}
                 {previews.length > files.length ? '项' : '个文件'}
               </Button>
             </Tooltip>

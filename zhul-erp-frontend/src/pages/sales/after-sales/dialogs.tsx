@@ -754,7 +754,7 @@ export const CloseModal: React.FC<{
       onCancel={onClose}
       width={560}
       title={`结案 ${data.asNo}`}
-      okText="确认结案"
+      okText="结案"
       okButtonProps={{ loading: busy }}
       onOk={async () => {
         if (!errs.validate() || !reason) return;

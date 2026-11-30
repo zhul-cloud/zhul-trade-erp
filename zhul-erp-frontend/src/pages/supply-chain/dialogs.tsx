@@ -993,7 +993,7 @@ export const ClassifyModal: React.FC<{
       width={560}
       onCancel={onClose}
       onOk={submit}
-      okText="确认归类"
+      okText="归类"
       okButtonProps={{ loading: saving }}
     >
       <div style={{ color: palette.sub, marginTop: 8 }}>
