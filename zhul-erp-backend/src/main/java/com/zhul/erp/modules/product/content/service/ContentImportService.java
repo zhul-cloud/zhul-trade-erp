@@ -99,7 +99,8 @@ public class ContentImportService {
     private static final Map<String, String> IDENTITY_LABELS = Map.of(ContentV2Parser.NAME_ZH, "中文名称",
             ContentV2Parser.NAME_EN, "英文名称", ContentV2Parser.SERIES, "系列");
     private static final Map<String, String> SEO_LABELS = Map.of(ContentV2Parser.SEO_TITLE, "SEO 标题",
-            ContentV2Parser.META_DESCRIPTION, "SEO 描述", ContentV2Parser.H1, "H1", ContentV2Parser.URL_SLUG, "URL 别名");
+            ContentV2Parser.META_DESCRIPTION, "SEO 描述", ContentV2Parser.H1, "H1", ContentV2Parser.URL_SLUG, "URL 别名",
+            ContentV2Parser.SPEC_SUMMARY, "一句话规格");
 
     /** 一项的预览结果 + 写入需要的解析结果与原文（只在服务端内部使用） */
     private record Analyzed(ContentPreviewVO vo, Map<ContentSection, ContentDraft.Block> writable, ContentDraft draft,

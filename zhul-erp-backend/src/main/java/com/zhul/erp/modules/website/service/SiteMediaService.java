@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.website.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.framework.storage.FileStorageService;
 import com.zhul.erp.framework.storage.UploadRules;
 import com.zhul.erp.modules.listing.entity.ListingTaskDO;
@@ -8,6 +9,9 @@ import com.zhul.erp.modules.media.dto.MediaItemVO;
 import com.zhul.erp.modules.media.dto.MediaRef;
 import com.zhul.erp.modules.media.service.MediaLibraryService;
 import com.zhul.erp.modules.media.support.MediaCategory;
+import com.zhul.erp.modules.video.constants.VideoConstants;
+import com.zhul.erp.modules.video.entity.VideoOutputDO;
+import com.zhul.erp.modules.video.repository.VideoOutputMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 站点数据里的图片和视频（spec website-publish「素材」，design 第 8 条）：
@@ -25,6 +31,7 @@ import java.util.Objects;
  * - 本公司的私有素材复制到公开桶 `website/{siteId}/{slug}/{素材id}.{扩展名}`，已存在跳过；
  * - 站点数据里只写链接，由 publicUrl 在导出时生成。
  * 预览只算链接不复制（copy=false），发布时才复制。
+ * 视频任务生成的竖屏（9:16）视频用于短视频平台，不放到站点商品页。
  */
 @Slf4j
 @Service
@@ -37,6 +44,7 @@ public class SiteMediaService {
     private final ListingTaskService listingTasks;
     private final MediaLibraryService mediaLibrary;
     private final FileStorageService files;
+    private final VideoOutputMapper videoOutputMapper;
 
     public record Result(List<Map<String, Object>> photos, List<Map<String, Object>> videos, boolean reference, int copied) {
     }
@@ -46,9 +54,13 @@ public class SiteMediaService {
         List<Map<String, Object>> photos = new ArrayList<>();
         List<Map<String, Object>> videos = new ArrayList<>();
         int copied = 0;
+        Set<Long> portrait = portraitOutputs(media.items());
         for (MediaItemVO i : media.items()) {
             boolean image = Objects.equals(i.getKind(), KIND_IMAGE);
             if (!image && !Objects.equals(i.getKind(), KIND_VIDEO)) {
+                continue;
+            }
+            if (!image && fromVideoOutput(i) && portrait.contains(i.getSourceId())) {
                 continue;
             }
             Located src = locate(siteId, slug, i, media.reference(), copy);
@@ -67,6 +79,24 @@ public class SiteMediaService {
             }
         }
         return new Result(photos, videos, media.reference(), copied);
+    }
+
+    /** 素材里来自视频任务生成结果、且为竖屏的生成结果 id */
+    private Set<Long> portraitOutputs(List<MediaItemVO> items) {
+        Set<Long> ids = items.stream().filter(i -> Objects.equals(i.getKind(), KIND_VIDEO) && fromVideoOutput(i))
+                .map(MediaItemVO::getSourceId).collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return videoOutputMapper.selectList(new LambdaQueryWrapper<VideoOutputDO>()
+                        .select(VideoOutputDO::getId)
+                        .in(VideoOutputDO::getId, ids)
+                        .eq(VideoOutputDO::getAspect, VideoConstants.PORTRAIT))
+                .stream().map(VideoOutputDO::getId).collect(Collectors.toSet());
+    }
+
+    private static boolean fromVideoOutput(MediaItemVO i) {
+        return VideoConstants.OWNER_OUTPUT.equals(i.getSourceType()) && i.getSourceId() != null;
     }
 
     private record Located(String url, boolean copied) {
