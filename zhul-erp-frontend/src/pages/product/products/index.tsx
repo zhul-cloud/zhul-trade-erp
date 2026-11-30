@@ -422,7 +422,11 @@ const ProductListInner: React.FC = () => {
     const rest = picked ? 0 : Math.max(0, total - REFINE_MAX);
     modal.confirm({
       title: 'AI 细分品类',
-      icon: <Bot size="1em" style={{ color: palette.link }} />,
+      icon: (
+        <span className="anticon" style={{ color: palette.link }}>
+          <Bot size="1em" />
+        </span>
+      ),
       width: 480,
       content: (
         <div style={{ display: 'grid', gap: 8 }}>
@@ -570,6 +574,7 @@ const ProductListInner: React.FC = () => {
   const saveRechoose = async (r: Product) => {
     const categoryId = rechoose?.value;
     if (!categoryId) {
+      // lint-ui-ignore toast-validate: 表格行内选择
       message.warning('请选择细分品类');
       return;
     }

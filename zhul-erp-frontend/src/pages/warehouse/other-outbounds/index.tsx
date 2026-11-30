@@ -16,6 +16,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { formatMoney } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -126,7 +127,7 @@ const OtherOutboundsPage: React.FC = () => {
           <b
             style={{
               color: palette.ink,
-              fontFamily: 'ui-monospace, Menlo, monospace',
+              fontFamily: MONO_FONT,
             }}
           >
             {v || '—'}

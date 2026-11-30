@@ -84,7 +84,7 @@ const DeferredList: React.FC<{
                   <span style={{ display: 'inline-flex', gap: 6 }}>
                     <button
                       type="button"
-                      className="zhul-link"
+                      className="zhul-link zhul-link-doc"
                       onClick={() =>
                         g.taskCount === 1
                           ? onOpenTask(g.taskIds[0])

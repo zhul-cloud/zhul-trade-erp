@@ -1,7 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { HeadHelp } from '@/components/ListLayout';
-import { arrange, autoFill, colId, colLabel, useColumnSettings } from './index';
+import {
+  arrange,
+  autoFill,
+  colId,
+  colLabel,
+  nextAvail,
+  useColumnSettings,
+} from './index';
 
 const cols = [
   { title: '单号', dataIndex: 'no', fixed: 'left' as const },
@@ -197,5 +204,12 @@ describe('宽屏自动补列 autoFill', () => {
     expect([
       ...autoFill(arrange(wide, off, defaults), off, defaults, 200).auto,
     ]).toEqual(['brands']);
+  });
+
+  it('竖向滚动条出现、消失引起的几像素变化不来回补列', () => {
+    expect(nextAvail(0, 1075)).toBe(1075);
+    expect(nextAvail(1075, 1067)).toBe(1067);
+    expect(nextAvail(1067, 1075)).toBe(1067);
+    expect(nextAvail(1067, 1360)).toBe(1360);
   });
 });

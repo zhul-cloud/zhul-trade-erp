@@ -437,7 +437,7 @@ public class PurchaseReturnService {
         syncCosts(p);
         String payer = p.getPayerId() == null ? (freight.signum() > 0 ? "，公司支付" : "")
                 : "，垫付人 " + lookups.userNames(List.of(p.getPayerId())).getOrDefault(p.getPayerId(), "");
-        String text = p.getCarrier() + " " + p.getTrackingNo() + (freight.signum() > 0 ? "，运费 ¥" + freight : "") + payer;
+        String text = p.getCarrier() + " " + p.getTrackingNo() + (freight.signum() > 0 ? "，运费 CNY " + freight : "") + payer;
         docLogs.add(DocumentType.PR, id, "寄出", text);
         afterSales(p, "采购退货单 " + p.getReturnNo() + " 已寄出：" + text);
         logService.recordOperateLog(PurchaseReturnConstants.MENU, "寄出采购退货", null, Map.of("returnNo", p.getReturnNo(), "content", text));
@@ -476,7 +476,7 @@ public class PurchaseReturnService {
             payables.syncPurchaseOrder(po.getId(), new com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger(com.zhul.erp.modules.inventory.constants.InvConstants.CA_PO_FEE, "PR", p.getId(), p.getReturnNo()));
         }
         String text = "供应商 " + p.getSignedDate() + " 签收" + (afterSales ? "，退款或抵扣 " + p.getCurrencyCode() + " " + p.getRefundAmount()
-                + ("CNY".equals(p.getCurrencyCode()) ? "" : "（¥" + p.getRefundCny() + "）") : "")
+                + ("CNY".equals(p.getCurrencyCode()) ? "" : "（CNY " + p.getRefundCny() + "）") : "")
                 + (p.getSettleNote().isEmpty() ? "" : "；" + p.getSettleNote());
         docLogs.add(DocumentType.PR, id, "完成", text);
         afterSales(p, "采购退货单 " + p.getReturnNo() + " 已完成：" + text);

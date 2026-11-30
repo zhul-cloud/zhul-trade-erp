@@ -167,7 +167,7 @@ class QuoteReviewContractTest extends InquiryContractSupport {
 
         JsonNode log = ok(call(get(BOARD + "/items/" + a + "/history"), admin));
         assertTrue(log.findValuesAsText("action").contains("审核通过兼职回价"), log.toString());
-        assertTrue(log.findValuesAsText("note").stream().anyMatch(n -> n.contains("推荐 ¥2640") && n.contains("作废 1 条")), log.toString());
+        assertTrue(log.findValuesAsText("note").stream().anyMatch(n -> n.contains("推荐 CNY 2640") && n.contains("作废 1 条")), log.toString());
 
         // 兼职回齐但还没审核：任务不变为已回价
         submit(wang, task, b, entry(2, "工控直营", "1260", 1, false));

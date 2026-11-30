@@ -383,7 +383,7 @@ const ReportRow: React.FC<{ report: BackgroundReport; onOpen: () => void }> = ({
       {clickable ? (
         <button
           type="button"
-          className="zhul-link num"
+          className="zhul-link zhul-link-doc num"
           onClick={onOpen}
           style={{ fontSize: 13 }}
         >

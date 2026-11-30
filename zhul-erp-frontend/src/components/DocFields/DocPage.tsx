@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import type { Tone } from '@/pages/inquiry/shared/constants';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { formatDateTime } from '@/utils/format';
 
 /**
@@ -258,7 +259,7 @@ export const ModelQtyCell: React.FC<{
       <div
         title={summary}
         style={{
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontFamily: MONO_FONT,
           fontWeight: 600,
           color: palette.ink,
           overflow: 'hidden',
@@ -286,6 +287,7 @@ export const ModelQtyCell: React.FC<{
       </div>
       {open && (
         <Modal
+          mask={{ closable: true }}
           open
           width={showBrand ? 640 : 480}
           title={
@@ -349,8 +351,7 @@ export const ModelQtyCell: React.FC<{
                 render: (v: string) => (
                   <span
                     style={{
-                      fontFamily:
-                        'ui-monospace, SFMono-Regular, Menlo, monospace',
+                      fontFamily: MONO_FONT,
                       fontWeight: 600,
                     }}
                   >

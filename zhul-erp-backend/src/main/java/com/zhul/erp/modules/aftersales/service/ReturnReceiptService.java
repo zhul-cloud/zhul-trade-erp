@@ -361,7 +361,7 @@ public class ReturnReceiptService {
                 d.setCostCny(unit.multiply(BigDecimal.valueOf(l.getQuantity())).setScale(2, RoundingMode.HALF_UP));
                 // 转可用库存：验收时已按退货批次入库，货留在可用库存，不再生成闲置库存（openspec inventory-foundation）
                 dispositionMapper.insert(d);
-                text.add(x.getModel() + " × " + l.getQuantity() + " 转可用库存，冲减 ¥" + d.getCostCny());
+                text.add(x.getModel() + " × " + l.getQuantity() + " 转可用库存，冲减 CNY " + d.getCostCny());
             } else {
                 dispositionMapper.insert(d);
                 // 报废：生成一张已出库的其他出库单，从退货批次出库

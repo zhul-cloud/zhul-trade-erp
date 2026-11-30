@@ -73,7 +73,7 @@ const DocLink: React.FC<{ d: UnlinkedDocRef }> = ({ d }) => {
   return path ? (
     <button
       type="button"
-      className="zhul-link num"
+      className="zhul-link zhul-link-doc num"
       onClick={() => history.push(path(d.id))}
     >
       {d.no}

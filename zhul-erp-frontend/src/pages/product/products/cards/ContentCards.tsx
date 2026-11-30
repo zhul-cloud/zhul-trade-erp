@@ -13,6 +13,7 @@ import {
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { UserName } from '@/components/UserName';
+import { useBusy } from '@/utils/useBusy';
 import { EmptyHint } from '../../components/EmptyHint';
 import { Pill } from '../../components/Pills';
 import {
@@ -106,6 +107,7 @@ export const DocumentCard: React.FC<Common> = ({
   const { palette } = useProductTheme();
   const fetcher = useCallback(() => documentApi.list(productId), [productId]);
   const { items, error, loading, load } = useList<DocumentItem>(fetcher);
+  const [busy, run] = useBusy();
   const [editing, setEditing] = useState<DocumentItem | 'new' | null>(null);
   const [form] = Form.useForm();
 
@@ -206,7 +208,8 @@ export const DocumentCard: React.FC<Common> = ({
         destroyOnHidden
         okText="保存"
         cancelText="取消"
-        onOk={async () => {
+        confirmLoading={busy}
+        onOk={run(async () => {
           const v = await form.validateFields();
           const data = { ...v, verified: v.verified ? 1 : 0 };
           if (editing === 'new') await documentApi.create(productId, data);
@@ -216,7 +219,7 @@ export const DocumentCard: React.FC<Common> = ({
           setEditing(null);
           load();
           onChanged();
-        }}
+        })}
       >
         <Form form={form} layout="vertical" preserve={false}>
           <Form.Item
@@ -284,6 +287,7 @@ export const ApplicationCard: React.FC<Common> = ({
     [productId],
   );
   const { items, error, loading, load } = useList<ApplicationItem>(fetcher);
+  const [busy, run] = useBusy();
   const [editing, setEditing] = useState<ApplicationItem | 'new' | null>(null);
   const [form] = Form.useForm();
 
@@ -392,7 +396,8 @@ export const ApplicationCard: React.FC<Common> = ({
         destroyOnHidden
         okText="保存"
         cancelText="取消"
-        onOk={async () => {
+        confirmLoading={busy}
+        onOk={run(async () => {
           const v = await form.validateFields();
           const data = { ...v, verified: v.verified ? 1 : 0 };
           if (editing === 'new') await applicationApi.create(productId, data);
@@ -402,7 +407,7 @@ export const ApplicationCard: React.FC<Common> = ({
           setEditing(null);
           load();
           onChanged();
-        }}
+        })}
       >
         <Form form={form} layout="vertical" preserve={false}>
           <Form.Item
@@ -444,6 +449,7 @@ export const FaqCard: React.FC<
   const fetcher = useCallback(() => faqApi.list(productId), [productId]);
   const { items, error, loading, load } = useList<FaqItem>(fetcher);
   const [filter, setFilter] = useState<'all' | 'pending' | 'confirmed'>('all');
+  const [busy, run] = useBusy();
   const [editing, setEditing] = useState<FaqItem | 'new' | null>(null);
   const [form] = Form.useForm();
 
@@ -598,7 +604,8 @@ export const FaqCard: React.FC<
         destroyOnHidden
         okText="保存"
         cancelText="取消"
-        onOk={async () => {
+        confirmLoading={busy}
+        onOk={run(async () => {
           const v = await form.validateFields();
           if (editing === 'new') await faqApi.create(productId, v);
           else if (editing) await faqApi.update(productId, editing.id, v);
@@ -606,7 +613,7 @@ export const FaqCard: React.FC<
           setEditing(null);
           load();
           onChanged();
-        }}
+        })}
       >
         {editing &&
           editing !== 'new' &&

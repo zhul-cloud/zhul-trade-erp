@@ -15,6 +15,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Info } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { useAppTheme } from '@/theme/AppTheme';
 import { liveRequests } from '@/utils/liveRequests';
 import { CoverPill, useOptions, useUsers } from './components';
@@ -47,23 +49,22 @@ export const iso = (d?: Dayjs | null) =>
 
 export const Label: React.FC<{
   children: React.ReactNode;
+  required?: boolean;
   extra?: React.ReactNode;
-}> = ({ children, extra }) => {
+}> = ({ children, required, extra }) => {
   const { palette } = useAppTheme();
   return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        gap: 12,
-        margin: '16px 0 8px',
-        color: palette.sub,
-        fontSize: 13,
-      }}
+    <FieldLabel
+      required={required}
+      style={{ marginTop: 16, display: extra ? 'flex' : undefined, gap: 4 }}
     >
-      <span>{children}</span>
-      {extra && <span style={{ color: palette.mute }}>{extra}</span>}
-    </div>
+      {children}
+      {extra && (
+        <span style={{ marginLeft: 'auto', fontSize: 13, color: palette.mute }}>
+          {extra}
+        </span>
+      )}
+    </FieldLabel>
   );
 };
 
@@ -184,22 +185,24 @@ export const RecordModal: React.FC<{
   const noEvidence = (d: Demand) =>
     coverage === COVER.READY && !d.evidenceValid;
 
+  const errs = useFieldErrors(
+    {
+      models: !checked.length && '至少选一个型号',
+      content: !content.trim() && '请填写做了什么',
+      next:
+        !nextAction.trim() &&
+        !nextOptional(coverage || undefined, picked) &&
+        '请填写下一步行动',
+      date:
+        !nextDate &&
+        !nextOptional(coverage || undefined, picked) &&
+        '请选择日期',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!checked.length) {
-      message.warning('至少选一个型号');
-      return;
-    }
-    if (!content.trim()) {
-      message.warning('请填写做了什么');
-      return;
-    }
-    if (
-      (!nextAction.trim() || !nextDate) &&
-      !nextOptional(coverage || undefined, picked)
-    ) {
-      message.warning('请填写下一步行动与日期');
-      return;
-    }
+    if (!errs.validate()) return;
+
     setSaving(true);
     try {
       const r = await supplyApi.record({
@@ -240,7 +243,7 @@ export const RecordModal: React.FC<{
           {title}
         </div>
       )}
-      <Label>这次处理涉及的型号</Label>
+      <Label required>这次处理涉及的型号</Label>
       <div style={{ display: 'grid', gap: 8 }}>
         {rows.map((d) => (
           <ModelRow
@@ -271,6 +274,7 @@ export const RecordModal: React.FC<{
           />
         ))}
         <Select
+          status={errs.status('models')}
           showSearch={{ filterOption: false, onSearch: search }}
           placeholder="搜索型号添加"
           value={null}
@@ -288,15 +292,18 @@ export const RecordModal: React.FC<{
             setChecked((c) => [...c, d.id]);
           }}
         />
+        {errs.error('models')}
       </div>
-      <Label>做了什么</Label>
+      <Label required>做了什么</Label>
       <Input.TextArea
+        status={errs.status('content')}
         autoSize={{ minRows: 2, maxRows: 6 }}
         maxLength={500}
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="问了谁、得到什么答复"
       />
+      {errs.error('content')}
       <Label>结果（选填）</Label>
       <Segmented
         value={coverage}
@@ -319,22 +326,30 @@ export const RecordModal: React.FC<{
         }}
       >
         <div>
-          <Label>下一步行动</Label>
+          <Label required={!nextOptional(coverage || undefined, picked)}>
+            下一步行动
+          </Label>
           <Input
+            status={errs.status('next')}
             maxLength={200}
             value={nextAction}
             onChange={(e) => setNextAction(e.target.value)}
             placeholder="下一步做什么"
           />
+          {errs.error('next')}
         </div>
         <div>
-          <Label>行动日期</Label>
+          <Label required={!nextOptional(coverage || undefined, picked)}>
+            行动日期
+          </Label>
           <DatePicker
+            status={errs.status('date')}
             style={{ width: '100%' }}
             value={nextDate}
             onChange={setNextDate}
             disabledDate={(d) => d.isBefore(dayjs(), 'day')}
           />
+          {errs.error('date')}
           <Button
             type="link"
             size="small"
@@ -369,13 +384,19 @@ export const CoverageModal: React.FC<{
       setNote('');
     }
   }, [d]);
+  const errs = useFieldErrors(
+    {
+      note:
+        d &&
+        status !== d.suggestedCoverage &&
+        !note.trim() &&
+        '与系统建议不同，请填写说明',
+    },
+    d,
+  );
   if (!d) return null;
-  const differs = status !== d.suggestedCoverage;
   const submit = async () => {
-    if (differs && !note.trim()) {
-      message.warning('与系统建议不同时请填写说明');
-      return;
-    }
+    if (!errs.validate()) return;
     setSaving(true);
     try {
       await supplyApi.coverage(d.id, status, note.trim() || undefined);
@@ -477,12 +498,14 @@ export const CoverageModal: React.FC<{
       </Radio.Group>
       <Label>说明（与系统建议不同时必填）</Label>
       <Input.TextArea
+        status={errs.status('note')}
         autoSize={{ minRows: 2, maxRows: 4 }}
         maxLength={200}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="选填"
       />
+      {errs.error('note')}
     </Modal>
   );
 };
@@ -572,6 +595,22 @@ export const ProjectModal: React.FC<{
     return cancel;
   }, [scope, brandId, categoryId]);
 
+  const errs = useFieldErrors(
+    {
+      brand: !brandId && '请选择品牌',
+      category: dev && !categoryId && '开发供应商须选二级品类',
+      target: dev && !target && '请填写目标家数',
+      name: !name.trim() && '请填写名称',
+      goal: !goal.trim() && !(dev && target) && '请填写目标说明',
+      owner: !ownerId && '请选择负责人',
+      due: !due && '请选择截止日期',
+      items:
+        !dev &&
+        !(withItems && checked.length) &&
+        '至少包含一个型号，或者勾选开发供应商',
+    },
+    scope,
+  );
   if (!scope) return null;
   const shown = expand ? items : items.slice(0, 4);
   const plainActive =
@@ -597,22 +636,8 @@ export const ProjectModal: React.FC<{
     // 开发任务的目标就是目标家数，说明可以不写
     const goalText =
       goal.trim() || (dev && target ? `开发 ${target} 家合格供应商` : '');
-    if (!brandId || !name.trim() || !goalText || !ownerId || !due) {
-      message.warning('请填完品牌、名称、目标、负责人和截止日期');
-      return;
-    }
-    if (dev && !categoryId) {
-      message.warning('开发供应商须选二级品类');
-      return;
-    }
-    if (dev && !target) {
-      message.warning('请填写目标家数');
-      return;
-    }
-    if (!dev && !demandIds.length) {
-      message.warning('至少包含一个型号，或者勾选开发供应商');
-      return;
-    }
+    if (!errs.validate() || !brandId || !ownerId) return;
+
     setSaving(true);
     try {
       const id = await supplyApi.createProject({
@@ -652,18 +677,21 @@ export const ProjectModal: React.FC<{
     >
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div>
-          <Label>品牌</Label>
+          <Label required>品牌</Label>
           <Select
+            status={errs.status('brand')}
             style={{ width: '100%' }}
             showSearch={{ optionFilterProp: 'label' }}
             options={brands}
             value={brandId}
             onChange={setBrandId}
           />
+          {errs.error('brand')}
         </div>
         <div>
-          <Label>二级品类</Label>
+          <Label required={dev}>二级品类</Label>
           <Select
+            status={errs.status('category')}
             style={{ width: '100%' }}
             allowClear={!dev}
             placeholder={dev ? '请选择' : '全部品类'}
@@ -672,6 +700,7 @@ export const ProjectModal: React.FC<{
             value={categoryId}
             onChange={setCategoryId}
           />
+          {errs.error('category')}
         </div>
       </div>
       <div
@@ -695,11 +724,12 @@ export const ProjectModal: React.FC<{
       </div>
       {dev && (
         <>
-          <Label>目标家数</Label>
+          <Label required>目标家数</Label>
           <span
             style={{ display: 'inline-flex', gap: 12, alignItems: 'center' }}
           >
             <InputNumber
+              status={errs.status('target')}
               min={1}
               max={10}
               precision={0}
@@ -710,6 +740,7 @@ export const ProjectModal: React.FC<{
               默认等于缺口家数，可以改
             </span>
           </span>
+          {errs.error('target')}
         </>
       )}
       {activeId > 0 &&
@@ -733,14 +764,17 @@ export const ProjectModal: React.FC<{
         ))}
       {!addTargetToActive && (
         <>
-          <Label>名称</Label>
+          <Label required>名称</Label>
           <Input
+            status={errs.status('name')}
             maxLength={50}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <Label>{dev ? '目标说明（选填）' : '目标说明'}</Label>
+          {errs.error('name')}
+          <Label required={!dev}>{dev ? '目标说明（选填）' : '目标说明'}</Label>
           <Input
+            status={errs.status('goal')}
             maxLength={200}
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
@@ -750,27 +784,32 @@ export const ProjectModal: React.FC<{
                 : '如：月底前让无货的型号都有现货渠道或明确的替代型号'
             }
           />
+          {errs.error('goal')}
           <div
             style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}
           >
             <div>
-              <Label>负责人</Label>
+              <Label required>负责人</Label>
               <Select
+                status={errs.status('owner')}
                 style={{ width: '100%' }}
                 showSearch={{ optionFilterProp: 'label' }}
                 options={users}
                 value={ownerId}
                 onChange={setOwnerId}
               />
+              {errs.error('owner')}
             </div>
             <div>
-              <Label>截止日期</Label>
+              <Label required>截止日期</Label>
               <DatePicker
+                status={errs.status('due')}
                 style={{ width: '100%' }}
                 value={due}
                 onChange={setDue}
                 disabledDate={(d) => d.isBefore(dayjs(), 'day')}
               />
+              {errs.error('due')}
             </div>
           </div>
           {dev && (
@@ -834,6 +873,7 @@ export const ProjectModal: React.FC<{
               </div>
             </>
           )}
+          {errs.error('items')}
           {dev && leads > 0 && (
             <InfoBox>
               这个品牌品类已有线索供应商 {leads}{' '}
@@ -901,6 +941,16 @@ export const ClassifyModal: React.FC<{
       m.set(s.sourceType, (m.get(s.sourceType) ?? 0) + 1);
     return [...m].map(([t, n]) => `${n} 条${SRC_NAMES[t]}`).join('、');
   }, [signals]);
+  const errs = useFieldErrors(
+    {
+      brand: !brandId && '请选择品牌',
+      category:
+        !categoryId &&
+        classifyPlan(signals ?? [], model).some((g) => !g.model) &&
+        '没有型号的信号需要选品类',
+    },
+    signals,
+  );
   if (!signals?.length) return null;
   const brandName = brands.find((b) => b.value === brandId)?.label;
   const catName = categories
@@ -909,14 +959,8 @@ export const ClassifyModal: React.FC<{
   // 没填型号时：有原始型号的询盘类信号按型号分组，其余归到品牌 + 品类
   const plan = classifyPlan(signals, model);
   const submit = async () => {
-    if (!brandId) {
-      message.warning('请选择品牌');
-      return;
-    }
-    if (!categoryId && plan.some((g) => !g.model)) {
-      message.warning('没有型号的信号需要选品类');
-      return;
-    }
+    if (!errs.validate()) return;
+
     setSaving(true);
     try {
       // 每组一次请求，中途失败的留在待归类里
@@ -957,8 +1001,9 @@ export const ClassifyModal: React.FC<{
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div>
-          <Label>品牌</Label>
+          <Label required>品牌</Label>
           <Select
+            status={errs.status('brand')}
             style={{ width: '100%' }}
             showSearch={{ optionFilterProp: 'label' }}
             options={brands}
@@ -968,10 +1013,12 @@ export const ClassifyModal: React.FC<{
               signals.find((s) => s.brandRaw)?.brandRaw ?? '选择品牌'
             }
           />
+          {errs.error('brand')}
         </div>
         <div>
           <Label>二级品类</Label>
           <Select
+            status={errs.status('category')}
             style={{ width: '100%' }}
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
@@ -979,6 +1026,7 @@ export const ClassifyModal: React.FC<{
             value={categoryId}
             onChange={setCategoryId}
           />
+          {errs.error('category')}
         </div>
       </div>
       <Label>型号（选填）</Label>
@@ -1046,15 +1094,17 @@ export const SignalModal: React.FC<{
     setLink('');
   }, [open]);
   const search = type === SRC.SEARCH;
+  const errs = useFieldErrors(
+    {
+      content: !content.trim() && (search ? '请填写关键词' : '请填写调研内容'),
+      platform: search && !platform && '请选择平台',
+      count: search && !count && '请填写出现次数',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!content.trim()) {
-      message.warning(search ? '请填写关键词' : '请填写调研内容');
-      return;
-    }
-    if (search && (!platform || !count)) {
-      message.warning('请选择平台并填写出现次数');
-      return;
-    }
+    if (!errs.validate()) return;
+
     setSaving(true);
     try {
       await supplyApi.addSignal({
@@ -1099,14 +1149,18 @@ export const SignalModal: React.FC<{
       />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div>
-          <Label>{search ? '平台' : '同行'}</Label>
+          <Label required={search}>{search ? '平台' : '同行'}</Label>
           {search ? (
-            <Select
-              style={{ width: '100%' }}
-              options={PLATFORMS.map((p) => ({ value: p, label: p }))}
-              value={platform}
-              onChange={setPlatform}
-            />
+            <>
+              <Select
+                status={errs.status('platform')}
+                style={{ width: '100%' }}
+                options={PLATFORMS.map((p) => ({ value: p, label: p }))}
+                value={platform}
+                onChange={setPlatform}
+              />
+              {errs.error('platform')}
+            </>
           ) : (
             <Input
               maxLength={50}
@@ -1118,32 +1172,42 @@ export const SignalModal: React.FC<{
         </div>
         {search && (
           <div>
-            <Label>出现次数</Label>
+            <Label required>出现次数</Label>
             <InputNumber
+              status={errs.status('count')}
               style={{ width: '100%' }}
               min={1}
               precision={0}
               value={count}
               onChange={setCount}
             />
+            {errs.error('count')}
           </div>
         )}
       </div>
-      <Label>{search ? '关键词' : '调研内容'}</Label>
+      <Label required>{search ? '关键词' : '调研内容'}</Label>
       {search ? (
-        <Input
-          maxLength={200}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-        />
+        <>
+          <Input
+            status={errs.status('content')}
+            maxLength={200}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+          />
+          {errs.error('content')}
+        </>
       ) : (
-        <Input.TextArea
-          autoSize={{ minRows: 2, maxRows: 4 }}
-          maxLength={500}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="同行主推什么、标了什么货期"
-        />
+        <>
+          <Input.TextArea
+            status={errs.status('content')}
+            autoSize={{ minRows: 2, maxRows: 4 }}
+            maxLength={500}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="同行主推什么、标了什么货期"
+          />
+          {errs.error('content')}
+        </>
       )}
       {search && <Hint>照原样填写，不要改写</Hint>}
       {search && (
@@ -1220,12 +1284,15 @@ export const PriorityModal: React.FC<{
       setReason('');
     }
   }, [d]);
+  const errs = useFieldErrors(
+    {
+      reason: !reason.trim() && '请填写理由',
+    },
+    d,
+  );
   if (!d) return null;
   const submit = async () => {
-    if (!reason.trim()) {
-      message.warning('请填写理由');
-      return;
-    }
+    if (!errs.validate()) return;
     setSaving(true);
     try {
       await supplyApi.priority(d.id, value, reason.trim());
@@ -1256,13 +1323,15 @@ export const PriorityModal: React.FC<{
         onChange={(v) => setValue(v as number)}
         options={[3, 2, 1].map((k) => ({ value: k, label: PRIORITY_NAMES[k] }))}
       />
-      <Label>理由</Label>
+      <Label required>理由</Label>
       <Input.TextArea
+        status={errs.status('reason')}
         autoSize={{ minRows: 2 }}
         maxLength={200}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
+      {errs.error('reason')}
     </Modal>
   );
 };
@@ -1285,12 +1354,15 @@ export const NextModal: React.FC<{
     setAction(d.nextActionSource === 2 ? '' : (d.nextAction ?? ''));
     setDate(d.nextActionDate ? dayjs(d.nextActionDate) : null);
   }, [d]);
+  const errs = useFieldErrors(
+    {
+      date: action.trim() && !date && '请选择行动日期',
+    },
+    d,
+  );
   if (!d) return null;
   const submit = async () => {
-    if (action.trim() && !date) {
-      message.warning('请选择行动日期');
-      return;
-    }
+    if (!errs.validate()) return;
     setSaving(true);
     try {
       await supplyApi.next(d.id, {
@@ -1331,7 +1403,13 @@ export const NextModal: React.FC<{
         onChange={(e) => setAction(e.target.value)}
       />
       <Label>行动日期</Label>
-      <DatePicker style={{ width: '100%' }} value={date} onChange={setDate} />
+      <DatePicker
+        status={errs.status('date')}
+        style={{ width: '100%' }}
+        value={date}
+        onChange={setDate}
+      />
+      {errs.error('date')}
     </Modal>
   );
 };
@@ -1416,16 +1494,17 @@ export const ProjectItemsModal: React.FC<{
       })
       .catch(() => setRows(current));
   }, [p]);
+  const errs = useFieldErrors(
+    { items: !checked.length && '专项至少包含一个型号' },
+    p,
+  );
   if (!p) return null;
   const submit = async () => {
     const before = (p.items ?? []).map((d) => d.id);
     const add = checked.filter((id) => !before.includes(id));
     const remove = before.filter((id) => !checked.includes(id));
     if (!add.length && !remove.length) return onClose();
-    if (!checked.length) {
-      message.warning('专项至少包含一个型号');
-      return;
-    }
+    if (!errs.validate()) return;
     setSaving(true);
     try {
       await supplyApi.projectItems(p.id, add, remove);

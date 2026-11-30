@@ -664,7 +664,7 @@ const SourcingBoardPage: React.FC = () => {
                             >
                               <button
                                 type="button"
-                                className="zhul-link"
+                                className="zhul-link zhul-link-doc"
                                 onClick={() => setDetailId(t.id)}
                               >
                                 {t.taskCode}
@@ -1095,9 +1095,7 @@ const SourcingBoardPage: React.FC = () => {
                 background: palette.inset,
               }}
             >
-              <span
-                style={{ color: palette.link, fontWeight: 600, width: 150 }}
-              >
+              <span style={{ color: palette.ink, fontWeight: 600, width: 150 }}>
                 {p.taskCode}
               </span>
               <span style={{ width: 170 }}>
@@ -1218,7 +1216,7 @@ const ReviewList: React.FC<{
             >
               <button
                 type="button"
-                className="zhul-link"
+                className="zhul-link zhul-link-doc"
                 onClick={() => onOpenTask(t.id)}
               >
                 {t.taskCode}

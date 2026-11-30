@@ -23,6 +23,8 @@ import {
   Pencil,
   UploadIcon,
 } from 'lucide-react';
+import { Callout } from '@/components/Callout';
+import { MONO_FONT } from '@/theme/fonts';
 import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import React, { useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
@@ -399,6 +401,7 @@ export const UploadDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={close}
       size="min(1240px, 96vw)"
@@ -588,12 +591,12 @@ export const UploadDrawer: React.FC<{
               ))}
             </div>
           ))}
-          <Alert
-            type="info"
-            showIcon
-            title="一起解析，确认后自动审核"
-            description="确认后照常写入：资料包写入共享商品库，营销包写入本公司各平台；资料包写入成功的商品，待审核的技术问答自动审核通过，资料自动标为已核。"
-          />
+          <Callout>
+            <div style={{ fontWeight: 600, color: palette.ink }}>
+              一起解析，确认后自动审核
+            </div>
+            确认后照常写入：资料包写入共享商品库，营销包写入本公司各平台；资料包写入成功的商品，待审核的技术问答自动审核通过，资料自动标为已核。
+          </Callout>
         </div>
       ) : previews.length === 0 ? (
         <div>
@@ -621,13 +624,12 @@ export const UploadDrawer: React.FC<{
               一次最多 50 个，每个不超过 1MB
             </p>
           </Upload.Dragger>
-          <Alert
-            style={{ marginTop: 16 }}
-            type="info"
-            showIcon
-            title="上传后先解析预览，确认后才写入"
-            description="资料包（中文）写入共享商品库：规格、应用场景只替换未核实的，兼容型号、技术资料只增不删，技术问答随资料包审核通过，资料待确认项整份替换。营销包只属于本公司：关键词库整份替换，各平台的标题、属性、卖点、详情、FAQ、帖子等按块替换。"
-          />
+          <Callout style={{ marginTop: 16 }}>
+            <div style={{ fontWeight: 600, color: palette.ink }}>
+              上传后先解析预览，确认后才写入
+            </div>
+            资料包（中文）写入共享商品库：规格、应用场景只替换未核实的，兼容型号、技术资料只增不删，技术问答随资料包审核通过，资料待确认项整份替换。营销包只属于本公司：关键词库整份替换，各平台的标题、属性、卖点、详情、FAQ、帖子等按块替换。
+          </Callout>
         </div>
       ) : (
         <div
@@ -713,14 +715,14 @@ export const UploadDrawer: React.FC<{
           </div>
           {ai && aiResult && (
             <div style={{ flex: '1 1 100%', display: 'grid', gap: 8 }}>
-              <Alert
-                type="info"
-                showIcon
-                title="写入后资料为「资料待核」"
-                description={`技术问答随资料包审核通过；规格、应用场景由人在「资料核对」里核对。${
+              <Callout>
+                <div style={{ fontWeight: 600, color: palette.ink }}>
+                  写入后资料为「资料待核」
+                </div>
+                {`技术问答随资料包审核通过；规格、应用场景由人在「资料核对」里核对。${
                   aiResult.summary ? `AI 说明：${aiResult.summary}` : ''
                 }${aiResult.selfScore != null ? `（营销内容自评 ${aiResult.selfScore} 分）` : ''}`}
-              />
+              </Callout>
               {(!aiResult.canFacts || !aiResult.canMarketing) && (
                 <Alert
                   type="warning"
@@ -846,7 +848,7 @@ export const UploadDrawer: React.FC<{
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           autoSize={{ minRows: 8, maxRows: 20 }}
-          style={{ fontFamily: 'JetBrains Mono, Menlo, monospace' }}
+          style={{ fontFamily: MONO_FONT }}
         />
       </Modal>
     </Drawer>

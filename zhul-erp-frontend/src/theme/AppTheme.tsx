@@ -103,7 +103,7 @@ const globalCss = (
   html body .ant-table-wrapper :is(.ant-table-content, .ant-table-body, .ant-table-container, .ant-table-sticky-scroll) { scrollbar-color: auto; scrollbar-width: auto; }
   @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${p.faint} 60%, transparent) transparent; } }
   /* 只给程序聚焦用的标题（tabindex=-1，如向导换步后把焦点移到标题）不画焦点框；菜单项等能操作的不受影响 */
-  :is(h1, h2, h3)[tabindex='-1']:focus-visible { outline: none !important; }
+  html body :is(h1, h2, h3)[tabindex='-1']:not(.ant-menu):focus-visible { outline: none !important; box-shadow: none !important; }
   /* 状态标签：语义色 12% 浅底 + 语义色字，12px，高 24，圆角 4；antd 的颜色名归到语义色，不带颜色的为中性（见 antd.ts 的 Tag 令牌） */
   .ant-tag { font-size: 12px; line-height: 22px; border-radius: 4px; padding-inline: 8px; }
   html body .ant-tag.ant-tag-success, html body .ant-tag.ant-tag-green, html body .ant-tag.ant-tag-lime { ${tag(p.green, p.greenSoft)} }
@@ -153,6 +153,18 @@ const globalCss = (
      放在卡片、弹窗、抽屉里时不再加阴影，改细描边，不做成卡里套浮起的卡 */
   .zhul-card { background: ${p.card}; border-radius: 10px; ${light ? `box-shadow: ${CARD_SHADOW}; border: none;` : `border: 1px solid ${p.hairline};`} }
   .zhul-card .zhul-card, .ant-card .zhul-card, .ant-modal .zhul-card, .ant-drawer .zhul-card { box-shadow: none; border: 1px solid ${p.hairline}; }
+  /* 弹窗：标题与内容间距 16；内容高过屏幕时标题和按钮固定、只滚中间内容（照 MUI Dialog 的 scroll=paper，UI-129）。
+     内容区左右各伸出 24、再用内边距补回，输入框的焦点光晕不被裁掉。确认框（modal-confirm）内容少，不受影响 */
+  .ant-modal:not(.ant-modal-confirm) { top: min(100px, 8vh); padding-bottom: 0; }
+  .ant-modal:not(.ant-modal-confirm) .ant-modal-container { display: flex; flex-direction: column; max-height: calc(100vh - min(100px, 8vh) - 32px); }
+  .ant-modal:not(.ant-modal-confirm) .ant-modal-header { flex: none; margin-bottom: 12px; }
+  .ant-modal:not(.ant-modal-confirm) .ant-modal-body { flex: 0 1 auto; min-height: 0; overflow: auto; margin-inline: -24px; padding: 4px 24px; }
+  .ant-modal:not(.ant-modal-confirm) .ant-modal-footer { flex: none; }
+  /* 字数提示（showCount）是绝对定位、伸出输入框 22px：表单项外的给它留位置，否则内容区平白出现滚动条 */
+  .ant-modal-body .ant-input-textarea-show-count:not(.ant-form-item *) { margin-bottom: 22px; }
+  .ant-modal-body .ant-checkbox-group { row-gap: 8px; }
+  /* 表单报错：文字和下一个标签之间留 8，不贴在一起（UI-129） */
+  .ant-form-vertical .ant-form-item-with-help .ant-form-item-additional { padding-bottom: 8px; }
   /* 矩阵、热力表的可点格子（覆盖矩阵，R38 方案 B）：白底，悬停浅灰，不整格铺色 */
   .zhul-matrix-cell { transition: background .15s; }
   .zhul-matrix-cell:hover, .zhul-matrix-cell:focus-visible { background: ${p.inset}; }
@@ -271,6 +283,8 @@ export const AppThemeSync: React.FC<{ children: React.ReactNode }> = ({
       datePicker: { clearIcon: CLEAR_ICON },
       timePicker: { clearIcon: CLEAR_ICON },
       select: { clearIcon: CLEAR_ICON },
+      // 弹窗多数要填写，误点遮罩会丢内容；只读弹窗自己写 mask={{ closable: true }}（UI-129）
+      modal: { mask: { closable: false } },
     });
     document.documentElement.dataset.theme = mode;
   }, [mode, preset]);

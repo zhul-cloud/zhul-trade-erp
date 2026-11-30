@@ -12,7 +12,6 @@ import {
 import { useAccess } from '@umijs/max';
 import {
   App,
-  Badge,
   Button,
   Form,
   Input,
@@ -44,6 +43,7 @@ import {
   PageHeader,
   SummaryBar,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import {
@@ -64,6 +64,7 @@ import {
 import type { DeptTreeOption } from '@/pages/system/user/service';
 import { getDeptTreeOptions } from '@/pages/system/user/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { type AttrTone, attrTone } from '@/theme/palette';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { RoleItem, RoleStats } from './service';
@@ -91,10 +92,10 @@ const SCOPE_OPTIONS = [
   { value: 3, title: '仅本人数据（默认）', desc: '仅可查看本人创建的数据' },
 ];
 
-const typeTagMap: Record<number, { text: string; color: string }> = {
-  1: { text: '目录', color: 'blue' },
-  2: { text: '菜单', color: 'green' },
-  3: { text: '按钮', color: 'orange' },
+const typeTagMap: Record<number, { text: string; color: AttrTone }> = {
+  1: { text: '目录', color: attrTone(0) },
+  2: { text: '菜单', color: attrTone(1) },
+  3: { text: '按钮', color: attrTone(2) },
 };
 
 type DrawerMode = 'create' | 'edit';
@@ -145,9 +146,9 @@ const toAntdTree = (list: MenuItem[]): any[] =>
     title: (
       <Space size={6}>
         {item.name}
-        <Tag color={typeTagMap[item.type]?.color}>
+        <Pill tone={typeTagMap[item.type]?.color ?? 'gray'}>
           {typeTagMap[item.type]?.text}
-        </Tag>
+        </Pill>
       </Space>
     ),
     key: item.id,
@@ -425,9 +426,9 @@ const RolePage: React.FC = () => {
       search: false,
       render: (_, record) =>
         record.status === 1 ? (
-          <Badge status="success" text="启用" />
+          <Pill tone="green">启用</Pill>
         ) : (
-          <Badge status="error" text="禁用" />
+          <Pill tone="gray">禁用</Pill>
         ),
       valueEnum: {
         0: { text: '禁用', status: 'Error' },
@@ -633,7 +634,7 @@ const RolePage: React.FC = () => {
       <DrawerForm
         submitter={{ searchConfig: { submitText: '保存' } }}
         name="roleEdit"
-        title={isEdit ? `编辑角色 - ${editingRole?.name ?? ''}` : '新增角色'}
+        title={isEdit ? `编辑角色 · ${editingRole?.name ?? ''}` : '新增角色'}
         width={480}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
@@ -650,7 +651,7 @@ const RolePage: React.FC = () => {
               }
             : { permissionScope: 3, workbenchTemplate: 'general', status: true }
         }
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
       >
         <ProFormText
           name="name"
@@ -678,13 +679,8 @@ const RolePage: React.FC = () => {
 
         <Form.Item
           name="permissionScope"
-          label={
-            <span>
-              数据权限范围 <span style={{ color: p.red }}>*</span>
-            </span>
-          }
+          label="数据权限范围"
           rules={[{ required: true, message: '请选择数据权限范围' }]}
-          style={{ marginBottom: 0 }}
         >
           <Radio.Group style={{ width: '100%' }}>
             <Space orientation="vertical" style={{ width: '100%' }}>
@@ -751,7 +747,7 @@ const RolePage: React.FC = () => {
       {/* 分配权限 */}
       <DrawerForm
         name="rolePerm"
-        title={`分配权限 - ${permRole?.name ?? ''}`}
+        title={`分配权限 · ${permRole?.name ?? ''}`}
         width={480}
         open={permOpen}
         onOpenChange={setPermOpen}
@@ -779,7 +775,7 @@ const RolePage: React.FC = () => {
             </Button>,
           ],
         }}
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
       >
         <div style={{ marginBottom: 12 }}>
           <Space size={16}>

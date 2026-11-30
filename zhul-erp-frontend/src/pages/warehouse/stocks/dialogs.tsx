@@ -12,6 +12,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { ExternalLink, Info, Undo2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import SupplierSelect from '@/pages/inquiry/my-tasks/SupplierSelect';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -40,18 +42,11 @@ const key = (b: StockBatch) => `${b.batchId}:${b.stockStatus}`;
 const Label: React.FC<{ children: React.ReactNode; hint?: string }> = ({
   children,
   hint,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ fontSize: 13, color: palette.sub, margin: '14px 0 6px' }}>
-      {children}
-      <span style={{ color: palette.red }}> *</span>
-      {hint && (
-        <span style={{ color: palette.mute, marginLeft: 6 }}>{hint}</span>
-      )}
-    </div>
-  );
-};
+}) => (
+  <FieldLabel required hint={hint} style={{ marginTop: 14 }}>
+    {children}
+  </FieldLabel>
+);
 
 /** 批次与数量：每个有可出数量的批次一行，填要出的数量 */
 const BatchPicker: React.FC<{
@@ -208,23 +203,19 @@ export const OtherOutboundModal: React.FC<{
   const lines = linesOf(batches, qty);
   const amount = lines.reduce((s, x) => s + x.q * Number(x.b.unitPriceCny), 0);
 
+  const errs = useFieldErrors(
+    {
+      warehouse: !target && !whId && '请选择仓库',
+      product: !target && !!whId && !picked && '请选择商品',
+      type: t && !type && '请选择出库类型',
+      lines: t && lines.length === 0 && '请填写出库数量',
+      reason: t && !reason.trim() && '请填写原因',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!t) {
-      message.warning('请选择仓库和商品');
-      return;
-    }
-    if (!type) {
-      message.warning('请选择出库类型');
-      return;
-    }
-    if (lines.length === 0) {
-      message.warning('请填写出库数量');
-      return;
-    }
-    if (!reason.trim()) {
-      message.warning('请填写原因');
-      return;
-    }
+    if (!errs.validate() || !t || !type) return;
+
     setSaving(true);
     try {
       const r = await otherOutboundApi.create({
@@ -277,6 +268,7 @@ export const OtherOutboundModal: React.FC<{
           <div style={{ flex: 1 }}>
             <Label>仓库</Label>
             <Select
+              status={errs.status('warehouse')}
               style={{ width: '100%' }}
               placeholder="选择仓库"
               loading={!warehouses}
@@ -284,10 +276,12 @@ export const OtherOutboundModal: React.FC<{
               value={whId}
               onChange={setWhId}
             />
+            {errs.error('warehouse')}
           </div>
           <div style={{ flex: 2 }}>
             <Label>商品</Label>
             <Select
+              status={errs.status('product')}
               style={{ width: '100%' }}
               placeholder={whId ? '搜索型号、品牌' : '先选仓库'}
               disabled={!whId}
@@ -308,6 +302,7 @@ export const OtherOutboundModal: React.FC<{
               }
               notFoundContent="这个仓库没有在库的商品"
             />
+            {errs.error('product')}
           </div>
         </div>
       )}
@@ -339,12 +334,14 @@ export const OtherOutboundModal: React.FC<{
               </Radio>
             ))}
           </Radio.Group>
+          {errs.error('type')}
           <Label>批次与数量</Label>
           <BatchPicker
             batches={batches}
             qty={qty}
             onChange={(k, v) => setQty((q) => ({ ...q, [k]: v }))}
           />
+          {errs.error('lines')}
           <div style={{ display: 'flex', gap: 12 }}>
             <div style={{ flex: 1 }}>
               <Label>出库日期</Label>
@@ -384,11 +381,13 @@ export const OtherOutboundModal: React.FC<{
           </div>
           <Label>原因</Label>
           <Input
+            status={errs.status('reason')}
             value={reason}
             maxLength={200}
             placeholder="例如：外壳破损，无法销售"
             onChange={(e) => setReason(e.target.value)}
           />
+          {errs.error('reason')}
         </>
       )}
     </Modal>
@@ -429,19 +428,17 @@ export const ReturnToSupplierModal: React.FC<{
   const total = lines.reduce((s, x) => s + x.q, 0);
   const shop = source?.supplierId === 0;
 
+  const errs = useFieldErrors(
+    {
+      supplier: supplier.id == null && '请选择供应商',
+      lines: lines.length === 0 && '请填写退回数量',
+      remark: !remark.trim() && '请填写说明',
+    },
+    target,
+  );
   const submit = async () => {
-    if (supplier.id == null) {
-      message.warning('请选择供应商');
-      return;
-    }
-    if (lines.length === 0) {
-      message.warning('请填写退回数量');
-      return;
-    }
-    if (!remark.trim()) {
-      message.warning('请填写说明');
-      return;
-    }
+    if (!errs.validate() || supplier.id == null) return;
+
     setSaving(true);
     try {
       const r = await stockApi.returnToSupplier({
@@ -496,16 +493,19 @@ export const ReturnToSupplierModal: React.FC<{
               value={`${source?.supplierName ?? '线上店铺'}（${source?.poNo ?? ''}）`}
             />
           ) : (
-            <SupplierSelect
-              block
-              value={supplier.id}
-              label={
-                supplier.id === source?.supplierId && source?.poNo
-                  ? `${supplier.name}（${source.poNo}）`
-                  : supplier.name
-              }
-              onChange={(id, name) => setSupplier({ id, name })}
-            />
+            <>
+              <SupplierSelect
+                block
+                value={supplier.id}
+                label={
+                  supplier.id === source?.supplierId && source?.poNo
+                    ? `${supplier.name}（${source.poNo}）`
+                    : supplier.name
+                }
+                onChange={(id, name) => setSupplier({ id, name })}
+              />
+              {errs.error('supplier')}
+            </>
           )}
           <Label>批次与数量</Label>
           <BatchPicker
@@ -513,13 +513,16 @@ export const ReturnToSupplierModal: React.FC<{
             qty={qty}
             onChange={(k, v) => setQty((q) => ({ ...q, [k]: v }))}
           />
+          {errs.error('lines')}
           <Label>说明</Label>
           <Input
+            status={errs.status('remark')}
             value={remark}
             maxLength={200}
             placeholder="例如：多发暂存，供应商同意退回"
             onChange={(e) => setRemark(e.target.value)}
           />
+          {errs.error('remark')}
           <div
             style={{
               display: 'flex',

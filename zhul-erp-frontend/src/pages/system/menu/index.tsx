@@ -33,11 +33,13 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import FieldLabel from '@/components/FieldLabel';
 import { MainCard, PageHeader, SummaryBar } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { type AttrTone, attrTone } from '@/theme/palette';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { MenuItem } from './service';
@@ -226,10 +228,15 @@ const MenuPage: React.FC = () => {
     }
   }, [displayTree, keyword]);
 
-  const getParentOptions = (childType: number, excludeId?: number) => {
+  const getParentOptions = (
+    childType: number,
+    excludeId?: number,
+    atTop = false,
+  ) => {
     if (childType === 3) return flattenByType(rawTree, 2, excludeId);
     const dirs = flattenByType(rawTree, 1, excludeId);
-    if (childType === 1)
+    // 有的菜单直接挂在顶级（没有上级目录），也要能显示出来
+    if (childType === 1 || atTop)
       return [{ title: '顶级（无父节点）', value: 0 }, ...dirs];
     return dirs;
   };
@@ -424,7 +431,7 @@ const MenuPage: React.FC = () => {
       render: (_, record) => (
         <span
           style={{
-            fontFamily: 'monospace',
+            fontFamily: MONO_FONT,
             cursor: 'pointer',
             color: p.mute,
           }}
@@ -782,7 +789,7 @@ const MenuPage: React.FC = () => {
               }
             : {}
         }
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
       >
         <ProForm.Group
           title={groupTitle(<LayoutGrid size="1em" />, '节点信息')}
@@ -811,7 +818,11 @@ const MenuPage: React.FC = () => {
               label="父节点"
               colProps={{ span: 24 }}
               fieldProps={{
-                treeData: getParentOptions(editingNode.type, editingNode.id),
+                treeData: getParentOptions(
+                  editingNode.type,
+                  editingNode.id,
+                  editingNode.pid === 0,
+                ),
                 allowClear: false,
               }}
               rules={[
@@ -820,7 +831,7 @@ const MenuPage: React.FC = () => {
             />
           ) : (
             <div style={{ marginBottom: 24, width: '100%' }}>
-              <div style={{ fontSize: 13, marginBottom: 8 }}>父节点</div>
+              <FieldLabel>父节点</FieldLabel>
               <Input disabled aria-label="父节点" value={parentName} />
             </div>
           )}

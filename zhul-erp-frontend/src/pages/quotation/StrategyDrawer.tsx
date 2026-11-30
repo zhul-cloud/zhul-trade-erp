@@ -13,6 +13,8 @@ import {
 } from 'antd';
 import { ArrowLeftRight, ArrowRight, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
+import FieldLabel from '@/components/FieldLabel';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
@@ -218,10 +220,7 @@ const StrategyDrawer: React.FC<{
   // ---------------------------------------------------------------- 输入区
 
   const label = (text: string, required = false) => (
-    <div style={{ fontSize: 12, color: palette.mute, marginBottom: 6 }}>
-      {text}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
+    <FieldLabel required={required}>{text}</FieldLabel>
   );
   const roundingSelect = (
     <div>
@@ -480,12 +479,9 @@ const StrategyDrawer: React.FC<{
         )}
         {history === undefined && <Skeleton active paragraph={{ rows: 3 }} />}
         {history?.length === 0 && (
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 12 }}
-            title="这些型号没有给这个客户报过价或成交过"
-          />
+          <Callout style={{ marginBottom: 12 }}>
+            这些型号没有给这个客户报过价或成交过
+          </Callout>
         )}
       </>
     ),
@@ -657,6 +653,7 @@ const StrategyDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(1040px, 96vw)"
@@ -689,11 +686,9 @@ const StrategyDrawer: React.FC<{
       }
     >
       {rows.length === 0 ? (
-        <Alert
-          type="info"
-          showIcon
-          title="没有可以使用报价策略的型号：报价策略只作用于有采购成本价的型号（无货行除外）"
-        />
+        <Callout>
+          没有可以使用报价策略的型号：报价策略只作用于有采购成本价的型号（无货行除外）
+        </Callout>
       ) : (
         <>
           <Tabs // lint-ui-ignore page-tabs: 抽屉里的分区页签

@@ -29,6 +29,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import FieldLabel from '@/components/FieldLabel';
 import {
   CustomerTypePill,
   LevelPill,
@@ -371,7 +372,7 @@ const ByInquiryPanel: React.FC<{
                         marginTop: 4,
                       }}
                     >
-                      <span style={{ color: palette.link }}>
+                      <span style={{ color: palette.ink }}>
                         {r.inquiryCode}
                       </span>
                       <span>{r.inquiryDate}</span>
@@ -691,9 +692,7 @@ export const PickItemsPanel: React.FC<{
 
   return (
     <div>
-      <div style={{ marginBottom: 4, color: palette.sub, fontSize: 13 }}>
-        客户 <span style={{ color: palette.red }}>*</span>
-      </div>
+      <FieldLabel required>客户</FieldLabel>
       <Select
         showSearch={{ filterOption: false, onSearch: setCustomerKw }}
         style={{ width: '100%' }}
@@ -1082,7 +1081,7 @@ const BatchResult: React.FC<{
               color: palette.ink,
             }}
           >
-            <span style={{ width: 160, fontWeight: 600, color: palette.link }}>
+            <span style={{ width: 160, fontWeight: 600, color: palette.ink }}>
               {c.quotationNo}
             </span>
             <span style={{ width: 170, color: palette.sub }}>
@@ -1247,6 +1246,7 @@ const NewQuotationModal: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       // 批量已生成时，右上角关闭、点遮罩也刷新列表（audit UI-080）
       onClose={result ? finishBatch : onClose}

@@ -25,6 +25,7 @@ import {
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { UserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { OperateLogDetail, OperateLogItem } from './service';
@@ -78,9 +79,11 @@ function renderJsonPanel(value: unknown, emptyText: string) {
         background: 'var(--z-inset)',
         borderRadius: 8,
         padding: '12px 14px',
-        fontFamily: 'monospace',
+        fontFamily: MONO_FONT,
         fontSize: 12,
         lineHeight: 1.6,
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'anywhere',
       }}
     >
       {JSON.stringify(value, null, 2)}
@@ -359,6 +362,7 @@ const OperateLogPage: React.FC = () => {
       </MainCard>
 
       <Modal
+        mask={{ closable: true }}
         title="操作详情"
         open={detailOpen}
         onCancel={() => setDetailOpen(false)}
@@ -382,7 +386,10 @@ const OperateLogPage: React.FC = () => {
                 marginBottom: 20,
               }}
               items={[
-                { label: '操作人', children: detail.operatorName },
+                {
+                  label: '操作人',
+                  children: <UserName value={detail.operatorName} />,
+                },
                 {
                   label: '操作时间',
                   children: dayjs(detail.operateTime).format(DATE_TIME_FMT),
@@ -433,7 +440,7 @@ const OperateLogPage: React.FC = () => {
                     background: p.inset,
                     borderRadius: 8,
                     padding: '12px 14px',
-                    fontFamily: 'monospace',
+                    fontFamily: MONO_FONT,
                     fontSize: 12,
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-all',
@@ -446,7 +453,7 @@ const OperateLogPage: React.FC = () => {
 
             {!detail.contentEmpty && !detail.contentBroken && (
               <div style={{ display: 'flex', gap: 20 }}>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{
                       fontSize: 12,
@@ -459,7 +466,7 @@ const OperateLogPage: React.FC = () => {
                   </div>
                   {renderJsonPanel(detail.before, '新增操作，无操作前数据')}
                 </div>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{
                       fontSize: 12,

@@ -11,6 +11,8 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Info } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { readBizError } from '@/pages/sales/service';
 import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
@@ -126,13 +128,16 @@ const RefundModal: React.FC<{
       ? Math.round(amount * Number(info.creditRate) * 100) / 100
       : null;
 
+  const errs = useFieldErrors(
+    {
+      reason: !reason && '请选择原因',
+      amount: !amount && '请填写退款金额',
+      files: !toCredit && files.length === 0 && '请上传凭证',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!soId || !reason || !amount || (!toCredit && files.length === 0)) {
-      message.error(
-        toCredit ? '请填写原因与退款金额' : '请填写原因、退款金额并上传凭证',
-      );
-      return;
-    }
+    if (!errs.validate() || !soId || !reason || !amount) return;
     setSaving(true);
     try {
       const body = {
@@ -161,12 +166,7 @@ const RefundModal: React.FC<{
   };
 
   const cur = info?.currencyCode ?? 'USD';
-  const label = (t: string) => (
-    <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-      <span style={{ color: palette.red }}>* </span>
-      {t}
-    </div>
-  );
+  const label = (t: string) => <FieldLabel required>{t}</FieldLabel>;
 
   return (
     <Modal
@@ -224,16 +224,19 @@ const RefundModal: React.FC<{
           <div>
             {label('原因')}
             <Select
+              status={errs.status('reason')}
               value={reason}
               onChange={setReason}
               style={{ width: '100%' }}
               placeholder="选择原因"
               options={reasons.map((r) => ({ value: r.code, label: r.name }))}
             />
+            {errs.error('reason')}
           </div>
           <div>
             {label('退款金额')}
             <InputNumber<number>
+              status={errs.status('amount')}
               min={0.01}
               max={
                 request
@@ -250,6 +253,7 @@ const RefundModal: React.FC<{
               style={{ width: '100%' }}
               aria-label="退款金额"
             />
+            {errs.error('amount')}
           </div>
           {!toCredit && (
             <div>
@@ -366,6 +370,7 @@ const RefundModal: React.FC<{
             max={10}
             accept={ACCEPT_PROOF}
           />
+          {errs.error('files')}
         </div>
         {!request && asOptions.length > 0 && (
           <Select

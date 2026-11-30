@@ -656,10 +656,7 @@ const CompareView: React.FC<{
   const [view, setView] = useState<Diff>();
 
   const accept = async (items: DiffKey[], why: string) => {
-    if (!why.trim()) {
-      message.error('请写明接受差异的原因');
-      return false;
-    }
+    if (!why.trim()) return false;
     setSaving(true);
     try {
       onChanged(await siteApi.accept(job.id, items, why.trim()));
@@ -743,24 +740,17 @@ const CompareView: React.FC<{
     {
       title: '处理',
       key: 'action',
-      width: 220,
+      width: 300,
       render: (_, d) => {
         const a = accepted.get(diffKey(d));
         return (
           <div>
-            {a ? (
-              <>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              {a && (
                 <span style={{ color: palette.green, fontWeight: 600 }}>
                   <Check size="1em" /> 已接受
                 </span>
-                <div
-                  style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}
-                >
-                  <UserName value={a.by} /> · {a.reason}
-                </div>
-              </>
-            ) : null}
-            <span style={{ display: 'inline-flex', gap: 12 }}>
+              )}
               {!a && editable && (
                 <Button
                   type="link"
@@ -782,7 +772,22 @@ const CompareView: React.FC<{
               >
                 查看
               </Button>
-            </span>
+            </div>
+            {a && (
+              <div
+                title={a.reason}
+                style={{
+                  fontSize: 12,
+                  color: palette.mute,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+              >
+                <UserName value={a.by} /> · {a.reason}
+              </div>
+            )}
           </div>
         );
       },
@@ -1033,6 +1038,7 @@ const CompareView: React.FC<{
         />
       </Modal>
       <Modal
+        mask={{ closable: true }}
         open={!!view}
         title={view ? `${view.model} · ${fieldLabel(view.field)}` : ''}
         footer={null}

@@ -10,7 +10,6 @@ import {
 import { history, useAccess } from '@umijs/max';
 import {
   App,
-  Badge,
   Button,
   DatePicker,
   Divider,
@@ -42,12 +41,14 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useFieldErrors } from '@/components/FieldErrors';
 import {
   FilterCard,
   FilterField,
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -170,12 +171,13 @@ const TenantListPage: React.FC = () => {
           .format('YYYY-MM-DD')
       : null;
 
+  const errs = useFieldErrors(
+    { date: renewMode === 'DATE' && !renewDate && '请选择到期日期' },
+    renewTarget,
+  );
   const submitRenew = async () => {
     if (!renewTarget) return;
-    if (renewMode === 'DATE' && !renewDate) {
-      message.error('请选择到期日期');
-      return;
-    }
+    if (!errs.validate()) return;
     setRenewSubmitting(true);
     try {
       const payload: RenewPayload =
@@ -336,9 +338,9 @@ const TenantListPage: React.FC = () => {
       width: 80,
       render: (_, r) =>
         r.status === 1 ? (
-          <Badge status="success" text="启用" />
+          <Pill tone="green">启用</Pill>
         ) : (
-          <Badge status="error" text="禁用" />
+          <Pill tone="gray">禁用</Pill>
         ),
     },
     {
@@ -553,7 +555,7 @@ const TenantListPage: React.FC = () => {
       <DrawerForm
         submitter={{ searchConfig: { submitText: '保存' } }}
         name="tenantEdit"
-        title={editing ? `编辑租户 — ${editing.name}` : '新增租户'}
+        title={editing ? `编辑租户 · ${editing.name}` : '新增租户'}
         width={600}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
@@ -572,7 +574,7 @@ const TenantListPage: React.FC = () => {
               }
             : {}
         }
-        drawerProps={{ destroyOnHidden: true }}
+        drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
         submitTimeout={2000}
       >
         {sectionTitle(
@@ -684,7 +686,7 @@ const TenantListPage: React.FC = () => {
 
       {/* 续期 */}
       <Modal
-        title={`租户续期 — ${renewTarget?.name ?? ''}`}
+        title={`租户续期 · ${renewTarget?.name ?? ''}`}
         open={renewOpen}
         onCancel={() => setRenewOpen(false)}
         onOk={submitRenew}
@@ -734,6 +736,7 @@ const TenantListPage: React.FC = () => {
               {renewMode === 'DATE' && (
                 <div style={{ marginLeft: 24 }}>
                   <DatePicker
+                    status={errs.status('date')}
                     value={renewDate}
                     onChange={setRenewDate}
                     disabledDate={(d) =>
@@ -741,6 +744,7 @@ const TenantListPage: React.FC = () => {
                       d.isBefore(dayjs(renewTarget.expireTime), 'day')
                     }
                   />
+                  {errs.error('date')}
                 </div>
               )}
             </Space>

@@ -274,6 +274,7 @@ export const usePreview = () => {
   };
   const node = (
     <Modal
+      mask={{ closable: true }}
       open={!!state}
       title={state?.name}
       footer={null}

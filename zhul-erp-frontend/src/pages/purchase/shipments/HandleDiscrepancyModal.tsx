@@ -2,6 +2,7 @@ import { App, Checkbox, Input, InputNumber, Modal, Radio } from 'antd';
 import { ClipboardCheck, FileCheck, Info } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import FieldLabel from '@/components/FieldLabel';
 import { AttachmentWall } from '@/pages/warehouse/components';
 import {
   type Attachment,
@@ -184,9 +185,7 @@ const HandleDiscrepancyModal: React.FC<{
       >
         {r === 5 && (
           <div>
-            <div style={{ color: palette.sub, marginBottom: 6 }}>
-              折价金额 <span style={{ color: palette.red }}>*</span>
-            </div>
+            <FieldLabel required>折价金额</FieldLabel>
             <InputNumber
               min={0}
               precision={2}

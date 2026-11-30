@@ -295,6 +295,7 @@ export const usePreviewer = (
   };
   const node = (
     <Modal
+      mask={{ closable: true }}
       open={!!state}
       title={state?.name}
       footer={null}
@@ -633,7 +634,6 @@ export const MediaDrawer: React.FC<{
     >
       {canUpload && (
         <Input
-          size="small"
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={500}

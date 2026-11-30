@@ -74,7 +74,7 @@ export const ModelCell: React.FC<{
   if (!r.firstModel) return <span style={{ color: palette.mute }}>—</span>;
   return (
     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <EllipsisText text={r.firstModel} style={{ fontFamily: 'monospace' }} />
+      <EllipsisText text={r.firstModel} style={{ fontFamily: MONO_FONT }} />
       {r.totalItemCount > 1 && (
         <span style={{ fontSize: 12, color: palette.mute }}>
           共 {r.totalItemCount} 个 ·{' '}
@@ -226,9 +226,7 @@ export const PagedModelsModal: React.FC<{
     {
       title: '型号',
       dataIndex: 'model',
-      render: (v: string) => (
-        <span style={{ fontFamily: 'monospace' }}>{v}</span>
-      ),
+      render: (v: string) => <span style={{ fontFamily: MONO_FONT }}>{v}</span>,
     },
     {
       title: '品类',
@@ -265,6 +263,7 @@ export const PagedModelsModal: React.FC<{
 
   return (
     <Modal
+      mask={{ closable: true }}
       open={openId !== undefined}
       onCancel={onClose}
       width={showPrice ? 760 : 640}

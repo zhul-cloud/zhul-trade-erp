@@ -1577,7 +1577,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         if (q == null) {
             return "无";
         }
-        return "¥" + q.getUnitPriceCny() + " " + lookups.userNames(List.of(q.getQuotedBy())).getOrDefault(q.getQuotedBy(), "");
+        return "CNY " + q.getUnitPriceCny() + " " + lookups.userNames(List.of(q.getQuotedBy())).getOrDefault(q.getQuotedBy(), "");
     }
 
     @Override

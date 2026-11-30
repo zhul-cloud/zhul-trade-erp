@@ -406,7 +406,7 @@ export const SiteDataCard: React.FC<{
               color: palette.mute,
             }}
           >
-            ¥{money(pr.unitPriceCny)} × {pr.factor} ÷ {pr.rate}
+            CNY {money(pr.unitPriceCny)} × {pr.factor} ÷ {pr.rate}
             {pr.rateDate && ` · ${pr.rateDate} 汇率`}
           </div>
         )}

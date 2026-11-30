@@ -173,7 +173,7 @@ const OpportunityDetailPage: React.FC = () => {
               >
                 <button
                   type="button"
-                  className="zhul-link"
+                  className="zhul-link zhul-link-doc"
                   onClick={() => {
                     dialog.destroy();
                     history.push(`/inquiry/customer-inquiries/${q.id}`);
@@ -626,7 +626,7 @@ const OpportunityDetailPage: React.FC = () => {
                     >
                       <button
                         type="button"
-                        className="zhul-link"
+                        className="zhul-link zhul-link-doc"
                         onClick={() =>
                           history.push(`/inquiry/customer-inquiries/${q.id}`)
                         }

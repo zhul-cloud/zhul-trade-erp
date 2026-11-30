@@ -18,6 +18,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import FieldLabel from '@/components/FieldLabel';
 import {
   FilterCard,
   FilterField,
@@ -354,19 +355,6 @@ const RefCell: React.FC<{ c: Candidate }> = ({ c }) => {
 
 // ---------------------------------------------------------------- 审核抽屉
 
-const Label: React.FC<{ children: React.ReactNode; required?: boolean }> = ({
-  children,
-  required,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ color: palette.sub, marginBottom: 6 }}>
-      {children}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
-  );
-};
-
 export const ReviewDrawer: React.FC<{
   id?: number;
   canReview: boolean;
@@ -453,8 +441,10 @@ export const ReviewDrawer: React.FC<{
       await fn();
       message.success(ok);
       onDone();
+      return true;
     } catch (e) {
       message.error(readBizError(e).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -511,6 +501,7 @@ export const ReviewDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={id !== undefined}
       onClose={onClose}
       size="min(880px, 96vw)"
@@ -620,7 +611,7 @@ export const ReviewDrawer: React.FC<{
           {editable && (
             <>
               <div>
-                <Label required>品牌</Label>
+                <FieldLabel required>品牌</FieldLabel>
                 {c.aiBrand === 1 && form.brandId === c.brandId && (
                   <div style={{ marginBottom: 6 }}>
                     <AiTag /> {c.brandText ? `原文「${c.brandText}」` : ''}
@@ -783,7 +774,7 @@ export const ReviewDrawer: React.FC<{
                 }}
               >
                 <div>
-                  <Label required>原始型号</Label>
+                  <FieldLabel required>原始型号</FieldLabel>
                   <Input
                     value={form.mpnRaw}
                     maxLength={128}
@@ -792,7 +783,7 @@ export const ReviewDrawer: React.FC<{
                   />
                 </div>
                 <div>
-                  <Label>展示型号</Label>
+                  <FieldLabel>展示型号</FieldLabel>
                   <Input
                     value={form.mpnDisplay}
                     maxLength={128}
@@ -809,7 +800,7 @@ export const ReviewDrawer: React.FC<{
                 }}
               >
                 <div>
-                  <Label required>品类</Label>
+                  <FieldLabel required>品类</FieldLabel>
                   {c.aiCategory === 1 && form.categoryId === c.categoryId && (
                     <div style={{ marginBottom: 6 }}>
                       <AiTag />
@@ -833,7 +824,7 @@ export const ReviewDrawer: React.FC<{
                   </div>
                 </div>
                 <div>
-                  <Label>系列</Label>
+                  <FieldLabel>系列</FieldLabel>
                   <Select
                     value={
                       form.newSeriesName ? -1 : (form.seriesId ?? undefined)
@@ -880,7 +871,7 @@ export const ReviewDrawer: React.FC<{
                 }}
               >
                 <div>
-                  <Label required>生命周期</Label>
+                  <FieldLabel required>生命周期</FieldLabel>
                   <Select
                     value={form.lifecycleStatus}
                     options={LIFECYCLE_OPTIONS}
@@ -896,7 +887,7 @@ export const ReviewDrawer: React.FC<{
                 </div>
                 {(form.lifecycleStatus === 4 || form.lifecycleStatus === 5) && (
                   <div>
-                    <Label required>生命周期依据</Label>
+                    <FieldLabel required>生命周期依据</FieldLabel>
                     <Input
                       value={form.lifecycleSource}
                       maxLength={255}
@@ -909,7 +900,7 @@ export const ReviewDrawer: React.FC<{
                 )}
               </div>
               <div>
-                <Label>商品名称</Label>
+                <FieldLabel>商品名称</FieldLabel>
                 <Input
                   value={form.productName}
                   maxLength={255}
@@ -918,7 +909,7 @@ export const ReviewDrawer: React.FC<{
                 />
               </div>
               <div>
-                <Label>简短描述</Label>
+                <FieldLabel>简短描述</FieldLabel>
                 <Input.TextArea
                   value={form.shortDescription}
                   rows={2}
@@ -1033,9 +1024,12 @@ export const ReviewDrawer: React.FC<{
           open={rejecting}
           label={c.mpnRaw}
           onClose={() => setRejecting(false)}
-          onSubmit={(reason, note) => {
-            setRejecting(false);
-            run(() => candidateApi.reject(c.id, reason, note), '已驳回');
+          busy={busy}
+          onSubmit={async (reason, note) => {
+            if (
+              await run(() => candidateApi.reject(c.id, reason, note), '已驳回')
+            )
+              setRejecting(false);
           }}
         />
       )}
@@ -1044,9 +1038,15 @@ export const ReviewDrawer: React.FC<{
           open={merging}
           candidate={c}
           onClose={() => setMerging(false)}
-          onSubmit={(productId, reason) => {
-            setMerging(false);
-            run(() => candidateApi.merge(c.id, productId, reason), '已并入');
+          busy={busy}
+          onSubmit={async (productId, reason) => {
+            if (
+              await run(
+                () => candidateApi.merge(c.id, productId, reason),
+                '已并入',
+              )
+            )
+              setMerging(false);
           }}
         />
       )}
@@ -1107,7 +1107,7 @@ export const BatchEditModal: React.FC<{
     >
       <div style={{ display: 'grid', gap: 16, margin: '8px 0' }}>
         <div>
-          <Label>品牌</Label>
+          <FieldLabel>品牌</FieldLabel>
           <Select
             allowClear
             value={brandId}
@@ -1120,7 +1120,7 @@ export const BatchEditModal: React.FC<{
           />
         </div>
         <div>
-          <Label>品类</Label>
+          <FieldLabel>品类</FieldLabel>
           <Select
             allowClear
             value={categoryId}
@@ -1140,9 +1140,10 @@ export const BatchEditModal: React.FC<{
 const RejectModal: React.FC<{
   open: boolean;
   label: string;
+  busy?: boolean;
   onClose: () => void;
   onSubmit: (reason: number, note?: string) => void;
-}> = ({ open, label, onClose, onSubmit }) => {
+}> = ({ open, label, busy, onClose, onSubmit }) => {
   const { palette } = useAppTheme();
   const [reason, setReason] = useState(1);
   const [note, setNote] = useState('');
@@ -1157,6 +1158,7 @@ const RejectModal: React.FC<{
       open={open}
       title={`驳回候选 · ${label}`}
       okText="驳回"
+      confirmLoading={busy}
       okButtonProps={{ danger: true, disabled: reason === 3 && !note.trim() }}
       onCancel={onClose}
       onOk={() => onSubmit(reason, note.trim() || undefined)}
@@ -1192,9 +1194,10 @@ const RejectModal: React.FC<{
 const MergeModal: React.FC<{
   open: boolean;
   candidate: Candidate;
+  busy?: boolean;
   onClose: () => void;
   onSubmit: (productId: number, reason?: string) => void;
-}> = ({ open, candidate, onClose, onSubmit }) => {
+}> = ({ open, candidate, busy, onClose, onSubmit }) => {
   const { palette } = useAppTheme();
   const [options, setOptions] = useState<ProductOption[]>([]);
   const [value, setValue] = useState<number>();
@@ -1220,6 +1223,7 @@ const MergeModal: React.FC<{
       open={open}
       title={`并入已有商品 · ${candidate.mpnRaw}`}
       okText="并入"
+      confirmLoading={busy}
       okButtonProps={{ disabled: !value }}
       onCancel={onClose}
       onOk={() => value && onSubmit(value, reason.trim() || undefined)}

@@ -273,7 +273,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '放入时间 · 放入人',
       key: 'pool',
-      width: 140,
+      width: 160,
       render: (_, r) => (
         <div>
           <span className="num">{formatDateTime(r.poolAt).slice(0, 16)}</span>

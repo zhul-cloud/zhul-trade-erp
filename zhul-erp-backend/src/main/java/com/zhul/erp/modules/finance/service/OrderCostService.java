@@ -519,7 +519,7 @@ public class OrderCostService {
             OrderCostCalc.FreightLine fl = lines.get(l.getSoItemId());
             int unshipped = fl == null ? 0 : Math.max(0, fl.quantity() - fl.shippedQty());
             List<OrderCostVO.Source> list = new ArrayList<>();
-            list.add(source("ESTIMATE", null, "预计", l.getEstimatedInternational(), "订单运费 " + feeText + " ≈ ¥"
+            list.add(source("ESTIMATE", null, "预计", l.getEstimatedInternational(), "订单运费 " + feeText + " ≈ CNY "
                     + feeCny.toPlainString() + "，按行金额分到这一行，" + unshipped + " 个还没出运"));
             list.addAll(l.getSources().getOrDefault("international", List.of()));
             l.getSources().put("international", list);
@@ -772,7 +772,7 @@ public class OrderCostService {
                     .filter(d -> d.getCostCny().signum() != 0 || d.getFreightCny().signum() != 0)
                     .map(d -> returnSource(d, sourceNos,
                             com.zhul.erp.modules.aftersales.constants.AfterSalesConstants.DISP_NAMES.get(d.getDisposition()) + " × " + d.getQuantity()
-                                    + (d.getFreightCny().signum() > 0 ? "，退回运费 ¥" + d.getFreightCny() : ""))).toList());
+                                    + (d.getFreightCny().signum() > 0 ? "，退回运费 CNY " + d.getFreightCny() : ""))).toList());
             x.setSources(sources);
             return x;
         }).toList());

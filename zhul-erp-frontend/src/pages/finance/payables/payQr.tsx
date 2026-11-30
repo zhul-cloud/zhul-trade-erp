@@ -131,6 +131,7 @@ export const PayeeQrPanel: React.FC<{
         </div>
       </div>
       <Modal
+        mask={{ closable: true }}
         open={open}
         title="扫码付款"
         width={420}

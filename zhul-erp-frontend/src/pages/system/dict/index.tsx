@@ -8,7 +8,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Badge, Button, Input, Table, Tag, Tooltip } from 'antd';
+import { App, Button, Input, Table, Tag, Tooltip } from 'antd';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -370,9 +370,9 @@ const DictPage: React.FC = () => {
       width: 90,
       render: (v: number) =>
         v === 1 ? (
-          <Badge status="success" text="启用" />
+          <Pill tone="green">启用</Pill>
         ) : (
-          <Badge status="default" text="禁用" />
+          <Pill tone="gray">禁用</Pill>
         ),
     },
     {

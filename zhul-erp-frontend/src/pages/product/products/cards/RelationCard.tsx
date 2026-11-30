@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
+import { useBusy } from '@/utils/useBusy';
 import { EmptyHint } from '../../components/EmptyHint';
 import { Pill } from '../../components/Pills';
 import { ProductSelect } from '../../components/ProductSelect';
@@ -44,6 +45,7 @@ const RelationModal: React.FC<{
   const { message } = App.useApp();
   const { palette } = useProductTheme();
   const [form] = Form.useForm();
+  const [busy, run] = useBusy();
   const [mode, setMode] = useState<'library' | 'manual'>('library');
   const type = Form.useWatch('relationshipType', form);
   const confidence = Form.useWatch('confidence', form);
@@ -58,7 +60,8 @@ const RelationModal: React.FC<{
       destroyOnHidden
       okText="添加"
       cancelText="取消"
-      onOk={async () => {
+      confirmLoading={busy}
+      onOk={run(async () => {
         const v = (await form.validateFields()) as SaveRelationship;
         await relationshipApi.create(productId, {
           ...v,
@@ -70,7 +73,7 @@ const RelationModal: React.FC<{
         message.success('已添加');
         onDone();
         onClose();
-      }}
+      })}
     >
       <Form
         form={form}
