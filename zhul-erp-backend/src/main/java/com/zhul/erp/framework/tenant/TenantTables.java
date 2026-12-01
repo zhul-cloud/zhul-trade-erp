@@ -200,6 +200,8 @@ public final class TenantTables {
             Map.entry("website_release", Policy.PRIVATE),
             Map.entry("website_release_item", Policy.PRIVATE),
             Map.entry("website_release_step", Policy.PRIVATE),
+            Map.entry("website_index_record", Policy.PRIVATE),
+            Map.entry("website_index_setting", Policy.PRIVATE),
             // AI：平台订阅设置供获授权的公司读取
             Map.entry("ai_task", Policy.PRIVATE),
             Map.entry("sys_ai_config", Policy.SHARED_READ),

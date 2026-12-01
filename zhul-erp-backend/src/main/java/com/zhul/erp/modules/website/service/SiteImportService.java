@@ -65,6 +65,8 @@ public class SiteImportService {
 
     public static final String IMPORT = "import";
     public static final String COMPARE = "compare";
+    /** 读取站点全部页面，补生成收录记录（openspec website-index-tracking） */
+    public static final String URLS = "urls";
     private static final int JOB_RUNNING = 1;
     private static final int JOB_DONE = 2;
     private static final int JOB_FAILED = 3;
@@ -87,13 +89,15 @@ public class SiteImportService {
     private final SitePublisherClient client;
     private final TransactionTemplate tx;
     private final ObjectMapper objectMapper;
+    private final IndexRecordService indexRecords;
 
     public SiteImportService(WebsiteSiteService sites, WebsiteSiteMapper siteMapper, WebsiteSiteJobMapper jobMapper,
                              WebsiteProductMapper websiteProductMapper, WebsiteReleaseMapper releaseMapper,
                              ListingTaskMapper taskMapper, ProductMapper productMapper, ProductBrandMapper brandMapper,
                              BrandResolver brandResolver,
                              SiteDataService siteData, SitePreviewService previews, SiteReleaseDispatcher dispatcher,
-                             SitePublisherClient client, TransactionTemplate tx, ObjectMapper objectMapper) {
+                             SitePublisherClient client, TransactionTemplate tx, ObjectMapper objectMapper,
+                             IndexRecordService indexRecords) {
         this.sites = sites;
         this.siteMapper = siteMapper;
         this.jobMapper = jobMapper;
@@ -109,6 +113,7 @@ public class SiteImportService {
         this.client = client;
         this.tx = tx;
         this.objectMapper = objectMapper;
+        this.indexRecords = indexRecords;
     }
 
     // ================================================================ 发起
@@ -129,6 +134,15 @@ public class SiteImportService {
             throw new BizException("还有 " + noCategory + " 个站点商品的品类没有对照站点品类，请先在「品类对照」里设置");
         }
         return submit(site, COMPARE, site, catalog);
+    }
+
+    /** 按站点地图补生成收录记录：发布服务读取站点全部页面，回调时只给没有记录的链接生成，已有的不动 */
+    public SiteJobVO startUrls(Long siteId) {
+        WebsiteSiteDO site = sites.get(siteId);
+        if (!Objects.equals(site.getPublishMode(), WebsiteConstants.MODE_AUTO)) {
+            throw new BizException("只复制的站点没有代码仓库，不能按站点地图补生成");
+        }
+        return submit(site, URLS, null, null);
     }
 
     private SiteJobVO submit(WebsiteSiteDO site, String type, WebsiteSiteDO compareSite,
@@ -175,7 +189,7 @@ public class SiteImportService {
             finish(job.getId(), JOB_FAILED, null, e.getMessage());
             throw new BizException(e.getMessage());
         }
-        log.info("站点{}开始，siteId={}，jobNo={}", IMPORT.equals(type) ? "导入" : "比对", site.getId(), job.getJobNo());
+        log.info("站点{}开始，siteId={}，jobNo={}", IMPORT.equals(type) ? "导入" : URLS.equals(type) ? "读取页面" : "比对", site.getId(), job.getJobNo());
         return toVO(jobMapper.selectById(job.getId()));
     }
 
@@ -212,6 +226,16 @@ public class SiteImportService {
                 return;
             }
             JsonNode result = body.path("result");
+            if (URLS.equals(found.getJobType())) {
+                List<IndexRecordService.UrlItem> items = new ArrayList<>();
+                for (JsonNode u : result.path("urls")) {
+                    items.add(new IndexRecordService.UrlItem(u.path("url").asText(""), u.path("lang").asText(""), u.path("type").asText("")));
+                }
+                int created = tx.execute(s -> indexRecords.generate(sites.get(found.getSiteId()), items, LocalDateTime.now(), null));
+                finish(found.getId(), JOB_CONFIRMED, Map.of("pages", items.size(), "created", created), "");
+                log.info("补生成收录记录，jobNo={}，页面数={}，新建={}", jobId, items.size(), created);
+                return;
+            }
             Object stored = IMPORT.equals(found.getJobType()) ? analyzeImport(found.getSiteId(), result) : compareResult(found.getSiteId(), result);
             finish(found.getId(), JOB_DONE, stored, "");
             log.info("站点任务完成，jobNo={}", jobId);
@@ -590,7 +614,7 @@ public class SiteImportService {
         // 列表不带 result（每条可达数百 KB），否则排序时超出数据库排序内存
         return jobMapper.selectList(new LambdaQueryWrapper<WebsiteSiteJobDO>()
                         .select(WebsiteSiteJobDO.class, f -> !"result".equals(f.getColumn()))
-                        .eq(WebsiteSiteJobDO::getSiteId, siteId)
+                        .eq(WebsiteSiteJobDO::getSiteId, siteId).in(WebsiteSiteJobDO::getJobType, IMPORT, COMPARE)
                         .orderByDesc(WebsiteSiteJobDO::getId).last("LIMIT 50"))
                 .stream().map(j -> {
                     SiteJobVO v = toVO(j);
