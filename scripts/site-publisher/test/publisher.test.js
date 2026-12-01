@@ -82,6 +82,9 @@ for (const p of d.products) {
   fs.mkdirSync("products/" + p.slug, { recursive: true });
   fs.writeFileSync("products/" + p.slug + "/index.html", "<html>" + p.model + " " + (p.release || "") + "</html>");
 }
+const urls = [{ url: "https://test.example/", lang: "en", type: "other" }]
+  .concat(d.products.map((p) => ({ url: "https://test.example/products/" + p.slug + "/", lang: "en", type: "product" })));
+fs.writeFileSync("erp/urls.json", JSON.stringify(urls));
 console.log(JSON.stringify({ ok: true }));' "$1"
 `);
   fs.writeFileSync(path.join(src, 'erp', 'verify.js'), `const fs = require("fs");
@@ -176,6 +179,33 @@ test('publish: all nine steps succeed, deploys, pushes and reports links', async
   assert.strictEqual(bareLog()[0], 'ERP release WP1: 2 product(s)');
   assert.match(final.result.commit, /^[0-9a-f]{40}$/);
   assert.strictEqual(final.result.online.length, 2);
+  // the parent commit has no erp/urls.json yet: the list is known, the added part is not
+  assert.strictEqual(final.result.urls.all.length, 3);
+  assert.strictEqual(final.result.urls.added, null);
+});
+
+test('publish: a new product is the only added link', async () => {
+  const data = siteData();
+  data.products.push({ model: 'C3', slug: 'acme-c3', brand: 'Acme', spec: 'c', release: 'WP2' });
+  const { final } = await submit({ jobId: 'p-new', type: 'publish', siteData: data, release: 'WP2', checks });
+  assert.strictEqual(final.status, 'success', JSON.stringify(final));
+  assert.deepStrictEqual(final.result.urls.added, [{ url: 'https://test.example/products/acme-c3/', lang: 'en', type: 'product' }]);
+  assert.strictEqual(final.result.indexNow, null, 'no IndexNow key, nothing pushed');
+});
+
+test('urls job returns the site page list', async () => {
+  const { final } = await submit({ jobId: 'u1', type: 'urls' });
+  assert.strictEqual(final.status, 'success', JSON.stringify(final));
+  assert.ok(final.result.urls.some((u) => u.url === 'https://test.example/products/acme-c3/'));
+});
+
+test('diffUrls compares normalized links', () => {
+  const { diffUrls, normalizeUrl } = require('../src/jobs');
+  assert.strictEqual(normalizeUrl('https://Fouwell.COM/products/a/?utm=1#x'), 'https://fouwell.com/products/a/');
+  const before = [{ url: 'https://fouwell.com/products/a/' }];
+  const after = [{ url: 'https://FOUWELL.com/products/a/?x=1' }, { url: 'https://fouwell.com/products/b/' },
+    { url: 'https://fouwell.com/products/b/' }, { url: 'https://fouwell.com/products/a' }];
+  assert.deepStrictEqual(diffUrls(before, after).map((u) => u.url), ['https://fouwell.com/products/b/', 'https://fouwell.com/products/a']);
 });
 
 test('publish: build failure stops before deploy and leaves the clone clean', async () => {
@@ -338,6 +368,7 @@ test('IndexNow gets the release links when the site has a key', async () => {
     assert.deepStrictEqual(got, { host: 'test.example', key: 'abcdef0123456789abcdef0123456789',
       keyLocation: 'https://test.example/abcdef0123456789abcdef0123456789.txt', urlList: urls });
     assert.ok(events.some((e) => e.jobId === 'p8' && e.step === 'indexnow' && e.status === 'success'));
+    assert.deepStrictEqual(final.result.indexNow, { urls, error: null });
   } finally {
     delete process.env.PUBLISHER_INDEXNOW_ENDPOINT;
     srv.close();

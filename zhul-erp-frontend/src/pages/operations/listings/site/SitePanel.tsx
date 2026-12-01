@@ -11,6 +11,10 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
+import {
+  LiveIndexLine,
+  useProductIndex,
+} from '@/pages/operations/index-tasks/LiveIndex';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
@@ -241,6 +245,10 @@ const SitePanel: React.FC<{
   const current = releases?.find((r) => r.id === t.releaseId);
   const last = releases?.find((r) => r.status === RELEASE_DONE);
   const liveEntries = Object.entries(site.liveUrls ?? {});
+  const index = useProductIndex(
+    liveEntries.length > 0 ? t.productId : undefined,
+    site.siteId,
+  );
 
   const records = (
     <Section title="发布记录">
@@ -489,32 +497,34 @@ const SitePanel: React.FC<{
 
       {(t.status === 2 || t.status === TASK_LIVE_UNCONFIRMED) &&
         liveEntries.length > 0 && (
-          <Section title="上线链接">
+          <Section title="上线链接" extra={index.link}>
             <div style={{ display: 'grid', gap: 8 }}>
               {liveEntries.map(([l, u]) => (
-                <div
-                  key={l}
-                  style={{ display: 'flex', gap: 10, alignItems: 'center' }}
-                >
-                  <Pill tone="gray">{LANG_LABEL[l] ?? l}</Pill>
-                  <span
-                    style={{
-                      flex: 1,
-                      fontFamily: MONO,
-                      fontSize: 12,
-                      wordBreak: 'break-all',
-                    }}
+                <div key={l} style={{ display: 'grid', gap: 6 }}>
+                  <div
+                    style={{ display: 'flex', gap: 10, alignItems: 'center' }}
                   >
-                    {u}
-                  </span>
-                  <a
-                    href={u}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="打开页面"
-                  >
-                    <ExternalLink size="1em" />
-                  </a>
+                    <Pill tone="gray">{LANG_LABEL[l] ?? l}</Pill>
+                    <span
+                      style={{
+                        flex: 1,
+                        fontFamily: MONO,
+                        fontSize: 12,
+                        wordBreak: 'break-all',
+                      }}
+                    >
+                      {u}
+                    </span>
+                    <a
+                      href={u}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="打开页面"
+                    >
+                      <ExternalLink size="1em" />
+                    </a>
+                  </div>
+                  <LiveIndexLine records={index.of(u)} />
                 </div>
               ))}
             </div>

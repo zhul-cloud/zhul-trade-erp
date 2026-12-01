@@ -9,7 +9,7 @@
 | 接口 | 说明 |
 | --- | --- |
 | `POST /check` | 同步执行，请求体为 `{site, secrets}`，返回 `{items: [{key, ok, message}]}`；`key` 依次为 `repo`、`adapter`、`deploy`、`url` |
-| `POST /jobs` | 异步执行，返回 202。`type` 为 `import`、`compare` 或 `publish`；同一站点已有任务在执行时返回 409 |
+| `POST /jobs` | 异步执行，返回 202。`type` 为 `import`、`compare`、`publish` 或 `urls`；同一站点已有任务在执行时返回 409 |
 | `GET /jobs/:jobId` | 最近 100 个任务的状态，不含凭据 |
 | `GET /health` | 健康检查 |
 
@@ -21,7 +21,7 @@
 - `release`：发布单号 `WP…`；
 - `siteData`：完整的站点数据；
 - `checks`：本地检查和线上检查共用的检查清单；
-- `indexNowUrls`：可选，要推送收录的链接；
+- `indexNowUrls`：可选，要推送收录的链接（实际推送时再加上这次新增的页面）；
 - `timeouts`：可选，按步骤覆盖默认超时，例如 `{build: 600000}`，单位毫秒。
 
 从部署一步重试时，传 `startFrom: "deploy"` 和上次失败时返回的 `commit`。
@@ -46,8 +46,11 @@
 推送没成功的提交，会在下一个任务的 `pull` 一步先补推。
 
 **各任务的结果 `result`**：
-- `publish`：`commit`、`local`、`online`（每页的检查结果）、`warnings`；
+- `publish`：`commit`、`local`、`online`（每页的检查结果）、`warnings`，以及：
+  - `urls`：`{all, added}`，取自站点仓库的 `erp/urls.json`（`[{url, lang, type}]`）。`added` 是与上一个提交相比新增的页面，链接比较前统一小写主机名、去掉查询参数；上一个提交还没有清单时为 `null`；站点没有清单时整个字段为 `null`；
+  - `indexNow`：`{urls, error}`，实际推送的链接和失败原因（成功为 `null`），没有推送时为 `null`；
 - `import`：`exported`（站点数据格式的全部商品）、`exportWarnings`；
+- `urls`：`urls`（站点当前的全部页面，用于补生成收录记录）；
 - `compare`：`same`、`differences`（`[{model, field, site, erp}]`）、`onlyOnSite`、`onlyInErp`。
 
 **超时**：构建和部署各 10 分钟，其他步骤 3 分钟。超时会结束整个进程组。

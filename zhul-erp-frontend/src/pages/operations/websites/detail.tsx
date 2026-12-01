@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import {
   usePageTitle,
   useTabActive,
@@ -32,6 +32,10 @@ import {
 } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import {
+  type IndexSetting,
+  indexApi,
+} from '@/pages/operations/index-tasks/service';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   type BrandOption,
@@ -43,6 +47,14 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import { CategoryMapModal } from './CategoryMapModal';
 import { MONO, ModePill, StatusPill, TakeoverPill } from './components';
+import {
+  INDEX_HELP,
+  IndexCardBody,
+  IndexCardLink,
+  type IndexForm,
+  IndexSettingBody,
+  toIndexForm,
+} from './IndexTracking';
 import {
   type CategoryMapRow,
   type CheckItem,
@@ -571,12 +583,19 @@ const WebsiteDetailPage: React.FC = () => {
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [mapRows, setMapRows] = useState<CategoryMapRow[]>();
   const [mapOpen, setMapOpen] = useState(false);
+  const [idx, setIdx] = useState<IndexSetting>();
+  const [idxForm, setIdxForm] = useState<IndexForm>();
+  const [idxBase, setIdxBase] = useState<IndexForm>();
+  const canIndexTasks = !!access.operationsIndexTasks;
 
   usePageTitle(isNew ? '新建站点' : site?.name);
-  const dirty = useMemo(
-    () => canEdit && JSON.stringify(form) !== JSON.stringify(base),
-    [canEdit, form, base],
-  );
+  const idxDirty =
+    canEdit && JSON.stringify(idxForm) !== JSON.stringify(idxBase);
+  const dirty =
+    useMemo(
+      () => canEdit && JSON.stringify(form) !== JSON.stringify(base),
+      [canEdit, form, base],
+    ) || idxDirty;
   useUnsavedGuard(dirty);
 
   const apply = useCallback((s: Site) => {
@@ -606,10 +625,23 @@ const WebsiteDetailPage: React.FC = () => {
       setMapRows([]);
     }
   }, [id]);
+  const loadIndex = useCallback(async () => {
+    if (!id) return;
+    try {
+      const s = await indexApi.setting(id);
+      setIdx(s);
+      const f = toIndexForm(s);
+      setIdxForm(f);
+      setIdxBase(f);
+    } catch {
+      setIdx(undefined);
+    }
+  }, [id]);
   useEffect(() => {
     load();
     loadMap();
-  }, [load, loadMap]);
+    loadIndex();
+  }, [load, loadMap, loadIndex]);
   useEffect(() => {
     brandApi
       .options()
@@ -655,10 +687,20 @@ const WebsiteDetailPage: React.FC = () => {
         message.success('站点已新建');
         history.replace(`/operations/websites/${s.id}`);
       } else if (id) {
-        await siteApi.update(id, form);
+        if (JSON.stringify(form) !== JSON.stringify(base)) {
+          await siteApi.update(id, form);
+        }
+        if (idxDirty && idxForm) {
+          await indexApi.saveSetting(id, {
+            engines: idxForm.engines,
+            gscKey: idxForm.gscKey.trim() || undefined,
+            removeGscKey: idxForm.removeGscKey || undefined,
+          });
+        }
         message.success('已保存');
         await load();
         loadMap();
+        loadIndex();
       }
     } catch (e) {
       message.error(readBizError(e).message);
@@ -1110,6 +1152,26 @@ const WebsiteDetailPage: React.FC = () => {
         )}
       </Section>
 
+      {idx && idxForm && (
+        <Section
+          title={
+            <span
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              收录跟踪
+              <HelpTip title={INDEX_HELP} />
+            </span>
+          }
+        >
+          <IndexSettingBody
+            setting={idx}
+            value={idxForm}
+            onChange={setIdxForm}
+            readOnly={readOnly}
+          />
+        </Section>
+      )}
+
       {canEdit && (
         <div
           style={{
@@ -1124,9 +1186,14 @@ const WebsiteDetailPage: React.FC = () => {
         >
           <Button
             disabled={!dirty || saving}
-            onClick={() =>
-              isNew ? history.push('/operations/websites') : setForm(base)
-            }
+            onClick={() => {
+              if (isNew) {
+                history.push('/operations/websites');
+                return;
+              }
+              setForm(base);
+              setIdxForm(idxBase);
+            }}
           >
             {isNew ? '取消' : '撤销修改'}
           </Button>
@@ -1146,6 +1213,18 @@ const WebsiteDetailPage: React.FC = () => {
   const right = site && (
     <div style={{ minWidth: 0 }}>
       {savedAuto && <CheckCard site={site} canEdit={canEdit} />}
+      {idx && (
+        <Section title="收录" extra={canIndexTasks && <IndexCardLink />}>
+          <IndexCardBody
+            siteId={site.id}
+            siteName={site.name}
+            setting={idx}
+            canEdit={canEdit}
+            canBackfill={savedAuto}
+            onChanged={loadIndex}
+          />
+        </Section>
+      )}
       {savedAuto && (
         <div id="takeover">
           <TakeoverCard

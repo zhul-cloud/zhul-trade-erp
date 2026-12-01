@@ -3,7 +3,7 @@
  * network; every request carries X-Publisher-Token.
  *
  *   POST /check          synchronous: { site, secrets } -> { items: [{ key, ok, message }] }
- *   POST /jobs           { jobId, type: import|compare|publish, callbackUrl, site, secrets, … }
+ *   POST /jobs           { jobId, type: import|compare|publish|urls, callbackUrl, site, secrets, … }
  *                        -> 202; 409 while the same site has a job running
  *   GET  /jobs/:jobId    current state of a recent job (no secrets)
  *   GET  /health
@@ -27,7 +27,7 @@ const WORK_ROOT = process.env.SITE_PUBLISHER_WORK || '/work';
 const CALLBACK_RETRIES = Number(process.env.PUBLISHER_CALLBACK_RETRIES || 3);
 const CALLBACK_BACKOFF_MS = Number(process.env.PUBLISHER_CALLBACK_BACKOFF_MS || 1000);
 const KEEP_JOBS = 100;
-const TYPES = { import: jobs.importJob, compare: jobs.compare, publish: jobs.publish };
+const TYPES = { import: jobs.importJob, compare: jobs.compare, publish: jobs.publish, urls: jobs.urlsJob };
 const SECRET_KEYS = ['repoToken', 'deployKey', 'indexNowKey'];
 
 const busySites = new Set();
