@@ -129,8 +129,12 @@ class SitePreviewContractTest extends TenantContractSupport {
         jdbc.update("insert into product_locale (tenant_id, product_id, lang, spec_summary) values (0, ?, 'en', '变频器 Inverter'), "
                 + "(0, ?, 'ru', 'Преобразователь 变频器')", p1, p1);
         assertEquals(List.of("英文一句话规格里有中文", "俄文一句话规格里有中文"), blockers(t1));
+        // 商品运营里写入英文一句话规格后（openspec spec-summary-ai），预览不再拦下
         jdbc.update("delete from product_locale where product_id = ?", p1);
-        jdbc.update("insert into product_locale (tenant_id, product_id, lang, spec_summary) values (0, ?, 'en', 'Inverter')", p1);
+        assertEquals(List.of("缺少英文一句话规格"), blockers(t1));
+        ok(call(json(put("/api/v1/product/content-tasks/products/" + p1 + "/spec-summary"),
+                "{\"lang\":\"en\",\"text\":\"Inverter\"}"), a));
+        assertEquals(List.of(), blockers(t1));
 
         // 没有任何图片
         jdbc.update("update media_item set for_listing = 0 where tenant_id = ? and model = 'PV-1'", A);

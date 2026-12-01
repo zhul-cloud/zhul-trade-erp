@@ -40,6 +40,10 @@ public class ProductContentVO {
 
     @Data
     public static class LangContent {
+        /** 一句话规格（共享商品库）与最近更新 */
+        private String specSummary;
+        private LocalDateTime specSummaryAt;
+        private String specSummaryBy;
         private String seoTitle;
         private String metaDescription;
         private String longDescription;

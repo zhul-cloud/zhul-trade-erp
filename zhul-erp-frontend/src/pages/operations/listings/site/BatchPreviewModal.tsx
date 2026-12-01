@@ -1,8 +1,10 @@
+import { useAccess } from '@umijs/max';
 import { App, Button, Checkbox, Modal, Skeleton } from 'antd';
 import { CircleAlert, CircleCheck, CircleX, Info, Rocket } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
+import { SpecSummaryBatch } from '@/pages/product/components/SpecSummary';
 import { useAppTheme } from '@/theme/AppTheme';
 import { readBizError } from '../service';
 import { Checks, LangSwitch, MediaStrip } from './PreviewParts';
@@ -36,6 +38,9 @@ export const PublishNotes: React.FC = () => {
   );
 };
 
+/** 发布预览里缺英文一句话规格的阻断项（与后端 SitePreviewService 一致） */
+const NO_SPEC = '缺少英文一句话规格';
+
 /** 批量发布预览：左边勾选商品（有阻断项的不能勾），右边看选中商品的页面要点 */
 export const BatchPreviewModal: React.FC<{
   site?: PublishTarget;
@@ -46,6 +51,7 @@ export const BatchPreviewModal: React.FC<{
 }> = ({ site, taskIds, onClose, onReleased }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
+  const access = useAccess() as Record<string, boolean>;
   const [items, setItems] = useState<Preview[]>();
   const [error, setError] = useState<string>();
   const [checked, setChecked] = useState<number[]>([]);
@@ -79,6 +85,17 @@ export const BatchPreviewModal: React.FC<{
   const ok = (items ?? []).filter((p) => p.publishable);
   const blocked = (items ?? []).length - ok.length;
   const p = items?.find((x) => x.taskId === current);
+  // 同一商品可能有多个任务，按商品去重
+  const noSpec = [
+    ...new Map(
+      (items ?? [])
+        .filter((x) => x.blockers.includes(NO_SPEC))
+        .map((x) => [
+          x.productId,
+          { productId: x.productId, brand: x.brand ?? '', model: x.model },
+        ]),
+    ).values(),
+  ];
 
   const release = async () => {
     if (!site) return;
@@ -140,6 +157,12 @@ export const BatchPreviewModal: React.FC<{
         <Skeleton active />
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
+          <SpecSummaryBatch
+            scope={`site:${site?.id}`}
+            products={noSpec}
+            canEdit={!!access['operations:marketing:edit']}
+            onWritten={load}
+          />
           <div
             style={{
               display: 'grid',

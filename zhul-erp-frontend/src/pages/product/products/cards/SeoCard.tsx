@@ -20,6 +20,7 @@ import { useUserName } from '@/components/UserName';
 import { tableScrollX } from '@/utils/tableScroll';
 import { LangSwitch } from '../../components/LangSwitch';
 import { Pill } from '../../components/Pills';
+import { SpecSummaryBlock } from '../../components/SpecSummary';
 import {
   type ContentLang,
   contentApi,
@@ -887,8 +888,13 @@ const PlatformBody: React.FC<{
 };
 
 /** 独立站：英文、俄文的 SEO、H1、URL 别名、GEO、长描述、营销问答、图片说明文字 */
-const SiteBody: React.FC<{ data: ProductContent }> = ({ data }) => {
+const SiteBody: React.FC<{
+  productId: number;
+  data: ProductContent;
+  onChanged: () => void;
+}> = ({ productId, data, onChanged }) => {
   const { palette } = useProductTheme();
+  const access = useAccess() as Record<string, boolean>;
   const [lang, setLang] = useState<ContentLang>('en');
   const c = data.langs[lang];
   const empty =
@@ -912,6 +918,15 @@ const SiteBody: React.FC<{ data: ProductContent }> = ({ data }) => {
         <LangSwitch value={lang} onChange={setLang} />
         <LangChips enAt={data.enAt} ruAt={data.ruAt} />
       </div>
+      <SpecSummaryBlock
+        productId={productId}
+        lang={lang}
+        text={c?.specSummary}
+        at={c?.specSummaryAt}
+        by={c?.specSummaryBy}
+        canEdit={!!access['operations:marketing:edit']}
+        onChanged={onChanged}
+      />
       {empty ? (
         <div style={{ color: palette.sub, padding: '8px 0' }}>
           这种语言还没有营销内容。下载营销包（全部平台的文件已含独立站俄文章节）交给
@@ -1102,7 +1117,7 @@ export const PlatformPanel: React.FC<{
         </Space>
       </div>
       {p === 'site' ? (
-        <SiteBody data={d} />
+        <SiteBody productId={productId} data={d} onChanged={onChanged} />
       ) : (
         <PlatformBody platform={p} content={pc} />
       )}
