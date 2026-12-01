@@ -14,6 +14,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Check, FileText, Info, Paperclip, Rocket } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { useFieldErrors } from '@/components/FieldErrors';
+import FieldLabel from '@/components/FieldLabel';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { showStockShortage } from '@/pages/warehouse/inventoryParts';
 import { type Attachment, attachmentApi } from '@/pages/warehouse/service';
@@ -35,19 +37,6 @@ import {
   type PendingGroup,
   readBizError,
 } from '../service';
-
-const Label: React.FC<{ children: React.ReactNode; required?: boolean }> = ({
-  children,
-  required,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div style={{ color: palette.sub, marginBottom: 6 }}>
-      {children}
-      {required && <span style={{ color: palette.red }}> *</span>}
-    </div>
-  );
-};
 
 // ---------------------------------------------------------------- 直发确认实收
 
@@ -127,6 +116,7 @@ export const ConfirmDirectDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={!!direct}
       onClose={onClose}
       size="min(860px, 96vw)"
@@ -346,7 +336,7 @@ export const DocsModal: React.FC<{
           )}
         </Radio.Group>
       )}
-      <Label>付款参考（选填，写进 CI）</Label>
+      <FieldLabel>付款参考（选填，写进 CI）</FieldLabel>
       <Input
         value={paymentRef}
         onChange={(e) => setPaymentRef(e.target.value)}
@@ -485,7 +475,17 @@ export const ShipModal: React.FC<{
 
   const dateLabel = pickup ? '取件日期' : customer ? '交货日期' : '出运日期';
 
+  const need = !customer;
+  const errs = useFieldErrors(
+    {
+      carrier: need && !carrier.trim() && '请填写承运商',
+      waybill: need && !waybillNo.trim() && '请填写运单号',
+      freight: need && freight === null && '请填写实际运费',
+    },
+    open,
+  );
   const submit = async () => {
+    if (!errs.validate()) return;
     setBusy(true);
     try {
       const next = await logisticsApi.ship(
@@ -533,10 +533,6 @@ export const ShipModal: React.FC<{
             type="primary"
             icon={<Rocket size="1em" />}
             loading={busy}
-            disabled={
-              !customer &&
-              (!carrier.trim() || !waybillNo.trim() || freight === null)
-            }
             onClick={submit}
           >
             {update
@@ -545,12 +541,12 @@ export const ShipModal: React.FC<{
                 ? '确认已取件'
                 : customer
                   ? '确认已交货代'
-                  : '确认出运'}
+                  : '出运'}
           </Button>
         </>
       }
     >
-      <Label required>交给谁</Label>
+      <FieldLabel required>交给谁</FieldLabel>
       <Radio.Group
         value={customer}
         disabled={update || pickup}
@@ -620,8 +616,9 @@ export const ShipModal: React.FC<{
         }}
       >
         <div>
-          <Label required={!customer}>承运商</Label>
+          <FieldLabel required={!customer}>承运商</FieldLabel>
           <AutoComplete
+            status={errs.status('carrier')}
             value={carrier}
             onChange={setCarrier}
             options={['DHL', 'FedEx', 'UPS', 'TNT', 'EMS', '海运', '空运'].map(
@@ -630,15 +627,18 @@ export const ShipModal: React.FC<{
             style={{ width: '100%' }}
             aria-label="承运商"
           />
+          {errs.error('carrier')}
         </div>
         <div>
-          <Label required={!customer}>运单号</Label>
+          <FieldLabel required={!customer}>运单号</FieldLabel>
           <Input
+            status={errs.status('waybill')}
             value={waybillNo}
             onChange={(e) => setWaybillNo(e.target.value)}
             maxLength={64}
             aria-label="运单号"
           />
+          {errs.error('waybill')}
           {pickup && !waybillNo.trim() && (
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
               填写运单号便于跟踪
@@ -646,7 +646,7 @@ export const ShipModal: React.FC<{
           )}
         </div>
         <div>
-          <Label required>{dateLabel}</Label>
+          <FieldLabel required>{dateLabel}</FieldLabel>
           <DatePicker
             value={date}
             allowClear={false}
@@ -657,10 +657,11 @@ export const ShipModal: React.FC<{
           />
         </div>
         <div hidden={pickup}>
-          <Label required={!customer}>
+          <FieldLabel required={!customer}>
             {customer ? '送货运费（CNY）' : '实际运费（CNY）'}
-          </Label>
+          </FieldLabel>
           <InputNumber
+            status={errs.status('freight')}
             value={freight}
             min={0}
             precision={2}
@@ -670,9 +671,10 @@ export const ShipModal: React.FC<{
             style={{ width: '100%' }}
             aria-label={customer ? '送货运费' : '实际运费'}
           />
+          {errs.error('freight')}
         </div>
       </div>
-      <Label>{customer ? '交接单 / 面单' : '面单'}</Label>
+      <FieldLabel>{customer ? '交接单 / 面单' : '面单'}</FieldLabel>
       <FaceSheets value={files} onChange={setFiles} />
       <div style={{ fontSize: 12, color: palette.mute, marginTop: 14 }}>
         <Info size="1em" />{' '}

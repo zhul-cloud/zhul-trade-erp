@@ -181,7 +181,7 @@ export const MergeModal: React.FC<{
             disabled={!preview || !!preview.blocked}
             onClick={submit}
           >
-            确认合并
+            合并
           </Button>
         </div>
       }

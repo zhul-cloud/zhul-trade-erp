@@ -204,7 +204,7 @@ export const BatchPayModal: React.FC<{
           取消
         </Button>,
         <Button key="ok" type="primary" loading={saving} onClick={submit}>
-          确认付款（{groups.length} 笔）
+          付款（{groups.length} 笔）
         </Button>,
       ]}
     >

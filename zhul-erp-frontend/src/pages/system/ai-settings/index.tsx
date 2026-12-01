@@ -50,6 +50,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/ListLayout';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import type { Palette } from '@/theme/palette';
 import { POPUP_SHADOW } from '@/theme/palette';
 import {
@@ -567,13 +568,13 @@ const AiSettingsPage: React.FC = () => {
     }
     const replacing = typed.some((c) => c.hasKey);
     modal.confirm({
-      title: replacing ? '确认更换 API Key？' : '确认保存 API Key？',
+      title: replacing ? '更换 API Key？' : '保存 API Key？',
       content: `${typed.map(fullLabel).join('、')}：${
         replacing
           ? '保存后原来的 Key 不再使用，之后提交的 AI 任务都按新 Key 计费。'
           : '之后提交的 AI 任务会使用这个 Key，费用记在该 Key 所属的账号上。'
       }`,
-      okText: '确认保存',
+      okText: replacing ? '更换' : '保存',
       cancelText: '取消',
       onOk: doSave,
     });
@@ -822,9 +823,7 @@ const AiSettingsPage: React.FC = () => {
     if (c.mode === 'api') {
       subtitle = c.hasKey ? (
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontFamily: 'JetBrains Mono, monospace' }}>
-            {c.apiKeyMasked}
-          </span>
+          <span style={{ fontFamily: MONO_FONT }}>{c.apiKeyMasked}</span>
           {canEdit && isSel && !showKeyEditor && (
             <Button
               type="link"

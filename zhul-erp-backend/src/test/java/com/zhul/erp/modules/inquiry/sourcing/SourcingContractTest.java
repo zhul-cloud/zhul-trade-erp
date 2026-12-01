@@ -421,8 +421,8 @@ class SourcingContractTest extends InquiryContractSupport {
         assertEquals(8, history.size(), history.toString());
         // 测试里所有操作都在同一两秒内发生，时间相同的记录先后无法区分，这里按内容断言
         List<String> notes = history.findValuesAsText("note");
-        assertTrue(notes.stream().anyMatch(n -> n.startsWith("指定为 ¥940.00 林熙")), notes.toString());
-        assertTrue(notes.stream().anyMatch(n -> n.startsWith("恢复按推荐报价自动取，当前为 ¥870.00")), notes.toString());
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("指定为 CNY 940.00 林熙")), notes.toString());
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("恢复按推荐报价自动取，当前为 CNY 870.00")), notes.toString());
         assertEquals(2, history.findValuesAsText("action").stream().filter("首次回价"::equals).count(), "两位采购各有一次首次回价");
         assertEquals(2, history.findValues("current").stream().filter(JsonNode::asBoolean).count(), "每位采购只有一版当前有效");
         JsonNode linFirst = null;

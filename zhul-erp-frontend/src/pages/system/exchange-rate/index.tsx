@@ -5,6 +5,7 @@ import { ArrowRight, History, Info, Pencil, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import FieldLabel from '@/components/FieldLabel';
 import { PageHeader } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { readBizError } from '@/pages/crm/opportunity/service';
@@ -131,7 +132,7 @@ const ExchangeRatePage: React.FC = () => {
     },
     {
       title: '更新',
-      width: 220,
+      width: 150,
       key: 'updated',
       render: (_, r) =>
         r.rate == null ? (
@@ -139,17 +140,12 @@ const ExchangeRatePage: React.FC = () => {
             {r.currencyCode} 客户暂时不能新建报价单
           </span>
         ) : (
-          <span
-            style={{
-              display: 'flex',
-              gap: 6,
-              color: palette.sub,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <EllipsisText text={r.updatedByName ?? '—'} />·
-            <span style={num}>{formatDateTime(r.rateTime).slice(0, 16)}</span>
-          </span>
+          <div>
+            <EllipsisText text={r.updatedByName ?? '—'} />
+            <div style={{ ...num, fontSize: 12, color: palette.mute }}>
+              {formatDateTime(r.rateTime).slice(0, 16)}
+            </div>
+          </div>
         ),
     },
     {
@@ -312,10 +308,7 @@ const ExchangeRatePage: React.FC = () => {
         confirmLoading={busy}
         width={460}
       >
-        <div style={{ marginBottom: 6, color: palette.sub }}>
-          1 {editing?.currencyCode} = 人民币{' '}
-          <span style={{ color: palette.red }}>*</span>
-        </div>
+        <FieldLabel required>1 {editing?.currencyCode} = 人民币</FieldLabel>
         <InputNumber
           autoFocus
           style={{ width: '100%' }}
@@ -352,7 +345,7 @@ const ExchangeRatePage: React.FC = () => {
             修改 {editing?.currencyCode} 汇率？
           </span>
         }
-        okText="确认修改"
+        okText="修改"
         onCancel={() => setConfirming(false)}
         onOk={submit}
         confirmLoading={busy}

@@ -90,7 +90,6 @@ export const ActualModelEditor: React.FC<{
           style={{
             flex: '1 1 180px',
             minWidth: 180,
-            fontFamily: 'JetBrains Mono, monospace',
           }}
         />
         <span style={{ display: 'inline-flex', gap: 8 }}>

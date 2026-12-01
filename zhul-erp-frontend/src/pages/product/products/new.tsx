@@ -1165,7 +1165,10 @@ const WizardInner: React.FC = () => {
                 <h2
                   id="wizard-question"
                   tabIndex={-1}
-                  style={{ fontSize: 24, margin: '12px 0 4px' }}
+                  style={{
+                    fontSize: 24,
+                    margin: '12px 0 4px',
+                  }}
                 >
                   {product.mpnDisplay} 已创建
                 </h2>

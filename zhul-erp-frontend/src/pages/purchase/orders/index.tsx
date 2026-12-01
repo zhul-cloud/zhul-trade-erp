@@ -321,7 +321,7 @@ const PurchaseOrderList: React.FC = () => {
         <div>
           <EllipsisText
             text={r.firstModel ?? '—'}
-            style={{ fontFamily: 'monospace' }}
+            style={{ fontWeight: 600 }}
           />
           {sub(
             palette.mute,

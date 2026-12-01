@@ -18,28 +18,12 @@ export const SupplierTypePill: React.FC<{ value?: number }> = ({ value }) => {
   );
 };
 
-/** 状态胶囊（详情页用；列表里是开关） */
-export const StatusPill: React.FC<{ status?: number }> = ({ status }) => {
-  const { palette } = useAppTheme();
-  const enabled = status === 1;
-  return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        height: 24,
-        padding: '0 10px',
-        borderRadius: 12,
-        fontSize: 12,
-        fontWeight: 600,
-        color: enabled ? palette.green : palette.sub,
-        background: enabled ? palette.greenSoft : palette.inset,
-      }}
-    >
-      {enabled ? '启用' : '禁用'}
-    </span>
-  );
-};
+/** 状态标签（详情页用；列表里是开关） */
+export const StatusPill: React.FC<{ status?: number }> = ({ status }) => (
+  <Pill tone={status === 1 ? 'green' : 'gray'}>
+    {status === 1 ? '启用' : '禁用'}
+  </Pill>
+);
 
 /** 分组卡片：图标 + 标题，下方是内容 */
 export const SectionCard: React.FC<{

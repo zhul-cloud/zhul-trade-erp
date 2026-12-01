@@ -15,6 +15,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Bot, Hourglass, Lightbulb, LoaderCircle, Zap } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { ChoiceChips } from '@/components/ListLayout';
 import { customerApi } from '@/pages/customer/service';
 import { CreateAfterSalesModal } from '@/pages/sales/after-sales/dialogs';
@@ -270,7 +271,6 @@ const RecordFollowupModal: React.FC<{
   };
   const [channel, setChannel] = useState(1);
   const [payDate, setPayDate] = useState<Dayjs | null>(null);
-  const [nextError, setNextError] = useState(false);
 
   const [aiState, setAiState] = useState<
     'idle' | 'running' | 'done' | 'failed'
@@ -310,7 +310,6 @@ const RecordFollowupModal: React.FC<{
     setDateTouched(false);
     setChannel(1);
     setPayDate(null);
-    setNextError(false);
     setAiState('idle');
     setAiHint(undefined);
     setAiTaskId(undefined);
@@ -516,12 +515,18 @@ const RecordFollowupModal: React.FC<{
     return parts.length ? `保存后：${parts.join('；')}` : undefined;
   })();
 
+  const errs = useFieldErrors(
+    {
+      customer: !customerId && '请选择客户',
+      next: !nextAction.trim() && '请写下一步要做什么',
+      date: !nextDate && '请选择什么时候做下一步',
+    },
+    open,
+  );
   const submit = async () => {
-    if (!customerId) {
-      message.warning('请先选择客户');
-      return;
-    }
+    if (!errs.validate() || !customerId || !nextDate) return;
     if (docs.length > 0 && selected.length === 0) {
+      // lint-ui-ignore toast-validate: 单据清单在弹窗顶部，列表本身没有报错位置
       message.warning('请至少选一张单据');
       return;
     }
@@ -529,14 +534,7 @@ const RecordFollowupModal: React.FC<{
       message.warning('要回答阶段问题，请只选同一阶段的单据');
       return;
     }
-    if (!nextAction.trim()) {
-      setNextError(true);
-      return;
-    }
-    if (!nextDate) {
-      message.warning('请选择什么时候做下一步');
-      return;
-    }
+
     const stageError = validateStage(kind, answers, iso(dayjs()));
     if (stageError) {
       message.warning(stageError);
@@ -684,6 +682,7 @@ const RecordFollowupModal: React.FC<{
         >
           {!target?.customerId && !target?.item && (
             <Select
+              status={errs.status('customer')}
               showSearch={{ filterOption: false, onSearch: searchCustomer }}
               placeholder="搜索客户名称"
               style={{ width: 320 }}
@@ -710,6 +709,7 @@ const RecordFollowupModal: React.FC<{
             </Tag>
           )}
         </div>
+        {errs.error('customer')}
         {orderLine && docs.length <= 1 && (
           <div style={{ fontSize: 12, color: palette.sub, marginTop: 6 }}>
             {orderLine}
@@ -908,7 +908,6 @@ const RecordFollowupModal: React.FC<{
                 onChange={() => {
                   setNextAction(n.text.slice(0, NEXT_MAX));
                   if (n.date) pickDate(dayjs(n.date));
-                  setNextError(false);
                 }}
               >
                 {n.text}
@@ -919,19 +918,12 @@ const RecordFollowupModal: React.FC<{
         <Input
           value={nextAction}
           maxLength={NEXT_MAX}
-          status={nextError ? 'error' : undefined}
+          status={errs.status('next')}
           placeholder="例如：发替代型号对比，问客户能否接受"
-          onChange={(e) => {
-            setNextAction(e.target.value);
-            if (e.target.value.trim()) setNextError(false);
-          }}
+          onChange={(e) => setNextAction(e.target.value)}
         />
-        {nextError && (
-          <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
-            请写下一步要做什么
-          </div>
-        )}
-        {!nextError && vague && (
+        {errs.error('next')}
+        {vague && (
           <div style={{ fontSize: 12, color: palette.orange, marginTop: 4 }}>
             <Lightbulb size="1em" />{' '}
             写清楚要做什么、要客户给什么，例如：发替代型号对比，问客户能否接受
@@ -955,6 +947,7 @@ const RecordFollowupModal: React.FC<{
             }}
           />
           <DatePicker
+            status={errs.status('date')}
             size="small"
             style={{ height: 28 }}
             value={nextDate}
@@ -968,6 +961,7 @@ const RecordFollowupModal: React.FC<{
             </span>
           )}
         </Space>
+        {errs.error('date')}
         {nurtureItem && nextDate && (
           <Callout
             tone="action"

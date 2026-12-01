@@ -2,6 +2,7 @@ import { Button, Checkbox, Pagination } from 'antd';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import React, { useCallback, useState } from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
+import { PAGER_STYLE } from '@/utils/pageSize';
 import { Pill } from './components';
 import type { BrandGroup } from './service';
 
@@ -156,11 +157,11 @@ export const TaskPager: React.FC<{
         共 {total} 个任务
       </span>
       <Pagination
+        {...PAGER_STYLE}
         style={{ marginLeft: 'auto' }}
         current={page}
         pageSize={pageSize}
         total={total}
-        showSizeChanger
         totalBoundaryShowSizeChanger={0}
         pageSizeOptions={[10, 20, 50, 100]}
         onChange={onChange}

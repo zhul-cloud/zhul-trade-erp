@@ -141,7 +141,7 @@ it('多收时先确认，确认后再提交', async () => {
   );
 });
 
-it('没有到账金额时登记按钮置灰；差额超过容差时提示可记为手续费的上限', async () => {
+it('没有到账金额时点登记在字段下方报错、不提交；差额超过容差时提示可记为手续费的上限', async () => {
   const confirm = jest.fn();
   await renderModal(confirm);
   await act(async () => {
@@ -156,8 +156,9 @@ it('没有到账金额时登记按钮置灰；差额超过容差时提示可记�
       target: { value: '' },
     });
   });
-  expect(
-    (screen.getByRole('button', { name: /登\s*记/ }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /登\s*记/ }));
+  });
+  expect(screen.getByText('请填写到账金额')).toBeTruthy();
+  expect(confirm).not.toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 import { history } from '@umijs/max';
 import { App, Button, Input, Modal, Skeleton } from 'antd';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -30,14 +30,25 @@ const DocList: React.FC<{
   return (
     <div
       style={{
-        background: tone === 'red' ? palette.redSoft : palette.orangeSoft,
+        background: palette.inset,
         borderRadius: 10,
         padding: '12px 14px',
         display: 'grid',
         gap: 8,
       }}
     >
-      <b style={{ fontSize: 13, color: palette[tone] }}>{title}</b>
+      <b
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          fontSize: 13,
+          color: palette[tone],
+        }}
+      >
+        <TriangleAlert size={14} aria-hidden />
+        {title}
+      </b>
       {docs.map((d) => (
         <div
           key={`${d.kind}-${d.no}`}
@@ -49,7 +60,7 @@ const DocList: React.FC<{
           {d.path ? (
             <button
               type="button"
-              className="zhul-link"
+              className="zhul-link zhul-link-doc"
               onClick={() => onOpen(d.path as string)}
             >
               {d.no}

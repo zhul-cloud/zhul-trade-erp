@@ -174,7 +174,7 @@ const ImportModal: React.FC<{
               disabled={blocking > 0 || rowsToSave.length === 0}
               onClick={save}
             >
-              确认入库 {rowsToSave.length} 行
+              入库 {rowsToSave.length} 行
             </Button>
           </div>
         ) : (

@@ -36,7 +36,7 @@ it('放入公海原因必填', async () => {
     }),
   );
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /确认放入/ }));
+    fireEvent.click(screen.getByRole('button', { name: /放入公海/ }));
   });
   expect((await screen.findAllByText('请填写放入原因')).length).toBeGreaterThan(
     0,
@@ -49,7 +49,7 @@ it('放入公海原因必填', async () => {
     target: { value: '长期无回复：半年没回' },
   });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /确认放入/ }));
+    fireEvent.click(screen.getByRole('button', { name: /放入公海/ }));
   });
   expect(customerApi.putIntoPool).toHaveBeenCalledWith(
     [5],

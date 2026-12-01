@@ -186,7 +186,7 @@ const EntriesDrawer: React.FC<{
                           (href ? (
                             <button
                               type="button"
-                              className="zhul-link"
+                              className="zhul-link zhul-link-doc"
                               onClick={() => history.push(href)}
                             >
                               {e.sourceNo}

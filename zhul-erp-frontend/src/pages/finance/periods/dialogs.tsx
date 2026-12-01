@@ -139,7 +139,7 @@ export const CloseModal: React.FC<{
           结账 {month}
         </>
       }
-      okText="确认结账"
+      okText="结账"
       okButtonProps={{ loading: busy, disabled: !p, icon: <Lock size="1em" /> }}
       onCancel={onClose}
       onOk={async () => {
@@ -227,7 +227,7 @@ export const ReopenModal: React.FC<{
       open={!!month}
       title={`反结账 ${month ?? ''}`}
       danger
-      okText="确认反结账"
+      okText="反结账"
       placeholder="例如：补登 11-30 的出运单，当时漏登"
       description={
         exported ? (

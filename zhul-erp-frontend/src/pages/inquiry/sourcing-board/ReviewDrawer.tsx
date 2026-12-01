@@ -198,6 +198,7 @@ const ReviewDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={!!taskId}
       onClose={onClose}
       size={wide ? 820 : '100%'}
@@ -575,7 +576,7 @@ const ReviewDrawer: React.FC<{
       <Modal
         open={rejectOpen}
         title={`退回给${buyers || '兼职采购'}修改`}
-        okText="确认退回"
+        okText="退回"
         cancelText="取消"
         okButtonProps={{ danger: true, loading: busy }}
         onOk={reject}

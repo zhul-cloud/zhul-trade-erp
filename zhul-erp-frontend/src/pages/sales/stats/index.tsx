@@ -179,7 +179,7 @@ const SalesStatsPage: React.FC = () => {
       render: (_, r) => split(r.inquiries),
     },
     {
-      title: '询盘转化 新',
+      title: '询盘 / 商机 新',
       key: 'inquiryRate',
       width: 120,
       align: 'right',
@@ -403,7 +403,8 @@ const SalesStatsPage: React.FC = () => {
           label: '询盘',
           icon: <MessageSquare size="1em" />,
           value: total.inquiries.all,
-          note: `询盘转化 ${rateText(total.inquiryRate)}`,
+          // 同期数量相除，一个商机可以有多张询盘，会超过 100%，所以不叫「转化」
+          note: `询盘 / 商机 ${rateText(total.inquiryRate)}`,
         },
         {
           label: '报价',

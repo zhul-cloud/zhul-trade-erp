@@ -187,7 +187,7 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
                         .set(SourcingQuoteDO::getRecommended, q.getId().equals(recommended) ? 1 : 0));
             }
             SourcingQuoteDO pick = priced.stream().filter(q -> q.getId().equals(recommended)).findFirst().orElse(null);
-            String note = (pick == null ? "无货" : "推荐 ¥" + pick.getUnitPriceCny())
+            String note = (pick == null ? "无货" : "推荐 CNY " + pick.getUnitPriceCny())
                     + (voids.isEmpty() ? "" : "，作废 " + voids.size() + " 条")
                     + "（" + operatorName(r.getQuotedBy()) + " 的回价）";
             logService.recordOperateLog(MENU, InquiryConstants.LOG_REVIEW_APPROVE,

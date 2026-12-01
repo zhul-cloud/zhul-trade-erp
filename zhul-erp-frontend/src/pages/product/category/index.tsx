@@ -341,7 +341,7 @@ const CategoryPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('product-category', columns, {
-    hidden: ['目的国关税参考', '中文简介', '排序'],
+    hidden: ['目的国关税参考', '中文简介', '排序', '行业'],
   });
 
   const locked = !!editing && editing.productCount > 0;

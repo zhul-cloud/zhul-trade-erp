@@ -24,9 +24,12 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import FieldLabel from '@/components/FieldLabel';
 import { useQuoteDicts } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { liveRequests } from '@/utils/liveRequests';
+import { useBusy } from '@/utils/useBusy';
 import { CHANNEL, STATUS } from './components';
 import { PickItemsPanel } from './NewQuotationModal';
 import { type Quotation, quotationApi, readBizError } from './service';
@@ -124,6 +127,7 @@ export const TextQuoteModal: React.FC<{
 
   return (
     <Modal
+      mask={{ closable: true }}
       open={open}
       onCancel={onClose}
       width={720}
@@ -143,12 +147,10 @@ export const TextQuoteModal: React.FC<{
         </Button>,
       ]}
     >
-      <Alert
-        type="info"
-        showIcon
-        title="复制后直接粘贴到 WhatsApp、阿里巴巴国际站等聊天窗口；这里的修改只影响本次发送，不改模版。"
-        style={{ marginBottom: 12 }}
-      />
+      <Callout style={{ marginBottom: 12 }}>
+        复制后直接粘贴到
+        WhatsApp、阿里巴巴国际站等聊天窗口；这里的修改只影响本次发送，不改模版。
+      </Callout>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ fontSize: 12, color: palette.mute }}>报价货况</span>
@@ -193,7 +195,7 @@ export const TextQuoteModal: React.FC<{
           }}
           autoSize={{ minRows: 5, maxRows: 16 }}
           style={{
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontFamily: MONO_FONT,
             fontSize: 13,
           }}
           aria-label="文字报价内容"
@@ -594,8 +596,9 @@ export const SentPromptModal: React.FC<{
   quotation?: Quotation;
   channel?: number;
   onClose: () => void;
-  onConfirm: (channel: number) => void;
+  onConfirm: (channel: number) => void | Promise<void>;
 }> = ({ quotation, channel, onClose, onConfirm }) => {
+  const [sending, runSend] = useBusy();
   const { palette } = useAppTheme();
   const draft = !!quotation && sendsVersion(quotation);
   const revision = !!quotation?.editingVersionNo;
@@ -621,7 +624,10 @@ export const SentPromptModal: React.FC<{
           key="ok"
           type="primary"
           icon={<Send size="1em" />}
-          onClick={() => channel != null && onConfirm(channel)}
+          loading={sending}
+          onClick={runSend(async () => {
+            if (channel != null) await onConfirm(channel);
+          })}
         >
           {draft ? '标为已发送' : '记一次发送'}
         </Button>,
@@ -748,9 +754,7 @@ export const LostReasonModal: React.FC<{
           {intro}
         </div>
       )}
-      <div style={{ marginBottom: 6, color: palette.sub }}>
-        {reasonLabel} <span style={{ color: palette.red }}>*</span>
-      </div>
+      <FieldLabel required>{reasonLabel}</FieldLabel>
       <Select
         style={{ width: '100%' }}
         placeholder="选择原因"
@@ -762,10 +766,9 @@ export const LostReasonModal: React.FC<{
         options={groups}
         status={error && !reason ? 'error' : undefined}
       />
-      <div style={{ margin: '16px 0 6px', color: palette.sub }}>
-        说明
-        {other ? <span style={{ color: palette.red }}> *</span> : '（选填）'}
-      </div>
+      <FieldLabel required={other} style={{ marginTop: 16 }}>
+        说明{other ? '' : '（选填）'}
+      </FieldLabel>
       <Input.TextArea
         value={note}
         onChange={(e) => {

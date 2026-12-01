@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import {
   useOnReactivate,
@@ -228,6 +229,12 @@ const VideoTaskDetailPage: React.FC = () => {
     }
   };
 
+  const errs = useFieldErrors(
+    {
+      reason: !reason.trim() && '请填写退回原因',
+    },
+    rejectOpen,
+  );
   if (error) return <ErrorHint page message={error} onRetry={load} />;
   if (!data) return null;
 
@@ -927,10 +934,7 @@ const VideoTaskDetailPage: React.FC = () => {
         okText="退回"
         okButtonProps={{ danger: true, loading: busy === 'reject' }}
         onOk={async () => {
-          if (!reason.trim()) {
-            message.error('请填写退回原因');
-            return;
-          }
+          if (!errs.validate()) return;
           const ok = await run(
             'reject',
             () => videoApi.reject(data.id, reason.trim()),
@@ -941,6 +945,7 @@ const VideoTaskDetailPage: React.FC = () => {
         }}
       >
         <Input.TextArea
+          status={errs.status('reason')}
           value={reason}
           maxLength={LIMITS.maxReject}
           showCount
@@ -949,6 +954,7 @@ const VideoTaskDetailPage: React.FC = () => {
           placeholder="如：第 3 个镜头铭牌看不清，换一张图"
           aria-label="退回原因"
         />
+        {errs.error('reason')}
         <div style={{ marginTop: 8, fontSize: 12, color: palette.mute }}>
           退回后可以改素材、改脚本，再加入队列重新生成
         </div>

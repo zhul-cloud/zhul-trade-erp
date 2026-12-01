@@ -24,6 +24,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { useBusy } from '@/utils/useBusy';
 import { EmptyHint } from '../../components/EmptyHint';
 import { Pill } from '../../components/Pills';
 import { isSafeUrl, precheckUpload, URL_RULE_MESSAGE } from '../../constants';
@@ -441,6 +442,7 @@ export const LinkModal: React.FC<{
 }> = ({ productId, open, onClose, onDone }) => {
   const { message } = App.useApp();
   const [form] = Form.useForm();
+  const [busy, run] = useBusy();
   const type = Form.useWatch('mediaType', form);
   return (
     <Modal
@@ -450,7 +452,8 @@ export const LinkModal: React.FC<{
       destroyOnHidden
       okText="添加"
       cancelText="取消"
-      onOk={async () => {
+      confirmLoading={busy}
+      onOk={run(async () => {
         const v = await form.validateFields();
         await mediaApi.register(productId, {
           ...v,
@@ -459,7 +462,7 @@ export const LinkModal: React.FC<{
         message.success('已添加');
         onDone();
         onClose();
-      }}
+      })}
     >
       <Form
         form={form}

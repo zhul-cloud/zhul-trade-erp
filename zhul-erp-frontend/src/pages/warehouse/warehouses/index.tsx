@@ -5,6 +5,7 @@ import { Box, Boxes, House, Pencil, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
+import { useFieldErrors } from '@/components/FieldErrors';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -12,6 +13,7 @@ import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { FilterCard, warehouseTypeTone } from '../inventoryParts';
@@ -56,7 +58,7 @@ const ModeCard: React.FC<{ editable: boolean }> = ({ editable }) => {
     modal.confirm({
       title: `改为「${next.label}」？`,
       content: next.hint,
-      okText: '确认修改',
+      okText: '修改',
       onOk: async () => {
         try {
           const r = await warehouseApi.setMode(next.value);
@@ -192,11 +194,7 @@ const WarehousesPage: React.FC = () => {
       dataIndex: 'code',
       width: 100,
       fixed: 'left',
-      render: (v: string) => (
-        <span style={{ fontFamily: 'ui-monospace, Menlo, monospace' }}>
-          {v}
-        </span>
-      ),
+      render: (v: string) => <span style={{ fontFamily: MONO_FONT }}>{v}</span>,
     },
     {
       title: '仓库名称',
@@ -279,6 +277,12 @@ const WarehousesPage: React.FC = () => {
   ];
   const columnsSet = useColumnSettings('warehouse-warehouses', columns);
 
+  const errs = useFieldErrors(
+    {
+      name: !name.trim() && '请填写仓库名称',
+    },
+    renaming,
+  );
   return (
     <div>
       <PageHeader help="货代仓在新建货代时自动生成，名称跟着货代" />
@@ -367,10 +371,7 @@ const WarehousesPage: React.FC = () => {
         onCancel={() => setRenaming(undefined)}
         onOk={async () => {
           if (!renaming) return;
-          if (!name.trim()) {
-            message.warning('请填写仓库名称');
-            return;
-          }
+          if (!errs.validate()) return;
           setSaving(true);
           try {
             await warehouseApi.rename(renaming.id, name.trim());
@@ -386,12 +387,14 @@ const WarehousesPage: React.FC = () => {
         destroyOnHidden
       >
         <Input
+          status={errs.status('name')}
           value={name}
           maxLength={50}
           aria-label="仓库名称"
           onChange={(e) => setName(e.target.value)}
           onPressEnter={(e) => e.currentTarget.blur()}
         />
+        {errs.error('name')}
       </Modal>
     </div>
   );

@@ -119,7 +119,7 @@ it('切换付款方式后不提交已隐藏的对方账户', async () => {
     fireEvent.click(screen.getByText('加截图'));
   });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /确认付款/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^付款（/ }));
   });
   expect(batches).toHaveLength(1);
   expect(batches[0].groups[0].payeeAccountId).toBeUndefined();

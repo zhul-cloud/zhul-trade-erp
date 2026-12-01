@@ -2312,7 +2312,7 @@ const QuotationDetail: React.FC = () => {
                 {p.soNo && p.orderId && (
                   <button
                     type="button"
-                    className="zhul-link"
+                    className="zhul-link zhul-link-doc"
                     style={{ marginLeft: 'auto' }}
                     onClick={() =>
                       history.push(SALES_PATHS.order(p.orderId as number))
@@ -2382,7 +2382,7 @@ const QuotationDetail: React.FC = () => {
                 · 复制自{' '}
                 <button
                   type="button"
-                  className="zhul-link"
+                  className="zhul-link zhul-link-doc"
                   onClick={() =>
                     q.copiedFromId && history.push(PATHS.detail(q.copiedFromId))
                   }

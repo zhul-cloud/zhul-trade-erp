@@ -26,6 +26,7 @@ import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { MONO_FONT } from '@/theme/fonts';
 import { POPUP_SHADOW } from '@/theme/palette';
+import { useBusy } from '@/utils/useBusy';
 import { CompletenessBar } from '../components/CompletenessBar';
 import { ErrorHint } from '../components/EmptyHint';
 import { LifecyclePill, Pill } from '../components/Pills';
@@ -285,6 +286,7 @@ const DetailInner: React.FC = () => {
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, runDelete] = useBusy();
   const [unsavedCount, setUnsavedCount] = useState(0);
   const unsaved = useRef(new Map<string, UnsavedEntry>());
   const [saving, setSaving] = useState(false);
@@ -652,12 +654,13 @@ const DetailInner: React.FC = () => {
           </Button>,
           <Button
             key="disable"
-            onClick={async () => {
+            disabled={deleting}
+            onClick={runDelete(async () => {
               await productApi.setStatus(product.id, 0);
               message.success('已改为停用');
               setDeleteOpen(false);
               load();
-            }}
+            })}
           >
             改为停用
           </Button>,
@@ -666,12 +669,13 @@ const DetailInner: React.FC = () => {
             danger
             type="primary"
             disabled={usage > 0}
-            onClick={async () => {
+            loading={deleting}
+            onClick={runDelete(async () => {
               await productApi.remove(product.id);
               message.success('已删除');
               // 退回上一页，不再压一层列表，返回条不会指向已删除的商品（audit UI-058）
               tabsActions.backOr('/product/products');
-            }}
+            })}
           >
             删除
           </Button>,

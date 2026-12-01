@@ -151,7 +151,7 @@ const EditInquiryModal: React.FC<{
       value: o.id,
       label: (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ color: palette.link }}>{o.opportunityCode}</span>
+          <span style={{ color: palette.ink }}>{o.opportunityCode}</span>
           <Pill tone="violet">{o.stageName}</Pill>
         </span>
       ),

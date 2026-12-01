@@ -108,7 +108,7 @@ const AccountModal: React.FC<{
       {loading ? (
         <Skeleton active paragraph={{ rows: 6 }} />
       ) : (
-        <Form form={form} layout="vertical" requiredMark="optional">
+        <Form form={form} layout="vertical">
           <div
             style={{
               display: 'grid',
@@ -125,7 +125,6 @@ const AccountModal: React.FC<{
             >
               <Radio.Group
                 optionType="button"
-                buttonStyle="solid"
                 options={[
                   { value: ACCOUNT_TYPE.PUBLIC, label: '对公账户' },
                   { value: ACCOUNT_TYPE.PRIVATE, label: '对私账户' },
@@ -141,7 +140,6 @@ const AccountModal: React.FC<{
               >
                 <Radio.Group
                   optionType="button"
-                  buttonStyle="solid"
                   onChange={(e) => {
                     const v = e.target.value as number;
                     form.setFieldsValue({

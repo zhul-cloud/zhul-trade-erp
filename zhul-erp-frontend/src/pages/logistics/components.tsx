@@ -242,7 +242,7 @@ export const BoxEditor: React.FC<{
                 }}
               >
                 <div style={{ fontSize: 12, marginBottom: 4 }}>
-                  <b style={{ color: palette.link }}>{g.no}</b>
+                  <b style={{ color: palette.ink }}>{g.no}</b>
                   {g.sub && (
                     <span style={{ marginLeft: 8, color: palette.mute }}>
                       {g.sub}

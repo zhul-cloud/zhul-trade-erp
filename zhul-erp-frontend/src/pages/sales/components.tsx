@@ -226,12 +226,15 @@ export const ChainCard: React.FC<{
         fontSize: 13,
         background: n.current ? palette.primarySoft : palette.inset,
         border: `1px solid ${n.current ? palette.primaryLine : palette.hairline}`,
-        color: n.current ? palette.ink : palette.link,
-        fontWeight: n.current ? 600 : 400,
+        // 单号墨色 600（同 zhul-link-doc），当前单据用主题色浅底区分
+        color: palette.ink,
+        fontWeight: 600,
       }}
     >
       <span style={{ fontVariantNumeric: 'tabular-nums' }}>{n.no}</span>
-      <span style={{ fontSize: 12, color: palette.mute }}>{n.statusName}</span>
+      <span style={{ fontSize: 12, fontWeight: 400, color: palette.mute }}>
+        {n.statusName}
+      </span>
     </button>
   );
   return (

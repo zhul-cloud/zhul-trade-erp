@@ -138,7 +138,7 @@ export const PartsPanel: React.FC<{ item: FollowupItem }> = ({ item }) => {
                       style={{
                         all: 'unset',
                         cursor: 'pointer',
-                        color: palette.link,
+                        color: palette.ink,
                       }}
                     >
                       {p.poNo}

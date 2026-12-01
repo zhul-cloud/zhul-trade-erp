@@ -41,7 +41,6 @@ import { CURRENCIES } from '@/pages/quotation/components';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
-import { MONO_FONT } from '@/theme/fonts';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
@@ -465,7 +464,7 @@ const OrderList: React.FC = () => {
       width: 190,
       render: (_, r) => (
         <div>
-          <EllipsisText text={r.firstModel} style={{ fontFamily: MONO_FONT }} />
+          <EllipsisText text={r.firstModel} style={{ fontWeight: 600 }} />
           {sub(
             r.itemCount > 1 ? (
               <>

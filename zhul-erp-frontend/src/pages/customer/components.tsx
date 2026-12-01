@@ -339,6 +339,7 @@ export const PartyDrawer: React.FC<{
   };
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size={560}
@@ -568,7 +569,7 @@ export const TransferModal: React.FC<{
       title={batch ? `批量转移 ${customers.length} 个客户` : '转移客户'}
       onCancel={onClose}
       onOk={submit}
-      okText="确认转移"
+      okText="转移"
       cancelText="取消"
       confirmLoading={saving}
       destroyOnHidden

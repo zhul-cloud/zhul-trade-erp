@@ -234,7 +234,7 @@ const Footer: React.FC<{
         disabled={disabled}
         onClick={onOk}
       >
-        确认入库
+        入库
       </Button>
     </div>
   );
@@ -298,6 +298,7 @@ export const AcceptDrawer: React.FC<{
   const s = ship?.shipment;
   return (
     <Drawer
+      mask={{ closable: false }}
       open={shipmentId !== undefined}
       onClose={onClose}
       size="min(860px, 96vw)"
@@ -507,6 +508,7 @@ export const DirectReceiveDrawer: React.FC<{
   const filled = rows.filter((r) => r.qty.receivedQty > 0);
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={onClose}
       size="min(860px, 96vw)"

@@ -216,6 +216,7 @@ export const ImportDrawer: React.FC<{
 
   return (
     <Drawer
+      mask={{ closable: false }}
       open={open}
       onClose={close}
       size="min(1100px, 96vw)"
@@ -247,7 +248,7 @@ export const ImportDrawer: React.FC<{
               loading={loading}
               onClick={confirm}
             >
-              确认导入 {toWrite} 个
+              导入 {toWrite} 个
             </Button>
           </div>
         ) : (

@@ -126,7 +126,6 @@ const OtherOutboundsPage: React.FC = () => {
           <b
             style={{
               color: palette.ink,
-              fontFamily: 'ui-monospace, Menlo, monospace',
             }}
           >
             {v || '—'}

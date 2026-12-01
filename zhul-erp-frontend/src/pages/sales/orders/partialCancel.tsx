@@ -2,6 +2,7 @@ import { App, Button, Input, InputNumber, Modal, Select } from 'antd';
 import { ShoppingCart } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import FieldLabel from '@/components/FieldLabel';
 import { CardTitle } from '@/components/ListLayout';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
@@ -350,9 +351,7 @@ export const PartialCancelModal: React.FC<{
         }}
       >
         <div>
-          <div style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}>
-            <span style={{ color: palette.red }}>* </span>取消原因
-          </div>
+          <FieldLabel required>取消原因</FieldLabel>
           <Select
             style={{ width: '100%' }}
             value={reason}
@@ -605,7 +604,7 @@ export const PartialCancelModal: React.FC<{
             <>
               <Button onClick={() => setPreview(undefined)}>上一步</Button>
               <Button type="primary" loading={busy} onClick={submit}>
-                确认部分取消
+                部分取消
               </Button>
             </>
           ) : (
