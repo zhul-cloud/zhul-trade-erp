@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pill } from '@/components/Pill';
 import { useUserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
+import { MONO_FONT } from '@/theme/fonts';
 import {
   type ContentLang,
   contentApi,
@@ -32,7 +33,6 @@ const LANG_NAMES: Record<ContentLang, string> = {
   ru: 'Русский',
 };
 const POLL_MS = 3000;
-const MONO = "'Roboto Mono', ui-monospace, monospace";
 
 /** 与后端 SpecSummaryService.check 一致：返回不通过的原因 */
 export function specSummaryError(text: string): string | undefined {
@@ -303,8 +303,8 @@ export const SpecSummaryReviewModal: React.FC<{
             {rejected
               ? `再写入 ${writable.length} 个`
               : single
-                ? '确认写入'
-                : `确认写入 ${writable.length} 个`}
+                ? '写入'
+                : `写入 ${writable.length} 个`}
           </Button>
         </div>
       }
@@ -378,7 +378,7 @@ export const SpecSummaryReviewModal: React.FC<{
                   <div
                     title={it.model}
                     style={{
-                      fontFamily: MONO,
+                      fontFamily: MONO_FONT,
                       fontWeight: 600,
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -920,7 +920,7 @@ export const SpecSummaryBatch: React.FC<{
                   }
                   aria-label={`选择 ${p.model}`}
                 />
-                <span style={{ fontFamily: MONO, flex: 1, minWidth: 0 }}>
+                <span style={{ fontFamily: MONO_FONT, flex: 1, minWidth: 0 }}>
                   {p.model}
                 </span>
                 <span style={{ fontSize: 12, color: palette.faint }}>
