@@ -64,7 +64,7 @@ public class IndexImportService {
 
     /** 预览：更新、新建、不变、跳过，加上更新后各状态的条数和跳过的行 */
     public record Preview(String token, int total, int update, int create, int unchanged, int skip,
-                          Map<String, Integer> updateByStatus, List<Skip> skipped) {
+                          Map<String, Integer> updateByStatus, Map<String, Integer> createByStatus, List<Skip> skipped) {
     }
 
     private record Plan(Long siteId, String engine, List<Row> rows, List<Skip> skipped) {
@@ -133,11 +133,13 @@ public class IndexImportService {
         int create = 0;
         int unchanged = 0;
         Map<String, Integer> byStatus = new LinkedHashMap<>();
+        Map<String, Integer> createByStatus = new LinkedHashMap<>();
         for (Row row : plan.rows()) {
             String hash = IndexUrls.hash(row.url());
             WebsiteIndexRecordDO r = existing.get(hash);
             if (r == null) {
                 create++;
+                createByStatus.merge(String.valueOf(row.status()), 1, Integer::sum);
                 if (write) {
                     r = records.blank(site, row.url(), hash, plan.engine());
                     r.setLang(IndexUrls.langOf(row.url(), defaultLang));
@@ -169,7 +171,7 @@ public class IndexImportService {
         }
         List<Skip> shown = plan.skipped().size() > MAX_SKIPPED_SHOWN ? plan.skipped().subList(0, MAX_SKIPPED_SHOWN) : plan.skipped();
         return new Preview(token, plan.rows().size() + plan.skipped().size(), update, create, unchanged, plan.skipped().size(),
-                byStatus, shown);
+                byStatus, createByStatus, shown);
     }
 
     /** 按表里的状态和日期写入；没有日期的提交、推送时间用上线时间，确认时间用现在 */

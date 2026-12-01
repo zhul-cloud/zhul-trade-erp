@@ -156,6 +156,14 @@ export default [
         component: './operations/listings/detail',
       },
       {
+        // 收录任务：独立站链接在 Google、Bing、Yandex 的提交与收录
+        path: '/operations/index-tasks',
+        name: 'index-tasks',
+        icon: 'file-search',
+        access: 'operationsIndexTasks',
+        component: './operations/index-tasks',
+      },
+      {
         // 站点管理：独立站的发布配置、检测连接、品类对照、导入与接管
         path: '/operations/websites',
         name: 'websites',

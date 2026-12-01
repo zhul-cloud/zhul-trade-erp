@@ -92,6 +92,7 @@ export default {
   'menu.operations': '运营管理',
   'menu.operations.products': '营销任务',
   'menu.operations.listings': '发品任务',
+  'menu.operations.index-tasks': '收录任务',
   'menu.operations.videos': '视频任务',
   'menu.operations.websites': '站点管理',
   'menu.operations.media': '素材库',
