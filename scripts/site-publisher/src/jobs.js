@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const { execFileSync } = require('child_process');
 const { StepError, run, must, tail, adapterErrors, lastJson, tempDir } = require('./util');
 const { siteKey, credentials, assertUsableKey, remotePath, sshArgs, sshError, gitError, syncRepo, pushHead, SSH_BIN } = require('./site');
 
@@ -120,6 +121,7 @@ async function publish(job, ctx) {
   const fromDeploy = job.startFrom === 'deploy';
   const repoDir = repoPath(ctx.workRoot, job.site);
   let commit = job.commit || null;
+  let newCommit = fromDeploy;
   const warnings = [];
   let local = null;
 
@@ -141,6 +143,7 @@ async function publish(job, ctx) {
         if (staged.code === 0) { warnings.push('页面与仓库现有版本相同，没有新的提交'); return head(repoDir, ctx); }
         const n = (job.siteData.products || []).filter((p) => p.release === job.release).length;
         await must('提交失败', 'git', ['commit', '-q', '-m', `ERP release ${job.release}: ${n} product(s)`], { cwd: repoDir, redact: ctx.redact });
+        newCommit = true;
         return head(repoDir, ctx);
       });
     } catch (e) {
@@ -187,18 +190,86 @@ async function publish(job, ctx) {
     return { warn: ok ? null : `推送仓库失败，下一张发布单开始时会补推：${gitError(detail) || tail(detail, 3)}` };
   }, { soft: true });
 
-  if (ctx.secrets.indexNowKey && (job.indexNowUrls || []).length) {
+  const urls = releaseUrls(repoDir, commit, newCommit);
+  const push = [...new Set([...(job.indexNowUrls || []), ...((urls && urls.added) || []).map((u) => u.url)])];
+  let indexNowResult = null;
+  if (ctx.secrets.indexNowKey && push.length) {
     await ctx.step('indexnow', async () => {
+      let warn = null;
       try {
-        const status = await indexNow(job.site.url, ctx.secrets.indexNowKey, job.indexNowUrls);
-        return { warn: status >= 200 && status < 300 ? null : `IndexNow 返回 ${status}` };
+        const status = await indexNow(job.site.url, ctx.secrets.indexNowKey, push);
+        warn = status >= 200 && status < 300 ? null : `IndexNow 返回 ${status}`;
       } catch (e) {
-        return { warn: `IndexNow 推送失败：${e.message}` };
+        warn = `IndexNow 推送失败：${e.message}`;
       }
+      indexNowResult = { urls: push, error: warn };
+      return { warn };
     }, { soft: true });
   }
 
-  return { commit, local, online: online || null, warnings: [...warnings, ...ctx.warnings] };
+  return { commit, local, online: online || null, warnings: [...warnings, ...ctx.warnings], urls, indexNow: indexNowResult };
+}
+
+/* Pages of the site after this release (erp/urls.json, written by erp/build.sh) and the ones
+   it added, compared with the parent commit (openspec website-index-tracking, design 1).
+   `added` is null when the parent has no list yet (sites from before urls.json): ERP then
+   only adds records for links it does not know. Nothing new was committed -> nothing added. */
+function releaseUrls(repoDir, commit, newCommit) {
+  const after = urlsAt(repoDir, commit);
+  if (!after) return null;
+  if (!newCommit) return { all: after, added: [] };
+  const before = urlsAt(repoDir, `${commit}~1`);
+  return { all: after, added: before ? diffUrls(before, after) : null };
+}
+
+function urlsAt(repoDir, rev) {
+  if (!rev) return null;
+  try {
+    const text = execFileSync('git', ['show', `${rev}:erp/urls.json`], { cwd: repoDir, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+    const list = JSON.parse(text.toString('utf8'));
+    return Array.isArray(list) ? list.filter((u) => u && typeof u.url === 'string') : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* Same link, different spelling: host lower case, no query or fragment, path kept as is
+   (the site's trailing slash matters). */
+function normalizeUrl(u) {
+  try {
+    const x = new URL(String(u).trim());
+    return `${x.protocol}//${x.host.toLowerCase()}${x.pathname}`;
+  } catch (e) {
+    return String(u).trim();
+  }
+}
+
+function diffUrls(before, after) {
+  const known = new Set(before.map((u) => normalizeUrl(u.url)));
+  const seen = new Set();
+  return after.filter((u) => {
+    const k = normalizeUrl(u.url);
+    if (known.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/* The site's full page list, for links ERP has no record of yet (「补生成收录记录」). */
+async function urlsJob(job, ctx) {
+  const { repoDir } = await prepare(job, ctx);
+  const urls = await ctx.step('urls', async () => {
+    if (fs.existsSync(path.join(repoDir, 'erp', 'urls.js'))) {
+      const out = path.join(ctx.tmp, 'urls.json');
+      const r = await run('node', ['erp/urls.js', '--out', out], { cwd: repoDir, redact: ctx.redact, timeoutMs: ctx.t.other });
+      if (r.code !== 0) throw new StepError(adapterMessage(r.out, '读取链接清单失败'), tail(r.out));
+      return JSON.parse(fs.readFileSync(out, 'utf8'));
+    }
+    const list = urlsAt(repoDir, 'HEAD');
+    if (!list) throw new StepError('站点仓库没有链接清单（erp/urls.js）');
+    return list;
+  });
+  return { urls, commit: await head(repoDir, ctx) };
 }
 
 /* ---------- helpers ---------- */
@@ -337,4 +408,4 @@ function indexNow(siteUrl, key, urls) {
   });
 }
 
-module.exports = { check, importJob, compare, publish, diffCatalogs, timeouts, checkTimeout, repoPath };
+module.exports = { check, importJob, compare, publish, urlsJob, diffUrls, normalizeUrl, diffCatalogs, timeouts, checkTimeout, repoPath };
