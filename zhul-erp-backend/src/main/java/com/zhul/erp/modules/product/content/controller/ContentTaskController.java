@@ -46,6 +46,12 @@ import com.zhul.erp.modules.product.content.dto.ContentAiStartRequest;
 import com.zhul.erp.modules.product.content.dto.ContentAiStartVO;
 import com.zhul.erp.modules.product.content.service.ContentAiService;
 import com.zhul.erp.modules.product.content.service.ContentBatchService;
+import com.zhul.erp.modules.product.content.dto.SpecSummaryAiRequest;
+import com.zhul.erp.modules.product.content.dto.SpecSummaryAiVO;
+import com.zhul.erp.modules.product.content.dto.SpecSummaryConfirmRequest;
+import com.zhul.erp.modules.product.content.dto.SpecSummaryConfirmVO;
+import com.zhul.erp.modules.product.content.dto.SpecSummarySaveRequest;
+import com.zhul.erp.modules.product.content.service.SpecSummaryService;
 import java.util.Map;
 
 /**
@@ -74,6 +80,7 @@ public class ContentTaskController {
     private final ContentQuickImport quickImport;
     private final ContentAiService aiService;
     private final ContentBatchService batchService;
+    private final SpecSummaryService specSummaryService;
 
     // ---------------------------------------------------------------- 资料任务
 
@@ -240,6 +247,36 @@ public class ContentTaskController {
     public Result<Void> unskip(@PathVariable Long productId, @PathVariable String platform) {
         skipService.unmark(productId, platform);
         return Result.ok();
+    }
+
+    // ---------------------------------------------------------------- 独立站一句话规格（openspec spec-summary-ai）
+
+    /** 手工保存英文或俄文一句话规格；text 为空表示删除 */
+    @PutMapping("/products/{productId}/spec-summary")
+    @PreAuthorize(OPS_EDIT)
+    public Result<Void> saveSpecSummary(@PathVariable Long productId, @Valid @RequestBody SpecSummarySaveRequest req) {
+        specSummaryService.save(productId, req.getLang(), req.getText());
+        return Result.ok();
+    }
+
+    /** AI 补写一句话规格：一次 1～20 个商品，结果确认后才写入 */
+    @PostMapping("/spec-summary/ai")
+    @PreAuthorize(OPS_EDIT)
+    public Result<SpecSummaryAiVO> specSummaryAi(@Valid @RequestBody SpecSummaryAiRequest req) {
+        return Result.ok(specSummaryService.submitAi(req.getProductIds()));
+    }
+
+    @GetMapping("/spec-summary/ai/{taskId}")
+    @PreAuthorize(OPS_EDIT)
+    public Result<SpecSummaryAiVO> specSummaryAiResult(@PathVariable Long taskId) {
+        return Result.ok(specSummaryService.aiResult(taskId));
+    }
+
+    @PostMapping("/spec-summary/ai/{taskId}/confirm")
+    @PreAuthorize(OPS_EDIT)
+    public Result<SpecSummaryConfirmVO> specSummaryAiConfirm(@PathVariable Long taskId,
+                                                            @Valid @RequestBody SpecSummaryConfirmRequest req) {
+        return Result.ok(specSummaryService.confirm(taskId, req.getItems()));
     }
 
     // ---------------------------------------------------------------- 公共

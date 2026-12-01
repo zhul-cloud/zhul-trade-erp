@@ -1149,8 +1149,42 @@ export interface ProductContent {
       fileName?: string;
       confirmedBy?: string;
       confirmedAt?: string;
+      /** 一句话规格（共享商品库）与最近更新 */
+      specSummary?: string;
+      specSummaryAt?: string;
+      specSummaryBy?: string;
     }
   >;
+}
+
+/** 一句话规格每句最长字符数（与后端 SpecSummaryService.MAX_LENGTH 一致） */
+export const SPEC_SUMMARY_MAX = 300;
+/** AI 补写一次最多商品数 */
+export const SPEC_SUMMARY_AI_MAX = 20;
+
+/** AI 补写一句话规格的任务状态与结果：status 1-排队中、2-处理中、3-已完成、4-失败 */
+export interface SpecSummaryAi {
+  taskId: number;
+  status: number;
+  errorMessage?: string;
+  /** 完成超过 24 小时，不能再确认 */
+  expired?: boolean;
+  items: {
+    productId: number;
+    brand: string;
+    model: string;
+    currentEn?: string;
+    currentRu?: string;
+    /** 为空表示 AI 没写出可用的句子 */
+    en: string;
+    ru: string;
+    basis: string;
+  }[];
+}
+
+export interface SpecSummaryConfirmResult {
+  written: number;
+  rows: { productId: number; ok: boolean; message?: string }[];
 }
 
 export interface FactNote {
@@ -1280,6 +1314,32 @@ export const contentApi = {
       method: 'PUT',
       data: { platforms },
     }),
+  /**
+   * 独立站一句话规格：手工保存（text 为空表示删除）、AI 补写、查结果、确认写入。
+   * 错误由组件自己显示（保存失败显示在输入框下），不弹全局提示，免得同一错误提示两遍。
+   */
+  saveSpecSummary: (productId: number, lang: ContentLang, text: string) =>
+    call<void>(`${CONTENT}/products/${productId}/spec-summary`, {
+      method: 'PUT',
+      data: { lang, text },
+      ...quiet,
+    }),
+  specSummaryAi: (productIds: number[]) =>
+    call<SpecSummaryAi>(`${CONTENT}/spec-summary/ai`, {
+      method: 'POST',
+      data: { productIds },
+      ...quiet,
+    }),
+  specSummaryAiResult: (taskId: number) =>
+    call<SpecSummaryAi>(`${CONTENT}/spec-summary/ai/${taskId}`, quiet),
+  specSummaryAiConfirm: (
+    taskId: number,
+    items: { productId: number; en: string; ru: string }[],
+  ) =>
+    call<SpecSummaryConfirmResult>(
+      `${CONTENT}/spec-summary/ai/${taskId}/confirm`,
+      { method: 'POST', data: { items }, ...quiet },
+    ),
   /** 本公司某商品在某平台不发布 / 撤销 */
   skip: (productId: number, platform: MarketingPlatform) =>
     call<void>(`${CONTENT}/products/${productId}/skips/${platform}`, {

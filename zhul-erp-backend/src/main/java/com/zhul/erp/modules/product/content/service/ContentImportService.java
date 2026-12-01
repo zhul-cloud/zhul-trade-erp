@@ -45,6 +45,8 @@ import com.zhul.erp.modules.product.repository.ProductRelationshipMapper;
 import com.zhul.erp.modules.product.repository.ProductSpecificationMapper;
 import com.zhul.erp.modules.product.support.BrandResolver;
 import com.zhul.erp.modules.product.support.MpnNormalizer;
+import com.zhul.erp.modules.product.content.entity.ProductLocaleDO;
+import com.zhul.erp.modules.product.content.repository.ProductLocaleMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -93,6 +95,7 @@ public class ContentImportService {
     private final ProductCustomsMapper customsMapper;
     private final ProductReferencePriceMapper referencePriceMapper;
     private final ProductFaqService productFaqService;
+    private final ProductLocaleMapper localeMapper;
 
     private static final Map<Integer, String> TIER_LABELS = Map.of(ContentConstants.TIER_CORE, "核心",
             ContentConstants.TIER_MAIN, "主要", ContentConstants.TIER_LONG_TAIL, "长尾");
@@ -250,6 +253,12 @@ public class ContentImportService {
             vo.getErrors().add("不是本商品的文件（文件是 " + vo.getProductLabel() + "）");
             product = null;
         }
+        if (product != null && platform == MarketingPlatform.SITE) {
+            String note = specSummaryNote(product.getId(), draft);
+            if (note != null) {
+                vo.getNotes().add(note);
+            }
+        }
         Set<ContentSection> skip = skipSet(draft, file.getSkip());
         Map<ContentSection, ContentDraft.Block> writable = new EnumMap<>(ContentSection.class);
         boolean blockErrors = false;
@@ -276,6 +285,29 @@ public class ContentImportService {
         }
         vo.setConfirmable(product != null && vo.getErrors().isEmpty() && !blockErrors);
         return new Analyzed(vo, writable, draft, content);
+    }
+
+    /** 独立站营销内容没写 Spec Summary、商品也还没有该语言一句话规格时提醒（不影响确认，openspec spec-summary-ai） */
+    private String specSummaryNote(Long productId, ContentDraft draft) {
+        String lang = draft.getLang();
+        if (!ContentConstants.MARKETING_LANGS.contains(lang)) {
+            return null;
+        }
+        ContentDraft.Block seo = draft.getBlocks().get(ContentSection.SEO_FIELDS);
+        if (seo != null && StringUtils.hasText(seo.getFields().get(ContentV2Parser.SPEC_SUMMARY))) {
+            return null;
+        }
+        Long existing = localeMapper.selectCount(new LambdaQueryWrapper<ProductLocaleDO>()
+                .eq(ProductLocaleDO::getProductId, productId)
+                .eq(ProductLocaleDO::getLang, lang)
+                .isNotNull(ProductLocaleDO::getSpecSummary)
+                .ne(ProductLocaleDO::getSpecSummary, ""));
+        if (existing > 0) {
+            return null;
+        }
+        return "ru".equals(lang)
+                ? "没有写 Spec Summary，这个商品还没有俄文一句话规格，俄文页会显示英文"
+                : "没有写 Spec Summary，这个商品还没有英文一句话规格，独立站发布会被拦下";
     }
 
     /**
