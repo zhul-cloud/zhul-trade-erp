@@ -1235,6 +1235,84 @@ def process_video_script(payload: dict, callback_url: str):
         print(f"[ai-orchestrator] video-script failed: {message}")
         send_callback(callback_url, "failed", error=message[:500])
 
+SPEC_SUMMARY_SKILL = "spec-summary"
+# 一句话规格最长字符数（与后端 SpecSummaryService.MAX_LENGTH 一致）
+SPEC_SUMMARY_MAX = 300
+SPEC_SUMMARY_BASIS_MAX = 60
+SPEC_SUMMARY_PRODUCTS_MAX = 20
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+SPEC_SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "productId": {"type": "integer"},
+                    "en": {"type": "string"},
+                    "ru": {"type": "string"},
+                    "basis": {"type": "string"},
+                },
+                "required": ["productId", "en", "ru", "basis"],
+            },
+        },
+    },
+    "required": ["items"],
+}
+
+
+def _spec_sentence(text) -> str:
+    """去首尾空白、截到上限；含汉字的句子不能用，置空"""
+    text = " ".join(str(text or "").split())[:SPEC_SUMMARY_MAX]
+    return "" if _HAN.search(text) else text
+
+
+def sanitize_spec_summary(structured: dict, input_data: dict) -> dict:
+    """按输入的商品逐个返回一项（AI 漏掉的商品给空句子，页面显示为「AI 没写出可用的句子」），不在输入里的丢掉"""
+    wanted = [p.get("productId") for p in input_data.get("products") or [] if isinstance(p, dict)]
+    seen = {}
+    for it in structured.get("items") or []:
+        if not isinstance(it, dict) or it.get("productId") not in wanted or it.get("productId") in seen:
+            continue
+        seen[it["productId"]] = {"productId": it["productId"], "en": _spec_sentence(it.get("en")),
+                                 "ru": _spec_sentence(it.get("ru")),
+                                 "basis": str(it.get("basis") or "").strip()[:SPEC_SUMMARY_BASIS_MAX]}
+    return {"items": [seen.get(i) or {"productId": i, "en": "", "ru": "", "basis": ""} for i in wanted]}
+
+
+def call_spec_summary(cfg: AiConfig, input_data: dict) -> dict:
+    """独立站一句话规格（openspec spec-summary-ai）：不联网，只按输入的中文资料写英文、俄文各一句"""
+    structured = call_api(cfg, _read_skill(SPEC_SUMMARY_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
+                          SPEC_SUMMARY_SCHEMA, role="translate")
+    if "items" not in structured:
+        raise RuntimeError("AI 未返回符合 schema 的一句话规格")
+    result = sanitize_spec_summary(structured, input_data)
+    print(f"[ai-orchestrator] 一句话规格 {len(result['items'])}/{len(input_data.get('products') or [])} 个商品")
+    return result
+
+
+def process_spec_summary(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        input_data = payload.get("input") or {}
+        products = input_data.get("products") or []
+        if not products or len(products) > SPEC_SUMMARY_PRODUCTS_MAX:
+            send_callback(callback_url, "failed", error=f"一次补写 1～{SPEC_SUMMARY_PRODUCTS_MAX} 个商品")
+            return
+        send_callback(callback_url, "success", output=call_spec_summary(cfg, input_data))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] spec-summary failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
 PRODUCT_CONTENT_SKILL = "product-content"
 # 一个商品的资料与营销内容要核实多个网页，联网次数至少这么多（公司设置更高时按公司设置）
 PRODUCT_CONTENT_MIN_WEB_CALLS = int(os.environ.get("AI_PRODUCT_CONTENT_MIN_WEB_CALLS") or "40")
@@ -2219,6 +2297,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == VIDEO_SCRIPT_SKILL:
             if callback_url:
                 threading.Thread(target=process_video_script, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == SPEC_SUMMARY_SKILL:
+            if callback_url:
+                threading.Thread(target=process_spec_summary, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == BACKGROUND_SKILL:

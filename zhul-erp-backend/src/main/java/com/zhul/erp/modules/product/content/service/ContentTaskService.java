@@ -48,6 +48,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import com.zhul.erp.modules.product.content.entity.ProductLocaleDO;
+import com.zhul.erp.modules.product.content.repository.ProductLocaleMapper;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -84,6 +86,7 @@ public class ContentTaskService {
     private final ProductKeywordMapper keywordMapper;
     private final ProductKeywordUseMapper keywordUseMapper;
     private final ProductFactNoteMapper factNoteMapper;
+    private final ProductLocaleMapper localeMapper;
     private final ObjectMapper objectMapper;
     private final com.zhul.erp.modules.product.content.support.ContentAiJobs aiJobs;
 
@@ -348,8 +351,20 @@ public class ContentTaskService {
                                 ProductContentImportDO::getConfirmedBy, ProductContentImportDO::getCreateTime)
                         .in(ProductContentImportDO::getId, importIds))
                 .stream().collect(Collectors.toMap(ProductContentImportDO::getId, Function.identity()));
+        Map<String, ProductLocaleDO> locales = localeMapper.selectList(
+                        new LambdaQueryWrapper<ProductLocaleDO>()
+                                .eq(ProductLocaleDO::getProductId, productId)
+                                .in(ProductLocaleDO::getLang, ContentConstants.MARKETING_LANGS))
+                .stream().collect(Collectors.toMap(ProductLocaleDO::getLang,
+                        Function.identity(), (x, y) -> x));
         for (String lang : ContentConstants.MARKETING_LANGS) {
             ProductContentVO.LangContent c = new ProductContentVO.LangContent();
+            ProductLocaleDO locale = locales.get(lang);
+            if (locale != null && StringUtils.hasText(locale.getSpecSummary())) {
+                c.setSpecSummary(locale.getSpecSummary());
+                c.setSpecSummaryAt(locale.getUpdateTime());
+                c.setSpecSummaryBy(locale.getUpdateBy());
+            }
             ProductSeoDO s = seo.get(lang);
             if (s != null) {
                 c.setSeoTitle(s.getSeoTitle());
