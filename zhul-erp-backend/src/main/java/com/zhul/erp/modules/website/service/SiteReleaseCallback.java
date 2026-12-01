@@ -16,10 +16,12 @@ import com.zhul.erp.modules.website.entity.WebsiteProductDO;
 import com.zhul.erp.modules.website.entity.WebsiteReleaseDO;
 import com.zhul.erp.modules.website.entity.WebsiteReleaseItemDO;
 import com.zhul.erp.modules.website.entity.WebsiteReleaseStepDO;
+import com.zhul.erp.modules.website.entity.WebsiteSiteDO;
 import com.zhul.erp.modules.website.repository.WebsiteProductMapper;
 import com.zhul.erp.modules.website.repository.WebsiteReleaseItemMapper;
 import com.zhul.erp.modules.website.repository.WebsiteReleaseMapper;
 import com.zhul.erp.modules.website.repository.WebsiteReleaseStepMapper;
+import com.zhul.erp.modules.website.repository.WebsiteSiteMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,6 +61,8 @@ public class SiteReleaseCallback {
     private final ListingTaskMapper taskMapper;
     private final TransactionTemplate tx;
     private final ObjectMapper objectMapper;
+    private final WebsiteSiteMapper siteMapper;
+    private final IndexRecordService indexRecords;
 
     /** 按任务号找到所属公司的发布单；不是发布单的返回 false（交给导入、比对处理） */
     public boolean handle(JsonNode body) {
@@ -159,8 +163,10 @@ public class SiteReleaseCallback {
         r.setWarnings(json(warnings));
         r.setEndedAt(LocalDateTime.now());
         releaseMapper.updateById(r);
+        List<String> liveUrls = new ArrayList<>();
         for (WebsiteReleaseItemDO i : items(r.getId())) {
             Map<String, Object> urls = readMap(i.getLiveUrls());
+            urls.values().forEach(u -> liveUrls.add(String.valueOf(u)));
             List<Object> itemChecks = new ArrayList<>();
             for (Object u : urls.values()) {
                 JsonNode c = checks.get(String.valueOf(u));
@@ -186,7 +192,20 @@ public class SiteReleaseCallback {
                 taskFlow.succeed(i.getListingTaskId(), r.getId(), first, r.getCreateBy());
             }
         }
+        indexRecords(r, result, liveUrls);
         log.info("独立站发布单完成，releaseNo={}，警告数={}", r.getReleaseNo(), warnings.size());
+    }
+
+    /** 新增页面生成收录记录（openspec website-index-tracking）；出错只记日志，不影响发布单完成，之后可以在站点管理补生成 */
+    private void indexRecords(WebsiteReleaseDO r, JsonNode result, List<String> liveUrls) {
+        try {
+            WebsiteSiteDO site = siteMapper.selectById(r.getSiteId());
+            if (site != null) {
+                indexRecords.onRelease(site, result, liveUrls, r.getEndedAt());
+            }
+        } catch (RuntimeException e) {
+            log.warn("发布单生成收录记录失败，releaseNo={}，原因={}", r.getReleaseNo(), e.getMessage());
+        }
     }
 
     private void fail(WebsiteReleaseDO r, String failedStep, String error) {
