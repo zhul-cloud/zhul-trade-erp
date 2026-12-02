@@ -769,6 +769,19 @@ export default [
         component: './finance/fx-settlements/detail',
       },
       {
+        path: '/finance/part-time-settlements',
+        name: 'partTimeSettlements',
+        icon: 'team',
+        access: 'financePartTime',
+        component: './finance/part-time',
+      },
+      {
+        path: '/finance/part-time-settlements/:id',
+        hideInMenu: true,
+        access: 'financePartTime',
+        component: './finance/part-time/detail',
+      },
+      {
         path: '/finance/receivables',
         name: 'receivables',
         icon: 'accountBook',

@@ -68,6 +68,7 @@ export type OwnerType =
   | 'PAYMENT_RECEIPT'
   | 'PAYABLE'
   | 'FX_SETTLEMENT'
+  | 'PART_TIME'
   | 'OTHER_OUTBOUND'
   | 'COST_ADJUST';
 

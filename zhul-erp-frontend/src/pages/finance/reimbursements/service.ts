@@ -197,6 +197,9 @@ export interface Expense {
   /** 关联售后单 */
   afterSalesId?: number | null;
   asNo?: string;
+  /** 兼职结算生成的：来源结算单（openspec part-time-sourcing-settlement） */
+  partTimeSettlementId?: number;
+  partTimeSettlementNo?: string;
   name: string;
   /** 所属事业部；为空表示「公共」 */
   businessUnitId?: number;

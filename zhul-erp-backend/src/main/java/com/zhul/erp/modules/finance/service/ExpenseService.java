@@ -94,9 +94,12 @@ public class ExpenseService {
     private final com.zhul.erp.framework.security.PermissionChecker perm;
     private final PaymentService paymentService;
     private final com.zhul.erp.modules.system.repository.BankAccountMapper bankAccountMapper;
+    private final com.zhul.erp.modules.finance.repository.PartTimeSettlementMapper partTimeSettlementMapper;
 
     /** 私对私对方收款方式：1-支付宝、2-微信、3-银行卡 */
     static final Map<Integer, String> PAYEE_CHANNELS = Map.of(1, "支付宝", 2, "微信", 3, "银行卡");
+    /** 对方收款方式 → 付款渠道（1-银行卡、2-支付宝、3-微信，同收款账户的 pay_channel） */
+    private static final Map<Integer, Integer> PAY_CHANNEL_OF_PAYEE = Map.of(1, 2, 2, 3, 3, 1);
 
     public static final String DICT_CATEGORY = "expense_category";
     public static final String CATEGORY_ORDER = "ORDER";
@@ -112,6 +115,19 @@ public class ExpenseService {
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ExpenseVO create(SaveExpenseRequest req) {
+        return doCreate(req, null, null);
+    }
+
+    /**
+     * 兼职结算生成的私对私费用单（openspec part-time-sourcing-settlement）：凭证从结算单的附件复制过来，
+     * 不另上传；与结算单在同一事务。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ExpenseVO createForPartTime(SaveExpenseRequest req, Long settlementId) {
+        return doCreate(req, AttachmentService.PART_TIME_SETTLEMENT, settlementId);
+    }
+
+    private ExpenseVO doCreate(SaveExpenseRequest req, String proofType, Long proofOwnerId) {
         // 先校验再取编号，校验不过不占用流水号
         if (req.getAllocations() != null && !req.getAllocations().isEmpty()) {
             BigDecimal sum = req.getAllocations().stream().map(x -> x.getAmount().setScale(2, RoundingMode.HALF_UP))
@@ -125,7 +141,7 @@ public class ExpenseService {
             throw new BizException("员工垫付的费用请上传凭证");
         }
         String payeeAccount = req.getMethod() != null && req.getMethod() == FinanceConstants.METHOD_PRIVATE
-                ? requirePrivate(req) : null;
+                ? requirePrivate(req, proofType != null) : null;
         ExpenseDO e = new ExpenseDO();
         e.setTenantId(PiStore.tenantId());
         e.setExpenseNo(documentNumberService.next(DocumentType.FE));
@@ -136,10 +152,14 @@ public class ExpenseService {
         expenseMapper.insert(e);
         saveAllocations(e, req.getAllocations());
         linkAfterSales(e, req.getAfterSalesId());
-        attachments.sync(AttachmentService.EXPENSE, e.getId(), req.getAttachmentIds());
+        if (proofType != null) {
+            attachments.copyAll(proofType, proofOwnerId, AttachmentService.EXPENSE, e.getId());
+        } else {
+            attachments.sync(AttachmentService.EXPENSE, e.getId(), req.getAttachmentIds());
+        }
         requireProof(e);
         sync.syncExpense(e.getId());
-        String paidBy = payeeAccount == null ? "" : "（付款单 " + payPrivately(e, req.getBankAccountId(), payeeAccount) + "）";
+        String paidBy = payeeAccount == null ? "" : "（付款单 " + payPrivately(e, req.getBankAccountId(), req.getPayeeChannel(), payeeAccount) + "）";
         docLogs.add(DocumentType.FE, e.getId(), "登记", e.getCurrencyCode() + " " + e.getAmount().toPlainString() + "，"
                 + FinanceConstants.METHOD_NAMES.get(e.getMethod()) + paidBy + "，收款方 " + e.getPayeeName()
                 + (req.getAllocations() == null || req.getAllocations().isEmpty() ? ""
@@ -179,6 +199,30 @@ public class ExpenseService {
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ExpenseVO voidExpense(Long id, String reason) {
+        // 兼职结算生成的费用单随结算单作废，不在这里单独作废
+        com.zhul.erp.modules.finance.entity.PartTimeSettlementDO jz = partTimeSettlement(id);
+        if (jz != null) {
+            throw new BizException("这张费用单由兼职结算单 " + jz.getSettleNo() + " 生成，请到兼职结算单作废");
+        }
+        return doVoid(id, reason);
+    }
+
+    /** 作废兼职结算单时连带作废它生成的费用单（私对私付款须已作废） */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ExpenseVO voidForPartTime(Long id, String reason) {
+        return doVoid(id, reason);
+    }
+
+    /** 生成这张费用单的有效兼职结算单；没有时为空 */
+    private com.zhul.erp.modules.finance.entity.PartTimeSettlementDO partTimeSettlement(Long expenseId) {
+        return partTimeSettlementMapper.selectOne(new LambdaQueryWrapper<com.zhul.erp.modules.finance.entity.PartTimeSettlementDO>()
+                .eq(com.zhul.erp.modules.finance.entity.PartTimeSettlementDO::getExpenseId, expenseId)
+                .eq(com.zhul.erp.modules.finance.entity.PartTimeSettlementDO::getStatus, FinanceConstants.FE_VALID)
+                .isNull(com.zhul.erp.modules.finance.entity.PartTimeSettlementDO::getDeletedAt)
+                .last("LIMIT 1"));
+    }
+
+    private ExpenseVO doVoid(Long id, String reason) {
         ExpenseDO e = lock(id);
         MigratedGuard.requireEditable(e.getMigrated());
         if (e.getStatus() == FinanceConstants.FE_VOID) {
@@ -275,6 +319,14 @@ public class ExpenseService {
 
     private ExpenseVO doc(ExpenseVO vo) {
         java.util.List<com.zhul.erp.modules.system.doclog.DocRefVO> related = new ArrayList<>();
+        // 兼职结算生成的：来源单号为结算单（openspec part-time-sourcing-settlement）
+        com.zhul.erp.modules.finance.entity.PartTimeSettlementDO jz = partTimeSettlement(vo.getId());
+        if (jz != null) {
+            vo.setPartTimeSettlementId(jz.getId());
+            vo.setPartTimeSettlementNo(jz.getSettleNo());
+            related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.JZ.name(), jz.getId(), jz.getSettleNo(),
+                    null, null));
+        }
         if (vo.getPayableId() != null) {
             related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.AP.name(), vo.getPayableId(), null,
                     vo.getPayStatus(), null));
@@ -606,7 +658,7 @@ public class ExpenseService {
     }
 
     /** 私对私录入校验：付款账户是本公司的对私账户，对方收款方式、户名、账号、凭证必填；返回对方收款账户快照 */
-    private String requirePrivate(SaveExpenseRequest req) {
+    private String requirePrivate(SaveExpenseRequest req, boolean proofCopied) {
         BankAccountDO b = req.getBankAccountId() == null ? null : bankAccountMapper.selectById(req.getBankAccountId());
         if (b == null || !Objects.equals(b.getTenantId(), PiStore.tenantId())) {
             throw new BizException("请选择付款账户");
@@ -621,7 +673,7 @@ public class ExpenseService {
         if (!StringUtils.hasText(req.getPayeeAccountName()) || !StringUtils.hasText(req.getPayeeAccountNo())) {
             throw new BizException("请填写对方户名和账号");
         }
-        if (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty()) {
+        if (!proofCopied && (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty())) {
             throw new BizException("私对私请上传付款凭证");
         }
         return payeeAccountLabel(channel, req.getPayeeAccountName().trim(), req.getPayeeAccountNo());
@@ -639,10 +691,12 @@ public class ExpenseService {
      * 私对私：在同一事务里登记付款，核销这张费用单的应付（视为已付）。付款日期为发生日期，
      * 人民币用费用单的折算金额；幂等键按费用单 ID，重复提交不会重复付款。返回付款单号供日志使用。
      */
-    private String payPrivately(ExpenseDO e, Long bankAccountId, String payeeAccount) {
+    private String payPrivately(ExpenseDO e, Long bankAccountId, Integer payeeChannel, String payeeAccount) {
         PayableVO payable = payableQuery.bySource(FinanceConstants.SOURCE_EXPENSE, e.getId());
         RegisterPaymentRequest r = new RegisterPaymentRequest();
         r.setMethod(FinanceConstants.METHOD_PRIVATE);
+        // 付款渠道跟着对方收款方式走：转到对方支付宝就是支付宝付款，可用我方支付宝余额或绑定的对私银行卡（之前没传，一律按银行卡，选钱包账户会被拒）
+        r.setPayChannel(PAY_CHANNEL_OF_PAYEE.get(payeeChannel));
         r.setBankAccountId(bankAccountId);
         r.setPayDate(e.getOccurDate());
         r.setAmount(e.getAmount());
