@@ -24,6 +24,8 @@ const TrendBars: React.FC<{
   short: (v: number) => string;
   /** 悬停提示的完整写法 */
   full: (v: number) => string;
+  /** 每根柱子的悬停说明（有时代替「名称 · 完整写法」） */
+  tips?: string[];
   /** 读屏：图的名称，如「近 12 个月成交额」 */
   name: string;
   emptyText: string;
@@ -37,6 +39,7 @@ const TrendBars: React.FC<{
   values,
   short,
   full,
+  tips,
   name,
   emptyText,
   ends,
@@ -154,7 +157,10 @@ const TrendBars: React.FC<{
               const hot = i === on && v > 0;
               const pct = (v / top) * 100;
               return (
-                <Tooltip key={labels[i]} title={`${labels[i]} · ${full(v)}`}>
+                <Tooltip
+                  key={labels[i]}
+                  title={tips?.[i] ?? `${labels[i]} · ${full(v)}`}
+                >
                   <span
                     style={{
                       flex: 1,

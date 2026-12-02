@@ -109,6 +109,8 @@ export const AlertLabel: React.FC<{
  */
 export const MetricCard: React.FC<{
   label: string;
+  /** 名称旁的标签（如「全公司口径」） */
+  tag?: React.ReactNode;
   /** 数值；金额传数字串（已按两位小数格式化）并传 currency */
   value: React.ReactNode;
   currency?: string;
@@ -124,6 +126,7 @@ export const MetricCard: React.FC<{
   onClick?: () => void;
 }> = ({
   label,
+  tag,
   value,
   currency,
   icon,
@@ -194,6 +197,7 @@ export const MetricCard: React.FC<{
           >
             {label}
           </span>
+          {tag && <span style={{ flex: 'none' }}>{tag}</span>}
           {onClick && (
             <ChevronRight
               size={14}

@@ -12,6 +12,7 @@ import com.zhul.erp.modules.system.entity.AccountDO;
 import com.zhul.erp.modules.system.entity.RoleDO;
 import com.zhul.erp.modules.system.repository.AccountMapper;
 import com.zhul.erp.modules.system.repository.RoleMapper;
+import com.zhul.erp.modules.system.service.BusinessUnitService;
 import com.zhul.erp.modules.workbench.dto.WorkbenchTemplateVO;
 import com.zhul.erp.modules.workbench.dto.WorkbenchVO;
 import com.zhul.erp.modules.workbench.entity.WorkbenchTemplateDO;
@@ -44,15 +45,18 @@ public class WorkbenchService {
     private final RoleMapper roleMapper;
     private final PermissionChecker perm;
     private final ObjectMapper objectMapper;
+    private final BusinessUnitService businessUnits;
 
     public WorkbenchService(List<WorkbenchWidget> widgets, WorkbenchTemplateMapper templateMapper, AccountMapper accountMapper,
-                            RoleMapper roleMapper, PermissionChecker perm, ObjectMapper objectMapper) {
+                            RoleMapper roleMapper, PermissionChecker perm, ObjectMapper objectMapper,
+                            BusinessUnitService businessUnits) {
         this.widgets = widgets.stream().collect(Collectors.toMap(WorkbenchWidget::key, Function.identity()));
         this.templateMapper = templateMapper;
         this.accountMapper = accountMapper;
         this.roleMapper = roleMapper;
         this.perm = perm;
         this.objectMapper = objectMapper;
+        this.businessUnits = businessUnits;
     }
 
     /** 当前用户的看板：角色对应的模板去重，按职级、模板顺序排列；没有设置模板的用通用 */
@@ -78,8 +82,11 @@ public class WorkbenchService {
         return vo;
     }
 
-    /** 组件数据：组件必须出现在当前用户的某个看板里（已按权限过滤） */
-    public Object widget(String key) {
+    /**
+     * 组件数据：组件必须出现在当前用户的某个看板里（已按权限过滤）。
+     * 指定事业部时按统计可见范围统一判权，看不了的拒绝（「无权查看该事业部」）。
+     */
+    public Object widget(String key, Integer businessUnitId) {
         WorkbenchWidget w = widgets.get(key);
         if (w == null) {
             throw new BizException("看板组件不存在");
@@ -89,7 +96,8 @@ public class WorkbenchService {
         if (!mine) {
             throw new BizException("没有这个看板组件的权限");
         }
-        return w.load();
+        Integer unit = businessUnitId == null ? null : businessUnits.statsUnit(businessUnitId);
+        return w.load(unit);
     }
 
     /** 全部启用的模板（角色管理下拉用） */

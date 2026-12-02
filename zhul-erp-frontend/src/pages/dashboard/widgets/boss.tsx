@@ -18,7 +18,7 @@ import { seriesFor, textOn } from '@/theme/palette';
 import { formatAmount } from '@/utils/format';
 import { MenuName } from '@/utils/menuName';
 import type { Block } from './BlockWidget';
-import { fmt } from './BlockWidget';
+import { CompanyScopeTag, fmt } from './BlockWidget';
 import TrendBars from './TrendBars';
 import { MoreLink, useWidgetData, WidgetCard } from './WidgetCard';
 
@@ -194,6 +194,7 @@ export const RiskAlertsWidget: React.FC = () => {
               >
                 {t.title}
               </span>
+              {t.scope === 'company' && <CompanyScopeTag />}
               <span
                 className="num"
                 style={{

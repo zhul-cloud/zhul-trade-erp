@@ -2140,10 +2140,11 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     @Override
-    public BigDecimal receivedNetCny(LocalDate from, LocalDate to) {
+    public BigDecimal receivedNetCny(LocalDate from, LocalDate to, Integer businessUnitId) {
         List<SalesOrderDO> active = orderMapper.selectList(scoped()
                 .select(SalesOrderDO::getId, SalesOrderDO::getPiId, SalesOrderDO::getSource)
-                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE));
+                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
+                .eq(businessUnitId != null, SalesOrderDO::getBusinessUnitId, businessUnitId));
         BigDecimal[] r = received(active, from, to);
         return r[0].add(r[1]);
     }

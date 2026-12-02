@@ -790,8 +790,9 @@ public class PiServiceImpl implements PiService {
     }
 
     @Override
-    public OverduePiVO overdue() {
+    public OverduePiVO overdue(Integer businessUnitId) {
         List<ProformaInvoiceDO> rows = piMapper.selectList(expiredUnpaid(scoped())
+                .eq(businessUnitId != null, ProformaInvoiceDO::getBusinessUnitId, businessUnitId)
                 .orderByAsc(ProformaInvoiceDO::getValidUntil).orderByAsc(ProformaInvoiceDO::getId));
         OverduePiVO vo = new OverduePiVO();
         vo.setCount((long) rows.size());

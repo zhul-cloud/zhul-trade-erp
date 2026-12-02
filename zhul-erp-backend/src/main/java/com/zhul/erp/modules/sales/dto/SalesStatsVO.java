@@ -38,8 +38,9 @@ public class SalesStatsVO {
         private Split quotations;
         private Split intents;
         private Money intentAmount;
-        private Split pending;
-        private Money pendingAmount;
+        /** 待转订单：已发出、还没转订单、没关闭的 PI（还能跟进的） */
+        private Split toConvert;
+        private Money toConvertAmount;
         private Split orders;
         private Split customers;
         private Money revenue;

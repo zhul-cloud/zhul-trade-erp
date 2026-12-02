@@ -39,6 +39,7 @@ import {
 import React from 'react';
 import { CustomerCell } from '@/components/DocFields';
 import { MetricCard, MetricGrid } from '@/components/MetricCard';
+import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
 import type { MetricFamily } from '@/theme/palette';
@@ -74,6 +75,8 @@ interface MetricData {
   /** 数字卡图标（lucide 名称）与家族色（blue、purple、cyan、gray），后端随指标下发 */
   icon?: string;
   family?: string;
+  /** 切到事业部时这个数字仍按全公司（没有事业部归属），显示「全公司口径」 */
+  scope?: 'company';
 }
 interface TodoData {
   icon: string;
@@ -83,6 +86,7 @@ interface TodoData {
   count: number;
   alert?: boolean;
   link?: string;
+  scope?: 'company';
 }
 interface TableData {
   columns: { title: string; align: 'l' | 'r'; format?: Format }[];
@@ -97,6 +101,8 @@ interface BarsData {
   values: number[];
   format?: Format;
   highlightLast?: boolean;
+  /** 每根柱子的悬停说明 */
+  tips?: string[];
 }
 export interface Block {
   type: 'metrics' | 'todos' | 'table' | 'bars' | 'funnel' | 'progress' | 'note';
@@ -764,6 +770,7 @@ export const MetricItem: React.FC<{ m: MetricData; bar?: number }> = ({
   return (
     <MetricCard
       label={m.label}
+      tag={m.scope === 'company' && <CompanyScopeTag />}
       icon={<Icon size={20} />}
       family={family}
       currency={money ? 'CNY' : undefined}
@@ -790,6 +797,13 @@ export const MetricItem: React.FC<{ m: MetricData; bar?: number }> = ({
     />
   );
 };
+
+/** 切到事业部时没有事业部归属、仍按全公司统计的数字旁的标签（openspec feedback-1202-insights） */
+export const CompanyScopeTag: React.FC = () => (
+  <Pill tone="gray" title="这项数据没有事业部归属，切到事业部时仍按全公司统计">
+    全公司口径
+  </Pill>
+);
 
 /** 有效商机下面画有效率（有效 ÷ 新增），其余不画 */
 const barOf = (m: MetricData, all: MetricData[]) => {

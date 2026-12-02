@@ -23,7 +23,7 @@
 
 ## Decisions
 
-1. **事业部参数走组件接口**：`GET /workbench/widgets/{key}?businessUnitId=` 增加可选参数，由框架统一调 `statsUnit` 判定后传给组件（`WorkbenchWidget.load(WidgetContext)`，保留无参 `load()` 兼容现有组件）。组件里能按事业部过滤的传下去，不能的在返回数据里标 `scope: "company"`，前端显示「全公司口径」。不在每个组件里各自判权限。备选：每个组件读请求参数——判权分散，容易漏，不选。
+1. **事业部参数走组件接口**：`GET /workbench/widgets/{key}?businessUnitId=` 增加可选参数，由框架统一调 `statsUnit` 判定后传给组件（`WorkbenchWidget.load(Integer businessUnitId)`，参数已校验，为空表示不限事业部；默认转调无参 `load()`，不区分事业部的组件不用改）。组件里能按事业部过滤的传下去，不能的在返回数据里标 `scope: "company"`，前端显示「全公司口径」。不在每个组件里各自判权限。备选：每个组件读请求参数——判权分散，容易漏，不选。
 2. **切换只放老板看板**：其他看板的范围来自数据权限，加切换会和团队范围打架。切换的选择存 localStorage（按用户），只是显示偏好。
 3. **每日下单的毛利**：按订单逐张调用 `OrderCostService.of(orders)`（销售统计已在用的批量方法），合计 `profit`；30 天最多几百张单，批量取够用。
 4. **待转订单**：`status` 不是「已转订单」「已关闭」「已作废」的已发送 PI。和「待付款」口径不同，前端列名、工作台漏斗不再出现「待付款」；需要看已转订单的欠款时去应收。

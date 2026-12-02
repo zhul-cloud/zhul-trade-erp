@@ -3,6 +3,7 @@ import OpportunityCard from '../OpportunityCard';
 import OverduePiCard from '../OverduePiCard';
 import { blockWidget } from './BlockWidget';
 import { RankingsWidget, RevenueHeroWidget, RiskAlertsWidget } from './boss';
+import DailyOrdersWidget from './DailyOrders';
 import {
   MyInquiryWidget,
   MyPurchaseWidget,
@@ -144,6 +145,7 @@ export const WIDGETS: Record<string, React.FC> = {
     help: '各级是本月各自新增的数量，比例 = 本级 ÷ 上一级；一张询盘可多次报价，比例超过 100% 时不显示',
   }),
   'revenue-trend': RevenueHeroWidget,
+  'daily-orders': DailyOrdersWidget,
   'risk-alerts': RiskAlertsWidget,
   rankings: RankingsWidget,
 };

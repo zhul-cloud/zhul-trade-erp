@@ -34,6 +34,7 @@ class BusinessUnitContractTest extends SalesContractSupport {
     private static final String PROFIT = "/api/v1/finance/profit-stats";
     private static final String FX = "/api/v1/finance/fx-settlements";
     private static final String BANK = "/api/v1/system/bank-accounts";
+    private static final String WIDGETS = "/api/v1/workbench/widgets/";
     private static final long PARTNER = 99000041L;
     private static final String PARTNER_ROLE = "IT_BU_PTNR";
 
@@ -135,9 +136,10 @@ class BusinessUnitContractTest extends SalesContractSupport {
     }
 
     private String partnerOf(int unit) {
-        jdbc.update("insert into role (tenant_id, code, name, permission_scope, status) values (0, ?, '合伙人', 2, 1)", PARTNER_ROLE);
+        jdbc.update("insert into role (tenant_id, code, name, permission_scope, status, workbench_template) "
+                + "values (0, ?, '合伙人', 2, 1, 'boss')", PARTNER_ROLE);
         jdbc.update("insert into role_org (role_code, org_code) values (?, ?)", PARTNER_ROLE, "DP" + unit);
-        for (int menu : new int[] {100112, 100109}) {
+        for (int menu : new int[] {100112, 100109, 100001}) {
             jdbc.update("insert into role_resource (role_code, resource_id, resource_code) values (?, ?, '')", PARTNER_ROLE, menu);
         }
         jdbc.update("insert into user_basic (id, tenant_id, name, username, role_code, dept_id, status) values (?, 0, '陈合伙人', 'it_bu_partner', ?, ?, 1)",
@@ -238,6 +240,24 @@ class BusinessUnitContractTest extends SalesContractSupport {
         JsonNode profit = ok(call(get(PROFIT), partner));
         assertEquals(1, profit.path("summary").path("orderCount").asInt(), "利润统计只算本事业部的订单");
 
+        // 工作台按事业部（openspec feedback-1202-insights）：每日下单按所选事业部；应付没有事业部归属，标全公司口径
+        jdbc.update("update user_basic set role_code = 'ROLE_ADMIN' where username = 'it_sales_admin'");
+        JsonNode daily = ok(call(get(WIDGETS + "daily-orders"), admin));
+        JsonNode dailyA = ok(call(get(WIDGETS + "daily-orders").param("businessUnitId", String.valueOf(deptA)), admin));
+        assertEquals(2, metric(daily, "今天下单").path("value").asInt());
+        assertEquals(1, metric(dailyA, "今天下单").path("value").asInt());
+        money(jdbc.queryForObject("select total_amount_cny from sales_order where id = ?", BigDecimal.class, soA)
+                .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), metric(dailyA, "下单金额").path("value"));
+        assertEquals(30, dailyA.path("blocks").get(1).path("bars").path("tips").size(), "近 30 天每天一根柱子");
+        assertFalse(metric(ok(call(get(WIDGETS + "cash"), admin)), "本月到期应付").hasNonNull("scope"), "全公司时不标口径");
+        assertEquals("company", metric(ok(call(get(WIDGETS + "cash").param("businessUnitId", String.valueOf(deptA)), admin)),
+                "本月到期应付").path("scope").asText());
+        // 合伙人只能看本事业部：不传时按本事业部，请求别的事业部被拒
+        ok(call(get(WIDGETS + "biz-overview"), partner));
+        ok(call(get(WIDGETS + "biz-overview").param("businessUnitId", String.valueOf(deptB)), partner));
+        assertEquals("无权查看该事业部", fail(call(get(WIDGETS + "biz-overview").param("businessUnitId", String.valueOf(deptA)),
+                partner)).path("message").asText());
+
         // 收错账户：中国制造网的订单收到阿里的账户，计入订单的事业部并标记
         long piB = jdbc.queryForObject("select pi_id from sales_order where id = ?", Long.class, soB);
         long piB2 = ok(createPi(quotationItemIds(quotation(jdbc.queryForObject("select customer_id from sales_order where id = ?",
@@ -278,6 +298,18 @@ class BusinessUnitContractTest extends SalesContractSupport {
         assertEquals(deptB, s.path("businessUnitId").asInt(), "默认取入账账户的事业部");
         assertEquals(0, jdbc.queryForObject("select count(*) from payment_receipt where tenant_id = 0 and business_unit_id = ? "
                 + "and settled_amount > 0", Integer.class, deptA), "阿里的到账不受影响");
+    }
+
+    /** 看板组件数据里名称为 label 的数字 */
+    private static JsonNode metric(JsonNode widget, String label) {
+        for (JsonNode b : widget.path("blocks")) {
+            for (JsonNode m : b.path("metrics")) {
+                if (label.equals(m.path("label").asText())) {
+                    return m;
+                }
+            }
+        }
+        throw new AssertionError("没有数字「" + label + "」：" + widget);
     }
 
     private static JsonNode row(JsonNode report, int month) {

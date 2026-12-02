@@ -74,8 +74,8 @@ public class SalesStatsService {
         private final int[] quotations = new int[3];
         private final int[] intents = new int[3];
         private final BigDecimal[] intentAmount = zeros();
-        private final int[] pending = new int[3];
-        private final BigDecimal[] pendingAmount = zeros();
+        private final int[] toConvert = new int[3];
+        private final BigDecimal[] toConvertAmount = zeros();
         private final int[] orders = new int[3];
         private final BigDecimal[] revenue = zeros();
         private final BigDecimal[] profit = zeros();
@@ -181,15 +181,16 @@ public class SalesStatsService {
         }
         for (ProformaInvoiceDO p : pis) {
             boolean old = isOld(firstOrder, p.getCustomerId(), p.getSentAt().toLocalDate());
-            boolean pending = !Objects.equals(p.getReceiptStatus(), SalesConstants.RECEIPT_PAID)
+            // 待转订单：还没转订单、没关闭，即还能跟进的 PI；已转订单但没收齐款的在应收里看（openspec feedback-1202-insights）
+            boolean toConvert = !Objects.equals(p.getStatus(), SalesConstants.PI_CONVERTED)
                     && !Objects.equals(p.getStatus(), SalesConstants.PI_CLOSED);
             String k = byOwner ? key(p.getOwnerId()) : monthKey.apply(p.getSentAt().toLocalDate());
             for (Acc a : accs(groups, total, k)) {
                 Acc.count(a.intents, old);
                 Acc.add(a.intentAmount, p.getTotalAmountCny(), old);
-                if (pending) {
-                    Acc.count(a.pending, old);
-                    Acc.add(a.pendingAmount, p.getTotalAmountCny(), old);
+                if (toConvert) {
+                    Acc.count(a.toConvert, old);
+                    Acc.add(a.toConvertAmount, p.getTotalAmountCny(), old);
                 }
             }
         }
@@ -232,8 +233,8 @@ public class SalesStatsService {
         r.setQuotations(split(a.quotations));
         r.setIntents(split(a.intents));
         r.setIntentAmount(money(a.intentAmount));
-        r.setPending(split(a.pending));
-        r.setPendingAmount(money(a.pendingAmount));
+        r.setToConvert(split(a.toConvert));
+        r.setToConvertAmount(money(a.toConvertAmount));
         r.setOrders(split(a.orders));
         int[] customers = new int[3];
         a.customers.values().forEach(old -> Acc.count(customers, old));
