@@ -210,11 +210,17 @@ export const IndexSettingBody: React.FC<{
                   {!setting.indexNowConfigured && e.engine === 'bing' && (
                     <div
                       style={{
+                        display: 'flex',
+                        gap: 4,
                         fontSize: 12,
                         color: palette.orange,
                         marginTop: 4,
                       }}
                     >
+                      <CircleAlert
+                        size={12}
+                        style={{ flex: 'none', marginTop: 3 }}
+                      />
                       还没有填 IndexNow 密钥（在发布方式里），Bing、Yandex
                       推送不了
                     </div>

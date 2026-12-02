@@ -10,7 +10,7 @@ import { Pill } from '@/pages/product/components/Pills';
 import { UploadDrawer } from '@/pages/product/fact-tasks/UploadDrawer';
 import { ImportRecordList } from '@/pages/product/products/cards/ImportRecords';
 import {
-  factsSummary,
+  FactsSummary,
   factsVerified,
   PLATFORM_META,
   PlatformChips,
@@ -181,7 +181,9 @@ const OperationsProductDetail: React.FC = () => {
     return <div style={{ color: palette.sub }}>正在加载…</div>;
   }
 
-  const label = `${product.brandName ?? ''} · ${product.mpnDisplay || product.mpnRaw}`;
+  const label = [product.brandName, product.mpnDisplay || product.mpnRaw]
+    .filter(Boolean)
+    .join(' · ');
   const verified = factsVerified(data.status);
   const platformTab = data.platforms.includes(tab as MarketingPlatform)
     ? (tab as MarketingPlatform)
@@ -224,7 +226,13 @@ const OperationsProductDetail: React.FC = () => {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title={`商品资料${data.status === 1 ? '尚未补全' : '尚未核对'}（${factsSummary(data)}）：营销内容可以先做，资料核对后才算营销完成`}
+          title={
+            <>
+              商品资料{data.status === 1 ? '尚未补全' : '尚未核对'}（
+              <FactsSummary v={data} />
+              ）：营销内容可以先做，资料核对后才算营销完成
+            </>
+          }
         />
       )}
       <ViewTabs

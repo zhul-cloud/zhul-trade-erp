@@ -264,20 +264,23 @@ export const ContentStatusPill: React.FC<{ status: number }> = ({ status }) => {
   return <Pill tone={s.tone}>{s.text}</Pill>;
 };
 
-/** 资料状态的一句话：谁在什么时候导入、核对 */
-export const factsSummary = (v: {
-  status: number;
-  factImportedAt?: string;
-  factImportedBy?: string;
-  factVerifiedAt?: string;
-  factVerifiedBy?: string;
-}) => {
+/** 资料状态的一句话：谁在什么时候导入、核对（显示姓名，不显示登录账号） */
+export const FactsSummary: React.FC<{
+  v: {
+    status: number;
+    factImportedAt?: string;
+    factImportedBy?: string;
+    factVerifiedAt?: string;
+    factVerifiedBy?: string;
+  };
+}> = ({ v }) => {
+  const verified = factsVerified(v.status) && !!v.factVerifiedAt;
+  const who = useUserName(verified ? v.factVerifiedBy : v.factImportedBy);
   const fmt = (t?: string) => (t ? dayjs(t).format('MM-DD HH:mm') : '');
-  if (factsVerified(v.status) && v.factVerifiedAt)
-    return `${fmt(v.factVerifiedAt)} ${v.factVerifiedBy} 已核对`;
+  if (verified) return <>{`${fmt(v.factVerifiedAt)} ${who} 已核对`}</>;
   if (v.factImportedAt)
-    return `${fmt(v.factImportedAt)} ${v.factImportedBy} 导入了资料包，还没人核对`;
-  return '还没有导入资料包';
+    return <>{`${fmt(v.factImportedAt)} ${who} 导入了资料包，还没人核对`}</>;
+  return <>还没有导入资料包</>;
 };
 
 /** 营销包下载范围：全部启用平台、某个平台、独立站俄文 */
@@ -409,7 +412,7 @@ export const FactsStatusBar: React.FC<{
           {verified ? '资料已核对' : STAGES[data.status]?.text}
         </Pill>
         <span style={{ fontSize: 13, color: palette.sub }}>
-          {factsSummary(data)}
+          <FactsSummary v={data} />
         </span>
         {notes.length > 0 && (
           <Button

@@ -81,6 +81,14 @@ const canRepush = (r: IndexRecord) =>
   r.engine !== 'google' && (r.status === ST.failed || r.status === ST.pending);
 const canIndex = (r: IndexRecord) => r.status !== ST.indexed;
 
+/** 型号单行省略，不在连字符处折成两行 */
+const oneLine: React.CSSProperties = {
+  display: 'block',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
 /** 运营管理 → 收录任务：独立站链接在 Google、Bing、Yandex 的提交与收录 */
 const IndexTasksPage: React.FC = () => {
   const { message, modal } = App.useApp();
@@ -251,7 +259,7 @@ const IndexTasksPage: React.FC = () => {
     {
       title: '链接',
       key: 'url',
-      width: 290,
+      width: 280,
       fixed: 'left',
       render: (_, r) => (
         <div style={{ minWidth: 0 }}>
@@ -290,11 +298,17 @@ const IndexTasksPage: React.FC = () => {
               {r.brandName || '—'}
             </div>
             {r.productId ? (
-              <Link to={`/operations/listings/${r.productId}`}>
+              <Link
+                to={`/operations/listings/${r.productId}`}
+                title={r.model}
+                style={oneLine}
+              >
                 <b>{r.model}</b>
               </Link>
             ) : (
-              <b>{r.model}</b>
+              <b title={r.model} style={oneLine}>
+                {r.model}
+              </b>
             )}
           </div>
         ) : (
@@ -315,7 +329,7 @@ const IndexTasksPage: React.FC = () => {
         </span>
       ),
       key: 'status',
-      width: 200,
+      width: 190,
       render: (_, r) => <StatusCell r={r} />,
     },
     {
