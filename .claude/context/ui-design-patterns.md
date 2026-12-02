@@ -373,6 +373,7 @@ import {
 | 危险确认 | `useConfirmDanger()`（`src/components/ConfirmDanger`） | `confirm({ title, content, okText, cancelText, width, onOk })`：标题是写明对象的问句（「删除客户「ABC」？」，不写「确认删除」「确认要…吗」），内容只写后果，按钮写动作（默认「删除」，不加「确认」），需要劝阻时取消写「再想想」或「留下」，默认焦点在「取消」；放弃未保存修改也用它；左侧 40 圆错误浅底图标，删除为垃圾桶、其余为警告三角。危险实底按钮深色下用深色字（亮红底上白字只有 2.7:1） |
 | 人名 | `UserName`、`useUserName`（`src/components/UserName`） | 创建人、更新人存的是登录账号，显示姓名（同一轮渲染的账号合并成一次 `/api/v1/system/users/names` 查询；登录、退出时清空缓存，查询失败先显示账号、下次再查）；系统写入显示「系统」。确认人、操作人、作废人等其他存账号的字段同样经它显示，不直接显示账号（lint:ui `user-name` 把关，2026-11-28）。`.by` 和键值对里的 `paidBy` 等也算（UI-126） |
 | 看板筛选 | `FilterPopover`（`src/components/ListLayout`） | 选了就生效、没有「查询」的看板（如供应链跟进各板块）：工具栏只留阶段芯片、搜索、负责人和操作按钮，次要条件（品牌、品类、热度、优先级、「只看」类开关）收进「筛选」弹层（按钮显示生效数量，弹层打开时焦点进第一个条件），已生效的条件用 `FilterChip` 显示在工具栏上、能直接去掉；1366 宽下工具栏保持一行（D60） |
+| 文件名 | `FileName`（`src/components/FileName`） | 附件、照片格子下的文件名：最多两行，超过 30 字省略中间、保留结尾和扩展名，悬停看全名。窄格子里不写单行省略，否则只剩「IMG_2026…」分不清是哪张（UI-131） |
 | 字段标题 | `FieldLabel`（`src/components/FieldLabel`） | `required`、`hint`、`style`（只用来调上边距）。不用 antd `Form` 的弹窗、抽屉统一用它，不在页面里各写一份标签（UI-129） |
 | 字段报错 | `useFieldErrors(rules, resetKey)`（`src/components/FieldErrors`） | `rules` 写每个字段当前的错误（没有传 `false`），`resetKey` 传 `open` 或编辑对象；提交前 `if (!errs.validate()) return`，控件写 `status={errs.status('amount')}`，下面放 `{errs.error('amount')}`。写在条件返回之前 |
 | 列设置 | `useColumnSettings`（`src/components/ColumnSettings`） | 列表工具栏右侧的「列」按钮：勾选显示、拖动排序、恢复默认，按用户按页面记住；「创建」「更新」默认收起，页面用 `hidden` 指定其他默认收起的列（D55）。按钮可以放在表格卡片外（筛选行、页头）：可用宽度量的是表格本身，不是按钮所在的容器 |
