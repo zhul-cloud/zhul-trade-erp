@@ -42,7 +42,9 @@ import com.zhul.erp.modules.video.repository.VideoOutputMapper;
 import com.zhul.erp.modules.video.repository.VideoTaskMapper;
 import com.zhul.erp.modules.video.support.ScriptRules;
 import com.zhul.erp.modules.video.support.VideoSettings;
+import com.zhul.erp.modules.product.content.support.MarketingChangedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -113,6 +115,7 @@ public class VideoTaskService {
     private final VideoSettings settings;
     private final ObjectMapper objectMapper;
     private final VideoFacts productFacts;
+    private final ApplicationEventPublisher events;
 
     // ================================================================ 列表与详情
 
@@ -577,6 +580,10 @@ public class VideoTaskService {
         finishReview(t, VideoConstants.STATUS_APPROVED, "");
         addLog(t, VideoConstants.LOG_APPROVE, t.getCurrentVersion(), "");
         reindex(t);
+        // 视频入口（openspec listing-video-entry）：按启用平台进入发品任务；候选并入的按主商品，候选未建档的由建档时补上
+        ProductDO p = productMapper.selectById(t.getProductId());
+        Long main = p != null && p.getMergedIntoId() != null ? p.getMergedIntoId() : t.getProductId();
+        events.publishEvent(new MarketingChangedEvent(t.getTenantId(), List.of(main)));
         return detail(id);
     }
 

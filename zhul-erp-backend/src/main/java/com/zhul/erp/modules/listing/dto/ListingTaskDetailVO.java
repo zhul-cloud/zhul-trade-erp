@@ -16,6 +16,10 @@ public class ListingTaskDetailVO {
     private List<MediaItemVO> ownMedia = new ArrayList<>();
     /** 选了参考素材时，参考型号的可发客户图片和视频 */
     private List<MediaItemVO> referenceMedia = new ArrayList<>();
+    /** 资料待补的任务还缺的项：资料待核、各语言或平台的营销内容未写入（其他状态为空） */
+    private List<String> missing = new ArrayList<>();
+    /** 这个商品最近一次 AI 生成（资料待补时在这里发起和确认） */
+    private com.zhul.erp.modules.product.content.dto.ContentAiJobVO ai;
     /** 独立站任务的站点信息（其他平台为空） */
     private SiteInfo site;
 

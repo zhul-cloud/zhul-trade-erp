@@ -17,6 +17,15 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
     String CONTENT_AT = "(CASE l.platform WHEN 'alibaba' THEN t.alibaba_at WHEN 'mic' THEN t.mic_at "
             + "WHEN 'social' THEN t.social_at ELSE GREATEST(COALESCE(t.en_at, t.ru_at), COALESCE(t.ru_at, t.en_at)) END)";
 
+    /**
+     * 有通过的视频（实拍发品）：视频任务有审核通过的视频；候选商品并入后按主商品算（视频任务仍指向候选）。
+     * 用 product_video_output 的「已通过」判断，重新生成、退回时之前通过的视频仍在素材库，不受影响。
+     */
+    String VIDEO_FROM = "FROM product_video_task v JOIN product_video_output o ON o.task_id = v.id AND o.status = 2 "
+            + "AND o.deleted_at IS NULL JOIN product vp ON vp.id = v.product_id WHERE v.deleted_at IS NULL ";
+    /** 这家公司有通过视频的商品（主商品 ID） */
+    String VIDEO_PRODUCTS = "SELECT COALESCE(vp.merged_into_id, v.product_id) " + VIDEO_FROM + "AND v.tenant_id = #{tenantId}";
+
     /** 本型号有用于发品的素材 */
     String HAS_OWN = "EXISTS (SELECT 1 FROM media_item m WHERE m.tenant_id = l.tenant_id AND m.asset_key = l.asset_key "
             + "AND m.for_listing = 1 AND m.kind IN (1, 2) AND m.deleted_at IS NULL)";
@@ -37,20 +46,23 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "<if test='categoryId != null'> AND (p.category_id = #{categoryId} OR p.category_id IN (SELECT c.id FROM product_category c "
             + "WHERE c.parent_id = #{categoryId} AND c.deleted_at IS NULL))</if>"
             + "<if test='keyword != null'> AND (p.product_name LIKE CONCAT('%', #{keyword}, '%') OR p.mpn_raw LIKE CONCAT('%', #{keyword}, '%')"
-            + "<if test='mpn != null'> OR p.mpn_normalized LIKE CONCAT('%', #{mpn}, '%')</if>)</if>)</if>";
+            + "<if test='mpn != null'> OR p.mpn_normalized LIKE CONCAT('%', #{mpn}, '%')</if>)</if>)</if>"
+            + "<if test=\"mode == 'video'\"> AND l.product_id IN (" + VIDEO_PRODUCTS + ")</if>"
+            + "<if test=\"mode == 'model'\"> AND l.product_id NOT IN (" + VIDEO_PRODUCTS + ")</if>";
 
-    /** 按商品汇总各平台任务：待发布（含发布中）、待确认上线、内容有更新、待替换素材、已发布、已取消的平台数 */
-    String BY_PRODUCT = "SELECT l.product_id, MAX(l.update_time) AS update_time, SUM(l.status IN (1, 4)) AS pending, SUM(l.status = 5) AS unconfirmed, "
+    /** 按商品汇总各平台任务：待发布（含发布中）、资料待补、待确认上线、内容有更新、待替换素材、已发布、已取消的平台数 */
+    String BY_PRODUCT = "SELECT l.product_id, MAX(l.update_time) AS update_time, SUM(l.status IN (1, 4)) AS pending, SUM(l.status = 6) AS need, SUM(l.status = 5) AS unconfirmed, "
             + "SUM(" + UPDATED + ") AS updated, SUM(" + NEED_REPLACE + ") AS need_replace, SUM(l.status = 2) AS published, "
             + "SUM(l.status = 3) AS cancelled, COUNT(*) AS total " + FROM + FILTER + " GROUP BY l.product_id";
 
     /** 商品页签（spec「发品任务列表」） */
     String TAB = "<choose>"
             + "<when test=\"tab == 'pending'\"> HAVING pending &gt; 0</when>"
+            + "<when test=\"tab == 'need'\"> HAVING need &gt; 0</when>"
             + "<when test=\"tab == 'unconfirmed'\"> HAVING unconfirmed &gt; 0</when>"
             + "<when test=\"tab == 'updated'\"> HAVING updated &gt; 0</when>"
             + "<when test=\"tab == 'replace'\"> HAVING need_replace &gt; 0</when>"
-            + "<when test=\"tab == 'published'\"> HAVING pending = 0 AND published &gt; 0</when>"
+            + "<when test=\"tab == 'published'\"> HAVING pending = 0 AND need = 0 AND published &gt; 0</when>"
             + "<when test=\"tab == 'cancelled'\"> HAVING cancelled = total</when>"
             + "</choose>";
 
@@ -65,21 +77,21 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "LIMIT #{offset}, #{size}</script>")
     List<Long> pageProducts(@Param("tenantId") Integer tenantId, @Param("tab") String tab,
                             @Param("brandId") Long brandId, @Param("categoryId") Long categoryId,
-                            @Param("keyword") String keyword, @Param("mpn") String mpn,
+                            @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode,
                             @Param("offset") long offset, @Param("size") long size);
 
     @Select("<script>SELECT COUNT(*) FROM (" + BY_PRODUCT + TAB + ") x</script>")
     long countProducts(@Param("tenantId") Integer tenantId, @Param("tab") String tab,
                        @Param("brandId") Long brandId, @Param("categoryId") Long categoryId,
-                       @Param("keyword") String keyword, @Param("mpn") String mpn);
+                       @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode);
 
-    /** 各页签的商品数：pending、updated、replace、published、cancelled、all */
-    @Select("<script>SELECT COALESCE(SUM(x.pending &gt; 0), 0) AS pending, COALESCE(SUM(x.unconfirmed &gt; 0), 0) AS unconfirmed, COALESCE(SUM(x.updated &gt; 0), 0) AS updated, "
-            + "COALESCE(SUM(x.need_replace &gt; 0), 0) AS `replace`, COALESCE(SUM(x.pending = 0 AND x.published &gt; 0), 0) AS published, "
+    /** 各页签的商品数：pending、need、updated、replace、published、cancelled、all */
+    @Select("<script>SELECT COALESCE(SUM(x.pending &gt; 0), 0) AS pending, COALESCE(SUM(x.need &gt; 0), 0) AS need, COALESCE(SUM(x.unconfirmed &gt; 0), 0) AS unconfirmed, COALESCE(SUM(x.updated &gt; 0), 0) AS updated, "
+            + "COALESCE(SUM(x.need_replace &gt; 0), 0) AS `replace`, COALESCE(SUM(x.pending = 0 AND x.need = 0 AND x.published &gt; 0), 0) AS published, "
             + "COALESCE(SUM(x.cancelled = x.total), 0) AS cancelled, COUNT(*) AS `all` FROM (" + BY_PRODUCT + ") x</script>")
     Map<String, Object> productCounts(@Param("tenantId") Integer tenantId,
                                       @Param("brandId") Long brandId, @Param("categoryId") Long categoryId,
-                                      @Param("keyword") String keyword, @Param("mpn") String mpn);
+                                      @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode);
 
     /** 这些商品的全部平台任务连同提醒 */
     @Select("<script>" + ROW + "FROM listing_task l LEFT JOIN product_content_task t ON t.tenant_id = l.tenant_id "
@@ -98,9 +110,12 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
     @Select("SELECT id FROM listing_task WHERE id = #{id} AND tenant_id = #{tenantId} AND deleted_at IS NULL FOR UPDATE")
     Long lock(@Param("id") Long id, @Param("tenantId") Integer tenantId);
 
-    /** 有该商品营销任务的公司（资料核对后对这些公司重算） */
-    @Select("<script>SELECT DISTINCT tenant_id FROM product_content_task WHERE deleted_at IS NULL AND product_id IN "
-            + "<foreach collection='productIds' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    /** 有该商品营销任务或通过视频的公司（资料核对、候选建档或并入后对这些公司重算；视频按候选并入的主商品匹配） */
+    @Select("<script>SELECT tenant_id FROM product_content_task WHERE deleted_at IS NULL AND product_id IN "
+            + "<foreach collection='productIds' item='id' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " UNION SELECT v.tenant_id " + VIDEO_FROM + "AND (v.product_id IN "
+            + "<foreach collection='productIds' item='id' open='(' separator=',' close=')'>#{id}</foreach> OR vp.merged_into_id IN "
+            + "<foreach collection='productIds' item='id' open='(' separator=',' close=')'>#{id}</foreach>)</script>")
     List<Integer> tenantsOf(@Param("productIds") Collection<Long> productIds);
 
     /** 各平台各状态的任务数（工作台「平台发布进度」） */
@@ -113,14 +128,21 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "AND l.deleted_at IS NULL AND " + NEED_MEDIA + "</script>")
     long needMediaProducts(@Param("tenantId") Integer tenantId);
 
-    /** 有营销写入的公司（启动补齐用，显式跨公司） */
-    @Select("SELECT DISTINCT tenant_id FROM product_content_task WHERE deleted_at IS NULL "
-            + "AND (alibaba_at IS NOT NULL OR mic_at IS NOT NULL OR social_at IS NOT NULL OR en_at IS NOT NULL OR ru_at IS NOT NULL)")
+    /** 有营销写入或通过视频的公司（启动补齐用，显式跨公司） */
+    @Select("SELECT tenant_id FROM product_content_task WHERE deleted_at IS NULL "
+            + "AND (alibaba_at IS NOT NULL OR mic_at IS NOT NULL OR social_at IS NOT NULL OR en_at IS NOT NULL OR ru_at IS NOT NULL) "
+            + "UNION SELECT v.tenant_id " + VIDEO_FROM)
     List<Integer> tenantsWithContent();
 
-    /** 这家公司有营销写入的商品（平台设置修改后重算） */
+    /** 这家公司有营销写入或通过视频的商品（平台设置修改后、启动补齐时重算） */
     @Select("SELECT product_id FROM product_content_task WHERE tenant_id = #{tenantId} AND deleted_at IS NULL "
             + "AND (alibaba_at IS NOT NULL OR mic_at IS NOT NULL OR social_at IS NOT NULL OR en_at IS NOT NULL OR ru_at IS NOT NULL) "
-            + "ORDER BY product_id")
+            + "UNION " + VIDEO_PRODUCTS + " ORDER BY 1")
     List<Long> writtenProducts(@Param("tenantId") Integer tenantId);
+
+    /** 这些商品里有通过视频的（主商品 ID；候选并入的按主商品算） */
+    @Select("<script>SELECT DISTINCT COALESCE(vp.merged_into_id, v.product_id) " + VIDEO_FROM + "AND v.tenant_id = #{tenantId} "
+            + "AND (v.product_id IN <foreach collection='productIds' item='id' open='(' separator=',' close=')'>#{id}</foreach> "
+            + "OR vp.merged_into_id IN <foreach collection='productIds' item='id' open='(' separator=',' close=')'>#{id}</foreach>)</script>")
+    List<Long> videoProducts(@Param("tenantId") Integer tenantId, @Param("productIds") Collection<Long> productIds);
 }

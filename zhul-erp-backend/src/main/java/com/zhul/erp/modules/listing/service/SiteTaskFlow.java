@@ -66,7 +66,8 @@ public class SiteTaskFlow {
         ListingTaskDO t = lock(taskId);
         requireAuto(t);
         if (!CAN_BEGIN.contains(t.getStatus())) {
-            throw new BizException(t.getStatus() == ListingConstants.STATUS_PUBLISHING ? "任务正在发布中" : "任务已取消，不能发布");
+            throw new BizException(t.getStatus() == ListingConstants.STATUS_PUBLISHING ? "任务正在发布中"
+                    : t.getStatus() == ListingConstants.STATUS_NEED_CONTENT ? "资料待补，补齐后才能发布" : "任务已取消，不能发布");
         }
         update(taskId, w -> w.set(ListingTaskDO::getStatus, ListingConstants.STATUS_PUBLISHING)
                 .set(ListingTaskDO::getReleaseId, releaseId));

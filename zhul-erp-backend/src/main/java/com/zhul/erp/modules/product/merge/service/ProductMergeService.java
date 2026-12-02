@@ -14,7 +14,9 @@ import com.zhul.erp.modules.product.merge.repository.ProductMergeMapper;
 import com.zhul.erp.modules.product.repository.ProductMapper;
 import com.zhul.erp.modules.product.support.DocumentProductTables;
 import com.zhul.erp.modules.product.support.ProductOrderCodes;
+import com.zhul.erp.modules.product.content.support.MarketingChangedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -46,6 +48,7 @@ public class ProductMergeService {
     private final ProductOrderCodes orderCodes;
     private final CurrentUserResolver currentUser;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher events;
 
     /** 一个商品被各类单据明细引用的条数（按登记顺序，只列大于 0 的），键为单据类型名称 */
     public Map<String, Long> references(Long productId) {
@@ -136,6 +139,8 @@ public class ProductMergeService {
         m.setOperatorTenantId(tenant == null ? 0 : tenant);
         mergeMapper.insert(m);
         log.info("商品合并，fromId={}, toId={}, affected={}", fromId, toId, byTable);
+        // 候选的视频任务按主商品进入发品任务（openspec listing-video-entry）
+        events.publishEvent(new MarketingChangedEvent(null, List.of(toId)));
         return affected;
     }
 

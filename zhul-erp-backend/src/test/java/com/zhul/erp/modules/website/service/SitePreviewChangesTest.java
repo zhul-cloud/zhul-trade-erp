@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /** 与上次发布的差异：逐字段比较的边界 */
 class SitePreviewChangesTest {
 
-    private final SitePreviewService service = new SitePreviewService(null, null, null, null, null, new ObjectMapper());
+    private final SitePreviewService service = new SitePreviewService(null, null, null, null, null, null, new ObjectMapper());
 
     @Test
     void emptyValues_areSame_numbersByValue_realChangeReported() {
