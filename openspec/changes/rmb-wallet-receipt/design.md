@@ -37,12 +37,12 @@
 
 ### 3. 偏离提示由前端做，后端只做硬校验
 
-5% 偏离只是提醒（可以确认保存），由前端用系统汇率接口计算并弹确认；后端只校验两个金额大于 0、账户币种合法。这样后端规则简单，测试也不依赖当日汇率。
+5% 偏离只是提醒（可以确认保存；阈值用户 2026-12-02 确认），由前端用系统汇率接口计算并弹确认；后端只校验两个金额大于 0、账户币种合法。这样后端规则简单，测试也不依赖当日汇率。
 
 ### 4. 认领：人民币未认领到账在认领时改写
 
 - 候选列表：外币单据额外列出 CNY 未认领到账，标「人民币」。
-- 认领请求带 `offsetAmount`：把原 `currency_code=CNY, amount=¥X` 改写为 `currency_code=单据币种, amount=offset, received_currency=CNY, received_amount=¥X`，汇率重算，`rate_source=RATE_RMB`。
+- 由认领的业务员填抵扣金额，财务可取消认领（用户 2026-12-02 确认）。认领请求带 `offsetAmount`：把原 `currency_code=CNY, amount=¥X` 改写为 `currency_code=单据币种, amount=offset, received_currency=CNY, received_amount=¥X`，汇率重算，`rate_source=RATE_RMB`。
 - 取消认领：`received_currency` 为 CNY 的，恢复 `currency_code=CNY, amount=received_amount`，清空两列，汇率回到 1。写日志时记下原抵扣金额。
 - 未认领的人民币到账本来就是 `SETTLE_NA`，认领前后都不参与结汇。
 
