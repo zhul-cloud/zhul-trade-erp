@@ -592,7 +592,7 @@ export const SpecSummaryBlock: React.FC<{
   };
 
   const empty = !text;
-  const warn = empty && editing === undefined;
+  // 未填写时只靠「独立站发布会被拦下」标签提醒，整块不再铺警告底（一处一个信号，ui-redesign S5）
   return (
     <div
       style={{
@@ -601,7 +601,7 @@ export const SpecSummaryBlock: React.FC<{
         padding: '14px 16px',
         marginBottom: 16,
         borderRadius: 8,
-        background: warn ? palette.orangeSoft : palette.inset,
+        background: palette.inset,
       }}
     >
       <div

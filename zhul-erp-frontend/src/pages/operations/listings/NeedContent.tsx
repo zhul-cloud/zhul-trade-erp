@@ -179,7 +179,7 @@ const NeedContent: React.FC<{
         open={reviewing && !!ai}
         product={{
           id: t.productId,
-          label: `${t.brand ?? ''} · ${t.model ?? ''}`,
+          label: [t.brand, t.model].filter(Boolean).join(' · '),
         }}
         aiJobId={ai?.id}
         onClose={() => setReviewing(false)}

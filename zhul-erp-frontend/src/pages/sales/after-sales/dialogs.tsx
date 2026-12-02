@@ -1092,7 +1092,13 @@ export const ReplacementModal: React.FC<{
               soItemId: i.id,
               model: i.model,
               brand: i.brand ?? '',
-              hint: `${i.brand ?? ''} · 订单 ${i.quantity} 个 · 原单价 ${formatAmount(i.declaredPrice ?? i.unitPrice, o.currencyCode)}`,
+              hint: [
+                i.brand,
+                `订单 ${i.quantity} 个`,
+                `原单价 ${formatAmount(i.declaredPrice ?? i.unitPrice, o.currencyCode)}`,
+              ]
+                .filter(Boolean)
+                .join(' · '),
               checked: picked.has(i.id),
               quantity: picked.get(i.id) ?? 1,
               max: i.quantity,

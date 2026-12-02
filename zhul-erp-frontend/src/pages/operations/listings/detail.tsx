@@ -47,7 +47,7 @@ const ListingProductDetail: React.FC = () => {
     data.tasks.find((t) => t.platform === wanted) ??
     data.tasks.find((t) => t.status === 1) ??
     data.tasks[0];
-  const label = `${data.brand ?? ''} · ${data.model}`;
+  const label = [data.brand, data.model].filter(Boolean).join(' · ');
   const status = TABS.find((t) => t.key === data.status);
 
   return (

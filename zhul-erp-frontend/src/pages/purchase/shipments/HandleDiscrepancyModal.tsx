@@ -124,7 +124,9 @@ const HandleDiscrepancyModal: React.FC<{
       destroyOnHidden
     >
       <div style={{ color: palette.sub, marginBottom: 12 }}>
-        {target.model} · {target.brand} · {target.poNo} · {target.grNo}
+        {[target.model, target.brand, target.poNo, target.grNo]
+          .filter(Boolean)
+          .join(' · ')}
       </div>
       <div
         style={{

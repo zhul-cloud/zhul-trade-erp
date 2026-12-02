@@ -1464,25 +1464,34 @@ const OrderDetail: React.FC = () => {
                   ) : (
                     <Landmark size="1em" style={{ color: palette.mute }} />
                   )}
-                  <b style={{ color: palette.ink }}>
+                  {/* 认领人写在下一行，类型不再带「（认领）」；侧栏 340 宽，类型与金额不折行，单号放不下时省略 */}
+                  <b style={{ color: palette.ink, whiteSpace: 'nowrap' }}>
                     {slip
                       ? '水单'
                       : r.paymentMethod === 'CREDIT'
                         ? '余额抵扣'
                         : r.platformOrderNo
                           ? '平台收款'
-                          : r.claimedAt
-                            ? '到账（认领）'
-                            : '到账'}
+                          : '到账'}
                   </b>
                   {r.receiptNo && (
                     <button
                       type="button"
                       className="zhul-link zhul-link-doc"
-                      style={{ fontSize: 12 }}
+                      title={r.receiptNo}
+                      style={{ fontSize: 12, minWidth: 0, overflow: 'hidden' }}
                       onClick={() => history.push(`/finance/receipts/${r.id}`)}
                     >
-                      {r.receiptNo}
+                      <span
+                        style={{
+                          display: 'block',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {r.receiptNo}
+                      </span>
                     </button>
                   )}
                   {slip ? (
@@ -1496,6 +1505,7 @@ const OrderDetail: React.FC = () => {
                     style={{
                       ...num,
                       marginLeft: 'auto',
+                      whiteSpace: 'nowrap',
                       color: palette.ink,
                       textDecoration: voided ? 'line-through' : undefined,
                     }}
@@ -1523,8 +1533,8 @@ const OrderDetail: React.FC = () => {
                   )}
                   {[
                     r.paymentMethodName,
-                    r.claimedByName
-                      ? `${r.claimedByName} 认领`
+                    r.claimedAt
+                      ? `${r.claimedByName ?? ''} ${dayjs(r.claimedAt).format('MM-DD')} 认领`
                       : `${r.operatorName ?? ''}${slip ? '上传' : '登记'}`,
                     r.platformOrderNo && `订单号 ${r.platformOrderNo}`,
                     (r.platformFee ?? 0) > 0 &&

@@ -1048,7 +1048,9 @@ export const ClassifyModal: React.FC<{
                 }
                 sub={
                   g.model
-                    ? `${brandName ?? ''} · ${g.signalIds.length} 条信号`
+                    ? [brandName, `${g.signalIds.length} 条信号`]
+                        .filter(Boolean)
+                        .join(' · ')
                     : `${g.signalIds.length} 条没有型号的信号`
                 }
               />

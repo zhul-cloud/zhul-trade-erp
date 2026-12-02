@@ -310,7 +310,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     load();
   };
 
-  const label = (t: ContentTask) => `${t.brandName ?? ''} · ${t.mpn}`;
+  const label = (t: ContentTask) =>
+    [t.brandName, t.mpn].filter(Boolean).join(' · ');
   const muted = <span style={{ color: palette.mute }}>—</span>;
 
   const factsCell = (t: ContentTask) => {
