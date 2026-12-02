@@ -281,10 +281,11 @@ export const customerApi = {
     request(`${BASE}/${id}/claim`, { method: 'POST', ...quiet }),
 
   /** 列表上方的「全部 / 已建档 / 待完善」数量（按数据范围，不带其他筛选） */
-  profileCounts: () =>
+  /** 按列表当前的筛选条件统计（建档状态本身不影响数量） */
+  profileCounts: (params: CustomerQuery) =>
     request<{ data: { all: number; done: number; pending: number } }>(
       `${BASE}/profile-counts`,
-      { method: 'GET', ...quiet },
+      { method: 'GET', params, ...quiet },
     ).then((r) => r.data),
 
   assignableOwners: () =>

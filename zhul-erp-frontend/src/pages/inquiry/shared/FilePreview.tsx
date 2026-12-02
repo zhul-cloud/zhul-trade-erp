@@ -8,6 +8,7 @@ import {
   Image,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import FileName from '@/components/FileName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { downloadFile, fileUrl } from '@/utils/fileLink';
 import { fileKind, imagePosition, type PreviewFile, stepImage } from './files';
@@ -99,17 +100,10 @@ export const FileTile: React.FC<{
         {!thumb && icon}
       </button>
       {showName && (
-        <span
-          style={{
-            fontSize: 12,
-            color: active ? palette.link : palette.sub,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {file.fileName}
-        </span>
+        <FileName
+          name={file.fileName}
+          style={{ color: active ? palette.link : palette.sub }}
+        />
       )}
     </div>
   );

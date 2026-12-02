@@ -10,6 +10,7 @@ import {
   UploadIcon,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import FileName from '@/components/FileName';
 import { ChoiceChips } from '@/components/ListLayout';
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { Card } from '@/pages/inquiry/shared/components';
@@ -374,29 +375,9 @@ const FileTile: React.FC<{
           <FileIcon file={file} size={26} />
         </button>
       )}
-      <div
-        style={{
-          display: 'flex',
-          gap: 4,
-          alignItems: 'baseline',
-          fontSize: 12,
-          color: palette.sub,
-        }}
-      >
-        <span
-          title={file.fileName}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {file.fileName}
-        </span>
-        {remove}
-      </div>
+      {/* 文件名单独占满格子宽度，最多两行；「删除」放在下一行，不再挤掉文件名 */}
+      <FileName name={file.fileName} style={{ color: palette.sub }} />
+      {remove && <div style={{ lineHeight: '16px' }}>{remove}</div>}
     </div>
   );
 };

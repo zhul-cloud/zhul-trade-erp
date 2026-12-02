@@ -65,14 +65,8 @@ const PendingPanel: React.FC<{ canEdit: boolean; version: number }> = ({
       .pending()
       .then((g) => {
         setGroups(g);
-        setPicked(
-          new Set(
-            g.flatMap((x) => [
-              ...x.outbounds.map((o) => `ob-${o.id}`),
-              ...x.directs.map((d) => `sd-${d.id}`),
-            ]),
-          ),
-        );
+        // 默认都不勾，由人勾选：一个客户的货可能要分几张运单、填不同的运费
+        setPicked(new Set());
       })
       .catch(() => setGroups([]));
   }, [version]);
@@ -129,7 +123,7 @@ const PendingPanel: React.FC<{ canEdit: boolean; version: number }> = ({
         </b>
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 12, color: palette.mute }}>
-          按客户分组，勾选后新建出运单
+          按客户分组，勾选要放进同一张运单的货
         </span>
       </div>
       <div
@@ -235,6 +229,21 @@ const PendingPanel: React.FC<{ canEdit: boolean; version: number }> = ({
                       .filter(Boolean)
                       .join(' ')}
                   </span>
+                  {(o.packMates?.length ?? 0) > 0 && (
+                    // 同组的单共用一批箱子，只能一起出运；要分开先拆开合并打包（后端也按整组校验）
+                    <span
+                      style={{
+                        flexBasis: '100%',
+                        paddingLeft: 24,
+                        fontSize: 12,
+                        color: palette.mute,
+                      }}
+                    >
+                      同一批箱子，只能一起出运。要分开，先到
+                      <Link to={DOC_PATHS.outbound(o.id)}>销售出库单</Link>
+                      撤销交货代并拆开合并打包
+                    </span>
+                  )}
                 </div>
               ))}
               {g.directs.map((d) => (
