@@ -1529,9 +1529,14 @@ const OrderDetail: React.FC = () => {
                     r.platformOrderNo && `订单号 ${r.platformOrderNo}`,
                     (r.platformFee ?? 0) > 0 &&
                       `平台手续费 ${formatAmount(r.platformFee ?? 0, cur)}`,
+                    slip &&
+                      r.receivedAmount &&
+                      `客户实付 ${formatAmount(r.receivedAmount, 'CNY')}`,
                     !slip &&
                       r.netAmountCny != null &&
-                      `实收 ${formatAmount(r.netAmountCny, 'CNY')}`,
+                      (r.rateSource === 6
+                        ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny, 'CNY')}（折合 ${Number(r.exchangeRate).toFixed(6)}）`
+                        : `实收 ${formatAmount(r.netAmountCny, 'CNY')}`),
                     r.note,
                     voided && r.voidReason ? `作废原因：${r.voidReason}` : '',
                   ]

@@ -9,4 +9,6 @@ public class ClaimReceiptRequest {
     @NotNull(message = "请选择要认领的到账")
     private Long receiptId;
     private Long slipId;
+    /** 抵扣金额（单据币种）：外币单据认领人民币到账时必填（openspec rmb-wallet-receipt） */
+    private java.math.BigDecimal offsetAmount;
 }

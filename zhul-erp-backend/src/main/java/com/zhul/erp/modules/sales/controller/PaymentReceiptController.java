@@ -46,8 +46,9 @@ public class PaymentReceiptController {
                                    @RequestParam(required = false) BigDecimal amount,
                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paidDate,
                                    @RequestParam(required = false) String paymentMethod,
-                                   @RequestParam(required = false) String note) {
-        return Result.ok(service.uploadSlip(id, files, amount, paidDate, paymentMethod, note));
+                                   @RequestParam(required = false) String note,
+                                   @RequestParam(required = false) BigDecimal receivedCny) {
+        return Result.ok(service.uploadSlip(id, files, amount, paidDate, paymentMethod, note, receivedCny));
     }
 
     @DeleteMapping("/{id}/slips/{slipId}")
@@ -108,7 +109,13 @@ public class PaymentReceiptController {
 
     @GetMapping("/receipt-settings")
     @PreAuthorize("@perm.canAccessMenu('/sales/pi') or @perm.has('sales:pi:receipt-confirm')")
-    public Result<Map<String, BigDecimal>> settings() {
-        return Result.ok(Map.of("feeTolerance", service.feeTolerance()));
+    public Result<Map<String, BigDecimal>> settings(@RequestParam(required = false) String currency) {
+        Map<String, BigDecimal> m = new java.util.HashMap<>(4);
+        m.put("feeTolerance", service.feeTolerance());
+        // 外币单据登记人民币收款时核对折合汇率（openspec rmb-wallet-receipt）
+        if (currency != null && !currency.isBlank()) {
+            m.put("systemRate", service.systemRate(currency));
+        }
+        return Result.ok(m);
     }
 }

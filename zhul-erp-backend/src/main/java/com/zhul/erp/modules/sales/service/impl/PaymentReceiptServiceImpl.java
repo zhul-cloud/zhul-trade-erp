@@ -78,6 +78,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private final com.zhul.erp.modules.finance.support.FxRates fxRates;
 
     private static final Set<String> SLIP_TYPES = Set.of("jpg", "png", "pdf");
+    private static final String CNY = "CNY";
     private static final Set<Integer> RECEIVABLE = Set.of(SalesConstants.PI_SENT, SalesConstants.PI_CONVERTED);
 
     private final BankAccountMapper bankAccountMapper;
@@ -104,24 +105,28 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private final com.zhul.erp.modules.finance.service.CreditUsageService creditUsage;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final com.zhul.erp.modules.sales.support.ReceiptNotices notices;
+    private final com.zhul.erp.modules.system.service.ExchangeRateService exchangeRates;
 
     // ---------------------------------------------------------------- 水单
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public PiVO uploadSlip(Long piId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note) {
-        doUploadSlip(Owner.of(requireReceivable(piId)), files, amount, paidDate, paymentMethod, note);
+    public PiVO uploadSlip(Long piId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
+                           BigDecimal receivedCny) {
+        doUploadSlip(Owner.of(requireReceivable(piId)), files, amount, paidDate, paymentMethod, note, receivedCny);
         return piService.detail(piId, null);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SalesOrderVO uploadOrderSlip(Long soId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note) {
-        doUploadSlip(Owner.of(requireOrder(soId, true)), files, amount, paidDate, paymentMethod, note);
+    public SalesOrderVO uploadOrderSlip(Long soId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
+                                        BigDecimal receivedCny) {
+        doUploadSlip(Owner.of(requireOrder(soId, true)), files, amount, paidDate, paymentMethod, note, receivedCny);
         return orderService.detail(soId);
     }
 
-    private void doUploadSlip(Owner o, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note) {
+    private void doUploadSlip(Owner o, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
+                              BigDecimal receivedCny) {
         PaymentMethods.Method method = paymentMethods.offline(paymentMethod);
         if (amount == null || amount.signum() <= 0) {
             throw new BizException("付款金额需要大于 0");
@@ -161,6 +166,15 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setExchangeRate(o.rate());
         r.setAmountCny(r.getAmount().multiply(o.rate()).setScale(2, RoundingMode.HALF_UP));
         r.setFeeDiff(BigDecimal.ZERO);
+        // 外币单据的客户实付人民币（选填）：财务登记人民币收款时带出；人民币单据不需要
+        if (receivedCny != null && !CNY.equals(o.currency())) {
+            BigDecimal cny = receivedCny.setScale(2, RoundingMode.HALF_UP);
+            if (cny.signum() <= 0) {
+                throw new BizException("客户实付人民币需要大于 0");
+            }
+            r.setReceivedCurrency(CNY);
+            r.setReceivedAmount(cny);
+        }
         r.setReceiptDate(paidDate);
         r.setFileKeys(toJson(stored));
         r.setNote(trim(note, 300));
@@ -283,12 +297,12 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         return claimableLinkOf(Owner.of(visibleOrder(soId)), receiptId, index);
     }
 
-    /** 只能看自己能认领的到账：未认领、有效、同币种 */
+    /** 只能看自己能认领的到账：未认领、有效、同币种（外币单据另含人民币到账） */
     private FileLink claimableLinkOf(Owner o, Long receiptId, int index) {
         PaymentReceiptDO r = receiptId == null ? null : receiptMapper.selectById(receiptId);
         if (r == null || r.getDeletedAt() != null || !Objects.equals(r.getTenantId(), o.tenantId())
                 || r.getKind() != SalesConstants.KIND_RECEIPT || r.getPiId() != null || r.getSoId() != null
-                || r.getStatus() != SalesConstants.RECORD_VALID || !Objects.equals(r.getCurrencyCode(), o.currency())) {
+                || r.getStatus() != SalesConstants.RECORD_VALID || !claimCurrencies(o).contains(r.getCurrencyCode())) {
             throw new BizException("到账记录不存在");
         }
         return fileLinkOf(r, index);
@@ -330,8 +344,13 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         }
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
         BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
-        if (!bank.getCurrencyCode().equals(o.currency())) {
+        // 外币单据可以用人民币账户收款（openspec rmb-wallet-receipt）：amount 是抵扣金额，另填实收人民币
+        boolean rmb = !CNY.equals(o.currency()) && CNY.equals(bank.getCurrencyCode());
+        if (!rmb && !bank.getCurrencyCode().equals(o.currency())) {
             throw new BizException("收款账户币种（" + bank.getCurrencyCode() + "）与" + o.label() + "币种（" + o.currency() + "）不同");
+        }
+        if (rmb && (req.getReceivedAmount() == null || req.getReceivedAmount().setScale(2, RoundingMode.HALF_UP).signum() <= 0)) {
+            throw new BizException("请填写实收人民币");
         }
         PaymentReceiptDO slip = req.getSlipId() == null ? null : requireFreeSlip(o, req.getSlipId());
         PaymentMethods.Method method = paymentMethods.offline(StringUtils.hasText(req.getPaymentMethod()) ? req.getPaymentMethod()
@@ -355,7 +374,11 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setKind(SalesConstants.KIND_RECEIPT);
         r.setCurrencyCode(o.currency());
         setMethod(r, method);
-        ReceiptMoney.apply(r, amount, BigDecimal.ZERO, fxRates.estimate(o.unitId(), o.currency()));
+        if (rmb) {
+            ReceiptMoney.applyRmb(r, amount, req.getReceivedAmount());
+        } else {
+            ReceiptMoney.apply(r, amount, BigDecimal.ZERO, fxRates.estimate(o.unitId(), o.currency()));
+        }
         r.setPayer("");
         r.setFeeDiff(feeDiff);
         r.setReceiptDate(req.getReceiptDate());
@@ -544,7 +567,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
                 .isNull(PaymentReceiptDO::getPiId)
                 .isNull(PaymentReceiptDO::getSoId)
                 .eq(PaymentReceiptDO::getKind, SalesConstants.KIND_RECEIPT)
-                .eq(PaymentReceiptDO::getCurrencyCode, o.currency())
+                .in(PaymentReceiptDO::getCurrencyCode, claimCurrencies(o))
                 .eq(PaymentReceiptDO::getStatus, SalesConstants.RECORD_VALID)
                 .isNull(PaymentReceiptDO::getDeletedAt)
                 .orderByDesc(PaymentReceiptDO::getReceiptDate)
@@ -577,8 +600,13 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             String other = ownerNo(r);
             throw new BizException("这笔到账已被 " + (other == null ? "其他单据" : other) + " 认领");
         }
-        if (!r.getCurrencyCode().equals(o.currency())) {
+        // 外币单据认领人民币到账：按人民币收款处理，抵扣金额由认领人填写（openspec rmb-wallet-receipt）
+        boolean rmb = !r.getCurrencyCode().equals(o.currency()) && CNY.equals(r.getCurrencyCode()) && !CNY.equals(o.currency());
+        if (!rmb && !r.getCurrencyCode().equals(o.currency())) {
             throw new BizException("币种不同（到账 " + r.getCurrencyCode() + "，" + o.label().trim() + " " + o.currency() + "），不能认领");
+        }
+        if (rmb && (req.getOffsetAmount() == null || req.getOffsetAmount().setScale(2, RoundingMode.HALF_UP).signum() <= 0)) {
+            throw new BizException("请填写抵扣金额（" + o.currency() + "）");
         }
         if (req.getSlipId() != null) {
             requireFreeSlip(o, req.getSlipId());
@@ -592,15 +620,28 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             BankAccountDO bank = bankAccountMapper.selectById(r.getBankAccountId());
             r.setBuMismatch(mismatch(bank == null ? null : bank.getBusinessUnitId(), o.unitId()));
         }
+        String before = ReceiptDocs.money(r);
+        if (rmb) {
+            // 原人民币到账：实收人民币 = 原到账金额，币种改为单据币种、金额改为抵扣金额
+            BigDecimal cny = r.getAmount();
+            r.setCurrencyCode(o.currency());
+            ReceiptMoney.applyRmb(r, req.getOffsetAmount(), cny);
+        }
         r.setSlipId(req.getSlipId());
         r.setClaimedBy(currentUserId());
         r.setClaimedAt(LocalDateTime.now());
         receiptMapper.updateById(r);
-        receiptDocs.log(r, "认领", "认领到 " + o.no());
+        receiptDocs.log(r, "认领", "认领到 " + o.no() + (rmb ? "，" + before + " 按人民币收款抵扣 " + o.currency() + " "
+                + r.getAmount().toPlainString() + "，折合汇率 " + r.getExchangeRate().toPlainString() : ""));
         refresh(o);
         notifyReceived(o, r);
         logService.recordOperateLog(o.menu(), "认领到账", null, Map.of(o.noKey(), o.no(),
                 "amount", r.getCurrencyCode() + " " + r.getAmount(), "payer", r.getPayer(), "receiptId", r.getId()));
+    }
+
+    /** 可认领的到账币种：同币种；外币单据另含人民币（人民币收款） */
+    private static List<String> claimCurrencies(Owner o) {
+        return CNY.equals(o.currency()) ? List.of(CNY) : List.of(o.currency(), CNY);
     }
 
     private void notifyReceived(Owner o, PaymentReceiptDO r) {
@@ -771,6 +812,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
                 sv.setKind(x.getKind());
                 sv.setAmount(x.getAmount());
                 sv.setAmountCny(x.getAmountCny());
+                sv.setReceivedCurrency(x.getReceivedCurrency());
+                sv.setReceivedAmount(x.getReceivedAmount());
                 sv.setPaymentMethod(x.getPaymentMethod());
                 sv.setPaymentMethodName(x.getPaymentMethodName());
                 sv.setReceiptDate(x.getReceiptDate());
@@ -821,6 +864,12 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private static LocalDate earliest(List<PaymentReceiptDO> slips) {
         return slips == null ? null : slips.stream().map(PaymentReceiptDO::getReceiptDate).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder()).orElse(null);
+    }
+
+    @Override
+    public BigDecimal systemRate(String currencyCode) {
+        com.zhul.erp.modules.system.service.ExchangeRateService.Snapshot s = exchangeRates.find(currencyCode);
+        return s == null ? null : s.rate();
     }
 
     @Override

@@ -106,7 +106,11 @@ export const NetCnyCell: React.FC<{ r: ReceiptRow }> = ({ r }) => {
               : palette.mute,
         }}
       >
-        {r.settleStatus ? SETTLE_NAMES[r.settleStatus] : '人民币'}{' '}
+        {r.settleStatus
+          ? SETTLE_NAMES[r.settleStatus]
+          : r.rateSource === 6
+            ? '人民币收款'
+            : '人民币'}{' '}
         {Number(r.exchangeRate).toFixed(6)}
       </div>
       {!!r.settleNos?.length && (

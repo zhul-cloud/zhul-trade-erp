@@ -2429,9 +2429,14 @@ const PiDetail: React.FC = () => {
                     !slip && r.feeDiff > 0
                       ? `中转差额 ${formatAmount(r.feeDiff, cur)}`
                       : '',
-                    !slip
-                      ? `实收 ${formatAmount(r.netAmountCny ?? r.amountCny, 'CNY')}${r.settleStatus === 1 || r.settleStatus === 2 ? '（未结汇 · 估算）' : r.settleStatus === 3 ? '（已结汇）' : ''}`
+                    slip && r.receivedAmount
+                      ? `客户实付 ${formatAmount(r.receivedAmount, 'CNY')}`
                       : '',
+                    !slip && r.rateSource === 6
+                      ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny ?? 0, 'CNY')}（折合 ${Number(r.exchangeRate).toFixed(6)}）`
+                      : !slip
+                        ? `实收 ${formatAmount(r.netAmountCny ?? r.amountCny, 'CNY')}${r.settleStatus === 1 || r.settleStatus === 2 ? '（未结汇 · 估算）' : r.settleStatus === 3 ? '（已结汇）' : ''}`
+                        : '',
                     r.note,
                     voided && r.voidReason ? `作废原因：${r.voidReason}` : '',
                   ]

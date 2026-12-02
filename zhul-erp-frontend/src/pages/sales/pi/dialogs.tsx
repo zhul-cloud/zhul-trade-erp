@@ -57,6 +57,12 @@ import {
   readBizError,
 } from '../service';
 import { fxEstimateText, PaymentMethodSelect } from './receiptDialogs';
+import {
+  deviationTooLarge,
+  isRmbAccount,
+  rateDeviation,
+  rmbRate,
+} from './rmbReceipt';
 import { defaultSlipAmount } from './slipAmount';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
@@ -564,8 +570,13 @@ export const PartyModal: React.FC<{
 
 // ---------------------------------------------------------------- 收款账户
 
-export const useBankOptions = (currency?: string) => {
+/** 收款账户选项：按币种筛；withRmb 时外币单据另列人民币账户（人民币收款，openspec rmb-wallet-receipt） */
+export const useBankOptions = (
+  currency?: string,
+  opts?: { withRmb?: boolean },
+) => {
   const [list, setList] = useState<BankOption[]>([]);
+  const withRmb = !!opts?.withRmb;
   useEffect(() => {
     bankOptionsApi
       .options()
@@ -573,8 +584,14 @@ export const useBankOptions = (currency?: string) => {
       .catch(() => setList([]));
   }, []);
   return useMemo(
-    () => list.filter((b) => !currency || b.currencyCode === currency),
-    [list, currency],
+    () =>
+      list.filter(
+        (b) =>
+          !currency ||
+          b.currencyCode === currency ||
+          (withRmb && isRmbAccount(currency, b.currencyCode)),
+      ),
+    [list, currency, withRmb],
   );
 };
 
@@ -601,7 +618,13 @@ export const SlipModal = <T extends ReceiptResult>({
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [note, setNote] = useState('');
   const [method, setMethod] = useState<string>();
+  /** 客户实付人民币（外币单据、微信或支付宝付款时选填，openspec rmb-wallet-receipt） */
+  const [receivedCny, setReceivedCny] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const askCny =
+    !!pi?.currencyCode &&
+    pi.currencyCode !== 'CNY' &&
+    (method === 'ALIPAY' || method === 'WECHAT');
 
   useEffect(() => {
     if (open) {
@@ -610,6 +633,7 @@ export const SlipModal = <T extends ReceiptResult>({
       setDate(dayjs());
       setNote('');
       setMethod(undefined);
+      setReceivedCny(null);
     }
   }, [open, pi]);
 
@@ -631,6 +655,7 @@ export const SlipModal = <T extends ReceiptResult>({
         date.format('YYYY-MM-DD'),
         note.trim() || undefined,
         method,
+        askCny ? (receivedCny ?? undefined) : undefined,
       );
       message.success('水单已上传，等财务确认到账');
       onDone(res);
@@ -724,13 +749,39 @@ export const SlipModal = <T extends ReceiptResult>({
           {errs.error('date')}
         </div>
       </div>
-      <div style={{ marginTop: 12 }}>
-        <FieldLabel>付款方式</FieldLabel>
-        <PaymentMethodSelect
-          online={false}
-          value={method}
-          onChange={setMethod}
-        />
+      <div
+        style={{
+          marginTop: 12,
+          display: 'grid',
+          gridTemplateColumns: askCny ? 'repeat(2, minmax(0, 1fr))' : '1fr',
+          gap: 12,
+        }}
+      >
+        <div>
+          <FieldLabel>付款方式</FieldLabel>
+          <PaymentMethodSelect
+            online={false}
+            value={method}
+            onChange={setMethod}
+          />
+        </div>
+        {askCny && (
+          <div>
+            <FieldLabel>客户实付人民币（选填）</FieldLabel>
+            <InputNumber
+              style={{ width: '100%' }}
+              prefix="CNY"
+              min={0.01}
+              precision={2}
+              value={receivedCny}
+              onChange={setReceivedCny}
+              aria-label="客户实付人民币"
+            />
+            <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+              财务登记到账时带出
+            </div>
+          </div>
+        )}
       </div>
       <div style={{ marginTop: 12 }}>
         <FieldLabel>说明（选填）</FieldLabel>
@@ -761,10 +812,13 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
 }) => {
   const { message, modal } = App.useApp();
   const { palette } = useAppTheme();
-  const banks = useBankOptions(pi?.currencyCode);
+  const banks = useBankOptions(pi?.currencyCode, { withRmb: true });
   const [bu] = useBusinessUnits();
   const [tolerance, setTolerance] = useState(50);
+  const [systemRate, setSystemRate] = useState<number | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
+  /** 人民币收款的实收人民币（openspec rmb-wallet-receipt） */
+  const [received, setReceived] = useState<number | null>(null);
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [bankId, setBankId] = useState<number>();
   const [slipId, setSlipId] = useState<number>();
@@ -783,29 +837,58 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
 
   useEffect(() => {
     if (!open) return;
+    const foreign =
+      pi?.currencyCode && pi.currencyCode !== 'CNY'
+        ? pi.currencyCode
+        : undefined;
     piApi
-      .receiptSettings()
-      .then((s) => setTolerance(Number(s.feeTolerance)))
-      .catch(() => setTolerance(50));
+      .receiptSettings(foreign)
+      .then((s) => {
+        setTolerance(Number(s.feeTolerance));
+        setSystemRate(s.systemRate == null ? null : Number(s.systemRate));
+      })
+      .catch(() => {
+        setTolerance(50);
+        setSystemRate(null);
+      });
     const slip = slips[0];
     setAmount(slip ? slip.amount : null);
+    setReceived(slip?.receivedAmount ?? null);
+    setBankId(undefined);
     setSlipId(slip?.id);
     setDate(dayjs());
     setFeeDiff(false);
     setNote('');
     setMethod(slip?.paymentMethod);
-  }, [open, slips]);
+  }, [open, slips, pi?.currencyCode]);
 
   // 默认取订单所属事业部的默认账户（spec system/bank-account）
   const ownBanks = bu.enabled
     ? banks.filter((b) => b.businessUnitId === pi?.businessUnitId)
     : banks;
-  const ownDefault = (ownBanks.find((b) => b.isDefault) ?? ownBanks[0])?.id;
+  const sameCurrency = (b: BankOption) => b.currencyCode === pi?.currencyCode;
+  const ownSame = ownBanks.filter(sameCurrency);
+  const ownRmb = ownBanks.filter((b) => !sameCurrency(b));
+  const ownDefault = (
+    ownSame.find((b) => b.isDefault) ??
+    ownSame[0] ??
+    ownBanks[0]
+  )?.id;
+  // 第一张水单填了客户实付人民币时，默认选付款渠道对得上的人民币账户
+  const firstSlip = slips[0];
+  const channelOf: Record<string, number> = { ALIPAY: 2, WECHAT: 3 };
+  const preferred = firstSlip?.receivedAmount
+    ? (
+        ownRmb.find(
+          (b) => b.payChannel === channelOf[firstSlip.paymentMethod ?? ''],
+        ) ?? ownRmb[0]
+      )?.id
+    : undefined;
   useEffect(() => {
     if (!bankId || !banks.some((b) => b.id === bankId)) {
-      setBankId(ownDefault ?? banks[0]?.id);
+      setBankId(preferred ?? ownDefault ?? banks[0]?.id);
     }
-  }, [banks, bankId, ownDefault]);
+  }, [banks, bankId, ownDefault, preferred]);
   // 收款账户与订单不属于同一事业部：提示可能收错，确认后仍可保存，收款计入订单的事业部
   const chosenBank = banks.find((b) => b.id === bankId);
   const mismatch =
@@ -830,28 +913,59 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     label: (
       <BankAccountLabel
         account={b}
-        hint={unit ? unitName(b.businessUnitId) : b.isDefault ? '默认' : ''}
+        currency={unit && !sameCurrency(b)}
+        hint={
+          unit
+            ? unitName(b.businessUnitId)
+            : b.isDefault && sameCurrency(b)
+              ? '默认'
+              : sameCurrency(b)
+                ? ''
+                : '人民币'
+        }
       />
     ),
   });
+  // 本单据的账户：有人民币账户时分「单据币种」「人民币收款」两组（openspec rmb-wallet-receipt）
+  const ownPrefix = bu.enabled
+    ? `${unitName(pi?.businessUnitId)}（本单据）· `
+    : '';
+  const ownGroups = ownRmb.length
+    ? [
+        {
+          label: `${ownPrefix}${pi?.currencyCode ?? ''}`,
+          options: ownSame.map((b) => bankOption(b)),
+        },
+        {
+          label: '人民币收款（客户付人民币时选）',
+          options: ownRmb.map((b) => bankOption(b)),
+        },
+      ]
+    : null;
   const bankOptions: SelectProps['options'] =
     showOther || otherChosen
       ? [
-          {
-            label: `${unitName(pi?.businessUnitId)}（本单据）`,
-            options: ownBanks.map((b) => bankOption(b)),
-          },
+          ...(ownGroups ?? [
+            {
+              label: `${unitName(pi?.businessUnitId)}（本单据）`,
+              options: ownBanks.map((b) => bankOption(b)),
+            },
+          ]),
           {
             label: '其他事业部',
             options: otherBanks.map((b) => bankOption(b, true)),
           },
         ]
-      : ownBanks.map((b) => bankOption(b));
+      : (ownGroups ?? ownBanks.map((b) => bankOption(b)));
 
   const remaining = pi?.remainingAmount ?? 0;
   const after = Math.round((remaining - (amount ?? 0)) * 100) / 100;
   const canFee = after > 0 && after <= tolerance;
   const cur = pi?.currencyCode ?? 'USD';
+  const rmb = isRmbAccount(pi?.currencyCode, chosenBank?.currencyCode);
+  const rate = rmb ? rmbRate(received, amount) : null;
+  const deviation = rateDeviation(rate, systemRate);
+  const tooFar = rmb && deviationTooLarge(deviation);
 
   const save = async () => {
     if (!pi || !amount || !date || !bankId) return;
@@ -861,6 +975,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         amount,
         receiptDate: date.format('YYYY-MM-DD'),
         bankAccountId: bankId,
+        receivedAmount: rmb ? (received ?? undefined) : undefined,
         slipId,
         feeDiff: canFee && feeDiff,
         paymentMethod: method,
@@ -877,14 +992,14 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
 
   const errs = useFieldErrors(
     {
-      amount: !amount && '请填写到账金额',
+      amount: !amount && (rmb ? '请填写抵扣金额' : '请填写到账金额'),
+      received: rmb && !received && '请填写实收人民币',
       date: !date && '请选择到账日期',
       bank: !bankId && '请选择收款账户',
     },
     open,
   );
-  const submit = () => {
-    if (!errs.validate()) return;
+  const checkOverpaid = () => {
     if (after < 0) {
       modal.confirm({
         title: `多收 ${formatAmount(-after, cur)}，将记为预收`,
@@ -894,6 +1009,21 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
       });
     } else {
       save();
+    }
+  };
+  const submit = () => {
+    if (!errs.validate()) return;
+    // 折合汇率偏离系统汇率超过 5%：先核对，确认后仍可保存（spec「人民币收取外币单据」）
+    if (tooFar && rate != null && systemRate != null) {
+      modal.confirm({
+        title: `折合汇率与系统汇率相差 ${deviation?.toFixed(2)}%`,
+        content: `实收 ${formatAmount(received ?? 0, 'CNY')} 抵扣 ${formatAmount(amount ?? 0, cur)}，折合 ${rate.toFixed(6)}；系统汇率 ${systemRate.toFixed(6)}。金额没填错吗？`,
+        okText: '保存',
+        cancelText: '返回修改',
+        onOk: checkOverpaid,
+      });
+    } else {
+      checkOverpaid();
     }
   };
 
@@ -1044,43 +1174,18 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         }}
       >
         {field(
-          '到账金额（银行实收）',
-          <InputNumber
-            style={{ width: '100%' }}
-            prefix={cur}
-            min={0.01}
-            precision={2}
-            value={amount}
-            onChange={setAmount}
-            aria-label="到账金额"
-            aria-required
-            status={errs.status('amount')}
-          />,
-          {
-            required: true,
-            help: fxEstimateText(cur),
-            below: errs.error('amount') ?? amountResult,
-          },
-        )}
-        {field(
-          '到账日期',
-          <DatePicker
-            style={{ width: '100%' }}
-            value={date}
-            onChange={setDate}
-            aria-label="到账日期"
-            aria-required
-            status={errs.status('date')}
-          />,
-          { required: true, below: errs.error('date') },
-        )}
-        {field(
           '收款账户',
           <Select
             style={{ width: '100%' }}
             status={errs.status('bank')}
             value={bankId}
-            onChange={setBankId}
+            onChange={(id) => {
+              setBankId(id);
+              // 选支付宝、微信账户时付款方式跟着带出（可再改）
+              const b = banks.find((x) => x.id === id);
+              if (b?.payChannel === 2) setMethod('ALIPAY');
+              if (b?.payChannel === 3) setMethod('WECHAT');
+            }}
             options={bankOptions}
             popupMatchSelectWidth={320}
             popupRender={(menu) => (
@@ -1124,11 +1229,12 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
               setSlipId(v);
               const s = slips.find((x) => x.id === v);
               if (s?.paymentMethod) setMethod(s.paymentMethod);
+              if (s?.receivedAmount) setReceived(s.receivedAmount);
             }}
             placeholder={slips.length === 0 ? '没有待确认的水单' : '选择水单'}
             options={slips.map((s) => ({
               value: s.id,
-              label: `${s.receiptDate ?? ''} ${formatAmount(s.amount, cur)}${s.note ? ` · ${s.note}` : ''}`,
+              label: `${s.receiptDate ?? ''} ${formatAmount(s.amount, cur)}${s.receivedAmount ? ` · 实付 ${formatAmount(s.receivedAmount, 'CNY')}` : ''}${s.note ? ` · ${s.note}` : ''}`,
             }))}
             aria-label="对应水单"
           />,
@@ -1184,6 +1290,168 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             )}
           </div>
         )}
+        {rmb ? (
+          <>
+            {field(
+              '实收人民币',
+              <InputNumber
+                style={{ width: '100%' }}
+                prefix="CNY"
+                min={0.01}
+                precision={2}
+                value={received}
+                onChange={setReceived}
+                aria-label="实收人民币"
+                aria-required
+                status={errs.status('received')}
+              />,
+              {
+                required: true,
+                help: '支付宝、微信或人民币银行卡上实际到的钱',
+                below: errs.error('received') ?? (
+                  <div
+                    style={{ marginTop: 6, fontSize: 12, color: palette.mute }}
+                  >
+                    账上实际到的钱
+                  </div>
+                ),
+              },
+            )}
+            {field(
+              '抵扣金额',
+              <InputNumber
+                style={{ width: '100%' }}
+                prefix={cur}
+                min={0.01}
+                precision={2}
+                value={amount}
+                onChange={setAmount}
+                aria-label="抵扣金额"
+                aria-required
+                status={errs.status('amount')}
+              />,
+              {
+                required: true,
+                help: `这笔人民币抵掉的 ${cur} 金额，计入已到账`,
+                below: errs.error('amount') ?? amountResult,
+              },
+            )}
+            {rate != null && (
+              <div
+                role={tooFar ? 'alert' : undefined}
+                style={{
+                  gridColumn: '1 / -1',
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  background: tooFar ? palette.orangeSoft : palette.inset,
+                  fontSize: 13,
+                }}
+              >
+                {tooFar ? (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontWeight: 600,
+                        color: palette.ink,
+                      }}
+                    >
+                      <TriangleAlert
+                        size={16}
+                        aria-hidden
+                        style={{ color: palette.orangeMain, flex: 'none' }}
+                      />
+                      折合汇率 {rate.toFixed(6)} 与系统汇率{' '}
+                      {systemRate?.toFixed(6)} 相差 {deviation?.toFixed(2)}
+                      %，请核对金额
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 4,
+                        fontSize: 12,
+                        color: palette.mute,
+                      }}
+                    >
+                      确认没填错也可以保存；人民币按实收金额入账，不走结汇
+                    </div>
+                  </>
+                ) : (
+                  <div
+                    style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+                  >
+                    <span style={{ color: palette.mute }}>折合汇率</span>
+                    <b style={{ ...num, color: palette.ink }}>
+                      {rate.toFixed(6)}
+                    </b>
+                    {systemRate != null && (
+                      <span style={{ color: palette.mute }}>
+                        · 系统汇率 {systemRate.toFixed(6)}（相差{' '}
+                        {deviation?.toFixed(2)}%）
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        marginLeft: 'auto',
+                        fontSize: 12,
+                        color: palette.mute,
+                      }}
+                    >
+                      不走结汇
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+            {field(
+              '到账日期',
+              <DatePicker
+                style={{ width: '100%' }}
+                value={date}
+                onChange={setDate}
+                aria-label="到账日期"
+                aria-required
+                status={errs.status('date')}
+              />,
+              { required: true, below: errs.error('date') },
+            )}
+          </>
+        ) : (
+          <>
+            {field(
+              '到账金额（银行实收）',
+              <InputNumber
+                style={{ width: '100%' }}
+                prefix={cur}
+                min={0.01}
+                precision={2}
+                value={amount}
+                onChange={setAmount}
+                aria-label="到账金额"
+                aria-required
+                status={errs.status('amount')}
+              />,
+              {
+                required: true,
+                help: fxEstimateText(cur),
+                below: errs.error('amount') ?? amountResult,
+              },
+            )}
+            {field(
+              '到账日期',
+              <DatePicker
+                style={{ width: '100%' }}
+                value={date}
+                onChange={setDate}
+                aria-label="到账日期"
+                aria-required
+                status={errs.status('date')}
+              />,
+              { required: true, below: errs.error('date') },
+            )}
+          </>
+        )}
         {field(
           '付款方式',
           <PaymentMethodSelect
@@ -1192,15 +1460,17 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             onChange={setMethod}
           />,
         )}
-        {field(
-          '说明（选填）',
-          <Input
-            value={note}
-            maxLength={300}
-            onChange={(e) => setNote(e.target.value)}
-            aria-label="说明"
-          />,
-        )}
+        <div style={rmb ? { gridColumn: '1 / -1' } : undefined}>
+          {field(
+            '说明（选填）',
+            <Input
+              value={note}
+              maxLength={300}
+              onChange={(e) => setNote(e.target.value)}
+              aria-label="说明"
+            />,
+          )}
+        </div>
       </div>
     </Modal>
   );

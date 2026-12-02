@@ -41,6 +41,7 @@ const RATE_SOURCE: Record<number, string> = {
   3: '估算',
   4: '按结汇',
   5: '余额抵扣',
+  6: '人民币收款',
 };
 
 type Settlement = ReceiptDoc['settlements'][number];
@@ -96,38 +97,65 @@ const ReceiptDocDetail: React.FC = () => {
     else await ledgerApi.voidUnclaimed(r.id, why);
   };
 
-  const amountRows: { label: string; value: React.ReactNode }[] = [
-    { label: '到账金额（毛额）', value: formatAmount(r.amount, cur) },
-    ...(r.platformFee > 0
-      ? [
-          {
-            label: '平台手续费',
-            value: `− ${formatAmount(r.platformFee, cur)}`,
-          },
-        ]
-      : []),
-    ...(r.feeDiff > 0
-      ? [
-          {
-            label: '银行中转手续费差额',
-            value: `− ${formatAmount(r.feeDiff, cur)}`,
-          },
-        ]
-      : []),
-    { label: '实收', value: <b>{formatAmount(r.netAmount, cur)}</b> },
-    ...(cur === 'CNY'
-      ? []
-      : [
-          {
-            label: '汇率',
-            value: `${Number(r.exchangeRate).toFixed(6)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
-          },
-          {
-            label: '实收人民币',
-            value: <b>{formatAmount(r.netAmountCny, 'CNY')}</b>,
-          },
-        ]),
-  ];
+  // 人民币收款：钱是人民币、按抵扣金额计入单据，登记时已确定人民币，不结汇（openspec rmb-wallet-receipt）
+  const rmb = r.rateSource === 6;
+  const amountRows: { label: string; value: React.ReactNode }[] = rmb
+    ? [
+        {
+          label: '实收人民币',
+          value: (
+            <b>{formatAmount(r.receivedAmount ?? r.netAmountCny, 'CNY')}</b>
+          ),
+        },
+        {
+          label: r.piNo ? '抵扣金额（计入 PI 已到账）' : '抵扣金额（计入订单已到账）',
+          value: <b>{formatAmount(r.amount, cur)}</b>,
+        },
+        ...(r.feeDiff > 0
+          ? [
+              {
+                label: '银行中转手续费差额',
+                value: `− ${formatAmount(r.feeDiff, cur)}`,
+              },
+            ]
+          : []),
+        {
+          label: '折合汇率',
+          value: `${Number(r.exchangeRate).toFixed(6)} · 人民币收款`,
+        },
+      ]
+    : [
+        { label: '到账金额（毛额）', value: formatAmount(r.amount, cur) },
+        ...(r.platformFee > 0
+          ? [
+              {
+                label: '平台手续费',
+                value: `− ${formatAmount(r.platformFee, cur)}`,
+              },
+            ]
+          : []),
+        ...(r.feeDiff > 0
+          ? [
+              {
+                label: '银行中转手续费差额',
+                value: `− ${formatAmount(r.feeDiff, cur)}`,
+              },
+            ]
+          : []),
+        { label: '实收', value: <b>{formatAmount(r.netAmount, cur)}</b> },
+        ...(cur === 'CNY'
+          ? []
+          : [
+              {
+                label: '汇率',
+                value: `${Number(r.exchangeRate).toFixed(6)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
+              },
+              {
+                label: '实收人民币',
+                value: <b>{formatAmount(r.netAmountCny, 'CNY')}</b>,
+              },
+            ]),
+      ];
 
   const settleColumns: TableColumnsType<Settlement> = [
     {
@@ -220,7 +248,21 @@ const ReceiptDocDetail: React.FC = () => {
             </div>
           ))}
         </div>
-        {cur !== 'CNY' && (
+        {rmb && (
+          <div
+            style={{
+              marginTop: 16,
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: palette.inset,
+              fontSize: 13,
+              color: palette.mute,
+            }}
+          >
+            人民币收款登记时已确定人民币，不参与结汇，没有结汇分摊
+          </div>
+        )}
+        {cur !== 'CNY' && !rmb && (
           <div style={{ marginTop: 20 }}>
             <SectionTitle
               extra={

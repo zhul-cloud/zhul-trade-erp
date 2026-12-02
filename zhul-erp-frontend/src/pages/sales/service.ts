@@ -174,6 +174,9 @@ export interface Receipt {
   netAmountCny?: number;
   exchangeRate?: number;
   rateSource?: number;
+  /** 收款账户币种（空表示与单据同币种）与实际到的金额：人民币收款的实收人民币、水单的客户实付人民币（openspec rmb-wallet-receipt） */
+  receivedCurrency?: string;
+  receivedAmount?: number | null;
   /** 结汇：0-不适用（人民币）、1-未结汇、2-部分结汇、3-已结汇 */
   settleStatus?: number;
   settledAmount?: number;
@@ -220,6 +223,9 @@ export interface ReceiptRow {
   netAmount: number;
   exchangeRate: number;
   rateSource: number;
+  /** 收款账户币种（空表示与单据同币种）与实际到的金额：人民币收款的实收人民币、水单的客户实付人民币（openspec rmb-wallet-receipt） */
+  receivedCurrency?: string;
+  receivedAmount?: number | null;
   /** 结汇：0-不适用（人民币）、1-未结汇、2-部分结汇、3-已结汇 */
   settleStatus?: number;
   settledAmount?: number;
@@ -937,6 +943,8 @@ export interface ConfirmReceiptBody {
   amount: number;
   receiptDate: string;
   bankAccountId: number;
+  /** 实收人民币：外币单据选人民币账户时必填，amount 即抵扣金额 */
+  receivedAmount?: number;
   slipId?: number;
   feeDiff?: boolean;
   paymentMethod?: string;
@@ -1058,6 +1066,7 @@ export const piApi = {
     paidDate: string,
     note?: string,
     paymentMethod?: string,
+    receivedCny?: number,
   ) => {
     const form = new FormData();
     for (const f of files) form.append('files', f);
@@ -1065,6 +1074,7 @@ export const piApi = {
     form.append('paidDate', paidDate);
     if (paymentMethod) form.append('paymentMethod', paymentMethod);
     if (note) form.append('note', note);
+    if (receivedCny) form.append('receivedCny', String(receivedCny));
     return request<{ data: Pi }>(`${PI}/${id}/slips`, {
       method: 'POST',
       data: form,
@@ -1085,12 +1095,25 @@ export const piApi = {
     get<ReceiptRow[]>(`${PI}/${id}/claimable-receipts`),
   claimableFilePath: (id: number, receiptId: number, index: number) =>
     `${PI}/${id}/claimable-receipts/${receiptId}/files/${index}`,
-  claim: (id: number, receiptId: number, slipId?: number) =>
-    send<Pi>('POST', `${PI}/${id}/claim`, { receiptId, slipId }),
+  claim: (
+    id: number,
+    receiptId: number,
+    slipId?: number,
+    offsetAmount?: number,
+  ) =>
+    send<Pi>('POST', `${PI}/${id}/claim`, {
+      receiptId,
+      slipId,
+      offsetAmount,
+    }),
   voidReceipt: (id: number, receiptId: number, reason: string) =>
     send<Pi>('POST', `${PI}/${id}/receipts/${receiptId}/void`, { reason }),
-  receiptSettings: () =>
-    get<{ feeTolerance: number }>(`${PI}/receipt-settings`),
+  /** 手续费差额上限；传币种时另返回该币种的系统汇率（核对人民币收款的折合汇率） */
+  receiptSettings: (currency?: string) =>
+    get<{ feeTolerance: number; systemRate?: number | null }>(
+      `${PI}/receipt-settings`,
+      currency ? { currency } : undefined,
+    ),
   /** 没有水单也没有到账时须 payLater 并填原因（先采购后收款）；备注不传时沿用 PI 备注 */
   convert: (
     id: number,
@@ -1291,6 +1314,7 @@ export const orderApi = {
     paidDate: string,
     note?: string,
     paymentMethod?: string,
+    receivedCny?: number,
   ) => {
     const form = new FormData();
     for (const f of files) form.append('files', f);
@@ -1298,6 +1322,7 @@ export const orderApi = {
     form.append('paidDate', paidDate);
     if (paymentMethod) form.append('paymentMethod', paymentMethod);
     if (note) form.append('note', note);
+    if (receivedCny) form.append('receivedCny', String(receivedCny));
     return request<{ data: Order }>(`${SO}/${id}/slips`, {
       method: 'POST',
       data: form,
@@ -1321,8 +1346,17 @@ export const orderApi = {
     get<ReceiptRow[]>(`${SO}/${id}/claimable-receipts`),
   claimableFilePath: (id: number, receiptId: number, index: number) =>
     `${SO}/${id}/claimable-receipts/${receiptId}/files/${index}`,
-  claim: (id: number, receiptId: number, slipId?: number) =>
-    send<Order>('POST', `${SO}/${id}/claim`, { receiptId, slipId }),
+  claim: (
+    id: number,
+    receiptId: number,
+    slipId?: number,
+    offsetAmount?: number,
+  ) =>
+    send<Order>('POST', `${SO}/${id}/claim`, {
+      receiptId,
+      slipId,
+      offsetAmount,
+    }),
   voidReceipt: (id: number, receiptId: number, reason: string) =>
     send<Order>('POST', `${SO}/${id}/receipts/${receiptId}/void`, { reason }),
 };
@@ -1351,13 +1385,18 @@ export interface ReceiptOwner<T> {
     paidDate: string,
     note?: string,
     paymentMethod?: string,
+    receivedCny?: number,
   ) => Promise<T>;
   confirmReceipt: (body: ConfirmReceiptBody) => Promise<T>;
   platformReceipt: (body: PlatformReceiptBody) => Promise<T>;
   claimable: () => Promise<ReceiptRow[]>;
   /** 候选到账附件的接口地址（交给附件预览弹窗） */
   claimableFilePath: (receiptId: number, index: number) => string;
-  claim: (receiptId: number, slipId?: number) => Promise<T>;
+  claim: (
+    receiptId: number,
+    slipId?: number,
+    offsetAmount?: number,
+  ) => Promise<T>;
 }
 
 export const piReceiptOwner = (pi: Pi): ReceiptOwner<Pi> => ({
@@ -1377,7 +1416,8 @@ export const piReceiptOwner = (pi: Pi): ReceiptOwner<Pi> => ({
   claimable: () => piApi.claimable(pi.id),
   claimableFilePath: (receiptId, index) =>
     piApi.claimableFilePath(pi.id, receiptId, index),
-  claim: (receiptId, slipId) => piApi.claim(pi.id, receiptId, slipId),
+  claim: (receiptId, slipId, offsetAmount) =>
+    piApi.claim(pi.id, receiptId, slipId, offsetAmount),
 });
 
 export const orderReceiptOwner = (o: Order): ReceiptOwner<Order> => ({
@@ -1398,7 +1438,8 @@ export const orderReceiptOwner = (o: Order): ReceiptOwner<Order> => ({
   claimable: () => orderApi.claimable(o.id),
   claimableFilePath: (receiptId, index) =>
     orderApi.claimableFilePath(o.id, receiptId, index),
-  claim: (receiptId, slipId) => orderApi.claim(o.id, receiptId, slipId),
+  claim: (receiptId, slipId, offsetAmount) =>
+    orderApi.claim(o.id, receiptId, slipId, offsetAmount),
 });
 
 export const chainApi = {

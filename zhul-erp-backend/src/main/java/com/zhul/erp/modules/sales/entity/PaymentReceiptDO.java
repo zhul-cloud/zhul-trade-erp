@@ -47,6 +47,11 @@ public class PaymentReceiptDO {
     private BigDecimal netAmount;
     /** 实收人民币 */
     private BigDecimal netAmountCny;
+    /** 收款账户币种：空表示与 currencyCode 相同；CNY 表示人民币收款或水单的客户实付人民币（openspec rmb-wallet-receipt） */
+    private String receivedCurrency;
+    /** 按收款账户币种实际到的金额；与单据同币种时为空（取消认领时要清空，故 ALWAYS） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal receivedAmount;
     /** 1-系统汇率、2-实际入账反算 */
     private Integer rateSource;
     /** 已结汇金额（原币，实收口径） */
