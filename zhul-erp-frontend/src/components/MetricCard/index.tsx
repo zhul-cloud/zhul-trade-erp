@@ -109,6 +109,8 @@ export const AlertLabel: React.FC<{
  */
 export const MetricCard: React.FC<{
   label: string;
+  /** 名称下一行的标签（如「全公司口径」）；放在下一行，窄卡里名称也不被挤成省略号 */
+  tag?: React.ReactNode;
   /** 数值；金额传数字串（已按两位小数格式化）并传 currency */
   value: React.ReactNode;
   currency?: string;
@@ -124,6 +126,7 @@ export const MetricCard: React.FC<{
   onClick?: () => void;
 }> = ({
   label,
+  tag,
   value,
   currency,
   icon,
@@ -175,35 +178,46 @@ export const MetricCard: React.FC<{
         </span>
         <span
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: hover ? 4 : 2,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: 2,
             minWidth: 0,
-            fontSize: compact ? 13 : 14,
-            color: palette.mute,
-            transition: 'gap .2s',
           }}
         >
           <span
-            title={label}
             style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: hover ? 4 : 2,
+              maxWidth: '100%',
+              fontSize: compact ? 13 : 14,
+              color: palette.mute,
+              transition: 'gap .2s',
             }}
           >
-            {label}
-          </span>
-          {onClick && (
-            <ChevronRight
-              size={14}
-              aria-hidden
+            <span
+              title={label}
               style={{
-                flex: 'none',
-                color: hover ? palette.ink : palette.mute,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
               }}
-            />
-          )}
+            >
+              {label}
+            </span>
+            {onClick && (
+              <ChevronRight
+                size={14}
+                aria-hidden
+                style={{
+                  flex: 'none',
+                  color: hover ? palette.ink : palette.mute,
+                }}
+              />
+            )}
+          </span>
+          {tag}
         </span>
       </span>
       {/* 卡片被拉高（和旁边的图表卡等高）时，多出的高度留在名称和数值之间，数值和对比贴底（R21 方案 B，D59） */}

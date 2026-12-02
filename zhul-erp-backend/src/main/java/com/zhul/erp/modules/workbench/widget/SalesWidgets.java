@@ -210,8 +210,8 @@ public class SalesWidgets {
 
     @Bean
     public WorkbenchWidget salesCompareWidget(SalesStatsService stats) {
-        return W.widget("sales-compare", List.of(STATS), () -> {
-            SalesStatsVO vo = stats.stats(query(W.monthStart(), LocalDate.now(), "OWNER"));
+        return W.unitWidget("sales-compare", List.of(STATS), unit -> {
+            SalesStatsVO vo = stats.stats(query(W.monthStart(), LocalDate.now(), "OWNER", unit));
             WidgetData.Table t = new WidgetData.Table();
             t.getColumns().add(WidgetData.Column.of("业务员", "l", null));
             t.getColumns().add(WidgetData.Column.of("询盘", "r", "count"));
@@ -285,10 +285,15 @@ public class SalesWidgets {
     }
 
     static SalesStatsQuery query(LocalDate from, LocalDate to, String view) {
+        return query(from, to, view, null);
+    }
+
+    static SalesStatsQuery query(LocalDate from, LocalDate to, String view, Integer businessUnitId) {
         SalesStatsQuery q = new SalesStatsQuery();
         q.setDateFrom(from);
         q.setDateTo(to);
         q.setView(view);
+        q.setBusinessUnitId(businessUnitId);
         return q;
     }
 

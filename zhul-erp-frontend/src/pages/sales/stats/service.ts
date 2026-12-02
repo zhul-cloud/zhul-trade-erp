@@ -18,8 +18,9 @@ export interface StatsRow {
   quotations: Split;
   intents: Split;
   intentAmount: Split;
-  pending: Split;
-  pendingAmount: Split;
+  /** 待转订单：已发出、还没转订单、没关闭的 PI（还能跟进的） */
+  toConvert: Split;
+  toConvertAmount: Split;
   orders: Split;
   customers: Split;
   revenue: Split;

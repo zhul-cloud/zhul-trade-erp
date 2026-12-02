@@ -148,6 +148,12 @@ class OrderCostCalcTest {
                 List.of(new Receipt(d("2066.85"), d("2004.82"), BigDecimal.ZERO, d("6.75"), 1, BigDecimal.ZERO))));
         eq("2066.85", est.revenue());
         assertEquals(List.of("收款还没结汇"), est.pending());
+
+        // 人民币收款（openspec rmb-wallet-receipt）：结汇状态不适用，收入按实收人民币，不提示还没结汇
+        Result rmb = OrderCostCalc.compute(new Input(true, in.salesAmountCny(), in.items(), in.lines(), in.pos(),
+                List.of(new Receipt(d("2150.00"), d("2150.00"), BigDecimal.ZERO, d("7.021555"), 0, BigDecimal.ZERO))));
+        eq("2150.00", rmb.revenue());
+        assertFalse(rmb.pending().contains("收款还没结汇"));
     }
 
     @Test

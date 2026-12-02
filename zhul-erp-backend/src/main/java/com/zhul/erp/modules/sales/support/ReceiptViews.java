@@ -69,6 +69,8 @@ public class ReceiptViews {
             vo.setNetAmountCny(r.getNetAmountCny());
             vo.setExchangeRate(r.getExchangeRate());
             vo.setRateSource(r.getRateSource());
+            vo.setReceivedCurrency(r.getReceivedCurrency());
+            vo.setReceivedAmount(r.getReceivedAmount());
             vo.setSettledAmount(r.getSettledAmount());
             vo.setSettleStatus(r.getSettleStatus());
             vo.setPayer(r.getPayer());

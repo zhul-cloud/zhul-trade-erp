@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** 看板组件的小工具：期间、较上期变化、各种块的构造 */
@@ -17,6 +18,8 @@ final class W {
     }
 
     static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    /** 数字的口径：按全公司（见 WidgetData.Metric 的 scope） */
+    static final String COMPANY = "company";
 
     /** 本月 1 日到今天 */
     static LocalDate monthStart() {
@@ -93,6 +96,17 @@ final class W {
         return m;
     }
 
+    /** 选了事业部、而这个数字只能按全公司算时，标「全公司口径」 */
+    static WidgetData.Metric companyWide(WidgetData.Metric m, Integer businessUnitId) {
+        m.setScope(businessUnitId == null ? null : COMPANY);
+        return m;
+    }
+
+    static WidgetData.Todo companyWide(WidgetData.Todo t, Integer businessUnitId) {
+        t.setScope(businessUnitId == null ? null : COMPANY);
+        return t;
+    }
+
     static WidgetData.Metric tone(WidgetData.Metric m, String hintTone) {
         m.setHintTone(hintTone);
         return m;
@@ -164,5 +178,30 @@ final class W {
     /** 有数据接口的组件 */
     static WorkbenchWidget widget(String key, List<String> menus, Supplier<Object> loader) {
         return PurchaserWidgets.widget(key, menus, loader);
+    }
+
+    /** 按事业部取数的组件：loader 收到已校验的事业部，为空表示不限事业部 */
+    static WorkbenchWidget unitWidget(String key, List<String> menus, Function<Integer, Object> loader) {
+        return new WorkbenchWidget() {
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public List<String> menus() {
+                return menus;
+            }
+
+            @Override
+            public Object load() {
+                return loader.apply(null);
+            }
+
+            @Override
+            public Object load(Integer businessUnitId) {
+                return loader.apply(businessUnitId);
+            }
+        };
     }
 }

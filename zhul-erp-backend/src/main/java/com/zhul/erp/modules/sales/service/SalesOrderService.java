@@ -87,5 +87,10 @@ public interface SalesOrderService {
     ChainVO chain(String type, Long id);
 
     /** 数据范围内有效订单在期间内的实收人民币（口径同订单列表顶部「本月实收」） */
-    BigDecimal receivedNetCny(LocalDate from, LocalDate to);
+    default BigDecimal receivedNetCny(LocalDate from, LocalDate to) {
+        return receivedNetCny(from, to, null);
+    }
+
+    /** 同上，只算某个事业部的订单；businessUnitId 为空不限 */
+    BigDecimal receivedNetCny(LocalDate from, LocalDate to, Integer businessUnitId);
 }

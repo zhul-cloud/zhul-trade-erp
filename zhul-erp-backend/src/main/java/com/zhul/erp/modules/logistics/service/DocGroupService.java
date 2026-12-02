@@ -255,6 +255,7 @@ public class DocGroupService {
             m.put("item.qty", e.getValue());
             m.put("item.unitPrice", price);
             m.put("item.amount", amount);
+            m.put("item.remark", nz(i.getCustomerNote()));
             items.add(m);
             itemTotal = itemTotal.add(amount);
         }

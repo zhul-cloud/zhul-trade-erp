@@ -61,6 +61,8 @@ public class WidgetData {
         /** 数字卡图标（lucide 名称，如 handshake）与指标家族色：blue 成交、purple 利润、cyan 收款、gray 支出（ui-redesign D2）；为空时前端按格式给默认 */
         private String icon;
         private String family;
+        /** 切到某个事业部时，这个数字不能按事业部过滤（如没有事业部归属的应付）、仍按全公司为 company，前端标「全公司口径」 */
+        private String scope;
     }
 
     /** 待办：图标、色调、名称、说明、数量，点击进入列表 */
@@ -74,6 +76,8 @@ public class WidgetData {
         /** 数量大于 0 时用色调强调 */
         private Boolean alert = false;
         private String link;
+        /** 切到某个事业部时，这个数字不能按事业部过滤（如没有事业部归属的应付）、仍按全公司为 company，前端标「全公司口径」 */
+        private String scope;
     }
 
     @Data
@@ -126,6 +130,8 @@ public class WidgetData {
         private String format = "count";
         /** 最后一根柱子突出显示（本月 / 今天） */
         private Boolean highlightLast = true;
+        /** 每根柱子的悬停说明（可空，空时前端写「名称 · 数值」） */
+        private List<String> tips;
     }
 
     /** 漏斗的一步：名称、数量、与上一步的转化率（%） */

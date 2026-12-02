@@ -46,6 +46,8 @@ public final class TenantTables {
             Map.entry("fin_fx_settlement", Policy.PRIVATE),
             Map.entry("fin_fx_settlement_allocation", Policy.PRIVATE),
             Map.entry("fin_other_income", Policy.PRIVATE),
+            Map.entry("fin_part_time_piece", Policy.PRIVATE),
+            Map.entry("fin_part_time_settlement", Policy.PRIVATE),
             Map.entry("fin_payable", Policy.PRIVATE),
             Map.entry("fin_payable_installment", Policy.PRIVATE),
             Map.entry("fin_payment", Policy.PRIVATE),

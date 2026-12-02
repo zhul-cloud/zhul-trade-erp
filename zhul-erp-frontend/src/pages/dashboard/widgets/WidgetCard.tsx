@@ -12,6 +12,7 @@ import {
   METRIC_FAMILY,
   type MetricFamily,
 } from '@/theme/palette';
+import { useBoardUnit } from '../layout';
 import { workbenchApi } from '../service';
 
 /**
@@ -80,17 +81,18 @@ export const IconChip: React.FC<{
 
 /** 看板组件的数据：自己加载，失败只影响自己 */
 export function useWidgetData<T>(key: string) {
+  const unit = useBoardUnit();
   const [data, setData] = useState<T>();
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     setError('');
     setData(undefined);
     try {
-      setData(await workbenchApi.widget<T>(key));
+      setData(await workbenchApi.widget<T>(key, unit));
     } catch (e) {
       setError(readBizError(e).message);
     }
-  }, [key]);
+  }, [key, unit]);
   useEffect(() => {
     load();
   }, [load]);

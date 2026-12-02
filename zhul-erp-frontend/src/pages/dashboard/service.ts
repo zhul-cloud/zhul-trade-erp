@@ -62,6 +62,10 @@ export interface MyPurchase {
 
 export const workbenchApi = {
   current: () => get<Workbench>(API),
-  widget: <T>(key: string) => get<T>(`${API}/widgets/${key}`),
+  /** businessUnitId：老板看板选了事业部时传，为空不限 */
+  widget: <T>(key: string, businessUnitId?: number) =>
+    get<T>(
+      `${API}/widgets/${key}${businessUnitId ? `?businessUnitId=${businessUnitId}` : ''}`,
+    ),
   templates: () => get<WorkbenchTemplate[]>(`${API}/templates`),
 };

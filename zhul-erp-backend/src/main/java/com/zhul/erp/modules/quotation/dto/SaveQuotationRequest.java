@@ -44,6 +44,9 @@ public class SaveQuotationRequest {
         private Integer leadTime;
         @Size(max = 32, message = "质保不能超过 32 个字符")
         private String warranty;
+        /** 行备注（客户可见）；为空不改 */
+        @Size(max = 200, message = "行备注不能超过 200 字")
+        private String customerNote;
         @NotNull(message = "请填写数量")
         @Min(value = 1, message = "数量需要是正整数")
         private Integer quantity;

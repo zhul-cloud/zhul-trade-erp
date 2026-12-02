@@ -58,7 +58,8 @@ public interface CustomerService {
     PageResult<CustomerVO> page(CustomerPageQuery query);
 
     /** 列表上方的建档统计（全部 / 已建档 / 待完善），按数据范围，不带其他筛选 */
-    CustomerProfileCountsVO profileCounts();
+    /** 「全部 / 已建档 / 待完善」数量：按列表的筛选条件统计，不看建档状态本身 */
+    CustomerProfileCountsVO profileCounts(CustomerPageQuery query);
 
     void update(Long id, UpdateCustomerRequest req);
 

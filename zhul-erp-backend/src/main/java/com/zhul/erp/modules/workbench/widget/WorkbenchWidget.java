@@ -20,4 +20,12 @@ public interface WorkbenchWidget {
     default Object load() {
         throw new BizException("这个组件没有工作台数据接口");
     }
+
+    /**
+     * 按事业部取数（openspec feedback-1202-insights）：businessUnitId 已由框架按统计可见范围校验，为空表示不限事业部。
+     * 不能按事业部过滤的数字在返回数据里标 scope = company；不区分事业部的组件不用重写。
+     */
+    default Object load(Integer businessUnitId) {
+        return load();
+    }
 }

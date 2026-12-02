@@ -31,6 +31,9 @@ public class ReceiptRowVO {
     private BigDecimal exchangeRate;
     /** 1-系统汇率、2-实际入账 */
     private Integer rateSource;
+    /** 收款账户币种（空表示与单据同币种）与实际到的金额：人民币收款的实收人民币 */
+    private String receivedCurrency;
+    private BigDecimal receivedAmount;
     private BigDecimal netAmountCny;
     /** 结汇：已结汇金额（原币）、结汇状态（0-不适用、1-未结汇、2-部分结汇、3-已结汇）与结汇单编号 */
     private BigDecimal settledAmount;

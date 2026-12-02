@@ -21,13 +21,20 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { usePaymentMethods } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
-import { KIND } from '../components';
+import { KIND, Pill } from '../components';
 import {
+  piApi,
   type ReceiptOwner,
   type ReceiptResult,
   type ReceiptRow,
   readBizError,
 } from '../service';
+import {
+  deviationTooLarge,
+  isRmbAccount,
+  rateDeviation,
+  rmbRate,
+} from './rmbReceipt';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
@@ -290,6 +297,9 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
   const [rows, setRows] = useState<ReceiptRow[]>();
   const [selected, setSelected] = useState<number>();
   const [slipId, setSlipId] = useState<number>();
+  /** 人民币到账认领到外币单据时的抵扣金额（openspec rmb-wallet-receipt） */
+  const [offset, setOffset] = useState<number | null>(null);
+  const [systemRate, setSystemRate] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const cur = pi?.currencyCode ?? 'USD';
   const preview = useFilePreview();
@@ -308,6 +318,14 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
     setRows(undefined);
     setSelected(undefined);
     setSlipId(undefined);
+    setOffset(null);
+    if (pi.currencyCode !== 'CNY') {
+      live(piApi.receiptSettings(pi.currencyCode))
+        .then((s) =>
+          setSystemRate(s.systemRate == null ? null : Number(s.systemRate)),
+        )
+        .catch(() => setSystemRate(null));
+    }
     live(pi.claimable())
       .then((list) => {
         setRows(list);
@@ -321,15 +339,34 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
   }, [open, pi, message]);
 
   const picked = rows?.find((r) => r.id === selected);
-  const after =
-    Math.round(((pi?.remainingAmount ?? 0) - (picked?.amount ?? 0)) * 100) /
-    100;
+  const pickedRmb = isRmbAccount(cur, picked?.currencyCode);
+  // 选中人民币到账：抵扣金额默认取剩余金额与按系统汇率折算后的较小值，可改
+  useEffect(() => {
+    if (!picked || !isRmbAccount(cur, picked.currencyCode)) {
+      setOffset(null);
+      return;
+    }
+    const remaining = pi?.remainingAmount ?? 0;
+    const byRate = systemRate
+      ? Math.round((picked.amount / systemRate) * 100) / 100
+      : remaining;
+    setOffset(Math.max(0, Math.min(remaining, byRate)) || null);
+  }, [picked, cur, pi?.remainingAmount, systemRate]);
+  const credited = pickedRmb ? (offset ?? 0) : (picked?.amount ?? 0);
+  const after = Math.round(((pi?.remainingAmount ?? 0) - credited) * 100) / 100;
+  const rate = pickedRmb ? rmbRate(picked?.amount, offset) : null;
+  const deviation = rateDeviation(rate, systemRate);
+  const tooFar = pickedRmb && deviationTooLarge(deviation);
 
   const save = async () => {
     if (!pi || !selected) return;
     setBusy(true);
     try {
-      const res = await pi.claim(selected, slipId);
+      const res = await pi.claim(
+        selected,
+        slipId,
+        pickedRmb ? (offset ?? undefined) : undefined,
+      );
       message.success(`已认领，收款状态：${res.receiptStatusName}`);
       onDone(res);
     } catch (e) {
@@ -353,25 +390,37 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
           key="ok"
           type="primary"
           loading={busy}
-          disabled={!selected}
-          onClick={() =>
-            after < 0
-              ? modal.confirm({
-                  title: `多收 ${formatAmount(-after, cur)}，将记为预收`,
-                  content: '这笔到账超过 PI 剩余金额，确认认领吗？',
-                  okText: '继续认领',
-                  onOk: save,
-                })
-              : save()
-          }
+          disabled={!selected || (pickedRmb && !offset)}
+          onClick={() => {
+            const checkOverpaid = () =>
+              after < 0
+                ? modal.confirm({
+                    title: `多收 ${formatAmount(-after, cur)}，将记为预收`,
+                    content: '这笔到账超过 PI 剩余金额，确认认领吗？',
+                    okText: '继续认领',
+                    onOk: save,
+                  })
+                : save();
+            if (tooFar && rate != null && systemRate != null) {
+              modal.confirm({
+                title: `折合汇率与系统汇率相差 ${deviation?.toFixed(2)}%`,
+                content: `实收 ${formatAmount(picked?.amount ?? 0, 'CNY')} 抵扣 ${formatAmount(offset ?? 0, cur)}，折合 ${rate.toFixed(6)}；系统汇率 ${systemRate.toFixed(6)}。金额没填错吗？`,
+                okText: '认领',
+                cancelText: '返回修改',
+                onOk: checkOverpaid,
+              });
+            } else {
+              checkOverpaid();
+            }
+          }}
         >
           认领
         </Button>,
       ]}
     >
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
-        财务先登记了这些到账，还没找到对应的 PI。选一笔认领到这张 PI（只列 {cur}
-        ）：
+        财务先登记了这些到账，还没找到对应的 PI。选一笔认领到这张 PI
+        {cur === 'CNY' ? '（只列 CNY）' : `（列出 ${cur} 与人民币到账）`}：
       </div>
       {!rows ? (
         <Skeleton active paragraph={{ rows: 3 }} />
@@ -404,6 +453,11 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
               >
                 {r.receiptDate} 到账
               </span>
+              {isRmbAccount(cur, r.currencyCode) && (
+                <span style={{ marginLeft: 8 }}>
+                  <Pill tone="mute">人民币</Pill>
+                </span>
+              )}
               <div style={{ fontSize: 12, color: palette.sub }}>
                 {[
                   r.payer || '付款人未填',
@@ -445,6 +499,48 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
             </Radio>
           ))}
         </Radio.Group>
+      )}
+      {pickedRmb && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: '12px 14px',
+            borderRadius: 8,
+            background: tooFar ? palette.orangeSoft : palette.inset,
+            display: 'grid',
+            gridTemplateColumns: '220px minmax(0, 1fr)',
+            gap: 16,
+            alignItems: 'end',
+          }}
+        >
+          <div>
+            <FieldLabel required>抵扣金额</FieldLabel>
+            <InputNumber
+              style={{ width: '100%' }}
+              prefix={cur}
+              min={0.01}
+              precision={2}
+              value={offset}
+              onChange={setOffset}
+              aria-label="抵扣金额"
+            />
+          </div>
+          <div style={{ fontSize: 13, paddingBottom: 4 }}>
+            {rate != null && (
+              <b style={{ color: palette.ink }}>折合汇率 {rate.toFixed(6)}</b>
+            )}
+            <div
+              style={{
+                fontSize: 12,
+                color: tooFar ? palette.orange : palette.mute,
+              }}
+            >
+              {systemRate != null
+                ? `系统汇率 ${systemRate.toFixed(6)}（相差 ${(deviation ?? 0).toFixed(2)}%）${tooFar ? '，请核对金额' : ''}`
+                : `PI 剩余 ${formatAmount(pi?.remainingAmount ?? 0, cur)}`}
+            </div>
+          </div>
+        </div>
       )}
       {slips.length > 0 && rows && rows.length > 0 && (
         <div style={{ marginTop: 12 }}>

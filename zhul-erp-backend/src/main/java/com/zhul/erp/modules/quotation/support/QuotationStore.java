@@ -261,6 +261,24 @@ public class QuotationStore {
         return out;
     }
 
+    /** 采购回价 ID → 采购填的备注（只在系统内显示）；没有备注、已删除的不返回 */
+    public Map<Long, String> purchaseNotes(List<Long> costQuoteIds) {
+        List<Long> ids = costQuoteIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> out = new java.util.HashMap<>();
+        for (SourcingQuoteDO s : sourcingQuoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                .select(SourcingQuoteDO::getId, SourcingQuoteDO::getNote)
+                .in(SourcingQuoteDO::getId, ids)
+                .isNull(SourcingQuoteDO::getDeletedAt))) {
+            if (s.getNote() != null && !s.getNote().isBlank()) {
+                out.put(s.getId(), s.getNote().trim());
+            }
+        }
+        return out;
+    }
+
     /** 编辑结果：调整后的型号行（按请求顺序）、被删掉的行、新的费用行 */
     public record Applied(List<QuotationItemDO> items, List<QuotationItemDO> removed, List<QuotationFeeDO> fees) {
     }
@@ -308,6 +326,9 @@ public class QuotationStore {
             }
             item.setLeadTime(lead);
             item.setWarranty(r.getWarranty() == null || r.getWarranty().isBlank() ? QuotationConstants.DEFAULT_WARRANTY : r.getWarranty().trim());
+            if (r.getCustomerNote() != null) {
+                item.setCustomerNote(r.getCustomerNote().trim());
+            }
             item.setQuantity(r.getQuantity());
             if (r.getReplacementModel() != null) {
                 item.setReplacementModel(r.getReplacementModel().trim());

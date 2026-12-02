@@ -94,6 +94,10 @@ export interface QuotationItem {
   leadTime: number;
   leadTimeName?: string;
   warranty: string;
+  /** 行备注（客户可见，导出报价单、PI 时显示在这一行；openspec feedback-1202-insights） */
+  customerNote?: string;
+  /** 采购回价备注（只在系统内显示，编辑时作参考；只在还能修改的版本上返回） */
+  purchaseNote?: string;
   quantity: number;
   noStock: boolean;
   /** 无货行：无货且没有填售价，不报价、不计入合计 */
@@ -282,6 +286,8 @@ export interface SaveQuotationItem {
   descriptionEn?: string;
   leadTime?: number;
   warranty?: string;
+  /** 行备注（客户可见），最多 200 字 */
+  customerNote?: string;
   quantity: number;
   pricingMode: number;
   marginRate?: number | null;

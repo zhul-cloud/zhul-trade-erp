@@ -63,6 +63,8 @@ public class SalesOrderItemDO {
     private String originCountry;
     /** 型号备注：只用于没有询盘的手动订单型号；有询盘的型号以询盘型号的备注为准（openspec item-remark） */
     private String remark;
+    /** 行备注（客户可见）：PI 转订单时取 PI 行备注，导出 CI 时输出（openspec feedback-1202-insights） */
+    private String customerNote;
     private String remarkBy;
     private LocalDateTime remarkAt;
     private LocalDateTime deletedAt;

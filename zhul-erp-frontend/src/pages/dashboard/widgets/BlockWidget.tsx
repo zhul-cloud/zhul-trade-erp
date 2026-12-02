@@ -74,6 +74,8 @@ interface MetricData {
   /** 数字卡图标（lucide 名称）与家族色（blue、purple、cyan、gray），后端随指标下发 */
   icon?: string;
   family?: string;
+  /** 切到事业部时这个数字仍按全公司（没有事业部归属），显示「全公司口径」 */
+  scope?: 'company';
 }
 interface TodoData {
   icon: string;
@@ -83,6 +85,7 @@ interface TodoData {
   count: number;
   alert?: boolean;
   link?: string;
+  scope?: 'company';
 }
 interface TableData {
   columns: { title: string; align: 'l' | 'r'; format?: Format }[];
@@ -97,6 +100,8 @@ interface BarsData {
   values: number[];
   format?: Format;
   highlightLast?: boolean;
+  /** 每根柱子的悬停说明 */
+  tips?: string[];
 }
 export interface Block {
   type: 'metrics' | 'todos' | 'table' | 'bars' | 'funnel' | 'progress' | 'note';
@@ -764,6 +769,7 @@ export const MetricItem: React.FC<{ m: MetricData; bar?: number }> = ({
   return (
     <MetricCard
       label={m.label}
+      tag={m.scope === 'company' && <CompanyScopeTag />}
       icon={<Icon size={20} />}
       family={family}
       currency={money ? 'CNY' : undefined}
@@ -788,6 +794,27 @@ export const MetricItem: React.FC<{ m: MetricData; bar?: number }> = ({
       bar={bar}
       onClick={m.link ? () => go(m.link) : undefined}
     />
+  );
+};
+
+/**
+ * 切到事业部时没有事业部归属、仍按全公司统计的数字的标注（openspec feedback-1202-insights）。
+ * 放在名称下一行，12 号灰字、行高 16、不带底色：名称加标注共 36 高，不超过旁边 40 的图标块，S 档卡片高度不变
+ */
+export const CompanyScopeTag: React.FC = () => {
+  const { palette } = useAppTheme();
+  return (
+    <span
+      title="这项数据没有事业部归属，切到事业部时仍按全公司统计"
+      style={{
+        fontSize: 12,
+        lineHeight: '16px',
+        color: palette.mute,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      全公司口径
+    </span>
   );
 };
 

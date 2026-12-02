@@ -71,6 +71,7 @@ public final class QuotationRenderModels {
             m.put("item.leadTime", labels.leadTimes().getOrDefault(i.getLeadTime(), ""));
             m.put("item.leadTimeEn", en(labels.leadTimesEn(), labels.leadTimes(), i.getLeadTime()));
             m.put("item.warranty", nz(i.getWarranty()));
+            m.put("item.remark", nz(i.getCustomerNote()));
             m.put("item.qty", i.getQuantity());
             m.put("item.unitPrice", i.getUnitPrice());
             m.put("item.unitPriceShort", shortPrice(i.getUnitPrice()));

@@ -597,6 +597,17 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     private LambdaQueryWrapper<CustomerDO> buildQueryWrapper(CustomerPageQuery q) {
+        LambdaQueryWrapper<CustomerDO> w = filters(q);
+        if ("done".equals(q.getProfileStatus())) {
+            w.eq(CustomerDO::getProfileMask, CustomerProfileBits.ALL_DONE);
+        } else if ("pending".equals(q.getProfileStatus())) {
+            w.lt(CustomerDO::getProfileMask, CustomerProfileBits.ALL_DONE);
+        }
+        return ordered(w, q);
+    }
+
+    /** 列表的筛选条件与数据范围，不含建档状态与排序（建档状态数量按同样的条件统计） */
+    private LambdaQueryWrapper<CustomerDO> filters(CustomerPageQuery q) {
         LambdaQueryWrapper<CustomerDO> w = new LambdaQueryWrapper<CustomerDO>()
                 .eq(CustomerDO::getTenantId, currentTenantId())
                 .isNull(CustomerDO::getDeletedAt)
@@ -617,12 +628,7 @@ public class CustomerServiceImpl implements CustomerService {
             w.and(x -> x.like(CustomerDO::getName, name).or().like(CustomerDO::getNameCn, name)
                     .or().like(CustomerDO::getShortName, name));
         }
-        // 建档状态与缺的模块（spec master-data/customer-profile「客户档案完整度」），按 profile_mask 的位判断
-        if ("done".equals(q.getProfileStatus())) {
-            w.eq(CustomerDO::getProfileMask, CustomerProfileBits.ALL_DONE);
-        } else if ("pending".equals(q.getProfileStatus())) {
-            w.lt(CustomerDO::getProfileMask, CustomerProfileBits.ALL_DONE);
-        }
+        // 缺的模块（spec master-data/customer-profile「客户档案完整度」），按 profile_mask 的位判断
         if (q.getMissingModules() != null) {
             for (Integer m : q.getMissingModules()) {
                 if (m != null && m >= 1 && m <= 5) {
@@ -631,6 +637,10 @@ public class CustomerServiceImpl implements CustomerService {
             }
         }
         dataScopeResolver.current().apply(w, CustomerDO::getOwnerId);
+        return w;
+    }
+
+    private static LambdaQueryWrapper<CustomerDO> ordered(LambdaQueryWrapper<CustomerDO> w, CustomerPageQuery q) {
         boolean asc = "asc".equalsIgnoreCase(q.getSortOrder());
         // 经营等级按 S、A、B、C（同级综合分数高的在前），潜力按星数；未成交、未评的排在最后
         if ("bizGrade".equals(q.getSortField())) {
@@ -655,24 +665,13 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public CustomerProfileCountsVO profileCounts() {
-        DataScope scope = dataScopeResolver.current();
+    public CustomerProfileCountsVO profileCounts(CustomerPageQuery query) {
+        CustomerPageQuery q = query == null ? new CustomerPageQuery() : query;
         CustomerProfileCountsVO vo = new CustomerProfileCountsVO();
-        vo.setAll(countInScope(scope, null));
-        vo.setDone(countInScope(scope, true));
+        vo.setAll(customerMapper.selectCount(filters(q)));
+        vo.setDone(customerMapper.selectCount(filters(q).eq(CustomerDO::getProfileMask, CustomerProfileBits.ALL_DONE)));
         vo.setPending(vo.getAll() - vo.getDone());
         return vo;
-    }
-
-    /** 数据范围内未删除的客户数；done 为 true 时只数已建档的 */
-    private long countInScope(DataScope scope, Boolean done) {
-        LambdaQueryWrapper<CustomerDO> w = new LambdaQueryWrapper<CustomerDO>()
-                .eq(CustomerDO::getTenantId, currentTenantId())
-                .isNull(CustomerDO::getDeletedAt)
-                .eq(CustomerDO::getInPool, 0)
-                .eq(Boolean.TRUE.equals(done), CustomerDO::getProfileMask, CustomerProfileBits.ALL_DONE);
-        scope.apply(w, CustomerDO::getOwnerId);
-        return customerMapper.selectCount(w);
     }
 
     // ---------------------------------------------------------------- 删除 / 转移

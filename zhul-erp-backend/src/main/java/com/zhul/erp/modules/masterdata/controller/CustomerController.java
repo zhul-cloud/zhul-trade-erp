@@ -108,10 +108,10 @@ public class CustomerController {
         return Result.ok();
     }
 
-    /** 列表上方的「全部 / 已建档 / 待完善」数量，按数据范围统计 */
+    /** 列表上方的「全部 / 已建档 / 待完善」数量：按数据范围和列表当前的筛选条件统计 */
     @GetMapping("/profile-counts")
-    public Result<CustomerProfileCountsVO> profileCounts() {
-        return Result.ok(customerService.profileCounts());
+    public Result<CustomerProfileCountsVO> profileCounts(CustomerPageQuery query) {
+        return Result.ok(customerService.profileCounts(query));
     }
 
     /** 当前用户可指定 / 转移给的负责人及其数据范围类型 */

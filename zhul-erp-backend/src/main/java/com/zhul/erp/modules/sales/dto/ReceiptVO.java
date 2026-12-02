@@ -28,6 +28,9 @@ public class ReceiptVO {
     private BigDecimal netAmountCny;
     private BigDecimal exchangeRate;
     private Integer rateSource;
+    /** 收款账户币种（空表示与单据同币种）与实际到的金额：人民币收款的实收人民币、水单的客户实付人民币 */
+    private String receivedCurrency;
+    private BigDecimal receivedAmount;
     /** 结汇：已结汇金额（原币）与结汇状态（0-不适用、1-未结汇、2-部分结汇、3-已结汇） */
     private java.math.BigDecimal settledAmount;
     private Integer settleStatus;

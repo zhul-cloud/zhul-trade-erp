@@ -34,6 +34,7 @@ export default {
   'menu.finance.receivables': '应收管理',
   'menu.finance.receipts': '收款单',
   'menu.finance.fxSettlements': '结汇单',
+  'menu.finance.partTimeSettlements': '兼职结算',
   'menu.finance.payables': '应付单',
   'menu.finance.payments': '付款单',
   'menu.finance.reimbursements': '报销单',

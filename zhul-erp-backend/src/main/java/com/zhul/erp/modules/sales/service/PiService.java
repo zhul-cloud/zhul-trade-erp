@@ -52,7 +52,12 @@ public interface PiService {
     PiVO reopen(Long id, ReopenPiRequest req);
 
     /** 工作台：过期未收款的 PI */
-    OverduePiVO overdue();
+    default OverduePiVO overdue() {
+        return overdue(null);
+    }
+
+    /** 同上，只算某个事业部的 PI；businessUnitId 为空不限 */
+    OverduePiVO overdue(Integer businessUnitId);
 
     void delete(Long id);
 

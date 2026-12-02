@@ -180,7 +180,7 @@ const CustomerListPage: React.FC = () => {
       setRows(data.records);
       setTotal(data.total);
       customerApi
-        .profileCounts()
+        .profileCounts(query)
         .then(setCounts)
         .catch(() => undefined);
     } catch (e) {
