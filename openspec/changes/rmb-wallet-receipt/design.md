@@ -32,7 +32,7 @@
 ### 2. 收款账户的选择与校验
 
 - 后端 `doConfirm`：账户币种等于单据币种照旧；单据为外币且账户为 CNY 时进入人民币收款分支，要求请求带 `receivedAmount`（>0），金额 `amount` 即抵扣金额；其他组合仍报「币种不同」。
-- 平台收款（`platformReceipt` / `orderPlatformReceipt`）保持同币种校验，提示改为「平台收款只能用与单据同币种的账户」。
+- 平台收款（`platformReceipt` / `orderPlatformReceipt`）不选收款账户、按单据币种登记，不涉及人民币收款，不改。
 - 前端 `useBankOptions(currency)` 增加参数：外币单据时返回同币种账户 + CNY 账户两组；与 `receipt-slip-preview-bu-accounts` 的事业部过滤叠加（先按事业部，再按币种分组）。选中 CNY 账户时表单切换为「实收人民币 + 抵扣金额」，显示折合汇率。
 
 ### 3. 偏离提示由前端做，后端只做硬校验

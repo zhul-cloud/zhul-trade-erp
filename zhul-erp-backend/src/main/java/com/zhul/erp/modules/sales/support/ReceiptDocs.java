@@ -25,7 +25,10 @@ public class ReceiptDocs {
         docLogs.add(DocumentType.SK, r.getId(), action, content);
     }
 
+    /** 日志里的金额；人民币收款写成「USD 1000.00（人民币收款 CNY 7150.00）」 */
     public static String money(PaymentReceiptDO r) {
-        return r.getCurrencyCode() + " " + r.getAmount().toPlainString();
+        String s = r.getCurrencyCode() + " " + r.getAmount().toPlainString();
+        return ReceiptMoney.isRmb(r) && r.getReceivedAmount() != null
+                ? s + "（人民币收款 CNY " + r.getReceivedAmount().toPlainString() + "）" : s;
     }
 }

@@ -82,6 +82,8 @@ public class ReceiptRows {
             vo.setFeeDiff(r.getFeeDiff());
             vo.setNetAmount(r.getNetAmount());
             vo.setExchangeRate(r.getExchangeRate());
+            vo.setReceivedCurrency(r.getReceivedCurrency());
+            vo.setReceivedAmount(r.getReceivedAmount());
             vo.setRateSource(r.getRateSource());
             vo.setNetAmountCny(r.getNetAmountCny());
             vo.setSettledAmount(r.getSettledAmount());

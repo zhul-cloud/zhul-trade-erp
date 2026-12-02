@@ -162,6 +162,15 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         if (!Objects.equals(accountUnit, r.getBusinessUnitId()) && r.getSettledAmount() != null && r.getSettledAmount().signum() > 0) {
             throw new BizException("这笔到账已结汇，不能取消认领，请先作废结汇单");
         }
+        String offset = ReceiptDocs.money(r);
+        if (ReceiptMoney.isRmb(r)) {
+            // 人民币收款认领来的：恢复为原来的人民币到账，清掉抵扣金额（openspec rmb-wallet-receipt）
+            BigDecimal cny = r.getReceivedAmount();
+            r.setCurrencyCode("CNY");
+            r.setReceivedCurrency("");
+            r.setReceivedAmount(null);
+            ReceiptMoney.apply(r, cny, BigDecimal.ZERO, BigDecimal.ONE);
+        }
         r.setPiId(null);
         r.setSoId(null);
         r.setSlipId(null);
@@ -170,7 +179,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         r.setBusinessUnitId(accountUnit);
         r.setBuMismatch(0);
         receiptMapper.updateById(r);
-        receiptDocs.log(r, "取消认领", "从 " + (pi != null ? pi.getPiNo() : so.getSoNo()) + " 退回未认领：" + why);
+        receiptDocs.log(r, "取消认领", "从 " + (pi != null ? pi.getPiNo() : so.getSoNo()) + " 退回未认领" + (offset.equals(ReceiptDocs.money(r)) ? "" : "（原抵扣 " + offset + "）") + "：" + why);
         if (pi != null) {
             summary.refresh(pi);
         } else {

@@ -240,17 +240,32 @@ const RecordsTab: React.FC = () => {
     {
       title: '到账金额',
       key: 'amount',
-      width: 120,
+      width: 150,
       align: 'right',
       render: (_, r) => (
-        <span
-          style={{
-            ...num,
-            textDecoration: r.status === 2 ? 'line-through' : undefined,
-          }}
-        >
-          {formatAmount(r.amount, r.currencyCode)}
-        </span>
+        <>
+          <span
+            style={{
+              ...num,
+              textDecoration: r.status === 2 ? 'line-through' : undefined,
+            }}
+          >
+            {formatAmount(r.amount, r.currencyCode)}
+          </span>
+          {/* 人民币收款：到账金额按单据币种（抵扣金额），下面标实收人民币（openspec rmb-wallet-receipt） */}
+          {r.rateSource === 6 && r.receivedAmount != null && (
+            <div
+              style={{
+                ...num,
+                fontSize: 12,
+                color: palette.mute,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              人民币收款 {formatAmount(r.receivedAmount, 'CNY')}
+            </div>
+          )}
+        </>
       ),
     },
     {

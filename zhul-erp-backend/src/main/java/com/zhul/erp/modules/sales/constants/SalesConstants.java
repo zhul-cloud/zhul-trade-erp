@@ -60,6 +60,8 @@ public final class SalesConstants {
     public static final int RATE_SETTLED = 4;
     /** 余额抵扣：人民币取余额流水锁定的价值，不参与结汇 */
     public static final int RATE_CREDIT = 5;
+    /** 人民币收款：外币单据用人民币账户收款，汇率 = 实收人民币 ÷ 抵扣金额，登记即确定，不参与结汇（openspec rmb-wallet-receipt） */
+    public static final int RATE_RMB = 6;
     /** 结汇状态 */
     public static final int SETTLE_NA = 0;
     public static final int SETTLE_NONE = 1;

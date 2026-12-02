@@ -20,6 +20,11 @@ public class ConfirmReceiptRequest {
     private Long slipId;
     /** 付款方式（线下）；不传时取水单的付款方式，没有水单时取默认项 */
     private String paymentMethod;
+    /**
+     * 实收人民币：外币单据选了人民币收款账户时必填，amount 即抵扣金额（单据币种）；
+     * 收款账户与单据同币种时不传（openspec rmb-wallet-receipt）
+     */
+    private BigDecimal receivedAmount;
     /** 本次到账后的剩余差额记为银行中转手续费 */
     private Boolean feeDiff;
     @Size(max = 300, message = "说明不能超过 300 字")
