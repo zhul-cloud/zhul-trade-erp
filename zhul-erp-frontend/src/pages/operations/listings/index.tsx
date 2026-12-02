@@ -27,8 +27,9 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { usePermission } from '@/utils/permission';
 import { tableScrollX } from '@/utils/tableScroll';
-import { PlatformTaskChip, TABS } from './components';
+import { MODES, ModeTag, PlatformTaskChip, TABS } from './components';
 import {
+  type ListingMode,
   type ListingProduct,
   type ListingQuery,
   type ListingTab,
@@ -46,7 +47,7 @@ import {
 
 /** 帮助文字：help-texts.md「发品任务」 */
 export const HELP = {
-  page: '一个商品一行，汇总各平台的发品状态。商品资料核对、某个平台的营销内容写完后自动生成这个平台的发品任务；进详情按平台复制内容、下载素材，到平台上发布后回填链接。流程：资料已核 + 平台营销写完 → 待发布 → 已发布。没有发品素材时先在素材库勾选「用于发品」，或在任务里选择参考素材；发布后营销内容重新导入，会提醒同步。独立站每个站点一个任务；「已取消」表示商品不在这个站点的商品范围内或站点已停用',
+  page: '一个商品一行，汇总各平台的发品状态。两个入口：商品资料核对、某个平台的营销内容写完后生成这个平台的任务（型号发品）；视频任务审核通过后按启用的平台生成任务（实拍发品），资料或内容还没齐的为「资料待补」，补齐后自动转待发布。进详情按平台复制内容、下载素材，到平台上发布后回填链接。流程：资料已核 + 平台营销写完 → 待发布 → 已发布。没有发品素材时先在素材库勾选「用于发品」，或在任务里选择参考素材；发布后营销内容重新导入，会提醒同步。独立站每个站点一个任务；「已取消」表示商品不在这个站点的商品范围内或站点已停用',
 } as const;
 
 /** 运营管理 → 发品任务：商品 × 平台，复制内容和素材到平台发布后回填链接 */
@@ -139,6 +140,7 @@ const ListingTasksPage: React.FC = () => {
       keyword: keyword.trim() || undefined,
       brandId,
       categoryId,
+      mode: query.mode,
     });
     setPage(1);
   };
@@ -184,6 +186,12 @@ const ListingTasksPage: React.FC = () => {
       },
     },
     {
+      title: '发品方式',
+      key: 'mode',
+      width: 110,
+      render: (_, r) => <ModeTag video={r.video} />,
+    },
+    {
       title: '各平台',
       key: 'platforms',
       width: 312,
@@ -216,7 +224,10 @@ const ListingTasksPage: React.FC = () => {
       ),
     },
   ];
-  const columnsSet = useColumnSettings('operations-listings', columns);
+  // 品牌已写在商品名里，默认收进「列」设置，给各平台标签留出位置
+  const columnsSet = useColumnSettings('operations-listings', columns, {
+    hidden: ['brand'],
+  });
 
   return (
     <div>
@@ -295,6 +306,33 @@ const ListingTasksPage: React.FC = () => {
                   : t.label,
             }))}
             aria-label="状态"
+          />
+        </FilterField>
+        <FilterField label="发品方式">
+          {/* 与状态一样切换后立即查询 */}
+          <Select<ListingMode>
+            allowClear
+            value={query.mode}
+            onChange={(m) => {
+              setQuery((q) => ({ ...q, mode: m }));
+              setPage(1);
+            }}
+            placeholder="全部"
+            popupMatchSelectWidth={300}
+            options={MODES.map((m) => ({
+              value: m.value,
+              label: m.label,
+              title: m.desc,
+            }))}
+            optionRender={(o) => (
+              <div>
+                <div>{o.label}</div>
+                <div style={{ fontSize: 12, color: palette.mute }}>
+                  {MODES.find((m) => m.value === o.value)?.desc}
+                </div>
+              </div>
+            )}
+            aria-label="发品方式"
           />
         </FilterField>
       </FilterCard>

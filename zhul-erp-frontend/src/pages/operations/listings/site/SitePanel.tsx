@@ -19,7 +19,13 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import { usePermission } from '@/utils/permission';
-import { type ListingDetail, type ListingSite, readBizError } from '../service';
+import NeedContent from '../NeedContent';
+import {
+  type ListingDetail,
+  type ListingSite,
+  readBizError,
+  TASK_NEED_CONTENT,
+} from '../service';
 import { PublishNotes } from './BatchPreviewModal';
 import { ConfirmLiveModal } from './ConfirmLiveModal';
 import {
@@ -183,7 +189,11 @@ const SitePanel: React.FC<{
   const [confirming, setConfirming] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
-  const wantPreview = t.status === 1 || (t.status === 2 && t.contentUpdated);
+  // 资料待补也预览：页面内容、素材照常显示，发布按钮因阻断项「资料待补」不可用
+  const wantPreview =
+    t.status === 1 ||
+    t.status === TASK_NEED_CONTENT ||
+    (t.status === 2 && t.contentUpdated);
 
   const loadPreview = useCallback(async () => {
     setPreviewError(undefined);
@@ -381,6 +391,10 @@ const SitePanel: React.FC<{
         )}
       </div>
 
+      {t.status === TASK_NEED_CONTENT && (
+        <NeedContent detail={detail} reload={reload} />
+      )}
+
       {t.status === 3 &&
         banner(
           'mute',
@@ -416,7 +430,7 @@ const SitePanel: React.FC<{
       )}
       {wantPreview && !preview && !previewError && <Skeleton active />}
 
-      {t.status === 1 && preview && (
+      {(t.status === 1 || t.status === TASK_NEED_CONTENT) && preview && (
         <PublishPreview
           p={preview}
           category={t.category}

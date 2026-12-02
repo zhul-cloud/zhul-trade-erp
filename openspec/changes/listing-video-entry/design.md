@@ -33,21 +33,24 @@
 
 3. **视频已通过的判断**（一次查询，按批）：
    ```sql
-   SELECT DISTINCT COALESCE(p.merged_into_id, v.product_id)
-   FROM video_task v JOIN product p ON p.id = v.product_id
-   WHERE v.tenant_id = ? AND v.status = 5 AND v.deleted_at IS NULL
-     AND (v.product_id IN (...) OR p.merged_into_id IN (...))
+   SELECT DISTINCT COALESCE(vp.merged_into_id, v.product_id)
+   FROM product_video_task v
+   JOIN product_video_output o ON o.task_id = v.id AND o.status = 2 AND o.deleted_at IS NULL
+   JOIN product vp ON vp.id = v.product_id
+   WHERE v.tenant_id = ? AND v.deleted_at IS NULL
+     AND (v.product_id IN (...) OR vp.merged_into_id IN (...))
    ```
-   `merged_into_id` 只有并入时才有值，取主商品；候选未建档的不会出现在 `sync` 的商品集合里（`sync` 只取已建档商品），所以候选不生成任务。视频任务 status 5 为「已通过」，重新生成进入待审核时状态会变，但已生成的任务不受影响（只建不删）。
+   `merged_into_id` 只有并入时才有值，取主商品；候选未建档的不会出现在 `sync` 的商品集合里（`sync` 只取已建档商品），所以候选不生成任务。按成片是否通过判断，不按视频任务当前状态，所以重新生成、退回时仍算通过过；已生成的任务只建不删。
 
 4. **触发点**（都走现有 `MarketingChangedEvent`，与发布方同一事务，失败一起回滚，与现有约定一致）：
    - 视频审核通过：`VideoTaskService.approve` 发布 `MarketingChangedEvent(tenantId, [主商品ID])`；
-   - 候选建档、候选并入：发布 `MarketingChangedEvent(null, [商品ID])`；`on()` 里查涉及的公司时，`tenantsOf` 扩展为「有营销任务或有已通过视频任务的公司」（视频任务按 `product_id` 或其并入目标匹配）。
+   - 恢复规则：没有视频的任务与原来一样只看内容还在（恢复为待发布）；有视频的按资料已核且内容写完决定待发布或资料待补；
+   - 候选建档（候选审核建档、新建商品沿用候选）、候选并入：发布 `MarketingChangedEvent(null, [商品ID])`；`on()` 里查涉及的公司时，`tenantsOf` 扩展为「有营销任务或有已通过视频任务的公司」（视频任务按 `product_id` 或其并入目标匹配）。
    - 启动补齐：`writtenProducts` 扩展为「有营销写入或有已通过视频任务」的商品（候选并入的取主商品）。
 
 5. **实拍发品**的口径：本公司这个商品（含并入它的候选）有已通过的视频任务。列表查询用 `EXISTS` 子查询过滤与返回，不加冗余字段；视频任务通过即说明实拍图已上传（至少 4 张选用）。
 
-6. **发品详情里发起 AI**：新接口 `POST /api/v1/listing-tasks/products/{productId}/ai`，权限为「发品任务处理」且有营销任务维护权限，内部调用 `ContentAiService.start([productId])`；AI 结果的查看与确认复用营销任务已有的接口和弹窗（前端直接引用营销任务的确认组件）。详情接口返回缺少项（资料待核、各平台各语言未写入）和这个商品最近一次 AI 生成的状态。
+6. **发品详情里发起 AI**：不新增接口，直接用营销任务已有的 AI 接口（`/product/content-tasks/ai/start`、`/ai/{id}`、`/ai/{id}/confirm`），权限同营销任务（服务端校验商品内容或营销内容维护权限），前端只在有营销任务维护权限时显示按钮；查看与确认复用营销任务的确认抽屉（`UploadDrawer` 的 AI 结果模式）。详情接口返回缺少项（资料待核、各平台各语言未写入，`ListingTaskSync.missing`）和这个商品最近一次 AI 生成的状态（`ContentAiJobs.latest`），排队中、生成中时前端每 10 秒刷新。
 
 7. **不能发布**：`SiteTaskFlow` 的预览、发布对状态 6 拦截；批量预览把「资料待补：缺少的项」作为阻断项（沿用现有阻断项不能勾选的做法）；标记已发布本来就只允许状态 1，6 自然不行。复制助手照常显示已有内容，缺的语言标「未写入」。
 
