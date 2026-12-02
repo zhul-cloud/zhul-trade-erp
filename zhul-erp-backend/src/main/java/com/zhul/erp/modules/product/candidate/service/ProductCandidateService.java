@@ -92,6 +92,7 @@ public class ProductCandidateService {
     private final LogService logService;
     private final IndustryScope industryScope;
     private final ProductMergeService mergeService;
+    private final org.springframework.context.ApplicationEventPublisher events;
     private final com.zhul.erp.modules.product.support.ProductWriteGuard productWriteGuard;
 
     // ---------------------------------------------------------------- 查询
@@ -434,6 +435,8 @@ public class ProductCandidateService {
         c.setBrandId(brandId);
         c.setCategoryId(req.getCategoryId());
         resolve(c, CandidateConstants.STATUS_ARCHIVED, own);
+        // 候选上已通过的视频任务，建档后进入发品任务（openspec listing-video-entry）
+        events.publishEvent(new com.zhul.erp.modules.product.content.support.MarketingChangedEvent(null, List.of(own)));
         return own;
     }
 

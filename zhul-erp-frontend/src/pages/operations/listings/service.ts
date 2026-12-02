@@ -6,6 +6,7 @@ import type {
   MediaReference,
 } from '@/pages/operations/media/service';
 import type {
+  ContentAiJob,
   MarketingPlatform,
   ProductContent,
 } from '@/pages/product/service';
@@ -19,6 +20,7 @@ export const PERM_EDIT = 'operations:listing:edit';
 
 export type ListingTab =
   | 'pending'
+  | 'need'
   | 'unconfirmed'
   | 'updated'
   | 'replace'
@@ -37,8 +39,8 @@ export interface ListingTask {
   platformLabel: string;
   /** 独立站任务的站点，其他平台为 0 */
   siteId?: number;
-  /** 1-待发布、2-已发布、3-已取消、4-发布中、5-已上线待确认（后两个只用于自动发布的独立站） */
-  status: 1 | 2 | 3 | 4 | 5;
+  /** 1-待发布、2-已发布、3-已取消、4-发布中、5-已上线待确认（后两个只用于自动发布的独立站）、6-资料待补（视频入口生成，资料或内容还没齐） */
+  status: 1 | 2 | 3 | 4 | 5 | 6;
   statusName: string;
   cancelReason?: string;
   /** 素材待补、内容有更新、待替换素材 */
@@ -81,6 +83,8 @@ export interface ListingProduct {
   statusName: string;
   /** 有待发布的平台没有可用素材 */
   needMedia: boolean;
+  /** 发品方式：true 实拍发品（有通过的视频）、false 型号发品 */
+  video: boolean;
   /** 各平台任务，按平台固定顺序 */
   tasks: ListingTask[];
   createTime?: string;
@@ -94,6 +98,8 @@ export interface ListingQuery {
   brandId?: number;
   categoryId?: number;
   keyword?: string;
+  /** 发品方式：video 实拍发品、model 型号发品 */
+  mode?: ListingMode;
   page?: number;
   pageSize?: number;
 }
@@ -107,7 +113,16 @@ export interface ListingDetail {
   referenceMedia: MediaItem[];
   /** 独立站任务的站点信息（其他平台为空） */
   site?: ListingSite | null;
+  /** 资料待补的任务还缺的项：资料待核、营销内容未写入（其他状态为空） */
+  missing: string[];
+  /** 这个商品最近一次 AI 生成 */
+  ai?: ContentAiJob | null;
 }
+
+export type ListingMode = 'video' | 'model';
+
+/** 资料待补（视频入口生成，补齐后自动转待发布） */
+export const TASK_NEED_CONTENT = 6;
 
 export interface ListingSite {
   siteId: number;

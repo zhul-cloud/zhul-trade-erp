@@ -93,6 +93,7 @@ public class OpsWidgets {
                 // 发布中算待发布（与发品任务列表一致）
                 row.getParts().add(part("待发布", c.getOrDefault(ListingConstants.STATUS_PENDING, 0L)
                         + c.getOrDefault(ListingConstants.STATUS_PUBLISHING, 0L), "blue"));
+                row.getParts().add(part("资料待补", c.get(ListingConstants.STATUS_NEED_CONTENT), "violet"));
                 row.getParts().add(part("已取消", c.get(ListingConstants.STATUS_CANCELLED), "gray"));
                 return row;
             }).toList());

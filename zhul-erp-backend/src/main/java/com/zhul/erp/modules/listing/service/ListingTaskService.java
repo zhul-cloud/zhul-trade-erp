@@ -31,6 +31,7 @@ import com.zhul.erp.modules.media.service.MediaLibraryService;
 import com.zhul.erp.modules.media.service.MediaReferenceService;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.content.service.ContentTaskService;
+import com.zhul.erp.modules.product.content.support.ContentAiJobs;
 import com.zhul.erp.modules.product.content.support.MarketingPlatform;
 import com.zhul.erp.modules.product.entity.ProductBrandDO;
 import com.zhul.erp.modules.product.entity.ProductCategoryDO;
@@ -77,9 +78,9 @@ import java.util.zip.ZipOutputStream;
 @RequiredArgsConstructor
 public class ListingTaskService {
 
-    private static final List<String> TABS = List.of("pending", "unconfirmed", "updated", "replace", "published", "cancelled", "all");
-    private static final String[] STATUS_NAMES = {"", "待发布", "已发布", "已取消", "发布中", "已上线待确认"};
-    private static final Map<String, String> PRODUCT_STATUS_NAMES = Map.of("pending", "待发布", "unconfirmed", "待确认上线", "updated", "内容有更新",
+    private static final List<String> TABS = List.of("pending", "need", "unconfirmed", "updated", "replace", "published", "cancelled", "all");
+    private static final String[] STATUS_NAMES = {"", "待发布", "已发布", "已取消", "发布中", "已上线待确认", "资料待补"};
+    private static final Map<String, String> PRODUCT_STATUS_NAMES = Map.of("pending", "待发布", "need", "资料待补", "unconfirmed", "待确认上线", "updated", "内容有更新",
             "replace", "待替换素材", "published", "已发布", "cancelled", "已取消");
     private static final Pattern URL = Pattern.compile("^https?://\\S+$", Pattern.CASE_INSENSITIVE);
 
@@ -94,6 +95,8 @@ public class ListingTaskService {
     private final FileStorageService files;
     private final WebsiteSiteMapper siteMapper;
     private final SiteTaskFlow siteTasks;
+    private final ListingTaskSync sync;
+    private final ContentAiJobs aiJobs;
 
     // ================================================================ 列表
 
@@ -104,11 +107,11 @@ public class ListingTaskService {
         int size = q.getPageSize() == null ? 20 : Math.max(1, Math.min(100, q.getPageSize()));
         int page = q.getPage() == null ? 1 : Math.max(1, q.getPage());
         Integer tenantId = TenantContext.getTenantId();
-        long total = taskMapper.countProducts(tenantId, tab, f.brandId, f.categoryId, f.keyword, f.mpn);
+        long total = taskMapper.countProducts(tenantId, tab, f.brandId, f.categoryId, f.keyword, f.mpn, f.mode);
         if (total == 0) {
             return PageResult.of(0L, List.of());
         }
-        List<Long> ids = taskMapper.pageProducts(tenantId, tab, f.brandId, f.categoryId, f.keyword, f.mpn,
+        List<Long> ids = taskMapper.pageProducts(tenantId, tab, f.brandId, f.categoryId, f.keyword, f.mpn, f.mode,
                 (long) (page - 1) * size, size);
         Map<Long, ListingProductVO> byId = products(ids);
         return PageResult.of(total, ids.stream().map(byId::get).filter(Objects::nonNull).toList());
@@ -117,7 +120,7 @@ public class ListingTaskService {
     /** 各页签的商品数 */
     public Map<String, Long> counts(ListingTaskQuery q) {
         Filter f = filter(q);
-        Map<String, Object> row = taskMapper.productCounts(TenantContext.getTenantId(), f.brandId, f.categoryId, f.keyword, f.mpn);
+        Map<String, Object> row = taskMapper.productCounts(TenantContext.getTenantId(), f.brandId, f.categoryId, f.keyword, f.mpn, f.mode);
         Map<String, Long> out = new LinkedHashMap<>();
         for (String t : TABS) {
             Object v = row == null ? null : row.get(t);
@@ -164,16 +167,20 @@ public class ListingTaskService {
             }
         }
         out.values().forEach(ListingTaskService::summarize);
+        Set<Long> videos = out.isEmpty() ? Set.of() : new HashSet<>(taskMapper.videoProducts(TenantContext.getTenantId(), out.keySet()));
+        out.values().forEach(p -> p.setVideo(videos.contains(p.getProductId())));
         return out;
     }
 
-    /** 商品状态：待发布（含发布中）→ 待确认上线 → 内容有更新 → 待替换素材 → 已发布 → 已取消，取第一个满足的 */
+    /** 商品状态：待发布（含发布中）→ 资料待补 → 待确认上线 → 内容有更新 → 待替换素材 → 已发布 → 已取消，取第一个满足的 */
     private static void summarize(ListingProductVO p) {
         List<ListingTaskVO> ts = p.getTasks();
         String status;
         if (ts.stream().anyMatch(t -> t.getStatus() == ListingConstants.STATUS_PENDING
                 || t.getStatus() == ListingConstants.STATUS_PUBLISHING)) {
             status = "pending";
+        } else if (ts.stream().anyMatch(t -> t.getStatus() == ListingConstants.STATUS_NEED_CONTENT)) {
+            status = "need";
         } else if (ts.stream().anyMatch(t -> t.getStatus() == ListingConstants.STATUS_LIVE_UNCONFIRMED)) {
             status = "unconfirmed";
         } else if (ts.stream().anyMatch(t -> Boolean.TRUE.equals(t.getContentUpdated()))) {
@@ -195,13 +202,18 @@ public class ListingTaskService {
         return p == null ? Integer.MAX_VALUE : p.ordinal();
     }
 
-    private record Filter(Long brandId, Long categoryId, String keyword, String mpn) {
+    /** mode：video 实拍发品（有通过的视频）、model 型号发品；为空不筛 */
+    private record Filter(Long brandId, Long categoryId, String keyword, String mpn, String mode) {
     }
 
     private static Filter filter(ListingTaskQuery q) {
         String keyword = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
         String mpn = keyword == null ? null : MpnNormalizer.normalize(keyword);
-        return new Filter(q.getBrandId(), q.getCategoryId(), keyword, StringUtils.hasText(mpn) ? mpn : null);
+        String mode = StringUtils.hasText(q.getMode()) ? q.getMode() : null;
+        if (mode != null && !mode.equals("video") && !mode.equals("model")) {
+            throw new BizException("发品方式无效");
+        }
+        return new Filter(q.getBrandId(), q.getCategoryId(), keyword, StringUtils.hasText(mpn) ? mpn : null, mode);
     }
 
     private static String tab(String tab) {
@@ -324,6 +336,10 @@ public class ListingTaskService {
         vo.setTask(task);
         vo.setContent(contentTasks.productContent(t.getProductId()));
         vo.setSite(siteTasks.siteInfo(t));
+        if (t.getStatus() == ListingConstants.STATUS_NEED_CONTENT) {
+            vo.setMissing(sync.missing(t));
+        }
+        vo.setAi(aiJobs.latest(List.of(t.getProductId())).get(t.getProductId()));
         if (task.getModel() != null) {
             vo.setOwnMedia(media(task.getBrand(), task.getModel(), true));
         }
@@ -568,6 +584,7 @@ public class ListingTaskService {
         requireManualSite(t, "这个站点通过一键发布上线");
         if (t.getStatus() != ListingConstants.STATUS_PENDING) {
             throw new BizException(t.getStatus() == ListingConstants.STATUS_PUBLISHED ? "任务已发布"
+                    : t.getStatus() == ListingConstants.STATUS_NEED_CONTENT ? "资料待补，补齐后才能发布"
                     : t.getStatus() == ListingConstants.STATUS_CANCELLED ? "任务已取消，不能发布" : "任务正在发布或等待确认上线");
         }
         Map<String, Object> flags = taskMapper.flags(id);

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.modules.listing.constants.ListingConstants;
+import com.zhul.erp.modules.listing.service.ListingTaskSync;
 import com.zhul.erp.modules.listing.entity.ListingTaskDO;
 import com.zhul.erp.modules.listing.repository.ListingTaskMapper;
 import com.zhul.erp.modules.product.content.entity.ProductFactTaskDO;
@@ -48,6 +49,7 @@ public class SitePreviewService {
     private final SiteDataService siteData;
     private final ListingTaskMapper taskMapper;
     private final FactTaskService factTasks;
+    private final ListingTaskSync listingSync;
     private final ObjectMapper objectMapper;
 
     @Transactional(rollbackFor = Exception.class)
@@ -119,6 +121,10 @@ public class SitePreviewService {
         }
         if (Objects.equals(task.getStatus(), ListingConstants.STATUS_PUBLISHING)) {
             b.add("正在发布中");
+        }
+        if (Objects.equals(task.getStatus(), ListingConstants.STATUS_NEED_CONTENT)) {
+            List<String> missing = listingSync.missing(task);
+            b.add(missing.isEmpty() ? "资料待补" : "资料待补：" + String.join("、", missing));
         }
         if (!StringUtils.hasText(vo.getSiteCategory())) {
             b.add("品类没有对照站点品类");

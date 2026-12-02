@@ -54,7 +54,9 @@ import java.util.stream.Collectors;
 
 /**
  * 发品任务的生成与取消（spec product/listing-task「发品任务的生成」「取消与恢复」）。
- * 幂等：按当前的资料状态、平台设置、不发布标记和营销写入，逐个「商品 × 平台」对齐任务；补生成、平时的事件都走这里。
+ * 幂等：按当前的资料状态、平台设置、不发布标记、营销写入和视频审核，逐个「商品 × 平台」对齐任务；补生成、平时的事件都走这里。
+ * 两个入口（openspec listing-video-entry）：资料已核且这个平台写完（待发布），或有通过的视频（内容没齐时为资料待补）；
+ * 落到同一条任务上，不重复。
  * 独立站按站点区分（openspec website-publish）：每个站点一个任务，另看站点是否启用、商品是否在站点的商品范围内；
  * 公司还没有站点时与原来一样，按平台生成一个独立站任务（site_id 为 0），建好第一个站点后挂到这个站点上。
  */
@@ -81,7 +83,7 @@ public class ListingTaskSync {
             if (e.productIds() == null || e.productIds().isEmpty()) {
                 return;
             }
-            // 资料核对是共享操作：显式跨公司，查出有这个商品营销任务的公司，按各自的租户逐个处理
+            // 资料核对、候选建档或并入是共享操作：显式跨公司，查出有这个商品营销任务或通过视频的公司，按各自的租户逐个处理
             for (Integer tenantId : TenantScope.platform(() -> taskMapper.tenantsOf(e.productIds()))) {
                 TenantContext.runAs(tenantId, () -> sync(tenantId, e.productIds()));
             }
@@ -94,7 +96,7 @@ public class ListingTaskSync {
         }
     }
 
-    /** 这家公司全部有营销写入的商品，按批处理 */
+    /** 这家公司全部有营销写入或通过视频的商品，按批处理 */
     public int syncAll(int tenantId) {
         List<Long> ids = taskMapper.writtenProducts(tenantId);
         int changed = 0;
@@ -143,6 +145,7 @@ public class ListingTaskSync {
                         .in(ListingTaskDO::getProductId, products.keySet())
                         .isNull(ListingTaskDO::getDeletedAt))
                 .forEach(t -> existing.put(key(t.getProductId(), t.getPlatform(), t.getSiteId()), t));
+        Set<Long> videos = new HashSet<>(taskMapper.videoProducts(tenantId, products.keySet()));
         List<Site> sites = sites(tenantId);
         Map<Long, Long> parents = sites.isEmpty() ? Map.of() : categoryParents(products.values());
 
@@ -151,20 +154,21 @@ public class ListingTaskSync {
             String assetKey = MediaIndexer.key(brandNames.get(p.getBrandId()), p.getMpnRaw());
             ProductContentTaskDO content = contents.get(p.getId());
             boolean verified = FactTaskService.verified(facts.get(p.getId()));
+            boolean video = videos.contains(p.getId());
             for (MarketingPlatform platform : MarketingPlatform.values()) {
                 String skipKey = p.getId() + "|" + platform.code();
                 String platformCancel = !enabled.contains(platform) ? ListingConstants.CANCEL_DISABLED
                         : skipped.contains(skipKey) ? ListingConstants.CANCEL_SKIPPED : null;
-                boolean written = platform.written(content);
+                Entry entry = new Entry(verified, platform.written(content), video);
                 if (platform != MarketingPlatform.SITE) {
                     changed += align(existing.get(key(p.getId(), platform.code(), 0L)), tenantId, p.getId(), platform, 0L,
-                            platformCancel, verified, written, assetKey);
+                            platformCancel, entry, assetKey);
                     continue;
                 }
                 ListingTaskDO legacy = existing.get(key(p.getId(), platform.code(), 0L));
                 if (sites.isEmpty()) {
                     // 还没有站点：与原来一样按平台生成一个任务（site_id 为 0），手工发布；建好第一个站点后挂到这个站点上
-                    changed += align(legacy, tenantId, p.getId(), platform, 0L, platformCancel, verified, written, assetKey);
+                    changed += align(legacy, tenantId, p.getId(), platform, 0L, platformCancel, entry, assetKey);
                     continue;
                 }
                 Site first = sites.get(0);
@@ -178,34 +182,88 @@ public class ListingTaskSync {
                             : !SiteScopeMatcher.matches(site.scope(), p.getBrandId(), p.getCategoryId(), parents.get(p.getCategoryId()))
                             ? ListingConstants.CANCEL_OUT_OF_SCOPE : null;
                     changed += align(existing.get(key(p.getId(), platform.code(), site.id())), tenantId, p.getId(), platform, site.id(),
-                            cancel, verified, written, assetKey);
+                            cancel, entry, assetKey);
                 }
             }
         }
         return changed;
     }
 
-    /** 对齐一个任务：没有就按条件新建；有就按取消原因取消（只取消待发布的）或恢复；返回状态变化数 */
+    /**
+     * 进入条件：ready（资料已核且这个平台写完）为内容入口；video 为视频入口
+     *
+     * @param verified 资料已核
+     * @param written  这个平台的营销内容已写完
+     * @param video    有通过的视频
+     */
+    record Entry(boolean verified, boolean written, boolean video) {
+        boolean ready() {
+            return verified && written;
+        }
+
+        boolean enters() {
+            return ready() || video;
+        }
+
+        /** 新建或恢复后的状态；没有视频的任务只能由内容入口生成，恢复与原来一样只看内容 */
+        int status() {
+            return ready() || written && !video ? ListingConstants.STATUS_PENDING : ListingConstants.STATUS_NEED_CONTENT;
+        }
+    }
+
+    /** 对齐一个任务：没有就按条件新建；有就按取消原因取消（只取消待发布、资料待补的）、恢复，或资料待补补齐后转待发布；返回状态变化数 */
     private int align(ListingTaskDO task, int tenantId, Long productId, MarketingPlatform platform, Long siteId,
-                      String cancel, boolean verified, boolean written, String assetKey) {
+                      String cancel, Entry entry, String assetKey) {
         if (task == null) {
-            return cancel == null && verified && written ? create(tenantId, productId, platform, siteId, assetKey) : 0;
+            return cancel == null && entry.enters() ? create(tenantId, productId, platform, siteId, assetKey, entry.status()) : 0;
         }
         int status = task.getStatus();
         if (cancel != null) {
-            if (status == ListingConstants.STATUS_PENDING) {
+            if (status == ListingConstants.STATUS_PENDING || status == ListingConstants.STATUS_NEED_CONTENT) {
                 return update(task, ListingConstants.STATUS_CANCELLED, cancel, assetKey);
             }
             if (status == ListingConstants.STATUS_CANCELLED && !Objects.equals(cancel, task.getCancelReason())) {
                 update(task, status, cancel, assetKey);
             }
-        } else if (status == ListingConstants.STATUS_CANCELLED && written) {
-            // 任务生成过，说明当时已满足条件；之后资料回到待核也保持任务，所以恢复只看内容还在
+        } else if (status == ListingConstants.STATUS_CANCELLED && (entry.written() || entry.video())) {
+            // 任务生成过，说明当时已满足条件；之后资料回到待核也保持任务，所以没有视频的恢复只看内容还在
+            return update(task, entry.status(), "", assetKey);
+        } else if (status == ListingConstants.STATUS_NEED_CONTENT && entry.ready()) {
             return update(task, ListingConstants.STATUS_PENDING, "", assetKey);
         } else if (!Objects.equals(task.getAssetKey(), assetKey)) {
             update(task, status, task.getCancelReason(), assetKey);
         }
         return 0;
+    }
+
+    /** 资料待补的任务还缺的项（spec「资料待补的任务」）：资料待核；这个平台的营销内容未写入，独立站按语言列出 */
+    public List<String> missing(ListingTaskDO task) {
+        List<String> out = new ArrayList<>(3);
+        ProductFactTaskDO fact = factTaskMapper.selectOne(new LambdaQueryWrapper<ProductFactTaskDO>()
+                .eq(ProductFactTaskDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
+                .eq(ProductFactTaskDO::getProductId, task.getProductId())
+                .isNull(ProductFactTaskDO::getDeletedAt)
+                .last("LIMIT 1"));
+        if (!FactTaskService.verified(fact)) {
+            out.add("资料待核");
+        }
+        ProductContentTaskDO c = contentTaskMapper.selectOne(new LambdaQueryWrapper<ProductContentTaskDO>()
+                .eq(ProductContentTaskDO::getTenantId, task.getTenantId())
+                .eq(ProductContentTaskDO::getProductId, task.getProductId())
+                .isNull(ProductContentTaskDO::getDeletedAt)
+                .last("LIMIT 1"));
+        MarketingPlatform platform = MarketingPlatform.of(task.getPlatform());
+        if (platform == MarketingPlatform.SITE) {
+            if (c == null || c.getEnAt() == null) {
+                out.add("英文营销内容未写入");
+            }
+            if (c == null || c.getRuAt() == null) {
+                out.add("俄文营销内容未写入");
+            }
+        } else if (platform != null && !platform.written(c)) {
+            out.add("营销内容未写入");
+        }
+        return out;
     }
 
     /** 公司建好第一个站点前生成的独立站任务，挂到第一个站点上 */
@@ -263,14 +321,14 @@ public class ListingTaskSync {
         return out;
     }
 
-    private int create(int tenantId, Long productId, MarketingPlatform platform, Long siteId, String assetKey) {
+    private int create(int tenantId, Long productId, MarketingPlatform platform, Long siteId, String assetKey, int status) {
         ListingTaskDO row = new ListingTaskDO();
         row.setTenantId(tenantId);
         row.setProductId(productId);
         row.setPlatform(platform.code());
         row.setSiteId(siteId);
         row.setAssetKey(assetKey);
-        row.setStatus(ListingConstants.STATUS_PENDING);
+        row.setStatus(status);
         try {
             taskMapper.insert(row);
             return 1;

@@ -98,6 +98,8 @@ class VideoTaskContractTest extends TenantContractSupport {
             files.deleteQuietly((String) r.get("storage"), (String) r.get("file_key"), true);
         }
         jdbc.update("delete from product_media where product_id in " + products);
+        // 视频通过后进入发品任务（openspec listing-video-entry）
+        jdbc.update("delete from listing_task where product_id in " + products);
         jdbc.update("delete from product_video_log where task_id in (select id from product_video_task where product_id in " + products + ")");
         jdbc.update("delete from product_video_output where task_id in (select id from product_video_task where product_id in " + products + ")");
         jdbc.update("delete from product_video_material where task_id in (select id from product_video_task where product_id in " + products + ")");
