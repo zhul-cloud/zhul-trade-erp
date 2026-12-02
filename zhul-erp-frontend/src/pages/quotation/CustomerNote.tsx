@@ -52,7 +52,9 @@ const CustomerNote: React.FC<{
             rowGap: 4,
             padding: '8px 12px',
             borderRadius: 8,
-            background: palette.inset,
+            // 放在表格展开行里，展开行已是卡内浅灰（head）；再用 inset 两层几乎同色（深色 #232323 对 #222），
+            // 这里回到卡面色，和同一行输入框的底色一致
+            background: palette.card,
             fontSize: 13,
           }}
         >

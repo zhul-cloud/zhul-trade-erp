@@ -39,7 +39,6 @@ import {
 import React from 'react';
 import { CustomerCell } from '@/components/DocFields';
 import { MetricCard, MetricGrid } from '@/components/MetricCard';
-import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
 import type { MetricFamily } from '@/theme/palette';
@@ -798,12 +797,26 @@ export const MetricItem: React.FC<{ m: MetricData; bar?: number }> = ({
   );
 };
 
-/** 切到事业部时没有事业部归属、仍按全公司统计的数字旁的标签（openspec feedback-1202-insights） */
-export const CompanyScopeTag: React.FC = () => (
-  <Pill tone="gray" title="这项数据没有事业部归属，切到事业部时仍按全公司统计">
-    全公司口径
-  </Pill>
-);
+/**
+ * 切到事业部时没有事业部归属、仍按全公司统计的数字的标注（openspec feedback-1202-insights）。
+ * 放在名称下一行，12 号灰字、行高 16、不带底色：名称加标注共 36 高，不超过旁边 40 的图标块，S 档卡片高度不变
+ */
+export const CompanyScopeTag: React.FC = () => {
+  const { palette } = useAppTheme();
+  return (
+    <span
+      title="这项数据没有事业部归属，切到事业部时仍按全公司统计"
+      style={{
+        fontSize: 12,
+        lineHeight: '16px',
+        color: palette.mute,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      全公司口径
+    </span>
+  );
+};
 
 /** 有效商机下面画有效率（有效 ÷ 新增），其余不画 */
 const barOf = (m: MetricData, all: MetricData[]) => {

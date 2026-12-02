@@ -246,6 +246,7 @@ class BusinessUnitContractTest extends SalesContractSupport {
         JsonNode dailyA = ok(call(get(WIDGETS + "daily-orders").param("businessUnitId", String.valueOf(deptA)), admin));
         assertEquals(2, metric(daily, "今天下单").path("value").asInt());
         assertEquals(1, metric(dailyA, "今天下单").path("value").asInt());
+        assertEquals(0, metric(dailyA, "昨天下单").path("value").asInt());
         money(jdbc.queryForObject("select total_amount_cny from sales_order where id = ?", BigDecimal.class, soA)
                 .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), metric(dailyA, "下单金额").path("value"));
         assertEquals(30, dailyA.path("blocks").get(1).path("bars").path("tips").size(), "近 30 天每天一根柱子");

@@ -67,6 +67,8 @@ public class DailyOrdersWidgets {
             Day y = days[DAYS - 2];
             WidgetData.Block metrics = W.metrics(
                     W.metric("今天下单", t.count, "count", null),
+                    // 今天还没下单时写「昨天 N 单 · 金额」（原型 P1c），金额取下单金额的 previous
+                    W.metric("昨天下单", y.count, "count", null),
                     W.compare("下单金额", money(t.amount), money(y.amount), "money", true),
                     W.metric("预计毛利", money(t.profit), "money", null),
                     W.metric("预计毛利率", rate(t), "percent", null));

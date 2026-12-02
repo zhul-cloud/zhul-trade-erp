@@ -180,21 +180,32 @@ export const RiskAlertsWidget: React.FC = () => {
                 aria-hidden
                 style={{ flex: 'none', color: on ? color : palette.mute }}
               />
+              {/* 「全公司口径」放在名称下一行，名称不让位（窄格里不被挤成省略号） */}
               <span
                 style={{
                   flex: 1,
                   minWidth: 0,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  fontSize: 13,
-                  fontWeight: on ? 600 : 400,
-                  color: on ? palette.ink : palette.sub,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: 2,
                 }}
               >
-                {t.title}
+                <span
+                  style={{
+                    maxWidth: '100%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    fontSize: 13,
+                    fontWeight: on ? 600 : 400,
+                    color: on ? palette.ink : palette.sub,
+                  }}
+                >
+                  {t.title}
+                </span>
+                {t.scope === 'company' && <CompanyScopeTag />}
               </span>
-              {t.scope === 'company' && <CompanyScopeTag />}
               <span
                 className="num"
                 style={{

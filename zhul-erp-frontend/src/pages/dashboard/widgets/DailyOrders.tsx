@@ -28,6 +28,7 @@ const DailyOrdersWidget: React.FC = () => {
   const metrics = blocks.find((b) => b.type === 'metrics')?.metrics ?? [];
   const pick = (label: string) => metrics.find((m) => m.label === label);
   const count = Number(pick('今天下单')?.value ?? 0);
+  const yesterdayCount = Number(pick('昨天下单')?.value ?? 0);
   const amount = pick('下单金额');
   const profit = pick('预计毛利');
   const rate = pick('预计毛利率');
@@ -131,16 +132,23 @@ const DailyOrdersWidget: React.FC = () => {
               </div>
             </>
           ) : (
-            <div
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                fontSize: 14,
-                color: palette.sub,
-              }}
-            >
-              今天还没有下单
+            // 今天还没下单（原型 P1c）：标题 20/600 靠上，下面一行昨天的单数与金额作参照
+            <div>
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 600,
+                  lineHeight: '28px',
+                  color: palette.ink,
+                }}
+              >
+                今天还没有下单
+              </div>
+              <div style={{ ...label, marginTop: 4 }}>
+                {yesterdayCount > 0
+                  ? `昨天 ${yesterdayCount} 单 · ${formatAmount(Number(amount?.previous ?? 0), 'CNY')}`
+                  : '昨天也没有下单'}
+              </div>
             </div>
           )}
           <span style={{ flex: 1 }} />
