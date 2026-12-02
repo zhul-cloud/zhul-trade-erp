@@ -175,12 +175,12 @@ function shell(T, W, H, name, tabs) {
 
 // ———— 本原型的状态色：资料待补是「还没到发布这一步」，用中性灰；待发布、内容有更新为警告色；已发布成功色；待确认上线信息色；已取消中性
 const LS = (T) => ({ 资料待补: T.st.neu, 待发布: T.st.warn, 发布中: T.st.info, 已上线待确认: T.st.info, 待确认上线: T.st.info, 已发布: T.st.ok, 已取消: T.st.neu, 内容有更新: T.st.warn });
-// 素材两类无好坏之分：主题色深浅（完整素材深、只有型号浅）
+// 发品方式两类无好坏之分：主题色深浅（实拍发品深、型号发品浅）
 function matTag(U, T, p, full) {
   const { box, tx, icon } = U;
   const b = box(p, { layout: 'horizontal', gap: 4, alignItems: 'center', padding: [3, 8], cornerRadius: 4, fill: solid(full ? P : T.soft) });
-  icon(b, full ? 'clapperboard' : 'file-text', 12, full ? '#FFFFFF' : '#B8740F');
-  tx(b, full ? '完整素材' : '只有型号', { fontSize: 12, fontWeight: 500, fill: solid(full ? '#FFFFFF' : '#B8740F') });
+  icon(b, full ? 'camera' : 'file-text', 12, full ? '#FFFFFF' : '#B8740F');
+  tx(b, full ? '实拍发品' : '型号发品', { fontSize: 12, fontWeight: 500, fill: solid(full ? '#FFFFFF' : '#B8740F') });
   return b;
 }
 
@@ -211,7 +211,7 @@ function listPage(T, W, name, view) {
   const fc = card(main, { width: 'fill_container', layout: 'horizontal', gap: 12, alignItems: 'center', padding: [16, 20] });
   field(fc, 300, '', '型号、名称', { search: 1, ph: 1 });
   field(fc, 200, '状态', view === 'need' ? '资料待补 · 18' : '全部 · 412', { sel: 1 });
-  field(fc, 180, '素材', view === 'need' ? '完整素材' : '全部', { sel: 1 });
+  field(fc, 180, '发品方式', view === 'need' ? '实拍发品' : '全部', { sel: 1 });
   const bs = box(fc, { width: 'fill_container', layout: 'horizontal', justifyContent: 'end', gap: 8, alignItems: 'center' });
   const mb = box(bs, { layout: 'horizontal', gap: 6, alignItems: 'center', height: 36, padding: [0, 8], cornerRadius: 8 }); icon(mb, 'sliders-horizontal', 18, P); tx(mb, '更多筛选', { fontWeight: 500, fill: solid(P) });
   btn(bs, '重置');
@@ -222,12 +222,12 @@ function listPage(T, W, name, view) {
   tx(act, view === 'need' ? '共 18 条' : '共 412 条', { fill: solid(T.sub) });
   const ar = box(act, { width: 'fill_container', layout: 'horizontal', justifyContent: 'end', gap: 8, alignItems: 'center' });
   btn(ar, '列', 'columns-3');
-  const cols = [['', 48], ['商品', 280], ['品类', 120], ['状态', 110], ['素材', 110], ['各平台', 'fill']];
+  const cols = [['', 48], ['商品', 280], ['品类', 120], ['状态', 110], ['发品方式', 110], ['各平台', 'fill']];
   const table = box(mc, { width: 'fill_container', layout: 'horizontal' });
   const scroll = box(table, { width: 'fill_container', layout: 'vertical', clipContent: true });
   const fixed = box(table, { width: 80, layout: 'vertical', fill: solid(T.card), effects: [{ type: 'shadow', offsetX: -6, offsetY: 0, blur: 8, spread: -4, color: T.key === 'light' ? 'rgba(145,158,171,0.35)' : 'rgba(0,0,0,0.6)' }] });
   const hdr = box(scroll, { width: 'fill_container', layout: 'horizontal', height: 48, alignItems: 'center', fill: solid(T.head), padding: [0, 0, 0, 20] });
-  cols.forEach(([c, w], i) => { const hc = box(hdr, { width: i === 0 ? 28 : (w === 'fill' ? 'fill_container' : w), layout: 'horizontal', gap: 4, alignItems: 'center' }); if (i === 0) check(hc, false); else tx(hc, c, { fontWeight: 500, fill: solid(T.ink) }); if (c === '素材') icon(hc, 'info', 14, T.sub); });
+  cols.forEach(([c, w], i) => { const hc = box(hdr, { width: i === 0 ? 28 : (w === 'fill' ? 'fill_container' : w), layout: 'horizontal', gap: 4, alignItems: 'center' }); if (i === 0) check(hc, false); else tx(hc, c, { fontWeight: 500, fill: solid(T.ink) }); if (c === '发品方式') icon(hc, 'info', 14, T.sub); });
   const fh = box(fixed, { width: 'fill_container', height: 48, layout: 'horizontal', alignItems: 'center', padding: [0, 16], fill: solid(T.head) }); tx(fh, '操作', { fontWeight: 500, fill: solid(T.ink) });
   const ROWH = 92;
   for (const r of rows) {
@@ -372,8 +372,8 @@ function filterMenus(T, name) {
   field(a, 220, '状态', '资料待补 · 18', { sel: 1 });
   dd(a, 220, [['全部', '412'], ['待发布', '96'], ['资料待补', '18', 1], ['待确认上线', '3'], ['内容有更新', '7'], ['待替换素材', '4'], ['已发布', '298'], ['已取消', '6']]);
   const b = box(root, { layout: 'vertical', gap: 6 });
-  field(b, 300, '素材', '完整素材', { sel: 1 });
-  dd(b, 300, [['全部', ''], ['完整素材', '', 1, '有已通过的视频任务：实拍图 + 视频'], ['只有型号', '', 0, '没有视频任务，素材用参考素材或待补']]);
+  field(b, 300, '发品方式', '实拍发品', { sel: 1 });
+  dd(b, 300, [['全部', ''], ['实拍发品', '', 1, '有已通过的视频任务：实拍图 + 视频'], ['型号发品', '', 0, '没有视频任务，素材用参考素材或待补']]);
 }
 
 // ———— 批量发布预览：资料待补的商品为阻断项，不能勾选
@@ -401,9 +401,9 @@ function batchPreview(T, name) {
   U.primaryBtn(f, '发布 2 个', 'rocket');
 }
 
-listPage(LIGHT, 1440, 'F1  发品任务 · 全部 · 素材列 · 浅色 · 1440', 'all');
-listPage(DARK, 1440, 'F2  发品任务 · 资料待补 · 完整素材 · 深色 · 1440', 'need');
-filterMenus(LIGHT, 'F3  筛选 · 状态与素材 · 浅色');
+listPage(LIGHT, 1440, 'F1  发品任务 · 全部 · 发品方式列 · 浅色 · 1440', 'all');
+listPage(DARK, 1440, 'F2  发品任务 · 资料待补 · 实拍发品 · 深色 · 1440', 'need');
+filterMenus(LIGHT, 'F3  筛选 · 状态与发品方式 · 浅色');
 detailPage(LIGHT, 'F4  发品详情 · 独立站 · 资料待补 · 浅色');
 detailPage(DARK, 'F4d 发品详情 · 独立站 · 资料待补 · 深色');
 needStates(LIGHT, 'F5  资料待补 · 四种状态 · 浅色');
