@@ -119,7 +119,8 @@ export const AiStartModal: React.FC<{
   const list = rows ?? [];
   const todo = list.filter((r) => !aiBusy(r.ai));
   const skipped = list.filter((r) => aiBusy(r.ai));
-  const label = (t: ContentTask) => `${t.brandName ?? ''} · ${t.mpn}`;
+  const label = (t: ContentTask) =>
+    [t.brandName, t.mpn].filter(Boolean).join(' · ');
 
   const start = async () => {
     setStarting(true);

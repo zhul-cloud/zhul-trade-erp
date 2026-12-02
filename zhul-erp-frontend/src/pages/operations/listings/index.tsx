@@ -4,6 +4,7 @@ import { Button, Input, Select, Table } from 'antd';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -151,18 +152,22 @@ const ListingTasksPage: React.FC = () => {
       key: 'product',
       width: 244,
       fixed: 'left',
-      render: (_, r) => (
-        <div>
-          <Link to={`/operations/listings/${r.productId}`}>
-            <b>
-              {r.brand ?? ''} · {r.model}
-            </b>
-          </Link>
-          <div style={{ fontSize: 12, color: palette.mute }}>
-            {r.productName || '—'}
+      render: (_, r) => {
+        const label = [r.brand, r.model].filter(Boolean).join(' · ');
+        return (
+          <div style={{ minWidth: 0 }}>
+            <Link
+              to={`/operations/listings/${r.productId}`}
+              style={{ display: 'block' }}
+            >
+              <EllipsisText text={<b>{label}</b>} tip={label} />
+            </Link>
+            <div style={{ fontSize: 12, color: palette.mute }}>
+              {r.productName || '—'}
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     { title: '品牌', dataIndex: 'brand', width: 110 },
     {

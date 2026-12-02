@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -251,7 +252,7 @@ const IndexTasksPage: React.FC = () => {
     {
       title: '链接',
       key: 'url',
-      width: 290,
+      width: 280,
       fixed: 'left',
       render: (_, r) => (
         <div style={{ minWidth: 0 }}>
@@ -289,12 +290,16 @@ const IndexTasksPage: React.FC = () => {
             <div style={{ fontSize: 12, color: palette.sub }}>
               {r.brandName || '—'}
             </div>
+            {/* 型号单行省略，不在连字符处折成两行 */}
             {r.productId ? (
-              <Link to={`/operations/listings/${r.productId}`}>
-                <b>{r.model}</b>
+              <Link
+                to={`/operations/listings/${r.productId}`}
+                style={{ display: 'block' }}
+              >
+                <EllipsisText text={<b>{r.model}</b>} tip={r.model} />
               </Link>
             ) : (
-              <b>{r.model}</b>
+              <EllipsisText text={<b>{r.model}</b>} tip={r.model} />
             )}
           </div>
         ) : (
@@ -315,7 +320,7 @@ const IndexTasksPage: React.FC = () => {
         </span>
       ),
       key: 'status',
-      width: 200,
+      width: 190,
       render: (_, r) => <StatusCell r={r} />,
     },
     {
