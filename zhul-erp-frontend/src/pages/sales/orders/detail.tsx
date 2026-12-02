@@ -1479,16 +1479,19 @@ const OrderDetail: React.FC = () => {
                       type="button"
                       className="zhul-link zhul-link-doc"
                       title={r.receiptNo}
-                      style={{
-                        fontSize: 12,
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
+                      style={{ fontSize: 12, minWidth: 0, overflow: 'hidden' }}
                       onClick={() => history.push(`/finance/receipts/${r.id}`)}
                     >
-                      {r.receiptNo}
+                      <span
+                        style={{
+                          display: 'block',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {r.receiptNo}
+                      </span>
                     </button>
                   )}
                   {slip ? (
@@ -1530,8 +1533,8 @@ const OrderDetail: React.FC = () => {
                   )}
                   {[
                     r.paymentMethodName,
-                    r.claimedByName
-                      ? `${r.claimedByName} 认领`
+                    r.claimedAt
+                      ? `${r.claimedByName ?? ''} ${dayjs(r.claimedAt).format('MM-DD')} 认领`
                       : `${r.operatorName ?? ''}${slip ? '上传' : '登记'}`,
                     r.platformOrderNo && `订单号 ${r.platformOrderNo}`,
                     (r.platformFee ?? 0) > 0 &&

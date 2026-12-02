@@ -698,11 +698,18 @@ const SourceLine: React.FC<{
   confirmedAt?: string;
 }> = ({ fileName, confirmedBy, confirmedAt }) => {
   const { palette } = useProductTheme();
+  // confirmedBy 是登录账号，显示姓名
+  const who = useUserName(confirmedBy);
   if (!fileName) return null;
   return (
     <div style={{ fontSize: 12, color: palette.mute }}>
-      来自 {fileName} · {confirmedBy} ·{' '}
-      {dayjs(confirmedAt).format('YYYY-MM-DD HH:mm')}
+      {[
+        `来自 ${fileName}`,
+        confirmedBy ? who : '',
+        confirmedAt ? dayjs(confirmedAt).format('YYYY-MM-DD HH:mm') : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')}
     </div>
   );
 };

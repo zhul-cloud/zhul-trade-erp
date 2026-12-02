@@ -3,6 +3,7 @@ import { Eye, FileImage, FileSpreadsheet } from 'lucide-react';
 import React from 'react';
 import { Panel } from '@/components/ListLayout';
 import { Pill, type PillTone } from '@/components/Pill';
+import { UserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import {
@@ -102,7 +103,7 @@ const isImage = (contentType: string) => contentType.startsWith('image/');
 export const FileChip: React.FC<{
   fileName: string;
   contentType: string;
-  meta: string;
+  meta: React.ReactNode;
   actions?: React.ReactNode;
 }> = ({ fileName, contentType, meta, actions }) => {
   const { palette } = useAppTheme();
@@ -153,7 +154,7 @@ export const FileChip: React.FC<{
           {fileName}
         </div>
         <div
-          title={meta}
+          title={typeof meta === 'string' ? meta : undefined}
           style={{
             fontSize: 12,
             color: palette.mute,
@@ -182,23 +183,30 @@ export const iconButton: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+/** 附件说明：类型 · 大小 · 上传人 日期；createBy 是登录账号，有上传时间时按姓名显示，否则原样显示（如「已保存」） */
 export const fileMeta = (
   contentType: string,
   size: number,
   createBy?: string,
   createTime?: string,
-) =>
-  [
+): React.ReactNode => {
+  const head = [
     isImage(contentType)
       ? contentType === 'image/png'
         ? 'PNG'
         : 'JPG'
       : 'Excel',
     formatSize(size),
-    createBy
-      ? `${createBy} ${formatDateTime(createTime).slice(5, 10)}`
-      : '待保存',
   ].join(' · ');
+  if (!createBy) return `${head} · 待保存`;
+  if (!createTime) return `${head} · ${createBy}`;
+  return (
+    <>
+      {head} · <UserName value={createBy} />{' '}
+      {formatDateTime(createTime).slice(5, 10)}
+    </>
+  );
+};
 
 /** 预览已保存的附件：先同步开窗口，避免被浏览器当作弹窗拦截，再跳到文件地址 */
 export const PreviewButton: React.FC<{

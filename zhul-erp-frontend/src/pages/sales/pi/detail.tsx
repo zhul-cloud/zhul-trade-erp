@@ -2371,16 +2371,19 @@ const PiDetail: React.FC = () => {
                       type="button"
                       className="zhul-link zhul-link-doc"
                       title={r.receiptNo}
-                      style={{
-                        fontSize: 12,
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
+                      style={{ fontSize: 12, minWidth: 0, overflow: 'hidden' }}
                       onClick={() => history.push(`/finance/receipts/${r.id}`)}
                     >
-                      {r.receiptNo}
+                      <span
+                        style={{
+                          display: 'block',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {r.receiptNo}
+                      </span>
                     </button>
                   )}
                   {slip ? (

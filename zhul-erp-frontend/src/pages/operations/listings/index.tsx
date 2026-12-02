@@ -4,6 +4,7 @@ import { Button, Input, Select, Table } from 'antd';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -157,15 +158,9 @@ const ListingTasksPage: React.FC = () => {
           <div style={{ minWidth: 0 }}>
             <Link
               to={`/operations/listings/${r.productId}`}
-              title={label}
-              style={{
-                display: 'block',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
+              style={{ display: 'block' }}
             >
-              <b>{label}</b>
+              <EllipsisText text={<b>{label}</b>} tip={label} />
             </Link>
             <div style={{ fontSize: 12, color: palette.mute }}>
               {r.productName || '—'}

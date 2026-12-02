@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -80,14 +81,6 @@ const STATUS_HELP =
 const canRepush = (r: IndexRecord) =>
   r.engine !== 'google' && (r.status === ST.failed || r.status === ST.pending);
 const canIndex = (r: IndexRecord) => r.status !== ST.indexed;
-
-/** 型号单行省略，不在连字符处折成两行 */
-const oneLine: React.CSSProperties = {
-  display: 'block',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-};
 
 /** 运营管理 → 收录任务：独立站链接在 Google、Bing、Yandex 的提交与收录 */
 const IndexTasksPage: React.FC = () => {
@@ -297,18 +290,16 @@ const IndexTasksPage: React.FC = () => {
             <div style={{ fontSize: 12, color: palette.sub }}>
               {r.brandName || '—'}
             </div>
+            {/* 型号单行省略，不在连字符处折成两行 */}
             {r.productId ? (
               <Link
                 to={`/operations/listings/${r.productId}`}
-                title={r.model}
-                style={oneLine}
+                style={{ display: 'block' }}
               >
-                <b>{r.model}</b>
+                <EllipsisText text={<b>{r.model}</b>} tip={r.model} />
               </Link>
             ) : (
-              <b title={r.model} style={oneLine}>
-                {r.model}
-              </b>
+              <EllipsisText text={<b>{r.model}</b>} tip={r.model} />
             )}
           </div>
         ) : (
