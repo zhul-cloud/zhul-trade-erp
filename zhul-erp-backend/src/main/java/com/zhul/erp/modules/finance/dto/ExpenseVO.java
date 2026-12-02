@@ -16,6 +16,9 @@ public class ExpenseVO {
     /** 关联售后单 */
     private Long afterSalesId;
     private String asNo;
+    /** 兼职结算生成的：结算单（来源单号；openspec part-time-sourcing-settlement） */
+    private Long partTimeSettlementId;
+    private String partTimeSettlementNo;
     private String name;
     /** 所属事业部；为空表示「公共」 */
     private Integer businessUnitId;

@@ -206,6 +206,8 @@ export default function access(initialState: {
     payableDetail: any('/finance/payables', '/finance/payments'),
     financeFxSettlements: can('/finance/fx-settlements'),
     'finance:fx:settle': can('finance:fx:settle'),
+    financePartTime: can('/finance/part-time-settlements'),
+    'finance:part-time:settle': can('finance:part-time:settle'),
     financePayables: can('/finance/payables'),
     financePayments: can('/finance/payments'),
     'finance:payment:register': can('finance:payment:register'),

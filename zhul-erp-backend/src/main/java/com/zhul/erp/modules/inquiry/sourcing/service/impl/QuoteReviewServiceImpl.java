@@ -61,6 +61,7 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
     private final CurrentUserResolver currentUser;
     private final LogService logService;
     private final QuotationLocks quotationLocks;
+    private final com.zhul.erp.modules.finance.service.PartTimePieceService partTimePieces;
 
     @Override
     public ReviewDetailVO detail(Long taskId) {
@@ -141,6 +142,7 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
         String operator = operatorName(me);
         List<Long> itemIds = new ArrayList<>(req.getItems().size());
         List<Long> approved = new ArrayList<>();
+        java.util.Set<Long> quoters = new java.util.LinkedHashSet<>();
         for (ReviewApproveRequest.Item r : req.getItems()) {
             InquiryItemDO item = item(task, r.getItemId());
             List<SourcingQuoteDO> pending = pending(taskId, r.getItemId(), r.getQuotedBy(), item);
@@ -179,6 +181,7 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
                         .set(SourcingQuoteDO::getRecommended, 0));
             }
             kept.forEach(q -> approved.add(q.getId()));
+            quoters.add(r.getQuotedBy());
             for (SourcingQuoteDO q : kept) {
                 // 价格、货况、货期等内容一律不动，只改状态与推荐
                 quoteMapper.update(null, reviewed(q.getId(), me, now)
@@ -199,6 +202,8 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
         progress.refreshItems(itemIds);
         progress.refreshTask(taskId);
         progress.refreshInquiry(task.getCustomerInquiryId());
+        // 兼职计件：这个任务对每个兼职只记一件，同一事务（openspec part-time-sourcing-settlement）
+        partTimePieces.record(task.getTenantId(), taskId, task.getCustomerInquiryId(), quoters, me, operator, now);
         events.publishEvent(new com.zhul.erp.modules.inquiry.sourcing.event.SourcingQuoteEvent(
                 task.getTenantId(), taskId, approved, false));
     }

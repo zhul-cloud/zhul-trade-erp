@@ -87,13 +87,15 @@ const ExpenseDetail: React.FC = () => {
   const isPrivate = e.method === METHOD.PRIVATE;
   // 公司对公、私对私走应付单付款
   const company = e.method === METHOD.COMPANY || isPrivate;
-  const voidBlocked = e.locked
-    ? isPrivate
-      ? '私对私已经付款，请先在付款单里作废这笔付款'
-      : company
-        ? '已经付款，不能作废'
-        : '已在报销单里，不能作废'
-    : undefined;
+  const voidBlocked = e.partTimeSettlementId
+    ? `由兼职结算单 ${e.partTimeSettlementNo} 生成，请到兼职结算单作废`
+    : e.locked
+      ? isPrivate
+        ? '私对私已经付款，请先在付款单里作废这笔付款'
+        : company
+          ? '已经付款，不能作废'
+          : '已在报销单里，不能作废'
+      : undefined;
   const firstSo = e.allocations[0];
 
   const pay = company ? (
@@ -281,17 +283,30 @@ const ExpenseDetail: React.FC = () => {
         sub={
           <>
             {e.payeeName || '—'}
-            {firstSo && (
+            {e.partTimeSettlementId ? (
               <>
                 {' '}
                 · 来源单号{' '}
                 <Link
-                  to={`/sales/orders/${firstSo.soId}`}
+                  to={`/finance/part-time-settlements/${e.partTimeSettlementId}`}
                   className="zhul-link zhul-link-doc"
                 >
-                  {firstSo.soNo}
+                  {e.partTimeSettlementNo}
                 </Link>
               </>
+            ) : (
+              firstSo && (
+                <>
+                  {' '}
+                  · 来源单号{' '}
+                  <Link
+                    to={`/sales/orders/${firstSo.soId}`}
+                    className="zhul-link zhul-link-doc"
+                  >
+                    {firstSo.soNo}
+                  </Link>
+                </>
+              )
             )}{' '}
             · <UserName value={e.createBy} /> ·{' '}
             {formatDateTime(e.createTime).slice(0, 16)} 创建
