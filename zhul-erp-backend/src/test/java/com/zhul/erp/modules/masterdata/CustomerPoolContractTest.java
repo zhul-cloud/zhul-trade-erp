@@ -172,6 +172,27 @@ class CustomerPoolContractTest extends IntegrationTestBase {
         assertTrue(transfer.path("message").asText().contains("要先认领"), transfer.toString());
     }
 
+    /** 建档数量随列表筛选（如业务员）变化，但不随建档状态本身变化 */
+    @Test
+    void profileCountsFollowListFilters() throws Exception {
+        loginAsAdmin("it_pool_admin");
+        String admin = token("it_pool_admin");
+        long done = customer("Pool Done GmbH", OTHER);
+        customer("Pool Pending GmbH", OTHER);
+        customer("Pool Mine GmbH", SELF);
+        jdbc.update("update customer set profile_mask = 31 where id = ?", done);
+
+        JsonNode other = ok(call(get(BASE + "/profile-counts").param("ownerId", String.valueOf(OTHER)), admin));
+        assertEquals(2, other.path("all").asLong());
+        assertEquals(1, other.path("done").asLong());
+        assertEquals(1, other.path("pending").asLong());
+        JsonNode pendingTab = ok(call(get(BASE + "/profile-counts").param("ownerId", String.valueOf(OTHER))
+                .param("profileStatus", "pending"), admin));
+        assertEquals(2, pendingTab.path("all").asLong(), "切到「待完善」页签，各页签数量不变");
+        assertEquals(1, ok(call(get(BASE + "/profile-counts").param("ownerId", String.valueOf(SELF)), admin))
+                .path("all").asLong());
+    }
+
     /** audit SEC-024：没有客户管理菜单的人看不到公海客户详情，有菜单的能看 */
     @Test
     void poolSortsByBizGradeAndPotential_defaultByPoolTime() throws Exception {

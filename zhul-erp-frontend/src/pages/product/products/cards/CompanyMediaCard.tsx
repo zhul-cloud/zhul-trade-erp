@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import FileName from '@/components/FileName';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { type FileLink, mediaApi } from '@/pages/operations/media/service';
 import {
@@ -219,19 +220,10 @@ export const CompanyMediaCard: React.FC<{
                           {official && <Pill tone="accent">已是官方素材</Pill>}
                         </span>
                       </div>
-                      <div
-                        title={m.fileName}
-                        style={{
-                          marginTop: 4,
-                          fontSize: 12,
-                          color: palette.sub,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {m.fileName}
-                      </div>
+                      <FileName
+                        name={m.fileName}
+                        style={{ marginTop: 4, color: palette.sub }}
+                      />
                       {platform && !official && itemId && (
                         <Button
                           size="small"

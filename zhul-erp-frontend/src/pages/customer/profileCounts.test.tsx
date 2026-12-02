@@ -59,6 +59,10 @@ it('建档状态下拉显示数量，选「待完善」立即筛选，清空后�
     profileStatus: 'pending',
     page: 1,
   });
+  // 数量按列表当前的筛选条件统计（后端不看建档状态本身）
+  expect(
+    (customerApi.profileCounts as jest.Mock).mock.calls.at(-1)?.[0],
+  ).toMatchObject({ profileStatus: 'pending' });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
   });
