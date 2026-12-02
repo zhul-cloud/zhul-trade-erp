@@ -91,6 +91,7 @@ import { useDeltaColor } from '@/theme/delta';
 import { DICT_WARRANTY } from '@/utils/dict';
 import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import CustomerNote from './CustomerNote';
 import {
   calcLine,
   calcTotals,
@@ -158,6 +159,7 @@ const toDraft = (q: Quotation): Draft => ({
     descriptionEn: i.descriptionEn ?? '',
     leadTime: i.leadTime,
     warranty: i.warranty,
+    customerNote: i.customerNote ?? '',
     quantity: i.quantity,
     pricingMode: i.pricingMode,
     marginRate: i.marginRate ?? null,
@@ -317,6 +319,7 @@ const diffQuotations = (base: Quotation, next: Quotation): DiffRow[] => {
       [i.conditionName, i.leadTimeName].filter(Boolean).join(' · ') || '—',
     );
     change('质保', b.warranty || '—', i.warranty || '—');
+    change('行备注', b.customerNote || '—', i.customerNote || '—');
   });
   base.items.forEach((b, idx) => {
     if (!nextIds.has(b.inquiryItemId))
@@ -1460,6 +1463,13 @@ const QuotationDetail: React.FC = () => {
     { title: '货期', dataIndex: 'leadTimeName', width: 100 },
     { title: '质保', dataIndex: 'warranty', width: 90 },
     {
+      title: '备注',
+      width: 180,
+      render: ellipsisRender,
+      dataIndex: 'customerNote',
+      ellipsis: true,
+    },
+    {
       title: '描述',
       width: 240,
       render: ellipsisRender,
@@ -1971,6 +1981,17 @@ const QuotationDetail: React.FC = () => {
             return below ? rowAlert('error') : {};
           }}
           expandable={{
+            // 行备注有内容或有内部备注可带入的行默认展开（原型 Q1）
+            defaultExpandedRowKeys: draft.items
+              .filter((d) => {
+                const src = itemById.get(d.id);
+                return (
+                  !!d.customerNote?.trim() ||
+                  !!src?.purchaseNote?.trim() ||
+                  !!src?.itemRemark?.trim()
+                );
+              })
+              .map((d) => d.id),
             expandedRowRender: (d) => (
               <div
                 style={{
@@ -2034,6 +2055,14 @@ const QuotationDetail: React.FC = () => {
                     </div>
                   </>
                 )}
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <CustomerNote
+                    value={d.customerNote ?? ''}
+                    onChange={(v) => updateItem(d.id, { customerNote: v })}
+                    purchaseNote={itemById.get(d.id)?.purchaseNote}
+                    itemRemark={itemById.get(d.id)?.itemRemark}
+                  />
+                </div>
               </div>
             ),
           }}

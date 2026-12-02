@@ -495,7 +495,8 @@ public class PiServiceImpl implements PiService {
             ProductCustomsDO c = customs.get(s.getInquiryItemId());
             i.setHsCode(c == null ? "" : nz(c.getHsCode()));
             i.setOriginCountry(c == null ? "" : nz(c.getOriginCountry()));
-            i.setRemark("");
+            // 行备注（客户可见）取报价单行的（openspec feedback-1202-insights）
+            i.setRemark(nz(s.getCustomerNote()));
             list.add(i);
         }
         return list;

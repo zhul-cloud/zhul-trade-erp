@@ -826,6 +826,7 @@ public class QuotationServiceImpl implements QuotationService {
         l.setItemCondition(s.getItemCondition());
         l.setLeadTime(s.getLeadTime());
         l.setWarranty(s.getWarranty());
+        l.setCustomerNote(s.getCustomerNote());
         l.setQuantity(s.getQuantity());
         l.setNoStock(s.getNoStock());
         l.setReplacementModel(s.getReplacementModel());
@@ -1023,6 +1024,9 @@ public class QuotationServiceImpl implements QuotationService {
                 ? docModelLookup.docModels(items.stream().map(QuotationItemDO::getInquiryItemId).toList()) : Map.of();
         Map<Long, com.zhul.erp.modules.sales.support.ItemRemarks.Remark> remarks = itemRemarks.ofInquiryItems(
                 items.stream().map(QuotationItemDO::getInquiryItemId).toList());
+        // 编辑行备注时的参考：采购回价备注（只在还能修改的版本上给）
+        Map<Long, String> purchaseNotes = q.getStatus() == QuotationConstants.STATUS_DRAFT || viewingEditing
+                ? store.purchaseNotes(items.stream().map(QuotationItemDO::getCostQuoteId).toList()) : Map.of();
         List<QuotationItemVO> itemVos = new ArrayList<>(items.size());
         for (int k = 0; k < items.size(); k++) {
             QuotationItemDO i = items.get(k);
@@ -1034,6 +1038,7 @@ public class QuotationServiceImpl implements QuotationService {
             x.setSupplyHints(supply.getOrDefault(i.getId(), List.of()));
             var remark = remarks.get(i.getInquiryItemId());
             x.setItemRemark(remark == null ? "" : remark.text());
+            x.setPurchaseNote(i.getCostQuoteId() == null ? "" : purchaseNotes.getOrDefault(i.getCostQuoteId(), ""));
             x.setBrandEn(brandsEn.getOrDefault(i.getBrand(), i.getBrand()));
             x.setOrderCode(products.get(k).orderCode());
             x.setProductId(products.get(k).productId());
@@ -1133,6 +1138,7 @@ public class QuotationServiceImpl implements QuotationService {
         vo.setLeadTime(i.getLeadTime());
         vo.setLeadTimeName(labels.leadTimes().get(i.getLeadTime()));
         vo.setWarranty(i.getWarranty());
+        vo.setCustomerNote(i.getCustomerNote() == null ? "" : i.getCustomerNote());
         vo.setQuantity(i.getQuantity());
         vo.setNoStock(Objects.equals(i.getNoStock(), 1));
         vo.setNoStockLine(QuotationRenderModels.isNoStockLine(i));

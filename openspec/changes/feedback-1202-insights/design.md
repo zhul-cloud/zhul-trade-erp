@@ -31,7 +31,7 @@
    - `quotation_item` 新增 `customer_note varchar(200) NOT NULL DEFAULT ''`；
    - 生成报价单时行备注为空；编辑页接口返回推荐回价（`sourcing_quote.recommended = 1`）的 `note` 与询盘型号备注作参考，前端「带入」填进行备注（截到 200 字）；
    - PI 开单时 `pi_item.remark` 取 `quotation_item.customer_note`（原来写空）；
-   - `sales_order_item` 新增 `customer_note varchar(200) NOT NULL DEFAULT ''`，PI 转订单时取 `pi_item.remark`；原 `remark` 仍只用于内部型号备注；
+   - `sales_order_item` 新增 `customer_note varchar(300) NOT NULL DEFAULT ''`（PI 行备注 `proforma_invoice_item.remark` 上限 300，订单行与之相同，转单时不截断），PI 转订单时取 PI 行备注；原 `remark` 仍只用于内部型号备注；
    - CI 渲染 `item.remark` 取订单行 `customer_note`。
    迁移只新增列，可回退（删列即可）。
 6. **报价单版本**：行备注是行内容，和单价、货期一样进版本快照与版本对比。

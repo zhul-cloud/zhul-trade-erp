@@ -10,6 +10,10 @@ import java.util.List;
 public class QuotationItemVO {
     /** 型号备注（业务员填写，只在系统内显示，openspec item-remark）；没有时为空 */
     private String itemRemark;
+    /** 行备注（客户可见，openspec feedback-1202-insights）：导出报价单、PI 时输出；和系统内的型号备注是两项 */
+    private String customerNote;
+    /** 采购回价备注（成本取自的那条回价，只在系统内显示）：编辑行备注时作参考，点「带入」才填进行备注 */
+    private String purchaseNote;
     private Long id;
     private Integer lineNo;
     private Long customerInquiryId;

@@ -21,7 +21,8 @@ public final class Placeholders {
 
     public static final Set<String> ITEM = Set.of(
             "item.no", "item.model", "item.customerModel", "item.brand", "item.category", "item.description", "item.condition", "item.conditionEn",
-            "item.leadTime", "item.leadTimeEn", "item.warranty", "item.qty", "item.unitPrice", "item.unitPriceShort", "item.amount");
+            "item.leadTime", "item.leadTimeEn", "item.warranty", "item.qty", "item.unitPrice", "item.unitPriceShort", "item.amount",
+            "item.remark");
 
     public static final Set<String> FEE = Set.of("fee.no", "fee.name", "fee.amount");
 
@@ -42,7 +43,7 @@ public final class Placeholders {
 
     static {
         Set<String> s = new HashSet<>(ITEM);
-        s.addAll(Set.of("item.hsCode", "item.origin", "item.remark"));
+        s.addAll(Set.of("item.hsCode", "item.origin"));
         PI_ITEM = Set.copyOf(s);
     }
 
@@ -57,7 +58,7 @@ public final class Placeholders {
     /** 商业发票 CI */
     public static final Set<String> CI_HEADER;
     public static final Set<String> CI_ITEM = Set.of("item.no", "item.model", "item.brand", "item.description", "item.hsCode", "item.origin",
-            "item.qty", "item.unitPrice", "item.amount");
+            "item.qty", "item.unitPrice", "item.amount", "item.remark");
     public static final Set<String> CI_FEE = FEE;
 
     /** 装箱单 PL：明细行按箱输出，箱的字段写在箱内第一行并合并单元格 */
