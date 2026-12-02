@@ -89,9 +89,9 @@ class SalesStatsContractTest extends SalesContractSupport {
         assertEquals(3, t.path("quotations").path("all").asInt());
         assertEquals(1, t.path("quotations").path("old").asInt(), "客户 A 第二次报价时已有订单");
         assertEquals(2, t.path("intents").path("all").asInt());
-        assertEquals(1, t.path("pending").path("all").asInt(), "已到账的不算待付款");
+        assertEquals(1, t.path("toConvert").path("all").asInt(), "已转订单的不算待转订单");
         money(jdbc.queryForObject("select total_amount_cny from proforma_invoice where id = ?", java.math.BigDecimal.class, pi2)
-                .toPlainString(), t.path("pendingAmount").path("all"));
+                .toPlainString(), t.path("toConvertAmount").path("all"));
         assertEquals(1, t.path("orders").path("all").asInt());
         assertEquals(1, t.path("orders").path("fresh").asInt());
         assertEquals(1, t.path("customers").path("all").asInt());
@@ -108,6 +108,13 @@ class SalesStatsContractTest extends SalesContractSupport {
         money(cost.path("revenue").decimalValue().subtract(cost.path("refund").decimalValue()).toPlainString(), t.path("avgPrice"));
         assertTrue(t.path("avgPriceOld").isNull() || t.path("avgPriceOld").isMissingNode(), "没有老客户订单，分母为 0");
         assertTrue(stats.path("rows").size() >= 1);
+
+        // 已转订单、只收了定金的 PI：仍算发出 PI，不算待转订单（在应收里看）
+        jdbc.update("update proforma_invoice set status = 3, receipt_status = 3 where id = ?", pi2);
+        JsonNode converted = ok(call(get(STATS).param("dateFrom", from).param("dateTo", today.toString()), admin)).path("total");
+        assertEquals(2, converted.path("intents").path("all").asInt());
+        assertEquals(0, converted.path("toConvert").path("all").asInt());
+        jdbc.update("update proforma_invoice set status = 2, receipt_status = 1 where id = ?", pi2);
 
         // 按业务员：两人（管理员与林熙）
         JsonNode byOwner = ok(call(get(STATS).param("dateFrom", from).param("view", "OWNER"), admin)).path("rows");

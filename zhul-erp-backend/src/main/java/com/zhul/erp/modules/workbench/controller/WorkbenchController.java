@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -31,8 +32,8 @@ public class WorkbenchController {
 
     @GetMapping("/widgets/{key}")
     @PreAuthorize(VIEW)
-    public Result<Object> widget(@PathVariable String key) {
-        return Result.ok(service.widget(key));
+    public Result<Object> widget(@PathVariable String key, @RequestParam(required = false) Integer businessUnitId) {
+        return Result.ok(service.widget(key, businessUnitId));
     }
 
     @GetMapping("/templates")

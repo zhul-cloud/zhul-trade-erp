@@ -9,8 +9,9 @@ import { readBizError } from '@/pages/crm/opportunity/service';
 import { Card, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { MenuName } from '@/utils/menuName';
-import { BoardContext, layoutRows, rowMinHeight } from './layout';
+import { BoardContext, layoutRows, rowMinHeight, UnitContext } from './layout';
 import { type Workbench, workbenchApi } from './service';
 import { WIDGETS } from './widgets';
 
@@ -62,6 +63,25 @@ const saveBoard = (user: string | undefined, code: string) => {
   }
 };
 
+/** 老板看板选的事业部（按账号记在本机，只是显示偏好；空为全公司） */
+const unitKey = (user?: string) => `zhul:workbench-unit:${user ?? ''}`;
+const readUnit = (user?: string) => {
+  try {
+    const v = Number(localStorage.getItem(unitKey(user)));
+    return v > 0 ? v : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const saveUnit = (user: string | undefined, unit?: number) => {
+  try {
+    if (unit) localStorage.setItem(unitKey(user), String(unit));
+    else localStorage.removeItem(unitKey(user));
+  } catch {
+    // 读写不了本地存储时只是不记住
+  }
+};
+
 /**
  * 工作台：按角色的工作台模板显示岗位看板（spec system/workbench），一人对应多个看板时顶部切换，
  * 默认职级最高的；看板里的组件按编码从注册表取，各自加载数据、失败只影响自己。
@@ -79,6 +99,9 @@ const Dashboard: React.FC = () => {
   const [bench, setBench] = useState<Workbench>();
   const [error, setError] = useState('');
   const [code, setCode] = useState<string>();
+  const [bu] = useBusinessUnits();
+  const [unit, setUnit] = useState<number>();
+  useEffect(() => setUnit(readUnit(user)), [user]);
 
   const load = useCallback(async () => {
     setError('');
@@ -103,25 +126,47 @@ const Dashboard: React.FC = () => {
   const board = bench?.boards.find((b) => b.code === code) ?? bench?.boards[0];
   const widgets = (board?.widgets ?? []).filter((w) => WIDGETS[w.key]);
   const keys = new Set(widgets.map((w) => w.key));
+  // 老板看板按事业部看（openspec feedback-1202-insights）：可选范围同统计页；记住的事业部已不能看时回到默认
+  const boss = board?.code === 'boss' && bu.enabled;
+  const allowed = bu.units.filter((u) => bu.statsUnitIds.includes(u.id));
+  const boardUnit = !boss
+    ? undefined
+    : unit && allowed.some((u) => u.id === unit)
+      ? unit
+      : bu.statsTotal
+        ? undefined
+        : allowed[0]?.id;
 
   return (
     <div>
       <PageHeader
         title={name ? `${greeting()}，${name}` : greeting()}
         extra={
-          bench && bench.boards.length > 1 ? (
-            <Segmented<string>
-              value={board?.code}
-              onChange={(c) => {
-                setCode(c);
-                saveBoard(user, c);
-              }}
-              options={bench.boards.map((b) => ({
-                value: b.code,
-                label: b.name,
-              }))}
-            />
-          ) : undefined
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {bench && bench.boards.length > 1 && (
+              <Segmented<string>
+                value={board?.code}
+                onChange={(c) => {
+                  setCode(c);
+                  saveBoard(user, c);
+                }}
+                options={bench.boards.map((b) => ({
+                  value: b.code,
+                  label: b.name,
+                }))}
+              />
+            )}
+            {boss && (
+              <StatsUnitSwitch
+                info={bu}
+                value={boardUnit}
+                onChange={(v) => {
+                  setUnit(v);
+                  saveUnit(user, v);
+                }}
+              />
+            )}
+          </div>
         }
       />
       {error ? (
@@ -148,34 +193,36 @@ const Dashboard: React.FC = () => {
           )}
           {/* 按行排列、同一行等高（规范「工作台」，ui-redesign D18）；行与行之间 24，同行组件之间 16 */}
           <BoardContext.Provider value={keys}>
-            <div style={{ display: 'grid', gap: 24 }}>
-              {layoutRows(widgets).map((row) => (
-                <div
-                  key={row.map((w) => w.key).join(',')}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: wide
-                      ? 'repeat(12, minmax(0, 1fr))'
-                      : 'minmax(0, 1fr)',
-                    gap: wide ? 16 : 24,
-                    alignItems: 'stretch',
-                    minHeight: wide ? rowMinHeight(row) : undefined,
-                  }}
-                >
-                  {row.map((w) => (
-                    <div
-                      key={w.key}
-                      style={{
-                        minWidth: 0,
-                        gridColumn: wide ? `span ${w.span}` : undefined,
-                      }}
-                    >
-                      {React.createElement(WIDGETS[w.key])}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+            <UnitContext.Provider value={boardUnit}>
+              <div style={{ display: 'grid', gap: 24 }}>
+                {layoutRows(widgets).map((row) => (
+                  <div
+                    key={row.map((w) => w.key).join(',')}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: wide
+                        ? 'repeat(12, minmax(0, 1fr))'
+                        : 'minmax(0, 1fr)',
+                      gap: wide ? 16 : 24,
+                      alignItems: 'stretch',
+                      minHeight: wide ? rowMinHeight(row) : undefined,
+                    }}
+                  >
+                    {row.map((w) => (
+                      <div
+                        key={w.key}
+                        style={{
+                          minWidth: 0,
+                          gridColumn: wide ? `span ${w.span}` : undefined,
+                        }}
+                      >
+                        {React.createElement(WIDGETS[w.key])}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </UnitContext.Provider>
           </BoardContext.Provider>
         </>
       ) : (

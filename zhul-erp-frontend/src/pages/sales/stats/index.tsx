@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Receipt,
   Target,
-  Wallet,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
@@ -17,6 +16,7 @@ import {
   CardTitle,
   FilterCard,
   FilterField,
+  HeadHelp,
   HelpTip,
   MainCard,
   PageHeader,
@@ -67,6 +67,8 @@ const rateText = (v?: Rate) => (v == null ? '—' : `${v}%`);
 /** 帮助文字：help-texts.md「销售统计」 */
 export const HELP = {
   page: '各项按各自单据的日期统计：商机按创建日期、询盘按询盘日期、报价与 PI 按发送日期、订单按销售日期，所以转化率是同期数量相除。收入与毛利与利润统计一致（收入扣退款）',
+  toConvert:
+    '已发出、还没转订单、没关闭的 PI，就是还能跟进的金额；已转订单但没收齐款的在应收管理里看',
   table:
     '新/老 = 新客户 / 老客户。报价与 PI 的新老客户按发送前该客户有没有订单判断。点收入或毛利打开利润统计，点订单数打开订单列表',
 } as const;
@@ -193,7 +195,7 @@ const SalesStatsPage: React.FC = () => {
       render: (_, r) => split(r.quotations),
     },
     {
-      title: '意向 PI',
+      title: '发出 PI',
       key: 'intents',
       width: 130,
       align: 'right',
@@ -205,14 +207,14 @@ const SalesStatsPage: React.FC = () => {
       ),
     },
     {
-      title: '待付款',
-      key: 'pending',
-      width: 130,
+      title: <HeadHelp title="待转订单" help={HELP.toConvert} />,
+      key: 'toConvert',
+      width: 140,
       align: 'right',
       render: (_, r) => (
         <div style={num}>
-          <div>{r.pending.all || '—'}</div>
-          {r.pending.all > 0 && sub(cny(r.pendingAmount.all))}
+          <div>{r.toConvert.all || '—'}</div>
+          {r.toConvert.all > 0 && sub(cny(r.toConvertAmount.all))}
         </div>
       ),
     },
@@ -390,8 +392,8 @@ const SalesStatsPage: React.FC = () => {
   ];
 
   const total = data?.total;
-  // 漏斗 6 步：每排最多 6 张，放不下时按行均分（与 MetricGrid 同一算法），每行等宽，比例条可跨行比较
-  const funnel = useBalancedCols(6, 6, 150, 24);
+  // 漏斗 5 步：每排最多 5 张，放不下时按行均分（与 MetricGrid 同一算法），每行等宽，比例条可跨行比较
+  const funnel = useBalancedCols(5, 5, 150, 24);
   const steps = total
     ? [
         {
@@ -412,16 +414,34 @@ const SalesStatsPage: React.FC = () => {
           value: total.quotations.all,
         },
         {
-          label: '意向 PI',
+          label: '发出 PI',
           icon: <Receipt size="1em" />,
           value: total.intents.all,
           note: cny(total.intentAmount.all),
-        },
-        {
-          label: '待付款',
-          icon: <Wallet size="1em" />,
-          value: total.pending.all,
-          note: cny(total.pendingAmount.all),
+          // 还能跟进的 PI 放在这一步卡里，不另算一步：漏斗是同一个量逐步递减，待转订单是发出 PI 的一部分
+          extra: (
+            <div
+              style={{
+                padding: '6px 10px',
+                borderRadius: 6,
+                background: palette.inset,
+              }}
+            >
+              <div style={{ fontSize: 12, color: palette.mute }}>
+                待转订单 <span style={num}>{total.toConvert.all}</span> 张
+              </div>
+              <div
+                style={{
+                  ...num,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: palette.ink,
+                }}
+              >
+                {cny(total.toConvertAmount.all)}
+              </div>
+            </div>
+          ),
         },
         {
           label: '成交订单',
@@ -511,6 +531,7 @@ const SalesStatsPage: React.FC = () => {
         <div style={{ fontSize: 12, color: palette.mute, minHeight: 18 }}>
           {x.note ?? ''}
         </div>
+        {'extra' in x && x.extra}
       </Panel>
     );
   };

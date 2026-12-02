@@ -21,6 +21,8 @@ const LAYOUT: Record<string, Size | ((keys: Set<string>) => Size)> = {
     keys.has('revenue-trend')
       ? { span: 6, tier: 'M' }
       : { span: 12, tier: 'S' },
+  // 老板、业务负责人共用：每日下单整行（今天 + 近 30 天柱图）
+  'daily-orders': { span: 12, tier: 'M' },
   cash: { span: 6, tier: 'S' },
   'risk-alerts': { span: 6, tier: 'S' },
   'sales-funnel': { span: 4, tier: 'M' },
@@ -104,6 +106,13 @@ export const layoutRows = (widgets: BoardWidget[]): LaidOut[][] => {
 /** 一行的最小高度：取行里最高的档；都没登记档时随内容 */
 export const rowMinHeight = (row: LaidOut[]) =>
   Math.max(0, ...row.map((w) => (w.tier ? TIER_HEIGHT[w.tier] : 0)));
+
+/**
+ * 老板看板选中的事业部（openspec feedback-1202-insights）：组件取数时带上，为空表示不限事业部。
+ * 只有老板看板提供；其他看板的范围来自数据权限。
+ */
+export const UnitContext = createContext<number | undefined>(undefined);
+export const useBoardUnit = () => useContext(UnitContext);
 
 /** 当前看板上有哪些组件（经营概览要知道有没有主角卡） */
 export const BoardContext = createContext<Set<string>>(new Set());

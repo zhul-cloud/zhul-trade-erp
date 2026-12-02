@@ -44,6 +44,7 @@ import java.util.stream.Collectors;
 /**
  * 老板看板（spec「老板看板」）：经营概览、资金、销售漏斗、近 12 个月趋势、排行、风险提醒。
  * 口径同经营统计、销售统计、应收管理、应付单、结汇单页；数据范围按当前用户的角色（老板通常为全部）。
+ * 都可按事业部取数（openspec feedback-1202-insights），没有事业部归属的数字标「全公司口径」。
  */
 @Configuration
 public class BossWidgets {
@@ -55,12 +56,12 @@ public class BossWidgets {
 
     @Bean
     public WorkbenchWidget bizOverviewWidget(OperatingReportService report, SalesOrderService orders) {
-        return W.widget("biz-overview", List.of(OPERATING, PROFIT), () -> {
+        return W.unitWidget("biz-overview", List.of(OPERATING, PROFIT), unit -> {
             LocalDate today = LocalDate.now();
-            OperatingReportVO.Row cur = month(report, today);
-            OperatingReportVO.Row prev = month(report, today.minusMonths(1));
-            BigDecimal received = orders.receivedNetCny(W.monthStart(), today);
-            BigDecimal receivedPrev = orders.receivedNetCny(W.lastMonthStart(), W.lastMonthEnd());
+            OperatingReportVO.Row cur = month(report, today, unit);
+            OperatingReportVO.Row prev = month(report, today.minusMonths(1), unit);
+            BigDecimal received = orders.receivedNetCny(W.monthStart(), today, unit);
+            BigDecimal receivedPrev = orders.receivedNetCny(W.lastMonthStart(), W.lastMonthEnd(), unit);
             return W.of(W.metrics(
                     W.look(W.link(W.compare("成交额", revenue(cur), revenue(prev), "money", true), OPERATING), "handshake", "blue"),
                     W.look(W.link(W.compare("毛利", profit(cur), profit(prev), "money", true), PROFIT), "coins", "purple"),
@@ -76,11 +77,11 @@ public class BossWidgets {
     public WorkbenchWidget cashWidget(PermissionChecker perm, DataScopeResolver scope, ProformaInvoiceMapper pis,
                                       SalesOrderMapper orders, ReceivableService receivables, PayableQueryService payables,
                                       FxSettlementService fx) {
-        return W.widget("cash", List.of(RECEIVABLES, PurchaseLeadWidgets.PAYABLES, FX), () -> {
+        return W.unitWidget("cash", List.of(RECEIVABLES, PurchaseLeadWidgets.PAYABLES, FX), unit -> {
             List<WidgetData.Metric> items = new ArrayList<>();
             if (perm.canAccessMenu(RECEIVABLES)) {
                 // 与应收管理同口径、同数（ui-redesign D32）：有效销售订单还没收齐的剩余，按订单汇率折人民币
-                ReceivableVO.Stats s = receivables.totals();
+                ReceivableVO.Stats s = receivables.totals(unit);
                 String hint;
                 String tone = null;
                 if (s.getOverdueCny().signum() > 0) {
@@ -89,7 +90,7 @@ public class BossWidgets {
                 } else {
                     // 已发出、还没转成订单的 PI 不在应收管理里，单独说一句
                     int[] count = {0};
-                    BigDecimal piLeft = perm.canAccessMenu(SalesWidgets.PIS) ? unconvertedPiLeft(pis, orders, scope, count)
+                    BigDecimal piLeft = perm.canAccessMenu(SalesWidgets.PIS) ? unconvertedPiLeft(pis, orders, scope, unit, count)
                             : BigDecimal.ZERO;
                     hint = count[0] > 0 ? "另有 " + count[0] + " 张 PI 待收 CNY " + money(piLeft) : "没有逾期";
                 }
@@ -100,13 +101,15 @@ public class BossWidgets {
                 PayableStatsVO s = payables.stats();
                 boolean overdue = s.getOverdueCount() > 0;
                 // 已逾期统一用错误色（ui-redesign S5）
-                items.add(W.look(W.link(W.tone(W.metric("本月到期应付", s.getMonthDue(), "money",
+                // 应付单没有事业部归属，切到事业部时仍按全公司（openspec feedback-1202-insights）
+                items.add(W.companyWide(W.look(W.link(W.tone(W.metric("本月到期应付", s.getMonthDue(), "money",
                         overdue ? "其中已逾期 CNY " + money(s.getOverdue()) : "没有逾期"),
-                        overdue ? "red" : null), PurchaseLeadWidgets.PAYABLES), "calendar-clock", "gray"));
+                        overdue ? "red" : null), PurchaseLeadWidgets.PAYABLES), "calendar-clock", "gray"), unit));
             }
             WidgetData.Block tags = null;
             if (perm.canAccessMenu(FX)) {
-                List<FxPendingVO> pending = fx.pending();
+                List<FxPendingVO> pending = fx.pending().stream()
+                        .filter(p -> unit == null || unit.equals(p.getBusinessUnitId())).toList();
                 tags = W.note(pending.isEmpty() ? "未结汇外币：没有" : "未结汇外币");
                 // 各事业部分开结汇，这里按币种合计，同一币种只出现一次
                 Map<String, BigDecimal> byCurrency = new LinkedHashMap<>();
@@ -121,8 +124,9 @@ public class BossWidgets {
 
     /** 已发出、未付清、还没有有效订单的 PI 剩余未收（按 PI 汇率折人民币）；count[0] 返回张数 */
     private static BigDecimal unconvertedPiLeft(ProformaInvoiceMapper pis, SalesOrderMapper orders, DataScopeResolver scope,
-                                                int[] count) {
-        List<ProformaInvoiceDO> unpaid = pis.selectList(SalesWidgets.unpaidPis(scope));
+                                                Integer unit, int[] count) {
+        List<ProformaInvoiceDO> unpaid = pis.selectList(SalesWidgets.unpaidPis(scope)
+                .eq(unit != null, ProformaInvoiceDO::getBusinessUnitId, unit));
         Map<Long, BigDecimal> converted = activeOrderTotals(orders, unpaid);
         BigDecimal sum = BigDecimal.ZERO;
         for (ProformaInvoiceDO p : unpaid) {
@@ -140,11 +144,11 @@ public class BossWidgets {
 
     @Bean
     public WorkbenchWidget salesFunnelWidget(SalesStatsService stats) {
-        return W.widget("sales-funnel", List.of(SalesWidgets.STATS), () -> {
-            SalesStatsVO.Row t = stats.stats(SalesWidgets.query(W.monthStart(), LocalDate.now(), "MONTH")).getTotal();
+        return W.unitWidget("sales-funnel", List.of(SalesWidgets.STATS), unit -> {
+            SalesStatsVO.Row t = stats.stats(SalesWidgets.query(W.monthStart(), LocalDate.now(), "MONTH", unit)).getTotal();
             long[] values = {t.getOpportunities(), t.getInquiries().getAll(), t.getQuotations().getAll(),
                     t.getIntents().getAll(), t.getOrders().getAll()};
-            String[] labels = {"新增商机", "询盘", "报价", "PI", "成交订单"};
+            String[] labels = {"新增商机", "询盘", "报价", "发出 PI", "成交订单"};
             String[] links = {"/crm/opportunities", SalesWidgets.INQUIRIES, "/quotation/quotations", SalesWidgets.PIS,
                     SalesWidgets.ORDERS};
             List<WidgetData.Step> steps = new ArrayList<>();
@@ -165,11 +169,11 @@ public class BossWidgets {
 
     @Bean
     public WorkbenchWidget revenueTrendWidget(OperatingReportService report) {
-        return W.widget("revenue-trend", List.of(OPERATING), () -> {
+        return W.unitWidget("revenue-trend", List.of(OPERATING), unit -> {
             LocalDate today = LocalDate.now();
             List<OperatingReportVO.Row> rows = new ArrayList<>();
-            OperatingReportVO lastYear = report.year(today.getYear() - 1, null);
-            OperatingReportVO thisYear = report.year(today.getYear(), null);
+            OperatingReportVO lastYear = report.year(today.getYear() - 1, unit);
+            OperatingReportVO thisYear = report.year(today.getYear(), unit);
             for (int i = 11; i >= 0; i--) {
                 LocalDate m = today.minusMonths(i);
                 OperatingReportVO vo = m.getYear() == today.getYear() ? thisYear : lastYear;
@@ -201,24 +205,27 @@ public class BossWidgets {
     public WorkbenchWidget riskAlertsWidget(PermissionChecker perm, PiService piService, ShipmentService shipments,
                                             DiscrepancyService discrepancies, DataScopeResolver scope, SalesOrderMapper orders,
                                             OrderCostService orderCost) {
-        return W.widget("risk-alerts", List.of(SalesWidgets.PIS, PurchaserWidgets.SHIPMENTS, SalesWidgets.ORDERS), () -> {
+        return W.unitWidget("risk-alerts", List.of(SalesWidgets.PIS, PurchaserWidgets.SHIPMENTS, SalesWidgets.ORDERS), unit -> {
             List<WidgetData.Todo> todos = new ArrayList<>();
             if (perm.canAccessMenu(SalesWidgets.PIS)) {
-                OverduePiVO o = piService.overdue();
+                OverduePiVO o = piService.overdue(unit);
                 todos.add(W.todo("file-clock", "red", "过期未收款 PI", "已过有效期仍未收到款", o.getCount() == null ? 0 : o.getCount(),
                         true, SalesWidgets.PIS + "?expired=1"));
             }
             if (perm.canAccessMenu(PurchaserWidgets.SHIPMENTS)) {
                 long late = shipments.countScopedInTransit().overdue();
-                todos.add(W.todo("truck", "orange", "超期未到货", "在途且已过预计到货日期", late, true, PurchaserWidgets.SHIPMENTS));
-                todos.add(W.todo("warning", "orange", "未处理的到货差异", "少发、错发、不良待处理", discrepancies.countPending(), true,
-                        PurchaserWidgets.SHIPMENTS + "?tab=diffs"));
+                // 采购到货没有事业部归属，切到事业部时仍按全公司
+                todos.add(W.companyWide(W.todo("truck", "orange", "超期未到货", "在途且已过预计到货日期", late, true,
+                        PurchaserWidgets.SHIPMENTS), unit));
+                todos.add(W.companyWide(W.todo("warning", "orange", "未处理的到货差异", "少发、错发、不良待处理",
+                        discrepancies.countPending(), true, PurchaserWidgets.SHIPMENTS + "?tab=diffs"), unit));
             }
             if (perm.canAccessMenu(SalesWidgets.ORDERS)) {
                 LambdaQueryWrapper<SalesOrderDO> w = new LambdaQueryWrapper<SalesOrderDO>()
                         .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                         .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
                         .ge(SalesOrderDO::getSalesDate, W.monthStart())
+                        .eq(unit != null, SalesOrderDO::getBusinessUnitId, unit)
                         .isNull(SalesOrderDO::getDeletedAt);
                 scope.current().apply(w, SalesOrderDO::getOwnerId);
                 // 与订单列表「毛利」列、「毛利为负」筛选同一口径：按实际成本读时计算（audit BUS-070）
@@ -235,8 +242,8 @@ public class BossWidgets {
 
     @Bean
     public WorkbenchWidget rankingsWidget(SalesStatsService stats) {
-        return W.widget("rankings", List.of(SalesWidgets.STATS), () -> {
-            SalesStatsVO owners = stats.stats(SalesWidgets.query(W.monthStart(), LocalDate.now(), "OWNER"));
+        return W.unitWidget("rankings", List.of(SalesWidgets.STATS), unit -> {
+            SalesStatsVO owners = stats.stats(SalesWidgets.query(W.monthStart(), LocalDate.now(), "OWNER", unit));
             WidgetData.Table t1 = new WidgetData.Table();
             t1.getColumns().add(WidgetData.Column.of("业务员", "l", null));
             t1.getColumns().add(WidgetData.Column.of("成交额", "r", "money"));
@@ -248,7 +255,7 @@ public class BossWidgets {
                     .limit(5)
                     .forEach(r -> t1.getRows().add(List.of(r.getLabel(), W.num(r.getRevenue().getAll()),
                             r.getProfitRate() == null ? "—" : r.getProfitRate())));
-            SalesStatsVO customers = stats.stats(SalesWidgets.query(W.monthStart(), LocalDate.now(), "CUSTOMER"));
+            SalesStatsVO customers = stats.stats(SalesWidgets.query(W.monthStart(), LocalDate.now(), "CUSTOMER", unit));
             WidgetData.Table t2 = new WidgetData.Table();
             t2.getColumns().add(WidgetData.Column.of("客户", "l", null));
             t2.getColumns().add(WidgetData.Column.of("成交额", "r", "money"));
@@ -269,8 +276,8 @@ public class BossWidgets {
     // ---------------------------------------------------------------- 工具
 
     /** 经营统计里某个月的一行；没有（如未来月份）为空 */
-    private static OperatingReportVO.Row month(OperatingReportService report, LocalDate d) {
-        return report.year(d.getYear(), null).getRows().stream()
+    private static OperatingReportVO.Row month(OperatingReportService report, LocalDate d, Integer unit) {
+        return report.year(d.getYear(), unit).getRows().stream()
                 .filter(r -> r.getMonth() != null && r.getMonth() == d.getMonthValue())
                 .findFirst().orElse(null);
     }

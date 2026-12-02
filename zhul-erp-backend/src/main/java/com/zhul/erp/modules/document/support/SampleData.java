@@ -86,7 +86,6 @@ public final class SampleData {
             Map<String, Object> x = new LinkedHashMap<>(m);
             x.put("item.hsCode", "85371090");
             x.put("item.origin", "Germany");
-            x.put("item.remark", "");
             items.add(x);
         }
         BigDecimal itemTotal = items.stream().map(i -> (BigDecimal) i.get("item.amount")).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -123,6 +122,7 @@ public final class SampleData {
         m.put("item.leadTime", lead);
         m.put("item.leadTimeEn", leadEn);
         m.put("item.warranty", warranty);
+        m.put("item.remark", "");
         m.put("item.qty", qty);
         m.put("item.unitPrice", unit);
         m.put("item.unitPriceShort", unit.stripTrailingZeros().toPlainString());
@@ -223,6 +223,7 @@ public final class SampleData {
         m.put("item.description", desc);
         m.put("item.hsCode", hs);
         m.put("item.origin", "China");
+        m.put("item.remark", "");
         m.put("item.qty", qty);
         m.put("item.unitPrice", price);
         m.put("item.amount", price.multiply(BigDecimal.valueOf(qty)));

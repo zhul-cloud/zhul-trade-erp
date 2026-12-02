@@ -1,0 +1,184 @@
+import { history } from '@umijs/max';
+import dayjs from 'dayjs';
+import React from 'react';
+import { DeltaPill } from '@/components/MetricCard';
+import { useAppTheme } from '@/theme/AppTheme';
+import { formatAmount } from '@/utils/format';
+import type { Block } from './BlockWidget';
+import { fmt } from './BlockWidget';
+import TrendBars from './TrendBars';
+import { MoreLink, useWidgetData, WidgetCard } from './WidgetCard';
+
+/** 柱图上的短金额：一万以上写「4.7万」 */
+const short = (v: number) =>
+  v >= 10000
+    ? `${Number((v / 10000).toFixed(1)).toLocaleString('zh-CN')}万`
+    : Math.round(v).toLocaleString('zh-CN');
+
+/**
+ * 每日下单（openspec feedback-1202-insights，原型 P1）：左边今天的单数、下单金额（较昨天）、预计毛利与毛利率，
+ * 右边近 30 天每天的下单金额，悬停看当天单数、金额与预计毛利。老板看板按所选事业部，业务负责人看板按团队范围。
+ */
+const DailyOrdersWidget: React.FC = () => {
+  const { palette } = useAppTheme();
+  const { data, error, reload } = useWidgetData<{ blocks: Block[] }>(
+    'daily-orders',
+  );
+  const blocks = data?.blocks ?? [];
+  const metrics = blocks.find((b) => b.type === 'metrics')?.metrics ?? [];
+  const pick = (label: string) => metrics.find((m) => m.label === label);
+  const count = Number(pick('今天下单')?.value ?? 0);
+  const yesterdayCount = Number(pick('昨天下单')?.value ?? 0);
+  const amount = pick('下单金额');
+  const profit = pick('预计毛利');
+  const rate = pick('预计毛利率');
+  const bars = blocks.find((b) => b.type === 'bars')?.bars;
+  const today = dayjs().format('YYYY-MM-DD');
+  const label: React.CSSProperties = { fontSize: 13, color: palette.mute };
+  const money: React.CSSProperties = {
+    fontSize: 16,
+    fontWeight: 600,
+    color: palette.ink,
+  };
+  return (
+    <WidgetCard
+      title="每日下单"
+      help="进行中与已完成的销售订单按销售日期计入，不含售后补发、已取消；金额按订单汇率折人民币；预计毛利与订单详情的订单毛利同口径"
+      extra={
+        <MoreLink
+          onClick={() =>
+            history.push(`/sales/orders?dateFrom=${today}&dateTo=${today}`)
+          }
+        >
+          查看今天的订单
+        </MoreLink>
+      }
+      loading={!data}
+      error={error}
+      onRetry={reload}
+    >
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 32,
+          minHeight: 0,
+        }}
+      >
+        <div
+          style={{
+            flex: '0 0 260px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <div style={label}>今天</div>
+          {count > 0 ? (
+            <>
+              <div
+                className="num"
+                style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}
+              >
+                <span
+                  style={{
+                    fontSize: 28,
+                    fontWeight: 600,
+                    lineHeight: '35px',
+                    color: palette.ink,
+                  }}
+                >
+                  {count}
+                </span>
+                <span style={label}>单</span>
+              </div>
+              <div>
+                <div style={label}>下单金额</div>
+                <div
+                  className="num"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                  }}
+                >
+                  <span style={money}>
+                    {formatAmount(Number(amount?.value ?? 0), 'CNY')}
+                  </span>
+                  {amount?.delta !== null && amount?.delta !== undefined && (
+                    <DeltaPill
+                      value={amount.delta}
+                      text={`${Math.abs(amount.delta)}%`}
+                      suffix="较昨天"
+                    />
+                  )}
+                </div>
+              </div>
+              <div>
+                <div style={label}>预计毛利</div>
+                <div
+                  className="num"
+                  style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}
+                >
+                  <span style={money}>
+                    {formatAmount(Number(profit?.value ?? 0), 'CNY')}
+                  </span>
+                  <span style={{ fontSize: 12, color: palette.mute }}>
+                    毛利率 {fmt(rate?.value, 'percent')}
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : (
+            // 今天还没下单（原型 P1c）：标题 20/600 靠上，下面一行昨天的单数与金额作参照
+            <div>
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 600,
+                  lineHeight: '28px',
+                  color: palette.ink,
+                }}
+              >
+                今天还没有下单
+              </div>
+              <div style={{ ...label, marginTop: 4 }}>
+                {yesterdayCount > 0
+                  ? `昨天 ${yesterdayCount} 单 · ${formatAmount(Number(amount?.previous ?? 0), 'CNY')}`
+                  : '昨天也没有下单'}
+              </div>
+            </div>
+          )}
+          <span style={{ flex: 1 }} />
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            采购、运费结算前按估算成本计算
+          </div>
+        </div>
+        <div
+          style={{
+            flex: '1 1 360px',
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          <div style={{ ...label, marginBottom: 8 }}>近 30 天下单金额</div>
+          <TrendBars
+            name="近 30 天下单金额"
+            labels={bars?.labels ?? []}
+            values={(bars?.values ?? []).map(Number)}
+            tips={bars?.tips}
+            short={short}
+            full={(v) => fmt(v, 'money')}
+            emptyText="近 30 天还没有下单"
+            ends
+          />
+        </div>
+      </div>
+    </WidgetCard>
+  );
+};
+
+export default DailyOrdersWidget;

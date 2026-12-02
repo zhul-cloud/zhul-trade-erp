@@ -695,7 +695,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         x.setNetProfitCny(i.getNetProfitCny());
         x.setHsCode(i.getHsCode());
         x.setOriginCountry(i.getOriginCountry());
-        x.setRemark(i.getRemark());
+        // PI 行备注是给客户看的，记为订单行的客户备注（CI 用）；订单行的型号备注只在系统内（openspec feedback-1202-insights）
+        x.setRemark("");
+        x.setCustomerNote(Objects.requireNonNullElse(i.getRemark(), ""));
         return x;
     }
 
@@ -1760,6 +1762,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             x.setHsCode(i.getHsCode());
             x.setOriginCountry(i.getOriginCountry());
             x.setRemark(i.getRemark());
+            x.setCustomerNote(Objects.requireNonNullElse(i.getCustomerNote(), ""));
             return x;
         }).toList());
         vo.setFees(orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
@@ -2140,10 +2143,11 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     @Override
-    public BigDecimal receivedNetCny(LocalDate from, LocalDate to) {
+    public BigDecimal receivedNetCny(LocalDate from, LocalDate to, Integer businessUnitId) {
         List<SalesOrderDO> active = orderMapper.selectList(scoped()
                 .select(SalesOrderDO::getId, SalesOrderDO::getPiId, SalesOrderDO::getSource)
-                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE));
+                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
+                .eq(businessUnitId != null, SalesOrderDO::getBusinessUnitId, businessUnitId));
         BigDecimal[] r = received(active, from, to);
         return r[0].add(r[1]);
     }

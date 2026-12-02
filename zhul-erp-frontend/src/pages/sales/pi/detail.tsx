@@ -1731,14 +1731,14 @@ const PiDetail: React.FC = () => {
                   />,
                 )}
                 {field(
-                  '备注（显示在 PI 上）',
+                  '备注（客户可见）',
                   <Input
                     value={d.remark}
                     maxLength={300}
                     onChange={(e) =>
                       updateItem(d.id, { remark: e.target.value })
                     }
-                    aria-label="型号备注"
+                    aria-label="行备注（客户可见）"
                   />,
                 )}
                 {compact && (

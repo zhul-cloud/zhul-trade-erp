@@ -9,6 +9,8 @@ import lombok.ToString;
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
 public class SalesOrderItemVO extends PiItemVO {
+    /** 行备注（客户可见，来自 PI 行备注），导出 CI 时输出 */
+    private String customerNote;
     /** 1-现货、2-期货 */
     private Integer stockType;
     /** 申报单价（原币，仅售后补发订单，CI/PL 用） */

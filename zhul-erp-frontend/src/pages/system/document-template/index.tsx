@@ -90,6 +90,7 @@ const PLACEHOLDERS: { group: string; rows: [string, string][] }[] = [
       ['${item.condition} / ${item.conditionEn}', '货况（中文 / 英文）'],
       ['${item.leadTime} / ${item.leadTimeEn}', '货期（中文 / 英文）'],
       ['${item.warranty}', '质保'],
+      ['${item.remark}', '行备注（给客户看，报价单、PI、CI 都有）'],
       ['${item.qty}', '数量（数字）'],
       [
         '${item.unitPrice} / ${item.unitPriceShort}',
@@ -159,10 +160,7 @@ const PI_PLACEHOLDERS: { group: string; rows: [string, string][] }[] = [
   },
   {
     group: 'PI 明细行（另有报价单明细的全部字段）',
-    rows: [
-      ['${item.hsCode} / ${item.origin}', 'HS 编码 / 原产国'],
-      ['${item.remark}', '型号备注'],
-    ],
+    rows: [['${item.hsCode} / ${item.origin}', 'HS 编码 / 原产国']],
   },
   {
     group: 'PI 费用行（运费、手续费；整单折扣作为一行负数「Discount」输出）',

@@ -40,6 +40,8 @@ public class QuotationItemDO {
     private Integer itemCondition;
     private Integer leadTime;
     private String warranty;
+    /** 行备注（客户可见，openspec feedback-1202-insights）：导出报价单、PI 时输出；和系统内的型号备注是两项 */
+    private String customerNote;
     private Integer quantity;
     private Integer noStock;
     /** 替代型号（无货行：询价时标停产记录的替代型号） */

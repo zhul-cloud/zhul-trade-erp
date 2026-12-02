@@ -45,11 +45,16 @@ public class ReceivableService {
 
     /** 只要合计（工作台资金卡，ui-redesign D32）：与应收管理同口径，不查客户名、业务员名 */
     public ReceivableVO.Stats totals() {
-        return collect(LocalDate.now()).getStats();
+        return totals(null);
+    }
+
+    /** 合计，只算某个事业部的订单；businessUnitId 为空不限 */
+    public ReceivableVO.Stats totals(Integer businessUnitId) {
+        return collect(LocalDate.now(), businessUnitId).getStats();
     }
 
     ReceivableVO overview(LocalDate today) {
-        ReceivableVO vo = collect(today);
+        ReceivableVO vo = collect(today, null);
         Set<Long> customerIds = new HashSet<>();
         List<Long> ownerIds = new ArrayList<>();
         vo.getRows().forEach(r -> {
@@ -69,7 +74,7 @@ public class ReceivableService {
     }
 
     /** 未收齐的有效订单与合计（只取计算要用的列） */
-    private ReceivableVO collect(LocalDate today) {
+    private ReceivableVO collect(LocalDate today, Integer businessUnitId) {
         LambdaQueryWrapper<SalesOrderDO> w = new LambdaQueryWrapper<SalesOrderDO>()
                 .select(SalesOrderDO::getId, SalesOrderDO::getSoNo, SalesOrderDO::getPiId, SalesOrderDO::getSalesDate,
                         SalesOrderDO::getCustomerId, SalesOrderDO::getOwnerId, SalesOrderDO::getCurrencyCode,
@@ -78,6 +83,7 @@ public class ReceivableService {
                 .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                 .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
                 .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
+                .eq(businessUnitId != null, SalesOrderDO::getBusinessUnitId, businessUnitId)
                 .isNull(SalesOrderDO::getDeletedAt);
         dataScopeResolver.current().apply(w, SalesOrderDO::getOwnerId);
         List<SalesOrderDO> orders = orderMapper.selectList(w);
