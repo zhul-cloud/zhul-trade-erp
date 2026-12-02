@@ -40,6 +40,7 @@ import com.zhul.erp.modules.product.support.ProductUsageChecker;
 import com.zhul.erp.modules.product.support.TextRules;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import com.zhul.erp.modules.product.content.support.MarketingChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -296,6 +297,8 @@ public class ProductServiceImpl implements ProductService {
                     .set(ProductDO::getArchiveStatus, ProductConstants.ARCHIVE_DONE));
             ProductVO promoted = platformScopeGuard.asCandidateReview(() -> update(candidate.getId(), req));
             candidateLinks.getObject().archived(candidate.getId());
+            // 候选上已通过的视频任务，建档后进入发品任务（openspec listing-video-entry）
+            events.publishEvent(new MarketingChangedEvent(null, List.of(candidate.getId())));
             return promoted;
         }
         assertMpnFree(product.getBrandId(), product.getMpnNormalized(), null);

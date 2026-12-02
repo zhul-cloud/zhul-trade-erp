@@ -38,6 +38,7 @@ import type { PlatformContent, ProductContent } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import { usePermission } from '@/utils/permission';
+import NeedContent from './NeedContent';
 import {
   type ListingDetail,
   type ListingTask,
@@ -45,6 +46,7 @@ import {
   PERM_EDIT,
   type PublishBody,
   readBizError,
+  TASK_NEED_CONTENT,
 } from './service';
 import SitePanel from './site/SitePanel';
 
@@ -529,11 +531,13 @@ export const StatusPills: React.FC<{ task: ListingTask }> = ({ task }) => (
       tone={
         task.status === 1
           ? 'orange'
-          : task.status === 2
-            ? 'green'
-            : task.status === 3
-              ? 'mute'
-              : 'cyan'
+          : task.status === 6
+            ? 'gray'
+            : task.status === 2
+              ? 'green'
+              : task.status === 3
+                ? 'mute'
+                : 'cyan'
       }
       dot
     >
@@ -656,7 +660,13 @@ const ListingPanel: React.FC<{
           <span style={{ flex: 1 }} />
           {t &&
             canEdit &&
-            (pending ? (
+            (t.status === TASK_NEED_CONTENT ? (
+              <Tooltip title="资料待补，补齐后才能发布">
+                <Button type="primary" icon={<Check size="1em" />} disabled>
+                  标记已发布
+                </Button>
+              </Tooltip>
+            ) : pending ? (
               <Tooltip
                 title={
                   t.needMedia
@@ -691,6 +701,9 @@ const ListingPanel: React.FC<{
         <Skeleton active />
       ) : (
         <div style={{ display: 'grid', gap: 20 }}>
+          {t.status === TASK_NEED_CONTENT && (
+            <NeedContent detail={data} reload={load} />
+          )}
           {t.status === 3 && (
             <Banner tone="mute">
               已取消：{t.cancelReason || '—'}

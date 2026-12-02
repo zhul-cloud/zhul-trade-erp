@@ -31,4 +31,4 @@
 
 - [ ] 6.1 PR 说明列出迁移版本号；上线后为 fouwell.com 补生成收录记录，再导入三张追踪表，核对条数与 llm-wiki 一致
 - [ ] 6.2 （可选）用户配置 Search Console 服务账号后，观察第一天自动查询的结果
-- [ ] 6.3 更新 zhul-skills 的 `gsc-submit`、`gsc-confirm` 技能说明：fouwell.com 改由 ERP 收录任务跟踪；运行 `install.sh`
+- [x] 6.3 更新 zhul-skills 的 `gsc-submit`、`gsc-confirm` 技能说明：fouwell.com 改由 ERP 收录任务跟踪；运行 `install.sh`
