@@ -1,11 +1,12 @@
 import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, DatePicker, Input, Select, Table } from 'antd';
+import { App, Button, DatePicker, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Settings2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { listEmpty } from '@/components/EmptyState';
+import { KeywordInput } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -521,12 +522,15 @@ const PartTimeSettlements: React.FC = () => {
                   </FilterField>
                 </FilterCard>
                 <MainCard
+                  // 结果数交给 MainCard（按天汇总，单位「天」），合计件数和金额跟在后面（UI-139 C15）
+                  count={daily?.rows.length}
+                  unit="天"
                   left={
                     daily && (
                       <span
                         style={{ ...num, fontSize: 13, color: palette.mute }}
                       >
-                        {daily.rows.length} 天 · 共 {daily.total.count} 件 ·{' '}
+                        合计 {daily.total.count} 件 ·{' '}
                         {formatAmount(daily.total.amount, 'CNY')}
                       </span>
                     )
@@ -603,10 +607,8 @@ const PartTimeSettlements: React.FC = () => {
                   }}
                 >
                   <FilterField label="关键词" span={2}>
-                    <Input
-                      allowClear
+                    <KeywordInput
                       placeholder="单号、兼职姓名"
-                      aria-label="关键词"
                       value={sDraft.keyword}
                       onChange={(e) =>
                         setSDraft({ ...sDraft, keyword: e.target.value })
@@ -641,6 +643,7 @@ const PartTimeSettlements: React.FC = () => {
                 <MainCard
                   settings={columnsSet.settings}
                   count={error ? undefined : total}
+                  unit="张"
                   loading={loading}
                 >
                   <Table<PtSettlement>

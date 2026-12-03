@@ -344,7 +344,8 @@ const WarehousesPage: React.FC = () => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
-          left={list ? `共 ${rows.length} 条` : undefined}
+          // 结果数交给 MainCard（档案按「条」，UI-139 C15）
+          count={list ? rows.length : undefined}
         >
           <Table<InvWarehouse>
             rowKey="id"

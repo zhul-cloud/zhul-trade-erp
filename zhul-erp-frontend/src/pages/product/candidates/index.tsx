@@ -1851,6 +1851,10 @@ const Candidates: React.FC = () => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
+          // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+          count={
+            status === 1 && canReview && selected.length > 0 ? undefined : total
+          }
           left={
             status === 1 && canReview && selected.length > 0 ? (
               <SelectionCount
@@ -1858,10 +1862,7 @@ const Candidates: React.FC = () => {
                 onClear={() => setSelected([])}
               />
             ) : (
-              <>
-                {`共 ${total} 条`}
-                <HelpTip title={status === 1 ? HELP.pending : HELP.done} />
-              </>
+              <HelpTip title={status === 1 ? HELP.pending : HELP.done} />
             )
           }
           right={

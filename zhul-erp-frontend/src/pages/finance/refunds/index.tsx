@@ -22,7 +22,6 @@ import {
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
@@ -394,6 +393,30 @@ const RefundPage: React.FC = () => {
     <div>
       <PageHeader
         help={HELP.page}
+        // 列表指标只走 PageHeader 的 summary（UI-139 C15）：原来直接铺在页面底色上；只属于「退款单」页签
+        summary={
+          view === 'refunds'
+            ? [
+                {
+                  key: 'afterSales',
+                  label: '售后退款',
+                  value: sum?.afterSales,
+                  currency: 'CNY',
+                  sub:
+                    sum &&
+                    `${sum.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum.toCredit ?? 0, 'CNY')}`,
+                },
+                {
+                  key: 'withdraw',
+                  label: '余额提现',
+                  help: HELP.withdraw,
+                  value: sum?.withdraw,
+                  currency: 'CNY',
+                  sub: sum && `${sum.withdrawCount ?? 0} 笔`,
+                },
+              ]
+            : undefined
+        }
         extra={
           canEdit && (
             <Button
@@ -423,25 +446,6 @@ const RefundPage: React.FC = () => {
         />
       ) : (
         <>
-          <SummaryBar
-            items={[
-              {
-                key: 'afterSales',
-                label: '售后退款',
-                value: sum?.afterSales,
-                currency: 'CNY',
-                sub: `${sum?.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum?.toCredit ?? 0, 'CNY')}`,
-              },
-              {
-                key: 'withdraw',
-                label: '余额提现',
-                help: HELP.withdraw,
-                value: sum?.withdraw,
-                currency: 'CNY',
-                sub: `${sum?.withdrawCount ?? 0} 笔`,
-              },
-            ]}
-          />
           <FilterCard
             onSearch={apply}
             onReset={reset}
@@ -527,6 +531,7 @@ const RefundPage: React.FC = () => {
           <MainCard
             settings={columnsSet.settings}
             count={error ? undefined : total}
+            unit="张"
             loading={loading}
           >
             <Table<Refund>

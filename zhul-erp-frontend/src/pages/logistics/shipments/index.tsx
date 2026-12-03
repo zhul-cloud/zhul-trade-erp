@@ -618,6 +618,7 @@ const Shipments: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<Logistics>

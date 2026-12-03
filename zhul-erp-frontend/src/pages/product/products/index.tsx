@@ -1259,6 +1259,8 @@ const ProductListInner: React.FC = () => {
 
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+        count={(platform || refine) && selected.length > 0 ? undefined : total}
         left={
           (platform || refine) && selected.length > 0 ? (
             <SelectionCount
@@ -1267,14 +1269,12 @@ const ProductListInner: React.FC = () => {
               onClear={() => setSelected([])}
             />
           ) : (
-            <>
-              {`共 ${total} 条`}
-              {normalized && normalized !== debounced.toLowerCase() && (
-                <span>
-                  · 已按「{normalized}」匹配（忽略空格、连字符和大小写）
-                </span>
-              )}
-            </>
+            normalized &&
+            normalized !== debounced.toLowerCase() && (
+              <span>
+                · 已按「{normalized}」匹配（忽略空格、连字符和大小写）
+              </span>
+            )
           )
         }
         right={

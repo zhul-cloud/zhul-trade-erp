@@ -4,7 +4,7 @@ import { App, Input, Segmented, Select, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CopyText } from '@/components/CopyText';
-import { tableEmpty } from '@/components/EmptyState';
+import { BrandSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -16,6 +16,10 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
 import { personColumn } from '@/components/TableColumns';
+import StatsRangeFilter, {
+  presetRange,
+  statsEmpty,
+} from '@/components/StatsRangeFilter';
 import { SupplierPicker } from '@/pages/purchase/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
@@ -60,7 +64,6 @@ const BargainStatsPage: React.FC = () => {
   );
   const [purchaserId, setPurchaserId] = useState<number>();
   const [supplierId, setSupplierId] = useState<number>();
-  const [brand, setBrand] = useState('');
   const [category, setCategory] = useState('');
   const [query, setQuery] = useState({ brand: '', category: '' });
   const [groupBy, setGroupBy] = useState<BargainGroupBy>('PURCHASER');
@@ -268,8 +271,15 @@ const BargainStatsPage: React.FC = () => {
   return (
     <div>
       <PageHeader help={HELP.page} />
-      {/* 统计条件选了就生效；品牌、品类输入后回车或离开输入框生效 */}
+      {/* 统计条件选了就生效；品类输入后回车或离开输入框生效 */}
       <FilterCard
+        onReset={() => {
+          setRange(presetRange('month'));
+          setPurchaserId(undefined);
+          setSupplierId(undefined);
+          setCategory('');
+          setQuery({ brand: '', category: '' });
+        }}
         moreCount={
           [supplierId, query.category || undefined].filter((v) => v != null)
             .length
@@ -292,17 +302,15 @@ const BargainStatsPage: React.FC = () => {
                 aria-label="品类"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                onPressEnter={() => setQuery({ brand, category })}
-                onBlur={() => setQuery({ brand, category })}
+                onPressEnter={() => setQuery((q) => ({ ...q, category }))}
+                onBlur={() => setQuery((q) => ({ ...q, category }))}
               />
             </FilterField>
           </>
         }
       >
         <FilterField label="统计期间" span="auto">
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <StatsRangeFilter value={range} onChange={setRange} />
-          </div>
+          <StatsRangeFilter value={range} onChange={setRange} />
         </FilterField>
         <FilterField label="采购员">
           <Select
@@ -316,14 +324,13 @@ const BargainStatsPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="品牌">
-          <Input
-            allowClear
-            placeholder="全部"
-            aria-label="品牌"
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-            onPressEnter={() => setQuery({ brand, category })}
-            onBlur={() => setQuery({ brand, category })}
+          {/* 从品牌档案里选，接口按品牌名筛选 */}
+          <BrandSelect
+            by="name"
+            value={query.brand || undefined}
+            onChange={(v) =>
+              setQuery((q) => ({ ...q, brand: v == null ? '' : String(v) }))
+            }
           />
         </FilterField>
       </FilterCard>
@@ -393,7 +400,12 @@ const BargainStatsPage: React.FC = () => {
           pagination={false}
           scroll={{ x: tableScrollX(columns) }}
           locale={{
-            emptyText: tableEmpty('这段时间没有已下单的采购订单', loading),
+            emptyText: statsEmpty(
+              '这段时间没有已下单的采购订单',
+              loading,
+              range,
+              setRange,
+            ),
           }}
           expandable={{
             expandRowByClick: true,

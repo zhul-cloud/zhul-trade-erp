@@ -480,6 +480,7 @@ const OtherIncomePage: React.FC = () => {
       <MainCard
         settings={columnsSet.settings}
         count={error ? undefined : total}
+        unit="张"
         loading={loading}
       >
         <Table<OtherIncome>

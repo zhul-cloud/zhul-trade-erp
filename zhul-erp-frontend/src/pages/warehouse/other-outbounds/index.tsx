@@ -222,7 +222,11 @@ const OtherOutboundsPage: React.FC = () => {
           setPage(1);
         }}
       >
-        <FilterField label="关键词" span={2}>
+        <FilterField
+          label="关键词"
+          span={2}
+          help="可搜：出库单号、来源单号、型号"
+        >
           <Form.Item name="keyword" noStyle>
             <Input
               aria-label="关键词"
@@ -230,6 +234,21 @@ const OtherOutboundsPage: React.FC = () => {
               prefix={<Search size="1em" />}
               onPressEnter={() => form.submit()}
               placeholder="出库单号、型号"
+            />
+          </Form.Item>
+        </FilterField>
+        {/* 状态紧跟关键词，切换即查（规范「搜索条件区」） */}
+        <FilterField label="状态">
+          <Form.Item name="status" noStyle>
+            <Select
+              aria-label="状态"
+              allowClear
+              placeholder="全部"
+              onChange={() => form.submit()}
+              options={[
+                { value: 1, label: '已出库' },
+                { value: 2, label: '已作废' },
+              ]}
             />
           </Form.Item>
         </FilterField>
@@ -256,19 +275,6 @@ const OtherOutboundsPage: React.FC = () => {
             />
           </Form.Item>
         </FilterField>
-        <FilterField label="状态">
-          <Form.Item name="status" noStyle>
-            <Select
-              aria-label="状态"
-              allowClear
-              placeholder="全部"
-              options={[
-                { value: 1, label: '已出库' },
-                { value: 2, label: '已作废' },
-              ]}
-            />
-          </Form.Item>
-        </FilterField>
       </FilterCard>
       {error ? (
         <ErrorHint message={error} onRetry={load} />
@@ -276,6 +282,7 @@ const OtherOutboundsPage: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<OtherOutbound>

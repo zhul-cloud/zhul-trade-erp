@@ -1,6 +1,6 @@
 import { history, Link, useLocation } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Checkbox, DatePicker, Form, Input, Select, Table } from 'antd';
+import { Button, Checkbox, DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -8,8 +8,10 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { RANGE_PRESETS, recentDays } from '@/components/StatsRangeFilter';
 import { UnitPrice } from '@/components/UnitPrice';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -54,6 +56,15 @@ interface Filters {
   bizType?: string;
 }
 
+/** 流水类列表默认看近 30 天（UI-139 C4，用户决定 2）：月初默认当月常常是空表 */
+const defaultRange = () => recentDays(30);
+
+const isDefaultRange = (range?: [Dayjs, Dayjs] | null) => {
+  if (!range) return false;
+  const [a, b] = defaultRange();
+  return range[0].isSame(a, 'day') && range[1].isSame(b, 'day');
+};
+
 /** 仓库管理 → 库存流水（spec warehouse/inventory「库存流水」，原型 I2）：只增不改，作废、冲销生成反向流水 */
 const MovesPage: React.FC = () => {
   const { palette } = useAppTheme();
@@ -71,7 +82,7 @@ const MovesPage: React.FC = () => {
       ? [dayjs(url.get('from')), dayjs(url.get('to') ?? undefined)]
       : urlProduct
         ? null
-        : [dayjs().startOf('month'), dayjs()],
+        : defaultRange(),
     keyword: url.get('keyword') ?? undefined,
     warehouseId: url.get('warehouseId')
       ? Number(url.get('warehouseId'))
@@ -249,21 +260,37 @@ const MovesPage: React.FC = () => {
         onReset={() => {
           setProductId(undefined);
           history.replace('/warehouse/moves');
-          apply({ range: [dayjs().startOf('month'), dayjs()] });
-          form.setFieldsValue({ range: [dayjs().startOf('month'), dayjs()] });
+          apply({ range: defaultRange() });
+          form.setFieldsValue({ range: defaultRange() });
         }}
-        moreCount={filters.bizType ? 1 : 0}
+        moreCount={
+          [filters.bizType, filters.opType].filter((v) => v != null).length
+        }
         more={
-          <FilterField label="业务类型">
-            <Form.Item name="bizType" noStyle>
-              <Select
-                aria-label="业务类型"
-                allowClear
-                placeholder="全部"
-                options={BIZ_OPTIONS}
-              />
-            </Form.Item>
-          </FilterField>
+          <>
+            <FilterField label="操作类型">
+              <Form.Item name="opType" noStyle>
+                <Select
+                  aria-label="操作类型"
+                  allowClear
+                  placeholder="全部"
+                  options={OP_OPTIONS.filter(
+                    (o) => withReservation || o.value < 7,
+                  )}
+                />
+              </Form.Item>
+            </FilterField>
+            <FilterField label="业务类型">
+              <Form.Item name="bizType" noStyle>
+                <Select
+                  aria-label="业务类型"
+                  allowClear
+                  placeholder="全部"
+                  options={BIZ_OPTIONS}
+                />
+              </Form.Item>
+            </FilterField>
+          </>
         }
       >
         <FilterField label="时间" span={2} htmlFor="wh-move-range">
@@ -271,6 +298,7 @@ const MovesPage: React.FC = () => {
             <DatePicker.RangePicker
               id={{ start: 'wh-move-range' }}
               style={{ width: '100%' }}
+              presets={RANGE_PRESETS}
             />
           </Form.Item>
         </FilterField>
@@ -292,16 +320,6 @@ const MovesPage: React.FC = () => {
               allowClear
               placeholder="全部仓库"
               options={warehouses.map((w) => ({ value: w.id, label: w.name }))}
-            />
-          </Form.Item>
-        </FilterField>
-        <FilterField label="操作类型">
-          <Form.Item name="opType" noStyle>
-            <Select
-              aria-label="操作类型"
-              allowClear
-              placeholder="全部"
-              options={OP_OPTIONS.filter((o) => withReservation || o.value < 7)}
             />
           </Form.Item>
         </FilterField>
@@ -345,7 +363,42 @@ const MovesPage: React.FC = () => {
             columns={columnsSet.columns}
             dataSource={rows}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
-            locale={{ emptyText: tableEmpty('没有符合条件的流水', loading) }}
+            locale={{
+              // 默认视图（近 30 天、没有别的条件）为空时给「查看全部时间」；「清空筛选」回到近 30 天，不再回到同一个空视图打转
+              emptyText: listEmpty({
+                loading,
+                noun: '流水',
+                filtered:
+                  hasFilter({ ...filters, range: undefined, productId }) ||
+                  (!!filters.range && !isDefaultRange(filters.range)),
+                onClear: () => {
+                  setProductId(undefined);
+                  history.replace('/warehouse/moves');
+                  form.resetFields();
+                  form.setFieldsValue({
+                    range: defaultRange(),
+                    keyword: undefined,
+                    warehouseId: undefined,
+                  });
+                  apply({ range: defaultRange() });
+                },
+                empty: filters.range
+                  ? {
+                      title: '近 30 天没有库存流水',
+                      action: (
+                        <Button
+                          onClick={() => {
+                            form.setFieldsValue({ range: null });
+                            apply({ ...filters, range: null });
+                          }}
+                        >
+                          查看全部时间
+                        </Button>
+                      ),
+                    }
+                  : { title: '还没有库存流水' },
+              }),
+            }}
             pagination={{
               ...PAGER_STYLE,
               current: page,

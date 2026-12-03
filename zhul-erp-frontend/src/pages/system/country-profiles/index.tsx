@@ -380,9 +380,10 @@ const CountryProfilesPage: React.FC = () => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
-        left={
-          loading && !shown.length ? undefined : `共 ${shown.length} 个国家`
-        }
+        // 结果数交给 MainCard（第一次加载中不显示，UI-139 C15）
+        count={shown.length}
+        unit="个国家"
+        loading={loading}
         quick={
           // 未维护、外汇管制严格是条件，改为快捷筛选（互斥，再点取消）
           <QuickFilters

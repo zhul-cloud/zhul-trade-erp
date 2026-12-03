@@ -26,7 +26,6 @@ import {
   MainCard,
   PageHeader,
   QuickFilters,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -631,7 +630,44 @@ const OrderList: React.FC = () => {
 
   return (
     <div>
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」 */}
       <PageHeader
+        summary={[
+          {
+            key: 'net',
+            label: '本月实收人民币',
+            value: stats?.monthNetCny,
+            currency: 'CNY',
+            sub:
+              stats &&
+              `线上 ${formatAmount(stats.monthOnlineCny, 'CNY')} · 线下 ${formatAmount(stats.monthOfflineCny, 'CNY')}`,
+          },
+          {
+            key: 'progress',
+            label: '进行中',
+            help: HELP.inProgress,
+            value: stats?.inProgressCount,
+            // 各阶段数量在「订单状态」下拉里也能看到，宽度不够时可以隐藏
+            sub: stats?.progressCounts.length
+              ? stats.progressCounts
+                  .map((c) => `${c.name} ${c.count}`)
+                  .join(' · ')
+              : undefined,
+            subHideable: true,
+          },
+          {
+            key: 'month',
+            label: '本月订单',
+            help: HELP.monthCount,
+            value: stats?.monthCount,
+          },
+          {
+            key: 'unassigned',
+            label: '未指定采购员',
+            help: HELP.unassigned,
+            value: stats?.unassignedCount,
+          },
+        ]}
         extra={
           (canFromPi || canManual) && (
             <Button
@@ -644,45 +680,6 @@ const OrderList: React.FC = () => {
           )
         }
       />
-
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'net',
-              label: '本月实收人民币',
-              value: stats.monthNetCny,
-              currency: 'CNY',
-              sub: `线上 ${formatAmount(stats.monthOnlineCny, 'CNY')} · 线下 ${formatAmount(stats.monthOfflineCny, 'CNY')}`,
-            },
-            {
-              key: 'progress',
-              label: '进行中',
-              help: HELP.inProgress,
-              value: stats.inProgressCount,
-              // 各阶段数量在「订单状态」下拉里也能看到，宽度不够时可以隐藏
-              sub: stats.progressCounts.length
-                ? stats.progressCounts
-                    .map((c) => `${c.name} ${c.count}`)
-                    .join(' · ')
-                : undefined,
-              subHideable: true,
-            },
-            {
-              key: 'month',
-              label: '本月订单',
-              help: HELP.monthCount,
-              value: stats.monthCount,
-            },
-            {
-              key: 'unassigned',
-              label: '未指定采购员',
-              help: HELP.unassigned,
-              value: stats.unassignedCount,
-            },
-          ]}
-        />
-      )}
 
       <Form form={form} initialValues={initial()} component={false}>
         <FilterCard
@@ -792,6 +789,7 @@ const OrderList: React.FC = () => {
       ) : (
         <MainCard
           count={total}
+          unit="张"
           loading={loading}
           settings={cols.settings}
           quick={

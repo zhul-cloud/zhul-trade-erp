@@ -184,7 +184,7 @@ const VouchersPage: React.FC = () => {
       {error ? (
         <ErrorHint message={error} onRetry={load} />
       ) : (
-        <MainCard count={rows.length} loading={loading}>
+        <MainCard count={rows.length} unit="个月" loading={loading}>
           <Table<VoucherMonth>
             rowKey="month"
             loading={loading}

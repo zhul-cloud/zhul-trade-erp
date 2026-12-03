@@ -270,7 +270,7 @@ const ShipmentsTab: React.FC = () => {
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onPressEnter={searchShipments}
-            placeholder="发货单号、快递单号、采购订单编号"
+            placeholder="发货单号、快递单号"
             aria-label="关键词"
           />
         </FilterField>
@@ -300,6 +300,7 @@ const ShipmentsTab: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<Shipment>
@@ -560,7 +561,7 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onPressEnter={apply}
-            placeholder="型号、采购入库单号、采购订单编号"
+            placeholder="型号、采购入库单号"
             aria-label="关键词"
           />
         </FilterField>

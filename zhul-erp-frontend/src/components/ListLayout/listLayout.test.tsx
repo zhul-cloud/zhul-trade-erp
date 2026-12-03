@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { App, Input } from 'antd';
+import { App, Checkbox, DatePicker, Input, Space } from 'antd';
 import React, { useState } from 'react';
 import {
+  FILTER_CELL,
   FilterCard,
   FilterField,
   HelpTip,
@@ -616,4 +617,102 @@ it('没有配对搜索区时，「无结果」不出现清空按钮', () => {
   const { EmptyState } = jest.requireActual('@/components/EmptyState');
   render(h(MainCard, { count: 0 }, h(EmptyState, { kind: 'noResult' })));
   expect(screen.queryByRole('button', { name: '清空筛选' })).toBeNull();
+});
+
+describe('搜索条件区的栅格（UI-139 C12）', () => {
+  // 条件放进 Fragment 作 children（FilterCard 的 children 必填）
+  const card = (
+    onSearch: (() => void) | undefined,
+    ...fields: ReturnType<typeof h>[]
+  ) =>
+    h(FilterCard, {
+      onSearch,
+      children: h(React.Fragment, null, ...fields),
+    });
+  it('一行模式排成固定最小宽度的栅格：关键词、日期范围占 2 格，带时间的日期范围占 3 格，其余 1 格', () => {
+    const { container } = render(
+      card(
+        () => undefined,
+        h(FilterField, {
+          label: '关键词',
+          span: 2,
+          children: h(Input, { 'aria-label': '关键词' }),
+        }),
+        h(FilterField, {
+          label: '日期',
+          children: h(DatePicker.RangePicker, null),
+        }),
+        h(FilterField, {
+          label: '时间',
+          children: h(DatePicker.RangePicker, { showTime: true }),
+        }),
+        h(FilterField, {
+          label: '状态',
+          children: h(Input, { 'aria-label': '状态' }),
+        }),
+      ),
+    );
+    const grid = container.querySelector<HTMLElement>(
+      '[data-zhul-filter-grid]',
+    );
+    expect(grid?.style.display).toBe('grid');
+    expect(grid?.style.gridTemplateColumns).toBe(
+      `repeat(auto-fill, minmax(${FILTER_CELL}px, 1fr))`,
+    );
+    const cells = Array.from(grid?.children ?? []) as HTMLElement[];
+    expect(cells.map((c) => c.style.gridColumn)).toEqual([
+      'span 2',
+      'span 2',
+      'span 3',
+      '',
+    ]);
+  });
+
+  it('复选框组按内容占格、文字不折行（商品档案「有图片 有视频」）', () => {
+    const { container } = render(
+      card(
+        undefined,
+        h(FilterField, {
+          label: '图片视频',
+          children: h(
+            Space,
+            null,
+            h(Checkbox, null, '有图片'),
+            h(Checkbox, null, '有视频'),
+          ),
+        }),
+      ),
+    );
+    const cell = container.querySelector<HTMLElement>(
+      '[data-zhul-filter-grid] > div',
+    );
+    const inner = cell?.firstElementChild as HTMLElement;
+    expect(inner.style.whiteSpace).toBe('nowrap');
+    expect(inner.style.width).toBe('max-content');
+    // 按量出的内容宽度占格（测试环境量不出宽度，只看写成了格数）
+    expect(cell?.style.gridColumn).toMatch(/^span \d$/);
+    expect(screen.getByText('图片视频')).toBeTruthy();
+  });
+
+  it('关键词框（KeywordInput）不放名称，帮助图标放进框内右侧', () => {
+    const { KeywordInput } = jest.requireActual('@/components/FilterInputs');
+    render(
+      card(
+        undefined,
+        h(FilterField, {
+          label: '关键词',
+          span: 2,
+          help: '可搜：单号、客户、型号',
+          children: h(KeywordInput, { placeholder: '单号、型号' }),
+        }),
+      ),
+    );
+    const input = screen.getByRole('textbox', { name: '关键词' });
+    // 名称不作前缀，提示保留
+    expect(input.getAttribute('placeholder')).toBe('单号、型号');
+    expect(screen.queryByText('关键词')).toBeNull();
+    // 帮助图标在输入框的外壳里
+    const wrapper = input.closest('.ant-input-affix-wrapper');
+    expect(wrapper?.querySelector('[aria-label]')).toBeTruthy();
+  });
 });

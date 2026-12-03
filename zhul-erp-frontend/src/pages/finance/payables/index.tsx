@@ -508,6 +508,7 @@ const PayableManagement: React.FC = () => {
         settings={columnsSet.settings}
         // 结果数交给 MainCard：第一次加载中、取失败时不显示「共 0 条」（UI-139 harden）
         count={picked.length > 0 || error ? undefined : total}
+        unit="张"
         loading={loading}
         left={
           picked.length > 0 ? (

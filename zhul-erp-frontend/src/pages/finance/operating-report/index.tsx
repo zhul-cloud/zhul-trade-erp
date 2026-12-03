@@ -313,11 +313,17 @@ const OperatingReportPage: React.FC = () => {
               ),
               sub: `毛利率 ${rateText(total.profitRate)}`,
             },
+            // 退款、其他收入分开写（UI-139 C15）：原来合成一项「退款与其他收入」，数值却只显示退款
             {
               key: 'refund',
-              label: '退款与其他收入',
+              label: '退款',
               value: total.refund ? cny(-total.refund) : cny(0),
-              sub: `其他收入 ${cny(total.otherIncome)}`,
+            },
+            {
+              key: 'otherIncome',
+              label: '其他收入',
+              value: total.otherIncome,
+              currency: 'CNY',
             },
             {
               key: 'opex',

@@ -1,7 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Input, Select, Table } from 'antd';
-import { Search } from 'lucide-react';
+import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -9,6 +9,7 @@ import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -45,10 +46,6 @@ export const HELP = {
   keyword:
     '可搜：退货入库单号、订单编号、退货单号、退货快递单号、售后单号、型号',
 } as const;
-
-/** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
-const withCount = (label: string, n?: number) =>
-  n ? `${label} · ${n}` : label;
 
 /** 仓库管理 → 退货入库（spec warehouse/sales-return）：退货入库单列表；行内可直接验收、处理去向（与详情页同一个弹窗） */
 const ReturnsPage: React.FC = () => {
@@ -300,9 +297,8 @@ const ReturnsPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
+          {/* 第一项「全部」：默认看待入库，想看全部不用去点清空（UI-139 C12） */}
+          <StatusSelect<number>
             value={status === 'all' ? undefined : status}
             onChange={(v) => {
               // 切换状态立即查询（doc-list-unify 状态下拉的写法）
@@ -312,22 +308,24 @@ const ReturnsPage: React.FC = () => {
             options={[
               {
                 value: RT_STATUS.PENDING,
-                label: withCount('待入库', counts?.pending),
+                label: '待入库',
+                count: counts?.pending,
               },
               {
                 value: RT_STATUS.RECEIVED,
-                label: withCount('待处理', counts?.received),
+                label: '待处理',
+                count: counts?.received,
               },
               { value: RT_STATUS.DONE, label: '已处理' },
               { value: RT_STATUS.VOID, label: '已作废' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
         count={error ? undefined : total}
+        unit="张"
         loading={loading}
       >
         <Table<ReturnReceipt>

@@ -679,6 +679,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
+          // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+          count={selected.length > 0 ? undefined : total}
           left={
             selected.length > 0 ? (
               <SelectionCount
@@ -687,10 +689,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                 onClear={() => setSelected([])}
               />
             ) : (
-              <>
-                {`共 ${total} 条`}
-                <HelpTip title={copy.footer} />
-              </>
+              <HelpTip title={copy.footer} />
             )
           }
           // 批量操作随勾选出现（ui-design-patterns 原则 10）
