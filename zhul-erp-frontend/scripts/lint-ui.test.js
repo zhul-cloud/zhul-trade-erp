@@ -135,6 +135,30 @@ describe('lint:ui', () => {
     expect(has('const s = { ...choiceCard(palette, active) };')).toBe(false);
   });
 
+  it('和字符串常量比较是按类别上色，主题色浅底报错', () => {
+    expect(
+      rules(
+        "const s = { background: tone === 'info' ? palette.primarySoft : palette.card };",
+      ),
+    ).toContain('primary-soft:error');
+    expect(
+      rules(
+        'const s = { background: mode === value ? palette.primarySoft : undefined };',
+      ),
+    ).not.toContain('primary-soft:error');
+  });
+
+  it('onRow 里写行底色报错（固定列会盖掉，改用 rowClassName）', () => {
+    expect(
+      rules(
+        '<Table onRow={(r) => ({ style: { background: r.sub ? palette.inset : undefined } })} />',
+      ),
+    ).toContain('row-bg:error');
+    expect(
+      rules('<Table onRow={(r) => ({ style: { cursor: "pointer" } })} />'),
+    ).not.toContain('row-bg:error');
+  });
+
   it('银行账户拼成一串报错（改用 BankAccountLabel）', () => {
     expect(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码文本

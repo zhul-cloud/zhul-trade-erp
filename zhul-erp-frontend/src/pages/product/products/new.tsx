@@ -618,6 +618,7 @@ const WizardInner: React.FC = () => {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    // lint-ui-ignore primary-soft: 向导步骤条里已完成的步骤圆点，属于步骤条（D42）
                     background:
                       state === 'done' ? palette.primarySoft : 'transparent',
                     color: state === 'todo' ? palette.mute : palette.link,
