@@ -236,6 +236,17 @@ class SessionSecurityContractTest extends IntegrationTestBase {
     }
 
     @Test
+    void loginNicknameFallsBackToNameNotAccount() throws Exception {
+        // 没填昵称：显示姓名，不显示登录账号（工作台问候语、侧栏用户卡）
+        JsonNode res = loginAs(USERNAME, PASSWORD, UUID.randomUUID().toString());
+        assertEquals("会话测试员", res.path("data").path("nickname").asText(), res.toString());
+        // 填了昵称：用昵称
+        jdbc.update("update user_basic set nickname = '小会' where id = ?", USER_ID);
+        res = loginAs(USERNAME, PASSWORD, UUID.randomUUID().toString());
+        assertEquals("小会", res.path("data").path("nickname").asText(), res.toString());
+    }
+
+    @Test
     void loginIdempotencyBoundToVerifiedAccount() throws Exception {
         String key = UUID.randomUUID().toString();
         JsonNode first = loginAs(USERNAME, PASSWORD, key);

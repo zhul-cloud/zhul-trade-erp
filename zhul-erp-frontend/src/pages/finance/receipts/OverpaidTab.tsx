@@ -95,7 +95,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 150,
+      width: 142,
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -141,11 +141,11 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     {
       title: '到账汇率',
       dataIndex: 'rate',
-      width: 112,
+      width: 100,
       align: 'right',
       render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
     },
-    { title: '业务员', dataIndex: 'salesName', width: 80 },
+    { title: '业务员', dataIndex: 'salesName', width: 100, ellipsis: true },
     {
       // lint-ui-ignore row-actions: 工作队列，多收款逐笔处理（转余额或退回），保留按钮
       title: '操作',

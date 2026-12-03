@@ -217,7 +217,7 @@ public class AuthServiceImpl implements AuthService {
                 .accessToken(token)
                 .expiresIn(expiresIn)
                 .username(account.getUsername())
-                .nickname(userBasic != null ? userBasic.getNickname() : account.getUsername())
+                .nickname(displayName(userBasic, account.getUsername()))
                 .avatarUrl(userBasic != null ? userBasic.getAvatarUrl() : "")
                 .isAdmin(account.getAdminFlag() != null && account.getAdminFlag() == 1)
                 .tenantName(resolveTenantName(account.getTenantId()))
@@ -230,6 +230,17 @@ public class AuthServiceImpl implements AuthService {
             }
             return response;
         });
+    }
+
+    /** 页面上显示的名字：昵称，没填昵称用姓名，都没有才用登录账号（工作台问候、侧栏用户卡不显示账号） */
+    static String displayName(UserBasicDO userBasic, String username) {
+        if (userBasic == null) {
+            return username;
+        }
+        if (StringUtils.hasText(userBasic.getNickname())) {
+            return userBasic.getNickname();
+        }
+        return StringUtils.hasText(userBasic.getName()) ? userBasic.getName() : username;
     }
 
     /**
