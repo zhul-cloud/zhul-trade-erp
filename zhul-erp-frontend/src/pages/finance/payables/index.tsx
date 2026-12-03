@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -18,7 +18,6 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
@@ -146,6 +145,8 @@ const PayableManagement: React.FC = () => {
       setStats(s);
     } catch (e) {
       setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
       setError(readBizError(e).message);
     } finally {
       setLoading(false);
@@ -584,11 +585,13 @@ const PayableManagement: React.FC = () => {
           columns={columnsSet.columns}
           dataSource={rows}
           locale={{
-            emptyText: error ? (
-              <ErrorHint message={error} onRetry={load} />
-            ) : (
-              tableEmpty('没有符合条件的应付', loading)
-            ),
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              filtered: true,
+              noun: '应付',
+            }),
           }}
           rowSelection={
             canRegister

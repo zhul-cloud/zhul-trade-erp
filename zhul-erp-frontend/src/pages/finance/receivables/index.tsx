@@ -4,7 +4,7 @@ import { Input, Segmented, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CustomerCell } from '@/components/DocFields';
-import { listEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -446,9 +446,7 @@ const ReceivablesPage: React.FC = () => {
                 loading,
                 error,
                 onRetry: load,
-                filtered: Object.values(filters).some(
-                  (v) => v != null && v !== '',
-                ),
+                filtered: hasFilter(filters),
                 noun: '应收',
                 empty: { title: '没有未收的款' },
               }),
@@ -472,9 +470,7 @@ const ReceivablesPage: React.FC = () => {
                 loading,
                 error,
                 onRetry: load,
-                filtered: Object.values(filters).some(
-                  (v) => v != null && v !== '',
-                ),
+                filtered: hasFilter(filters),
                 noun: '应收',
                 empty: { title: '没有未收的款' },
               }),

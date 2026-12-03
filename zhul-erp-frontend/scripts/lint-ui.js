@@ -282,8 +282,9 @@ const LINE_RULES = [
     level: 'error',
     pages: true,
     message:
-      '汇总数字在数据回来前传 undefined（PageHeader summary、SummaryBar 显示「—」），不用 `?? 0` 先显示 0 再跳成真数（UI-139 C7）',
-    re: /\bvalue:\s*[\w.]+\?\.[\w.?]+\s*\?\?\s*0\b(?!\.\d)/,
+      '汇总数字在数据回来前传 undefined（PageHeader summary、SummaryBar 显示「—」），不用 `?? 0` 先显示 0 再跳成真数；带单位的先判断汇总回来没有再拼（s ? 拼好的文字 : undefined）（UI-139 C7）',
+    // 直接写、写在模板字符串里（`${a?.b ?? 0} 张`）、包在函数调用里（fmt(a?.b ?? 0)）都算
+    re: /\bvalue:\s*(?:`\$\{\s*|[\w.]+\(\s*)?[\w.]+\?\.[\w.?]+\s*\?\?\s*0\b(?!\.\d)/,
   },
   {
     id: 'filler-maybe',

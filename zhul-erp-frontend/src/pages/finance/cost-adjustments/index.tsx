@@ -231,7 +231,7 @@ const CostAdjustmentsPage: React.FC = () => {
           {
             key: 'count',
             label: `${monthLabel}调整单`,
-            value: `${summary?.count ?? 0} 张`,
+            value: summary ? `${summary.count} 张` : undefined,
             sub: reasonText || '没有调整',
           },
         ]}

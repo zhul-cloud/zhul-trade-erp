@@ -16,7 +16,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -28,7 +28,6 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
-import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { orderApi, readBizError } from '@/pages/sales/service';
 import { DOC_PATHS } from '@/pages/warehouse/components';
@@ -232,6 +231,8 @@ const RefundPage: React.FC = () => {
       setSum(t);
     } catch (e) {
       setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
       setError(readBizError(e).message);
     } finally {
       setLoading(false);
@@ -531,11 +532,13 @@ const RefundPage: React.FC = () => {
               columns={columnsSet.columns}
               dataSource={rows}
               locale={{
-                emptyText: error ? (
-                  <ErrorHint message={error} onRetry={load} />
-                ) : (
-                  tableEmpty('没有符合条件的退款单', loading)
-                ),
+                emptyText: listEmpty({
+                  loading,
+                  error,
+                  onRetry: load,
+                  filtered: true,
+                  noun: '退款单',
+                }),
               }}
               scroll={{ x: tableScrollX(columnsSet.columns) }}
               pagination={{

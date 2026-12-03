@@ -281,10 +281,19 @@ describe('lint:ui', () => {
     expect(rules('const s = { value: t?.items ?? 0, currency };')).toContain(
       'summary-zero:error',
     );
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码里本来就是模板字符串
+    expect(rules('const s = { value: `${t?.count ?? 0} 张` };')).toContain(
+      'summary-zero:error',
+    );
+    expect(rules('const s = { value: fmt(t?.amount ?? 0) };')).toContain(
+      'summary-zero:error',
+    );
     for (const ok of [
       "const s = [{ label: '付款合计', value: stats?.total }];",
       'const s = { value: x ?? 0 };',
       'const s = { value: t?.rate ?? 0.5 };',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码里本来就是模板字符串
+      'const s = { value: t ? `${t.count} 张` : undefined };',
     ])
       expect(rules(ok)).not.toContain('summary-zero:error');
     // 组件目录不查

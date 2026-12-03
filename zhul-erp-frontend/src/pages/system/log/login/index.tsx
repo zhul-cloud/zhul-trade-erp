@@ -108,8 +108,8 @@ const LoginLogPage: React.FC = () => {
           setSelectedRowKeys([]);
           setSelectedRows([]);
           actionRef.current?.reload();
-        } catch (e: any) {
-          message.error(e?.message || '强制下线操作失败，请稍后重试');
+        } catch {
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });

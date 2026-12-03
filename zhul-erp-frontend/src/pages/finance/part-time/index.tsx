@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Settings2, Wallet } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -16,7 +16,6 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
-import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -258,6 +257,8 @@ const PartTimeSettlements: React.FC = () => {
       setTotal(r.total);
     } catch (e) {
       setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
       setError(readBizError(e).message);
     } finally {
       setLoading(false);
@@ -621,11 +622,13 @@ const PartTimeSettlements: React.FC = () => {
                     dataSource={rows}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}
                     locale={{
-                      emptyText: error ? (
-                        <ErrorHint message={error} onRetry={loadSettlements} />
-                      ) : (
-                        tableEmpty('没有符合条件的结算单', loading)
-                      ),
+                      emptyText: listEmpty({
+                        loading,
+                        error,
+                        onRetry: loadSettlements,
+                        filtered: true,
+                        noun: '结算单',
+                      }),
                     }}
                     pagination={{
                       ...PAGER_STYLE,

@@ -420,6 +420,8 @@ const ForwarderPage: React.FC = () => {
       setTotal(res.total);
     } catch (e) {
       setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
       setError(readBizError(e).message);
     } finally {
       setLoading(false);

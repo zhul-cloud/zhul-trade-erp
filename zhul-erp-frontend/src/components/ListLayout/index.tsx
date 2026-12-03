@@ -557,14 +557,16 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
     >
       <div ref={ref} style={{ display: 'flex' }}>
         {items.map((it, i) => {
+          // 数值还没回来时副文字先不放进帮助图标，不让人悬停看到「无货 0」一类的 0 值（UI-139 C7）
+          const sub = summaryPending(it) ? undefined : it.sub;
           const tip =
-            it.help && it.sub ? (
+            it.help && sub ? (
               <>
                 {it.help}
-                <div style={{ marginTop: 4 }}>{it.sub}</div>
+                <div style={{ marginTop: 4 }}>{sub}</div>
               </>
             ) : (
-              (it.help ?? it.sub)
+              (it.help ?? sub)
             );
           return (
             <div
@@ -597,7 +599,7 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
                     title={tip}
                     // 口径和副文字合在一起时，读屏也能读到两段
                     label={
-                      [it.help, it.sub]
+                      [it.help, sub]
                         .filter(
                           (x) => typeof x === 'string' || typeof x === 'number',
                         )

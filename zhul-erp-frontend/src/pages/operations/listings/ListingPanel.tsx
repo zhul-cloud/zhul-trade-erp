@@ -312,10 +312,13 @@ const ReferenceModelMedia: React.FC<{
 /** 选择参考素材：查找顺序与素材库相同，按热度排序；每个型号可展开预览素材 */
 const ReferencePicker: React.FC<{
   id?: number;
+  /** 当前型号：「去素材库」带上它筛选 */
+  model: string;
   onPick: (ref: { brand: string; model: string }) => Promise<void>;
   onClose: () => void;
-}> = ({ id, onPick, onClose }) => {
+}> = ({ id, model, onPick, onClose }) => {
   const { palette } = useAppTheme();
+  const access = useAccess() as Record<string, boolean>;
   const [data, setData] = useState<MediaReference>();
   const [picking, setPicking] = useState<string>();
   const [expanded, setExpanded] = useState<string>();
@@ -356,9 +359,19 @@ const ReferencePicker: React.FC<{
           title="同品牌里没有找到有素材的型号"
           description="不参考其他品牌。可以先在素材库为这个型号上传网络图片"
           action={
-            <Button onClick={() => history.push('/operations/media')}>
-              去素材库
-            </Button>
+            access.operationsMedia && (
+              <Button
+                onClick={() => {
+                  // 先关弹窗，回到这个标签时不再停在弹窗上；素材库按这个型号筛选
+                  onClose();
+                  history.push(
+                    `/operations/media?keyword=${encodeURIComponent(model)}`,
+                  );
+                }}
+              >
+                去素材库
+              </Button>
+            )
           }
         />
       ) : (
@@ -942,6 +955,7 @@ const ListingPanel: React.FC<{
       />
       <ReferencePicker
         id={picking ? t?.id : undefined}
+        model={model}
         onClose={() => setPicking(false)}
         onPick={async (r) => {
           if (!t) return;

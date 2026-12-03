@@ -65,6 +65,14 @@ canvas {
   ) {
   overflow-x: hidden !important;
 }
+// 用了 sticky 的表格（客户、商品列表）横向滚动条是单独画在底部的一条，按列宽合计显示，上面关不到它，这里一起隐藏
+.ant-table-wrapper
+  .ant-table-container:has(
+    > .ant-table-body > table > tbody > tr.ant-table-placeholder
+  )
+  > .ant-table-sticky-scroll {
+  display: none;
+}
 @keyframes zhul-delay-show {
   from {
     visibility: hidden;

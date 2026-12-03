@@ -41,9 +41,12 @@ const FxSettlementDetail: React.FC = () => {
   const [s, setS] = useState<FxSettlement>();
   const [error, setError] = useState<string>();
   const [voiding, setVoiding] = useState(false);
-  // 单据打不开时标签写原因（如「结汇单不存在」），不停在「结汇管理详情」（UI-139 C5）
+  // 单据打不开时标签写固定的「结汇单（打不开）」，不停在「结汇管理详情」；原因只在页面里显示，
+  // 不放进标签和返回条（长原因会撑长标签）（UI-139 C5）
   const missing =
-    !s && error && classifyError(error) !== 'error' ? error : undefined;
+    !s && error && classifyError(error) !== 'error'
+      ? '结汇单（打不开）'
+      : undefined;
   usePageTitle(s ? `结汇单 ${s.settleNo}` : missing, s?.settleNo ?? missing);
 
   const load = useCallback(async () => {

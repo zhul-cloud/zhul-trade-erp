@@ -127,6 +127,8 @@ const AfterSalesPage: React.FC = () => {
       setTotal(res.total);
     } catch (e) {
       setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
       setError(readBizError(e).message);
     } finally {
       setLoading(false);
@@ -496,8 +498,7 @@ const AfterSalesPage: React.FC = () => {
                 !due &&
                 !hasFilter({ ...filters, status: undefined }) && {
                   title: '没有处理中的售后单',
-                  description:
-                    '客户反馈问题时点右上角「新建售后单」，或在订单详情点「售后」',
+                  description: '客户反馈问题时新建，或在订单详情点「售后」',
                   onShowAll: () => {
                     form.setFieldValue('status', undefined);
                     setFilters((f) => ({ ...f, status: undefined }));
@@ -523,8 +524,15 @@ const AfterSalesPage: React.FC = () => {
               noun: '售后单',
               empty: {
                 title: '还没有售后单',
-                description:
-                  '客户反馈问题时点右上角「新建售后单」，或在订单详情点「售后」',
+                description: '客户反馈问题时新建，或在订单详情点「售后」',
+                action: (
+                  <Button
+                    icon={<Plus size="1em" />}
+                    onClick={() => setCreating(true)}
+                  >
+                    新建售后单
+                  </Button>
+                ),
               },
             }),
           }}

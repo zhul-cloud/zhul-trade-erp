@@ -712,8 +712,8 @@ const CustomerListPage: React.FC = () => {
 
           <MainCard
             settings={columnsSet.settings}
-            // 结果数交给 MainCard：第一次查询回来前不显示「共 0 条」（UI-139 C7）
-            count={selected.length > 0 ? undefined : total}
+            // 结果数交给 MainCard：第一次查询回来前、取数出错时不显示「共 N 条」（UI-139 C6、C7）
+            count={selected.length > 0 || error ? undefined : total}
             loading={loading}
             left={
               selected.length > 0 && (
