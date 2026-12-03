@@ -1,9 +1,11 @@
 package com.zhul.erp.framework.security;
 
 import com.zhul.erp.modules.system.entity.AccountDO;
+import com.zhul.erp.modules.system.entity.ResourceDO;
 import com.zhul.erp.modules.system.entity.RoleResourceDO;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.AccountMapper;
+import com.zhul.erp.modules.system.repository.ResourceMapper;
 import com.zhul.erp.modules.system.repository.RoleResourceMapper;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import com.zhul.erp.modules.tenant.entity.TenantDO;
@@ -40,13 +42,15 @@ class EffectivePermissionResolverTest {
     private TenantMapper tenantMapper;
     @Mock
     private TenantPackageMapper packageMapper;
+    @Mock
+    private ResourceMapper resourceMapper;
 
     private EffectivePermissionResolver resolver;
 
     @BeforeEach
     void setUp() {
         resolver = new EffectivePermissionResolver(
-                accountMapper, userBasicMapper, roleResourceMapper, tenantMapper, packageMapper, new ObjectMapper());
+                accountMapper, userBasicMapper, roleResourceMapper, tenantMapper, packageMapper, new ObjectMapper(), resourceMapper);
     }
 
     private static AccountDO account(Integer tenantId, int adminFlag) {
@@ -156,5 +160,31 @@ class EffectivePermissionResolverTest {
         when(userBasicMapper.selectOne(any())).thenReturn(null);
 
         assertTrue(resolver.resolveAllowedResourceIds("tenant_staff").isEmpty());
+    }
+
+    private static ResourceDO res(int id, int pid, String path) {
+        ResourceDO r = new ResourceDO();
+        r.setId(id);
+        r.setPid(pid);
+        r.setPath(path);
+        return r;
+    }
+
+    @Test
+    void platformOnlyResourcesMatchPathPrefixAndIncludeDescendants() {
+        when(resourceMapper.selectList(any())).thenReturn(List.of(
+                res(1, 0, "/tenant"),
+                res(2, 1, "/tenant/list"),
+                res(3, 2, ""),               // 租户列表下的按钮
+                res(4, 0, "/tenantX"),       // 只是前缀相同，不算
+                res(5, 0, "/system"),
+                res(6, 5, "/system/menu"),
+                res(7, 6, ""),               // 菜单管理下的按钮
+                res(8, 5, "/system/menus"),  // 只是前缀相同，不算
+                res(9, 5, "/system/role"),
+                res(10, 11, "/tenant/loop"), // pid 成环不能死循环
+                res(11, 10, "")));
+        Set<Integer> ids = resolver.platformOnlyResourceIds();
+        assertEquals(Set.of(1, 2, 3, 6, 7, 10, 11), ids);
     }
 }

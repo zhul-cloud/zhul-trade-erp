@@ -473,7 +473,9 @@ export const MediaDrawer: React.FC<{
   onClose: () => void;
   /** 标记、上传、删除后通知外层刷新 */
   onChanged?: () => void;
-}> = ({ brand, model, open, onClose, onChanged }) => {
+}> = ({ brand: brandProp, model, open, onClose, onChanged }) => {
+  // 没有品牌的型号按空品牌查（素材按「品牌 + 型号」建索引，空品牌也是一个键），不能当作没指定型号（UI-139）
+  const brand = brandProp ?? '';
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const confirmDanger = useConfirmDanger();
@@ -488,10 +490,10 @@ export const MediaDrawer: React.FC<{
   const [showRefs, setShowRefs] = useState(false);
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(0);
-  const preview = usePreviewer(brand ?? '', model ?? '');
+  const preview = usePreviewer(brand, model ?? '');
 
   const load = useCallback(async () => {
-    if (!brand || !model) return;
+    if (!model) return;
     setLoading(true);
     setError(undefined);
     try {
@@ -528,7 +530,7 @@ export const MediaDrawer: React.FC<{
     i: MediaItem,
     change: { canSend?: boolean; forListing?: boolean },
   ) => {
-    if (!brand || !model) return;
+    if (!model) return;
     try {
       await mediaApi.flag(refOf(i, brand, model), change);
       await load();
@@ -553,7 +555,7 @@ export const MediaDrawer: React.FC<{
     });
 
   const downloadSelected = async () => {
-    if (!brand || !model) return;
+    if (!model) return;
     const list = all.filter((i) => selected.has(itemKey(i)));
     try {
       await downloadAll(
@@ -604,7 +606,7 @@ export const MediaDrawer: React.FC<{
               multiple
               showUploadList={false}
               beforeUpload={(file) => {
-                if (!brand || !model) return Upload.LIST_IGNORE;
+                if (!model) return Upload.LIST_IGNORE;
                 setUploading((n) => n + 1);
                 mediaApi
                   .uploadNetwork(brand, model, file, note.trim() || undefined)
@@ -674,7 +676,7 @@ export const MediaDrawer: React.FC<{
                     {showRefs ? '收起参考素材' : '参考素材'}
                   </Button>
                 </div>
-                {showRefs && brand && model && (
+                {showRefs && model && (
                   <ReferencePanel brand={brand} model={model} />
                 )}
               </div>
