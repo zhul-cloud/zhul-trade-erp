@@ -13,7 +13,7 @@ UI-133（7 类显示问题 + 独立审核补出 4 处）已随 v1.65.0 上线（
 | 目标与影响范围 | 前端显示：收录任务、站点收录跟踪、发品任务与资料待补、一句话规格、营销任务页头、PI 与销售订单收款记录，以及同类拼接写法 8 处；不改接口与数据 |
 | 起点 commit / 工作分支 | UI-133：develop `a0e7758e`，`fix/template-audit-15`；UI-134：develop `e9ed929f`，`fix/template-audit-15b` |
 | OpenSpec | ui-redesign 的整改，不另开提案 |
-| PR / 目标分支 | [#569](https://github.com/zhul-cloud/zhul-trade-erp/pull/569) → develop |
+| PR / 目标分支 | UI-133：[#569](https://github.com/zhul-cloud/zhul-trade-erp/pull/569) → develop；UI-134：[#576](https://github.com/zhul-cloud/zhul-trade-erp/pull/576) → develop |
 | 合并证据 | UI-133：#569 合并 develop `9756df10`，#570 发版 v1.65.0（main `f054b93e`）；UI-134：未合并 |
 | 目标版本 / 环境 | 下一个前端版本 |
 
