@@ -27,7 +27,7 @@ import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
-import { STATUS_TONE, Thumb, useTaskLinks } from './components';
+import { ShotTag, STATUS_TONE, Thumb, useTaskLinks } from './components';
 import {
   captionSeconds,
   checkImage,
@@ -414,6 +414,15 @@ const VideoTaskDetailPage: React.FC = () => {
         }
       />
 
+      {data.newMaterial && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={`有新素材，可重新生成：审核通过后又加入了图片，素材库里仍是已通过的${approvedVersion ? `第 ${approvedVersion} 版` : ''}视频，新视频审核通过后替换。`}
+        />
+      )}
+
       <div
         style={{
           display: 'grid',
@@ -596,6 +605,7 @@ const VideoTaskDetailPage: React.FC = () => {
                       不用于视频
                     </span>
                   )}
+                  {m.fromShoot && <ShotTag />}
                   {editable && (
                     <Button
                       size="small"
@@ -612,7 +622,9 @@ const VideoTaskDetailPage: React.FC = () => {
                         e.stopPropagation();
                         confirmDanger({
                           title: '删除这张图片？',
-                          content: '同时从素材库移除。',
+                          content: m.fromShoot
+                            ? '只从视频任务移出，素材库里的营销实拍不受影响，以后也不会再加回来。'
+                            : '同时从素材库移除。',
                           onOk: () =>
                             run(
                               'remove',

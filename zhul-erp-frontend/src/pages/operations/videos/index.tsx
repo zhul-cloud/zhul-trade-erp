@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Input, Modal, Select, Table, TimePicker } from 'antd';
 import dayjs from 'dayjs';
 import {
+  Camera,
   FolderPlus,
   ListMinus,
   ListPlus,
@@ -61,21 +62,38 @@ const MaterialCell: React.FC<{ task: VideoTask }> = ({ task: t }) => {
   const { palette } = useAppTheme();
   const links = useTaskLinks(t.id, t.thumbnailIds ?? []);
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      {(t.thumbnailIds ?? []).map((id) => (
-        <Thumb key={id} url={links[id]?.url} size={28} />
-      ))}
-      <span
-        style={{
-          marginLeft: 4,
-          fontVariantNumeric: 'tabular-nums',
-          // 选用不够的提醒写在状态列（带图标的警告标签），这里只写数
-          color: palette.sub,
-        }}
-      >
-        {t.usedCount} / {t.imageCount}
+    <div>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        {(t.thumbnailIds ?? []).map((id) => (
+          <Thumb key={id} url={links[id]?.url} size={28} />
+        ))}
+        <span
+          style={{
+            marginLeft: 4,
+            fontVariantNumeric: 'tabular-nums',
+            // 选用不够的提醒写在状态列（带图标的警告标签），这里只写数
+            color: palette.sub,
+          }}
+        >
+          {t.usedCount} / {t.imageCount}
+        </span>
       </span>
-    </span>
+      {!!t.shotCount && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            marginTop: 4,
+            fontSize: 12,
+            color: palette.sub,
+          }}
+        >
+          <Camera size={12} />
+          其中实拍 {t.shotCount} 张
+        </div>
+      )}
+    </div>
   );
 };
 

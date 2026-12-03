@@ -176,14 +176,15 @@ public class MediaIndexer {
 
     /**
      * 视频任务：任务上的图片归「图片素材」；生成结果只有已通过的视频归「视频素材」（待审核、退回、已替换的不进入）。
-     * outputAttachments 为这个任务全部生成结果的视频附件，approvedVideos 为其中已通过的
+     * outputAttachments 为这个任务全部生成结果的视频附件，approvedVideos 为其中已通过的；
+     * shotCopies 为来自实拍任务的图片（素材库里已是营销实拍，不再作为图片素材重复进入）
      */
     public void indexVideoTask(Long taskId, int tenantId, String brand, String model,
-                               Collection<Long> outputAttachments, Collection<Long> approvedVideos) {
+                               Collection<Long> outputAttachments, Collection<Long> approvedVideos, Collection<Long> shotCopies) {
         String k = key(brand, model);
         List<BizAttachmentDO> images = ownerAttachments(VIDEO_TASK, taskId, tenantId);
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, images.stream().map(BizAttachmentDO::getId).toList(),
-                images.stream().filter(a -> a.getDeletedAt() == null && Objects.equals(a.getKind(), 1))
+                images.stream().filter(a -> a.getDeletedAt() == null && Objects.equals(a.getKind(), 1) && !shotCopies.contains(a.getId()))
                         .map(a -> new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.IMAGE_ASSET, 1)).toList());
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, outputAttachments,
                 approvedVideos.stream().map(id -> new Desired(id, k, brand.trim(), model.trim(), MediaCategory.VIDEO_ASSET, 2)).toList());

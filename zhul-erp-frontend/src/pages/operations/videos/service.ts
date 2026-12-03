@@ -71,6 +71,10 @@ export interface VideoTask {
   rejectReason?: string;
   usedCount: number;
   imageCount: number;
+  /** 其中来自实拍任务的张数 */
+  shotCount?: number;
+  /** 已通过后又加入了图片（多为实拍任务补拍）：提示可以重新生成 */
+  newMaterial?: boolean;
   thumbnailIds?: number[];
   videoAttachmentId?: number;
   coverAttachmentId?: number;
@@ -86,6 +90,8 @@ export interface VideoMaterial {
   fileSize?: number;
   sort: number;
   used: boolean;
+  /** 来自实拍任务的营销实拍 */
+  fromShoot?: boolean;
 }
 
 export interface VideoShot {

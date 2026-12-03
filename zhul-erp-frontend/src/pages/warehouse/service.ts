@@ -359,6 +359,16 @@ export interface ShootMedia {
 export interface ShootDetail {
   task: ShootTask;
   media: ShootMedia[];
+  /** 营销实拍进入的视频任务（openspec shoot-to-video）；没有对应商品或还没有视频任务时为空 */
+  video?: {
+    id: number;
+    status: number;
+    statusName: string;
+    /** 这个任务的营销实拍在视频任务里的张数 */
+    count: number;
+    /** 已通过后又加入了图片 */
+    newMaterial?: boolean;
+  } | null;
 }
 
 // ---------------------------------------------------------------- 请求

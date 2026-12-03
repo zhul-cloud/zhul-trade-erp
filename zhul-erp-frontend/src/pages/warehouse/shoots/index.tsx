@@ -1,7 +1,15 @@
 import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Drawer, Input, Select, Skeleton, Table } from 'antd';
-import { Camera, Eye, Info, Search } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Camera,
+  Clapperboard,
+  Eye,
+  Images,
+  Info,
+  Search,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
@@ -14,6 +22,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import MediaDrawer from '@/pages/operations/media/MediaDrawer';
+import { STATUS_TONE as VIDEO_TONE } from '@/pages/operations/videos/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -39,8 +48,89 @@ import {
 } from '../service';
 
 /** 帮助文字：help-texts.md「实拍任务」，关键词范围以 search-scope.md 为准 */
+/** 拍好的营销图去了哪里：素材库的营销实拍、这个商品的视频任务（openspec shoot-to-video） */
+const Destinations: React.FC<{
+  photos: number;
+  video?: NonNullable<ShootDetail['video']>;
+  canOpenVideo: boolean;
+}> = ({ photos, video, canOpenVideo }) => {
+  const { palette } = useAppTheme();
+  const row = (
+    icon: React.ReactNode,
+    title: React.ReactNode,
+    sub: React.ReactNode,
+    action?: React.ReactNode,
+  ) => (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        padding: '12px 16px',
+      }}
+    >
+      <span style={{ color: palette.sub, display: 'inline-flex' }}>{icon}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontWeight: 600,
+            color: palette.ink,
+          }}
+        >
+          {title}
+        </div>
+        <div style={{ fontSize: 12, color: palette.sub }}>{sub}</div>
+      </div>
+      {action}
+    </div>
+  );
+  return (
+    <div
+      style={{
+        borderRadius: 12,
+        border: `1px solid ${palette.hairline}`,
+      }}
+    >
+      {row(
+        <Images size={18} />,
+        '素材库 · 营销实拍',
+        `${photos} 张，可发客户，已用于发品`,
+      )}
+      <div style={{ height: 1, background: palette.hairline }} />
+      {row(
+        <Clapperboard size={18} />,
+        <>
+          视频任务
+          {video && (
+            <Pill tone={VIDEO_TONE[video.status as keyof typeof VIDEO_TONE]}>
+              {video.statusName}
+            </Pill>
+          )}
+        </>,
+        !video
+          ? '这个型号没有对应的商品档案，没有加入视频任务'
+          : video.status === 2 || video.status === 3
+            ? `已加入 ${video.count} 张；视频任务${video.statusName}，新拍的等生成结束后加入`
+            : video.newMaterial
+              ? `已加入 ${video.count} 张；补拍的已加入，提示运营重新生成`
+              : `已加入 ${video.count} 张，由运营生成视频`,
+        video && canOpenVideo && (
+          <Link to={`/operations/videos/${video.id}`}>
+            <Button type="link" icon={<ArrowUpRight size="1em" />}>
+              去视频任务
+            </Button>
+          </Link>
+        ),
+      )}
+    </div>
+  );
+};
+
 export const HELP = {
-  page: '还没有营销图的型号到货后，拍 6 张带公司 Logo 摆台的营销图就完成；每个型号拍一次，拍好的图进素材库，以后同型号一直可以用（验货照片和视频在验收入库时上传）。这里只负责拍摄，运营在「运营管理 → 素材库」里挑选发品用的图片',
+  page: '还没有营销图的型号到货后，拍 6 张带公司 Logo 摆台的营销图就完成；每个型号拍一次，拍好的图进素材库，以后同型号一直可以用（验货照片和视频在验收入库时上传）。拍够后营销图默认用于发品，并自动加入这个商品的视频任务，由运营生成视频',
   keyword: '可搜：型号、品牌、采购入库单号、销售订单编号',
 } as const;
 
@@ -489,6 +579,13 @@ const ShootDrawer: React.FC<{
               </div>
             );
           })}
+          {(t.status === 2 || d.video) && (
+            <Destinations
+              photos={of(3).length}
+              video={d.video ?? undefined}
+              canOpenVideo={!!access.operationsVideos}
+            />
+          )}
           <div
             style={{
               padding: '10px 12px',
@@ -500,7 +597,7 @@ const ShootDrawer: React.FC<{
           >
             <Info size="1em" /> 拍 6 张带公司 Logo
             摆台的营销图，够了任务自动完成。图片归到「{t.brand} {t.model}
-            」名下，进素材库「营销实拍」，以后同型号到货不再需要拍。
+            」名下，进素材库「营销实拍」并用于发品，同时加入这个商品的视频任务。
           </div>
         </div>
       )}

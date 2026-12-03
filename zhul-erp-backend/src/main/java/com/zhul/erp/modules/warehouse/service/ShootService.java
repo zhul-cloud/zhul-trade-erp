@@ -7,6 +7,7 @@ import com.zhul.erp.modules.attachment.dto.AttachmentVO;
 import com.zhul.erp.modules.attachment.entity.BizAttachmentDO;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.media.service.MediaIndexer;
+import com.zhul.erp.modules.video.service.ShootVideoSync;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
@@ -59,6 +60,7 @@ public class ShootService {
     private final InquiryLookups lookups;
     private final LogService logService;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
+    private final ShootVideoSync videoSync;
 
     /** 采购入库确认时调用（调用方事务内）：还没有营销实拍、也没有待拍摄任务的合格入库型号，每个型号一条任务 */
     void createForReceipt(PurchaseReceiptDO receipt, List<PurchaseReceiptItemDO> items, Map<Long, Long> soIdByPoItem) {
@@ -182,6 +184,7 @@ public class ShootService {
         ShootVO vo = new ShootVO();
         vo.setTask(toListVos(List.of(t)).get(0));
         vo.setMedia(attachments.listOf(AttachmentService.SHOOT, mediaOwner(t)).stream().map(ShootService::toMedia).toList());
+        vo.setVideo(videoSync.videoOf(mediaOwner(t), vo.getMedia().stream().map(ShootVO.Media::getAttachmentId).toList()));
         return vo;
     }
 
@@ -248,6 +251,8 @@ public class ShootService {
         attachments.attach(AttachmentService.SHOOT, t.getId(), List.of(a.getId()));
         media.indexShoot(t.getId(), t.getTenantId(), t.getBrand(), t.getModel());
         refreshStatus(t);
+        // 已完成的营销实拍进入视频任务，删掉的同时移出（同一事务）
+        videoSync.syncShoot(t.getId());
         followupHooks.orderChanged(t.getSoId());
         return detail(id);
     }
@@ -260,6 +265,8 @@ public class ShootService {
         attachments.remove(AttachmentService.SHOOT, t.getId(), attachmentId);
         media.indexShoot(t.getId(), t.getTenantId(), t.getBrand(), t.getModel());
         refreshStatus(t);
+        // 已完成的营销实拍进入视频任务，删掉的同时移出（同一事务）
+        videoSync.syncShoot(t.getId());
         followupHooks.orderChanged(t.getSoId());
         return detail(id);
     }
