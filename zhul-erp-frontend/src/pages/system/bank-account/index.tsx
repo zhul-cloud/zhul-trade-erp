@@ -49,7 +49,7 @@ import {
 const AccountModal: React.FC<{
   open: boolean;
   editing?: BankAccount;
-  /** 新增时预填（从缺口提示的「去添加」进来：币种、事业部） */
+  /** 新增时预填（从缺口提示的「添加 XX 账户」进来：币种、事业部） */
   preset?: { currencyCode: string; businessUnitId?: number };
   onClose: () => void;
   onSaved: () => void;
@@ -326,7 +326,7 @@ const BankAccountPage: React.FC = () => {
         }))
         .filter((x) => x.list.length > 0)
     : [];
-  /** 币种缺口：文字原样，「去添加」预填第一个缺的币种（和事业部） */
+  /** 币种缺口：文字原样，「添加 XX 账户」预填第一个缺的币种（和事业部），按钮写明加的是哪个币种 */
   const gaps = [
     ...(missing.length > 0
       ? [
@@ -529,7 +529,7 @@ const BankAccountPage: React.FC = () => {
         }
       />
       {rows && gaps.length > 0 && (
-        // 币种缺口要处理，单独一条放在表格上方，每条带「去添加」（预填币种和事业部）
+        // 币种缺口要处理，单独一条放在表格上方，每条带「添加 XX 账户」（预填币种和事业部）
         <Callout
           tone="action"
           role="status"
@@ -560,7 +560,7 @@ const BankAccountPage: React.FC = () => {
                       setModalOpen(true);
                     }}
                   >
-                    去添加
+                    添加 {g.preset.currencyCode} 账户
                   </Button>
                 )}
               </div>

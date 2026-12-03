@@ -372,6 +372,20 @@ describe('lint:ui', () => {
       'glossary:error',
     );
     expect(rules('<Button>交快递</Button>')).toContain('glossary:error');
+    // 按钮和弹窗同名、按钮写动词 + 对象（UI-139 clarify）
+    expect(rules('<Button>修改出运信息</Button>')).toContain('glossary:error');
+    expect(rules('<Button>去添加</Button>')).toContain('glossary:error');
+    expect(rules("const t = '去添加';")).toContain('glossary:error');
+    // 写明对象的「去添加 + 对象」不报
+    expect(rules('<Button>去添加供应商</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>去添加{currency}账户</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>添加 EUR 账户</Button>')).not.toContain(
+      'glossary:error',
+    );
     const [hit] = checkSource('<Button>下载示例模版</Button>', PAGE);
     expect(hit.message).toContain('不写「模版」，写模板');
     // 统一后的说法、注释里的旧说法不报
@@ -618,6 +632,35 @@ describe('lint:ui', () => {
         ),
       ),
     ).toContain('column-settings:error');
+  });
+
+  it('列表有错误态加重试就要只认最后一次请求（UI-139 harden）', () => {
+    const list =
+      'const e = listEmpty({ loading, error, onRetry: load, noun: "订单" });';
+    expect(rules(list)).toContain('list-race:error');
+    expect(
+      rules(['const latest = useLatestRequest();', list].join('\n')),
+    ).not.toContain('list-race:error');
+    // 取数写在 effect 里、依赖变化时 cancel 的 liveRequests 也算；写在别处（抽屉、子页签的事件）不算
+    expect(
+      rules(
+        [
+          'useEffect(() => { const { live, cancel } = liveRequests(); return cancel; }, [q]);',
+          list,
+        ].join('\n'),
+      ),
+    ).not.toContain('list-race:error');
+    expect(
+      rules(['const { live, cancel } = liveRequests();', list].join('\n')),
+    ).toContain('list-race:error');
+    // 没有重试的空态、组件目录不查；注释里写到 useLatestRequest( 不算用了
+    expect(
+      rules('const e = listEmpty({ loading, noun: "订单" });'),
+    ).not.toContain('list-race:error');
+    expect(rules(list, COMP)).not.toContain('list-race:error');
+    expect(rules(['// useLatestRequest()', list].join('\n'))).toContain(
+      'list-race:error',
+    );
   });
 
   it('注释里的说法不检查', () => {

@@ -230,7 +230,9 @@ const VoucherMonthPage: React.FC = () => {
           message={error}
           onRetry={load}
           action={
-            access.financePeriods && (
+            // 只有「还没结账」才给去结账（VoucherService 的原话）；不存在、无权限、业务限制时这个按钮解决不了问题（UI-139 harden）
+            access.financePeriods &&
+            /还没结账|未结账|尚未结账/.test(error) && (
               <Button onClick={() => history.push(`/finance/periods/${month}`)}>
                 去结账
               </Button>

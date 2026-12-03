@@ -229,13 +229,17 @@
 - **不写常识性说明**：如「点击进入对应列表」「保存后生效」「点击可跳转」。可点的数字和链接带右箭头或主题色，已经说明能点。
 - **确认弹窗和警告条的文字原样保留**，只换样式和位置。例外：危险确认（`useConfirmDanger`）的标题与按钮按组件规则写——标题写明对象（「禁用「华东一区」？」），按钮写动作（「禁用」），不加「确认」；说明后果的内容原样保留（2026-11-26 用户确认，复审 9.1 第二轮待定 D）。
 - **数据视图的六种状态**（公共组件 `EmptyState` 等统一实现）：
-  - 首次加载：骨架行（`TableSkeleton`，表格的 `tableEmpty`、`listEmpty` 加载中自动用），与真实行同高，延迟 300ms 出现，表格里有骨架时不叠转圈；第一次加载中不显示「共 0 条」：列表的 `loading` 初值写 `true`，总数传 `MainCard` 的 `count`（还没有总数时传 `undefined`），不在 `left` 里自己拼「共 N 条」；页头汇总（`PageHeader` 的 `summary`、`SummaryBar`）数据未到时 `value` 传 `undefined`，显示次要色「—」，不写 `?? 0` 先显示 0 再跳成真数（lint:ui `summary-zero`）；国家清单登录后预加载（`preloadCountries`），`CountryText` 在清单到达前显示灰条占位，不先显示英文加地球图标（UI-139 C7）；
+  - 首次加载：骨架行（`TableSkeleton`，表格的 `tableEmpty`、`listEmpty` 加载中自动用），与真实行同高，延迟 300ms 出现，表格里有骨架时不叠转圈；第一次加载中不显示「共 0 条」：列表的 `loading` 初值写 `true`，总数传 `MainCard` 的 `count`（还没有总数时传 `undefined`），不在 `left` 里自己拼「共 N 条」；页头汇总（`PageHeader` 的 `summary`、`SummaryBar`）数据未到时 `value` 传 `undefined`，显示次要色「—」（读屏名「暂无数值」，加载失败时它也在，不写「加载中」），不写 `?? 0` 先显示 0 再跳成真数（lint:ui `summary-zero`）；国家清单登录后预加载（`preloadCountries`），`CountryText` 在清单到达前显示灰条占位，不先显示英文加地球图标（UI-139 C7）；
   - 结果数一律传给 `MainCard` 的 `count` + `loading`，不在页面里自己按 loading 隐藏：重新查询时保留上次的数，否则结果为 0 时它每查一次就消失再出现，后面的快捷筛选左右跳（2026-11-27 售后管理实测跳 52px）；
   - 重新查询（翻页、筛选、排序）：保留旧数据变淡、不能点，中间转圈（antd 表格默认），转圈和变淡延迟 300ms，快的请求不闪（`global.less`「列表加载」）。2026-11-25 更正（复审 S17，对比图 R23，用户选 A）：原写顶部 2px 进度条，但 Ant Design、Polaris、Atlassian 的数据表都用变淡加转圈，细条在宽屏上离视线远、翻页时容易没注意到在加载；
   - 空（首次使用）：说明原因或下一步，有可做的操作时给一个按钮（如「新建运费账单」「新增岗位」「去库存月结」），用默认按钮，页头已经有主按钮；不写「点右上角『新增』」让人去页面另一头找；
   - 无结果（筛选后）：写「没有符合条件的…」并给「清空筛选」；
   - 默认视图为空（默认只看待办状态，待办都处理完了）：写结论（「退货都已入库」「需求都已下单」），给「查看全部」，有别的待办时再给一个去处理的按钮（「看待处理 · 2」）；不写「没有符合条件的…换个筛选条件试试」，否则用户以为数据丢了（UI-139 C5）；
-  - 错误：说明原因（`readBizError(e).message`）加「重试」，保留已填的条件。列表、抽屉、弹窗取数失败都就地显示错误态，不只弹提示后显示「没有数据」或一片空白；请求层（没设 `skipErrorHandler`）已经按后端原因弹过提示的，页面不再叠一条「保存失败」，静默请求的提示写原因（lint:ui `fail-toast`）。AI 任务的失败原因用 `AiFailReason`（换成用户说法，原文放悬停）；
+  - 错误：说明原因（`readBizError(e).message`）加「重试」，保留已填的条件。列表、抽屉、弹窗取数失败都就地显示错误态，不只弹提示后显示「没有数据」或一片空白；请求层（没设 `skipErrorHandler`）已经按后端原因弹过提示的，页面不再叠一条「保存失败」，静默请求的提示写原因（lint:ui `fail-toast`）。AI 任务的失败原因用 `AiFailReason`（换成用户说法，原文放悬停；每条写「什么失败 + 怎么办」，下一步要在用到它的每一页都做得到，如背调、资料任务拆不了，就不写「拆分后重试」）；
+    - 断网、服务没响应、超时、网关返回 HTML 时 axios 给的是英文（`Network Error`、`Request failed with status code 502`）：`readBizError` 与 `ErrorState` 经 `readableRequestMessage`（`utils/bizMessage`）换成中文说法，与请求层的提示同一说法（断网用 `app.request.offline` 的话）。网关、WAF、CDN、OSS 直接返回的 403 也写「请求失败（HTTP 403）」并给重试，不说成没权限：后端没权限时以 HTTP 200 返回 `FORBIDDEN`、带中文原因，走不到这里，说成无权限会让用户去找管理员加权限（UI-139 harden 复审更正）；
+    - 取失败时结果数不显示（`count` 传 `undefined`），不写「共 0 条」；汇总项也保持「—」，不留上一次的数，读屏读「暂无数值」，不读「加载中」；
+    - 取数只认最后一次请求（`useLatestRequest`，`utils/liveRequests`）：加载中又切筛选、翻页、连点「重试」或从别的页返回时重新取数，先发后到的结果不能冲掉当前结果和错误态，也不能提前关掉加载状态（lint:ui `list-race`）。规则只查 `listEmpty({ onRetry })`，写在 `useEffect` 里的 `liveRequests` 也算数；`ErrorHint`、`ErrorState` 带 `onRetry` 的整块错误态不查，这类页面自己按同样做法处理；
+    - 原因很长（后端原文、AI 失败原文、没有空格的链接或英文串）时折行显示，不截断、不撑出横向滚动：`EmptyState` 的标题和说明统一 `overflow-wrap: anywhere`，一行版放不下时按钮换到下一行；
   - 表格没有行（空状态、首次加载的骨架）时不横向滚动：`global.less` 统一关掉，页面不用处理；
   - 可选的子表（如费用单「分摊到订单型号」）为空时用一行版（`tableEmpty(文字, false, true)` 或 `listEmpty({ compact: true })`），不用大号空状态占半屏；
   - 无权限：锁形图标，写明需要的权限，不能显示成空。
@@ -253,16 +257,19 @@
 |---|---|---|
 | 模板 | 模版 | 单据模板、文字报价模板 |
 | 更新人、更新时间 | 最后修改人、最后修改时间 | 与列表「更新」列是同一个字段（`auditColumns`） |
-| 编辑 | 修改（作为整张单据、整条记录的编辑入口） | 页头铅笔按钮、行「更多」里的编辑统一叫「编辑」；只改其中一部分的写「修改 + 对象」（修改运单与运费、修改装箱、修改（出新版本）） |
+| 编辑 | 修改（作为整张单据、整条记录的编辑入口） | 页头铅笔按钮、行「更多」里的编辑统一叫「编辑」，它打开的弹窗、抽屉标题写「编辑 + 对象」（编辑询盘、编辑发货单）；只改其中一部分的写「修改 + 对象」，按钮和弹窗同名（修改运单与运费、修改装箱、修改（出新版本）） |
 | 交货代：待交货代 → 已交货代，按钮「交货代」，撤销叫「撤销交货代」 | 交快递、待交快递 | 销售出库单状态、订单货物进度、库存流水都叫「交货代」；快递只用于快递公司、快递单号、寄出日期、运费这些字段 |
+| 寄出日期 | 交快递日期、发出日期（指快递寄出时） | 快递寄出的日期（销售出库交货代、采购退货寄回等）；PI 的「发出日期」是发给客户的日期，另一个概念，不改 |
 | 资料待补 → 资料待核 → 资料已核；两个未核阶段合起来的筛选叫「资料未核」 | 资料未核对、资料已核对 | `pages/product/constants` 的 `FACTS_VERIFIED`、`FACTS_UNVERIFIED`；阶段标签用 `SeoCard` 的 `factsStage()`，列表行、详情页头、营销卡同一个说法 |
 | 供应商、线上店铺 | 老供应商、平台店铺 | 采购对象的两类，`pages/purchase/components` 的 `COUNTERPARTY_LABEL` |
-| 上传资料包、上传营销包 | 上传内容包 | 抽屉标题与打开它的按钮同名；出运详情的按钮与弹窗都叫「修改运单与运费」，图标同为船 |
+| 上传资料包、上传营销包 | 上传内容包 | 抽屉标题与打开它的按钮同名 |
+| 修改运单与运费 | 修改出运信息 | 出运详情的按钮与弹窗同名，图标同为船 |
 | 页签写对象名：收款单、退款单、结汇单 | 结汇单列表 | `ViewTabs` 的页签不加「列表」 |
 | 单号列表头写「单据名 + 单号」：应付单号、结汇单号、费用单号、收入单号、报销单号 | 编号 | lint `doc-no-title` |
 | AI 连接方式用全名：Claude API Key、OpenAI 平台订阅 | 简称（Claude API、Claude 订阅） | `ai-settings/aiConfig.ts` 的 `fullLabel()`，顶部顺序和卡片标题同一个 |
 | 营销平台胶囊：阿里、中国制造、独立站 EN、独立站 RU、社媒，悬停显示全称 | 中制、单独的 RU | `PLATFORM_META` 的 `short`，全称 `label` |
 | 型号查重：「查重写法」「按 … 查重（不分大小写，忽略空格和符号）」；供应链需求阶段：待归类 | 归一化 | 查重规则与后端 `MpnNormalizer` 一致；「C4 需求归一化」是 SOP 编号，不给用户看 |
+| 空态、错误态里的按钮：动词 + 对象。去别的页面写「去 + 页面名或要做的事」（去库存月结、去结汇管理、去素材库、去结账）；切到别的状态写「看 + 状态 · 数量」（看待处理 · 2、看已回价）；新建写完整名称（新建运费账单、新增岗位）；补一条缺的写明补什么（添加 EUR 账户） | 去添加（后面不写对象）、返回结汇管理 | 返回上一页由标签页的返回条提供，页面里不写「返回…」；「返回修改」这类回到上一步的弹窗按钮不算 |
 
 **品牌、品类**：品类一律中文名优先，用 `src/utils/categoryName.ts` 的 `categoryLabel()`（没有中文名才用英文名），列表、详情、下拉都用它，不在页面里写 `categoryNameZh || categoryName`；品类管理页同时显示中英文是例外。品牌显示品牌档案里的正式名（`brandName`），不显示询盘原文或别名；询价记录等由后端聚合出的品牌名要回到档案名（后端待办）。
 
@@ -420,7 +427,7 @@ import {
 | 行内提醒 | `rowAlert(tone, props)`（`src/components/RowAlert`） | `onRow={(r) => rowAlert(r.overdue ? 'error' : undefined, { onClick })}`：首格左侧 3px 色条，原有的行属性一起传入；原因写成状态标签，不整行铺底色 |
 | 流程链路 | `FlowStrip`（`src/components/FlowStrip`） | `title`、`loop`（标题行右侧回环说明）、`lead`（入口卡，如今日待办）、`steps`、`active`、`onSelect`；每项 `name`、`icon`、`step`、`value`（不传为「即将上线」）、`unit`、`badge`、`sub`。规则见「层级与表面」流程链路一条 |
 | 状态开关 | `StatusSwitch`（`src/components/StatusSwitch`） | 列表行里的启用 / 停用开关：`checked`、`name`（读屏用）、`offText`（默认「停用」）、`disabled`、`loading`、`onChange`。一律小号 28×16、跟主题色（检查表 #9「表格里不放主题色」的例外，D78 用户对比 R37 后选择保留），点开关不触发整行点击。默认 44×24 的开关放在表格行里比数据还抢眼（2026-11-24 用户指出「好丑」）；小号四周留白足够，满足 24×24 目标尺寸的间距例外。表单、设置页里的开关仍用默认大小 |
-| 说明框 | `Callout`（`src/components/Callout`） | `<Callout>说明文字</Callout>`：中性浅底、无边框、左侧信息图标（`icon` 可换、传 `null` 不显示），`extra` 放右侧操作；需要用户处理的提示用 `tone="action"`（图标主题色），状态提示传 `role="status"`；直接放在页面底上时传 `onPage`（白卡底）。要处理的缺口（如收款账户缺币种）单独一条 `tone="action"` 放在表格上方，每条带「去添加」并预填，不混在说明里。警告、报错仍用 antd `Alert`（「提示条」）。不再用主题色浅底写说明（D42） |
+| 说明框 | `Callout`（`src/components/Callout`） | `<Callout>说明文字</Callout>`：中性浅底、无边框、左侧信息图标（`icon` 可换、传 `null` 不显示），`extra` 放右侧操作；需要用户处理的提示用 `tone="action"`（图标主题色），状态提示传 `role="status"`；直接放在页面底上时传 `onPage`（白卡底）。要处理的缺口（如收款账户缺币种）单独一条 `tone="action"` 放在表格上方，每条带「添加 {币种} 账户」这类写明对象的按钮并预填（如「添加 EUR 账户」），不混在说明里。警告、报错仍用 antd `Alert`（「提示条」）。不再用主题色浅底写说明（D42） |
 | 单元格提醒 | `CellAlert`（`src/components/CellAlert`） | `<CellAlert>未处理</CellAlert>`、`<CellAlert tone="error">已逾期 3 天 · 11-18</CellAlert>`：图标 + 12 号警告色 / 错误色文字，`title` 写补充原因。表格单元格、批量操作条这类行内提醒用它，不写 `color: palette.orange` 的纯文字，也不用 24 高的标签（用户决定 1） |
 | 单价 | `UnitPrice`（`src/components/UnitPrice`） | `<UnitPrice value={r.unitPriceCny} />`：两位小数、千分位，两位以外还有非零小数时悬停看全精度（存储 6 位，`formatUnitPriceFull`）；币种写在表头（用户决定 6） |
 | 弹窗初始焦点 | `installModalFocus`（`src/components/ModalFocus`） | 由 `AppThemeSync` 全站安装，页面不用写：antd Modal 打开时焦点不落在右上角关闭按钮，改给内容区第一个字段；第一个是日期选择或没有字段时给弹窗本身（不画焦点框）。按 Tab 走到关闭按钮不干预 |
@@ -483,6 +490,7 @@ import {
 | `minus-sign` | 错误 | 数值的负号写成「−」（`'−'`、`` `−${…}` ``、`−{…}`、`−1`）：负号一律半角 `-`；算式里两边带空格的运算符不查（UI-139） |
 | `unit-digits` | 错误 | 页面里写 `toFixed(4)` / `toFixed(6)`：汇率用 `formatRate`，单价用 `UnitPrice`（UI-139） |
 | `profit-color` | 错误 | 毛利、净利润、毛利率用 `deltaOf` 涨跌色：改 `profitColor` / `useProfitColor`（用户决定 5） |
+| `list-race` | 错误 | 页面里 `listEmpty` 传了 `onRetry`（列表有错误态加重试），但没用 `useLatestRequest`：取数只认最后一次请求，先发后到的结果不覆盖当前结果；取数写在 effect 里、依赖变化时 `cancel` 的 `liveRequests` 同样算数（UI-139 harden） |
 
 - 确认弹窗（`confirm`）、警告条（`Alert`）、`Popconfirm` 里的文字不检查，按「说明文字」一节原样保留。
 - `npm run lint:ui -- src/pages/sales` 只查指定目录（按当前所在目录解析，找不到时报错），有错误就失败；不带参数时扫全仓库，只有已迁移目录（脚本里的 `ENFORCED`）有错误才失败。每迁完一个业务域，把目录加进 `ENFORCED`。全部迁完后（任务 7.8）并入 `npm run lint`。

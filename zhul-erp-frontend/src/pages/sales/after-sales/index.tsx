@@ -24,6 +24,7 @@ import { auditColumns } from '@/pages/purchase/components';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDictTexts } from '@/utils/dict';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { readBizError } from '../service';
@@ -102,7 +103,9 @@ const AfterSalesPage: React.FC = () => {
   /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
   const [error, setError] = useState<string>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     // 数量单独取：数量接口失败只是不带数，不让整张表变空
@@ -123,17 +126,19 @@ const AfterSalesPage: React.FC = () => {
         overdue: due === 'overdue' || undefined,
         dueSoon: due === 'soon' || undefined,
       });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, filters, due]);
+  }, [page, pageSize, filters, due, latest]);
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());

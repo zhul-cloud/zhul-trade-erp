@@ -36,6 +36,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { LOGISTICS_PATHS, StatementStatusPill } from '../components';
@@ -523,19 +524,23 @@ const Statements: React.FC = () => {
       .catch(() => setForwarders([]));
   }, []);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
       const res = await statementApi.page({ page, pageSize, forwarderId });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
+      if (!current()) return;
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, forwarderId]);
+  }, [page, pageSize, forwarderId, latest]);
 
   useEffect(() => {
     load();

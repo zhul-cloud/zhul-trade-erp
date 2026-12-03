@@ -31,6 +31,7 @@ import {
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PATHS } from '../components';
@@ -79,7 +80,9 @@ const SalesReturnsPage: React.FC = () => {
     setPage(1);
   };
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
@@ -96,17 +99,19 @@ const SalesReturnsPage: React.FC = () => {
         customerId: filters.customerId,
         keyword: filters.keyword?.trim() || undefined,
       });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, filters]);
+  }, [page, pageSize, filters, latest]);
   useEffect(() => {
     load();
   }, [load]);

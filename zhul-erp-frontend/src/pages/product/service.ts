@@ -1,5 +1,6 @@
 import type { RequestOptions } from '@@/plugin-request/request';
 import { request } from '@umijs/max';
+import { readableRequestMessage } from '@/utils/bizMessage';
 
 const BASE = '/api/v1/product';
 
@@ -41,7 +42,8 @@ export function readBizError(error: unknown): BizErrorInfo {
   return {
     errorCode: e?.info?.data?.errorCode,
     detail: e?.info?.data?.detail,
-    message: e?.message ?? '操作失败，请稍后重试',
+    // 断网、超时、网关报错时 axios 给的是英文，换成中文说法（UI-139 harden）
+    message: readableRequestMessage(e?.message ?? '操作失败，请稍后重试'),
   };
 }
 

@@ -955,7 +955,7 @@ const MyTasksPage: React.FC = () => {
                       : view === 'reviewing'
                         ? '没有审核中的任务'
                         : allHandled
-                          ? '待处理的任务都处理完了'
+                          ? '任务都处理完了'
                           : '没有待处理的任务'
                 }
                 description={

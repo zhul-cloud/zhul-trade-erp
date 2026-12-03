@@ -246,7 +246,7 @@ const PurchaseOrderDetail: React.FC = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
-  /** 登记发货：0；修改发货单：发货单 ID */
+  /** 登记发货：0；编辑发货单：发货单 ID */
   const [shipping, setShipping] = useState<number>();
   const [voiding, setVoiding] = useState<PoShipmentRef>();
 

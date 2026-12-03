@@ -83,11 +83,13 @@ const RULE_NAMES = new Set([
   'minus-sign',
   'unit-digits',
   'profit-color',
+  'list-race',
 ]);
 
 /**
  * 用词表（ui-design-patterns「用词表」，UI-139 C16）：界面文字里不用的说法 → 统一的说法。
  * 只查代码里的字符串和 JSX 文字，注释不查；确认框、警告条里的文字同样不查。改这里时同步规范里的用词表。
+ * 第三项可选：匹配用的正则（默认按字面匹配第一项），只用来收窄范围，命中的文字仍须等于第一项。
  */
 const GLOSSARY = [
   ['模版', '模板'],
@@ -101,6 +103,13 @@ const GLOSSARY = [
   ['老供应商', '供应商（COUNTERPARTY_LABEL）'],
   ['平台店铺', '线上店铺（COUNTERPARTY_LABEL）'],
   ['上传内容包', '上传资料包 / 上传营销包（和打开它的按钮同名）'],
+  ['修改出运信息', '修改运单与运费（按钮和弹窗同名）'],
+  // 只查后面没写对象的「去添加」；「去添加供应商」这类写明对象的不报
+  [
+    '去添加',
+    '写明添加什么，如「添加 EUR 账户」（按钮写动词 + 对象）',
+    /去添加(?!\s*[\u4e00-\u9fa5A-Za-z0-9{$])/.source,
+  ],
   ['结汇单列表', '结汇单（页签写对象名，不加「列表」）'],
   [
     '交快递',
@@ -111,7 +120,9 @@ const GLOSSARY = [
     '业务说法：型号查重写「查重写法」「按 … 查重（不分大小写，忽略空格和符号）」，需求阶段写「待归类」',
   ],
 ];
-const GLOSSARY_RE = new RegExp(GLOSSARY.map(([bad]) => bad).join('|'));
+const GLOSSARY_RE = new RegExp(
+  GLOSSARY.map(([bad, , re]) => re ?? bad).join('|'),
+);
 
 /**
  * 类别、属性标签（不是流程状态）：用灰或属性色（blue / purple / magenta / indigo / plum / brown / olive），
@@ -370,6 +381,8 @@ const LINE_RULES = [
 
 const FONT_SCALE = new Set([12, 13, 14, 16, 20, 24, 28]);
 const MSG = {
+  listRace:
+    '列表取数用 useLatestRequest（utils/liveRequests）只认最后一次请求：加载中又切筛选、翻页或连点「重试」时，先发的请求后到会冲掉当前结果、提前关掉加载状态（UI-139 harden）。写结果、写错误、关加载前先判断 current()；取数写在 effect 里的，用 liveRequests 在依赖变化时作废上一次',
   rowBg:
     '表格行底色不在 onRow 的 style 里写：固定列的单元格自带底色，会把它盖掉（汇率设置当前行发白即此原因）。用 rowClassName 加类名，样式写进 AppTheme（当前行 CURRENT_ROW、分组子行 SUB_ROW，src/theme/selection.ts）',
   choiceCard:
@@ -891,6 +904,38 @@ function checkSource(src, rel) {
   const hasSettings = calls.some(
     (n) => n.expression.getText(sf) === 'useColumnSettings',
   );
+  // 列表有错误态加重试（listEmpty 传了 onRetry）就要只认最后一次请求：加载中切筛选、连点重试时，
+  // 先发后到的结果会冲掉当前结果（UI-139 harden）。取数写在 effect 里、依赖变化时 cancel 的 liveRequests 同样算数，
+  // 但只认写在 useEffect 里的：抽屉、子页签在事件里调用的 liveRequests 管不到列表的 load（复审更正）。
+  // 按语法树找调用，注释里写的不算。ErrorHint / ErrorState 的 onRetry 不查（规范「数据视图的六种状态」写明了这个边界）
+  const inEffect = (n) => {
+    for (let p = n.parent; p; p = p.parent) {
+      if (ts.isCallExpression(p) && p.expression.getText(sf) === 'useEffect')
+        return true;
+    }
+    return false;
+  };
+  if (
+    isPage &&
+    !calls.some((n) => {
+      const name = n.expression.getText(sf);
+      return (
+        name === 'useLatestRequest' || (name === 'liveRequests' && inEffect(n))
+      );
+    })
+  ) {
+    for (const n of calls) {
+      const [arg] = n.arguments;
+      if (
+        n.expression.getText(sf) === 'listEmpty' &&
+        arg &&
+        ts.isObjectLiteralExpression(arg) &&
+        arg.properties.some((p) => p.name && p.name.getText(sf) === 'onRetry')
+      ) {
+        push('list-race', 'error', MSG.listRace, lineOf(n.getStart(sf)));
+      }
+    }
+  }
   if (isPage && !hasSettings) {
     for (const n of calls) {
       const name = n.expression.getText(sf);
