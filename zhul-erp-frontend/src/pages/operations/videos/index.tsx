@@ -1,4 +1,4 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Input, Modal, Select, Table, TimePicker } from 'antd';
 import dayjs from 'dayjs';
@@ -24,6 +24,7 @@ import {
 } from '@/components/ListLayout';
 import { AlertLabel } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { auditColumns } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -303,19 +304,12 @@ const VideoTasksPage: React.FC = () => {
       width: 260,
       fixed: 'left',
       render: (_, r) => (
-        <div style={{ minWidth: 0 }}>
-          <Link to={`/operations/videos/${r.id}`}>
-            {r.brand && (
-              <span style={{ color: palette.sub, marginRight: 6 }}>
-                {r.brand}
-              </span>
-            )}
-            <b>{r.model}</b>
-          </Link>
-          <div style={{ fontSize: 12, color: palette.mute }}>
-            {r.productName || '—'}
-          </div>
-        </div>
+        <ProductCell
+          model={r.model}
+          brand={r.brand}
+          name={r.productName}
+          to={`/operations/videos/${r.id}`}
+        />
       ),
     },
     {

@@ -79,7 +79,11 @@ const globalCss = (
     box-shadow: 0 0 0 3px color-mix(in srgb, ${light ? p.primary : p.link} 28%, transparent) !important;
   }
   .ant-table-thead th[tabindex]:focus-visible { ${focusImportant} }
-  .ant-input-clear-icon, .ant-select-clear { padding: 6px; margin: -6px; box-sizing: content-box; }
+  .ant-input-clear-icon { padding: 6px; margin: -6px; box-sizing: content-box; }
+  /* 下拉的清除按钮：antd 按 12px 方框用 top 50% 加负半高 margin 定位，悬停时整个方框铺底色画圆；
+     加内边距会让图标偏右下、露出下拉箭头，悬停圆也变成 24px（深色下是黑圆），所以不改盒子，
+     用 antd 没用到的 ::after 向外扩 6px 当点击区 */
+  body .ant-select .ant-select-clear::after { content: ''; position: absolute; inset: -6px; }
   /* 深色下主题原色当文字对比度不够，这几处文字改用链接色 */
   .ant-pro-query-filter-collapse-button,
   .ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn { color: ${p.link}; font-weight: 600; }
