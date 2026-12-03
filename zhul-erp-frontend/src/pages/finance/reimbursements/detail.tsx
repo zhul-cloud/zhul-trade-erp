@@ -83,11 +83,11 @@ const ReimbursementDetail: React.FC = () => {
         </div>
       ),
     },
-    // 说明吃剩余宽度，主栏有空余时不截断（UI-139 C10）
+    // 说明吃剩余宽度，主栏有空余时不截断；最小 140，卡片里约 624 放得下整张表（UI-139 C10）
     partyColumn<AdvanceItem>({
       title: '说明',
       dataIndex: 'description',
-      minWidth: 160,
+      minWidth: 140,
     }),
     {
       title: '金额',

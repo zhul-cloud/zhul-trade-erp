@@ -402,7 +402,7 @@ const MSG = {
   personWidth:
     '人名列（业务员、负责人、操作人等）宽度不小于 110，五个字的姓名一行放得下、不折行：用 personColumn（src/components/TableColumns），或把宽度改到 110 以上（规范「列表页统一规范」第 5 条，UI-139 C10）',
   detailWidth:
-    '详情主栏（DocColumns，1366 下宽 664）里的表格列宽合计超过 664：超出不多时把次要列并到相关列的第二行（日期并到单号下、单价并到金额下），留一列 fillWidth 吃剩余宽度，不横向滚动；明细超出一倍以上才允许横向滚动（规范「单据页统一规范」详情页一节，D77，UI-139 C10）',
+    '详情主栏（DocColumns，1366 下宽 664，扣掉卡片左右内边距 20 后表格可用约 624）里的表格列宽合计超过 624：超出不多时把次要列并到相关列的第二行（日期并到单号下、单价并到金额下），留一列 fillWidth 吃剩余宽度，不横向滚动；明细超出一倍以上才允许横向滚动（规范「单据页统一规范」详情页一节，D77，UI-139 C10）',
   numAlign:
     '数量、金额、单价、笔数等数字列要右对齐（align 写 right，规范「对齐出秩序」）；格子里放的不是单个数字（如型号带件数、状态标签）的写 lint-ui-ignore num-align 说明',
   userName:
@@ -715,9 +715,10 @@ function checkSource(src, rel) {
 
   // 详情主栏表格的列宽合计（UI-139 C10，D77）：用 DocColumns 的详情页，变量名以 columns 结尾的列数组，
   // 按写死的 width、fillWidth(最小宽) 与公共列函数的宽度累加；条件展开、auditColumns() 这类算不出的不计（只少不多）。
-  // 超过 664 而不到两倍的报错；超出一倍以上的宽明细允许横向滚动
+  // 主栏 1366 下宽 664，明细放在内边距 20 的卡片里，表格可用约 624：超过 624 而不到两倍的报错；
+  // 超出一倍以上的宽明细允许横向滚动
   if (/<DocColumns\b/.test(code)) {
-    const DETAIL_MAIN = 664;
+    const DETAIL_MAIN = 624;
     const fnWidth = { personColumn: 110, dateColumn: 110, partyColumn: 180 };
     const widthOf = (o, fallback) => {
       for (const p of o.properties) {

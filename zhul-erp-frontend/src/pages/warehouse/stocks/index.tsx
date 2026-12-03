@@ -307,20 +307,31 @@ const StocksPage: React.FC = () => {
       render: (v: number) => num(v),
     },
     {
-      title: '退货待寄出',
-      align: 'right' as const,
-      dataIndex: 'returnReserved',
-      width: 100,
-      render: (v: number) => num(v, palette.orange),
-    },
-    {
       title: (
         <HeadHelp title="可用" help="没有预占给订单，可以报废、转样品或退回" />
       ),
       align: 'right' as const,
       dataIndex: 'available',
-      width: 90,
-      render: (v: number) => num(v, palette.green),
+      // 「退货待寄出」解释「可用」为什么变少，有值时并到第二行、不单占一列，1366 下不横向滚动（UI-139 C11）；
+      // 110 放得下一行「退货待寄出 999」
+      width: 110,
+      render: (v: number, r) => (
+        <div>
+          {num(v, palette.green)}
+          {r.returnReserved > 0 && (
+            <div
+              style={{
+                fontSize: 12,
+                lineHeight: '18px',
+                color: palette.mute,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              退货待寄出 {r.returnReserved}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '在途',
@@ -367,11 +378,7 @@ const StocksPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('warehouse-stocks', columns, {
-    // 「退货待寄出」解释了为什么「可用」变少：本页有退货待寄出时默认显示，没有时收起（UI-139 C11）
-    hidden: [
-      '最近变动',
-      ...(rows.some((r) => r.returnReserved > 0) ? [] : ['退货待寄出']),
-    ],
+    hidden: ['最近变动'],
   });
 
   const apply = (f: Filters) => {

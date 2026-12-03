@@ -25,6 +25,7 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { fillWidth } from '@/components/TableColumns';
 import { Card, MigratedPill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -216,10 +217,11 @@ const ShipmentDetail: React.FC = () => {
       width: 44,
       render: (_, __, i) => i + 1,
     },
+    // 196：卡片里表格可用约 624（主栏 664 减内边距），各列合计 624，不横向滚动（UI-139 C10）
     docModelColumn<ItemRow>((x) => x, {
       title: '型号',
       dataIndex: 'model',
-      width: 220,
+      width: 196,
       render: (_, x) => (
         <div>
           <DocModelCell model={x.model} brand={x.brand} />
@@ -277,13 +279,14 @@ const ShipmentDetail: React.FC = () => {
     </span>
   );
 
-  // 主栏 664 宽：出库单并到箱内型号下、毛净重并到尺寸下，不横向滚动（详情主栏不横滚，UI-117 第 8 批）
+  // 主栏 664 宽：出库单并到箱内型号下、毛净重并到尺寸下，不横向滚动（详情主栏不横滚，UI-117 第 8 批）；
+  // 卡片里表格可用约 624，箱内型号吃剩余宽度、最小 200（UI-139 C10）
   const boxColumns: TableColumnsType<BoxRow> = [
     { title: '箱号', dataIndex: 'boxNo', width: 56 },
     {
       title: '箱内型号 · 出库单',
       key: 'src',
-      width: 220,
+      ...fillWidth(200),
       render: (_, r) => (
         <div>
           <div style={{ color: palette.ink }}>{r.items}</div>

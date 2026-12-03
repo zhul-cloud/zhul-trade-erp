@@ -1,7 +1,6 @@
 import type { ColumnType } from 'antd/es/table';
 import React from 'react';
 import EllipsisText from '@/components/EllipsisText';
-import { UserName } from '@/components/UserName';
 
 /**
  * 公共列（UI-139 C10）：人名、日期、对方三种列的宽度与截断写法统一在这里，页面不再各写一个宽度。
@@ -34,22 +33,17 @@ export const fillWidth = (minWidth: number) => ({ minWidth });
 const oneLine = (node: React.ReactNode) => <EllipsisText text={node} />;
 
 /**
- * 人名列（业务员、负责人、操作人、采购员等）：宽度不小于 110，单行省略。
- * 字段存的是登录账号时传 account，经 UserName 显示姓名；render 返回的内容同样单行显示。
+ * 人名列（业务员、负责人、操作人、采购员等）：宽度不小于 110，单行省略；render 返回的内容同样单行显示。
  */
 export const personColumn = <T,>({
   width,
-  account,
   render,
   ...col
-}: Base<T> & { width?: number; account?: boolean }): ColumnType<T> =>
+}: Base<T> & { width?: number }): ColumnType<T> =>
   ({
     ...col,
     width: Math.max(width ?? PERSON_WIDTH, PERSON_WIDTH),
-    render: (v, r, i) =>
-      oneLine(
-        render ? render(v, r, i) : account && v ? <UserName value={v} /> : v,
-      ),
+    render: (v, r, i) => oneLine(render ? render(v, r, i) : v),
   }) as ColumnType<T>;
 
 /** 日期列（到账日期、报销日期等）：宽度不小于 110，不折行；render 可返回格式化后的文字 */

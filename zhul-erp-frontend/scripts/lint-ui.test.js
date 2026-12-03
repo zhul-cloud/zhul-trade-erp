@@ -694,7 +694,7 @@ describe('lint:ui', () => {
     ).not.toContain('person-width:error');
   });
 
-  it('详情主栏表格列宽合计不超过 664（UI-139 C10）', () => {
+  it('详情主栏表格列宽合计不超过 624（UI-139 C10）', () => {
     const page = (cols) =>
       [
         `const columns = [${cols}];`,
@@ -706,6 +706,12 @@ describe('lint:ui', () => {
         page(
           "{ title: '型号', width: 200 }, { title: '说明', ...fillWidth(160) }, dateColumn({ title: '日期' }), { title: '状态' }, { title: '金额', width: 100 }",
         ),
+      ),
+    ).toContain('detail-width:error');
+    // 主栏 664 减去卡片内边距后表格只有约 624：合计 640 也要报
+    expect(
+      rules(
+        page("{ title: '型号', width: 400 }, { title: '金额', width: 240 }"),
       ),
     ).toContain('detail-width:error');
     // 放得下的不报

@@ -164,11 +164,12 @@ const ReceiptDocDetail: React.FC = () => {
             ]),
       ];
 
+  // 卡片里表格可用约 624（主栏 664 减内边距），各列合计 620，不横向滚动（UI-139 C10）
   const settleColumns: TableColumnsType<Settlement> = [
     {
       title: '结汇单号',
       dataIndex: 'settleNo',
-      width: 160,
+      width: 150,
       render: (v: string, s) => (
         <CopyText text={v}>
           <Link to={DOC_PATHS.fxSettlement(s.settlementId)}>{v}</Link>
@@ -186,7 +187,7 @@ const ReceiptDocDetail: React.FC = () => {
     {
       title: '结汇汇率',
       dataIndex: 'exchangeRate',
-      width: 110,
+      width: 100,
       align: 'right',
       render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
