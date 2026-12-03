@@ -546,7 +546,7 @@ class OutboundShippingContractTest extends SalesContractSupport {
         ok(handOver(List.of(obId), "50"));
         d = ok(call(get(OB + "/" + obId), admin));
         assertEquals(10, d.path("items").get(0).path("packedQty").asInt());
-        assertTrue(actions(d).containsAll(List.of("发货通知", "修改备注", "上传附件", "打包", "交快递")));
+        assertTrue(actions(d).containsAll(List.of("发货通知", "修改备注", "上传附件", "打包", "交货代")));
 
         long customerId = ok(call(get(SH + "/pending"), admin)).get(0).path("customerId").asLong();
         long shId = ok(call(json(post(SH), write(Map.of("customerId", customerId, "forwarderId", forwarder,
@@ -893,7 +893,7 @@ class OutboundShippingContractTest extends SalesContractSupport {
         assertEquals(6, d2.path("items").get(0).path("packedQty").asInt(), "两箱里 ob2 的型号合计 6 个");
         assertEquals("仓库已经打包，不能撤回", fail(reason(OB + "/" + ob2 + "/withdraw", "x", admin)).path("message").asText());
 
-        assertTrue(fail(handOver(List.of(ob1), "40")).path("message").asText().contains("合并打包了，要一起交快递"));
+        assertTrue(fail(handOver(List.of(ob1), "40")).path("message").asText().contains("合并打包了，要一起交货代"));
         ok(handOver(List.of(ob1, ob2), "40"));
         long waybill = jdbc.queryForObject("select courier_waybill_id from outbound_order where id = ?", Long.class, ob1);
         assertEquals(new BigDecimal("40.00"), allocated(1, waybill), "国内运费分摊合计等于实际运费");

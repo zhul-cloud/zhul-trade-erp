@@ -87,7 +87,7 @@ it('批量资料已核：提交勾选的商品，跳过的说明原因', async (
         id: 2,
         label: 'ATV320',
         outcome: 'failed',
-        message: '资料已核对，之后没有再导入资料包',
+        message: '资料已核，之后没有再导入资料包',
       },
     ],
   });
@@ -109,6 +109,6 @@ it('批量资料已核：提交勾选的商品，跳过的说明原因', async (
   });
   expect(contentApi.verifyFactsBatch).toHaveBeenCalledWith([1, 2]);
   expect(
-    within(dialog).getByText('资料已核对，之后没有再导入资料包'),
+    within(dialog).getByText('资料已核，之后没有再导入资料包'),
   ).toBeTruthy();
 });

@@ -844,7 +844,7 @@ const WizardInner: React.FC = () => {
                     style={bigChoice(topId === c.id)}
                     onClick={() => patch({ categoryId: c.id })}
                   >
-                    <span style={{ flex: 1 }}>{c.categoryName}</span>
+                    <span style={{ flex: 1 }}>{categoryLabel(c)}</span>
                     <span
                       className="num"
                       style={{ color: palette.mute, fontSize: 13 }}

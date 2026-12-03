@@ -465,14 +465,14 @@ export const HandOverModal: React.FC<{
         }}
       >
         {field(
-          '发出日期',
+          '寄出日期',
           <DatePicker
             value={sentDate}
             allowClear={false}
             disabledDate={(d) => d.isAfter(dayjs(), 'day')}
             onChange={(d) => d && setSentDate(d)}
             style={{ width: '100%' }}
-            aria-label="发出日期"
+            aria-label="寄出日期"
           />,
         )}
         {field(

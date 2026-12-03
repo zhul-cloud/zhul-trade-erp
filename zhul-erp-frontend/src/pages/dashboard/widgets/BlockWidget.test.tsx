@@ -100,7 +100,7 @@ describe('待办块', () => {
             {
               icon: 'truck',
               tone: 'green',
-              title: '待交快递',
+              title: '待交货代',
               desc: '已打包，交国内快递发往货代',
               count: 1,
               alert: false,
@@ -121,7 +121,7 @@ describe('待办块', () => {
     );
     expect(screen.getAllByRole('button')).toHaveLength(2);
     expect(screen.queryByText('待收货')).toBeNull();
-    screen.getByText('待交快递').closest('button')?.click();
+    screen.getByText('待交货代').closest('button')?.click();
     expect(history.push).toHaveBeenLastCalledWith(
       '/warehouse/outbounds?tab=packed',
     );

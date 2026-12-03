@@ -836,11 +836,11 @@ const ProductListInner: React.FC = () => {
       width: 130,
       hidden: !refine,
       // 单行省略；品类未细分时「其他」用橙色标签提醒（规范「提醒不用纯彩字」，UI-111）
-      render: (v, r) =>
+      render: (_, r) =>
         refine && r.categoryCode === 'other' ? (
-          <Pill tone="orange">{r.categoryNameZh || v}</Pill>
+          <Pill tone="orange">{categoryLabel(r)}</Pill>
         ) : (
-          <EllipsisText text={r.categoryNameZh || v} />
+          <EllipsisText text={categoryLabel(r)} />
         ),
     },
     ...(refine && refineState === 'pending'
@@ -1236,7 +1236,7 @@ const ProductListInner: React.FC = () => {
             value={filters.categoryId}
             options={categories.map((c) => ({
               value: c.id,
-              label: `${c.categoryName} · ${c.productCount}`,
+              label: `${categoryLabel(c)} · ${c.productCount}`,
             }))}
             onChange={(v) => updateFilters({ categoryId: v })}
           />

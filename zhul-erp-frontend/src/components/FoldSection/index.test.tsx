@@ -17,11 +17,17 @@ describe('FoldSection', () => {
     );
     const btn = screen.getByRole('button', { name: '技术配置' });
     expect(btn.getAttribute('aria-expanded')).toBe('false');
+    // 收起时内容不挂载，不能指向不存在的 id
+    expect(btn.getAttribute('aria-controls')).toBeNull();
     expect(screen.getByText('已配置')).toBeTruthy();
     expect(screen.queryByText('仓库地址')).toBeNull();
 
     fireEvent.click(btn);
     expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const panel = document.getElementById(
+      btn.getAttribute('aria-controls') ?? '',
+    );
+    expect(panel?.textContent).toBe('仓库地址');
     expect(screen.getByText('仓库地址')).toBeTruthy();
     expect(screen.queryByText('已配置')).toBeNull();
   });

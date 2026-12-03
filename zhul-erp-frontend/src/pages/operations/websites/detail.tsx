@@ -748,14 +748,17 @@ const WebsiteDetailPage: React.FC = () => {
   if (loading) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const auto = form.publishMode === MODE_AUTO;
-  /** 自动发布必填的仓库、部署都已保存过：技术配置默认收起，否则展开（后端 WebsiteSiteService 校验同样这几项） */
+  /**
+   * 自动发布必填的仓库、部署都已填好：技术配置默认收起，否则展开（后端 WebsiteSiteService 校验同样这几项）。
+   * 按正在编辑的表单算，展开后清空某项再收起时，状态说明跟着变；令牌、密钥留空表示沿用已保存的。
+   */
   const techReady = Boolean(
-    site?.repoUrl &&
-      site.deployHost &&
-      site.deployUser &&
-      site.deployPath &&
-      site.repoToken.configured &&
-      site.deployKey.configured,
+    form.repoUrl.trim() &&
+      form.deployHost.trim() &&
+      form.deployUser.trim() &&
+      form.deployPath.trim() &&
+      (form.repoToken.trim() || site?.repoToken.configured) &&
+      (form.deployKey.trim() || site?.deployKey.configured),
   );
   const readOnly = !canEdit;
   const savedAuto = site?.publishMode === MODE_AUTO;

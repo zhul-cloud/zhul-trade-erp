@@ -62,7 +62,7 @@ public class WarehouseWidgets {
                 CountsVO c = outbounds.counts();
                 items.add(W.todo("package", "blue", "待打包", "按业务员的发货通知打包装箱",
                         nz(c.getPending()), false, OUTBOUNDS));
-                items.add(W.todo("truck", "green", "待交快递", "已打包，交国内快递发往货代",
+                items.add(W.todo("truck", "green", "待交货代", "已打包，交国内快递发往货代",
                         nz(c.getPacked()), false, OUTBOUNDS + "?tab=packed"));
             }
             if (perm.canAccessMenu(RETURNS)) {

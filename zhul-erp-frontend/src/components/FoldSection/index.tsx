@@ -33,14 +33,14 @@ export const FoldSection: React.FC<{
           type="button"
           className="zhul-link"
           aria-expanded={open}
-          aria-controls={id}
+          // 收起时内容不挂载，不指向不存在的 id
+          aria-controls={open ? id : undefined}
           onClick={() => setOpen((v) => !v)}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 4,
             fontWeight: 600,
-            color: palette.link,
           }}
         >
           {open ? (

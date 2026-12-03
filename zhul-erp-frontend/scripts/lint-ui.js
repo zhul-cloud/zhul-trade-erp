@@ -310,7 +310,7 @@ const LINE_RULES = [
     id: 'doc-no-title',
     level: 'error',
     message:
-      '单号列的表头写「单据名 + 单号」（应付单号、结汇单号、报销单号），不写笼统的「编号」（ui-design-patterns「用词表」）',
+      '单号列的表头写「单据名 + 单号」（应付单号、结汇单号、报销单号），不写笼统的「编号」（ui-design-patterns「用词表」）；不是单据的对象（岗位、员工等）确实叫编号的，写 lint-ui-ignore doc-no-title 说明',
     re: /\btitle:\s*'编号'/,
   },
   {
