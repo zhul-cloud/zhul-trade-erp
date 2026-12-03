@@ -32,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -278,6 +280,23 @@ class SiteReleaseContractTest extends TenantContractSupport {
         assertEquals(4, releaseStatus(r2));
         assertTrue(jdbc.queryForObject("select error from website_release where id = ?", String.class, r2).contains("40 分钟"));
         assertEquals(1, taskStatus(t2));
+    }
+
+    @Test
+    void watchdog_runsEvenWhenPublisherDisabled() throws Exception {
+        long r1 = release(t1);
+        assertEquals(2, releaseStatus(r1));
+        jdbc.update("update website_release set started_at = date_sub(now(), interval 41 minute) where id = ?", r1);
+        // 发布服务停用：不派发排队的发布单，但执行中超时的仍要标为失败，不能一直卡着
+        long r2 = release(t2);
+        assertEquals(1, releaseStatus(r2), "前一张执行中：排队");
+        when(publisher.enabled()).thenReturn(false);
+        clearInvocations(publisher);
+        job.tick();
+        assertEquals(4, releaseStatus(r1));
+        assertEquals(1, releaseStatus(r2), "停用时不派发，仍排队");
+        verify(publisher, never()).submitJob(any());
+        assertTrue(jdbc.queryForObject("select error from website_release where id = ?", String.class, r1).contains("40 分钟"));
     }
 
     @Test

@@ -79,6 +79,15 @@ const duration = (from?: string, to?: string) => {
   return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
 };
 
+/** 从开始时刻到现在的时长：后端时间是不带时区的北京时间，按东八区解析，浏览器在其他时区也算得对；解析不了时写「—」 */
+const elapsedSince = (from?: string) => {
+  if (!from) return '—';
+  const start = new Date(`${from.replace(' ', 'T')}+08:00`).getTime();
+  if (Number.isNaN(start)) return '—';
+  const s = Math.max(0, Math.round((Date.now() - start) / 1000));
+  return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
+};
+
 const downloadCsv = (name: string, rows: string[][]) => {
   const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
   const text = rows.map((r) => r.map(esc).join(',')).join('\r\n');
@@ -1164,6 +1173,12 @@ const SiteJobPage: React.FC = () => {
             ? '发布服务正在读取站点仓库里的商品数据，通常一两分钟'
             : '发布服务正在临时目录里用 ERP 数据构建站点，通常几分钟'}
           ；完成后自动刷新，可以先离开这个页面
+        </div>
+        {/* 已执行时长：超过 40 分钟没完成，后端看门狗会标为失败（UI-139） */}
+        <div style={{ fontSize: 13, color: palette.mute, marginTop: 4 }}>
+          已执行 {elapsedSince(job.startedAt)}
+          ，超过 40 分钟没有完成会自动标为失败，之后可以
+          {isImport ? '重新读取' : '重新比对'}
         </div>
       </Card>
     );
