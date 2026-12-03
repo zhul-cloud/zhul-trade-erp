@@ -19,7 +19,7 @@ function mkIcon(p, n, s, c, inline) {
 }
 
 function kit(T) {
-  const tx = (p, content, o) => { const n = Object.assign({ type: 'text', content, fontSize: 14, fontFamily: CN, fill: solid(T.body) }, o || {}); n.name = 'fill=' + n.fill[0].color; return I(p, n); };
+  const tx = (p, content, o) => { const n = Object.assign({ type: 'text', content, fontSize: 14, fontFamily: CN, fill: solid(T.body) }, o || {}); if (n.fontWeight === 500) n.fontWeight = n.fontSize >= 16 ? 600 : 400; n.name = 'fill=' + n.fill[0].color; return I(p, n); };
   const box = (p, o) => I(p, Object.assign({ type: 'frame', width: 'fit_content', height: 'fit_content' }, o || {}));
   const icon = (p, n, s, c, inline) => mkIcon(p, n, s, c, inline);
   const hr = (p) => I(p, { type: 'frame', width: 'fill_container', height: 1, fill: solid(T.line) });
@@ -66,7 +66,7 @@ function ui(T) {
     const m = box(p, Object.assign({ width: w || 600, layout: 'vertical', cornerRadius: 8, fill: solid(T.card), effects: T.key === 'light' ? MODAL_SH : [] }, T.stroke ? { stroke: T.stroke } : {}));
     const h = box(m, { width: 'fill_container', layout: 'horizontal', alignItems: 'start', padding: [20, 20, 4, 24] });
     const hl = box(h, { width: 'fill_container', layout: 'vertical', gap: 4 });
-    tx(hl, title, { fontSize: 18, fontWeight: 500, fill: solid(T.ink) });
+    tx(hl, title, { fontSize: 16, fontWeight: 600, fill: solid(T.ink) });
     if (sub) tx(hl, sub, { fontSize: 13, fill: solid(T.sub) });
     const x = box(h, { width: 32, height: 32, cornerRadius: 16, layout: 'horizontal', justifyContent: 'center', alignItems: 'center' }); icon(x, 'x', 18, T.sub, false);
     const b = box(m, { width: 'fill_container', layout: 'vertical', gap: 16, padding: [16, 24, 8, 24] });
