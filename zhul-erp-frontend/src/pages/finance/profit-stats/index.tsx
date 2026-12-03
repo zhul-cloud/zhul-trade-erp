@@ -17,12 +17,11 @@ import {
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
-import { personColumn } from '@/components/TableColumns';
 import StatsRangeFilter, {
   presetRange,
   statsEmpty,
 } from '@/components/StatsRangeFilter';
+import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';

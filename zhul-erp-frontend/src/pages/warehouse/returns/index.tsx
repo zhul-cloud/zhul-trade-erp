@@ -1,7 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { App, Button, Input, Table } from 'antd';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
