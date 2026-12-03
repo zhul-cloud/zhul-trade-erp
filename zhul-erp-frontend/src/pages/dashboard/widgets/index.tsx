@@ -155,6 +155,7 @@ export const WIDGETS: Record<string, React.FC> = {
     title: '仓库待办',
     todos: true,
     noTotal: true,
+    todoGrid: true,
   }),
   'warehouse-inbound': WarehouseInboundWidget,
   'warehouse-outbound': WarehouseOutboundWidget,

@@ -3,6 +3,8 @@
 -- 只改模板仍为 general 的内置角色（平台改过的不动）；公司自建角色不改，管理员可在角色管理里改选。
 -- 回退：UPDATE role SET workbench_template = 'general' WHERE workbench_template = 'warehouse';
 --       DELETE FROM workbench_template WHERE code = 'warehouse'; UPDATE workbench_template SET sort = 7 WHERE code = 'general';
+--       注意第一句会把管理员后来手动改成「仓库」的自建角色也改回通用。只回退代码不回退数据也可以：
+--       旧版本不认识仓库组件，看板会退回显示通用看板的组件。
 
 INSERT INTO `workbench_template` (`code`, `name`, `seniority`, `widgets`, `description`, `sort`) VALUES
 ('warehouse', '仓库', 3,

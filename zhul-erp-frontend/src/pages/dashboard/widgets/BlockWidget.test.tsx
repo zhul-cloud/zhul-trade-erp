@@ -66,6 +66,30 @@ describe('数字卡第三行：算不出较上月时写上月（D59）', () => {
 
 /** 仓库看板（openspec warehouse-workbench）：待办只画后端给的项，点哪项去哪个列表 */
 describe('待办块', () => {
+  it('默认单列；打开 todoGrid 才按宽度分列', () => {
+    const block = {
+      type: 'todos' as const,
+      todos: [
+        {
+          icon: 'camera',
+          tone: 'blue' as const,
+          title: '待拍摄',
+          desc: '',
+          count: 1,
+          alert: false,
+          link: '/warehouse/shoots',
+        },
+      ],
+    };
+    const { rerender } = render(React.createElement(BlockView, { block }));
+    const grid = () =>
+      screen.getByText('待拍摄').closest('button')
+        ?.parentElement as HTMLElement;
+    expect(grid().style.gridTemplateColumns).toBe('');
+    rerender(React.createElement(BlockView, { block, todoGrid: true }));
+    expect(grid().style.gridTemplateColumns).toContain('auto-fill');
+  });
+
   it('只渲染返回的项；点击进入对应列表与状态；新图标都认识', () => {
     const { history } = jest.requireMock('@umijs/max');
     render(

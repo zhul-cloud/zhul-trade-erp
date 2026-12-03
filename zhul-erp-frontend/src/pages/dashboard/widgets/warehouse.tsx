@@ -65,7 +65,7 @@ const qtyTrendWidget = (opts: {
 export const WarehouseInboundWidget = qtyTrendWidget({
   key: 'warehouse-inbound',
   title: '近 30 天入库',
-  help: '每天验收入库的实收件数，已冲销的不算',
+  help: '每天验收入库的实收件数；已冲销的、直发货代由货代代收的不算',
   name: '近 30 天每天入库的件数',
   empty: '近 30 天还没有入库',
 });
@@ -73,7 +73,7 @@ export const WarehouseInboundWidget = qtyTrendWidget({
 export const WarehouseOutboundWidget = qtyTrendWidget({
   key: 'warehouse-outbound',
   title: '近 30 天出库',
-  help: '每天打包的件数，已撤回的不算',
+  help: '每天打包的件数；已撤回的、直发货代的不算',
   name: '近 30 天每天打包的件数',
   empty: '近 30 天还没有打包',
 });

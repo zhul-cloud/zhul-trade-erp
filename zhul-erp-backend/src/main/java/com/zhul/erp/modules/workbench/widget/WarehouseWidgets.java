@@ -14,8 +14,10 @@ import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.warehouse.constants.WarehouseConstants;
 import com.zhul.erp.modules.warehouse.entity.PurchaseReceiptDO;
 import com.zhul.erp.modules.warehouse.entity.PurchaseReceiptItemDO;
+import com.zhul.erp.modules.warehouse.entity.SupplierShipmentDO;
 import com.zhul.erp.modules.warehouse.repository.PurchaseReceiptItemMapper;
 import com.zhul.erp.modules.warehouse.repository.PurchaseReceiptMapper;
+import com.zhul.erp.modules.warehouse.repository.SupplierShipmentMapper;
 import com.zhul.erp.modules.warehouse.service.ShipmentService;
 import com.zhul.erp.modules.warehouse.service.ShootService;
 import com.zhul.erp.modules.workbench.dto.WidgetData;
@@ -27,11 +29,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 仓库看板（spec「仓库看板」）：仓库待办（数量与各列表状态下拉同口径，只给有菜单权限的项），
- * 近 30 天入库（按入库日期的实收件数，不含已冲销）、近 30 天出库（按打包时间的件数，不含待打包、已撤回）。
+ * 近 30 天入库（按入库日期的实收件数，不含已冲销、直发货代由货代代收的）、
+ * 近 30 天出库（按打包时间的件数，只算发货通知生成的、同销售出库列表，不含待打包、已撤回、直发货代）。
  */
 @Configuration
 public class WarehouseWidgets {
@@ -77,16 +82,25 @@ public class WarehouseWidgets {
     }
 
     @Bean
-    public WorkbenchWidget warehouseInboundWidget(PurchaseReceiptMapper receipts, PurchaseReceiptItemMapper items) {
+    public WorkbenchWidget warehouseInboundWidget(PurchaseReceiptMapper receipts, PurchaseReceiptItemMapper items,
+                                                  SupplierShipmentMapper shipments) {
         return W.widget("warehouse-inbound", List.of(RECEIPTS), () -> {
             LocalDate from = LocalDate.now().minusDays(DAYS - 1L);
             List<PurchaseReceiptDO> rows = receipts.selectList(new LambdaQueryWrapper<PurchaseReceiptDO>()
-                    .select(PurchaseReceiptDO::getId, PurchaseReceiptDO::getReceivedDate)
+                    .select(PurchaseReceiptDO::getId, PurchaseReceiptDO::getShipmentId, PurchaseReceiptDO::getReceivedDate)
                     .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
                     .eq(PurchaseReceiptDO::getStatus, WarehouseConstants.GR_VALID)
                     .ge(PurchaseReceiptDO::getReceivedDate, from)
                     .isNull(PurchaseReceiptDO::getDeletedAt));
-            Map<Long, LocalDate> dayOf = rows.stream().collect(Collectors.toMap(PurchaseReceiptDO::getId, PurchaseReceiptDO::getReceivedDate));
+            // 直发货代的发货单由货代代收、货没进仓库，不算仓库的入库（同「待收货」排除直发货代）
+            List<Long> shipmentIds = rows.stream().map(PurchaseReceiptDO::getShipmentId).filter(Objects::nonNull).distinct().toList();
+            Set<Long> direct = shipmentIds.isEmpty() ? Set.of() : shipments.selectList(new LambdaQueryWrapper<SupplierShipmentDO>()
+                            .select(SupplierShipmentDO::getId)
+                            .in(SupplierShipmentDO::getId, shipmentIds)
+                            .isNotNull(SupplierShipmentDO::getDirectForwarderId))
+                    .stream().map(SupplierShipmentDO::getId).collect(Collectors.toSet());
+            Map<Long, LocalDate> dayOf = rows.stream().filter(r -> !direct.contains(r.getShipmentId()))
+                    .collect(Collectors.toMap(PurchaseReceiptDO::getId, PurchaseReceiptDO::getReceivedDate));
             Map<LocalDate, Long> qty = new LinkedHashMap<>();
             if (!dayOf.isEmpty()) {
                 items.selectList(new LambdaQueryWrapper<PurchaseReceiptItemDO>()
@@ -106,6 +120,8 @@ public class WarehouseWidgets {
             List<OutboundOrderDO> rows = outbounds.selectList(new LambdaQueryWrapper<OutboundOrderDO>()
                     .select(OutboundOrderDO::getId, OutboundOrderDO::getPackedAt)
                     .eq(OutboundOrderDO::getTenantId, PiStore.tenantId())
+                    // 只算发货通知生成的（仓库打包的），直发货代的不经过仓库；同销售出库列表
+                    .eq(OutboundOrderDO::getSource, LogisticsConstants.OB_NOTICE)
                     .in(OutboundOrderDO::getStatus, LogisticsConstants.OB_PACKED, LogisticsConstants.OB_HANDED)
                     .ge(OutboundOrderDO::getPackedAt, from.atStartOfDay())
                     .isNull(OutboundOrderDO::getDeletedAt));

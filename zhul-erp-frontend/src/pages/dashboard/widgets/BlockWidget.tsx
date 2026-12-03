@@ -211,7 +211,9 @@ export const BlockView: React.FC<{
   block: Block;
   /** 漏斗横排成流程（整行的流水线，UI-108） */
   flow?: boolean;
-}> = ({ block: b, flow }) => {
+  /** 待办按宽度分列（整行的仓库待办）；其他待办保持单列（原型 H3：5 行正好放进 M 档） */
+  todoGrid?: boolean;
+}> = ({ block: b, flow, todoGrid }) => {
   const { palette } = useAppTheme();
   const tone = useTone();
   const title = b.title && (
@@ -256,13 +258,18 @@ export const BlockView: React.FC<{
       return (
         <div>
           {title}
-          {/* 按宽度自动分列（同「我的采购」）：半行一列，整行三列 */}
+          {/* 整行的仓库待办按宽度自动分列（同「我的采购」），其他待办单列 */}
           <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-              columnGap: 24,
-            }}
+            style={
+              todoGrid
+                ? {
+                    display: 'grid',
+                    gridTemplateColumns:
+                      'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
+                    columnGap: 24,
+                  }
+                : { display: 'grid' }
+            }
           >
             {todos.map((t) => (
               <TodoItem
@@ -863,6 +870,8 @@ export const blockWidget = (opts: {
   noTotal?: boolean;
   /** 漏斗横排成流程（内容流水线占整行时） */
   flow?: boolean;
+  /** 待办按宽度分列（整行的仓库待办） */
+  todoGrid?: boolean;
 }): React.FC => {
   const BlockWidget: React.FC = () => {
     const keys = useBoardKeys();
@@ -941,7 +950,12 @@ export const blockWidget = (opts: {
         >
           {blocks.map((b, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: 块按顺序固定
-            <BlockView key={i} block={b} flow={opts.flow} />
+            <BlockView
+              key={i}
+              block={b}
+              flow={opts.flow}
+              todoGrid={opts.todoGrid}
+            />
           ))}
         </div>
       </WidgetCard>

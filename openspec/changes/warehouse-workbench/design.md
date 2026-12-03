@@ -24,8 +24,8 @@
 2. **「仓库待办」一个组件、按项判权。** 照「我的采购」的做法：组件需要任一仓库页面权限（采购入库、销售出库、退货入库、实拍任务）即显示，返回的数字只包含用户有菜单权限的项，前端只渲染返回的项。拍摄角色因此只看到待拍摄。
 3. **数量复用各页面的 counts 服务**，不另写统计，保证与列表状态下拉上的数量一致。
 4. **两个柱图组件分开判权**：近 30 天入库要采购入库菜单，近 30 天出库要销售出库菜单。
-   - 入库：`purchase_receipt.received_date` 在近 30 天、状态为已入库（不含已冲销），按日期汇总 `purchase_receipt_item.received_qty`。
-   - 出库：`outbound_order.packed_at` 在近 30 天、状态为已打包或已交货代（不含待打包、已撤回），按日期汇总 `outbound_order_item.quantity`。
+   - 入库：`purchase_receipt.received_date` 在近 30 天、状态为已入库（不含已冲销），排除发货单带直发货代（`supplier_shipment.direct_forwarder_id` 不为空，货代代收、没进仓库，同「待收货」的 `countInTransit`），按日期汇总 `purchase_receipt_item.received_qty`。
+   - 出库：`outbound_order.packed_at` 在近 30 天、来源为发货通知（`source = 1`，同销售出库列表；直发货代的出库单不经过仓库）、状态为已打包或已交货代（不含待打包、已撤回），按日期汇总 `outbound_order_item.quantity`。
    - 日期按北京时间；没有数据的日子补 0，前端照「近 30 天回价」画柱，标合计。
 5. **点击去向**：待收货 → 采购入库（待收货）；待打包、待交快递 → 销售出库对应状态；退货待入库、待处理 → 退货入库对应状态；待拍摄 → 实拍任务（待拍摄）。各列表已支持状态参数的直接用；不支持的在列表补读取地址参数。
 6. **迁移**：新增 `workbench_template` 记录 `warehouse`；`role` 表内置（`is_built_in = 1`）的 `ROLE_WH`、`ROLE_SHOOTER` 的 `workbench_template` 改为 `warehouse`。回退：删除模板记录、两个角色改回 `general`。
@@ -34,3 +34,4 @@
 
 - 内置角色对各公司只读（角色管理「内置角色由平台维护，不能修改」），只有平台账号能改模板。迁移只改模板仍为 `general` 的内置仓库、拍摄角色，平台改过的不动。
 - 柱图按件数，不按单数：仓库关心工作量，件数更接近；单数可在列表里看。
+- 性能：`purchase_receipt.received_date`、`outbound_order.packed_at` 没有索引，每次按租户扫本租户单据再取明细。现在的数据量没问题；量大以后加 `(tenant_id, received_date)`、`(tenant_id, packed_at)` 索引或改一条 `GROUP BY`（独立审核建议，暂缓）。
