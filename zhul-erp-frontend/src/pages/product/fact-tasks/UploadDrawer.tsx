@@ -30,6 +30,7 @@ import React, { useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { PLATFORM_META } from '../products/cards/SeoCard';
 import {
   type ContentAiResult,
@@ -670,8 +671,10 @@ export const UploadDrawer: React.FC<{
                       borderRadius: 10,
                       textAlign: 'left',
                       cursor: 'pointer',
-                      background: on ? palette.primarySoft : palette.inset,
-                      border: `1px solid ${on ? palette.link : 'transparent'}`,
+                      ...choiceCard(palette, on, {
+                        bg: palette.inset,
+                        border: 'transparent',
+                      }),
                       color: palette.ink,
                     }}
                   >

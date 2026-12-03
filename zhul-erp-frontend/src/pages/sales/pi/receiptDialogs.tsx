@@ -18,6 +18,7 @@ import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { usePaymentMethods } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
@@ -440,9 +441,9 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
                 padding: '10px 12px',
                 borderRadius: 12,
                 margin: 0,
-                background:
-                  selected === r.id ? palette.primarySoft : palette.inset,
-                border: `1px solid ${selected === r.id ? palette.primaryLine : palette.hairline}`,
+                ...choiceCard(palette, selected === r.id, {
+                  bg: palette.inset,
+                }),
               }}
             >
               <b style={{ ...num, color: palette.ink }}>

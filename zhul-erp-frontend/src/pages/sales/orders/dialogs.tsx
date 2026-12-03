@@ -27,6 +27,7 @@ import { CURRENCIES } from '@/pages/quotation/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { KIND, Pill, RECEIPT_STATUS, ReceiptStatusPill } from '../components';
@@ -1398,8 +1399,7 @@ export const NewOrderDrawer: React.FC<{
           borderRadius: 14,
           cursor: disabled ? 'not-allowed' : 'pointer',
           opacity: disabled ? 0.5 : 1,
-          background: on ? palette.primarySoft : palette.inset,
-          border: `1.5px solid ${on ? palette.link : palette.hairline}`,
+          ...choiceCard(palette, on, { bg: palette.inset }),
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1567,8 +1567,7 @@ export const NewOrderDrawer: React.FC<{
                       padding: '12px 14px',
                       borderRadius: 12,
                       cursor: 'pointer',
-                      background: on ? palette.primarySoft : palette.inset,
-                      border: `1.5px solid ${on ? palette.link : palette.hairline}`,
+                      ...choiceCard(palette, on, { bg: palette.inset }),
                     }}
                   >
                     <RadioDot on={on} />

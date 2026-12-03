@@ -21,6 +21,7 @@ import { Stars } from '@/pages/customer/profile/ui';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { RECEIPT_META } from '@/pages/sales/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { CURRENT_ROW, SUB_ROW } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { Picked } from './Batch';
@@ -118,6 +119,7 @@ export const StageBar: React.FC<{
         fontWeight: active ? 600 : 400,
         // 选中：主题色浅底加描边，不整块实底（整页只有页头一个实底主按钮，R10 方案 B）
         color: active ? palette.link : palette.ink,
+        // lint-ui-ignore choice-card: 快捷筛选按钮，属于小控件，选中仍用主题色浅底
         background: active ? palette.primarySoft : palette.card,
         border: `1px solid ${active ? palette.primaryLine : palette.hairline}`,
         transition: 'background .15s',
@@ -1519,18 +1521,18 @@ export const FollowupTable: React.FC<{
               }
             : undefined
         }
+        // 右侧作战卡正在显示的那一行（R42 方案 C）；分组下的子行卡内浅灰，用类名让固定列也跟着变色
+        rowClassName={(r) =>
+          [r._key === selectedKey && CURRENT_ROW, r._child && SUB_ROW]
+            .filter(Boolean)
+            .join(' ')
+        }
         onRow={(r) => ({
           onClick: () =>
             onSelect(r._head && r._group ? stageItem(r._group) : r, r._key),
           style: {
             cursor: 'pointer',
             opacity: r._out ? 0.45 : undefined,
-            background:
-              r._key === selectedKey
-                ? palette.primarySoft
-                : r._child
-                  ? palette.inset
-                  : undefined,
           },
         })}
         locale={{

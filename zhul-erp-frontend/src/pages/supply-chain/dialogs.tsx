@@ -18,6 +18,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { liveRequests } from '@/utils/liveRequests';
 import { CoverPill, useOptions, useUsers } from './components';
 import {
@@ -479,8 +480,10 @@ export const CoverageModal: React.FC<{
               style={{
                 padding: '10px 12px',
                 borderRadius: 10,
-                border: `1px solid ${status === k ? palette.link : 'transparent'}`,
-                background: status === k ? palette.primarySoft : undefined,
+                ...choiceCard(palette, status === k, {
+                  bg: 'transparent',
+                  border: 'transparent',
+                }),
               }}
             >
               <div style={{ fontWeight: 600 }}>{COVER_NAMES[k]}</div>

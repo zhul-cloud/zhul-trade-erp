@@ -421,6 +421,7 @@ const OpportunityDetailPage: React.FC = () => {
                 style={{
                   padding: '12px 14px',
                   borderRadius: 12,
+                  // lint-ui-ignore choice-card: 商机阶段的当前步骤，属于「当前步骤」，沿用主题色浅底（D42）
                   background: cur ? palette.primarySoft : palette.inset,
                   border: `1px solid ${cur ? palette.primaryLine : palette.hairline}`,
                   opacity: !isActive && !cur && !done ? 0.6 : 1,

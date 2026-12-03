@@ -38,6 +38,7 @@ import {
 } from '@/pages/inquiry/shared/components';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import {
   type BatchCreateResult,
@@ -342,6 +343,7 @@ const ByInquiryPanel: React.FC<{
                 gap: 12,
                 padding: '12px 16px',
                 borderRadius: 12,
+                // lint-ui-ignore choice-card: 带勾选框的多选行，勾选框已是实色标记
                 background: checked ? palette.primarySoft : palette.inset,
                 border: `1px solid ${checked ? palette.primaryLine : palette.hairline}`,
                 cursor: disabled ? 'not-allowed' : 'pointer',
@@ -944,9 +946,8 @@ const ModeCard: React.FC<{
         padding: 20,
         borderRadius: 14,
         cursor: 'pointer',
-        background: active ? palette.primarySoft : palette.inset,
-        border: `1.5px solid ${active ? palette.link : palette.hairline}`,
-        transition: 'border-color 150ms ease-out, background 150ms ease-out',
+        ...choiceCard(palette, active, { bg: palette.inset }),
+        transition: 'border-color 150ms ease-out, box-shadow 150ms ease-out',
       }}
     >
       <span
