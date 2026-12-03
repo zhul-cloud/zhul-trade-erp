@@ -56,6 +56,10 @@ const LAYOUT: Record<string, Size | ((keys: Set<string>) => Size)> = {
   'quote-stats': { span: 4, tier: 'M' },
   'quote-trend': { span: 8, tier: 'M' },
   'my-purchase': { span: 12, tier: 'S' },
+  // 仓库（原型 K1）：仓库待办独占一行、高度随内容（仓库两排待办，拍摄角色只有一项，K1b）→ 近 30 天入库 | 近 30 天出库
+  'warehouse-todo': { span: 12 },
+  'warehouse-inbound': { span: 6, tier: 'M' },
+  'warehouse-outbound': { span: 6, tier: 'M' },
 };
 
 export interface BoardWidget {

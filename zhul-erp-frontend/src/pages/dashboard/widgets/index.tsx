@@ -10,6 +10,7 @@ import {
   QuoteStatsWidget,
   QuoteTrendWidget,
 } from './purchaser';
+import { WarehouseInboundWidget, WarehouseOutboundWidget } from './warehouse';
 
 /**
  * 看板组件注册表：编码与后端 WorkbenchWidget 一致。数据按通用数据块返回的组件只登记标题、统计期间与口径（blockWidget），
@@ -148,4 +149,14 @@ export const WIDGETS: Record<string, React.FC> = {
   'daily-orders': DailyOrdersWidget,
   'risk-alerts': RiskAlertsWidget,
   rankings: RankingsWidget,
+  // 仓库（原型 K1，openspec warehouse-workbench）：仓库待办一行 → 近 30 天入库 | 近 30 天出库
+  'warehouse-todo': blockWidget({
+    key: 'warehouse-todo',
+    title: '仓库待办',
+    todos: true,
+    noTotal: true,
+    todoGrid: true,
+  }),
+  'warehouse-inbound': WarehouseInboundWidget,
+  'warehouse-outbound': WarehouseOutboundWidget,
 };

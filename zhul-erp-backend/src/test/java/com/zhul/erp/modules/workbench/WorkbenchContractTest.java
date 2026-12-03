@@ -259,8 +259,9 @@ class WorkbenchContractTest extends TenantContractSupport {
         loginAsAdmin("it_wb_admin");
         String admin = token("it_wb_admin", 0);
         JsonNode templates = ok(call(get(API + "/templates"), admin));
-        assertEquals(7, templates.size());
+        assertEquals(8, templates.size(), "内置 8 个模板（V1.5.74 新增仓库）");
         assertEquals("boss", templates.get(0).path("code").asText());
+        assertEquals("general", templates.get(7).path("code").asText(), "通用排在最后");
 
         ok(call(json(post("/api/v1/system/roles"), write(Map.of("name", "IT工作台华东销售组长", "workbenchTemplate", "sales_lead"))), admin));
         Map<String, Object> row = jdbc.queryForMap("select id, workbench_template from role where name = 'IT工作台华东销售组长'");
@@ -272,5 +273,141 @@ class WorkbenchContractTest extends TenantContractSupport {
         // 不传模板：新建为通用
         ok(call(json(post("/api/v1/system/roles"), write(Map.of("name", "IT工作台默认"))), admin));
         assertEquals("general", jdbc.queryForObject("select workbench_template from role where name = 'IT工作台默认'", String.class));
+    }
+
+    // ---------------------------------------------------------------- 仓库看板（openspec warehouse-workbench）
+
+    private static final int WH_RECEIPTS = 100091;
+    private static final int WH_SHOOTS = 100093;
+    private static final int WH_OUTBOUNDS = 100095;
+    private static final int WH_RETURNS = 100121;
+
+    private static List<String> todoTitles(JsonNode widget) {
+        List<String> out = new ArrayList<>();
+        widget.path("blocks").get(0).path("todos").forEach(t -> out.add(t.path("title").asText()));
+        return out;
+    }
+
+    private static long todoCount(JsonNode widget, String title) {
+        for (JsonNode t : widget.path("blocks").get(0).path("todos")) {
+            if (title.equals(t.path("title").asText())) {
+                return t.path("count").asLong();
+            }
+        }
+        throw new AssertionError("没有待办：" + title);
+    }
+
+    private void cleanupWarehouse() {
+        jdbc.update("delete from purchase_receipt_item where tenant_id = ?", T);
+        jdbc.update("delete from purchase_receipt where tenant_id = ?", T);
+        jdbc.update("delete from supplier_shipment where tenant_id = ?", T);
+        jdbc.update("delete from outbound_order_item where tenant_id = ?", T);
+        jdbc.update("delete from outbound_order where tenant_id = ?", T);
+        jdbc.update("delete from return_receipt where tenant_id = ?", T);
+    }
+
+    @Test
+    void builtInWarehouseRoles_useWarehouseTemplate() {
+        // 迁移 V1.5.74：内置仓库、拍摄角色改用仓库模板，模板排在通用之前
+        assertEquals("warehouse", jdbc.queryForObject(
+                "select workbench_template from role where code = 'ROLE_WH' and is_built_in = 1", String.class));
+        assertEquals("warehouse", jdbc.queryForObject(
+                "select workbench_template from role where code = 'ROLE_SHOOTER' and is_built_in = 1", String.class));
+        Map<String, Object> t = jdbc.queryForMap("select name, seniority, sort, status from workbench_template where code = 'warehouse'");
+        assertEquals("仓库", t.get("name"));
+        assertEquals(3, ((Number) t.get("seniority")).intValue());
+        assertTrue(((Number) t.get("sort")).intValue() < jdbc.queryForObject(
+                "select sort from workbench_template where code = 'general'", Integer.class));
+    }
+
+    @Test
+    void warehouseBoard_todoMatchesListCounts_andFollowsMenus() throws Exception {
+        cleanupWarehouse();
+        // 待打包 2、待交快递 1（发货通知生成的）；直发货代的不在销售出库列表里；退货待处理 1
+        jdbc.update("insert into outbound_order (id, tenant_id, ob_no, source, status) values (99721011, ?, 'ITOB11', 1, 1),"
+                + " (99721012, ?, 'ITOB12', 1, 1), (99721013, ?, 'ITOB13', 1, 2), (99721014, ?, 'ITOB14', 2, 2)", T, T, T, T);
+        jdbc.update("insert into return_receipt (id, tenant_id, after_sales_id, sales_return_id, so_id, status) values (99721011, ?, 0, 0, 0, 2)", T);
+        try {
+            warehouseBoardChecks();
+        } finally {
+            cleanupWarehouse();
+        }
+    }
+
+    private void warehouseBoardChecks() throws Exception {
+        role(ROLE, "warehouse");
+        loginWithResources("it_wb_wh", DASHBOARD, WH_RECEIPTS, WH_OUTBOUNDS, WH_RETURNS, WH_SHOOTS);
+        String token = token("it_wb_wh", T);
+        JsonNode board = ok(call(get(API), token)).path("boards").get(0);
+        assertEquals("warehouse", board.path("code").asText());
+        assertEquals("仓库", board.path("name").asText());
+        assertFalse(board.path("fallback").asBoolean());
+        assertEquals(List.of("warehouse-todo", "warehouse-inbound", "warehouse-outbound"), keys(board));
+
+        JsonNode todo = ok(call(get(API + "/widgets/warehouse-todo"), token));
+        assertEquals(List.of("待收货", "待打包", "待交快递", "退货待入库", "退货待处理", "待拍摄"), todoTitles(todo));
+        // 数量与各列表状态下拉同口径
+        JsonNode outbound = ok(call(get("/api/v1/logistics/outbounds/counts"), token));
+        JsonNode returns = ok(call(get("/api/v1/warehouse/returns/counts"), token));
+        assertEquals(ok(call(get("/api/v1/warehouse/receipts/counts"), token)).path("pending").asLong(), todoCount(todo, "待收货"));
+        assertEquals(2, todoCount(todo, "待打包"));
+        assertEquals(1, todoCount(todo, "待交快递"));
+        assertEquals(1, todoCount(todo, "退货待处理"));
+        assertEquals(outbound.path("pending").asLong(), todoCount(todo, "待打包"));
+        assertEquals(outbound.path("packed").asLong(), todoCount(todo, "待交快递"));
+        assertEquals(returns.path("pending").asLong(), todoCount(todo, "退货待入库"));
+        assertEquals(returns.path("received").asLong(), todoCount(todo, "退货待处理"));
+        assertEquals(ok(call(get("/api/v1/warehouse/shoots/counts"), token)).path("pending").asLong(), todoCount(todo, "待拍摄"));
+        assertEquals("/warehouse/outbounds?tab=packed", todoLinks(todo).get("待交快递"));
+        assertEquals("/warehouse/returns?tab=received", todoLinks(todo).get("退货待处理"));
+
+        // 拍摄角色：只有实拍任务菜单，只看到待拍摄，没有出入库柱图
+        loginWithResources("it_wb_wh", DASHBOARD, WH_SHOOTS);
+        JsonNode shooter = ok(call(get(API), token)).path("boards").get(0);
+        assertEquals(List.of("warehouse-todo"), keys(shooter));
+        assertEquals(List.of("待拍摄"), todoTitles(ok(call(get(API + "/widgets/warehouse-todo"), token))));
+        assertEquals("没有这个看板组件的权限", fail(call(get(API + "/widgets/warehouse-inbound"), token)).path("message").asText());
+    }
+
+    @Test
+    void warehouseTrends_skipReversedAndWithdrawn() throws Exception {
+        cleanupWarehouse();
+        try {
+            java.time.LocalDate today = java.time.LocalDate.now();
+            // 入库：今天两张共 30 件，其中 10 件那张已冲销；31 天前的一张不在近 30 天里
+            jdbc.update("insert into purchase_receipt (id, tenant_id, gr_no, received_date, status) values (99721001, ?, 'ITGR1', ?, 1)", T, today);
+            jdbc.update("insert into purchase_receipt (id, tenant_id, gr_no, received_date, status) values (99721002, ?, 'ITGR2', ?, 2)", T, today);
+            jdbc.update("insert into purchase_receipt (id, tenant_id, gr_no, received_date, status) values (99721003, ?, 'ITGR3', ?, 1)",
+                    T, today.minusDays(30));
+            jdbc.update("insert into purchase_receipt_item (tenant_id, receipt_id, received_qty) values (?, 99721001, 12), (?, 99721001, 8),"
+                    + " (?, 99721002, 10), (?, 99721003, 5)", T, T, T, T);
+            // 直发货代：货代代收生成的入库单（发货单带直发货代）不算仓库的入库
+            jdbc.update("insert into supplier_shipment (id, tenant_id, sd_no, status, direct_forwarder_id) values (99721001, ?, 'ITSD1', 2, 1)", T);
+            jdbc.update("insert into purchase_receipt (id, tenant_id, gr_no, shipment_id, received_date, status) values (99721004, ?, 'ITGR4', 99721001, ?, 1)",
+                    T, today);
+            jdbc.update("insert into purchase_receipt_item (tenant_id, receipt_id, received_qty) values (?, 99721004, 6)", T);
+            // 出库：今天打包 7 件、昨天交货代 3 件；撤回的不算
+            jdbc.update("insert into outbound_order (id, tenant_id, ob_no, source, status, packed_at) values (99721001, ?, 'ITOB1', 1, 2, NOW()),"
+                    + " (99721002, ?, 'ITOB2', 1, 3, NOW() - INTERVAL 1 DAY), (99721003, ?, 'ITOB3', 1, 4, NOW()),"
+                    + " (99721005, ?, 'ITOB5', 2, 3, NOW())", T, T, T, T);
+            jdbc.update("insert into outbound_order_item (tenant_id, outbound_id, quantity) values (?, 99721001, 7), (?, 99721002, 3),"
+                    + " (?, 99721003, 9), (?, 99721005, 4)", T, T, T, T);
+
+            role(ROLE, "warehouse");
+            loginWithResources("it_wb_wh", DASHBOARD, WH_RECEIPTS, WH_OUTBOUNDS);
+            String token = token("it_wb_wh", T);
+            JsonNode in = ok(call(get(API + "/widgets/warehouse-inbound"), token));
+            assertEquals(30, in.path("trend").size());
+            assertEquals(today.toString(), in.path("trend").get(29).path("date").asText());
+            assertEquals(20, in.path("trend").get(29).path("qty").asLong(), in.toString());
+            assertEquals(20, in.path("total").asLong(), "冲销的、30 天前的、货代代收的都不算");
+
+            JsonNode out = ok(call(get(API + "/widgets/warehouse-outbound"), token));
+            assertEquals(7, out.path("trend").get(29).path("qty").asLong(), out.toString());
+            assertEquals(3, out.path("trend").get(28).path("qty").asLong());
+            assertEquals(10, out.path("total").asLong(), "撤回的、直发货代的不算");
+        } finally {
+            cleanupWarehouse();
+        }
     }
 }

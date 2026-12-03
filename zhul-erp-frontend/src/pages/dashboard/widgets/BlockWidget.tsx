@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleDollarSign,
+  ClipboardList,
   Clock,
   Coins,
   FileCheck,
@@ -22,6 +23,7 @@ import {
   Inbox,
   LayoutGrid,
   Package,
+  PackageOpen,
   Percent,
   PiggyBank,
   ReceiptText,
@@ -33,6 +35,7 @@ import {
   TriangleAlert,
   Trophy,
   Truck,
+  Undo2,
   UserPlus,
   Wallet,
 } from 'lucide-react';
@@ -149,6 +152,9 @@ export const ICONS: Record<string, React.ReactNode> = {
   camera: <Camera size={ICON_SIZE} />,
   picture: <Image size={ICON_SIZE} />,
   package: <Package size={ICON_SIZE} />,
+  'package-open': <PackageOpen size={ICON_SIZE} />,
+  undo: <Undo2 size={ICON_SIZE} />,
+  clipboard: <ClipboardList size={ICON_SIZE} />,
   user: <UserPlus size={ICON_SIZE} />,
 };
 
@@ -205,7 +211,9 @@ export const BlockView: React.FC<{
   block: Block;
   /** 漏斗横排成流程（整行的流水线，UI-108） */
   flow?: boolean;
-}> = ({ block: b, flow }) => {
+  /** 待办按宽度分列（整行的仓库待办）；其他待办保持单列（原型 H3：5 行正好放进 M 档） */
+  todoGrid?: boolean;
+}> = ({ block: b, flow, todoGrid }) => {
   const { palette } = useAppTheme();
   const tone = useTone();
   const title = b.title && (
@@ -248,20 +256,34 @@ export const BlockView: React.FC<{
     case 'todos': {
       const todos = b.todos ?? [];
       return (
-        <div style={{ display: 'grid' }}>
+        <div>
           {title}
-          {todos.map((t) => (
-            <TodoItem
-              key={t.title}
-              icon={ICONS[t.icon] ?? <LayoutGrid size={ICON_SIZE} />}
-              tone={todoTone(t.tone, t.alert)}
-              title={t.title}
-              desc={t.desc}
-              count={t.count}
-              alert={t.alert}
-              onClick={() => go(t.link)}
-            />
-          ))}
+          {/* 整行的仓库待办按宽度自动分列（同「我的采购」），其他待办单列 */}
+          <div
+            style={
+              todoGrid
+                ? {
+                    display: 'grid',
+                    gridTemplateColumns:
+                      'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
+                    columnGap: 24,
+                  }
+                : { display: 'grid' }
+            }
+          >
+            {todos.map((t) => (
+              <TodoItem
+                key={t.title}
+                icon={ICONS[t.icon] ?? <LayoutGrid size={ICON_SIZE} />}
+                tone={todoTone(t.tone, t.alert)}
+                title={t.title}
+                desc={t.desc}
+                count={t.count}
+                alert={t.alert}
+                onClick={() => go(t.link)}
+              />
+            ))}
+          </div>
         </div>
       );
     }
@@ -844,8 +866,12 @@ export const blockWidget = (opts: {
   omit?: { label: string; whenBoardHas: string };
   /** 待办列表：标题行右侧写「共 N 件」，卡片左右内边距收窄（行自带内边距） */
   todos?: boolean;
+  /** 待办列表不写「共 N 件」（仓库待办：各项单位不同，旁边柱图的「件」是货的件数，避免混淆） */
+  noTotal?: boolean;
   /** 漏斗横排成流程（内容流水线占整行时） */
   flow?: boolean;
+  /** 待办按宽度分列（整行的仓库待办） */
+  todoGrid?: boolean;
 }): React.FC => {
   const BlockWidget: React.FC = () => {
     const keys = useBoardKeys();
@@ -910,7 +936,9 @@ export const blockWidget = (opts: {
         title={opts.title}
         period={opts.period}
         help={opts.help}
-        note={opts.todos && data ? `共 ${todoTotal} 件` : undefined}
+        note={
+          opts.todos && !opts.noTotal && data ? `共 ${todoTotal} 件` : undefined
+        }
         extra={more}
         loading={!data}
         error={error}
@@ -921,8 +949,13 @@ export const blockWidget = (opts: {
           style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}
         >
           {blocks.map((b, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 块按顺序固定
-            <BlockView key={i} block={b} flow={opts.flow} />
+            <BlockView
+              // biome-ignore lint/suspicious/noArrayIndexKey: 块按顺序固定
+              key={i}
+              block={b}
+              flow={opts.flow}
+              todoGrid={opts.todoGrid}
+            />
           ))}
         </div>
       </WidgetCard>
