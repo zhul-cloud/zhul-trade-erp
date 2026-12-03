@@ -12,6 +12,7 @@ import {
   readBizError,
 } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 
 /** 差异类型 → 可选的处理方式与说明（与后端 WarehouseConstants.RESOLUTIONS_BY_TYPE 一致） */
 const OPTIONS: Record<
@@ -165,8 +166,7 @@ const HandleDiscrepancyModal: React.FC<{
               margin: 0,
               padding: '12px 14px',
               borderRadius: 10,
-              border: `1px solid ${r === o.value ? palette.link : palette.hairline}`,
-              background: r === o.value ? palette.primarySoft : palette.inset,
+              ...choiceCard(palette, r === o.value, { bg: palette.inset }),
             }}
           >
             <b style={{ color: palette.ink }}>{o.label}</b>

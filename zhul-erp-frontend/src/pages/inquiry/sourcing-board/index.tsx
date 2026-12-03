@@ -979,6 +979,7 @@ const SourcingBoardPage: React.FC = () => {
                           gap: 10,
                           padding: 10,
                           borderRadius: 12,
+                          // lint-ui-ignore choice-card: 拖放目标的悬停反馈，不是选中
                           background:
                             dragOver === p.id
                               ? palette.primarySoft

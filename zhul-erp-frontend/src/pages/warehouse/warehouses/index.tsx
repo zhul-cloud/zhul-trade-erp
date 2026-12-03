@@ -14,6 +14,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
+import { choiceCard } from '@/theme/selection';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { FilterCard, warehouseTypeTone } from '../inventoryParts';
@@ -104,8 +105,7 @@ const ModeCard: React.FC<{ editable: boolean }> = ({ editable }) => {
                   textAlign: 'left',
                   padding: '12px 16px',
                   borderRadius: 12,
-                  border: `1px solid ${on ? palette.link : palette.hairline}`,
-                  background: on ? palette.primarySoft : palette.inset,
+                  ...choiceCard(palette, on, { bg: palette.inset }),
                   cursor: editable && !on ? 'pointer' : 'default',
                   opacity: !editable && !on ? 0.6 : 1,
                 }}

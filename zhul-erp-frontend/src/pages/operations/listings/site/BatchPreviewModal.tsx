@@ -6,6 +6,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { SpecSummaryBatch } from '@/pages/product/components/SpecSummary';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { readBizError } from '../service';
 import { Checks, LangSwitch, MediaStrip } from './PreviewParts';
 import { MONO } from './ReleaseDrawer';
@@ -205,8 +206,7 @@ export const BatchPreviewModal: React.FC<{
                         padding: '10px 12px',
                         borderRadius: 10,
                         cursor: 'pointer',
-                        border: `1px solid ${active ? palette.link : palette.hairline}`,
-                        background: active ? palette.primarySoft : palette.card,
+                        ...choiceCard(palette, active),
                         opacity: x.publishable ? 1 : 0.7,
                       }}
                     >

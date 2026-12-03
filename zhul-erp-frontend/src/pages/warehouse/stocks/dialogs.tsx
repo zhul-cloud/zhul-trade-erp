@@ -16,6 +16,7 @@ import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import SupplierSelect from '@/pages/inquiry/my-tasks/SupplierSelect';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import {
   OO_TYPES,
@@ -321,9 +322,9 @@ export const OtherOutboundModal: React.FC<{
                 style={{
                   padding: '10px 12px',
                   borderRadius: 10,
-                  border: `1px solid ${type === x.value ? palette.link : palette.hairline}`,
-                  background:
-                    type === x.value ? palette.primarySoft : undefined,
+                  ...choiceCard(palette, type === x.value, {
+                    bg: 'transparent',
+                  }),
                   margin: 0,
                 }}
               >

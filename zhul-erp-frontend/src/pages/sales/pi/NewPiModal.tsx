@@ -13,6 +13,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { Pill } from '../components';
@@ -69,6 +70,7 @@ const QuotationLines: React.FC<{
               alignItems: 'center',
               padding: '8px 10px',
               borderRadius: 10,
+              // lint-ui-ignore choice-card: 带勾选框的多选行，勾选框已是实色标记
               background: checked ? palette.primarySoft : palette.inset,
               border: `1px solid ${checked ? palette.primaryLine : palette.hairline}`,
             }}
@@ -375,10 +377,7 @@ const NewPiModal: React.FC<{
                         cursor: 'pointer',
                         padding: '10px 12px',
                         borderRadius: 10,
-                        background: active
-                          ? palette.primarySoft
-                          : palette.inset,
-                        border: `1px solid ${active ? palette.primaryLine : palette.hairline}`,
+                        ...choiceCard(palette, active, { bg: palette.inset }),
                       }}
                     >
                       <div
