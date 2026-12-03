@@ -58,7 +58,9 @@ describe('汇总行', () => {
     );
     expect(screen.queryByText(/0\.00/)).toBeNull();
     expect(screen.queryByText('0 个客户')).toBeNull();
-    expect(screen.getAllByRole('status', { name: '加载中' })).toHaveLength(2);
+    // 读屏读「暂无数值」，不读「加载中」：失败后也是这个占位（UI-139 harden）
+    expect(screen.getAllByText('暂无数值')).toHaveLength(2);
+    expect(screen.queryByRole('status', { name: '加载中' })).toBeNull();
     rerender(
       h(SummaryBar, {
         items: [
@@ -69,7 +71,7 @@ describe('汇总行', () => {
     );
     expect(screen.getByText('CNY 8,000.00')).toBeTruthy();
     expect(screen.getByText('0 个客户')).toBeTruthy();
-    expect(screen.queryByRole('status', { name: '加载中' })).toBeNull();
+    expect(screen.queryByText('暂无数值')).toBeNull();
   });
 
   it('口径写在帮助图标里', () => {
@@ -241,6 +243,11 @@ describe('快捷筛选', () => {
     expect(screen.getByText('共 0 条')).toBeTruthy();
     rerender(card(true));
     expect(screen.getByText('共 0 条')).toBeTruthy();
+  });
+
+  it('结果数上万时带千分位（UI-139 harden）', () => {
+    render(h(MainCard, { count: 1234567, unit: '张' }));
+    expect(screen.getByText('共 1,234,567 张')).toBeTruthy();
   });
 });
 

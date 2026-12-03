@@ -25,6 +25,7 @@ import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PAY_WAY_TONE } from '../payables/payMethod';
@@ -77,7 +78,9 @@ const PaymentRecords: React.FC = () => {
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
   const [error, setError] = useState<string>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     const q: Omit<PaymentQuery, 'page' | 'pageSize'> = {
@@ -95,18 +98,22 @@ const PaymentRecords: React.FC = () => {
         paymentApi.page({ ...q, page, pageSize }),
         paymentApi.stats(q),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setStats(s);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      // 汇总按当前条件算：取失败时不留上一次条件的数（UI-139 harden）
+      setStats(undefined);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize]);
+  }, [filters, page, pageSize, latest]);
 
   useEffect(() => {
     load();

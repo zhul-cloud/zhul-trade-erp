@@ -27,7 +27,7 @@ import React, {
 import { FilterResetContext } from '@/components/EmptyState';
 import { useAppTheme } from '@/theme/AppTheme';
 import { CARD_SHADOW } from '@/theme/palette';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatNumber } from '@/utils/format';
 import { useMenu } from '@/utils/menuName';
 
 /**
@@ -418,16 +418,17 @@ export interface SummaryItem {
 
 const summaryKeyOf = (it: SummaryItem) => it.key ?? it.label;
 
-/** 数据未到（value 为 undefined 或 null）时的占位：次要色「—」，和有数时同一行高，回来后原位替换 */
+/**
+ * 数据未到（value 为 undefined 或 null）时的占位：次要色「—」，和有数时同一行高，回来后原位替换。
+ * 首次加载中和加载失败都用它，读屏读「暂无数值」；不写「加载中」，否则失败后读屏一直说在加载（UI-139 harden）。
+ * 加载中、出错由表格区的骨架行和错误态播报，这里不再设 role=status
+ */
 const SummaryPending: React.FC = () => {
   const { palette } = useAppTheme();
   return (
-    <span
-      role="status"
-      aria-label="加载中"
-      style={{ color: palette.mute, fontWeight: 400 }}
-    >
-      —
+    <span style={{ color: palette.mute, fontWeight: 400 }}>
+      <span aria-hidden>—</span>
+      <span className="zhul-sr-only">暂无数值</span>
     </span>
   );
 };
@@ -1686,7 +1687,8 @@ export const MainCard: React.FC<{
   const counted =
     count === undefined || (loading && !count && !loaded.current)
       ? undefined
-      : `共 ${count} ${unit}`;
+      : // 千分位：结果上万时「共 12,480 条」（规范「数字要精确、可比」）
+        `共 ${formatNumber(count)} ${unit}`;
   const left =
     counted && leftNode ? (
       <>

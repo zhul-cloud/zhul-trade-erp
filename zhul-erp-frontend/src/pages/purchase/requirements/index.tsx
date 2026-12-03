@@ -63,6 +63,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { StockPill, useUserOptions } from '@/pages/sales/orders/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -175,32 +176,39 @@ const RequirementList: React.FC = () => {
     [filters, scope, page, pageSize],
   );
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
       if (view === 'order') {
         const res = await requirementApi.orders(query());
+        if (!current()) return;
         setOrders(res.records);
         setTotal(res.total);
       } else {
         const res = await requirementApi.page(query());
+        if (!current()) return;
         setRows(res.records);
         setTotal(res.total);
       }
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [view, query]);
+  }, [view, query, latest]);
 
+  // 「我的 / 全部」来回切时，先切的数量后到不覆盖当前范围的
+  const latestStats = useLatestRequest();
   const loadStats = useCallback(() => {
+    const current = latestStats();
     requirementApi
       .stats(scope === 'mine')
-      .then(setStats)
-      .catch(() => setStats(undefined));
-  }, [scope]);
+      .then((s) => current() && setStats(s))
+      .catch(() => current() && setStats(undefined));
+  }, [scope, latestStats]);
 
   useEffect(() => {
     load();

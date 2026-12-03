@@ -26,6 +26,7 @@ import { ErrorState } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { usePermission } from '@/utils/permission';
 import {
   downloadAll,
@@ -343,15 +344,18 @@ const ReferencePanel: React.FC<{ brand: string; model: string }> = ({
   /** 取参考素材失败：显示原因加重试，不显示成「没有找到」（UI-139 C6） */
   const [error, setError] = useState<string>();
 
+  // 换了型号或连点重试时，上一次迟到的结果不覆盖当前型号的参考素材（UI-139 harden）
+  const latest = useLatestRequest();
   const loadRefs = useCallback(() => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     mediaApi
       .references(brand, model)
-      .then(setData)
-      .catch((e) => setError(readBizError(e).message))
-      .finally(() => setLoading(false));
-  }, [brand, model]);
+      .then((d) => current() && setData(d))
+      .catch((e) => current() && setError(readBizError(e).message))
+      .finally(() => current() && setLoading(false));
+  }, [brand, model, latest]);
   useEffect(() => {
     loadRefs();
   }, [loadRefs]);

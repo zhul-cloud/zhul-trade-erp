@@ -83,6 +83,7 @@ const RULE_NAMES = new Set([
   'minus-sign',
   'unit-digits',
   'profit-color',
+  'list-race',
 ]);
 
 /**
@@ -370,6 +371,8 @@ const LINE_RULES = [
 
 const FONT_SCALE = new Set([12, 13, 14, 16, 20, 24, 28]);
 const MSG = {
+  listRace:
+    '列表取数用 useLatestRequest（utils/liveRequests）只认最后一次请求：加载中又切筛选、翻页或连点「重试」时，先发的请求后到会冲掉当前结果、提前关掉加载状态（UI-139 harden）。写结果、写错误、关加载前先判断 current()；取数写在 effect 里的，用 liveRequests 在依赖变化时作废上一次',
   rowBg:
     '表格行底色不在 onRow 的 style 里写：固定列的单元格自带底色，会把它盖掉（汇率设置当前行发白即此原因）。用 rowClassName 加类名，样式写进 AppTheme（当前行 CURRENT_ROW、分组子行 SUB_ROW，src/theme/selection.ts）',
   choiceCard:
@@ -891,6 +894,27 @@ function checkSource(src, rel) {
   const hasSettings = calls.some(
     (n) => n.expression.getText(sf) === 'useColumnSettings',
   );
+  // 列表有错误态加重试（listEmpty 传了 onRetry）就要只认最后一次请求：加载中切筛选、连点重试时，
+  // 先发后到的结果会冲掉当前结果（UI-139 harden）。取数写在 effect 里、依赖变化时 cancel 的 liveRequests 同样算数。
+  // 按语法树找调用，注释里写的不算
+  if (
+    isPage &&
+    !calls.some((n) =>
+      ['useLatestRequest', 'liveRequests'].includes(n.expression.getText(sf)),
+    )
+  ) {
+    for (const n of calls) {
+      const [arg] = n.arguments;
+      if (
+        n.expression.getText(sf) === 'listEmpty' &&
+        arg &&
+        ts.isObjectLiteralExpression(arg) &&
+        arg.properties.some((p) => p.name && p.name.getText(sf) === 'onRetry')
+      ) {
+        push('list-race', 'error', MSG.listRace, lineOf(n.getStart(sf)));
+      }
+    }
+  }
   if (isPage && !hasSettings) {
     for (const n of calls) {
       const name = n.expression.getText(sf);

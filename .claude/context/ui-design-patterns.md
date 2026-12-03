@@ -236,6 +236,10 @@
   - 无结果（筛选后）：写「没有符合条件的…」并给「清空筛选」；
   - 默认视图为空（默认只看待办状态，待办都处理完了）：写结论（「退货都已入库」「需求都已下单」），给「查看全部」，有别的待办时再给一个去处理的按钮（「看待处理 · 2」）；不写「没有符合条件的…换个筛选条件试试」，否则用户以为数据丢了（UI-139 C5）；
   - 错误：说明原因（`readBizError(e).message`）加「重试」，保留已填的条件。列表、抽屉、弹窗取数失败都就地显示错误态，不只弹提示后显示「没有数据」或一片空白；请求层（没设 `skipErrorHandler`）已经按后端原因弹过提示的，页面不再叠一条「保存失败」，静默请求的提示写原因（lint:ui `fail-toast`）。AI 任务的失败原因用 `AiFailReason`（换成用户说法，原文放悬停）；
+    - 断网、服务没响应、超时、网关返回 HTML 时 axios 给的是英文（`Network Error`、`Request failed with status code 502`）：`readBizError` 与 `ErrorState` 经 `readableRequestMessage`（`utils/bizMessage`）换成中文说法，网关直接拒绝的 403 按无权限显示、不给重试（UI-139 harden）；
+    - 取失败时结果数不显示（`count` 传 `undefined`），不写「共 0 条」；汇总项也保持「—」，读屏读「暂无数值」，不读「加载中」；
+    - 取数只认最后一次请求（`useLatestRequest`，`utils/liveRequests`）：加载中又切筛选、翻页、连点「重试」或从别的页返回时重新取数，先发后到的结果不能冲掉当前结果和错误态，也不能提前关掉加载状态（lint:ui `list-race`）；
+    - 原因很长（后端原文、AI 失败原文、没有空格的链接或英文串）时折行显示，不截断、不撑出横向滚动：`EmptyState` 的标题和说明统一 `overflow-wrap: anywhere`，一行版放不下时按钮换到下一行；
   - 表格没有行（空状态、首次加载的骨架）时不横向滚动：`global.less` 统一关掉，页面不用处理；
   - 可选的子表（如费用单「分摊到订单型号」）为空时用一行版（`tableEmpty(文字, false, true)` 或 `listEmpty({ compact: true })`），不用大号空状态占半屏；
   - 无权限：锁形图标，写明需要的权限，不能显示成空。
@@ -483,6 +487,7 @@ import {
 | `minus-sign` | 错误 | 数值的负号写成「−」（`'−'`、`` `−${…}` ``、`−{…}`、`−1`）：负号一律半角 `-`；算式里两边带空格的运算符不查（UI-139） |
 | `unit-digits` | 错误 | 页面里写 `toFixed(4)` / `toFixed(6)`：汇率用 `formatRate`，单价用 `UnitPrice`（UI-139） |
 | `profit-color` | 错误 | 毛利、净利润、毛利率用 `deltaOf` 涨跌色：改 `profitColor` / `useProfitColor`（用户决定 5） |
+| `list-race` | 错误 | 页面里 `listEmpty` 传了 `onRetry`（列表有错误态加重试），但没用 `useLatestRequest`：取数只认最后一次请求，先发后到的结果不覆盖当前结果；取数写在 effect 里、依赖变化时 `cancel` 的 `liveRequests` 同样算数（UI-139 harden） |
 
 - 确认弹窗（`confirm`）、警告条（`Alert`）、`Popconfirm` 里的文字不检查，按「说明文字」一节原样保留。
 - `npm run lint:ui -- src/pages/sales` 只查指定目录（按当前所在目录解析，找不到时报错），有错误就失败；不带参数时扫全仓库，只有已迁移目录（脚本里的 `ENFORCED`）有错误才失败。每迁完一个业务域，把目录加进 `ENFORCED`。全部迁完后（任务 7.8）并入 `npm run lint`。

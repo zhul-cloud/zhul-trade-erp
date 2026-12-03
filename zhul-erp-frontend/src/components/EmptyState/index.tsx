@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
-import { isBizMessage } from '@/utils/bizMessage';
+import { isBizMessage, readableRequestMessage } from '@/utils/bizMessage';
 
 /**
  * 空（首次使用）、无结果（筛选后）、默认视图已清空（待办都处理完了）、错误、无权限、业务限制（现在不能看或不能做）；
@@ -77,14 +77,19 @@ export const EmptyState: React.FC<{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
+          // 原因很长（后端原文、AI 失败原文）时按钮换到下一行，文字在抽屉、卡片里折行，不撑出横向滚动
+          flexWrap: 'wrap',
           gap: 6,
           padding: '12px 8px',
           fontSize: 13,
           color: palette.mute,
+          textAlign: 'center',
         }}
       >
         <Icon size={16} aria-hidden style={{ color, flex: 'none' }} />
-        <span>{title ?? text}</span>
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          {title ?? text}
+        </span>
         {action}
       </div>
     );
@@ -115,7 +120,16 @@ export const EmptyState: React.FC<{
       >
         <Icon size={28} />
       </span>
-      <span style={{ fontSize: 16, fontWeight: 600, color: palette.ink }}>
+      {/* 没有空格的长串（链接、英文原文、长单号）也能折行，不撑出表格宽度（UI-139 harden）；overflow-wrap 会继承给里面的 AiFailReason 等 */}
+      <span
+        style={{
+          fontSize: 16,
+          fontWeight: 600,
+          color: palette.ink,
+          maxWidth: '100%',
+          overflowWrap: 'anywhere',
+        }}
+      >
         {title ?? text}
       </span>
       {description && (
@@ -125,6 +139,7 @@ export const EmptyState: React.FC<{
             fontSize: 13,
             color: palette.mute,
             maxWidth: 360,
+            overflowWrap: 'anywhere',
           }}
         >
           {description}
@@ -164,7 +179,9 @@ export const ErrorState: React.FC<{
   onRetry?: () => void;
   action?: React.ReactNode;
   compact?: boolean;
-}> = ({ message, onRetry, action, compact }) => {
+}> = ({ message: raw, onRetry, action, compact }) => {
+  // 静默请求断网、超时时 readBizError 之外拿到的英文报错，也按中文说法显示、按说法分类（UI-139 harden）
+  const message = readableRequestMessage(raw);
   const kind = classifyError(message);
   return kind === 'error' ? (
     <EmptyState
@@ -307,7 +324,13 @@ export const listEmpty = (o: {
         kind="error"
         compact={o.compact}
         description="网络或服务出错，筛选条件已保留"
-        action={o.onRetry && <Button onClick={o.onRetry}>重试</Button>}
+        action={
+          o.onRetry && (
+            <Button size={o.compact ? 'small' : undefined} onClick={o.onRetry}>
+              重试
+            </Button>
+          )
+        }
       />
     );
   }

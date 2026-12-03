@@ -1,4 +1,5 @@
-import { liveRequests } from './liveRequests';
+import { renderHook } from '@testing-library/react';
+import { liveRequests, useLatestRequest } from './liveRequests';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -24,5 +25,24 @@ describe('liveRequests', () => {
     fail(new Error('late'));
     await flush();
     expect(seen).toEqual([]);
+  });
+});
+
+/** UI-139 harden：加载中切换条件、连点重试时，先发后到的结果不覆盖最后一次 */
+describe('useLatestRequest', () => {
+  it('只有最后一次请求算数', () => {
+    const { result } = renderHook(() => useLatestRequest());
+    const first = result.current();
+    expect(first()).toBe(true);
+    const second = result.current();
+    expect(first()).toBe(false);
+    expect(second()).toBe(true);
+  });
+
+  it('重新渲染后返回同一个函数，可以放进 useCallback 依赖', () => {
+    const { result, rerender } = renderHook(() => useLatestRequest());
+    const before = result.current;
+    rerender();
+    expect(result.current).toBe(before);
   });
 });

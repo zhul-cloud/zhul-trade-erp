@@ -23,6 +23,7 @@ import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { BatchPayModal } from './BatchPayModal';
@@ -111,7 +112,9 @@ const PayableManagement: React.FC = () => {
   const [picked, setPicked] = useState<Payable[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
@@ -132,6 +135,7 @@ const PayableManagement: React.FC = () => {
         payableApi.page(q),
         payableApi.stats(),
       ]);
+      if (!current()) return;
       setRows(res.records);
       // 已选的应付换成刚取到的最新数据，已付清、已关闭的剔除，已选合计与批量付款默认金额按最新未付（audit UI-076）
       setPicked((cur) =>
@@ -144,14 +148,15 @@ const PayableManagement: React.FC = () => {
       setTotal(res.total);
       setStats(s);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize]);
+  }, [filters, page, pageSize, latest]);
 
   useEffect(() => {
     load();
@@ -499,6 +504,9 @@ const PayableManagement: React.FC = () => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard：第一次加载中、取失败时不显示「共 0 条」（UI-139 harden）
+        count={picked.length > 0 || error ? undefined : total}
+        loading={loading}
         left={
           picked.length > 0 ? (
             <>
@@ -514,10 +522,7 @@ const PayableManagement: React.FC = () => {
               )}
             </>
           ) : (
-            <>
-              {`共 ${total} 条`}
-              <HelpTip title={HELP.list} />
-            </>
+            <HelpTip title={HELP.list} />
           )
         }
         right={

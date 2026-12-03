@@ -18,6 +18,7 @@ import { PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -72,18 +73,23 @@ const ReceivablesPage: React.FC = () => {
   const apply = () => setFilters(draft);
   const [pageSize, setPageSize] = usePageSize(20);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
-      setData(await receivableApi.overview());
+      const res = await receivableApi.overview();
+      if (!current()) return;
+      setData(res);
     } catch (e) {
+      if (!current()) return;
       setData(undefined);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, []);
+  }, [latest]);
 
   useEffect(() => {
     load();
