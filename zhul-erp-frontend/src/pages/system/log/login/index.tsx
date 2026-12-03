@@ -84,8 +84,8 @@ const LoginLogPage: React.FC = () => {
   const handleForceLogout = () => {
     const count = selectedRows.length;
     confirmDanger({
-      title: `强制下线选中的 ${count} 名用户？`,
-      content: '他们会立即退出登录，需要重新登录才能继续使用。',
+      title: `强制下线选中的 ${count} 个会话？`,
+      content: '这些会话会立即退出登录，用户需要重新登录才能继续使用。',
       okText: '强制下线',
       // 按钮转圈由确认框按 onOk 的 Promise 自动处理
       onOk: async () => {
@@ -95,11 +95,12 @@ const LoginLogPage: React.FC = () => {
             .filter((id): id is number => id != null);
           const result = await forceLogout(sessionIds);
           if (result.failCount === 0) {
-            message.success(`已成功强制下线 ${result.successCount} 名用户`);
+            message.success(`已强制下线 ${result.successCount} 个会话`);
           } else if (result.successCount > 0) {
+            // 后端按会话逐条计数（同一用户可能选了多行），所以写「个会话」不写「名用户」；
             // 失败的原因同下：重试也下线不了，不写「请重试」
             message.warning(
-              `已强制下线 ${result.successCount} 名用户；另有 ${result.failCount} 个会话没能下线：会话已结束，或不属于本公司账号`,
+              `已强制下线 ${result.successCount} 个会话；另有 ${result.failCount} 个没能下线：会话已结束，或不属于本公司账号`,
             );
           } else {
             message.error(

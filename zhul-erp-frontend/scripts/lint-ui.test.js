@@ -375,6 +375,14 @@ describe('lint:ui', () => {
     // 按钮和弹窗同名、按钮写动词 + 对象（UI-139 clarify）
     expect(rules('<Button>修改出运信息</Button>')).toContain('glossary:error');
     expect(rules('<Button>去添加</Button>')).toContain('glossary:error');
+    expect(rules("const t = '去添加';")).toContain('glossary:error');
+    // 写明对象的「去添加 + 对象」不报
+    expect(rules('<Button>去添加供应商</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>去添加{currency}账户</Button>')).not.toContain(
+      'glossary:error',
+    );
     expect(rules('<Button>添加 EUR 账户</Button>')).not.toContain(
       'glossary:error',
     );
