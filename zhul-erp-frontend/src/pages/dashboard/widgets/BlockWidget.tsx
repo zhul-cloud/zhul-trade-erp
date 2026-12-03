@@ -949,8 +949,8 @@ export const blockWidget = (opts: {
           style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}
         >
           {blocks.map((b, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 块按顺序固定
             <BlockView
+              // biome-ignore lint/suspicious/noArrayIndexKey: 块按顺序固定
               key={i}
               block={b}
               flow={opts.flow}
