@@ -2,7 +2,7 @@ import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Eye, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -17,7 +17,6 @@ import {
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
@@ -332,24 +331,7 @@ const PaymentRecords: React.FC = () => {
       ),
     },
     ...auditColumns<Payment>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.payment(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-payments', columns, {
     // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）

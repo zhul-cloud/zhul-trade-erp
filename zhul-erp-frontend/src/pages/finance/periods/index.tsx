@@ -1,12 +1,16 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Table } from 'antd';
-import { Eye, Lock, LockOpen } from 'lucide-react';
+import { LockOpen } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
 import { MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/warehouse/service';
@@ -132,31 +136,23 @@ const PeriodsPage: React.FC = () => {
     {
       title: '操作',
       key: 'op',
-      // 查看、结账放行内（不能结账时悬停看原因），反结账收进「更多」（ui-redesign S6）
-      width: rowActionsWidth(2),
+      // 结账是不可轻易撤销的关键动作，用带文字的按钮（不能结账时置灰、悬停看原因），反结账收进「更多」；
+      // 已结账的行留出「结账」的空位，「更多」每行同一位置。月份本身能点进详情，不再放「查看」（UI-139 C9，用户决定 4）
+      width: rowActionsWidth(1, canClose ? '结账' : undefined),
       fixed: 'right',
+      ...actionsColumnHidden(canClose, canReopen),
       render: (_, r) => (
         <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(periodPath(r.month)),
-            },
-            // 已结账的行没有「结账」，不留空位：「更多」直接跟在「查看」后面，操作列两位就够
-            ...(r.status !== PERIOD_CLOSED && canClose
-              ? [
-                  {
-                    key: 'close',
-                    label: '结账',
-                    icon: <Lock size={18} />,
-                    disabledReason: r.closable ? undefined : r.closeBlock,
-                    onClick: () => setClosing(r.month),
-                  },
-                ]
-              : []),
-          ]}
+          primary={
+            r.status !== PERIOD_CLOSED &&
+            canClose && {
+              key: 'close',
+              label: '结账',
+              disabledReason: r.closable ? undefined : r.closeBlock,
+              onClick: () => setClosing(r.month),
+            }
+          }
+          primarySlot={canClose ? '结账' : undefined}
           more={[
             r.reopenable &&
               canReopen && {

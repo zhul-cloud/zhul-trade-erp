@@ -1,4 +1,4 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   App,
@@ -14,7 +14,7 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Plus, Search, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
@@ -29,7 +29,6 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -1040,24 +1039,7 @@ const ExpensePage: React.FC = () => {
       render: (_, r) => <ProofLinks files={r.attachments} />,
     },
     ...auditColumns<Expense>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.expense(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-expenses', columns, {
     // 类别默认显示：筛选里有「费用类别」，列表也要看得到（UI-139 C11）

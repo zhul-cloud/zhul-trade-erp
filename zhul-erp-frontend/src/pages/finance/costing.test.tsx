@@ -213,9 +213,10 @@ it('库存月结：没有按钮权限只能查看', async () => {
   expect(await screen.findByText('2026-12')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '结账' })).toBeNull();
   expect(screen.queryByRole('button', { name: '反结账' })).toBeNull();
-  // 操作列为图标按钮（ui-redesign S6），每行一个「查看」，没有「更多」
-  expect(screen.getAllByRole('button', { name: '查看' })).toHaveLength(2);
+  // 月份本身能点进详情，操作列不放「查看」；没有结账、反结账权限时整列不显示（UI-139 C9，用户决定 4）
+  expect(screen.queryByRole('button', { name: '查看' })).toBeNull();
   expect(screen.queryByRole('button', { name: '更多' })).toBeNull();
+  expect(screen.queryByText('操作')).toBeNull();
   // 汇总按算式排：表头带 + − =
   for (const t of ['+ 本月入库', '− 本月出库', '+ 在库调整', '= 期末库存金额'])
     expect(screen.getAllByText(t).length).toBeGreaterThan(0);

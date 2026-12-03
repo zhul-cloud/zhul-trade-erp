@@ -115,6 +115,8 @@ const IndexTasksPage: React.FC = () => {
   const [remarkOf, setRemarkOf] = useState<IndexRecord>();
   const [importOpen, setImportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** 行内「标为已提交」正在提交的行 */
+  const [submitting, setSubmitting] = useState<number>();
 
   useEffect(() => {
     indexApi
@@ -215,6 +217,23 @@ const IndexTasksPage: React.FC = () => {
     }
   };
 
+  /** 行内「标为已提交」：只转本行的按钮，不动批量按钮，也不清掉别的勾选 */
+  const submitOne = async (r: IndexRecord) => {
+    setSubmitting(r.id);
+    try {
+      const res = await indexApi.submit([r.id]);
+      if (res.error) message.error(res.error);
+      else if (res.skipped) message.warning('没有标记：这条的状态不对');
+      else message.success('已标为已提交');
+      setSelected((s) => s.filter((x) => x.id !== r.id));
+      load();
+    } catch (e) {
+      message.error(readBizError(e).message);
+    } finally {
+      setSubmitting(undefined);
+    }
+  };
+
   const confirmIndexed = (ids: number[]) =>
     modal.confirm({
       title: `把 ${ids.length} 条标为已收录？`,
@@ -292,12 +311,17 @@ const IndexTasksPage: React.FC = () => {
         />
       ),
     },
-    {
-      title: '搜索引擎',
-      dataIndex: 'engine',
-      width: 90,
-      render: (v: string) => engineLabel(v),
-    },
+    // 「Google 待提交」里全是 Google，不显示搜索引擎列（腾出位置给行内「标为已提交」，1366 宽不横向滚动）
+    ...(tab === 'google_pending'
+      ? []
+      : [
+          {
+            title: '搜索引擎',
+            dataIndex: 'engine',
+            width: 90,
+            render: (v: string) => engineLabel(v),
+          },
+        ]),
     {
       title: (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -342,10 +366,29 @@ const IndexTasksPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(3),
+      // 「Google 待提交」是工作队列（复制链接 → 去 Search Console 提交 → 回来标记）：
+      // 每行的主要动作「标为已提交」用带文字的按钮，不用先勾选再点批量按钮（UI-139 C9）
+      width: rowActionsWidth(
+        3,
+        tab === 'google_pending' && canEdit ? '标为已提交' : undefined,
+      ),
       fixed: 'right',
       render: (_, r) => (
         <RowActions
+          primary={
+            tab === 'google_pending' &&
+            canEdit &&
+            r.engine === 'google' &&
+            r.status === ST.pending && {
+              key: 'submit',
+              label: '标为已提交',
+              loading: submitting === r.id,
+              onClick: () => submitOne(r),
+            }
+          }
+          primarySlot={
+            tab === 'google_pending' && canEdit ? '标为已提交' : undefined
+          }
           inline={[
             {
               key: 'copy',

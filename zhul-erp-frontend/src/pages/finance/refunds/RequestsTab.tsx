@@ -265,10 +265,9 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
               >
                 通过
               </Button>
+              {/* 否定动作用中性色，与详情页一致；后果在驳回弹窗里写明（UI-139 C9） */}
               <Button
                 size="small"
-                type="link"
-                danger
                 onClick={() => setRejecting({ row: r, approver: true })}
               >
                 驳回
@@ -286,8 +285,6 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
               </Button>
               <Button
                 size="small"
-                type="link"
-                danger
                 onClick={() => setRejecting({ row: r, approver: false })}
               >
                 驳回

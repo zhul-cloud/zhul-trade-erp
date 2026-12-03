@@ -11,7 +11,7 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { CopyPlus, Eye, Plus, Search, TriangleAlert } from 'lucide-react';
+import { Eye, Plus, Repeat, Search, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -569,14 +569,16 @@ const OrderList: React.FC = () => {
               icon: <Eye size={18} />,
               onClick: () => history.push(PATHS.order(r.id)),
             },
-            // 再下一单：复制这张订单的内容新建手动订单；费用订单没有型号，不提供
-            canManual &&
-              r.source !== 4 && {
-                key: 'reorder',
-                label: '再下一单',
-                icon: <CopyPlus size={18} />,
-                onClick: () => setReorderPick(r.id),
-              },
+            // 再下一单：按这张订单的型号新建手动订单（循环箭头，不用「复制」图标，免得像复制单号，UI-139 C9）；
+            // 费用订单没有型号，置灰写原因
+            canManual && {
+              key: 'reorder',
+              label: '再下一单',
+              icon: <Repeat size={18} />,
+              onClick: () => setReorderPick(r.id),
+              disabledReason:
+                r.source === 4 ? '费用订单没有型号，不能再下一单' : undefined,
+            },
           ]}
         />
       ),

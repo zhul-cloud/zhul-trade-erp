@@ -274,6 +274,23 @@ describe('lint:ui', () => {
       expect(rules(ok, COMP)).not.toContain('fail-toast:error');
   });
 
+  it('操作列只有「查看」报错，有别的动作或主动作放行（用户决定 4，UI-139 C9）', () => {
+    const view =
+      "{ key: 'view', label: '查看', icon: <Eye size={18} />, onClick: open }";
+    expect(rules(`const a = <RowActions inline={[${view}]} />;`)).toContain(
+      'view-only-actions:error',
+    );
+    for (const ok of [
+      `const a = <RowActions inline={[${view}, canEdit && edit]} />;`,
+      `const a = <RowActions inline={[${view}]} more={[del]} />;`,
+      `const a = <RowActions primary={ship} inline={[${view}]} />;`,
+      "const a = <RowActions inline={[{ key: 'edit', label: '编辑', icon, onClick }]} />;",
+      // 名称随状态变化（草稿是「编辑」）的不算
+      "const a = <RowActions inline={[{ key: 'v', label: d ? '编辑' : '查看', icon, onClick }]} />;",
+    ])
+      expect(rules(ok)).not.toContain('view-only-actions:error');
+  });
+
   it('汇总数字不用 ?? 0 先显示 0（UI-139 C7）', () => {
     expect(
       rules("const s = [{ label: '付款合计', value: stats?.total ?? 0 }];"),

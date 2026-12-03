@@ -36,7 +36,11 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import FieldLabel from '@/components/FieldLabel';
 import { MainCard, PageHeader, SummaryBar } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
@@ -513,6 +517,8 @@ const MenuPage: React.FC = () => {
       valueType: 'option',
       // 编辑、加子节点放行内；启用/禁用、删除收进「更多」（ui-redesign S6）
       width: rowActionsWidth(3),
+      // 只读账号（没有编辑、新增、删除权限）整列不显示，不留一列空白（UI-139 C9）
+      ...actionsColumnHidden(canEdit, canAdd, canDelete),
       render: (_, record) => {
         const enabled = record.status === 1;
         const children = countDescendants(record);

@@ -1,7 +1,7 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Form, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -16,7 +16,6 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -254,24 +253,7 @@ const SalesReturnsPage: React.FC = () => {
     },
     personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<SalesReturn>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.salesReturn(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('sales-returns', columns, {
     hidden: ['处理方式', '型号 · 数量', '品牌', '品类', '负责人'],

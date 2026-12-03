@@ -1,8 +1,8 @@
-import { history } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType, TableProps } from 'antd';
 import { DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Pencil, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -18,7 +18,11 @@ import {
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { PayStatusPill } from '@/pages/finance/payables/components';
 import { PAY_STATUS } from '@/pages/finance/payables/service';
@@ -51,6 +55,7 @@ import {
   poApi,
   readBizError,
 } from '../service';
+import ShipmentDrawer from '../shipments/ShipmentDrawer';
 
 interface Filters {
   keyword?: string;
@@ -100,6 +105,12 @@ const PurchaseOrderList: React.FC = () => {
   const [stats, setStats] = useState<PoStats>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const access = useAccess();
+  const canShip = !!access['purchase:shipment:create'];
+  /** 正在登记发货的采购订单 */
+  const [shipping, setShipping] = useState<number>();
+  // 抽屉按 onClose 变化重新取数，回调要稳定
+  const closeShipping = useCallback(() => setShipping(undefined), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -406,25 +417,27 @@ const PurchaseOrderList: React.FC = () => {
     personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<PoListItem>(),
     {
+      // 单号已能进详情，操作列不再放「查看」；放工作队列的主动作「登记发货」（用户决定 4，UI-139 C9）。
+      // 只有已下单、还有未发的行有；没有登记发货权限时不显示操作列
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(1),
+      width: rowActionsWidth(0, '登记发货'),
       fixed: 'right',
-      render: (_, r) => {
-        const draft = r.status === PO_STATUS.DRAFT;
-        return (
-          <RowActions
-            inline={[
-              {
-                key: 'view',
-                label: draft ? '编辑' : '查看',
-                icon: draft ? <Pencil size={18} /> : <Eye size={18} />,
-                onClick: () => history.push(PATHS.order(r.id)),
-              },
-            ]}
-          />
-        );
-      },
+      ...actionsColumnHidden(canShip),
+      render: (_, r) => (
+        <RowActions
+          primary={
+            r.status === PO_STATUS.ORDERED &&
+            !r.migrated &&
+            (r.shipProgress === 'UNSHIPPED' ||
+              r.shipProgress === 'PARTIAL') && {
+              key: 'ship',
+              label: '登记发货',
+              onClick: () => setShipping(r.id),
+            }
+          }
+        />
+      ),
     },
   ];
   const columnsSet = useColumnSettings('purchase-orders', columns, {
@@ -696,6 +709,15 @@ const PurchaseOrderList: React.FC = () => {
           />
         </MainCard>
       )}
+      <ShipmentDrawer
+        open={shipping !== undefined}
+        poId={shipping}
+        onClose={closeShipping}
+        onSaved={() => {
+          setShipping(undefined);
+          load();
+        }}
+      />
     </div>
   );
 };

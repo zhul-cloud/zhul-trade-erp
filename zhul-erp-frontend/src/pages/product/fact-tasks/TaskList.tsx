@@ -7,7 +7,6 @@ import {
   Download,
   Eye,
   History,
-  Layers,
   Search,
   Settings,
   Sparkles,
@@ -53,6 +52,7 @@ import {
   useVerifyFacts,
 } from '../products/cards/SeoCard';
 import {
+  AI_STATUS,
   type BrandOption,
   brandApi,
   type CategoryOption,
@@ -452,8 +452,10 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
         return (
           <RowActions
             inline={[
+              // 失败的行在「AI 生成」列里有「重新生成」，这里不再放第二个入口（UI-139 C9）
               canAi &&
-                !aiBusy(t.ai) && {
+                !aiBusy(t.ai) &&
+                t.ai?.status !== AI_STATUS.FAILED && {
                   key: 'ai',
                   label: 'AI 生成',
                   icon: <Sparkles size={18} />,
@@ -482,18 +484,30 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                   label: '资料已核',
                   icon: <BadgeCheck size={16} />,
                 },
-              ...(facts
-                ? []
-                : marketingPicks(platforms).map((p) => ({
-                    key: `dl:${p.key}`,
-                    label: `下载 · ${p.name}`,
-                    icon: <Download size={16} />,
-                  }))),
-              { key: 'upload', label: '上传', icon: <Upload size={16} /> },
+              // 各平台的下载、两种上传各收成二级菜单，「更多」一级不超过 4 项（原来营销模式 9 项平铺，UI-139 C9）
+              !facts && {
+                key: 'dl',
+                label: '下载',
+                icon: <Download size={16} />,
+                children: marketingPicks(platforms).map((p) => ({
+                  key: `dl:${p.key}`,
+                  label: p.name,
+                })),
+              },
               {
-                key: 'combined',
-                label: '资料+营销',
-                icon: <Layers size={16} />,
+                key: 'uploads',
+                label: '上传',
+                icon: <Upload size={16} />,
+                children: [
+                  {
+                    key: 'upload',
+                    label: facts ? '上传资料包' : '上传营销包',
+                  },
+                  {
+                    key: 'combined',
+                    label: '一起上传资料与营销',
+                  },
+                ],
               },
               {
                 key: 'records',

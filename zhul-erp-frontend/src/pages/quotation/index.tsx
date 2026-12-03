@@ -12,8 +12,8 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import {
+  ClipboardCopy,
   Eye,
-  MessageSquareText,
   Plus,
   Search,
   SlidersHorizontal,
@@ -334,7 +334,7 @@ const QuotationList: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      // 编辑（草稿）或查看、文字报价放行内，删除收进「更多」（ui-redesign S6）
+      // 查看、文字报价（复制给客户）放行内，删除收进「更多」（ui-redesign S6）
       width: rowActionsWidth(3),
       fixed: 'right',
       render: (_, r) => {
@@ -352,11 +352,12 @@ const QuotationList: React.FC = () => {
               {
                 key: 'text',
                 label: '文字报价',
-                icon: <MessageSquareText size={18} />,
+                icon: <ClipboardCopy size={18} />,
                 onClick: () => setTextId(r.id),
               },
             ]}
             more={[
+              // 只有草稿能删除；「更多」在最后一位，非草稿行不显示也不让前面的图标挪位
               draft && {
                 key: 'delete',
                 label: '删除',

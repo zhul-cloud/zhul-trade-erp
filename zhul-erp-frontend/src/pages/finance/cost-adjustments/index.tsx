@@ -1,8 +1,8 @@
-import { history, Link } from '@umijs/max';
+import { Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Download, Eye, Search } from 'lucide-react';
+import { Download, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -15,7 +15,6 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { FilterCard } from '@/pages/warehouse/inventoryParts';
@@ -177,24 +176,7 @@ const CostAdjustmentsPage: React.FC = () => {
       render: (v: number) => <SignedMoney value={v} />,
     },
     ...auditColumns<CostAdjust>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(caPath(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 成本调整单由系统生成，行上没有可做的动作；操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-cost-adjustments', columns, {
     hidden: ['其他出库调整'],

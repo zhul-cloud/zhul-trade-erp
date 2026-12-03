@@ -1,10 +1,11 @@
-import { Button, Checkbox, Skeleton } from 'antd';
+import { Button, Checkbox, Popover, Skeleton } from 'antd';
 import {
   Bell,
   ChevronDown,
   ChevronUp,
   CircleCheck,
   Copy,
+  Ellipsis,
   Lightbulb,
   User,
 } from 'lucide-react';
@@ -154,7 +155,10 @@ const boardTarget = (c: TodayCustomer, b: TodayBoard): RecordTarget => ({
   items: b.items,
 });
 
-/** 板块的延后、已跟进、记跟进：作用于这个客户在该板块的到期单据 */
+/**
+ * 板块的记跟进、延后、已跟进：作用于这个客户在该板块的到期单据。
+ * 同表格视图只露「记跟进」，延后、已跟进收进「…」（D74，对比图 R33 方案 B；UI-139 C9）
+ */
 const BoardActions: React.FC<{
   c: TodayCustomer;
   b: TodayBoard;
@@ -162,21 +166,7 @@ const BoardActions: React.FC<{
   onRecord: (t: RecordTarget) => void;
   onChanged: () => void;
 }> = ({ c, b, canRecord, onRecord, onChanged }) => (
-  <span style={{ display: 'inline-flex', gap: 8, flexShrink: 0 }}>
-    <SnoozeButton
-      entries={[
-        { customerId: c.customerId, itemIds: b.items.map((i) => i.id) },
-      ]}
-      disabled={!canRecord}
-      onDone={onChanged}
-    />
-    <QuickButton
-      customerId={c.customerId}
-      items={b.items}
-      disabled={!canRecord}
-      onRecord={() => onRecord(boardTarget(c, b))}
-      onDone={onChanged}
-    />
+  <span style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
     <Button
       size="small"
       disabled={!canRecord}
@@ -184,6 +174,34 @@ const BoardActions: React.FC<{
     >
       记跟进
     </Button>
+    <Popover
+      trigger="click"
+      placement="bottomRight"
+      content={
+        <div style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
+          <SnoozeButton
+            entries={[
+              { customerId: c.customerId, itemIds: b.items.map((i) => i.id) },
+            ]}
+            disabled={!canRecord}
+            onDone={onChanged}
+          />
+          <QuickButton
+            customerId={c.customerId}
+            items={b.items}
+            disabled={!canRecord}
+            onRecord={() => onRecord(boardTarget(c, b))}
+            onDone={onChanged}
+          />
+        </div>
+      }
+    >
+      <Button
+        size="small"
+        icon={<Ellipsis size={16} />}
+        aria-label="更多操作"
+      />
+    </Popover>
   </span>
 );
 

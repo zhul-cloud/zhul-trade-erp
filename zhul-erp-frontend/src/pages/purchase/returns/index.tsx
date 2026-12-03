@@ -1,7 +1,7 @@
-import { history, Link } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Form, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -15,7 +15,11 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { partyColumn, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -30,6 +34,7 @@ import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { auditColumns, PATHS } from '../components';
+import { ShipModal } from './dialogs';
 import {
   PR_SOURCE_OPTIONS,
   PR_STATUS,
@@ -79,6 +84,10 @@ const PurchaseReturnsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
   const [error, setError] = useState<string>();
+  const access = useAccess();
+  const canEdit = !!access['purchase:purchase-return:edit'];
+  /** 正在寄出的退货单 */
+  const [shipping, setShipping] = useState<PurchaseReturn>();
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());
@@ -248,18 +257,20 @@ const PurchaseReturnsPage: React.FC = () => {
     {
       title: '操作',
       key: 'op',
-      width: rowActionsWidth(1),
+      // 单号已能进详情，操作列不再放「查看」；待寄出的行直接「寄出」，打开详情页同一个弹窗（用户决定 4，UI-139 C9）。
+      // 没有编辑权限时不显示操作列
+      width: rowActionsWidth(0, '寄出'),
       fixed: 'right',
+      ...actionsColumnHidden(canEdit),
       render: (_, r) => (
         <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(SALES_PATHS.purchaseReturn(r.id)),
-            },
-          ]}
+          primary={
+            r.status === PR_STATUS.PENDING && {
+              key: 'ship',
+              label: '寄出',
+              onClick: () => setShipping(r),
+            }
+          }
         />
       ),
     },
@@ -418,6 +429,14 @@ const PurchaseReturnsPage: React.FC = () => {
           }}
         />
       </MainCard>
+      <ShipModal
+        data={shipping}
+        onClose={() => setShipping(undefined)}
+        onDone={() => {
+          setShipping(undefined);
+          load();
+        }}
+      />
     </div>
   );
 };
