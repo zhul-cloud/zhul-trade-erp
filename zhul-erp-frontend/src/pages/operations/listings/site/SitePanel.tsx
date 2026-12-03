@@ -51,7 +51,7 @@ import {
   TASK_PUBLISHING,
 } from './service';
 
-/** 圆角卡片：标题 + 右侧操作 */
+/** 分区：行内标题 + 右侧操作，上方一条分隔线；整块已在白卡里，不再套描边卡（规范 S1） */
 const Section: React.FC<{
   title: React.ReactNode;
   extra?: React.ReactNode;
@@ -61,9 +61,8 @@ const Section: React.FC<{
   return (
     <section
       style={{
-        padding: 16,
-        borderRadius: 14,
-        border: `1px solid ${palette.hairline}`,
+        paddingTop: 16,
+        borderTop: `1px solid ${palette.hairline}`,
         display: 'grid',
         gap: 12,
         alignContent: 'start',
