@@ -73,7 +73,38 @@ const RULE_NAMES = new Set([
   'required-star',
   'mono-font',
   'confirm-prefix',
+  'glossary',
+  'internal-name',
+  'doc-no-title',
 ]);
+
+/**
+ * 用词表（ui-design-patterns「用词表」，UI-139 C16）：界面文字里不用的说法 → 统一的说法。
+ * 只查代码里的字符串和 JSX 文字，注释不查；确认框、警告条里的文字同样不查。改这里时同步规范里的用词表。
+ */
+const GLOSSARY = [
+  ['模版', '模板'],
+  ['最后修改人', '更新人（与列表「更新」列同一个字段）'],
+  ['最后修改时间', '更新时间'],
+  [
+    '资料未核对',
+    '按阶段写「资料待补」「资料待核」；两阶段合起来的筛选写「资料未核」（FACTS_UNVERIFIED）',
+  ],
+  ['资料已核对', '资料已核（FACTS_VERIFIED）'],
+  ['老供应商', '供应商（COUNTERPARTY_LABEL）'],
+  ['平台店铺', '线上店铺（COUNTERPARTY_LABEL）'],
+  ['上传内容包', '上传资料包 / 上传营销包（和打开它的按钮同名）'],
+  ['结汇单列表', '结汇单（页签写对象名，不加「列表」）'],
+  [
+    '交快递',
+    '交货代（状态、按钮、空态都用「交货代」；快递只用于快递公司、单号、运费等字段）',
+  ],
+  [
+    '归一化',
+    '业务说法：型号查重写「查重写法」「按 … 查重（不分大小写，忽略空格和符号）」，需求阶段写「待归类」',
+  ],
+];
+const GLOSSARY_RE = new RegExp(GLOSSARY.map(([bad]) => bad).join('|'));
 
 /**
  * 类别、属性标签（不是流程状态）：用灰或属性色（blue / purple / magenta / indigo / plum / brown / olive），
@@ -268,6 +299,21 @@ const LINE_RULES = [
     re: /['"`]¥/,
   },
   {
+    id: 'internal-name',
+    level: 'error',
+    text: true,
+    message:
+      '内部名称、技术枚举不给用户看（UI-139 C17）：不写内部工具名 llm-wiki，改成业务说法（如「商品资料文件（Markdown）」）；选项的 label 不写 STRING、ROLE_XX 这类枚举原值，经中文 label 字典显示',
+    re: /\b(?:llm|LLM)-(?:wiki|Wiki)\b|\blabel:\s*'(?:STRING|INTEGER|BOOLEAN|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'/,
+  },
+  {
+    id: 'doc-no-title',
+    level: 'error',
+    message:
+      '单号列的表头写「单据名 + 单号」（应付单号、结汇单号、报销单号），不写笼统的「编号」（ui-design-patterns「用词表」）',
+    re: /\btitle:\s*'编号'/,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -446,6 +492,17 @@ function checkSource(src, rel) {
       if (!m) continue;
       if (r.text && inExempt(offset + m.index)) continue;
       push(r.id, r.level, r.message, i);
+    }
+    // 用词表：每个说法给出对应的统一说法
+    const g = GLOSSARY_RE.exec(l);
+    if (g && !inExempt(offset + g.index)) {
+      const good = GLOSSARY.find(([bad]) => bad === g[0])[1];
+      push(
+        'glossary',
+        'error',
+        `用词表（ui-design-patterns「用词表」）：不写「${g[0]}」，写${good}`,
+        i,
+      );
     }
     offset += l.length + 1;
   });
@@ -1055,7 +1112,7 @@ function main(argv) {
   return errors.length > 0 ? 1 : 0;
 }
 
-module.exports = { checkSource, run, main, ENFORCED };
+module.exports = { checkSource, run, main, ENFORCED, GLOSSARY };
 
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));
