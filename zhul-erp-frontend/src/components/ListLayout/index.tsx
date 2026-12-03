@@ -418,13 +418,16 @@ export interface SummaryItem {
 
 const summaryKeyOf = (it: SummaryItem) => it.key ?? it.label;
 
-/** 数据未到（value 为 undefined 或 null）时的占位：次要色「—」，和有数时同一行高，回来后原位替换 */
+/**
+ * 数据未到（value 为 undefined 或 null）时的占位：次要色「—」，和有数时同一行高，回来后原位替换。
+ * 读屏名称写「暂无数值」：加载失败时它也一直在，写「加载中」会让读屏用户一直以为还在等
+ */
 const SummaryPending: React.FC = () => {
   const { palette } = useAppTheme();
   return (
     <span
       role="status"
-      aria-label="加载中"
+      aria-label="暂无数值"
       style={{ color: palette.mute, fontWeight: 400 }}
     >
       —

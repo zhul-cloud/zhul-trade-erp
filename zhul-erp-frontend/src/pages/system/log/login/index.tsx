@@ -97,8 +97,9 @@ const LoginLogPage: React.FC = () => {
           if (result.failCount === 0) {
             message.success(`已成功强制下线 ${result.successCount} 名用户`);
           } else if (result.successCount > 0) {
+            // 失败的原因同下：重试也下线不了，不写「请重试」
             message.warning(
-              `${result.successCount} 名下线成功，${result.failCount} 名下线失败，请重试`,
+              `已强制下线 ${result.successCount} 名用户；另有 ${result.failCount} 个会话没能下线：会话已结束，或不属于本公司账号`,
             );
           } else {
             message.error(

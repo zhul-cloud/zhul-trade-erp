@@ -58,7 +58,7 @@ describe('汇总行', () => {
     );
     expect(screen.queryByText(/0\.00/)).toBeNull();
     expect(screen.queryByText('0 个客户')).toBeNull();
-    expect(screen.getAllByRole('status', { name: '加载中' })).toHaveLength(2);
+    expect(screen.getAllByRole('status', { name: '暂无数值' })).toHaveLength(2);
     rerender(
       h(SummaryBar, {
         items: [
@@ -69,7 +69,7 @@ describe('汇总行', () => {
     );
     expect(screen.getByText('CNY 8,000.00')).toBeTruthy();
     expect(screen.getByText('0 个客户')).toBeTruthy();
-    expect(screen.queryByRole('status', { name: '加载中' })).toBeNull();
+    expect(screen.queryByRole('status', { name: '暂无数值' })).toBeNull();
   });
 
   it('口径写在帮助图标里', () => {
