@@ -303,7 +303,7 @@ const CoverageModelsPage: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard count={error ? undefined : total} loading={loading} settings={columnsSet.settings}>
+      <MainCard count={error ? undefined : total} unit="个型号" loading={loading} settings={columnsSet.settings}>
         <Table<Demand>
           rowKey="id"
           loading={loading}

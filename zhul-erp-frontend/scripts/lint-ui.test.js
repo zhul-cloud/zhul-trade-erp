@@ -679,15 +679,27 @@ describe('lint:ui', () => {
         '<FilterField label="关键词"><Input prefix={<Search size={16} />} placeholder="发货单号、快递单号、采购订单编号" /></FilterField>',
       ),
     ).toContain('filter-placeholder:error');
-    // 名称作前缀的文本框：名称加提示超过约 9 个字为提示
+    // 名称作前缀的文本框：名称加提示超过约 7 个字为提示（一格 148 宽）
     expect(
       rules(
-        '<FilterField label="联系人"><Input placeholder="姓名、电话、微信或邮箱" /></FilterField>',
+        '<FilterField label="联系人"><Input placeholder="姓名或电话" /></FilterField>',
       ),
     ).toContain('filter-placeholder:warn');
     expect(
       rules(
-        '<FilterField label="联系人"><Input placeholder="姓名或电话" /></FilterField>',
+        '<FilterField label="联系人"><Input placeholder="手机尾号" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 提示和名称重复的会被 FilterField 去掉，不查
+    expect(
+      rules(
+        '<FilterField label="关联订单号"><Input placeholder="订单编号" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 占两格的约 18 个字
+    expect(
+      rules(
+        '<FilterField label="联系人" span={2}><Input placeholder="姓名、电话、微信或邮箱" /></FilterField>',
       ),
     ).not.toContain('filter-placeholder:warn');
     // 穿过 Form.Item 也查；不在 FilterField 里、写「全部」的不查

@@ -416,7 +416,9 @@ const RefundPage: React.FC = () => {
                   label: '售后退款',
                   value: sum?.afterSales,
                   currency: 'CNY',
-                  sub: `${sum?.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum?.toCredit ?? 0, 'CNY')}`,
+                  sub:
+                    sum &&
+                    `${sum.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum.toCredit ?? 0, 'CNY')}`,
                 },
                 {
                   key: 'withdraw',
@@ -424,7 +426,7 @@ const RefundPage: React.FC = () => {
                   help: HELP.withdraw,
                   value: sum?.withdraw,
                   currency: 'CNY',
-                  sub: `${sum?.withdrawCount ?? 0} 笔`,
+                  sub: sum && `${sum.withdrawCount ?? 0} 笔`,
                 },
               ]
             : undefined

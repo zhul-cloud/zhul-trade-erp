@@ -1134,9 +1134,10 @@ function checkSource(src, rel) {
       );
   });
 
-  // 搜索条件区的提示放不下（UI-139 C12）：一格至少 160 宽（FILTER_CELL），关键词两格至少 332 宽，
-  // 去掉放大镜、清空和帮助图标后约放 14 个字；名称作前缀的文本框和名称共用一格（约 136 宽可写字），
-  // 名称加提示超过 9 个字就会截断。完整搜索范围写在 FilterField 的 help 里
+  // 搜索条件区的提示放不下（UI-139 C12）：一格至少 148 宽（FILTER_CELL），关键词两格至少 308 宽，
+  // 去掉放大镜、清空和帮助图标后约 222 宽（14px 字约 15 个，留一字余量按 14 算）；名称作前缀的文本框
+  // 和名称共用一格，去掉内边距和清空图标后约 104 宽，名称加提示超过 7 个字就会截断（1366 宽实测）。
+  // 完整搜索范围写在 FilterField 的 help 里
   const textWidth = (t) =>
     [...t].reduce((a, c) => a + (/[\u2E80-\uFFFF]/.test(c) ? 1 : 0.55), 0);
   walk(sf, (n) => {
@@ -1172,12 +1173,15 @@ function checkSource(src, rel) {
     if (tag !== 'Input') return;
     const labelAttr = attrs(field).find((a) => attrName(a) === 'label');
     const label = labelAttr ? (stringOf(labelAttr.initializer) ?? '') : '';
+    // 提示和名称有两个字相同时 FilterField 会去掉提示（ListLayout 的 textPlaceholder），不会截断
+    for (let i = 0; i + 2 <= text.length; i += 1)
+      if (label.includes(text.slice(i, i + 2))) return;
     const total = textWidth(label) + textWidth(text);
-    // 占两格（span={2}）的文本框多约 11 个字的位置
+    // 占两格（span={2}）的文本框多一格加间距（160 宽，约 11 个字）
     const wide = attrs(field).some(
       (a) => attrName(a) === 'span' && /2/.test(a.getText(sf)),
     );
-    const limit = wide ? 20 : 9;
+    const limit = wide ? 18 : 7;
     if (total > limit)
       push(
         'filter-placeholder',

@@ -211,7 +211,6 @@ const LoginLogPage: React.FC = () => {
           <FilterField label="IP 地址" help="支持网段，如 192.168">
             <Input
               allowClear
-              placeholder="192.168"
               aria-label="IP 地址"
               maxLength={64}
               value={draft.ip}

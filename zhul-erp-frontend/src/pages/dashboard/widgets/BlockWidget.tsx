@@ -649,9 +649,9 @@ const Funnel: React.FC<{ steps: NonNullable<Block['steps']> }> = ({
   const max = Math.max(1, ...steps.map((x) => Number(x.value)));
   const first = steps[0];
   const last = steps[steps.length - 1];
-  // 各级都是 0（月初常见）：折成一行空态，不画 5 行空进度条（UI-139 C4）
+  // 各级都是 0（月初常见）：折成一行空态，不画 5 行空进度条（UI-139 C4）；统计期间写在卡片标题旁（period），这里不写死「本月」
   if (first && steps.every((x) => !Number(x.value))) {
-    return <EmptyState compact title={`本月还没有${first.label}`} />;
+    return <EmptyState compact title={`还没有${first.label}`} />;
   }
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
