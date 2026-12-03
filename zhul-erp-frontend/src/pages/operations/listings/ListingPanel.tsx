@@ -153,7 +153,7 @@ const CopySections: React.FC<{ sections: Section[] }> = ({ sections }) => {
         <div
           key={s.label}
           style={{
-            border: `1px solid ${palette.hairline}`,
+            background: palette.inset,
             borderRadius: 12,
             padding: '10px 12px',
           }}
@@ -360,7 +360,7 @@ const ReferencePicker: React.FC<{
               <div
                 key={key}
                 style={{
-                  border: `1px solid ${palette.hairline}`,
+                  background: palette.inset,
                   borderRadius: 12,
                   padding: '8px 12px',
                 }}
