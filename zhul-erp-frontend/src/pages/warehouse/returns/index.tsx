@@ -49,7 +49,12 @@ const ReturnsPage: React.FC = () => {
   const { palette } = useAppTheme();
   const url = useUrlFilter();
   const [status, setStatus] = useState<number | 'all'>(
-    url.keyword ? 'all' : RT_STATUS.PENDING,
+    // 工作台「退货待处理」带 ?tab=received 进来
+    url.keyword
+      ? 'all'
+      : url.tab === 'received'
+        ? RT_STATUS.RECEIVED
+        : RT_STATUS.PENDING,
   );
   const [keyword, setKeyword] = useState(url.keyword);
   const [query, setQuery] = useState(url.keyword);
