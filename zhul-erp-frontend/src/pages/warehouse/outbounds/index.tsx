@@ -50,12 +50,6 @@ import { HandOverModal, PackDrawer } from './dialogs';
 
 type Tab = 'pending' | 'packed' | 'handed' | 'all';
 
-const TAB_NAMES: Record<Tab, string> = {
-  pending: '待打包',
-  packed: '待交货代',
-  handed: '已交货代',
-  all: '全部',
-};
 const STATUS: Record<Tab, number | undefined> = {
   pending: 1,
   packed: 2,
@@ -376,16 +370,9 @@ const Outbounds: React.FC = () => {
         </FilterField>
         <FilterField
           label="状态"
-          // 原表格下方按状态显示的脚注（排序说明删去）
-          help={
-            tab === 'packed'
-              ? '勾选同一家货代的销售出库单合成一票快递，运费按计费重分摊'
-              : tab === 'handed'
-                ? '还没放进出运单的可以在详情里撤销交货代，回到待交货代'
-                : tab === 'all'
-                  ? '含已撤回的发货通知'
-                  : undefined
-          }
+          // 帮助图标固定显示，写各状态共用的说明，前缀宽度不随所选状态跳动（UI-139 C12）；
+          // 合并打包的规则在勾选后的提示里已有，这里不重复
+          help="已交货代、还没放进出运单的，可以在详情里撤销交货代；「全部」含已撤回的发货通知"
         >
           <Select<Tab>
             value={tab}
@@ -415,6 +402,10 @@ const Outbounds: React.FC = () => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
+          // 结果数交给 MainCard（单据按「张」），所选状态已写在状态下拉里（UI-139 C15）
+          count={selectable && selected.length > 0 ? undefined : total}
+          unit="张"
+          loading={loading}
           left={
             selectable && selected.length > 0 ? (
               <>
@@ -435,9 +426,7 @@ const Outbounds: React.FC = () => {
                   onClear={() => setSelected([])}
                 />
               </>
-            ) : (
-              `${TAB_NAMES[tab]} ${total} 张`
-            )
+            ) : undefined
           }
           right={
             selectable &&

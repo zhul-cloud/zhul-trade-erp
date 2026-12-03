@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import { CustomerCell } from '@/components/DocFields';
+import { EmptyState } from '@/components/EmptyState';
 import { MetricCard, MetricGrid } from '@/components/MetricCard';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
@@ -648,6 +649,10 @@ const Funnel: React.FC<{ steps: NonNullable<Block['steps']> }> = ({
   const max = Math.max(1, ...steps.map((x) => Number(x.value)));
   const first = steps[0];
   const last = steps[steps.length - 1];
+  // 各级都是 0（月初常见）：折成一行空态，不画 5 行空进度条（UI-139 C4）
+  if (first && steps.every((x) => !Number(x.value))) {
+    return <EmptyState compact title={`本月还没有${first.label}`} />;
+  }
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'grid', gap: 10 }}>

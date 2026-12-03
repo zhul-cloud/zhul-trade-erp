@@ -96,8 +96,13 @@ it('成本调整列表：月份合计卡片，只看有销售成本调整，来�
   mount(CostAdjustments);
   expect(await screen.findByText('CA20261205001')).toBeTruthy();
   expect(screen.getByText('CNY +1,284.06')).toBeTruthy();
+  // 销售成本调整的金额在页头汇总，不再塞进快捷筛选胶囊（UI-139 C15）
+  expect(screen.getByText('CNY +2,031.55')).toBeTruthy();
+  // 三项汇总成白卡，按原因的分布收进「调整单」旁的帮助图标（D76）
   expect(
-    screen.getByText('外币付款 9 · 采购订单费用 3 · 折价接收 2'),
+    screen.getByRole('img', {
+      name: '外币付款 9 · 采购订单费用 3 · 折价接收 2',
+    }),
   ).toBeTruthy();
   expect(
     screen.getByText('FK20261205003').closest('a')?.getAttribute('href'),

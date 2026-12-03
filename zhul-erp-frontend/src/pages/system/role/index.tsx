@@ -40,7 +40,6 @@ import {
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -167,13 +166,12 @@ const RolePage: React.FC = () => {
   const access = useAccess();
 
   const [stats, setStats] = useState<RoleStats | null>(null);
-  /** 搜索条件：状态切换后立即查询，名称、编码点「查询」才生效 */
+  /** 搜索条件：状态切换后立即查询，名称点「查询」才生效 */
   const [filters, setFilters] = useState<{
     name?: string;
-    code?: string;
     status?: number;
   }>({});
-  const [draft, setDraft] = useState<{ name?: string; code?: string }>({});
+  const [draft, setDraft] = useState<{ name?: string }>({});
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
 
@@ -526,13 +524,13 @@ const RolePage: React.FC = () => {
     setFilters({
       ...filters,
       name: draft.name?.trim() || undefined,
-      code: draft.code?.trim() || undefined,
     });
 
   const permCheckedCount = checkedKeys.length;
 
   return (
     <>
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15，与用户管理一致）；统计未到时显示「—」 */}
       <PageHeader
         extra={
           canAdd && (
@@ -545,31 +543,29 @@ const RolePage: React.FC = () => {
             </Button>
           )
         }
+        summary={[
+          {
+            key: 'total',
+            label: '角色总数',
+            value: stats?.total,
+            sub: stats
+              ? `覆盖 ${stats.deptCoverage} 个部门 · 启用占比 ${stats.enabledRate}%`
+              : undefined,
+          },
+          {
+            key: 'builtIn',
+            label: '内置角色',
+            help: '不可删除',
+            value: stats?.builtInCount,
+          },
+          {
+            key: 'custom',
+            label: '自定义角色',
+            help: '可自由配置',
+            value: stats?.customCount,
+          },
+        ]}
       />
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'total',
-              label: '角色总数',
-              value: stats.total,
-              sub: `覆盖 ${stats.deptCoverage} 个部门 · 启用占比 ${stats.enabledRate}%`,
-            },
-            {
-              key: 'builtIn',
-              label: '内置角色',
-              help: '不可删除',
-              value: stats.builtInCount,
-            },
-            {
-              key: 'custom',
-              label: '自定义角色',
-              help: '可自由配置',
-              value: stats.customCount,
-            },
-          ]}
-        />
-      )}
       <FilterCard
         onSearch={search}
         onReset={() => {
@@ -578,19 +574,7 @@ const RolePage: React.FC = () => {
           // 条件清空时 ProTable 不会自动回到第 1 页
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
-        // 角色编码是系统内部标识，按编码查的人少，收进「更多筛选」（UI-139 C17）
-        more={
-          <FilterField label="角色编码">
-            <Input
-              allowClear
-              aria-label="角色编码"
-              value={draft.code}
-              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-              onPressEnter={search}
-            />
-          </FilterField>
-        }
-        moreCount={filters.code ? 1 : 0}
+        // 角色编码是系统内部标识（ROLE_WH 一类），不再单独给筛选框（UI-139 C12、C17）
       >
         <FilterField label="角色名称" span={2}>
           <Input

@@ -15,7 +15,6 @@ import {
   MainCard,
   PageHeader,
   QuickFilters,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -496,49 +495,48 @@ const PurchaseOrderList: React.FC = () => {
 
   return (
     <div>
-      <PageHeader help={HELP.page} />
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'ordered',
-              label: '本月已下单',
-              value: stats.monthOrderedCny,
-              currency: 'CNY',
-              sub: `${stats.monthOrderedCount} 张`,
-            },
-            {
-              key: 'bargain',
-              label: '本月砍价合计',
-              help: HELP.bargain,
-              value: stats.monthBargain,
-              currency: 'CNY',
-              sub:
-                stats.monthBargainRate == null
-                  ? undefined
-                  : `砍价率 ${stats.monthBargainRate.toFixed(2)}%`,
-            },
-            {
-              key: 'pending',
-              label: '待发货',
-              help: HELP.pendingShip,
-              value: `${stats.pendingShip} 张`,
-            },
-            {
-              key: 'stale',
-              label: '久放草稿',
-              help: HELP.staleDrafts,
-              value: stats.staleDrafts,
-            },
-            {
-              key: 'cancelled',
-              label: '来源订单已取消',
-              help: HELP.orderCancelled,
-              value: stats.orderCancelled,
-            },
-          ]}
-        />
-      )}
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」；本月指标不随下单日期筛选变，标题写明「本月」 */}
+      <PageHeader
+        help={HELP.page}
+        summary={[
+          {
+            key: 'ordered',
+            label: '本月已下单',
+            value: stats?.monthOrderedCny,
+            currency: 'CNY',
+            sub: stats && `${stats.monthOrderedCount} 张`,
+          },
+          {
+            key: 'bargain',
+            label: '本月砍价合计',
+            help: HELP.bargain,
+            value: stats?.monthBargain,
+            currency: 'CNY',
+            sub:
+              stats?.monthBargainRate == null
+                ? undefined
+                : `砍价率 ${stats.monthBargainRate.toFixed(2)}%`,
+          },
+          {
+            key: 'pending',
+            label: '待发货',
+            help: HELP.pendingShip,
+            value: stats && `${stats.pendingShip} 张`,
+          },
+          {
+            key: 'stale',
+            label: '久放草稿',
+            help: HELP.staleDrafts,
+            value: stats?.staleDrafts,
+          },
+          {
+            key: 'cancelled',
+            label: '来源订单已取消',
+            help: HELP.orderCancelled,
+            value: stats?.orderCancelled,
+          },
+        ]}
+      />
 
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
@@ -587,7 +585,7 @@ const PurchaseOrderList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="采购订单编号、供应商或店铺、型号"
+                placeholder="单号、供应商、型号"
                 aria-label="关键词"
                 onPressEnter={search}
               />
@@ -639,6 +637,7 @@ const PurchaseOrderList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
           quick={
             <QuickFilters

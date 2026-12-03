@@ -32,7 +32,6 @@ import {
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -425,7 +424,31 @@ const QuotationList: React.FC = () => {
 
   return (
     <div>
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」 */}
       <PageHeader
+        summary={[
+          {
+            key: 'won',
+            label: '本月成交',
+            help: HELP.monthWon,
+            value: stats?.monthWonCount,
+            sub:
+              stats &&
+              `成交金额 ${formatAmount(stats.monthWonAmountCny, 'CNY')} · 净利润 ${formatAmount(stats.monthWonNetProfitCny, 'CNY')}`,
+          },
+          {
+            key: 'margin',
+            label: '本月平均毛利率',
+            help: HELP.monthMargin,
+            value: stats && formatMargin(stats.monthAvgMargin),
+          },
+          {
+            key: 'floor',
+            label: '本月低于红线',
+            help: HELP.belowFloor,
+            value: stats?.monthBelowFloorCount,
+          },
+        ]}
         extra={
           <>
             <Button
@@ -446,32 +469,6 @@ const QuotationList: React.FC = () => {
           </>
         }
       />
-
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'won',
-              label: '本月成交',
-              help: HELP.monthWon,
-              value: stats.monthWonCount,
-              sub: `成交金额 ${formatAmount(stats.monthWonAmountCny, 'CNY')} · 净利润 ${formatAmount(stats.monthWonNetProfitCny, 'CNY')}`,
-            },
-            {
-              key: 'margin',
-              label: '本月平均毛利率',
-              help: HELP.monthMargin,
-              value: formatMargin(stats.monthAvgMargin),
-            },
-            {
-              key: 'floor',
-              label: '本月低于红线',
-              help: HELP.belowFloor,
-              value: stats.monthBelowFloorCount,
-            },
-          ]}
-        />
-      )}
 
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
@@ -551,6 +548,7 @@ const QuotationList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<QuotationListItem>

@@ -208,10 +208,10 @@ const LoginLogPage: React.FC = () => {
         }}
         moreCount={filters.ip ? 1 : 0}
         more={
-          <FilterField label="IP 地址">
+          <FilterField label="IP 地址" help="支持网段，如 192.168">
             <Input
               allowClear
-              placeholder="支持网段，如 192.168"
+              placeholder="192.168"
               aria-label="IP 地址"
               maxLength={64}
               value={draft.ip}
@@ -269,14 +269,14 @@ const LoginLogPage: React.FC = () => {
         </FilterField>
       </FilterCard>
       <MainCard
+        // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+        count={selectedRowKeys.length > 0 ? undefined : total}
         left={
-          selectedRowKeys.length > 0 ? (
+          selectedRowKeys.length > 0 && (
             <SelectionCount
               count={selectedRowKeys.length}
               onClear={() => setSelectedRowKeys([])}
             />
-          ) : total === undefined ? undefined : (
-            `共 ${total} 条`
           )
         }
         right={

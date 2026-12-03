@@ -339,7 +339,12 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={total}
+        unit="张"
+        loading={loading}
+      >
         <Table<RefundRequest>
           rowKey="id"
           loading={loading}

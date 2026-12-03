@@ -467,7 +467,12 @@ const RecordsTab: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={total}
+        unit="张"
+        loading={loading}
+      >
         <Table<ReceiptRow>
           rowKey="id"
           columns={columnsSet.columns}

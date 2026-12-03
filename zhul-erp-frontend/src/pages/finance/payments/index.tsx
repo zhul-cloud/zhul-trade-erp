@@ -13,7 +13,6 @@ import {
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -353,9 +352,10 @@ const PaymentRecords: React.FC = () => {
 
   return (
     <div>
-      <PageHeader help={HELP.page} />
-      <SummaryBar
-        items={[
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15）；按当前搜索条件统计 */}
+      <PageHeader
+        help={HELP.page}
+        summary={[
           {
             key: 'total',
             label: '付款合计',
@@ -498,6 +498,7 @@ const PaymentRecords: React.FC = () => {
       <MainCard
         settings={columnsSet.settings}
         count={error ? undefined : total}
+        unit="张"
         loading={loading}
       >
         <Table<Payment>

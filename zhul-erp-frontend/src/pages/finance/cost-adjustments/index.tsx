@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterField,
   MainCard,
@@ -54,7 +54,8 @@ const CostAdjustmentsPage: React.FC = () => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [form] = Form.useForm();
-  const [filters, setFilters] = useState<Filters>({ month: thisMonth() });
+  // 默认看全部月份（UI-139 C4）：月初默认当月几乎总是空表；接口只能按月份筛，做不了「近 30 天」
+  const [filters, setFilters] = useState<Filters>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<CostAdjust[]>([]);
@@ -229,6 +230,13 @@ const CostAdjustmentsPage: React.FC = () => {
             value: <SignedMoney value={summary?.stockAmount} yuan />,
           },
           {
+            key: 'cogs',
+            label: `${monthLabel}销售成本调整`,
+            value: summary ? (
+              <SignedMoney value={summary.cogsAmount} yuan />
+            ) : undefined,
+          },
+          {
             key: 'count',
             label: `${monthLabel}调整单`,
             value: summary ? `${summary.count} 张` : undefined,
@@ -238,7 +246,7 @@ const CostAdjustmentsPage: React.FC = () => {
       />
       <FilterCard
         form={form}
-        initialValues={{ month: dayjs() }}
+        initialValues={{}}
         onSearch={(v) => {
           const month = v.month as Dayjs | undefined;
           setFilters((f) => ({
@@ -250,8 +258,7 @@ const CostAdjustmentsPage: React.FC = () => {
           setPage(1);
         }}
         onReset={() => {
-          form.setFieldsValue({ month: dayjs() });
-          setFilters({ month: thisMonth() });
+          setFilters({});
           setPage(1);
         }}
       >
@@ -296,23 +303,12 @@ const CostAdjustmentsPage: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
           quick={
-            // 原「销售成本调整」卡片是条件类，改为快捷筛选，数字仍按所选月份统计
+            // 原「销售成本调整」卡片是条件类，改为快捷筛选；胶囊只写名称，金额在页头汇总（UI-139 C15）
             <QuickFilters
-              options={[
-                {
-                  value: 'cogs',
-                  label: '只看有销售成本调整',
-                  // 当月没有调整时只写名称，不写「—」
-                  count: summary?.cogsAmount ? (
-                    <>
-                      {`${monthLabel} `}
-                      <SignedMoney value={summary.cogsAmount} yuan />
-                    </>
-                  ) : undefined,
-                },
-              ]}
+              options={[{ value: 'cogs', label: '只看有销售成本调整' }]}
               value={filters.cogsOnly ? ['cogs'] : []}
               onChange={(v) => {
                 setFilters((f) => ({ ...f, cogsOnly: v.length > 0 }));
@@ -340,12 +336,33 @@ const CostAdjustmentsPage: React.FC = () => {
             dataSource={rows}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                noFilter
-                  ? `${parsed.month ?? ''} 没有成本调整`
-                  : '没有符合条件的成本调整',
+              emptyText: listEmpty({
                 loading,
-              ),
+                noun: '成本调整',
+                filtered: !noFilter,
+                onClear: () => {
+                  form.resetFields();
+                  setFilters({});
+                  setPage(1);
+                },
+                // 只选了月份：给「查看全部月份」，不让人以为没有数据
+                empty: parsed.month
+                  ? {
+                      title: `${parsed.month} 没有成本调整`,
+                      action: (
+                        <Button
+                          onClick={() => {
+                            form.setFieldsValue({ month: undefined });
+                            setFilters((f) => ({ ...f, month: undefined }));
+                            setPage(1);
+                          }}
+                        >
+                          查看全部月份
+                        </Button>
+                      ),
+                    }
+                  : { title: '还没有成本调整' },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

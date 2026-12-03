@@ -20,13 +20,13 @@ import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { KeywordInput } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
-  HelpTip,
   MainCard,
   PageHeader,
   type Scope,
@@ -301,6 +301,7 @@ const PendingTab: React.FC<{
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [person, setPerson] = useState<number>();
+  const [keyword, setKeyword] = useState('');
   const [items, setItems] = useState<AdvanceItem[]>([]);
   const [reminders, setReminders] = useState<RefundReminder[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -345,13 +346,15 @@ const PendingTab: React.FC<{
     }
     return [...m].map(([value, label]) => ({ value, label }));
   }, [items]);
-  const shown = useMemo(
-    () =>
-      scope === 'all' && person != null
-        ? items.filter((i) => i.advanceUserId === person)
-        : items,
-    [items, scope, person],
-  );
+  // 待报销是一次取全的短列表，在本页过滤、改了就生效（规范「搜索条件区」前端过滤的例外）
+  const shown = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return items.filter(
+      (i) =>
+        (scope !== 'all' || person == null || i.advanceUserId === person) &&
+        (!kw || `${i.sourceNo} ${i.description}`.toLowerCase().includes(kw)),
+    );
+  }, [items, scope, person, keyword]);
   const chosen = useMemo(
     () => items.filter((i) => selected.includes(keyOf(i))),
     [items, selected],
@@ -473,6 +476,33 @@ const PendingTab: React.FC<{
 
   return (
     <div>
+      <FilterCard
+        onReset={() => {
+          setKeyword('');
+          setPerson(undefined);
+        }}
+      >
+        <FilterField label="关键词" span={2}>
+          <KeywordInput
+            placeholder="来源单号、说明"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+        </FilterField>
+        {scope === 'all' && (
+          <FilterField label="垫付人" help={HELP.allPeople}>
+            <Select
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              placeholder="全部"
+              aria-label="垫付人"
+              value={person}
+              onChange={setPerson}
+              options={people}
+            />
+          </FilterField>
+        )}
+      </FilterCard>
       {reminders.length > 0 && (
         <Alert
           type="warning"
@@ -501,28 +531,7 @@ const PendingTab: React.FC<{
           }
         />
       )}
-      <MainCard
-        left={
-          scope === 'all' ? (
-            <>
-              {`共 ${shown.length} 项`}
-              <Select
-                allowClear
-                showSearch={{ optionFilterProp: 'label' }}
-                placeholder="垫付人"
-                aria-label="垫付人"
-                style={{ width: 160 }}
-                value={person}
-                onChange={setPerson}
-                options={people}
-              />
-              <HelpTip title={HELP.allPeople} />
-            </>
-          ) : (
-            `共 ${shown.length} 项`
-          )
-        }
-      >
+      <MainCard count={shown.length} unit="项" loading={loading}>
         <Table<AdvanceItem>
           rowKey={keyOf}
           loading={loading}
@@ -533,7 +542,18 @@ const PendingTab: React.FC<{
             selectedRowKeys: selected,
             onChange: (keys) => setSelected(keys as string[]),
           }}
-          locale={{ emptyText: tableEmpty('没有待报销的垫付', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              noun: '垫付',
+              filtered: !!keyword.trim() || (scope === 'all' && person != null),
+              onClear: () => {
+                setKeyword('');
+                setPerson(undefined);
+              },
+              empty: { title: '没有待报销的垫付' },
+            }),
+          }}
           scroll={{ x: tableScrollX(columns) }}
         />
         <div
@@ -760,6 +780,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         settings={columnsSet.settings}
         // 结果数交给 MainCard：第一次加载中不显示「共 0 条」，带千分位（UI-139 harden）
         count={picked.length > 0 ? undefined : total}
+        unit="张"
         loading={loading}
         left={
           picked.length > 0 ? (

@@ -311,12 +311,15 @@ const ReceivablesPage: React.FC = () => {
     },
   ];
 
-  // 数据回来前不写「共 0 个客户 · 合计 CNY 0.00」（UI-139 C7）
-  const footer = !data
+  // 结果数交给 MainCard（数据回来前不显示，UI-139 C7）；没有筛选时合计就是页头的「应收未收」，
+  // 只在筛选后写「筛选合计」，不重复同一组数（UI-139 C15）
+  const count = !data
     ? undefined
     : view === 'customer'
-      ? `共 ${groups.length} 个客户 · 合计 ${cny(filteredCny)}`
-      : `共 ${rows.length} 张订单 · 合计 ${cny(filteredCny)}`;
+      ? groups.length
+      : rows.length;
+  const filteredTotal =
+    data && hasFilter(filters) ? `筛选合计 ${cny(filteredCny)}` : undefined;
 
   return (
     <div>
@@ -384,7 +387,10 @@ const ReceivablesPage: React.FC = () => {
         </FilterField>
       </FilterCard>
       <MainCard
-        left={footer}
+        count={count}
+        unit={view === 'customer' ? '个客户' : '张订单'}
+        loading={loading}
+        left={filteredTotal}
         right={
           <Segmented
             value={view}
@@ -460,7 +466,6 @@ const ReceivablesPage: React.FC = () => {
             pagination={{
               ...PAGER_STYLE,
               pageSize,
-              showTotal: () => footer,
               onShowSizeChange: (_, n) => setPageSize(n),
             }}
           />
@@ -484,7 +489,6 @@ const ReceivablesPage: React.FC = () => {
             pagination={{
               ...PAGER_STYLE,
               pageSize,
-              showTotal: () => footer,
               onShowSizeChange: (_, n) => setPageSize(n),
             }}
           />

@@ -17,6 +17,7 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { DEFAULT_PROVINCE, ProvinceSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -46,10 +47,13 @@ const TransitTimes: React.FC = () => {
   const access = useAccess();
   const canEdit = !!access['system:transit-time:edit'];
   const [carrier, setCarrier] = useState<string>();
-  const [province, setProvince] = useState('');
+  /** 省份筛选：DEFAULT_PROVINCE 表示只看「默认（不分省份）」的规则 */
+  const [province, setProvince] = useState<string>();
   const [query, setQuery] = useState<{ carrier?: string; province?: string }>(
     {},
   );
+  /** 用过的快递公司：常用清单加上出现过的，不随当前查询结果变少（选了中通后还能换 EMS） */
+  const [seenCarriers, setSeenCarriers] = useState<string[]>([]);
   const [rows, setRows] = useState<TransitTime[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
@@ -61,7 +65,15 @@ const TransitTimes: React.FC = () => {
     setLoading(true);
     setError(undefined);
     try {
-      setRows(await transitApi.list(query));
+      const onlyDefault = query.province === DEFAULT_PROVINCE;
+      // 接口按省份模糊匹配、不能筛空省份：只看默认规则时取全部再在本页过滤（规则只有几十条，不分页）
+      const list = await transitApi.list(
+        onlyDefault ? { carrier: query.carrier } : query,
+      );
+      setRows(onlyDefault ? list.filter((r) => !r.originProvince) : list);
+      setSeenCarriers((old) => [
+        ...new Set([...old, ...list.map((r) => r.carrier)]),
+      ]);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
@@ -81,7 +93,9 @@ const TransitTimes: React.FC = () => {
       .catch(() => setSavedDays(undefined));
   }, []);
 
-  const carriers = [...new Set(rows.map((r) => r.carrier))];
+  const carriers = [
+    ...new Set([...CARRIERS.map((c) => c.value), ...seenCarriers]),
+  ];
 
   const confirmDanger = useConfirmDanger();
   const columns: TableColumnsType<TransitTime> = [
@@ -223,12 +237,10 @@ const TransitTimes: React.FC = () => {
         </Card>
       </div>
       <FilterCard
-        onSearch={() =>
-          setQuery({ carrier, province: province.trim() || undefined })
-        }
+        onSearch={() => setQuery({ carrier, province })}
         onReset={() => {
           setCarrier(undefined);
-          setProvince('');
+          setProvince(undefined);
           setQuery({});
         }}
       >
@@ -243,13 +255,10 @@ const TransitTimes: React.FC = () => {
           />
         </FilterField>
         <FilterField label="发货省份">
-          <Input
-            allowClear
+          <ProvinceSelect
+            withDefault
             value={province}
-            onChange={(e) => setProvince(e.target.value)}
-            onPressEnter={() =>
-              setQuery({ carrier, province: province.trim() || undefined })
-            }
+            onChange={setProvince}
             aria-label="发货省份"
           />
         </FilterField>
@@ -368,11 +377,11 @@ const RuleModal: React.FC<{
         </div>
         <div>
           {label('发货省份')}
-          <Input
+          {/* 从 34 个省级行政区里选，不再手打（「新彊」这类错字会生成一条匹配不到的规则）；不选就是默认天数 */}
+          <ProvinceSelect
             value={province}
-            maxLength={16}
-            onChange={(e) => setProvince(e.target.value)}
-            placeholder="留空表示这家快递的默认天数"
+            onChange={(v) => setProvince(v ?? '')}
+            placeholder="默认（不分省份）"
             aria-label="发货省份"
           />
         </div>
@@ -403,7 +412,7 @@ const RuleModal: React.FC<{
         </div>
       </div>
       <div style={{ fontSize: 12, color: palette.mute, marginTop: 12 }}>
-        省份写简称或全称都可以（「广东省」会存成「广东」）；同一快递公司同一省份只能有一条。
+        不选省份就是这家快递的默认天数；同一快递公司同一省份只能有一条。
       </div>
     </Modal>
   );

@@ -302,7 +302,7 @@ const SalesReturnsPage: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="退货单号、订单编号、型号"
+                placeholder="单号、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />
@@ -361,6 +361,7 @@ const SalesReturnsPage: React.FC = () => {
       <MainCard
         settings={columnsSet.settings}
         count={error ? undefined : total}
+        unit="张"
         loading={loading}
       >
         <Table<SalesReturn>

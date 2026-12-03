@@ -180,6 +180,7 @@ const PeriodsPage: React.FC = () => {
       ) : (
         <MainCard
           count={rows.length}
+          unit="个月"
           loading={loading}
           left={
             // 整表都是人民币：币种写在工具栏，单元格只写数字（S12）

@@ -84,6 +84,8 @@ const RULE_NAMES = new Set([
   'unit-digits',
   'profit-color',
   'list-race',
+  'filter-placeholder',
+  'count-left',
 ]);
 
 /**
@@ -1129,6 +1131,78 @@ function checkSource(src, rel) {
         'warn',
         `输入框提示 ${text.length} 个字，单行输入框里可能显示不全`,
         line,
+      );
+  });
+
+  // 搜索条件区的提示放不下（UI-139 C12）：一格至少 160 宽（FILTER_CELL），关键词两格至少 332 宽，
+  // 去掉放大镜、清空和帮助图标后约放 14 个字；名称作前缀的文本框和名称共用一格（约 136 宽可写字），
+  // 名称加提示超过 9 个字就会截断。完整搜索范围写在 FilterField 的 help 里
+  const textWidth = (t) =>
+    [...t].reduce((a, c) => a + (/[\u2E80-\uFFFF]/.test(c) ? 1 : 0.55), 0);
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText() !== 'placeholder') return;
+    const text = stringOf(n.initializer);
+    if (text === null || text === '全部' || inExempt(n.getStart(sf))) return;
+    const el = n.parent.parent;
+    let field = null;
+    for (let p = el.parent; p; p = p.parent) {
+      if (ts.isJsxElement(p) && tagName(p.openingElement) === 'FilterField') {
+        field = p.openingElement;
+        break;
+      }
+    }
+    if (!field) return;
+    const tag = tagName(el);
+    const keyword =
+      tag === 'KeywordInput' ||
+      attrs(el).some(
+        (a) => attrName(a) === 'prefix' && /Search/.test(a.getText(sf)),
+      );
+    const line = lineOf(n.getStart(sf));
+    if (keyword) {
+      if (textWidth(text) > 14)
+        push(
+          'filter-placeholder',
+          'error',
+          `关键词提示约 ${Math.ceil(textWidth(text))} 个字，搜索框里放不下（最多约 14 个字）；只写最常用的两三项，完整范围放 FilterField 的 help`,
+          line,
+        );
+      return;
+    }
+    if (tag !== 'Input') return;
+    const labelAttr = attrs(field).find((a) => attrName(a) === 'label');
+    const label = labelAttr ? (stringOf(labelAttr.initializer) ?? '') : '';
+    const total = textWidth(label) + textWidth(text);
+    // 占两格（span={2}）的文本框多约 11 个字的位置
+    const wide = attrs(field).some(
+      (a) => attrName(a) === 'span' && /2/.test(a.getText(sf)),
+    );
+    const limit = wide ? 20 : 9;
+    if (total > limit)
+      push(
+        'filter-placeholder',
+        'warn',
+        `名称「${label}」加提示约 ${Math.ceil(total)} 个字，和名称挤在一格里会被截断；提示缩短或放进 help`,
+        line,
+      );
+  });
+
+  // 结果数交给 MainCard 的 count + unit（UI-139 C15）：不在 left 里自己拼「共 N 条 / 张」，
+  // 否则第一次加载先闪「共 0 条」、没有千分位，单位也各写各的
+  walk(sf, (n) => {
+    if (
+      !(ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) ||
+      tagName(n) !== 'MainCard'
+    )
+      return;
+    const left = attrs(n).find((a) => attrName(a) === 'left');
+    if (!left?.initializer || inExempt(left.getStart(sf))) return;
+    if (/共 ?(\$\{|\{)/.test(left.initializer.getText(sf)))
+      push(
+        'count-left',
+        'error',
+        'MainCard 的 left 里自己拼了「共 N …」：结果数传 count，单位传 unit（单据「张」、记录和档案「条」，其他写对象如「个客户」）',
+        lineOf(left.getStart(sf)),
       );
   });
 

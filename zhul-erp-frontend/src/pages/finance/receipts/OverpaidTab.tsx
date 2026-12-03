@@ -176,12 +176,9 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
 
   return (
     <MainCard
-      left={
-        <>
-          {`共 ${rows?.length ?? 0} 条`}
-          <HelpTip title={OVERPAID_HELP.list} />
-        </>
-      }
+      // 结果数交给 MainCard：数据未到时不先写「共 0 条」（UI-139 C15）
+      count={rows?.length}
+      left={<HelpTip title={OVERPAID_HELP.list} />}
     >
       <Table<Overpaid>
         rowKey={(r) => `${r.ownerType}-${r.ownerId}`}

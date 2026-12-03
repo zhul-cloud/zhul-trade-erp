@@ -603,6 +603,7 @@ const PiList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
           quick={
             <QuickFilters

@@ -674,7 +674,8 @@ const RequirementList: React.FC = () => {
               key: 'drafts',
               label: '草稿采购订单',
               help: HELP.drafts,
-              value: (
+              // 为 0 时没有可去的地方，按普通数字写，不用链接色强调（UI-139 C15 零值约定）
+              value: stats.drafts ? (
                 <button
                   type="button"
                   className="zhul-link"
@@ -682,6 +683,8 @@ const RequirementList: React.FC = () => {
                 >
                   {stats.drafts}
                 </button>
+              ) : (
+                0
               ),
             },
           ]

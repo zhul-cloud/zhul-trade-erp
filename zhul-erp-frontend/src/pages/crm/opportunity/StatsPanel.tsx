@@ -2,7 +2,6 @@ import { useSearchParams } from '@umijs/max';
 import { Segmented, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
 import React, { useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
 import {
   CardTitle,
   FilterCard,
@@ -14,6 +13,7 @@ import {
 import StatsRangeFilter, {
   presetRange,
   type RangePreset,
+  statsEmpty,
 } from '@/components/StatsRangeFilter';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -26,7 +26,8 @@ import {
 
 type GroupBy = 'channel' | 'owner' | 'date';
 
-const PRESETS: RangePreset[] = [
+/** 工作台商机卡片能带过来的区间（快捷期间按统计页统一的一套，今天、昨天、近 7 天显示为自定义） */
+const LINK_PRESETS: RangePreset[] = [
   'today',
   'yesterday',
   'week',
@@ -53,7 +54,8 @@ const StatsPanel: React.FC = () => {
   const { palette } = useAppTheme();
   // 从工作台商机统计卡片点「查看完整统计」时带 ?preset=，沿用卡片上选的区间
   const [search] = useSearchParams();
-  const initial = PRESETS.find((p) => p === search.get('preset')) ?? 'month';
+  const initial =
+    LINK_PRESETS.find((p) => p === search.get('preset')) ?? 'month';
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
     presetRange(initial),
   );
@@ -105,11 +107,7 @@ const StatsPanel: React.FC = () => {
       {/* 统计期间选了就生效 */}
       <FilterCard>
         <FilterField label="统计期间" span="auto">
-          <StatsRangeFilter
-            value={range}
-            onChange={setRange}
-            presets={PRESETS}
-          />
+          <StatsRangeFilter value={range} onChange={setRange} />
         </FilterField>
       </FilterCard>
       {error ? (
@@ -266,7 +264,12 @@ const StatsPanel: React.FC = () => {
               pagination={false}
               dataSource={rows}
               locale={{
-                emptyText: tableEmpty('这段时间没有新增商机', loading),
+                emptyText: statsEmpty(
+                  '这段时间没有新增商机',
+                  loading,
+                  range,
+                  setRange,
+                ),
               }}
               columns={[
                 { title: firstCol, dataIndex: 'label' },
