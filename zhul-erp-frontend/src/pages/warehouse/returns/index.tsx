@@ -81,14 +81,18 @@ const ReturnsPage: React.FC = () => {
     data: ReturnReceipt;
   }>();
   const [opening, setOpening] = useState<number>();
+  /** 快速点了两行时只认最后一次：先点的详情后到也不会盖掉后点的弹窗 */
+  const latestOpen = useLatestRequest();
   const openDialog = async (id: number, kind: 'receive' | 'dispose') => {
+    const current = latestOpen();
     setOpening(id);
     try {
-      setDialog({ kind, data: await returnApi.detail(id) });
+      const data = await returnApi.detail(id);
+      if (current()) setDialog({ kind, data });
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (current()) message.error(readBizError(e).message);
     } finally {
-      setOpening(undefined);
+      if (current()) setOpening(undefined);
     }
   };
   const done = () => {

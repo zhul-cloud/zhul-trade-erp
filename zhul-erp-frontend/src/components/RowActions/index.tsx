@@ -83,16 +83,18 @@ const PrimarySlot: React.FC<{ action: RowPrimary | Falsy; slot?: string }> = ({
     return slot ? (
       <span aria-hidden style={{ width: primaryWidth(slot), flex: 'none' }} />
     ) : null;
+  // 处理中只显示转圈、不显示文字：转圈占的宽度不另加，按钮宽度不变，后面的图标不挪位
   const btn = (
     <Button
       size="small"
       icon={a.icon}
       loading={a.loading}
+      aria-label={a.loading ? a.label : undefined}
       disabled={!!a.disabledReason}
       onClick={a.onClick}
-      style={{ minWidth: slot ? primaryWidth(slot) : undefined, flex: 'none' }}
+      style={{ minWidth: primaryWidth(slot ?? a.label), flex: 'none' }}
     >
-      {a.label}
+      {a.loading ? null : a.label}
     </Button>
   );
   // 置灰的按钮收不到悬停：套一层 span 让原因能显示

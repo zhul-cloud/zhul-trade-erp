@@ -217,6 +217,23 @@ const IndexTasksPage: React.FC = () => {
     }
   };
 
+  /** 行内「标为已提交」：只转本行的按钮，不动批量按钮，也不清掉别的勾选 */
+  const submitOne = async (r: IndexRecord) => {
+    setSubmitting(r.id);
+    try {
+      const res = await indexApi.submit([r.id]);
+      if (res.error) message.error(res.error);
+      else if (res.skipped) message.warning('没有标记：这条的状态不对');
+      else message.success('已标为已提交');
+      setSelected((s) => s.filter((x) => x.id !== r.id));
+      load();
+    } catch (e) {
+      message.error(readBizError(e).message);
+    } finally {
+      setSubmitting(undefined);
+    }
+  };
+
   const confirmIndexed = (ids: number[]) =>
     modal.confirm({
       title: `把 ${ids.length} 条标为已收录？`,
@@ -294,12 +311,17 @@ const IndexTasksPage: React.FC = () => {
         />
       ),
     },
-    {
-      title: '搜索引擎',
-      dataIndex: 'engine',
-      width: 90,
-      render: (v: string) => engineLabel(v),
-    },
+    // 「Google 待提交」里全是 Google，不显示搜索引擎列（腾出位置给行内「标为已提交」，1366 宽不横向滚动）
+    ...(tab === 'google_pending'
+      ? []
+      : [
+          {
+            title: '搜索引擎',
+            dataIndex: 'engine',
+            width: 90,
+            render: (v: string) => engineLabel(v),
+          },
+        ]),
     {
       title: (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -361,11 +383,7 @@ const IndexTasksPage: React.FC = () => {
               key: 'submit',
               label: '标为已提交',
               loading: submitting === r.id,
-              onClick: async () => {
-                setSubmitting(r.id);
-                await run(() => indexApi.submit([r.id]), '标为已提交');
-                setSubmitting(undefined);
-              },
+              onClick: () => submitOne(r),
             }
           }
           primarySlot={

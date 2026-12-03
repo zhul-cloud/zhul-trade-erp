@@ -7,7 +7,6 @@ import {
   Download,
   Eye,
   History,
-  Layers,
   Search,
   Settings,
   Sparkles,
@@ -505,7 +504,6 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                   {
                     key: 'combined',
                     label: '一起上传资料与营销',
-                    icon: <Layers size={16} />,
                   },
                 ],
               },

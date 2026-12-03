@@ -362,13 +362,12 @@ const QuotationList: React.FC = () => {
               },
             ]}
             more={[
-              // 非草稿也给出置灰的「删除」并写原因：每行都有「更多」，图标位置一致（UI-139 C9）
-              {
+              // 只有草稿能删除；「更多」在最后一位，非草稿行不显示也不让前面的图标挪位
+              draft && {
                 key: 'delete',
                 label: '删除',
                 icon: <Trash2 size={16} />,
                 danger: true,
-                disabledReason: draft ? undefined : '只有草稿能删除',
               },
             ]}
             onMore={() =>

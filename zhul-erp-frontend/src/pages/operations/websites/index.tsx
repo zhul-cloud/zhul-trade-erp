@@ -200,7 +200,8 @@ const WebsitesPage: React.FC = () => {
     {
       title: '最近发布',
       key: 'release',
-      width: 212,
+      // 第二行（发布人 · 时间 · 商品数）本来就折成两行，收窄不影响；给行内「接管」腾位置，1366 宽不横向滚动
+      width: 192,
       render: (_, s) => <LastReleaseCell site={s} />,
     },
     {

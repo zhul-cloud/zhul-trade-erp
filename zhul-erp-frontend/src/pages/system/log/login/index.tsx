@@ -89,12 +89,15 @@ const LoginLogPage: React.FC = () => {
   /** 强制下线：工具栏批量（勾选的行）与行内单条共用 */
   const handleForceLogout = (rows: LoginLogItem[] = selectedRows) => {
     const count = rows.length;
+    // 行内单条用单数措辞（UI-139 C9 复审）
+    const batch = rows === selectedRows;
     confirmDanger({
-      title:
-        rows === selectedRows
-          ? `强制下线选中的 ${count} 个会话？`
-          : `强制下线「${rows[0]?.operatorName ?? ''}」的这个会话？`,
-      content: '这些会话会立即退出登录，用户需要重新登录才能继续使用。',
+      title: batch
+        ? `强制下线选中的 ${count} 个会话？`
+        : `强制下线「${rows[0]?.operatorName ?? ''}」的这个会话？`,
+      content: batch
+        ? '这些会话会立即退出登录，用户需要重新登录才能继续使用。'
+        : '这个会话会立即退出登录，用户需要重新登录才能继续使用。',
       okText: '强制下线',
       // 按钮转圈由确认框按 onOk 的 Promise 自动处理
       onOk: async () => {
@@ -104,7 +107,9 @@ const LoginLogPage: React.FC = () => {
             .filter((id): id is number => id != null);
           const result = await forceLogout(sessionIds);
           if (result.failCount === 0) {
-            message.success(`已强制下线 ${result.successCount} 个会话`);
+            message.success(
+              batch ? `已强制下线 ${result.successCount} 个会话` : '已强制下线',
+            );
           } else if (result.successCount > 0) {
             // 后端按会话逐条计数（同一用户可能选了多行），所以写「个会话」不写「名用户」；
             // 失败的原因同下：重试也下线不了，不写「请重试」
@@ -112,9 +117,12 @@ const LoginLogPage: React.FC = () => {
               `已强制下线 ${result.successCount} 个会话；另有 ${result.failCount} 个没能下线：会话已结束，或不属于本公司账号`,
             );
           } else {
+            // 后端按会话已结束（已退出或过期）、不属于本公司账号两种情况记失败（LogServiceImpl.forceLogout）
+            const reason = '会话已结束，或不属于本公司账号';
             message.error(
-              // 后端按会话已结束（已退出或过期）、不属于本公司账号两种情况记失败（LogServiceImpl.forceLogout）
-              `所选 ${result.failCount} 个会话都没能下线：会话已结束，或不属于本公司账号`,
+              batch
+                ? `所选 ${result.failCount} 个会话都没能下线：${reason}`
+                : `没能下线：${reason}`,
             );
           }
           setSelectedRowKeys([]);
@@ -131,7 +139,7 @@ const LoginLogPage: React.FC = () => {
     {
       title: '用户名',
       dataIndex: 'operatorName',
-      width: 180,
+      width: 150,
       search: false,
       render: ellipsisRender,
     },
@@ -164,7 +172,8 @@ const LoginLogPage: React.FC = () => {
     {
       title: '登录地点',
       dataIndex: 'location',
-      width: 120,
+      // 后端目前一律记「未知」（LogServiceImpl），96 放得下；省出位置给操作列，1366 宽不横向滚动
+      width: 96,
       ellipsis: true,
       search: false,
       render: (_, r) => (

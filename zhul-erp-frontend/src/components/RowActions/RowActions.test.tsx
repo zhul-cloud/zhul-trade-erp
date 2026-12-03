@@ -74,6 +74,24 @@ describe('操作列 RowActions（UI-139 C9）', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('主动作处理中只显示转圈，按钮仍按文字宽度占位（不挤动后面的图标）', () => {
+    render(
+      h(RowActions, {
+        primary: {
+          key: 'submit',
+          label: '标为已提交',
+          loading: true,
+          onClick: jest.fn(),
+        },
+        primarySlot: '标为已提交',
+      }),
+    );
+    const btn = screen.getByRole('button', { name: '标为已提交' });
+    expect(btn.textContent).toBe('');
+    // 小号按钮 16 + 5 字 × 14
+    expect(btn.style.minWidth).toBe('86px');
+  });
+
   it('本行没有主动作时按 primarySlot 留出同宽空位，后面的图标位置不变', () => {
     const { container } = render(
       h(RowActions, {
