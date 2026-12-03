@@ -61,14 +61,43 @@ export const colId = (c: Col): string | undefined => {
   return undefined;
 };
 
-/** 列名：字符串标题，或 HeadHelp 这类带 title 属性的标题 */
+/** 表头元素里的文字：只取各层子节点里的字符串，不读嵌套元素的其他属性（帮助图标的说明不算） */
+const textOf = (n: React.ReactNode): string => {
+  if (typeof n === 'string' || typeof n === 'number') return String(n);
+  if (Array.isArray(n)) return n.map(textOf).join('');
+  if (isValidElement(n))
+    return textOf((n.props as { children?: React.ReactNode }).children);
+  return '';
+};
+
+/** 列名：字符串标题，或 HeadHelp 这类带 title 属性的标题，再不行取表头里的文字 */
 export const colLabel = (c: Col): string => {
   if (typeof c.title === 'string') return c.title;
   if (isValidElement(c.title)) {
     const t = (c.title.props as { title?: unknown }).title;
     if (typeof t === 'string') return t;
+    // 表头带帮助图标、排序按钮时取其中的文字，免得列设置里显示英文的列标识
+    const text = textOf(c.title).replace(/\s+/g, ' ').trim();
+    if (text) return text;
   }
   return colId(c) ?? '';
+};
+
+/**
+ * 拖动排序后保存的顺序：当前没显示的列（如按页签增减的列）不能从已保存的顺序里丢掉，
+ * 按原来的前一列放回去，切回有这一列的页签时位置不变
+ */
+export const keepAbsent = (next: string[], old: string[]): string[] => {
+  const out = [...next];
+  old.forEach((id, i) => {
+    if (out.includes(id)) return;
+    const prev = old
+      .slice(0, i)
+      .reverse()
+      .find((x) => out.includes(x));
+    out.splice(prev === undefined ? 0 : out.indexOf(prev) + 1, 0, id);
+  });
+  return out;
 };
 
 /**
@@ -388,7 +417,10 @@ export function useColumnSettings<C extends Col>(
     if (!over || active.id === over.id) return;
     const from = ids.indexOf(String(active.id));
     const to = ids.indexOf(String(over.id));
-    update({ ...state, order: arrayMove(ids, from, to) });
+    update({
+      ...state,
+      order: keepAbsent(arrayMove(ids, from, to), state.order),
+    });
   };
 
   const content = (

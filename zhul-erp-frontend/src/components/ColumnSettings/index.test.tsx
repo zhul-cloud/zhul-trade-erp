@@ -6,6 +6,7 @@ import {
   autoFill,
   colId,
   colLabel,
+  keepAbsent,
   nextAvail,
   useColumnSettings,
 } from './index';
@@ -66,7 +67,31 @@ describe('列设置 arrange', () => {
     expect(
       colLabel({ title: <HeadHelp title="毛利" help="说明" />, key: 'profit' }),
     ).toBe('毛利');
-    expect(colLabel({ title: <span>x</span>, key: 'k' })).toBe('k');
+    // 其他元素取其中的文字，帮助图标的说明不算；取不到文字才用列标识
+    expect(
+      colLabel({
+        title: (
+          <span>
+            状态
+            <HeadHelp title="" help="说明文字" />
+          </span>
+        ),
+        key: 'status',
+      }),
+    ).toBe('状态');
+    expect(
+      colLabel({
+        title: (
+          <span>
+            <button type="button">询盘</button>
+            <span>/</span>
+            <button type="button">成交</button>
+          </span>
+        ),
+        key: 'heat',
+      }),
+    ).toBe('询盘/成交');
+    expect(colLabel({ title: <span />, key: 'k' })).toBe('k');
   });
 });
 
@@ -211,5 +236,22 @@ describe('宽屏自动补列 autoFill', () => {
     expect(nextAvail(1075, 1067)).toBe(1067);
     expect(nextAvail(1067, 1075)).toBe(1067);
     expect(nextAvail(1067, 1360)).toBe(1360);
+  });
+});
+
+describe('keepAbsent：拖动排序不丢当前没显示的列', () => {
+  it('没显示的列按原来的前一列放回', () => {
+    // 已保存 a b x c，当前页签没有 x，把 c 拖到最前
+    expect(keepAbsent(['c', 'a', 'b'], ['a', 'b', 'x', 'c'])).toEqual([
+      'c',
+      'a',
+      'b',
+      'x',
+    ]);
+  });
+
+  it('原来排在最前的放回最前；没保存过顺序时原样', () => {
+    expect(keepAbsent(['b', 'a'], ['x', 'a', 'b'])).toEqual(['x', 'b', 'a']);
+    expect(keepAbsent(['b', 'a'], [])).toEqual(['b', 'a']);
   });
 });

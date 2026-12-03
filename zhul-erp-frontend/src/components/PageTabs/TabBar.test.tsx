@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
-import { endPad, revealScroll, TabBar } from './index';
+import { cutOnRight, endPad, revealScroll, TabBar } from './index';
 import { top } from './model';
 import { getTabsState, initTabs, resetTabs, tabsActions } from './store';
 
@@ -107,5 +107,21 @@ describe('endPad：末尾留白让滚到底时左端也是整签', () => {
 
   it('没有标签时不补', () => {
     expect(endPad(350, [])).toBe(0);
+  });
+});
+
+describe('cutOnRight：右端放不下的标签不显示，不露半个', () => {
+  it('只挑出右端超出可见区域的标签，刚好贴边的照常显示', () => {
+    const items = [
+      { key: 'a', right: 300 },
+      { key: 'b', right: 351 },
+      { key: 'c', right: 420 },
+      { key: 'd', right: 520 },
+    ];
+    expect(cutOnRight({ right: 350 }, items)).toEqual(['c', 'd']);
+  });
+
+  it('全都放得下时一个也不藏', () => {
+    expect(cutOnRight({ right: 1200 }, [{ key: 'a', right: 300 }])).toEqual([]);
   });
 });

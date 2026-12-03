@@ -1,10 +1,9 @@
-import { history, Link } from '@umijs/max';
+import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Select, Table } from 'antd';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -14,6 +13,7 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -152,22 +152,14 @@ const ListingTasksPage: React.FC = () => {
       key: 'product',
       width: 244,
       fixed: 'left',
-      render: (_, r) => {
-        const label = [r.brand, r.model].filter(Boolean).join(' · ');
-        return (
-          <div style={{ minWidth: 0 }}>
-            <Link
-              to={`/operations/listings/${r.productId}`}
-              style={{ display: 'block' }}
-            >
-              <EllipsisText text={<b>{label}</b>} tip={label} />
-            </Link>
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              {r.productName || '—'}
-            </div>
-          </div>
-        );
-      },
+      render: (_, r) => (
+        <ProductCell
+          model={r.model}
+          brand={r.brand}
+          name={r.productName}
+          to={`/operations/listings/${r.productId}`}
+        />
+      ),
     },
     { title: '品牌', dataIndex: 'brand', width: 110 },
     {
