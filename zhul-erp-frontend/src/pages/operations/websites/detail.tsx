@@ -46,7 +46,7 @@ import {
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import { CategoryMapModal } from './CategoryMapModal';
-import { MONO, ModePill, StatusPill, TakeoverPill } from './components';
+import { MONO, StatusPill, TakeoverPill } from './components';
 import {
   INDEX_HELP,
   IndexCardBody,
@@ -1246,16 +1246,23 @@ const WebsiteDetailPage: React.FC = () => {
     <div>
       <PageHeader
         title={isNew ? '新建站点' : site?.name}
+        // 页头只放一个状态（规范 S14）：停用时显示停用，否则自动发布的站点显示接管进度；发布方式是属性，放说明行
         tags={
+          site &&
+          (site.status !== 1 ? (
+            <StatusPill status={site.status} />
+          ) : (
+            site.publishMode === MODE_AUTO && <TakeoverPill site={site} />
+          ))
+        }
+        sub={
           site && (
             <>
-              <ModePill mode={site.publishMode} />
-              {site.publishMode === MODE_AUTO && <TakeoverPill site={site} />}
-              <StatusPill status={site.status} />
+              {site.publishMode === MODE_AUTO ? '自动发布' : '只复制'} ·{' '}
+              <span style={{ fontFamily: MONO }}>{site.url}</span>
             </>
           )
         }
-        sub={site && <span style={{ fontFamily: MONO }}>{site.url}</span>}
       />
       <div
         style={{
