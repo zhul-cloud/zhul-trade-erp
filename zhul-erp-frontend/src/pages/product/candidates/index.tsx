@@ -1658,7 +1658,7 @@ const Candidates: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('product-candidates', columns, {
-    hidden: ['被单据引用', '来源'],
+    hidden: ['来源', ...(status === 1 ? ['被单据引用'] : [])],
   });
 
   const apply = () => {

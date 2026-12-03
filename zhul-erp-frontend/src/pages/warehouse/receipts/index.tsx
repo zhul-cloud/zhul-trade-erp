@@ -7,7 +7,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
-import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -17,6 +17,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns, COUNTERPARTY_LABEL } from '@/pages/purchase/components';
@@ -125,7 +126,7 @@ const Receipts: React.FC = () => {
     {
       title: '采购对象',
       dataIndex: 'supplierName',
-      width: 150,
+      ...fillWidth(150),
       render: (v: string, r) => (
         // 长名称单行省略、悬停看全文，不折行把行撑高（UI-118）
         <div style={{ minWidth: 0 }}>
@@ -151,7 +152,7 @@ const Receipts: React.FC = () => {
     {
       title: '快递 · 单号',
       key: 'tracking',
-      width: 180,
+      width: 150,
       render: (_, r) => (
         <div>
           <b style={{ color: palette.ink }}>{r.carrier || '—'}</b>
@@ -206,12 +207,7 @@ const Receipts: React.FC = () => {
         <SourceNos refs={[{ no: v, href: WAREHOUSE_PATHS.order(r.poId) }]} />
       ),
     },
-    {
-      title: '采购员',
-      dataIndex: 'purchaserName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<Shipment>(),
     {
       title: '操作',
@@ -241,7 +237,7 @@ const Receipts: React.FC = () => {
   const shipColumnsSet = useColumnSettings(
     'warehouse-receipts-pending',
     shipColumns,
-    { hidden: ['品牌', '品类', '登记来源', '来源单号', '采购员'] },
+    { hidden: ['品牌', '品类', '登记来源', '采购员'] },
   );
 
   const receiptColumns: TableColumnsType<Receipt> = [
@@ -262,7 +258,7 @@ const Receipts: React.FC = () => {
     {
       title: '采购对象',
       dataIndex: 'supplierName',
-      width: 150,
+      ...fillWidth(160),
       render: (v?: string) => (
         <EllipsisText
           text={v}
@@ -347,12 +343,7 @@ const Receipts: React.FC = () => {
         />
       ),
     },
-    {
-      title: '收货人',
-      dataIndex: 'receivedByName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '收货人', dataIndex: 'receivedByName' }),
     ...auditColumns<Receipt>(),
     {
       title: '操作',
@@ -376,7 +367,7 @@ const Receipts: React.FC = () => {
   const receiptColumnsSet = useColumnSettings(
     'warehouse-receipts',
     receiptColumns,
-    { hidden: ['品牌', '品类', '登记来源', '来源单号', '采购员'] },
+    { hidden: ['品牌', '品类', '收货人'] },
   );
 
   const apply = () => {

@@ -17,7 +17,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -30,6 +30,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import {
   ModalTitle,
   PagedModelsModal,
@@ -312,7 +313,7 @@ const OrderList: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 182,
+      ...fillWidth(150),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -547,17 +548,12 @@ const OrderList: React.FC = () => {
     {
       title: '来源单号',
       key: 'source',
-      width: 200,
+      width: 160,
       render: (_, r) => (
         <SourceNos refs={orderSourceRefs(r)} empty="手动创建" />
       ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     ...auditColumns<OrderListItem>(),
     {
       title: '操作',
@@ -593,7 +589,6 @@ const OrderList: React.FC = () => {
       'categories',
       'profit',
       'purchasers',
-      'source',
       'ownerName',
     ],
   });

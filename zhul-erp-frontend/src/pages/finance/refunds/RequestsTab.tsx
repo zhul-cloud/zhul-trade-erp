@@ -10,6 +10,7 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
 import { FilterCard, FilterField, MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { fillWidth } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { RQ_STATUS_TONE } from '@/pages/sales/after-sales/service';
@@ -178,7 +179,7 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 180,
+      ...fillWidth(180),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -210,7 +211,7 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
     {
       title: '申请人',
       dataIndex: 'applicantName',
-      width: 90,
+      width: 110,
       render: (v: string, r) => (
         <div>
           {v ?? '—'}
@@ -298,7 +299,7 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
     },
   ];
   const columnsSet = useColumnSettings('finance-refunds-requests', columns, {
-    hidden: ['来源单号', '销售订单', '申请人'],
+    hidden: ['建议去向', '销售订单', '申请人'],
   });
 
   return (

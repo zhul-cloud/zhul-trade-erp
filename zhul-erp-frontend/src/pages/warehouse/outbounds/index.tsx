@@ -27,6 +27,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import {
   kg,
@@ -200,7 +201,7 @@ const Outbounds: React.FC = () => {
     {
       title: '客户',
       key: 'customer',
-      width: 200,
+      ...fillWidth(150),
       render: (_, r) => <CustomerCell name={r.customerName} />,
     },
     {
@@ -217,7 +218,8 @@ const Outbounds: React.FC = () => {
     {
       title: '货代',
       dataIndex: 'forwarderName',
-      width: 110,
+      // 140：「Prime Freight Shanghai」这类货代名在 1366 下放得下；客户列吃剩余宽度（UI-139 C10）
+      width: 140,
       render: (v: string, r) => (
         <div>
           {ellipsisRender(v)}
@@ -307,12 +309,7 @@ const Outbounds: React.FC = () => {
         />
       ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     ...auditColumns<Outbound>(),
     {
       title: '操作',
@@ -335,7 +332,8 @@ const Outbounds: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('warehouse-outbounds', columns, {
-    hidden: ['型号 · 数量', '品牌', '品类', '来源单号', '业务员'],
+    // 仓管打包要知道装什么：型号 · 数量、来源单号默认显示；国内快递（待打包时为空）、箱数 · 计费重收进「列」
+    hidden: ['箱数 · 计费重', '国内快递', '品牌', '品类', '业务员'],
   });
 
   const apply = () => {

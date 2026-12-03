@@ -19,7 +19,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { ellipsisRender } from '@/components/EllipsisText';
 import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -31,6 +30,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
   auditColumns,
@@ -920,7 +920,8 @@ const ExpensePage: React.FC = () => {
         </Link>
       ),
     },
-    { title: '名称', dataIndex: 'name', width: 160, render: ellipsisRender },
+    // 主名称列吃剩余宽度，「样品快递费（DHL 寄客户）」这类名称在宽屏能看全（UI-139 C10）
+    partyColumn<Expense>({ title: '名称', dataIndex: 'name', minWidth: 160 }),
     { title: '收款方', dataIndex: 'payeeName', width: 160, ellipsis: true },
     {
       title: '状态',
@@ -984,7 +985,7 @@ const ExpensePage: React.FC = () => {
           </div>
         ),
     },
-    { title: '发生日期', dataIndex: 'occurDate', width: 110 },
+    dateColumn<Expense>({ title: '发生日期', dataIndex: 'occurDate' }),
     {
       title: '类别',
       key: 'category',
@@ -1059,7 +1060,14 @@ const ExpensePage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-expenses', columns, {
-    hidden: ['人民币', '类别', '关联订单', '凭证', '收款方', '所属事业部'],
+    // 类别默认显示：筛选里有「费用类别」，列表也要看得到（UI-139 C11）
+    hidden: [
+      '人民币',
+      '关联订单',
+      '凭证',
+      '收款方',
+      ...(bu.enabled ? ['所属事业部'] : []),
+    ],
   });
 
   return (

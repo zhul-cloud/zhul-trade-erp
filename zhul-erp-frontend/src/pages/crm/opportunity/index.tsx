@@ -243,7 +243,7 @@ const OpportunityPage: React.FC = () => {
     {
       title: '负责人',
       dataIndex: 'ownerName',
-      width: 100,
+      width: 110,
       render: (v?: string) => <EllipsisText text={v || '未分配'} />,
     },
     ...auditColumns<OpportunityItem>(),
@@ -267,7 +267,11 @@ const OpportunityPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('crm-opportunity', columns, {
-    hidden: ['来源渠道'],
+    // 需求摘要是最宽的一列：本页都没填时收起，不占位置显示一列「—」（UI-139 C11）
+    hidden: [
+      '来源渠道',
+      ...(rows.some((r) => r.demandSummary) ? [] : ['需求摘要']),
+    ],
   });
 
   const firstStage = stages.find((s) => s.category === CATEGORY_ACTIVE)?.code;

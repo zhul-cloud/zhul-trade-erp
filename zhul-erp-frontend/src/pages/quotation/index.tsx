@@ -25,7 +25,6 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -36,6 +35,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import {
   FirstModelCell,
   fetchAllModels,
@@ -224,7 +224,7 @@ const QuotationList: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 240,
+      ...fillWidth(200),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -329,12 +329,7 @@ const QuotationList: React.FC = () => {
         />
       ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 100,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     ...auditColumns<QuotationListItem>(),
     {
       title: '操作',
@@ -382,16 +377,7 @@ const QuotationList: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('quotation', columns, {
-    hidden: [
-      '发送时间',
-      '型号',
-      '总数量',
-      '品牌',
-      '品类',
-      '毛利率',
-      '来源单号',
-      '业务员',
-    ],
+    hidden: ['发送时间', '型号', '总数量', '品牌', '品类', '毛利率', '业务员'],
   });
 
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */

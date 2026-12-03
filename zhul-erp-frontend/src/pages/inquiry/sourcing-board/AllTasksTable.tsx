@@ -119,7 +119,7 @@ const AllTasksTable: React.FC<{
     {
       title: '采购员',
       key: 'purchasers',
-      width: 100,
+      width: 110,
       render: (_, r) =>
         r.purchaserNames.length ? r.purchaserNames.join('、') : '—',
     },

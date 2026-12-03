@@ -3,6 +3,7 @@ import { Table } from 'antd';
 import { ChevronRight } from 'lucide-react';
 import React from 'react';
 import { tableEmpty } from '@/components/EmptyState';
+import { fillWidth } from '@/components/TableColumns';
 import { SignedMoney } from '@/pages/finance/costingParts';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -44,9 +45,10 @@ export const CategoryLedgerTable: React.FC<{
 
   const columns: TableColumnsType<CategoryLedgerRow> = [
     {
+      // 品类名吃剩余宽度、金额列按「CNY 1,234,567.89」定宽：7 列在 1366 下放得下，不横向滚动（UI-139 C10）
       title: '一级品类',
       dataIndex: 'categoryName',
-      width: 200,
+      ...fillWidth(150),
       fixed: 'left',
       render: (v: string, r) => (
         <span
@@ -62,35 +64,35 @@ export const CategoryLedgerTable: React.FC<{
     {
       title: '期初金额',
       dataIndex: 'openingAmount',
-      width: 140,
+      width: 130,
       align: 'right',
       render: (v: number) => num(money(v)),
     },
     {
       title: '+ 本月入库',
       dataIndex: 'inAmount',
-      width: 140,
+      width: 130,
       align: 'right',
       render: (v: number) => num(money(v)),
     },
     {
       title: '− 本月出库',
       dataIndex: 'outAmount',
-      width: 140,
+      width: 130,
       align: 'right',
       render: (v: number) => num(money(v)),
     },
     {
       title: '+ 在库成本调整',
       dataIndex: 'adjustAmount',
-      width: 150,
+      width: 136,
       align: 'right',
       render: (v: number) => <SignedMoney value={v} />,
     },
     {
       title: '= 期末金额',
       dataIndex: 'closingAmount',
-      width: 150,
+      width: 136,
       align: 'right',
       render: (v: number) => num(money(v), true),
     },
@@ -106,7 +108,7 @@ export const CategoryLedgerTable: React.FC<{
           {
             title: secondary('本月销售成本'),
             dataIndex: 'cogsAmount',
-            width: 140,
+            width: 130,
             align: 'right' as const,
             render: (v: number) => secondary(money(v)),
           },

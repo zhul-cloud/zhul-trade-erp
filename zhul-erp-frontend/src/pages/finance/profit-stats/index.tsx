@@ -19,6 +19,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
+import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
@@ -262,7 +263,7 @@ const ProfitStatsPage: React.FC = () => {
         />
       ),
     },
-    { title: '业务员', dataIndex: 'ownerName', width: 90 },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     { title: '销售日期', dataIndex: 'salesDate', width: 110 },
     {
       title: '收入',

@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
-import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -19,6 +19,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { PayStatusPill } from '@/pages/finance/payables/components';
 import { PAY_STATUS } from '@/pages/finance/payables/service';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
@@ -202,7 +203,7 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '采购对象',
       dataIndex: 'supplierName',
-      width: 200,
+      ...fillWidth(140),
       render: (v: string | undefined, r) =>
         r.shop ? (
           <SourceCell shopName={r.shopName} channelName={v?.split(' · ')[0]} />
@@ -257,7 +258,7 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '付款',
       key: 'pay',
-      width: 170,
+      width: 150,
       render: (_, r) =>
         r.payStatus === undefined ? (
           <span style={{ color: palette.mute }}>—</span>
@@ -389,7 +390,7 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '来源单号',
       key: 'orders',
-      width: 180,
+      width: 160,
       render: (_, r) => (
         <div>
           <SourceNos
@@ -402,12 +403,7 @@ const PurchaseOrderList: React.FC = () => {
         </div>
       ),
     },
-    {
-      title: '采购员',
-      dataIndex: 'purchaserName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<PoListItem>(),
     {
       title: '操作',
@@ -440,7 +436,6 @@ const PurchaseOrderList: React.FC = () => {
       '砍价',
       '开票',
       '付款条件',
-      '来源单号',
       '采购员',
     ],
   });

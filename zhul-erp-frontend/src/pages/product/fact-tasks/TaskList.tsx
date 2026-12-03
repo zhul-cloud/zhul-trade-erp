@@ -28,6 +28,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { Pill } from '@/pages/product/components/Pills';
@@ -412,7 +413,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     {
       title: 'AI 生成',
       key: 'ai',
-      width: 200,
+      // 吃剩余宽度：失败原因是这张表里最长的文字，宽屏时多出的宽度给它，不贴着固定的操作列被截断（UI-139 C10）
+      ...fillWidth(200),
       render: (_, t) => (
         <AiCell
           job={t.ai}

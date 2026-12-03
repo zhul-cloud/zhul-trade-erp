@@ -822,8 +822,27 @@ const AiSettingsPage: React.FC = () => {
     let subtitle: React.ReactNode;
     if (c.mode === 'api') {
       subtitle = c.hasKey ? (
-        <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontFamily: MONO_FONT }}>{c.apiKeyMasked}</span>
+        <span
+          style={{
+            display: 'inline-flex',
+            gap: 8,
+            alignItems: 'center',
+            maxWidth: '100%',
+          }}
+        >
+          {/* 掩码一行显示，放不下省略，「更换」始终在行尾，不被挤到两段掩码中间（UI-139 C10） */}
+          <span
+            title={c.apiKeyMasked}
+            style={{
+              fontFamily: MONO_FONT,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {c.apiKeyMasked}
+          </span>
           {canEdit && isSel && !showKeyEditor && (
             <Button
               type="link"

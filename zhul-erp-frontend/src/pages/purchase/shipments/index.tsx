@@ -18,6 +18,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns, COUNTERPARTY_LABEL } from '@/pages/purchase/components';
@@ -145,7 +146,7 @@ const ShipmentsTab: React.FC = () => {
     {
       title: '采购对象',
       dataIndex: 'supplierName',
-      width: 150,
+      ...fillWidth(170),
       render: (v: string, r) => (
         <div style={{ minWidth: 0 }}>
           {/* 长公司名单行省略，悬停看全名（同客户列，D21 行高） */}
@@ -176,7 +177,7 @@ const ShipmentsTab: React.FC = () => {
     {
       title: '快递 · 单号',
       key: 'tracking',
-      width: 180,
+      width: 140,
       render: (_, r) => (
         <div>
           <b style={{ color: palette.ink }}>{r.carrier || '—'}</b>
@@ -237,12 +238,7 @@ const ShipmentsTab: React.FC = () => {
         <SourceNos refs={[{ no: v, href: WAREHOUSE_PATHS.order(r.poId) }]} />
       ),
     },
-    {
-      title: '采购员',
-      dataIndex: 'purchaserName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<Shipment>(),
     {
       title: '操作',
@@ -264,7 +260,8 @@ const ShipmentsTab: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('purchase-shipments', columns, {
-    hidden: ['品牌', '品类', '登记来源', '来源单号', '采购员'],
+    // 来源单号（采购订单）默认显示，单据页规范优先于 D55（用户决定 3）；型号 · 数量收进「列」，宽度让给采购对象
+    hidden: ['型号 · 数量', '品牌', '品类', '登记来源', '采购员'],
   });
 
   const searchShipments = () => {
@@ -512,12 +509,7 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
         </CopyText>
       ),
     },
-    {
-      title: '采购员',
-      dataIndex: 'purchaserName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<Discrepancy>(),
     {
       // lint-ui-ignore row-actions: 到货差异的处理队列，保留文字按钮

@@ -440,7 +440,7 @@ const RequirementList: React.FC = () => {
     {
       title: '采购员',
       dataIndex: 'purchaserName',
-      width: 90,
+      width: 110,
       render: (v?: string) =>
         v ? (
           ellipsisRender(v)

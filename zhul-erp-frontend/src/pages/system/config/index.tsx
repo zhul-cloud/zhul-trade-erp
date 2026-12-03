@@ -295,13 +295,14 @@ const ConfigPage: React.FC = () => {
       fixed: 'left',
       title: '配置名称',
       dataIndex: 'configName',
-      width: 150,
+      // 名称是主信息给 220：「经营等级 R 分界（天）」「建议跟进间隔 S,A,B,C」一行放得下；技术键收窄（UI-139 C10）
+      width: 220,
       render: ellipsisRender,
     },
     {
       title: '配置键',
       dataIndex: 'configKey',
-      width: 220,
+      width: 180,
       render: (_, r) => (
         <EllipsisText
           text={r.configKey}

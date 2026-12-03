@@ -26,6 +26,7 @@ import {
   OO_TYPES,
   type OtherOutbound,
   ooPath,
+  ooTypeTone,
   otherOutboundApi,
 } from '../inventoryService';
 import { readBizError } from '../service';
@@ -161,7 +162,9 @@ const OtherOutboundsPage: React.FC = () => {
       title: '出库类型',
       dataIndex: 'outboundTypeName',
       width: 100,
-      render: (v: string) => <Pill tone="gray">{v}</Pill>,
+      render: (v: string, r) => (
+        <Pill tone={ooTypeTone(r.outboundType)}>{v}</Pill>
+      ),
     },
     {
       title: '原因',
@@ -202,7 +205,9 @@ const OtherOutboundsPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('warehouse-other-outbounds', columns, {
-    hidden: ['出库类型', '品牌', '品类', '来源单号'],
+    // 出库类型（报废 / 转样品 / 货代丢失）默认显示，一眼分得出是哪一类；原因是长文本，收进「列」。
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）
+    hidden: ['品牌', '品类', '原因'],
   });
 
   const noFilter = Object.values(JSON.parse(queryKey)).every((v) => v == null);

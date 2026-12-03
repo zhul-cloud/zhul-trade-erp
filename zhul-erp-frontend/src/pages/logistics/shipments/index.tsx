@@ -18,6 +18,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Card, MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -358,7 +359,7 @@ const Shipments: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 200,
+      ...fillWidth(180),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -409,7 +410,7 @@ const Shipments: React.FC = () => {
     {
       title: '货代',
       dataIndex: 'forwarderName',
-      width: 130,
+      width: 150,
       render: (v: string, r) => (
         <div>
           {ellipsisRender(v)}
@@ -512,12 +513,7 @@ const Shipments: React.FC = () => {
         />
       ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     ...auditColumns<Logistics>(),
     {
       title: '操作',
@@ -539,7 +535,14 @@ const Shipments: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('logistics-shipments', columns, {
-    hidden: ['箱数 · 计费重', '运单号', '品牌', '品类', '来源单号', '业务员'],
+    hidden: [
+      '箱数 · 计费重',
+      '运单号',
+      '型号 · 数量',
+      '品牌',
+      '品类',
+      '业务员',
+    ],
   });
 
   const apply = () => {
