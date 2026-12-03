@@ -550,10 +550,10 @@ const CustomerDetailPage: React.FC = () => {
             tone="action"
             role="status"
             icon={<Inbox size="1em" />}
+            onPage
             style={{
               marginBottom: 16,
               color: palette.ink,
-              background: palette.card,
             }}
           >
             <b>在公海</b>

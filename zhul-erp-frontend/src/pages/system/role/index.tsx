@@ -19,7 +19,6 @@ import {
   Select,
   Space,
   Spin,
-  Tag,
   Tree,
 } from 'antd';
 import {
@@ -411,7 +410,7 @@ const RolePage: React.FC = () => {
       render: (_, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <EllipsisText text={record.name} />
-          {record.isBuiltIn === 1 && <Tag color="default">内置</Tag>}
+          {record.isBuiltIn === 1 && <Pill tone="gray">内置</Pill>}
         </div>
       ),
     },

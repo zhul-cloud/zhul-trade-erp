@@ -100,7 +100,7 @@ export const SignedQty: React.FC<{ value: number }> = ({ value }) => {
         fontVariantNumeric: 'tabular-nums',
       }}
     >
-      {value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0'}
+      {value > 0 ? `+${value}` : value < 0 ? `-${-value}` : '0'}
     </b>
   );
 };

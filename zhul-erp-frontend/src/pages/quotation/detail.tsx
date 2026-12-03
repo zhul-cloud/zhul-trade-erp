@@ -87,9 +87,14 @@ import { ChainCard, PATHS as SALES_PATHS } from '@/pages/sales/components';
 import NewPiModal from '@/pages/sales/pi/NewPiModal';
 import { type PiListItem, piApi } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { DICT_WARRANTY } from '@/utils/dict';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import CustomerNote from './CustomerNote';
 import {
@@ -382,7 +387,7 @@ const QuotationDetail: React.FC = () => {
   const { message, modal } = App.useApp();
   const confirmDanger = useConfirmDanger();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const wide = useWide();
   const { leadTimeOptions } = useQuoteDicts();
   const [q, setQ] = useState<Quotation>();
@@ -1324,7 +1329,7 @@ const QuotationDetail: React.FC = () => {
               <div
                 style={{
                   fontSize: 12,
-                  color: deltaOf(r.netProfit),
+                  color: profitOf(r.netProfit),
                 }}
               >
                 {formatAmount(r.netProfit, currency)}
@@ -1344,7 +1349,7 @@ const QuotationDetail: React.FC = () => {
         const r = results.get(d.id) as LineResult;
         if (r.netProfit == null)
           return <span style={{ color: palette.mute }}>—</span>;
-        const color = deltaOf(r.netProfit);
+        const color = profitOf(r.netProfit);
         return (
           <div style={{ ...num, color }}>
             {formatMoney(r.netProfit)}
@@ -1436,7 +1441,11 @@ const QuotationDetail: React.FC = () => {
       align: 'right',
       render: (_, r) => (
         <span
-          style={{ ...num, color: r.belowFloor ? palette.red : palette.sub }}
+          style={{
+            ...num,
+            color:
+              profitOf(r.marginRate, { below: r.belowFloor }) ?? palette.sub,
+          }}
         >
           {formatMargin(r.marginRate)}
         </span>
@@ -1451,7 +1460,9 @@ const QuotationDetail: React.FC = () => {
         r.netProfit == null ? (
           '—'
         ) : (
-          <span style={num}>{formatAmount(r.netProfit, q.currencyCode)}</span>
+          <span style={{ ...num, color: profitOf(r.netProfit) }}>
+            {formatAmount(r.netProfit, q.currencyCode)}
+          </span>
         ),
     },
     {
@@ -1702,7 +1713,7 @@ const QuotationDetail: React.FC = () => {
             汇率（1 {currency} = CNY）
           </div>
           <Input
-            value={Number(rate).toFixed(6)}
+            value={formatRate(rate)}
             readOnly
             prefix={<Lock size="1em" />}
             suffix={
@@ -1806,7 +1817,7 @@ const QuotationDetail: React.FC = () => {
           type="warning"
           showIcon
           icon={<TriangleAlert size="1em" />}
-          title={`系统汇率已更新为 ${Number(q.systemRate).toFixed(6)}（原 ${Number(q.exchangeRate).toFixed(6)}），这张草稿仍按 ${Number(q.exchangeRate).toFixed(6)} 计算`}
+          title={`系统汇率已更新为 ${formatRate(q.systemRate)}（原 ${formatRate(q.exchangeRate)}），这张草稿仍按 ${formatRate(q.exchangeRate)} 计算`}
           action={
             <Button size="small" onClick={recalc}>
               按新汇率重算
@@ -1978,7 +1989,7 @@ const QuotationDetail: React.FC = () => {
               src?.floorMargin != null &&
               r?.marginRate != null &&
               r.marginRate < src.floorMargin;
-            return below ? rowAlert('error') : {};
+            return below ? rowAlert('warning') : {};
           }}
           expandable={{
             // 行备注有内容或有内部备注可带入的行默认展开（原型 Q1）
@@ -2236,8 +2247,7 @@ const QuotationDetail: React.FC = () => {
             color: palette.mute,
           }}
         >
-          ≈ {formatAmount(t.totalAmountCny, 'CNY')}（汇率{' '}
-          {Number(rate).toFixed(6)}）
+          ≈ {formatAmount(t.totalAmountCny, 'CNY')}（汇率 {formatRate(rate)}）
         </div>
       )}
       <div
@@ -2250,12 +2260,12 @@ const QuotationDetail: React.FC = () => {
             ? '—'
             : `${formatAmount(t.netProfit, currency)}${currency !== 'CNY' ? ` / ${formatAmount(t.netProfitCny, 'CNY')}` : ''}`
         }
-        color={deltaOf(t.netProfit)}
+        color={profitOf(t.netProfit)}
       />
       <Row
         label="合计毛利率"
         value={formatMargin(t.marginRate)}
-        color={palette.green}
+        color={profitOf(t.marginRate)}
       />
       {(belowCount > 0 || hintCount > 0) && (
         <div style={{ fontSize: 12, color: palette.orange, marginTop: 8 }}>

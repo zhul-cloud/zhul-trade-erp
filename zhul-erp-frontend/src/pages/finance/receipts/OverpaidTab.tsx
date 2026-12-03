@@ -10,7 +10,7 @@ import { HelpTip, MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   emptyPayout,
@@ -143,7 +143,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
       dataIndex: 'rate',
       width: 100,
       align: 'right',
-      render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
+      render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
     { title: '业务员', dataIndex: 'salesName', width: 100, ellipsis: true },
     {
@@ -307,8 +307,7 @@ const ProcessModal: React.FC<{
           </div>
           <div style={{ fontSize: 12, color: palette.mute }}>
             待处理多收 {formatAmount(r.pending, cur)} · 到账汇率{' '}
-            {Number(r.rate).toFixed(6)}，价值约{' '}
-            {formatAmount(r.pendingCny, 'CNY')}
+            {formatRate(r.rate)}，价值约 {formatAmount(r.pendingCny, 'CNY')}
           </div>
         </div>
         <Segmented<'CREDIT' | 'REFUND'>

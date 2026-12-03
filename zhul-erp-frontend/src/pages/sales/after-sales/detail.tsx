@@ -642,7 +642,7 @@ const AfterSalesDetail: React.FC = () => {
       </div>
       {Number(a.returnCreditCny ?? 0) > 0 && (
         <div style={{ fontSize: 12, color: palette.green, marginTop: 4 }}>
-          退货去向冲减原订单成本 −{formatAmount(a.returnCreditCny ?? 0, 'CNY')}
+          退货去向冲减原订单成本 -{formatAmount(a.returnCreditCny ?? 0, 'CNY')}
         </div>
       )}
       <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>

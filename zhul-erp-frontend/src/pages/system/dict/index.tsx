@@ -8,14 +8,14 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Table, Tag, Tooltip } from 'antd';
+import { App, Button, Input, Table, Tooltip } from 'antd';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
-import { Pill } from '@/components/Pill';
+import { Pill, type PillTone } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
@@ -41,12 +41,13 @@ const CSS_CLASS_OPTIONS = [
   { label: 'processing', value: 'processing' },
 ];
 
-const CSS_CLASS_COLOR: Record<string, string> = {
-  success: 'success',
-  warning: 'warning',
-  error: 'error',
-  processing: 'processing',
-  default: 'default',
+/** 字典「样式标签」预览：按全站状态标签 Pill 的语义色显示 */
+const CSS_CLASS_COLOR: Record<string, PillTone> = {
+  success: 'green',
+  warning: 'orange',
+  error: 'red',
+  processing: 'info',
+  default: 'gray',
 };
 
 type TypeDrawerMode = 'create' | 'edit';
@@ -351,11 +352,7 @@ const DictPage: React.FC = () => {
       dataIndex: 'cssClass',
       width: 110,
       render: (v: string, r: DictItemRow) =>
-        v ? (
-          <Tag color={CSS_CLASS_COLOR[v] ?? 'default'}>{r.itemName}</Tag>
-        ) : (
-          '-'
-        ),
+        v ? <Pill tone={CSS_CLASS_COLOR[v] ?? 'gray'}>{r.itemName}</Pill> : '-',
     },
     {
       title: '默认',

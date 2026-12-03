@@ -27,6 +27,33 @@ export const useDeltaColor = () => {
   return useMemo(() => deltaColors(palette, pref), [palette, pref]);
 };
 
+/**
+ * 利润类数字（毛利、净利润、毛利率、预计盈亏）的颜色（用户决定 5，2026-12-03）：
+ * 正常不着色（返回 undefined，跟随所在位置的正文色），低于红线用警告色，负数用错误色；
+ * 不用涨跌色——原来报价单的毛利率固定绿色、PI 用涨跌色（默认涨红），正利润显示成红色像出了错。
+ * 不受个人「涨红跌绿」设置影响；增减变化（较上期、成本调整差额）仍用 useDeltaColor。
+ * 用法：`style={{ color: profitColor(palette, r.netProfit, { below: r.belowFloor }) }}`。
+ */
+export function profitColor(
+  p: Palette,
+  v: number | null | undefined,
+  opts?: { below?: boolean },
+): string | undefined {
+  if (v != null && v < 0) return p.red;
+  if (opts?.below) return p.orange;
+  return undefined;
+}
+
+/** 组件里取利润颜色：`const profitOf = useProfitColor(); profitOf(v, { below })` */
+export const useProfitColor = () => {
+  const { palette } = useAppTheme();
+  return useMemo(
+    () => (v: number | null | undefined, opts?: { below?: boolean }) =>
+      profitColor(palette, v, opts),
+    [palette],
+  );
+};
+
 /** 「较上期」这类变化：按方向着色并配上下箭头；没有变化时只显示文字 */
 export const DeltaText: React.FC<{
   value: number | null | undefined;

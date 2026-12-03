@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { Ellipsis, RotateCcw } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -132,7 +133,7 @@ const ReturnReceiptDetail: React.FC = () => {
         const list = dispsOf(x.id);
         if (list.length === 0)
           return r.receivedDate ? (
-            <span style={{ color: palette.orange }}>未处理</span>
+            <CellAlert>未处理</CellAlert>
           ) : (
             <span style={{ color: palette.mute }}>—</span>
           );

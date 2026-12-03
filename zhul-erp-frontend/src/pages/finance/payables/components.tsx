@@ -27,6 +27,7 @@ import React, {
 } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -45,7 +46,7 @@ import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { attrTone } from '@/theme/palette';
-import { formatAmount, formatMoney } from '@/utils/format';
+import { formatAmount, formatMoney, formatRate } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { DueNowHint, dueNowOf } from './dueNow';
 import {
@@ -108,28 +109,29 @@ export const PayeeTypePill: React.FC<{ type: number }> = ({ type }) => {
   return label ? <Pill tone={attrTone(i)}>{label}</Pill> : null;
 };
 
-/** 到期标记：已逾期 N 天 / N 天内到期 / 待入库 / 日期 */
+/** 到期标记：已逾期 N 天 / N 天内到期 / 待入库 / 日期；提醒用单元格提醒 CellAlert，不用 24 高的标签（D75、用户决定 1） */
 export const DueTag: React.FC<{
   date?: string;
   state?: DueState;
   days?: number;
 }> = ({ date, state, days }) => {
   const { palette } = useAppTheme();
-  if (state === 'WAITING') return <Pill tone="gray">待入库</Pill>;
+  if (state === 'WAITING')
+    return <span style={{ color: palette.mute }}>待入库</span>;
   if (!date) return <span style={{ color: palette.mute }}>—</span>;
   const d = dayjs(date).format('MM-DD');
   if (state === 'OVERDUE') {
     return (
-      <Pill tone="red">
+      <CellAlert tone="error">
         已逾期 {days} 天 · {d}
-      </Pill>
+      </CellAlert>
     );
   }
   if (state === 'SOON') {
     return (
-      <Pill tone="orange">
+      <CellAlert>
         {days === 0 ? '今天到期' : `${days} 天内到期`} · {d}
-      </Pill>
+      </CellAlert>
     );
   }
   return <span style={{ fontVariantNumeric: 'tabular-nums' }}>{d}</span>;
@@ -873,7 +875,7 @@ export const RegisterPaymentDrawer: React.FC<{
                 onChange={setAmountCny}
                 suffix={
                   amount && amountCny
-                    ? `汇率 ${(amountCny / amount).toFixed(6)}`
+                    ? `汇率 ${formatRate(amountCny / amount)}`
                     : undefined
                 }
               />

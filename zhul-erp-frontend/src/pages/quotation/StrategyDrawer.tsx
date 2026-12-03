@@ -17,7 +17,7 @@ import { Callout } from '@/components/Callout';
 import FieldLabel from '@/components/FieldLabel';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { calcLine, formatMargin, MODE_PRICE, round2 } from './calc';
@@ -78,7 +78,7 @@ const StrategyDrawer: React.FC<{
 }) => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const [kind, setKind] = useState<Kind>('uniform');
   const [margin, setMargin] = useState<number | null>(15);
   const [profit, setProfit] = useState<number | null>(null);
@@ -759,7 +759,7 @@ const StrategyDrawer: React.FC<{
               '合计净利润',
               formatAmount(before.profit, 'CNY'),
               formatAmount(after.profit, 'CNY'),
-              deltaOf(after.profit),
+              profitOf(after.profit),
               kind === 'profit'
                 ? diffNote(profit, after.profit, 'CNY')
                 : undefined,

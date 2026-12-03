@@ -30,7 +30,7 @@ import { useCountries } from '@/pages/product/components/useCountries';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { usePagination } from '@/utils/pageSize';
@@ -79,7 +79,7 @@ const SalesStatsPage: React.FC = () => {
   const { palette } = useAppTheme();
   const { zhOf } = useCountries();
   const customerPager = usePagination(20, 'customer');
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const users = useUserOptions();
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
     presetRange('month'),
@@ -318,7 +318,7 @@ const SalesStatsPage: React.FC = () => {
           <button
             type="button"
             className="zhul-link"
-            style={{ ...num, color: deltaOf(r.profit.all) }}
+            style={{ ...num, color: profitOf(r.profit.all) }}
             onClick={() => go('/finance/profit-stats', r)}
           >
             {cny(r.profit.all)}
@@ -379,7 +379,7 @@ const SalesStatsPage: React.FC = () => {
       width: 140,
       align: 'right',
       render: (v: number) => (
-        <span style={{ ...num, color: deltaOf(v) }}>{cny(v)}</span>
+        <span style={{ ...num, color: profitOf(v) }}>{cny(v)}</span>
       ),
     },
     {

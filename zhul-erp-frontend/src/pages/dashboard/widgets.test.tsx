@@ -99,7 +99,7 @@ it('我的业绩：金额、较上月与口径帮助', async () => {
   expect(screen.getByText('412,860.00')).toBeTruthy();
   expect(screen.getByText('+9.6%')).toBeTruthy();
   expect(screen.getByText('26')).toBeTruthy();
-  expect(screen.getByText('−4.3%')).toBeTruthy();
+  expect(screen.getByText('-4.3%')).toBeTruthy();
   expect(screen.getAllByText('较上月')).toHaveLength(2);
   // 没有数据的指标显示「—」和后端给的说明
   expect(screen.getByText('—')).toBeTruthy();

@@ -49,7 +49,7 @@ import {
   useBusinessUnits,
 } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
-import { formatAmount, formatMoney } from '@/utils/format';
+import { formatAmount, formatMoney, formatRate } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -317,7 +317,7 @@ const RegisterModal: React.FC<{
                   style={{ fontSize: 12, color: palette.orange, marginTop: 4 }}
                 >
                   已按银行入账修改，实际汇率{' '}
-                  {settleRate(round2(amount - (fee ?? 0)), cny).toFixed(6)}
+                  {formatRate(settleRate(round2(amount - (fee ?? 0)), cny))}
                   {rate ? (
                     <Button
                       type="link"
@@ -573,7 +573,7 @@ const FxSettlementPage: React.FC = () => {
       dataIndex: 'exchangeRate',
       width: 100,
       align: 'right',
-      render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
+      render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
     {
       title: '入账账户',
@@ -848,7 +848,7 @@ const FxSettlementPage: React.FC = () => {
                           {
                             key: 'rate',
                             label: '估算汇率',
-                            value: Number(p.estimateRate).toFixed(6),
+                            value: formatRate(p.estimateRate),
                             sub: p.latestSettleNo
                               ? `最近一次结汇 ${p.latestSettleDate} ${p.latestSettleNo}`
                               : '还没有结汇单，按系统汇率',

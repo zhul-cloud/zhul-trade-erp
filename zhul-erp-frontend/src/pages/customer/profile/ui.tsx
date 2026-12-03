@@ -3,6 +3,7 @@ import { Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { Star } from 'lucide-react';
 import React from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import { textOn } from '@/theme/palette';
@@ -182,7 +183,7 @@ export const SourceTag: React.FC<{
   );
 };
 
-/** 档案字段一行：标签（选填的标出）、值（未填的核心项标橙色）、来源 */
+/** 档案字段一行：标签（选填的标出）、值（未填的核心项用单元格提醒 CellAlert）、来源 */
 export const FieldRow: React.FC<{
   label: string;
   value?: React.ReactNode;
@@ -223,7 +224,7 @@ export const FieldRow: React.FC<{
           flex: 1,
           minWidth: 0,
           fontSize: 13,
-          color: empty ? (core ? palette.orange : palette.faint) : palette.ink,
+          color: empty ? palette.faint : palette.ink,
           display: 'flex',
           flexWrap: 'wrap',
           gap: 6,
@@ -231,7 +232,7 @@ export const FieldRow: React.FC<{
           wordBreak: 'break-word',
         }}
       >
-        {empty ? '未填' : value}
+        {empty ? core ? <CellAlert>未填</CellAlert> : '未填' : value}
       </span>
       {source}
     </div>

@@ -73,6 +73,11 @@ const RULE_NAMES = new Set([
   'required-star',
   'mono-font',
   'confirm-prefix',
+  'antd-tag-color',
+  'cancel-text',
+  'minus-sign',
+  'unit-digits',
+  'profit-color',
 ]);
 
 /**
@@ -268,6 +273,28 @@ const LINE_RULES = [
     re: /['"`]¥/,
   },
   {
+    id: 'minus-sign',
+    level: 'error',
+    message:
+      '数值的负号一律半角「-」（与 formatAmount 的 -12.30 一致）；全角或数学减号「−」只用于算式里的运算符（期初 + 入库 − 出库），两边留空格（UI-139）',
+    re: /['"`]−['"`]|−\$\{|−\{|−\d/,
+  },
+  {
+    id: 'unit-digits',
+    level: 'error',
+    pages: true,
+    message:
+      '汇率用 formatRate（6 位，财务规则），单价用公共 UnitPrice（两位、悬停看全精度，用户决定 6），不在页面里写 toFixed(4) / toFixed(6)（UI-139）',
+    re: /\.toFixed\((4|6)\)/,
+  },
+  {
+    id: 'profit-color',
+    level: 'error',
+    message:
+      '毛利、净利润、毛利率、盈亏用 profitColor / useProfitColor（正常不着色，低于红线警告色，负数错误色），不用涨跌色（用户决定 5，UI-139）',
+    re: /\b(deltaOf|\.of)\([^)]*(profit|Profit|margin|Margin)/,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -306,6 +333,10 @@ const MSG = {
     '按钮直接写动作，不加「确认 / 确定」前缀（「退款」「转移」）；「确认」本身是业务动作或核实的事实（确认收货、确认已付）除外',
   monoFont:
     '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
+  antdTagColor:
+    '状态、属性标签只用公共 Pill（语义色浅底 + 文字，属性按 D75 用属性色或 gray），不用 antd Tag 的 color；可关闭的筛选胶囊（closable）、勾选标签 Tag.CheckableTag 不受限（UI-139）',
+  cancelText:
+    '弹窗页脚的「取消」用默认按钮（描边），与 antd Modal 自带页脚一致，不写 type="text"（UI-139）',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
   header:
     '旧页头与面包屑：改用 ListLayout 的 PageHeader（不带说明文字），不显示面包屑',
@@ -727,6 +758,33 @@ function checkSource(src, rel) {
     );
     if (before)
       push('required-star', 'error', MSG.requiredStar, lineOf(n.getStart(sf)));
+  });
+
+  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮
+  walk(sf, (n) => {
+    const el = ts.isJsxElement(n)
+      ? n.openingElement
+      : ts.isJsxSelfClosingElement(n)
+        ? n
+        : null;
+    if (!el) return;
+    const name = tagName(el);
+    if (name === 'Tag' && attrs(el).some((a) => attrName(a) === 'color'))
+      push(
+        'antd-tag-color',
+        'error',
+        MSG.antdTagColor,
+        lineOf(el.getStart(sf)),
+      );
+    if (name === 'Button' && ts.isJsxElement(n)) {
+      const type = attrs(el).find((a) => attrName(a) === 'type');
+      const text = n.children
+        .map((c) => (ts.isJsxText(c) ? c.getText(sf) : '#'))
+        .join('')
+        .trim();
+      if (type && stringOf(type.initializer) === 'text' && text === '取消')
+        push('cancel-text', 'error', MSG.cancelText, lineOf(el.getStart(sf)));
+    }
   });
 
   // 表格列里直接写 antd Switch：改用 StatusSwitch（列对象 = 有 render，且有 title、dataIndex 或 key）

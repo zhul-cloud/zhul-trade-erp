@@ -1,7 +1,7 @@
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { Alert, App, Button, DatePicker, Input, Select, Tag } from 'antd';
+import { Alert, App, Button, DatePicker, Input, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Download, LogOut, Search } from 'lucide-react';
 import React, { useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import {
   PageHeader,
   SelectionCount,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -127,9 +128,9 @@ const LoginLogPage: React.FC = () => {
       search: false,
       render: (_, r) => (
         <span>
-          <Tag color={r.result === 1 ? 'success' : 'error'}>
+          <Pill tone={r.result === 1 ? 'green' : 'red'}>
             {r.result === 1 ? '成功' : '失败'}
-          </Tag>
+          </Pill>
           {r.online && (
             <span style={{ color: p.link, fontSize: 12, marginLeft: 4 }}>
               ● 在线

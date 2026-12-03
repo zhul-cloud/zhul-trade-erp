@@ -52,8 +52,13 @@ import { useWide } from '@/pages/inquiry/shared/components';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import { useProfitColor } from '@/theme/delta';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   CreateAfterSalesModal,
@@ -146,7 +151,7 @@ const OrderDetail: React.FC = () => {
   const id = Number(idParam);
   const { message, modal } = App.useApp();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const goodsColors = useGoodsColors();
   const access = useAccess();
   const wide = useWide();
@@ -1226,7 +1231,7 @@ const OrderDetail: React.FC = () => {
               style={{ textAlign: 'right', fontSize: 12, color: palette.mute }}
             >
               ≈ {formatAmount(o.totalAmountCny, 'CNY')}（汇率{' '}
-              {Number(o.exchangeRate).toFixed(6)}）
+              {formatRate(o.exchangeRate)}）
             </div>
           )}
           {piDiffers && (
@@ -1545,7 +1550,7 @@ const OrderDetail: React.FC = () => {
                     !slip &&
                       r.netAmountCny != null &&
                       (r.rateSource === 6
-                        ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny, 'CNY')}（折合 ${Number(r.exchangeRate).toFixed(6)}）`
+                        ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny, 'CNY')}（折合 ${formatRate(r.exchangeRate)}）`
                         : `实收 ${formatAmount(r.netAmountCny, 'CNY')}`),
                     r.note,
                     voided && r.voidReason ? `作废原因：${r.voidReason}` : '',
@@ -1730,7 +1735,7 @@ const OrderDetail: React.FC = () => {
             style={{
               ...num,
               fontSize: 20,
-              color: deltaOf(m.profitCny),
+              color: profitOf(m.profitCny),
             }}
           >
             {formatAmount(m.profitCny, 'CNY')}

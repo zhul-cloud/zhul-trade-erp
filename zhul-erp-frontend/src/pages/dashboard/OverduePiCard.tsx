@@ -1,9 +1,9 @@
 import { history } from '@umijs/max';
-import { Tag } from 'antd';
 import { CircleCheck } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CountryFlag } from '@/components/CountryText';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { Pill } from '@/components/Pill';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { type OverduePis, piApi, readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -163,9 +163,7 @@ const OverduePiCard: React.FC = () => {
                   >
                     {formatAmount(p.totalAmount, p.currencyCode)}
                   </span>
-                  <Tag color="error" style={{ marginInlineEnd: 0 }}>
-                    已过期 {p.expiredDays} 天
-                  </Tag>
+                  <Pill tone="red">已过期 {p.expiredDays} 天</Pill>
                 </button>
               );
             })}
