@@ -255,6 +255,44 @@ describe('lint:ui', () => {
       );
   });
 
+  it('失败提示只写「xx失败」报错，带原因或做法的放行（UI-139 C6）', () => {
+    for (const bad of [
+      "message.error('保存失败');",
+      'message.error("权限保存失败");',
+      "message.warning('加载详情失败');",
+      "message.error('通知加载失败，请稍后重试');",
+      "message.error('下载失败，请稍后再试', 3);",
+    ])
+      expect(rules(bad, COMP)).toContain('fail-toast:error');
+    for (const ok of [
+      'message.error(readBizError(e).message);',
+      "message.error('复制失败，请手动选中复制');",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码里本来就是模板字符串
+      'message.error(`保存失败：${readBizError(e).message}`);',
+      "message.error('没有可退的订单');",
+    ])
+      expect(rules(ok, COMP)).not.toContain('fail-toast:error');
+  });
+
+  it('汇总数字不用 ?? 0 先显示 0（UI-139 C7）', () => {
+    expect(
+      rules("const s = [{ label: '付款合计', value: stats?.total ?? 0 }];"),
+    ).toContain('summary-zero:error');
+    expect(rules('const s = { value: t?.items ?? 0, currency };')).toContain(
+      'summary-zero:error',
+    );
+    for (const ok of [
+      "const s = [{ label: '付款合计', value: stats?.total }];",
+      'const s = { value: x ?? 0 };',
+      'const s = { value: t?.rate ?? 0.5 };',
+    ])
+      expect(rules(ok)).not.toContain('summary-zero:error');
+    // 组件目录不查
+    expect(rules('const s = { value: t?.items ?? 0 };', COMP)).not.toContain(
+      'summary-zero:error',
+    );
+  });
+
   it('写死等宽字体报错，用 MONO_FONT 放行', () => {
     expect(
       rules("const a = <b style={{ fontFamily: 'Menlo, monospace' }}>x</b>;"),

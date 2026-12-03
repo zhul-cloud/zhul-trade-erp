@@ -1,0 +1,55 @@
+import { Tooltip } from 'antd';
+import React from 'react';
+import EllipsisText from '@/components/EllipsisText';
+
+/**
+ * AI 编排服务的失败原因写给运维看（「订阅 CLI 调用失败；请检查登录、订阅额度…」），业务人员看不懂也不知道找谁。
+ * 这里把已知的几类换成用户能懂的话，原文放进悬停提示（UI-139 C6）。
+ * 原文出处：scripts/ai-orchestrator/subscription.py 的 SubscriptionCallError、SearchLimitError；新增失败类别时同步补一条。
+ */
+const RULES: [RegExp, string][] = [
+  [/未登录个人订阅/, 'AI 服务未登录，请联系管理员处理'],
+  [/订阅 CLI 调用失败/, 'AI 服务暂时不可用，请联系管理员检查 AI 配置'],
+  [/未返回符合约定结构/, 'AI 返回的结果不完整，请重试'],
+  [/处理超过 \d+ 秒未完成/, 'AI 处理超时，请重试'],
+  [/联网搜索操作达到.*上限/, '联网搜索次数到了上限，请拆分后重试'],
+];
+
+/** 失败原因的用户说法；认不出的原样返回 */
+export const aiFailText = (raw?: string | null): string | undefined => {
+  if (!raw) return undefined;
+  return RULES.find(([re]) => re.test(raw))?.[1] ?? raw;
+};
+
+/**
+ * AI 任务的失败原因：单行省略。认得的原因显示用户说法，悬停看原文；认不出的原样显示，截断时悬停看全文。
+ * 用法：`<AiFailReason value={job.failReason} fallback="AI 处理失败" />`
+ */
+export const AiFailReason: React.FC<{
+  value?: string | null;
+  /** 没有原因时显示的文字 */
+  fallback?: string;
+  style?: React.CSSProperties;
+}> = ({ value, fallback, style }) => {
+  const text = aiFailText(value);
+  if (!text) return <EllipsisText text={fallback} style={style} />;
+  if (text === value) return <EllipsisText text={text} style={style} />;
+  return (
+    <Tooltip title={`原文：${value}`} placement="topLeft">
+      <span
+        style={{
+          display: 'block',
+          maxWidth: '100%',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          ...style,
+        }}
+      >
+        {text}
+      </span>
+    </Tooltip>
+  );
+};
+
+export default AiFailReason;

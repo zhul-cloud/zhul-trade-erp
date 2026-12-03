@@ -138,9 +138,17 @@ export async function getInitialState(): Promise<{
   const { location } = history;
   if (!publicPaths.includes(normalizePath(location.pathname))) {
     const currentUser = await fetchUserInfo();
-    const menuTree = currentUser
-      ? await getMenuTree().catch(() => [])
-      : undefined;
+    // 国家清单和菜单一起取：首屏的国家列直接显示中文加国旗，不先显示英文再跳（UI-139 C7）。
+    // 动态导入：静态导入会让 app.tsx 和商品 service 互相引用（测试里报「初始化前访问」）
+    const [menuTree] = currentUser
+      ? await Promise.all([
+          getMenuTree().catch(() => []),
+          import('@/pages/product/components/useCountries').then(
+            (m) => m.preloadCountries(),
+            () => undefined,
+          ),
+        ])
+      : [undefined];
     return {
       fetchUserInfo,
       currentUser,

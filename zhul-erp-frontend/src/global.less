@@ -56,6 +56,15 @@ canvas {
     animation: zhul-skeleton-pulse 1.4s ease-in-out 0.3s infinite;
   }
 }
+// 表格没有行（空状态、首次加载的骨架）时不横向滚动（UI-139 C5）：列宽合计超出卡宽的表格，
+// 空着时也会出一条横向滚动条，像是还有内容没看到。空状态本身按可视宽度居中（antd 的 placeholder 是 sticky），
+// 这里只关掉滚动；有数据后照常按 tableScrollX 横向滚动。antd 把 overflow-x 写在行内样式上，只能用 !important
+.ant-table-wrapper
+  :is(.ant-table-content, .ant-table-body):has(
+    > table > tbody > tr.ant-table-placeholder
+  ) {
+  overflow-x: hidden !important;
+}
 @keyframes zhul-delay-show {
   from {
     visibility: hidden;

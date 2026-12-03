@@ -403,6 +403,10 @@ export interface SummaryItem {
   label: string;
   /** 口径从名称看不出时写在这里，名称旁显示帮助图标 */
   help?: React.ReactNode;
+  /**
+   * 数值。数据还没回来（首次加载中、加载失败）时传 undefined，显示次要色「—」，
+   * 不要写 `stats?.total ?? 0` 先显示 0 再跳成真数（UI-139 C7，lint:ui summary-zero）
+   */
   value: React.ReactNode;
   /** 金额的币种：有币种时数值按 formatAmount 显示（如「CNY 386,420.00」） */
   currency?: string;
@@ -414,10 +418,31 @@ export interface SummaryItem {
 
 const summaryKeyOf = (it: SummaryItem) => it.key ?? it.label;
 
+/** 数据未到（value 为 undefined 或 null）时的占位：次要色「—」，和有数时同一行高，回来后原位替换 */
+const SummaryPending: React.FC = () => {
+  const { palette } = useAppTheme();
+  return (
+    <span
+      role="status"
+      aria-label="加载中"
+      style={{ color: palette.mute, fontWeight: 400 }}
+    >
+      —
+    </span>
+  );
+};
+
+const summaryPending = (it: SummaryItem) => it.value == null;
+
 const summaryValue = (it: SummaryItem) =>
-  it.currency && (typeof it.value === 'number' || typeof it.value === 'string')
-    ? formatAmount(it.value, it.currency)
-    : it.value;
+  summaryPending(it) ? (
+    <SummaryPending />
+  ) : it.currency &&
+    (typeof it.value === 'number' || typeof it.value === 'string') ? (
+    formatAmount(it.value, it.currency)
+  ) : (
+    it.value
+  );
 
 /** 指标名称：次要色，口径写在帮助图标里 */
 const SummaryLabel: React.FC<{ it: SummaryItem; size: number }> = ({
@@ -479,7 +504,7 @@ const SummaryInline: React.FC<{
           >
             {summaryValue(it)}
           </span>
-          {it.sub && (
+          {it.sub && !summaryPending(it) && (
             <span
               className="num"
               style={{
