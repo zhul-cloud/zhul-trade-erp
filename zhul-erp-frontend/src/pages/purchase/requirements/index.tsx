@@ -41,7 +41,7 @@ import { CountryText } from '@/components/CountryText';
 import { CustomerCell } from '@/components/DocFields';
 import { DescRemarkCell } from '@/components/DocFields/ItemRemark';
 import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { FoldToggle } from '@/components/FoldToggle';
@@ -59,7 +59,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
 import { CustomerTypePill } from '@/pages/inquiry/shared/components';
-import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { StockPill, useUserOptions } from '@/pages/sales/orders/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -865,20 +865,25 @@ const RequirementList: React.FC = () => {
         {error ? (
           <ErrorHint message={error} onRetry={load} />
         ) : empty ? (
-          <div>
-            <EmptyHint
-              title={
-                scope === 'mine'
-                  ? '你负责的型号都已下单'
-                  : '没有符合条件的采购需求'
-              }
-              description={
-                scope === 'mine'
-                  ? '新的订单生成后，你负责的型号会自动出现在这里'
-                  : '换个筛选条件试试'
-              }
-            />
-          </div>
+          // 默认只看「还有没下单的」：为空是都下单了，不是数据丢了，给「查看全部」（UI-139 C5）
+          listEmpty({
+            done: filters.status === 'open' &&
+              !hasFilter({ ...filters, status: undefined }) && {
+                title:
+                  scope === 'mine' ? '你负责的型号都已下单' : '需求都已下单',
+                description:
+                  scope === 'mine'
+                    ? '新的订单生成后，你负责的型号会自动出现在这里'
+                    : '新的销售订单生成后，要采购的型号会出现在这里',
+                onShowAll: () => applyNow({ status: 'all' }),
+              },
+            filtered: hasFilter({ ...filters, status: undefined }),
+            noun: '采购需求',
+            empty: {
+              title: '还没有采购需求',
+              description: '新的销售订单生成后，要采购的型号会出现在这里',
+            },
+          })
         ) : view === 'order' ? (
           loading && orders.length === 0 ? (
             <Skeleton active />

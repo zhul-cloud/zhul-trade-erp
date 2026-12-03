@@ -68,10 +68,10 @@ const ImageUrlField: React.FC<{ name: string; allowEmpty?: boolean }> = ({
         form.validateFields([name]).catch(() => undefined);
         message.success('图片上传成功');
       } else {
-        message.error('图片上传失败，请稍后重试');
+        message.error('上传没有返回图片地址，请重新上传');
       }
     } catch {
-      message.error('图片上传失败，请稍后重试');
+      // 请求层已按后端原因提示（UI-139 C6）
     } finally {
       setUploading(false);
     }
@@ -219,7 +219,7 @@ const ConfigPage: React.FC = () => {
       reload();
       return true;
     } catch {
-      message.error('保存失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -251,7 +251,7 @@ const ConfigPage: React.FC = () => {
       reload();
       return true;
     } catch {
-      message.error('新增失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -267,7 +267,7 @@ const ConfigPage: React.FC = () => {
           message.success('删除成功');
           reload();
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });

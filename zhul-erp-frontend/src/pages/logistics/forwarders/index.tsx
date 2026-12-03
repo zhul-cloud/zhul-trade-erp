@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -393,6 +393,8 @@ const ForwarderPage: React.FC = () => {
     customer: number;
   }>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「还没有货代」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [drawer, setDrawer] = useState<{ open: boolean; id?: number }>({
     open: false,
   });
@@ -406,20 +408,23 @@ const ForwarderPage: React.FC = () => {
       owner: tab === 'all' ? undefined : tab,
       status,
     };
+    setError(undefined);
+    // 页签数量单独取：数量接口失败只是不带数，不让整张表变空
+    forwarderApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        forwarderApi.page(q),
-        forwarderApi.counts(),
-      ]);
+      const res = await forwarderApi.page(q);
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, keyword, tab, status, message]);
+  }, [page, pageSize, keyword, tab, status]);
 
   useEffect(() => {
     load();
@@ -664,14 +669,38 @@ const ForwarderPage: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        loading={loading}
+      >
         <Table<ForwarderRow>
           rowKey="id"
           columns={columnsSet.columns}
           dataSource={rows}
           loading={loading}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
-          locale={{ emptyText: tableEmpty('还没有货代', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              // 默认只看启用的全部货代；其他条件下为空是筛选无结果
+              filtered: !!keyword || tab !== 'all' || status !== 1,
+              noun: '货代',
+              empty: {
+                title: '还没有货代',
+                action: canAdd && (
+                  <Button
+                    icon={<Plus size="1em" />}
+                    onClick={() => setDrawer({ open: true })}
+                  >
+                    新建货代
+                  </Button>
+                ),
+              },
+            }),
+          }}
           pagination={{
             ...PAGER_STYLE,
             current: page,

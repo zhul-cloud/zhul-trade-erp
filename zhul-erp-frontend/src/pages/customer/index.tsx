@@ -133,7 +133,7 @@ const CustomerListPage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<CustomerListItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [firstLoad, setFirstLoad] = useState(true);
   const [error, setError] = useState<string>();
   const [selected, setSelected] = useState<React.Key[]>([]);
@@ -712,14 +712,15 @@ const CustomerListPage: React.FC = () => {
 
           <MainCard
             settings={columnsSet.settings}
+            // 结果数交给 MainCard：第一次查询回来前不显示「共 0 条」（UI-139 C7）
+            count={selected.length > 0 ? undefined : total}
+            loading={loading}
             left={
-              selected.length > 0 ? (
+              selected.length > 0 && (
                 <SelectionCount
                   count={selected.length}
                   onClear={() => setSelected([])}
                 />
-              ) : (
-                `共 ${total} 条`
               )
             }
             right={

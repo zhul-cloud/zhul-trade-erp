@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Alert, App, Button, Segmented, Skeleton, Table } from 'antd';
 import { CircleAlert, Download, FilePlus, Info, Settings } from 'lucide-react';
@@ -220,7 +220,25 @@ const VoucherMonthPage: React.FC = () => {
     load,
   );
 
-  if (error) return <ErrorHint page message={error} onRetry={load} />;
+  // 还没结账等原因：保留页头，给去结账的入口（UI-139 C5）；网络、服务出错仍是原因加重试
+  if (error)
+    return (
+      <div>
+        <PageHeader title={`${month} 业务凭证`} />
+        <ErrorHint
+          page
+          message={error}
+          onRetry={load}
+          action={
+            access.financePeriods && (
+              <Button onClick={() => history.push(`/finance/periods/${month}`)}>
+                去结账
+              </Button>
+            )
+          }
+        />
+      </div>
+    );
   if (!d) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const exported = (d.exportCount ?? 0) > 0;

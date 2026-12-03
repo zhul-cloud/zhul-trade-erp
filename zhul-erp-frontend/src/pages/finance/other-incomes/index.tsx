@@ -28,6 +28,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import { AttachmentWall, DOC_PATHS } from '@/pages/warehouse/components';
@@ -233,7 +234,6 @@ export const HELP = {
 
 /** 财务管理 → 其他收入：平台返点、利息、补贴等，按月计入经营统计 */
 const OtherIncomePage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canEdit = !!access['finance:income:edit'];
@@ -252,6 +252,8 @@ const OtherIncomePage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [sum, setSum] = useState(0);
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [modal, setModal] = useState<{ editing?: OtherIncome }>();
   /** 搜索区里还没点「查询」的条件 */
   const [draft, setDraft] = useState(() => ({
@@ -270,6 +272,7 @@ const OtherIncomePage: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     const q = {
       businessUnitId: unitFilter,
       category,
@@ -286,11 +289,12 @@ const OtherIncomePage: React.FC = () => {
       setTotal(res.total);
       setSum(t);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [unitFilter, category, range, showVoid, page, pageSize, message]);
+  }, [unitFilter, category, range, showVoid, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -482,13 +486,23 @@ const OtherIncomePage: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        loading={loading}
+      >
         <Table<OtherIncome>
           rowKey="id"
           loading={loading}
           columns={columnsSet.columns}
           dataSource={rows}
-          locale={{ emptyText: tableEmpty('没有符合条件的其他收入', loading) }}
+          locale={{
+            emptyText: error ? (
+              <ErrorHint message={error} onRetry={load} />
+            ) : (
+              tableEmpty('没有符合条件的其他收入', loading)
+            ),
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={{
             ...PAGER_STYLE,

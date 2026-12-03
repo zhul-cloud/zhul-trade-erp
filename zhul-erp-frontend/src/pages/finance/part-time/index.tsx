@@ -16,6 +16,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -237,9 +238,13 @@ const PartTimeSettlements: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<PtSettlement[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // 初值 true：第一次查询回来前不显示「共 0 条」和空表（UI-139 C7）
+  const [loading, setLoading] = useState(true);
+  /** 结算单列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const loadSettlements = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     try {
       const r = await ptApi.page({
         keyword: sQuery.keyword?.trim() || undefined,
@@ -252,11 +257,12 @@ const PartTimeSettlements: React.FC = () => {
       setRows(r.records);
       setTotal(r.total);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [sQuery, page, pageSize, message]);
+  }, [sQuery, page, pageSize]);
   useEffect(() => {
     if (tab === 'settlements') loadSettlements();
   }, [tab, loadSettlements]);
@@ -605,7 +611,7 @@ const PartTimeSettlements: React.FC = () => {
                 </FilterCard>
                 <MainCard
                   settings={columnsSet.settings}
-                  count={total}
+                  count={error ? undefined : total}
                   loading={loading}
                 >
                   <Table<PtSettlement>
@@ -615,7 +621,11 @@ const PartTimeSettlements: React.FC = () => {
                     dataSource={rows}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}
                     locale={{
-                      emptyText: tableEmpty('没有符合条件的结算单', loading),
+                      emptyText: error ? (
+                        <ErrorHint message={error} onRetry={loadSettlements} />
+                      ) : (
+                        tableEmpty('没有符合条件的结算单', loading)
+                      ),
                     }}
                     pagination={{
                       ...PAGER_STYLE,

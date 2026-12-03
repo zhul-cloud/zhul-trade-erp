@@ -183,7 +183,7 @@ const DictPage: React.FC = () => {
           const list = await loadTypes();
           if (selectedType?.id === record.id) setSelectedType(list[0] ?? null);
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });
@@ -246,7 +246,7 @@ const DictPage: React.FC = () => {
           message.success('删除成功');
           if (selectedType) loadItems(selectedType.id);
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });

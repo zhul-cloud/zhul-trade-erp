@@ -310,7 +310,7 @@ const MenuPage: React.FC = () => {
     try {
       await updateMenuSort(record.id, sortDraft);
     } catch {
-      message.error('排序更新失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     } finally {
       setEditingSortId(null);
       loadTree();
@@ -324,7 +324,7 @@ const MenuPage: React.FC = () => {
       message.success(newStatus === 1 ? '已启用' : '已禁用');
       loadTree();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -334,7 +334,7 @@ const MenuPage: React.FC = () => {
       message.success('删除成功');
       loadTree();
     } catch {
-      message.error('删除失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 

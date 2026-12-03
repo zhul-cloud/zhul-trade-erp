@@ -1,6 +1,6 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Checkbox, Input, Select, Space, Table } from 'antd';
+import { Button, Checkbox, Input, Select, Space, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Banknote, Eye, Plus, Search, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -18,6 +18,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
@@ -93,7 +94,6 @@ const payableOpen = (r: Payable) =>
 
 /** 财务管理 → 应付单：采购订单、运费账单确认后自动生成；付款按到期先后核销 */
 const PayableManagement: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canRegister = !!access['finance:payment:register'];
@@ -105,6 +105,8 @@ const PayableManagement: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<PayableStats>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [payAnchor, setPayAnchor] = useState<number | 'pick'>();
   const [refund, setRefund] = useState<Payable>();
   const [picked, setPicked] = useState<Payable[]>([]);
@@ -112,6 +114,7 @@ const PayableManagement: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     try {
       const q: PayableQuery = {
         page,
@@ -142,11 +145,12 @@ const PayableManagement: React.FC = () => {
       setTotal(res.total);
       setStats(s);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, message]);
+  }, [filters, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -579,7 +583,13 @@ const PayableManagement: React.FC = () => {
           loading={loading}
           columns={columnsSet.columns}
           dataSource={rows}
-          locale={{ emptyText: tableEmpty('没有符合条件的应付', loading) }}
+          locale={{
+            emptyText: error ? (
+              <ErrorHint message={error} onRetry={load} />
+            ) : (
+              tableEmpty('没有符合条件的应付', loading)
+            ),
+          }}
           rowSelection={
             canRegister
               ? {

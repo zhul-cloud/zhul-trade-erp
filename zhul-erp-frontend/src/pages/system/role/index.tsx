@@ -256,7 +256,7 @@ const RolePage: React.FC = () => {
       try {
         deptIds = await getRoleDeptIds(record.code);
       } catch {
-        if (seq === editSeq.current) message.error('角色部门加载失败，请重试');
+        // 请求层已按后端原因提示（UI-139 C6）
         return;
       }
     }
@@ -335,7 +335,7 @@ const RolePage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -346,7 +346,7 @@ const RolePage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('删除失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -792,7 +792,7 @@ const RolePage: React.FC = () => {
                     message.success('权限保存成功');
                     setPermOpen(false);
                   } catch {
-                    message.error('权限保存失败');
+                    // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
                   }
                 }}
               >

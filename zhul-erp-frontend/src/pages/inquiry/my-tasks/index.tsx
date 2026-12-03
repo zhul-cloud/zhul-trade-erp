@@ -960,6 +960,33 @@ const MyTasksPage: React.FC = () => {
                       ? '型号都提交后等采购负责人审核的任务在这里，全部通过后进入已回价。'
                       : '采购负责人分配给你的任务会出现在这里。'
                 }
+                kind={search ? 'noResult' : undefined}
+                // 有搜索给「清空搜索」；待处理为空时给去处理的出口：先待认领，再已回价（UI-139 C5）
+                {...(search
+                  ? {
+                      secondaryText: '清空搜索',
+                      onSecondary: () =>
+                        leave(() => {
+                          setKeyword('');
+                          setSearch('');
+                          setDoneLimit(LOAD_STEP);
+                        }),
+                    }
+                  : view === 'pending' && salesTotal > 0
+                    ? {
+                        secondaryText: `去认领 · ${salesTotal}`,
+                        onSecondary: () => leave(() => setView('sales')),
+                      }
+                    : view === 'pending' && counts.done > 0
+                      ? {
+                          secondaryText: '看已回价',
+                          onSecondary: () =>
+                            leave(() => {
+                              setView('done');
+                              setDone(true);
+                            }),
+                        }
+                      : {})}
               />
             </Card>
           ) : (

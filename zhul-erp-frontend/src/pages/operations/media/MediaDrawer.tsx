@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { ErrorState } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -339,15 +340,21 @@ const ReferencePanel: React.FC<{ brand: string; model: string }> = ({
     Record<string, { list: MediaItem[]; previews: Record<string, string> }>
   >({});
   const preview = usePreviewer(brand, model);
+  /** 取参考素材失败：显示原因加重试，不显示成「没有找到」（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
-  useEffect(() => {
+  const loadRefs = useCallback(() => {
     setLoading(true);
+    setError(undefined);
     mediaApi
       .references(brand, model)
       .then(setData)
-      .catch((e) => message.error(readBizError(e).message))
+      .catch((e) => setError(readBizError(e).message))
       .finally(() => setLoading(false));
-  }, [brand, model, message]);
+  }, [brand, model]);
+  useEffect(() => {
+    loadRefs();
+  }, [loadRefs]);
 
   const expand = async (b: string, m: string) => {
     const key = `${b}|${m}`;
@@ -389,6 +396,7 @@ const ReferencePanel: React.FC<{ brand: string; model: string }> = ({
   };
 
   if (loading) return <Skeleton active paragraph={{ rows: 3 }} />;
+  if (error) return <ErrorState compact message={error} onRetry={loadRefs} />;
   if (!data || data.level === 0) {
     return (
       <div style={{ color: palette.mute, fontSize: 13 }}>

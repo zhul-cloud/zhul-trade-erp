@@ -1,6 +1,6 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Input, Select, Table } from 'antd';
+import { Button, Input, Select, Table } from 'antd';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -8,7 +8,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -45,7 +45,6 @@ const withCount = (label: string, n?: number) =>
 
 /** 仓库管理 → 退货入库（spec warehouse/sales-return）：退货入库单列表，验收与处理去向在详情页 */
 const ReturnsPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const url = useUrlFilter();
   const [status, setStatus] = useState<number | 'all'>(
@@ -64,28 +63,33 @@ const ReturnsPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<{ pending: number; received: number }>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有退货」（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
+    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
+    returnApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        returnApi.page({
-          page,
-          pageSize,
-          status: status === 'all' ? undefined : status,
-          keyword: query || undefined,
-        }),
-        returnApi.counts(),
-      ]);
+      const res = await returnApi.page({
+        page,
+        pageSize,
+        status: status === 'all' ? undefined : status,
+        keyword: query || undefined,
+      });
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, status, query, message]);
+  }, [page, pageSize, status, query]);
   useEffect(() => {
     load();
   }, [load]);
@@ -269,7 +273,11 @@ const ReturnsPage: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        loading={loading}
+      >
         <Table<ReturnReceipt>
           rowKey="id"
           loading={loading}
@@ -277,12 +285,37 @@ const ReturnsPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              status === RT_STATUS.PENDING
-                ? '没有待入库的退货；业务员确认销售退货单后会出现在这里'
-                : '没有符合条件的退货入库单',
+            emptyText: listEmpty({
               loading,
-            ),
+              error,
+              onRetry: load,
+              // 默认看待入库：为空说明都入库了，给「查看全部」，有待处理的再给一个去处理的入口（UI-139 C5）
+              done: status === RT_STATUS.PENDING &&
+                !query && {
+                  title: '退货都已入库',
+                  description: '业务员确认销售退货单后，待入库的会出现在这里',
+                  onShowAll: () => {
+                    setStatus('all');
+                    setPage(1);
+                  },
+                  action: counts?.received ? (
+                    <Button
+                      onClick={() => {
+                        setStatus(RT_STATUS.RECEIVED);
+                        setPage(1);
+                      }}
+                    >
+                      看待处理 · {counts.received}
+                    </Button>
+                  ) : undefined,
+                },
+              filtered: status !== 'all' || !!query,
+              noun: '退货入库单',
+              empty: {
+                title: '还没有退货入库单',
+                description: '业务员确认销售退货单后生成',
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,

@@ -114,7 +114,8 @@ const WebsitesPage: React.FC = () => {
   const canEdit = !!access[PERM_EDIT];
   const { palette } = useAppTheme();
   const [rows, setRows] = useState<Site[]>([]);
-  const [loading, setLoading] = useState(false);
+  // 初值 true：第一次查询回来前不显示「共 0 个站点」和空表（UI-139 C7）
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState<number>();

@@ -1,6 +1,6 @@
 import { history, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Form, Input, Select, Table } from 'antd';
+import { Button, Form, Input, Select, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Eye, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -9,7 +9,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -62,7 +62,6 @@ export const HELP = {
 
 /** 销售管理 → 售后管理（spec sales/after-sales） */
 const AfterSalesPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const levels = useDictTexts(DICT_LEVEL);
   const reasons = useDictTexts(DICT_REASON);
@@ -100,34 +99,39 @@ const AfterSalesPage: React.FC = () => {
     closedThisMonth: number;
   }>();
   const [creating, setCreating] = useState(false);
+  /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
+    // 数量单独取：数量接口失败只是不带数，不让整张表变空
+    afterSalesApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        afterSalesApi.page({
-          page,
-          pageSize,
-          status: filters.status,
-          keyword: filters.keyword?.trim() || undefined,
-          customerId: filters.customerId,
-          levelCode: filters.levelCode,
-          reasonCode: filters.reasonCode,
-          ownerId: filters.ownerId,
-          overdue: due === 'overdue' || undefined,
-          dueSoon: due === 'soon' || undefined,
-        }),
-        afterSalesApi.counts(),
-      ]);
+      const res = await afterSalesApi.page({
+        page,
+        pageSize,
+        status: filters.status,
+        keyword: filters.keyword?.trim() || undefined,
+        customerId: filters.customerId,
+        levelCode: filters.levelCode,
+        reasonCode: filters.reasonCode,
+        ownerId: filters.ownerId,
+        overdue: due === 'overdue' || undefined,
+        dueSoon: due === 'soon' || undefined,
+      });
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, filters, due, message]);
+  }, [page, pageSize, filters, due]);
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());
@@ -443,7 +447,7 @@ const AfterSalesPage: React.FC = () => {
       </Form>
       <MainCard
         settings={columnsSet.settings}
-        count={total}
+        count={error ? undefined : total}
         loading={loading}
         quick={
           <QuickFilters
@@ -482,29 +486,47 @@ const AfterSalesPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              filters.status === AS_STATUS.OPEN ? (
-                // 默认只看待办状态：为空时给「查看全部」（UI-117）
-                <EmptyState
-                  title="没有处理中的售后单"
-                  description="客户反馈问题时点右上角「新建售后单」，或在订单详情点「售后」"
-                  action={
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              // 默认视图（只看处理中、没有别的条件）为空：给「查看全部」（UI-117、UI-139 C5）。
+              // 默认改「未结案」（含待客户确认）要后端支持多状态查询，见 UI-139 后端跟进
+              done: filters.status === AS_STATUS.OPEN &&
+                !due &&
+                !hasFilter({ ...filters, status: undefined }) && {
+                  title: '没有处理中的售后单',
+                  description:
+                    '客户反馈问题时点右上角「新建售后单」，或在订单详情点「售后」',
+                  onShowAll: () => {
+                    form.setFieldValue('status', undefined);
+                    setFilters((f) => ({ ...f, status: undefined }));
+                    setPage(1);
+                  },
+                  // 处理中为空但还有等客户确认的：直接给去看的入口，不让人以为都结案了
+                  action: counts?.waiting ? (
                     <Button
                       onClick={() => {
-                        form.setFieldValue('status', undefined);
-                        setFilters((f) => ({ ...f, status: undefined }));
+                        form.setFieldValue('status', AS_STATUS.WAITING);
+                        setFilters((f) => ({
+                          ...f,
+                          status: AS_STATUS.WAITING,
+                        }));
                         setPage(1);
                       }}
                     >
-                      查看全部
+                      看待客户确认 · {counts.waiting}
                     </Button>
-                  }
-                />
-              ) : (
-                '没有符合条件的售后单'
-              ),
-              loading,
-            ),
+                  ) : undefined,
+                },
+              filtered: hasFilter(filters) || !!due,
+              noun: '售后单',
+              empty: {
+                title: '还没有售后单',
+                description:
+                  '客户反馈问题时点右上角「新建售后单」，或在订单详情点「售后」',
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,

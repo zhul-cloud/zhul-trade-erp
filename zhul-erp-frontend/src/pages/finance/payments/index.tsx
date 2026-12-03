@@ -1,6 +1,6 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
+import { Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -18,6 +18,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
@@ -65,7 +66,6 @@ const initial = (): Filters => ({
 
 /** 财务管理 → 付款单：公司对公与员工垫付的付款、供应商退款；登记人或财务可以作废 */
 const PaymentRecords: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [draft, setDraft] = useState<Filters>(initial);
   const [filters, setFilters] = useState<Filters>(initial);
@@ -75,9 +75,12 @@ const PaymentRecords: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<PaymentStats>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     const q: Omit<PaymentQuery, 'page' | 'pageSize'> = {
       keyword: filters.keyword.trim() || undefined,
       dateFrom: filters.range?.[0].format('YYYY-MM-DD'),
@@ -97,11 +100,12 @@ const PaymentRecords: React.FC = () => {
       setTotal(res.total);
       setStats(s);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, message]);
+  }, [filters, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -347,32 +351,32 @@ const PaymentRecords: React.FC = () => {
           {
             key: 'total',
             label: '付款合计',
-            value: stats?.total ?? 0,
+            value: stats?.total,
             currency: 'CNY',
           },
           {
             key: 'company',
             label: '公司对公',
-            value: stats?.company ?? 0,
+            value: stats?.company,
             currency: 'CNY',
           },
           {
             key: 'advance',
             label: '员工垫付',
-            value: stats?.advance ?? 0,
+            value: stats?.advance,
             currency: 'CNY',
           },
           {
             key: 'personal',
             label: '私对私',
-            value: stats?.personal ?? 0,
+            value: stats?.personal,
             currency: 'CNY',
           },
           {
             key: 'reimburse',
             label: '报销付款',
             help: HELP.reimburse,
-            value: stats?.reimburse ?? 0,
+            value: stats?.reimburse,
             currency: 'CNY',
           },
         ]}
@@ -483,13 +487,23 @@ const PaymentRecords: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        loading={loading}
+      >
         <Table<Payment>
           rowKey="id"
           loading={loading}
           columns={columnsSet.columns}
           dataSource={rows}
-          locale={{ emptyText: tableEmpty('没有符合条件的付款单', loading) }}
+          locale={{
+            emptyText: error ? (
+              <ErrorHint message={error} onRetry={load} />
+            ) : (
+              tableEmpty('没有符合条件的付款单', loading)
+            ),
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={{
             ...PAGER_STYLE,

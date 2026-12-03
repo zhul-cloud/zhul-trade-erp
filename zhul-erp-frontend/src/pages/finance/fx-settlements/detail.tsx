@@ -1,6 +1,6 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Skeleton, Table } from 'antd';
+import { App, Button, Skeleton, Table } from 'antd';
 import { CircleX } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -11,7 +11,7 @@ import {
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
-import { tableEmpty } from '@/components/EmptyState';
+import { classifyError, tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
@@ -41,7 +41,10 @@ const FxSettlementDetail: React.FC = () => {
   const [s, setS] = useState<FxSettlement>();
   const [error, setError] = useState<string>();
   const [voiding, setVoiding] = useState(false);
-  usePageTitle(s ? `结汇单 ${s.settleNo}` : undefined, s?.settleNo);
+  // 单据打不开时标签写原因（如「结汇单不存在」），不停在「结汇管理详情」（UI-139 C5）
+  const missing =
+    !s && error && classifyError(error) !== 'error' ? error : undefined;
+  usePageTitle(s ? `结汇单 ${s.settleNo}` : missing, s?.settleNo ?? missing);
 
   const load = useCallback(async () => {
     setError(undefined);
@@ -57,7 +60,19 @@ const FxSettlementDetail: React.FC = () => {
   // 从其他页面返回时重新取数（audit UI-055）
   useOnReactivate(load);
 
-  if (error) return <ErrorHint page message={error} onRetry={load} />;
+  if (error)
+    return (
+      <ErrorHint
+        page
+        message={error}
+        onRetry={load}
+        action={
+          <Button onClick={() => history.push('/finance/fx-settlements')}>
+            返回结汇管理
+          </Button>
+        }
+      />
+    );
   if (!s) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const cur = s.currencyCode;

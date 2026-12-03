@@ -1,4 +1,4 @@
-import { Link, useAccess } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import {
   App,
   Button,
@@ -21,6 +21,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -315,20 +316,25 @@ const ReferencePicker: React.FC<{
   onClose: () => void;
 }> = ({ id, onPick, onClose }) => {
   const { palette } = useAppTheme();
-  const { message } = App.useApp();
   const [data, setData] = useState<MediaReference>();
   const [picking, setPicking] = useState<string>();
   const [expanded, setExpanded] = useState<string>();
+  /** 取参考素材失败的原因：弹窗里显示原因加重试，不一直转圈（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (id === undefined) return;
     setData(undefined);
+    setError(undefined);
     setExpanded(undefined);
     listingApi
       .references(id)
       .then(setData)
-      .catch((e) => message.error(readBizError(e).message));
-  }, [id, message]);
+      .catch((e) => setError(readBizError(e).message));
+  }, [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   return (
     <Modal
@@ -340,12 +346,21 @@ const ReferencePicker: React.FC<{
       onCancel={onClose}
       destroyOnHidden
     >
-      {!data ? (
+      {error ? (
+        <ErrorHint message={error} onRetry={load} />
+      ) : !data ? (
         <Skeleton active paragraph={{ rows: 4 }} />
       ) : data.level === 0 ? (
-        <div style={{ color: palette.mute }}>
-          同品牌里没有找到有素材的型号（不参考其他品牌）。可以先在素材库为这个型号上传网络图片。
-        </div>
+        // 没有可参考的素材：给去素材库的入口，不只写一句话让人关掉（UI-139 C5）
+        <EmptyState
+          title="同品牌里没有找到有素材的型号"
+          description="不参考其他品牌。可以先在素材库为这个型号上传网络图片"
+          action={
+            <Button onClick={() => history.push('/operations/media')}>
+              去素材库
+            </Button>
+          }
+        />
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
           <div style={{ fontSize: 13, color: palette.sub }}>

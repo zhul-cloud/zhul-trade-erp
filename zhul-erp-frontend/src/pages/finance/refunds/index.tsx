@@ -1,7 +1,6 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
-  App,
   Button,
   Checkbox,
   DatePicker,
@@ -29,6 +28,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { orderApi, readBizError } from '@/pages/sales/service';
 import { DOC_PATHS } from '@/pages/warehouse/components';
@@ -138,7 +138,6 @@ const PickOrderModal: React.FC<{
 
 /** 财务管理 → 退款单：给客户的退款，冲减订单毛利 */
 const RefundPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canEdit = !!access['finance:refund:edit'];
@@ -191,6 +190,8 @@ const RefundPage: React.FC = () => {
   };
   const [sum, setSum] = useState<RefundTotals>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [soId, setSoId] = useState<number>();
   const [view, setView] = useState<'refunds' | 'requests'>(() =>
@@ -211,6 +212,7 @@ const RefundPage: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     const q = {
       keyword: query || undefined,
       reason,
@@ -229,21 +231,12 @@ const RefundPage: React.FC = () => {
       setTotal(res.total);
       setSum(t);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [
-    query,
-    reason,
-    range,
-    showVoid,
-    refundType,
-    method,
-    page,
-    pageSize,
-    message,
-  ]);
+  }, [query, reason, range, showVoid, refundType, method, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -431,7 +424,7 @@ const RefundPage: React.FC = () => {
               {
                 key: 'afterSales',
                 label: '售后退款',
-                value: sum?.afterSales ?? 0,
+                value: sum?.afterSales,
                 currency: 'CNY',
                 sub: `${sum?.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum?.toCredit ?? 0, 'CNY')}`,
               },
@@ -439,7 +432,7 @@ const RefundPage: React.FC = () => {
                 key: 'withdraw',
                 label: '余额提现',
                 help: HELP.withdraw,
-                value: sum?.withdraw ?? 0,
+                value: sum?.withdraw,
                 currency: 'CNY',
                 sub: `${sum?.withdrawCount ?? 0} 笔`,
               },
@@ -529,7 +522,7 @@ const RefundPage: React.FC = () => {
           </FilterCard>
           <MainCard
             settings={columnsSet.settings}
-            count={total}
+            count={error ? undefined : total}
             loading={loading}
           >
             <Table<Refund>
@@ -538,7 +531,11 @@ const RefundPage: React.FC = () => {
               columns={columnsSet.columns}
               dataSource={rows}
               locale={{
-                emptyText: tableEmpty('没有符合条件的退款单', loading),
+                emptyText: error ? (
+                  <ErrorHint message={error} onRetry={load} />
+                ) : (
+                  tableEmpty('没有符合条件的退款单', loading)
+                ),
               }}
               scroll={{ x: tableScrollX(columnsSet.columns) }}
               pagination={{

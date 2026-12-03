@@ -1,10 +1,10 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Input, Segmented, Select, Table } from 'antd';
+import { Input, Segmented, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CustomerCell } from '@/components/DocFields';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -60,10 +60,11 @@ const DueState: React.FC<{ r?: ReceivableRow }> = ({ r }) => {
 
 /** 财务管理 → 应收管理：有效销售订单里还没收齐的款（原型 V1、V2），只读 */
 const ReceivablesPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [data, setData] = useState<ReceivableOverview>();
   const [loading, setLoading] = useState(true);
+  /** 取数失败的原因：表格里显示原因加重试，不只弹提示后显示「没有未收的款」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [view, setView] = useState<'customer' | 'order'>('customer');
   const [filters, setFilters] = useState<ReceivableFilters>({});
   /** 搜索区里还没点「查询」的条件；到期由快捷筛选立即生效 */
@@ -73,14 +74,16 @@ const ReceivablesPage: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     try {
       setData(await receivableApi.overview());
     } catch (e) {
-      message.error(readBizError(e).message);
+      setData(undefined);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -302,8 +305,10 @@ const ReceivablesPage: React.FC = () => {
     },
   ];
 
-  const footer =
-    view === 'customer'
+  // 数据回来前不写「共 0 个客户 · 合计 CNY 0.00」（UI-139 C7）
+  const footer = !data
+    ? undefined
+    : view === 'customer'
       ? `共 ${groups.length} 个客户 · 合计 ${cny(filteredCny)}`
       : `共 ${rows.length} 张订单 · 合计 ${cny(filteredCny)}`;
 
@@ -314,8 +319,9 @@ const ReceivablesPage: React.FC = () => {
           {
             key: 'total',
             label: '应收未收',
-            value: cny(s?.totalCny),
-            sub: `${s?.customers ?? 0} 个客户 · ${s?.orders ?? 0} 张订单`,
+            // 数据回来前显示「—」，不先显示「CNY 0.00 · 0 个客户」（UI-139 C7）
+            value: s ? cny(s.totalCny) : undefined,
+            sub: s && `${s.customers} 个客户 · ${s.orders} 张订单`,
           },
         ]}
       />
@@ -415,6 +421,7 @@ const ReceivablesPage: React.FC = () => {
           />
         }
       >
+        {/* 一个列表空状态给两种视图共用：出错、筛选无结果、真的没有应收 */}
         {view === 'customer' ? (
           <Table<CustomerGroup>
             rowKey="customerId"
@@ -434,7 +441,18 @@ const ReceivablesPage: React.FC = () => {
                 />
               ),
             }}
-            locale={{ emptyText: tableEmpty('没有未收的款', loading) }}
+            locale={{
+              emptyText: listEmpty({
+                loading,
+                error,
+                onRetry: load,
+                filtered: Object.values(filters).some(
+                  (v) => v != null && v !== '',
+                ),
+                noun: '应收',
+                empty: { title: '没有未收的款' },
+              }),
+            }}
             pagination={{
               ...PAGER_STYLE,
               pageSize,
@@ -449,7 +467,18 @@ const ReceivablesPage: React.FC = () => {
             columns={orderColumns}
             dataSource={rows}
             scroll={{ x: tableScrollX(orderColumns) }}
-            locale={{ emptyText: tableEmpty('没有未收的款', loading) }}
+            locale={{
+              emptyText: listEmpty({
+                loading,
+                error,
+                onRetry: load,
+                filtered: Object.values(filters).some(
+                  (v) => v != null && v !== '',
+                ),
+                noun: '应收',
+                empty: { title: '没有未收的款' },
+              }),
+            }}
             pagination={{
               ...PAGER_STYLE,
               pageSize,
