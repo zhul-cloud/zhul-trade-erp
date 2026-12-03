@@ -10,7 +10,6 @@ import {
   Modal,
   Select,
   Skeleton,
-  Tag,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Download, Eye, Search } from 'lucide-react';
@@ -23,6 +22,7 @@ import {
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { UserName } from '@/components/UserName';
 import { readBizError } from '@/pages/crm/opportunity/service';
@@ -194,9 +194,9 @@ const OperateLogPage: React.FC = () => {
       align: 'center',
       search: false,
       render: (_, r) => (
-        <Tag color={r.result === 1 ? 'success' : 'error'}>
+        <Pill tone={r.result === 1 ? 'green' : 'red'}>
           {r.result === 1 ? '成功' : '失败'}
-        </Tag>
+        </Pill>
       ),
     },
     {
@@ -421,9 +421,9 @@ const OperateLogPage: React.FC = () => {
                 {
                   label: '操作结果',
                   children: (
-                    <Tag color={detail.result === 1 ? 'success' : 'error'}>
+                    <Pill tone={detail.result === 1 ? 'green' : 'red'}>
                       {detail.result === 1 ? '成功' : '失败'}
-                    </Tag>
+                    </Pill>
                   ),
                 },
                 { label: 'IP地址', children: detail.ip },

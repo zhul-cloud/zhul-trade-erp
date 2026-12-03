@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
 import {
@@ -237,14 +238,18 @@ const Shoots: React.FC = () => {
             <b
               style={{
                 fontSize: 12,
-                color: done ? palette.green : palette.orange,
+                color: done ? palette.green : palette.ink,
               }}
             >
               营销图 {Math.min(r.photoCount, NEED_PHOTOS)}/{NEED_PHOTOS}
               {r.photoCount > NEED_PHOTOS &&
                 ` (+${r.photoCount - NEED_PHOTOS})`}
             </b>
-            {!done && sub(palette.orange, missingText(r))}
+            {!done && (
+              <div>
+                <CellAlert>{missingText(r)}</CellAlert>
+              </div>
+            )}
           </div>
         );
       },

@@ -14,6 +14,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { UnitPrice } from '@/components/UnitPrice';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime, formatMoney } from '@/utils/format';
@@ -144,7 +145,7 @@ const BatchRows: React.FC<{
       align: 'right' as const,
       dataIndex: 'unitPriceCny',
       width: 110,
-      render: (v: number) => Number(v).toFixed(6),
+      render: (v: number) => <UnitPrice value={v} />,
     },
     {
       title: '金额（CNY）',

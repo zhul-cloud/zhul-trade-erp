@@ -846,4 +846,85 @@ describe('lint:ui 复审补充', () => {
       'scope-switch:error',
     );
   });
+
+  it('状态、属性标签不用 antd Tag 的 color（UI-139）', () => {
+    expect(rules('<Tag color="success">启用</Tag>')).toContain(
+      'antd-tag-color:error',
+    );
+    expect(
+      rules("<Tag\n  color={ok ? 'success' : 'error'}\n>\n  成功\n</Tag>"),
+    ).toContain('antd-tag-color:error');
+    // 可关闭的筛选胶囊、勾选标签、Pill 不管
+    expect(rules('<Tag closable onClose={f}>西门子</Tag>')).not.toContain(
+      'antd-tag-color:error',
+    );
+    expect(
+      rules('<Tag.CheckableTag checked={a} onChange={f}>x</Tag.CheckableTag>'),
+    ).not.toContain('antd-tag-color:error');
+    expect(rules('<Pill tone="green">启用</Pill>')).not.toContain(
+      'antd-tag-color:error',
+    );
+  });
+
+  it('弹窗「取消」不写成文字按钮（UI-139）', () => {
+    expect(
+      rules('<Button type="text" onClick={onClose}>\n  取消\n</Button>'),
+    ).toContain('cancel-text:error');
+    expect(rules('<Button onClick={onClose}>取消</Button>')).not.toContain(
+      'cancel-text:error',
+    );
+    expect(
+      rules('<Button type="text" onClick={f}>撤销</Button>'),
+    ).not.toContain('cancel-text:error');
+  });
+
+  it('数值负号用半角，算式运算符不管（UI-139）', () => {
+    expect(rules("{v > 0 ? '+' : '−'}")).toContain('minus-sign:error');
+    // 拆开写，免得测试本身被当成模板占位符
+    expect(rules('const t = `−$' + '{formatAmount(v)}`;')).toContain(
+      'minus-sign:error',
+    );
+    // 模板开头的「− 」后跟金额也是负号（手续费扣减），不是算式
+    expect(rules('const t = `− $' + '{formatAmount(v)}`;')).toContain(
+      'minus-sign:error',
+    );
+    expect(rules('const t = `$' + '{a} − $' + '{b}`;')).not.toContain(
+      'minus-sign:error',
+    );
+    expect(rules('<span>−{formatMoney(v)}</span>')).toContain(
+      'minus-sign:error',
+    );
+    expect(rules("const h = '期初 + 入库 − 出库 = 期末';")).not.toContain(
+      'minus-sign:error',
+    );
+    expect(rules("{v > 0 ? '+' : '-'}")).not.toContain('minus-sign:error');
+  });
+
+  it('页面里汇率、单价不写 toFixed(4/6)（UI-139）', () => {
+    expect(rules('Number(r.exchangeRate).toFixed(4)')).toContain(
+      'unit-digits:error',
+    );
+    expect(rules('Number(v).toFixed(6)')).toContain('unit-digits:error');
+    expect(rules('formatRate(r.exchangeRate)')).not.toContain(
+      'unit-digits:error',
+    );
+    expect(rules('deviation.toFixed(2)')).not.toContain('unit-digits:error');
+    // 公共组件、工具函数不管
+    expect(rules('n.toFixed(6)', COMP)).not.toContain('unit-digits:error');
+  });
+
+  it('利润类数字不用涨跌色（用户决定 5）', () => {
+    expect(rules('color: deltaOf(r.netProfit)')).toContain(
+      'profit-color:error',
+    );
+    expect(rules('color: deltaOf(t.marginRate)')).toContain(
+      'profit-color:error',
+    );
+    expect(rules('color: profitOf(r.netProfit)')).not.toContain(
+      'profit-color:error',
+    );
+    expect(rules('color: deltaOf(r.bargainAmount)')).not.toContain(
+      'profit-color:error',
+    );
+  });
 });

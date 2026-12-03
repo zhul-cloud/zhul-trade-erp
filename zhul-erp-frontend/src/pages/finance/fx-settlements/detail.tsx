@@ -21,7 +21,12 @@ import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ReceiptWho, SettlePill } from './components';
 import { type FxSettlement, fxApi } from './service';
@@ -174,7 +179,7 @@ const FxSettlementDetail: React.FC = () => {
             value: `${formatAmount(s.feeAmount, cur)} · ${formatAmount(s.feeAmountCny, 'CNY')}`,
             hidden: !hasFee,
           },
-          { label: '结汇汇率', value: Number(s.exchangeRate).toFixed(6) },
+          { label: '结汇汇率', value: formatRate(s.exchangeRate) },
           {
             label: '入账人民币',
             value: <b>{formatAmount(s.amountCny, 'CNY')}</b>,

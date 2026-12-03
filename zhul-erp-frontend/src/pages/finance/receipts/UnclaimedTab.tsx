@@ -55,7 +55,7 @@ import {
   unitFilterOptions,
   useBusinessUnits,
 } from '@/utils/businessUnit';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ledgerApi } from './service';
 
@@ -111,7 +111,7 @@ export const NetCnyCell: React.FC<{ r: ReceiptRow }> = ({ r }) => {
           : r.rateSource === 6
             ? '人民币收款'
             : '人民币'}{' '}
-        {Number(r.exchangeRate).toFixed(6)}
+        {formatRate(r.exchangeRate)}
       </div>
       {!!r.settleNos?.length && (
         <div style={{ fontSize: 12, color: palette.mute }}>

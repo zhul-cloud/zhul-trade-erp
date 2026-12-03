@@ -10,7 +10,7 @@ import type {
 } from '@/pages/finance/profit-stats/service';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 
@@ -50,7 +50,7 @@ const Amount: React.FC<{
           : undefined,
       }}
     >
-      {negative ? '−' : ''}
+      {negative ? '-' : ''}
       {formatMoney(value)}
     </span>
   );
@@ -100,7 +100,7 @@ const Amount: React.FC<{
 /** 订单成本明细：按型号行列出各项成本、行收入与行毛利（spec finance/order-cost） */
 const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const money = (v: number, src?: CostSource[]) => (
     <Amount value={v} sources={src} />
   );
@@ -245,7 +245,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
       render: (v: number) =>
         v ? (
           <span style={{ ...num, color: palette.orange }}>
-            −{formatMoney(v)}
+            -{formatMoney(v)}
           </span>
         ) : (
           <span style={{ color: palette.mute }}>—</span>
@@ -265,7 +265,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
       align: 'right',
       render: (_, l) => (
         // 毛利率另起一行：金额不折行，整段放一行时大额负毛利会超出列宽
-        <div style={{ color: deltaOf(l.profit) }}>
+        <div style={{ color: profitOf(l.profit) }}>
           <b style={num}>{formatMoney(l.profit)}</b>
           {l.profitRate != null && (
             <div style={{ ...num, fontSize: 12 }}>{l.profitRate}%</div>
@@ -339,7 +339,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
                 <Table.Summary.Cell index={lead + 1} align="right">
                   {cost.refund ? (
                     <span style={{ ...num, color: palette.orange }}>
-                      −{formatMoney(cost.refund)}
+                      -{formatMoney(cost.refund)}
                     </span>
                   ) : (
                     <span style={{ color: palette.mute }}>—</span>
@@ -349,7 +349,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
                   <span style={num}>{formatMoney(cost.revenue)}</span>
                 </Table.Summary.Cell>
                 <Table.Summary.Cell index={lead + 3} align="right">
-                  <div style={{ color: deltaOf(cost.profit) }}>
+                  <div style={{ color: profitOf(cost.profit) }}>
                     <b style={num}>{formatMoney(cost.profit ?? 0)}</b>
                     {cost.profitRate != null && (
                       <div style={{ ...num, fontSize: 12 }}>
@@ -454,7 +454,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
 /** 历史迁移订单的成本：取旧系统《成本核算》的快照，不随入库、付款、结汇、对账变化（spec finance/order-cost） */
 const SnapshotCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const s = cost.snapshot ?? {};
   const item = (label: string, value: React.ReactNode) => (
     <div key={label}>
@@ -506,7 +506,7 @@ const SnapshotCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
           '毛利',
           <span
             style={{
-              color: deltaOf(cost.profit),
+              color: profitOf(cost.profit),
             }}
           >
             {formatAmount(cost.profit ?? 0, 'CNY')}

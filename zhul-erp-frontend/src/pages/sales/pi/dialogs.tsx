@@ -41,7 +41,7 @@ import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { useBusy } from '@/utils/useBusy';
 import { CHANNEL, KIND, PartyAddress, Pill } from '../components';
@@ -1016,7 +1016,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     if (tooFar && rate != null && systemRate != null) {
       modal.confirm({
         title: `折合汇率与系统汇率相差 ${deviation?.toFixed(2)}%`,
-        content: `实收 ${formatAmount(received ?? 0, 'CNY')} 抵扣 ${formatAmount(amount ?? 0, cur)}，折合 ${rate.toFixed(6)}；系统汇率 ${systemRate.toFixed(6)}。金额没填错吗？`,
+        content: `实收 ${formatAmount(received ?? 0, 'CNY')} 抵扣 ${formatAmount(amount ?? 0, cur)}，折合 ${formatRate(rate)}；系统汇率 ${formatRate(systemRate)}。金额没填错吗？`,
         okText: '保存',
         cancelText: '返回修改',
         onOk: checkOverpaid,
@@ -1124,9 +1124,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             <Lock size={14} aria-hidden style={{ flex: 'none' }} />
             到账记录保存后不能修改，登记错误时作废后重新登记
           </span>
-          <Button type="text" onClick={onClose}>
-            取消
-          </Button>
+          <Button onClick={onClose}>取消</Button>
           <Button type="primary" loading={busy} onClick={submit}>
             {mismatch ? '确认没收错，继续保存' : '登记'}
           </Button>
@@ -1362,8 +1360,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
                         aria-hidden
                         style={{ color: palette.orangeMain, flex: 'none' }}
                       />
-                      折合汇率 {rate.toFixed(6)} 与系统汇率{' '}
-                      {systemRate?.toFixed(6)} 相差 {deviation?.toFixed(2)}
+                      折合汇率 {formatRate(rate)} 与系统汇率{' '}
+                      {formatRate(systemRate)} 相差 {deviation?.toFixed(2)}
                       %，请核对金额
                     </div>
                     <div
@@ -1382,11 +1380,11 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
                   >
                     <span style={{ color: palette.mute }}>折合汇率</span>
                     <b style={{ ...num, color: palette.ink }}>
-                      {rate.toFixed(6)}
+                      {formatRate(rate)}
                     </b>
                     {systemRate != null && (
                       <span style={{ color: palette.mute }}>
-                        · 系统汇率 {systemRate.toFixed(6)}（相差{' '}
+                        · 系统汇率 {formatRate(systemRate)}（相差{' '}
                         {deviation?.toFixed(2)}%）
                       </span>
                     )}

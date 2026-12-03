@@ -3,6 +3,7 @@ import { theme as antdTheme } from 'antd';
 import { CircleX } from 'lucide-react';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { renderEmpty } from '@/components/EmptyState';
+import { installModalFocus } from '@/components/ModalFocus';
 import { buildAntdTheme } from './antd';
 import { SANS_FONT } from './fonts';
 import {
@@ -109,6 +110,8 @@ const globalCss = (
   @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, ${p.faint} 60%, transparent) transparent; } }
   /* 只给程序聚焦用的标题（tabindex=-1，如向导换步后把焦点移到标题）不画焦点框；菜单项等能操作的不受影响 */
   html body :is(h1, h2, h3)[tabindex='-1']:not(.ant-menu):focus-visible { outline: none !important; box-shadow: none !important; }
+  /* 弹窗没有字段时焦点给弹窗本身（ModalFocus），整个弹窗不画焦点框 */
+  html body .ant-modal[role='dialog'][tabindex='-1']:focus-visible { outline: none !important; box-shadow: none !important; }
   /* 状态标签：语义色 12% 浅底 + 语义色字，12px，高 24，圆角 4；antd 的颜色名归到语义色，不带颜色的为中性（见 antd.ts 的 Tag 令牌） */
   .ant-tag { font-size: 12px; line-height: 22px; border-radius: 4px; padding-inline: 8px; }
   html body .ant-tag.ant-tag-success, html body .ant-tag.ant-tag-green, html body .ant-tag.ant-tag-lime { ${tag(p.green, p.greenSoft)} }
@@ -301,6 +304,9 @@ export const AppThemeSync: React.FC<{ children: React.ReactNode }> = ({
     });
     document.documentElement.dataset.theme = mode;
   }, [mode, preset]);
+
+  // 弹窗打开时焦点给第一个字段，不落在右上角关闭按钮上（UI-139 C18）
+  useEffect(() => installModalFocus(document), []);
 
   return (
     <>

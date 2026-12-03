@@ -16,7 +16,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatAmount, formatDateTime, formatRate } from '@/utils/format';
 import {
   DueTag,
   InstallmentTable,
@@ -88,7 +88,7 @@ const PayableDetail: React.FC = () => {
           },
           {
             label: '币种 · 汇率',
-            value: `${c} · ${Number(p.exchangeRate).toFixed(4)}`,
+            value: `${c} · ${formatRate(p.exchangeRate)}`,
           },
           { label: '应付', value: <b>{formatAmount(p.amount, c)}</b> },
           { label: '已付', value: formatAmount(p.paidAmount, c) },

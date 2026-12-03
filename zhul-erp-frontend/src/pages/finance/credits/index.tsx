@@ -82,7 +82,8 @@ const summaryItems = (s: CreditSummary): SummaryItem[] => [
       ? s.occupied
           .map((o) => formatAmount(o.amount, o.currencyCode))
           .join(' · ')
-      : '—',
+      : // 零值约定：金额 0 写 0.00，与相邻的可用余额一致
+        formatAmount(0, s.currencies[0]?.currencyCode ?? 'USD'),
     sub: s.occupied.length
       ? `${s.occupied.reduce((n, o) => n + o.count, 0)} 张 PI`
       : undefined,

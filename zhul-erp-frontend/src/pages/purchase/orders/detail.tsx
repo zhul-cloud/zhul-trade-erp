@@ -1491,8 +1491,13 @@ const PurchaseOrderDetail: React.FC = () => {
                 }}
               >
                 {f.feeType === FEE_TYPE.DISCOUNT ? '优惠 · ' : ''}
-                {f.feeName} {f.feeType === FEE_TYPE.DISCOUNT ? '−' : ''}
-                {formatAmount(f.amount ?? 0, po.currencyCode)}
+                {f.feeName}{' '}
+                {formatAmount(
+                  f.feeType === FEE_TYPE.DISCOUNT
+                    ? -(f.amount ?? 0)
+                    : (f.amount ?? 0),
+                  po.currencyCode,
+                )}
               </span>
             ),
           )}
@@ -2395,7 +2400,7 @@ const settleText = (s: CancelSettlement, refund?: boolean) => {
   }
   if (s.action === 1) return '作废这笔垫付，不再报销';
   if (s.action === 2)
-    return `以 ${s.advanceUser} 名义登记已收到退款 −${formatAmount(s.amount, s.currencyCode)}，下次报销扣回`;
+    return `以 ${s.advanceUser} 名义登记已收到退款 ${formatAmount(-s.amount, s.currencyCode)}，下次报销扣回`;
   return '应付单标「待退款」，财务到账后登记退款';
 };
 

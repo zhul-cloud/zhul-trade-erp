@@ -21,11 +21,11 @@ import {
   Eye,
   FileOutput,
   FileSpreadsheet,
-  Info,
   Star,
   Upload,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import FieldLabel from '@/components/FieldLabel';
@@ -553,19 +553,9 @@ const DocumentTemplatePage: React.FC = () => {
               />
             )}
           </Card>
-          <div
-            style={{
-              marginTop: 12,
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: palette.inset,
-              color: palette.sub,
-              fontSize: 13,
-            }}
-          >
-            <Info size="1em" />{' '}
+          <Callout onPage style={{ marginTop: 12 }}>
             版本保存后不能修改，要调整就上传新版本；设为默认前可以先「预览导出」用示例数据看效果。默认版本不能停用。
-          </div>
+          </Callout>
         </div>
       </div>
 

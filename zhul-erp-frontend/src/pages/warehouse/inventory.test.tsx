@@ -215,7 +215,7 @@ it('库存台账：成本调整列与合计；已结账月份标明结账人，�
   await screen.findByText('AX32-30-10-80');
   expect(screen.getAllByText('成本调整').length).toBeGreaterThan(0);
   expect(screen.getByText('+15.00')).toBeTruthy();
-  expect(screen.getByText('−4.20')).toBeTruthy();
+  expect(screen.getByText('-4.20')).toBeTruthy();
   expect(screen.getByText('+10.80')).toBeTruthy();
   expect(screen.getByText('已结账')).toBeTruthy();
   expect(screen.getByText(/张敏 2026-12-02 10:12/)).toBeTruthy();

@@ -18,7 +18,6 @@ import {
   Modal,
   Select,
   Space,
-  Tag,
   TreeSelect,
 } from 'antd';
 import {
@@ -372,12 +371,9 @@ const UserPage: React.FC = () => {
       width: 90,
       search: false,
       render: (_, record) => (
-        <Tag
-          color={record.status === 1 ? 'success' : 'default'}
-          variant="filled"
-        >
+        <Pill tone={record.status === 1 ? 'green' : 'gray'}>
           {record.status === 1 ? '启用' : '禁用'}
-        </Tag>
+        </Pill>
       ),
     },
     ...proAuditColumns<UserItem>(),

@@ -11,8 +11,16 @@ import {
   Skeleton,
   Table,
 } from 'antd';
-import { Ban, CircleCheck, Info, Pencil, Plus, Star } from 'lucide-react';
+import {
+  Ban,
+  CircleCheck,
+  Pencil,
+  Plus,
+  Star,
+  TriangleAlert,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
@@ -41,9 +49,11 @@ import {
 const AccountModal: React.FC<{
   open: boolean;
   editing?: BankAccount;
+  /** 新增时预填（从缺口提示的「去添加」进来：币种、事业部） */
+  preset?: { currencyCode: string; businessUnitId?: number };
   onClose: () => void;
   onSaved: () => void;
-}> = ({ open, editing, onClose, onSaved }) => {
+}> = ({ open, editing, preset, onClose, onSaved }) => {
   const { message } = App.useApp();
   const [form] = Form.useForm<SaveBankAccount>();
   const [loading, setLoading] = useState(false);
@@ -61,10 +71,11 @@ const AccountModal: React.FC<{
     form.resetFields();
     if (!editing) {
       form.setFieldsValue({
-        currencyCode: 'USD',
+        currencyCode: preset?.currencyCode ?? 'USD',
         accountType: ACCOUNT_TYPE.PUBLIC,
         payChannel: PAY_CHANNEL.BANK,
-        businessUnitId: bu.myUnitId ?? bu.units[0]?.id,
+        businessUnitId:
+          preset?.businessUnitId ?? bu.myUnitId ?? bu.units[0]?.id,
       });
       return cancel;
     }
@@ -74,7 +85,7 @@ const AccountModal: React.FC<{
       .catch((e) => message.error(readBizError(e).message))
       .finally(() => setLoading(false));
     return cancel;
-  }, [open, editing, form, message, bu]);
+  }, [open, editing, preset, form, message, bu]);
 
   const submit = async () => {
     const raw = await form.validateFields();
@@ -260,6 +271,10 @@ const BankAccountPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<BankAccount>();
+  const [preset, setPreset] = useState<{
+    currencyCode: string;
+    businessUnitId?: number;
+  }>();
   const [bu] = useBusinessUnits();
 
   const load = useCallback(async () => {
@@ -296,6 +311,7 @@ const BankAccountPage: React.FC = () => {
   const unitMissing = bu.enabled
     ? bu.units
         .map((u) => ({
+          id: u.id,
           name: u.name,
           list: CURRENCIES.filter(
             (c) =>
@@ -310,6 +326,23 @@ const BankAccountPage: React.FC = () => {
         }))
         .filter((x) => x.list.length > 0)
     : [];
+  /** 币种缺口：文字原样，「去添加」预填第一个缺的币种（和事业部） */
+  const gaps = [
+    ...(missing.length > 0
+      ? [
+          {
+            key: 'currency',
+            text: `${missing.join('、')} 还没有启用的账户：这些币种的 PI 可以存草稿，发送时提示添加。`,
+            preset: { currencyCode: missing[0] },
+          },
+        ]
+      : []),
+    ...unitMissing.map((x) => ({
+      key: `unit-${x.id}`,
+      text: `${x.name}还没有 ${x.list.join('、')} 账户，开这些币种的 PI 时请先添加。`,
+      preset: { currencyCode: x.list[0], businessUnitId: x.id },
+    })),
+  ];
   const sorted = bu.enabled
     ? [...(rows ?? [])].sort(
         (a, b) =>
@@ -418,6 +451,7 @@ const BankAccountPage: React.FC = () => {
               icon: <Pencil size={18} />,
               onClick: () => {
                 setEditing(r);
+                setPreset(undefined);
                 setModalOpen(true);
               },
             },
@@ -485,6 +519,7 @@ const BankAccountPage: React.FC = () => {
               icon={<Plus size="1em" />}
               onClick={() => {
                 setEditing(undefined);
+                setPreset(undefined);
                 setModalOpen(true);
               }}
             >
@@ -493,6 +528,46 @@ const BankAccountPage: React.FC = () => {
           )
         }
       />
+      {rows && gaps.length > 0 && (
+        // 币种缺口要处理，单独一条放在表格上方，每条带「去添加」（预填币种和事业部）
+        <Callout
+          tone="action"
+          role="status"
+          icon={<TriangleAlert size="1em" />}
+          onPage
+          style={{ marginBottom: 16 }}
+        >
+          <div style={{ display: 'grid', gap: 4 }}>
+            {gaps.map((g) => (
+              <div
+                key={g.key}
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  columnGap: 8,
+                }}
+              >
+                <span style={{ color: palette.ink }}>{g.text}</span>
+                {canEdit && (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: 0, height: 'auto' }}
+                    onClick={() => {
+                      setEditing(undefined);
+                      setPreset(g.preset);
+                      setModalOpen(true);
+                    }}
+                  >
+                    去添加
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </Callout>
+      )}
       {error ? (
         <ErrorHint message={error} onRetry={load} />
       ) : (
@@ -519,34 +594,16 @@ const BankAccountPage: React.FC = () => {
         </MainCard>
       )}
       {rows && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            marginTop: 12,
-            padding: '10px 14px',
-            borderRadius: 12,
-            background: palette.inset,
-            fontSize: 12,
-            color: palette.sub,
-          }}
-        >
-          <Info size="1em" style={{ color: palette.link }} />
+        <Callout onPage style={{ marginTop: 12 }}>
           账号在列表与日志中只显示后 4 位，PI
           上显示完整账号。停用默认账户前要先把同币种的另一个账户设为默认。单据前缀在「业务设置
           → 编号规则」设置。
-          {missing.length > 0 &&
-            `${missing.join('、')} 还没有启用的账户：这些币种的 PI 可以存草稿，发送时提示添加。`}
-          {unitMissing.map(
-            (x) =>
-              ` ${x.name}还没有 ${x.list.join('、')} 账户，开这些币种的 PI 时请先添加。`,
-          )}
-        </div>
+        </Callout>
       )}
       <AccountModal
         open={modalOpen}
         editing={editing}
+        preset={preset}
         onClose={() => setModalOpen(false)}
         onSaved={() => {
           setModalOpen(false);

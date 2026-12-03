@@ -12,7 +12,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Space, Tag } from 'antd';
+import { App, Button, Input, Space } from 'antd';
 import {
   Ban,
   CircleCheck,
@@ -495,9 +495,9 @@ const MenuPage: React.FC = () => {
       dataIndex: 'status',
       width: 80,
       render: (_, r) => (
-        <Tag color={r.status === 1 ? 'success' : 'default'} variant="filled">
+        <Pill tone={r.status === 1 ? 'green' : 'gray'}>
           {r.status === 1 ? '启用' : '禁用'}
-        </Tag>
+        </Pill>
       ),
     },
     {

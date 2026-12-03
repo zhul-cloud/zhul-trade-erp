@@ -31,7 +31,7 @@ const delta = (cur?: number | null, prev?: number | null, points = false) => {
     '与上期持平'
   ) : (
     <DeltaText value={d}>
-      较上期 {d > 0 ? '+' : '−'}
+      较上期 {d > 0 ? '+' : '-'}
       {Math.abs(d)}
       {unit}
     </DeltaText>

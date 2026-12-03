@@ -16,6 +16,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Search, TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ellipsisRender } from '@/components/EllipsisText';
@@ -436,14 +437,10 @@ const PendingTab: React.FC<{
                 }
               }}
             />
-            <span style={{ color: palette.orange, fontSize: 12 }}>
-              补传截图
-            </span>
+            <CellAlert>补传截图</CellAlert>
           </Space>
         ) : (
-          <span style={{ color: palette.orange, fontSize: 12 }}>
-            原单据没有截图
-          </span>
+          <CellAlert>原单据没有截图</CellAlert>
         ),
     },
     {
@@ -556,9 +553,7 @@ const PendingTab: React.FC<{
             <b style={{ ...num, fontSize: 16 }}>{formatAmount(total, 'CNY')}</b>
           </span>
           {missing > 0 && (
-            <span style={{ color: palette.orange, fontSize: 12 }}>
-              {missing} 项还没截图，补传后才能提交
-            </span>
+            <CellAlert>{missing} 项还没截图，补传后才能提交</CellAlert>
           )}
           <span style={{ flex: 1 }} />
           <Button
@@ -777,9 +772,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
                   'CNY',
                 )}
               </span>
-              {picked.length > 50 && (
-                <span style={{ color: palette.orange }}>一次最多 50 张</span>
-              )}
+              {picked.length > 50 && <CellAlert>一次最多 50 张</CellAlert>}
             </>
           ) : (
             `共 ${total} 条`

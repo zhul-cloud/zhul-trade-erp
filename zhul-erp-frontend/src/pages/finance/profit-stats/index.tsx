@@ -23,7 +23,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -51,7 +51,7 @@ export const HELP = {
 const ProfitStatsPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const users = useUserOptions();
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() => {
     // 经营统计跳转时 URL 带日期范围
@@ -196,7 +196,7 @@ const ProfitStatsPage: React.FC = () => {
           <b
             style={{
               ...num,
-              color: deltaOf(g.totals.profit),
+              color: profitOf(g.totals.profit),
             }}
           >
             {cny(g.totals.profit)}
@@ -284,7 +284,7 @@ const ProfitStatsPage: React.FC = () => {
       width: 120,
       align: 'right',
       render: (v: number) => (
-        <b style={{ ...num, color: deltaOf(v) }}>{cny(v)}</b>
+        <b style={{ ...num, color: profitOf(v) }}>{cny(v)}</b>
       ),
     },
     {
@@ -387,7 +387,7 @@ const ProfitStatsPage: React.FC = () => {
               key: 'profit',
               label: '毛利',
               value: (
-                <span style={{ color: deltaOf(summary.profit) }}>
+                <span style={{ color: profitOf(summary.profit) }}>
                   {cny(summary.profit)}
                 </span>
               ),

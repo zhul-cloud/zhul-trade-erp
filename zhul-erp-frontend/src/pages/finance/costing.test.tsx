@@ -241,7 +241,7 @@ it('库存月结：结账先看汇总与提醒，确认后才结账', async () =
     await screen.findByText('3 条采购入库行还没关联商品，这些货不在库存里'),
   ).toBeTruthy();
   expect(screen.getByText('本月出库')).toBeTruthy();
-  expect(screen.getByText('+CNY 3,105.00')).toBeTruthy();
+  expect(screen.getByText('CNY +3,105.00')).toBeTruthy();
   expect(
     screen.getByText(/（在库 \+3,105\.00、销售成本 \+210\.61）/),
   ).toBeTruthy();
