@@ -60,6 +60,28 @@ describe('弹窗默认焦点（ModalFocus）', () => {
     expect(document.activeElement).toBe($('close'));
   });
 
+  it('Tab 之后按了别的键（如 Enter 打开弹窗），仍改给第一个字段', () => {
+    const $ = setup('<input id="name" />');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    $('close').focus();
+    expect(document.activeElement).toBe($('name'));
+  });
+
+  it('触屏设备给弹窗本身，不弹软键盘', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(pointer: coarse)',
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const $ = setup('<input id="name" />');
+      $('close').focus();
+      expect(document.activeElement?.className).toBe('ant-modal');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it('焦点从弹窗里面移到关闭按钮（点击、Shift+Tab）时不干预', () => {
     const $ = setup('<input id="name" />');
     $('ok').focus();

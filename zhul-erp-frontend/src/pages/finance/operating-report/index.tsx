@@ -313,7 +313,7 @@ const OperatingReportPage: React.FC = () => {
             {
               key: 'refund',
               label: '退款与其他收入',
-              value: total.refund ? `-${cny(total.refund)}` : cny(0),
+              value: total.refund ? cny(-total.refund) : cny(0),
               sub: `其他收入 ${cny(total.otherIncome)}`,
             },
             {

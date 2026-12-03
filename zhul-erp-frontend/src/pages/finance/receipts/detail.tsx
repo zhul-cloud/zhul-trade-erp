@@ -122,7 +122,7 @@ const ReceiptDocDetail: React.FC = () => {
           ? [
               {
                 label: '银行中转手续费差额',
-                value: `− ${formatAmount(r.feeDiff, cur)}`,
+                value: formatAmount(-r.feeDiff, cur),
               },
             ]
           : []),
@@ -137,7 +137,7 @@ const ReceiptDocDetail: React.FC = () => {
           ? [
               {
                 label: '平台手续费',
-                value: `− ${formatAmount(r.platformFee, cur)}`,
+                value: formatAmount(-r.platformFee, cur),
               },
             ]
           : []),
@@ -145,7 +145,7 @@ const ReceiptDocDetail: React.FC = () => {
           ? [
               {
                 label: '银行中转手续费差额',
-                value: `− ${formatAmount(r.feeDiff, cur)}`,
+                value: formatAmount(-r.feeDiff, cur),
               },
             ]
           : []),

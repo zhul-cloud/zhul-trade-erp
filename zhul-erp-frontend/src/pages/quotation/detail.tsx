@@ -50,6 +50,7 @@ import {
   needsEnglish,
   useDescriptionTranslation,
 } from '@/components/BilingualDescription';
+import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import {
   DictTextInput,
@@ -916,13 +917,9 @@ const QuotationDetail: React.FC = () => {
           </button>
         )}
         {below && (
-          <span style={{ fontSize: 12, color: palette.red }}>
-            低于红线 {formatMargin(src.floorMargin)}
-          </span>
+          <CellAlert>低于红线 {formatMargin(src.floorMargin)}</CellAlert>
         )}
-        {r.error && (
-          <span style={{ fontSize: 12, color: palette.red }}>{r.error}</span>
-        )}
+        {r.error && <CellAlert tone="error">{r.error}</CellAlert>}
       </div>
     );
   };
@@ -2268,11 +2265,13 @@ const QuotationDetail: React.FC = () => {
         color={profitOf(t.marginRate)}
       />
       {(belowCount > 0 || hintCount > 0) && (
-        <div style={{ fontSize: 12, color: palette.orange, marginTop: 8 }}>
-          {belowCount > 0 ? `${belowCount} 行低于红线` : ''}
-          {belowCount > 0 && hintCount > 0 ? '，' : ''}
-          {hintCount > 0 ? `${hintCount} 行建议主管核价` : ''}
-          （只提示，不影响发送）
+        <div style={{ marginTop: 8 }}>
+          <CellAlert>
+            {belowCount > 0 ? `${belowCount} 行低于红线` : ''}
+            {belowCount > 0 && hintCount > 0 ? '，' : ''}
+            {hintCount > 0 ? `${hintCount} 行建议主管核价` : ''}
+            （只提示，不影响发送）
+          </CellAlert>
         </div>
       )}
     </Card>

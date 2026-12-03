@@ -607,7 +607,7 @@ const StrategyDrawer: React.FC<{
         const m = marginOf(r, newPrice(r));
         const below = r.floorMargin != null && m != null && m < r.floorMargin;
         return (
-          <b style={{ ...num, color: below ? palette.red : palette.green }}>
+          <b style={{ ...num, color: profitOf(m, { below }) }}>
             {formatMargin(m)}
           </b>
         );
@@ -768,7 +768,7 @@ const StrategyDrawer: React.FC<{
               '合计毛利率',
               formatMargin(before.margin),
               formatMargin(after.margin),
-              palette.green,
+              profitOf(after.margin),
             )}
           </div>
         </>

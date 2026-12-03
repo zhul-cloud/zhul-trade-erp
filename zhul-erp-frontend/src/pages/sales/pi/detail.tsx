@@ -57,6 +57,7 @@ import {
   needsEnglish,
   useDescriptionTranslation,
 } from '@/components/BilingualDescription';
+import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import {
   DictTextInput,
@@ -1527,8 +1528,8 @@ const PiDetail: React.FC = () => {
           <div style={{ ...num, color: profitOf(r?.marginRate, { below }) }}>
             {formatMargin(r?.marginRate)}
             {below && (
-              <div style={{ fontSize: 12 }}>
-                低于红线 {formatMargin(src?.floorMargin)}
+              <div>
+                <CellAlert>低于红线 {formatMargin(src?.floorMargin)}</CellAlert>
               </div>
             )}
           </div>
@@ -2177,8 +2178,8 @@ const PiDetail: React.FC = () => {
         color={profitOf(t.marginRate)}
       />
       {belowCount > 0 && (
-        <div style={{ fontSize: 12, color: palette.orange, marginTop: 8 }}>
-          {belowCount} 行低于红线（只提示，不影响发送）
+        <div style={{ marginTop: 8 }}>
+          <CellAlert>{belowCount} 行低于红线（只提示，不影响发送）</CellAlert>
         </div>
       )}
     </Card>

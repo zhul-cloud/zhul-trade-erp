@@ -5,8 +5,8 @@ import type { Palette } from './palette';
 import { type DeltaPref, useDeltaPref } from './store';
 
 /**
- * 涨跌颜色（spec interface-style「涨跌颜色可选」）：只按方向着色，上涨与盈利同色、下跌与亏损同色；
- * 每人在主题设置里选涨红跌绿（默认）或涨绿跌红。逾期、低于红线等告警不用它，始终为错误色。
+ * 涨跌颜色（spec interface-style「涨跌颜色可选」）：只按方向着色，用于较上期、差额这类增减变化；
+ * 每人在主题设置里选涨红跌绿（默认）或涨绿跌红。利润类数字不用它（用下面的 useProfitColor，低于红线为警告色），逾期等告警始终为错误色。
  * 零值和空值不算涨也不算跌，用正文色。
  */
 export function deltaColors(p: Palette, pref: DeltaPref) {

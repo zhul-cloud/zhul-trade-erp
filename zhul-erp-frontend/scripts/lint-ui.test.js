@@ -765,6 +765,13 @@ describe('lint:ui 复审补充', () => {
     expect(rules('const t = `−$' + '{formatAmount(v)}`;')).toContain(
       'minus-sign:error',
     );
+    // 模板开头的「− 」后跟金额也是负号（手续费扣减），不是算式
+    expect(rules('const t = `− $' + '{formatAmount(v)}`;')).toContain(
+      'minus-sign:error',
+    );
+    expect(rules('const t = `$' + '{a} − $' + '{b}`;')).not.toContain(
+      'minus-sign:error',
+    );
     expect(rules('<span>−{formatMoney(v)}</span>')).toContain(
       'minus-sign:error',
     );

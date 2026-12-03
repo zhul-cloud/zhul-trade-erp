@@ -270,7 +270,7 @@ const PricingStrategyPage: React.FC = () => {
             title="品相毛利率与红线"
             extra={
               <span style={{ fontSize: 12, color: palette.mute }}>
-                低于红线的报价行标红提示，不拦截发送
+                低于红线的报价行标出提醒，不拦截发送
               </span>
             }
           >

@@ -6,7 +6,8 @@
  * 这里在全站统一改为：
  * - 焦点从弹窗外面直接落到关闭按钮（打开时的自动聚焦）时，改给内容区第一个字段；
  * - 第一个字段是日期选择（聚焦就会弹出日历）或没有字段时，给弹窗本身（只读弹窗按 Esc 仍可关闭，不画焦点框）；
- * - 用户按 Tab / Shift+Tab 走到关闭按钮、或在弹窗里点它时不干预。
+ * - 触屏设备（pointer: coarse）也给弹窗本身：聚焦输入框会弹出软键盘、挡住半个弹窗；
+ * - 用户按 Tab / Shift+Tab 走到关闭按钮、或在弹窗里点它时不干预（Tab 之后按了别的键，如 Enter 打开弹窗，就不再算）。
  * 页面自己写了 autoFocus 的字段、确认框（useConfirmDanger 默认聚焦「取消」）不经过关闭按钮，不受影响。
  * 焦点框只在键盘操作时显示，由 AppTheme 的 :focus-visible 规则统一处理。
  * 由 AppThemeSync 在应用启动时调用一次，页面不用写。
@@ -30,8 +31,11 @@ export const firstField = (body: Element): HTMLElement | null => {
 export function installModalFocus(doc: Document = document): () => void {
   let lastTab = 0;
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Tab') lastTab = Date.now();
+    // Shift+Tab 先按下 Shift 再按 Tab，按 Tab 时会重新记上
+    lastTab = e.key === 'Tab' ? Date.now() : 0;
   };
+  const coarse = () =>
+    doc.defaultView?.matchMedia?.('(pointer: coarse)').matches ?? false;
   const onFocusIn = (e: FocusEvent) => {
     const target = e.target as HTMLElement | null;
     if (!target?.closest?.('.ant-modal-close')) return;
@@ -43,7 +47,7 @@ export function installModalFocus(doc: Document = document): () => void {
     if (from && panel.contains(from)) return;
     const body = panel.querySelector('.ant-modal-body');
     const field = body ? firstField(body) : null;
-    if (field && !field.closest('.ant-picker'))
+    if (field && !field.closest('.ant-picker') && !coarse())
       field.focus({ preventScroll: true });
     else panel.focus({ preventScroll: true });
   };

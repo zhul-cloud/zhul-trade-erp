@@ -103,7 +103,7 @@ export const PartialCancelRecords: React.FC<{
                 {r.reasonName}
               </Pill>
               <b style={{ ...num, marginLeft: 'auto', color: palette.orange }}>
-                -{formatAmount(r.amount, cur)}
+                {formatAmount(-r.amount, cur)}
               </b>
               <span style={{ fontSize: 12, color: palette.mute }}>
                 {r.operatorName ?? '—'}
