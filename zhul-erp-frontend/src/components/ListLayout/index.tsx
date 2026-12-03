@@ -341,29 +341,48 @@ export interface MoreAction {
   danger?: boolean;
   /** 有值时菜单项置灰，原因写在名称下一行（置灰项收不到悬停和焦点，不能用 Tooltip） */
   disabledReason?: React.ReactNode;
+  /**
+   * 二级菜单：同类项多于 3 个时收成一组（如「下载 ▸」各平台，UI-139 C9）。
+   * 有 children 时本项只展开下级，点击回调的是下级的 key；下级都是假值时整组不显示。
+   */
+  children?: (MoreAction | false | null | undefined | '' | 0)[];
 }
 
+type MenuItem = NonNullable<
+  NonNullable<React.ComponentProps<typeof Dropdown>['menu']>['items']
+>[number];
+
+const menuLabel = (a: MoreAction) =>
+  a.disabledReason ? (
+    <span>
+      {a.label}
+      <span style={{ display: 'block', fontSize: 12 }}>{a.disabledReason}</span>
+    </span>
+  ) : (
+    a.label
+  );
+
 /** 「更多」菜单项：危险操作排在后面，前面还有普通操作时用分隔线隔开（ui-design-patterns「详情页头」）；详情页头与表格操作列共用 */
-export const moreMenuItems = (list: MoreAction[]) => {
-  const firstDanger = list.findIndex((a) => a.danger);
-  return list.flatMap((a, i) => [
+export const moreMenuItems = (list: MoreAction[]): MenuItem[] => {
+  const shown = list.filter((a) => !a.children || a.children.some(Boolean));
+  const firstDanger = shown.findIndex((a) => a.danger);
+  return shown.flatMap((a, i): MenuItem[] => [
     ...(i > 0 && i === firstDanger ? [{ type: 'divider' as const }] : []),
-    {
-      key: a.key,
-      icon: a.icon,
-      danger: a.danger,
-      disabled: !!a.disabledReason,
-      label: a.disabledReason ? (
-        <span>
-          {a.label}
-          <span style={{ display: 'block', fontSize: 12 }}>
-            {a.disabledReason}
-          </span>
-        </span>
-      ) : (
-        a.label
-      ),
-    },
+    a.children
+      ? {
+          key: a.key,
+          icon: a.icon,
+          label: a.label,
+          disabled: !!a.disabledReason,
+          children: moreMenuItems(a.children.filter(Boolean) as MoreAction[]),
+        }
+      : {
+          key: a.key,
+          icon: a.icon,
+          danger: a.danger,
+          disabled: !!a.disabledReason,
+          label: menuLabel(a),
+        },
   ]);
 };
 

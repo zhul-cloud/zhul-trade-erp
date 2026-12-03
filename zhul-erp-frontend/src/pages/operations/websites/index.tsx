@@ -1,7 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Select, Table } from 'antd';
-import { Eye, History, Plus, Search, Settings, Waypoints } from 'lucide-react';
+import { Eye, History, Plus, Search, Settings } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
@@ -213,10 +213,23 @@ const WebsitesPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(3),
+      // 「更多」里原来只有一项「接管」：改为接管中的站点行内带文字的「接管」（跳到详情的接管区），
+      // 其余行留出同宽空位，「配置」「发布记录」每行同一位置（UI-139 C9）
+      width: rowActionsWidth(2, canEdit ? '接管' : undefined),
       fixed: 'right',
       render: (_, s) => (
         <RowActions
+          primary={
+            canEdit &&
+            s.publishMode === MODE_AUTO &&
+            s.takeoverStatus === TAKEOVER_PENDING && {
+              key: 'takeover',
+              label: '接管',
+              onClick: () =>
+                history.push(`/operations/websites/${s.id}#takeover`),
+            }
+          }
+          primarySlot={canEdit ? '接管' : undefined}
           inline={[
             {
               key: 'open',
@@ -231,16 +244,6 @@ const WebsitesPage: React.FC = () => {
               onClick: () => setReleasesOf(s),
             },
           ]}
-          more={[
-            canEdit &&
-              s.publishMode === MODE_AUTO &&
-              s.takeoverStatus === TAKEOVER_PENDING && {
-                key: 'takeover',
-                label: '接管',
-                icon: <Waypoints size="1em" />,
-              },
-          ]}
-          onMore={() => history.push(`/operations/websites/${s.id}#takeover`)}
         />
       ),
     },

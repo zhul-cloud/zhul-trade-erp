@@ -354,24 +354,7 @@ const Receipts: React.FC = () => {
       render: ellipsisRender,
     },
     ...auditColumns<Receipt>(),
-    {
-      title: '操作',
-      key: 'actions',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.receipt(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const receiptColumnsSet = useColumnSettings(
     'warehouse-receipts',

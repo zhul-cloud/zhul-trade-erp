@@ -16,6 +16,11 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -81,16 +86,20 @@ const LoginLogPage: React.FC = () => {
     }
   };
 
-  const handleForceLogout = () => {
-    const count = selectedRows.length;
+  /** 强制下线：工具栏批量（勾选的行）与行内单条共用 */
+  const handleForceLogout = (rows: LoginLogItem[] = selectedRows) => {
+    const count = rows.length;
     confirmDanger({
-      title: `强制下线选中的 ${count} 个会话？`,
+      title:
+        rows === selectedRows
+          ? `强制下线选中的 ${count} 个会话？`
+          : `强制下线「${rows[0]?.operatorName ?? ''}」的这个会话？`,
       content: '这些会话会立即退出登录，用户需要重新登录才能继续使用。',
       okText: '强制下线',
       // 按钮转圈由确认框按 onOk 的 Promise 自动处理
       onOk: async () => {
         try {
-          const sessionIds = selectedRows
+          const sessionIds = rows
             .map((r) => r.sessionId)
             .filter((id): id is number => id != null);
           const result = await forceLogout(sessionIds);
@@ -184,6 +193,28 @@ const LoginLogPage: React.FC = () => {
       width: 186,
       search: false,
       valueType: 'dateTime',
+    },
+    {
+      // 在线的会话行内直接「强制下线」，不用先勾选才在工具栏出现按钮（UI-139 C9）；
+      // 不在线的行不适用、留空位；没有权限时整列不显示
+      title: '操作',
+      key: 'actions',
+      fixed: 'right',
+      width: rowActionsWidth(1),
+      search: false,
+      ...actionsColumnHidden(canForceLogout),
+      render: (_, r) => (
+        <RowActions
+          inline={[
+            r.checkable && {
+              key: 'forceLogout',
+              label: '强制下线',
+              icon: <LogOut size={18} />,
+              onClick: () => handleForceLogout([r]),
+            },
+          ]}
+        />
+      ),
     },
   ];
 
@@ -286,7 +317,7 @@ const LoginLogPage: React.FC = () => {
               <Button
                 danger
                 icon={<LogOut size="1em" />}
-                onClick={handleForceLogout}
+                onClick={() => handleForceLogout()}
               >
                 强制下线
               </Button>

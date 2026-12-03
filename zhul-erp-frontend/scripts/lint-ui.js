@@ -84,6 +84,7 @@ const RULE_NAMES = new Set([
   'unit-digits',
   'profit-color',
   'list-race',
+  'view-only-actions',
 ]);
 
 /**
@@ -395,6 +396,8 @@ const MSG = {
     '用了「创建」「更新」列（auditColumns）的列表要接列设置 useColumnSettings：这两列默认收起，用户可从「列」按钮打开（ui-redesign D55）',
   tableSwitch:
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
+  viewOnlyActions:
+    '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
     '操作列用 RowActions（行内最多 2 个图标，其余收进「更多」，列宽 rowActionsWidth）；审批、工作队列等例外用 lint-ui-ignore row-actions 写明原因',
   numAlign:
@@ -684,6 +687,29 @@ function checkSource(src, rel) {
     if (render && !render.initializer.getText(sf).includes('RowActions')) {
       push('row-actions', 'error', MSG.rowActions, lineOf(title.getStart(sf)));
     }
+  });
+
+  // 操作列只有「查看」：RowActions 只有 inline 一项、名称为「查看」，没有 primary、more（用户决定 4）
+  walk(sf, (n) => {
+    if (!ts.isJsxSelfClosingElement(n) || tagName(n) !== 'RowActions') return;
+    const names = attrs(n).map(attrName);
+    if (names.some((a) => a !== 'inline')) return;
+    const inline = attrs(n).find((a) => attrName(a) === 'inline');
+    const arr = inline?.initializer?.expression;
+    if (!arr || !ts.isArrayLiteralExpression(arr) || arr.elements.length !== 1)
+      return;
+    const [only] = arr.elements;
+    if (!ts.isObjectLiteralExpression(only)) return;
+    const label = only.properties.find(
+      (x) => ts.isPropertyAssignment(x) && x.name.getText(sf) === 'label',
+    );
+    if (label && stringOf(label.initializer) === '查看')
+      push(
+        'view-only-actions',
+        'error',
+        MSG.viewOnlyActions,
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align

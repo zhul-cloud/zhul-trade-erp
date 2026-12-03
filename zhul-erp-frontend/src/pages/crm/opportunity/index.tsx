@@ -3,7 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { Button, DatePicker, Form, Input, Select, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import { Eye, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -18,7 +18,6 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { getUserOptions } from '@/services/zhul/users';
@@ -247,24 +246,7 @@ const OpportunityPage: React.FC = () => {
       render: (v?: string) => <EllipsisText text={v || '未分配'} />,
     },
     ...auditColumns<OpportunityItem>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(`${LIST_PATH}/${r.id}`),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的商机编号重复；列表上没有可复用的行内动作，去掉操作列（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('crm-opportunity', columns, {
     hidden: ['来源渠道'],

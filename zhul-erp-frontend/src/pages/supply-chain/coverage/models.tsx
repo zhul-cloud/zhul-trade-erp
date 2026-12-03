@@ -191,24 +191,7 @@ const CoverageModelsPage: React.FC = () => {
     { title: '负责人', dataIndex: 'ownerName', width: 110, render: (v?: string) => v || '—' },
     { title: '下一步行动 · 日期', key: 'next', width: 220, render: (_, d) => <NextCell d={d} /> },
     ...auditColumns<Demand>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, d) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.demand(d.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的型号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('supply-chain-coverage-models', columns, { hidden: ['备选', '最近证据'] });
 

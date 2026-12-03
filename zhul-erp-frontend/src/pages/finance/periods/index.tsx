@@ -1,7 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Table } from 'antd';
-import { Eye, Lock, LockOpen } from 'lucide-react';
+import { Eye, LockOpen } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
 import { MainCard, PageHeader } from '@/components/ListLayout';
@@ -132,11 +132,22 @@ const PeriodsPage: React.FC = () => {
     {
       title: '操作',
       key: 'op',
-      // 查看、结账放行内（不能结账时悬停看原因），反结账收进「更多」（ui-redesign S6）
-      width: rowActionsWidth(2),
+      // 结账是不可轻易撤销的关键动作，用带文字的按钮（不能结账时置灰、悬停看原因），查看放行内，
+      // 反结账收进「更多」；已结账的行留出「结账」的空位，「查看」每行同一位置（UI-139 C9）
+      width: rowActionsWidth(2, canClose ? '结账' : undefined),
       fixed: 'right',
       render: (_, r) => (
         <RowActions
+          primary={
+            r.status !== PERIOD_CLOSED &&
+            canClose && {
+              key: 'close',
+              label: '结账',
+              disabledReason: r.closable ? undefined : r.closeBlock,
+              onClick: () => setClosing(r.month),
+            }
+          }
+          primarySlot={canClose ? '结账' : undefined}
           inline={[
             {
               key: 'view',
@@ -144,18 +155,6 @@ const PeriodsPage: React.FC = () => {
               icon: <Eye size={18} />,
               onClick: () => history.push(periodPath(r.month)),
             },
-            // 已结账的行没有「结账」，不留空位：「更多」直接跟在「查看」后面，操作列两位就够
-            ...(r.status !== PERIOD_CLOSED && canClose
-              ? [
-                  {
-                    key: 'close',
-                    label: '结账',
-                    icon: <Lock size={18} />,
-                    disabledReason: r.closable ? undefined : r.closeBlock,
-                    onClick: () => setClosing(r.month),
-                  },
-                ]
-              : []),
           ]}
           more={[
             r.reopenable &&
