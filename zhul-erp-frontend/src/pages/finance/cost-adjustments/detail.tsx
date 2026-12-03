@@ -36,9 +36,10 @@ const PART_TONE: Record<number, 'accent' | 'green' | 'orange'> = {
   3: 'orange',
 };
 
+// lint-ui-ignore unit-digits: 单位成本的调整差额常不到 0.01，两位会显示成 0.00，这页按 6 位核对（待拍板）
 const unit = (v?: number) => (v == null ? '—' : Number(v).toFixed(6));
 
-/** 单位成本的变化量：+3.000000 / −1.500000；没变化「—」 */
+/** 单位成本的变化量：+3.000000 / -1.500000；没变化「—」 */
 const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
   const { palette } = useAppTheme();
   // 按个人涨跌色设置着色，与 SignedMoney 一致（D65）
@@ -47,7 +48,8 @@ const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
   if (v === 0) return <span style={{ color: palette.mute }}>—</span>;
   return (
     <span style={{ color: deltaOf(v) }}>
-      {v > 0 ? '+' : '−'}
+      {v > 0 ? '+' : '-'}
+      {/* lint-ui-ignore unit-digits: 差额常不到 0.01，两位会显示成 0.00（待拍板） */}
       {Math.abs(v).toFixed(6)}
     </span>
   );

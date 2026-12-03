@@ -52,7 +52,7 @@ type Tab = 'pending' | 'packed' | 'handed' | 'all';
 
 const TAB_NAMES: Record<Tab, string> = {
   pending: '待打包',
-  packed: '待交快递',
+  packed: '待交货代',
   handed: '已交货代',
   all: '全部',
 };
@@ -160,7 +160,7 @@ const Outbounds: React.FC = () => {
     );
   };
 
-  /** 不能和已选的单一起处理：合并打包要同一客户、同一货代；交快递要同一货代 */
+  /** 不能和已选的单一起处理：合并打包要同一客户、同一货代；交货代要同一货代 */
   const conflicts = (r: Outbound) => {
     const first = selected[0];
     if (!first || selected.some((s) => s.id === r.id)) return false;
@@ -381,7 +381,7 @@ const Outbounds: React.FC = () => {
             tab === 'packed'
               ? '勾选同一家货代的销售出库单合成一票快递，运费按计费重分摊'
               : tab === 'handed'
-                ? '还没放进出运单的可以在详情里撤销交快递，回到待交快递'
+                ? '还没放进出运单的可以在详情里撤销交货代，回到待交货代'
                 : tab === 'all'
                   ? '含已撤回的发货通知'
                   : undefined
@@ -400,8 +400,8 @@ const Outbounds: React.FC = () => {
               {
                 value: 'packed',
                 label: counts?.packed
-                  ? `待交快递 · ${counts.packed}`
-                  : '待交快递',
+                  ? `待交货代 · ${counts.packed}`
+                  : '待交货代',
               },
               { value: 'handed', label: '已交货代' },
               { value: 'all', label: '全部' },
@@ -450,7 +450,7 @@ const Outbounds: React.FC = () => {
                       ? selected.length >= MERGE_MAX
                         ? `一次最多合并 ${MERGE_MAX} 张`
                         : '灰掉的单客户或货代不同，不能一起合并'
-                      : '灰掉的单货代不同，不能一起交快递'}
+                      : '灰掉的单货代不同，不能一起交货代'}
                   </span>
                 )}
                 {tab === 'pending' ? (
@@ -471,7 +471,7 @@ const Outbounds: React.FC = () => {
                     icon={<Car size="1em" />}
                     onClick={() => setHanding(true)}
                   >
-                    交快递
+                    交货代
                   </Button>
                 )}
               </>
@@ -499,9 +499,9 @@ const Outbounds: React.FC = () => {
                 tab === 'pending'
                   ? '没有待打包的销售出库单'
                   : tab === 'packed'
-                    ? '没有待交快递的销售出库单'
+                    ? '没有待交货代的销售出库单'
                     : tab === 'handed'
-                      ? '还没有交货代的销售出库单'
+                      ? '还没有已交货代的销售出库单'
                       : '还没有销售出库单',
                 loading,
               ),

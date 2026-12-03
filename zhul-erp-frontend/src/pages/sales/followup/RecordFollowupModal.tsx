@@ -17,6 +17,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { ChoiceChips } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { customerApi } from '@/pages/customer/service';
 import { CreateAfterSalesModal } from '@/pages/sales/after-sales/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -700,13 +701,13 @@ const RecordFollowupModal: React.FC<{
             <StageTag item={item} />
           )}
           {item && docs.length <= 1 && item.board === BOARD_SALES && (
-            <Tag variant="filled" color="blue">
+            <Pill tone="gray">
               {item.stageCode} {item.stageName}
               {item.docNo && ` · ${item.docNo}`}
               {item.amount != null &&
                 !!item.currencyCode &&
                 ` · ${formatAmount(item.amount, item.currencyCode)}`}
-            </Tag>
+            </Pill>
           )}
         </div>
         {errs.error('customer')}

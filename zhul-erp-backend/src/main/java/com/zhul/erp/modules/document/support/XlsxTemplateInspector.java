@@ -65,7 +65,7 @@ public final class XlsxTemplateInspector {
             }
         }
         if (requireItems && itemRows.isEmpty()) {
-            problems.add(new TemplateProblem("", docType == DocTypes.PL ? "PL 模版缺少明细行占位符：请在明细行写上 ${item.model} 等占位符"
+            problems.add(new TemplateProblem("", docType == DocTypes.PL ? "PL 模板缺少明细行占位符：请在明细行写上 ${item.model} 等占位符"
                     : "没有找到明细行：请在型号行写上 ${item.model} 等占位符"));
         }
         if (itemRows.size() > 1) {

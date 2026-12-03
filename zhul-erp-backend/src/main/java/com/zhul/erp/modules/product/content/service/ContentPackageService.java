@@ -414,7 +414,7 @@ public class ContentPackageService {
         try (InputStream in = new ClassPathResource(path).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new UncheckedIOException("任务包模版读取失败", e);
+            throw new UncheckedIOException("任务包模板读取失败", e);
         }
     }
 }

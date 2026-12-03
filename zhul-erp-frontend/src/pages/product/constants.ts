@@ -253,3 +253,10 @@ export function normalizeMpn(raw: string): string {
 export function normalizeHsCode(raw: string): string {
   return raw.replace(/[.\s]/g, '');
 }
+
+/**
+ * 资料核对的说法（全站用词表，ui-design-patterns「用词表」）：已核叫「资料已核」，没核的按阶段叫「资料待补」「资料待核」；
+ * 「资料未核」只用于把这两个阶段合起来的筛选（营销任务）或标记，不写「资料未核对」「资料已核对」。
+ */
+export const FACTS_VERIFIED = '资料已核';
+export const FACTS_UNVERIFIED = '资料未核';

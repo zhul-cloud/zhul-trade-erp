@@ -18,6 +18,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { categoryApi } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -100,7 +101,7 @@ const LedgerPage: React.FC = () => {
         setCategories([
           ...list.map((c) => ({
             value: c.id,
-            label: c.categoryNameZh || c.categoryName,
+            label: categoryLabel(c),
           })),
           { value: 0, label: '未分类' },
         ]),

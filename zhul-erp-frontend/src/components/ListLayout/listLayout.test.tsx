@@ -47,6 +47,31 @@ describe('汇总行', () => {
     expect(screen.getByText('26')).toBeTruthy();
   });
 
+  it('数据未到（value 为 undefined）显示「—」，不先显示 0；副文字也先不显示（UI-139 C7）', () => {
+    const { rerender } = render(
+      h(SummaryBar, {
+        items: [
+          { label: '付款合计', value: undefined, currency: 'CNY' },
+          { label: '应收未收', value: null, sub: '0 个客户' },
+        ],
+      }),
+    );
+    expect(screen.queryByText(/0\.00/)).toBeNull();
+    expect(screen.queryByText('0 个客户')).toBeNull();
+    expect(screen.getAllByRole('status', { name: '加载中' })).toHaveLength(2);
+    rerender(
+      h(SummaryBar, {
+        items: [
+          { label: '付款合计', value: 8000, currency: 'CNY' },
+          { label: '应收未收', value: 0, sub: '0 个客户' },
+        ],
+      }),
+    );
+    expect(screen.getByText('CNY 8,000.00')).toBeTruthy();
+    expect(screen.getByText('0 个客户')).toBeTruthy();
+    expect(screen.queryByRole('status', { name: '加载中' })).toBeNull();
+  });
+
   it('口径写在帮助图标里', () => {
     render(
       h(SummaryBar, {

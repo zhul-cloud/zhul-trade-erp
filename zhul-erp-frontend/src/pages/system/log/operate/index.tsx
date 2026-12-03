@@ -9,7 +9,7 @@ import {
   Input,
   Modal,
   Select,
-  Tag,
+  Skeleton,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Download, Eye, Search } from 'lucide-react';
@@ -22,8 +22,11 @@ import {
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { UserName } from '@/components/UserName';
+import { readBizError } from '@/pages/crm/opportunity/service';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { usePagination } from '@/utils/pageSize';
@@ -119,6 +122,9 @@ const OperateLogPage: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState<OperateLogDetail | null>(null);
+  /** 详情取失败：弹窗里显示原因加重试，不关弹窗、不只弹提示 */
+  const [detailError, setDetailError] = useState<string>();
+  const detailId = useRef<number>(undefined);
 
   useEffect(() => {
     getOperateModules()
@@ -126,18 +132,24 @@ const OperateLogPage: React.FC = () => {
       .catch(() => message.error('模块列表加载失败，请刷新页面'));
   }, [message]);
 
-  const openDetail = async (record: OperateLogItem) => {
-    setDetailOpen(true);
+  const loadDetail = async (id: number) => {
+    detailId.current = id;
     setDetailLoading(true);
+    setDetailError(undefined);
+    setDetail(null);
     try {
-      const data = await getOperateLogDetail(record.id);
-      setDetail(data);
-    } catch {
-      message.error('加载详情失败');
-      setDetailOpen(false);
+      const data = await getOperateLogDetail(id);
+      if (detailId.current === id) setDetail(data);
+    } catch (e) {
+      if (detailId.current === id) setDetailError(readBizError(e).message);
     } finally {
-      setDetailLoading(false);
+      if (detailId.current === id) setDetailLoading(false);
     }
+  };
+
+  const openDetail = (record: OperateLogItem) => {
+    setDetailOpen(true);
+    loadDetail(record.id);
   };
 
   const handleExport = async () => {
@@ -182,9 +194,9 @@ const OperateLogPage: React.FC = () => {
       align: 'center',
       search: false,
       render: (_, r) => (
-        <Tag color={r.result === 1 ? 'success' : 'error'}>
+        <Pill tone={r.result === 1 ? 'green' : 'red'}>
           {r.result === 1 ? '成功' : '失败'}
-        </Tag>
+        </Pill>
       ),
     },
     {
@@ -374,6 +386,16 @@ const OperateLogPage: React.FC = () => {
         ]}
         destroyOnHidden
       >
+        {/* 加载中画骨架，不留白；失败写原因加重试（UI-139 C6、C7） */}
+        {detailLoading && <Skeleton active paragraph={{ rows: 6 }} />}
+        {!detailLoading && detailError && (
+          <ErrorHint
+            message={detailError}
+            onRetry={() =>
+              detailId.current !== undefined && loadDetail(detailId.current)
+            }
+          />
+        )}
         {!detailLoading && detail && (
           <>
             <Descriptions
@@ -399,9 +421,9 @@ const OperateLogPage: React.FC = () => {
                 {
                   label: '操作结果',
                   children: (
-                    <Tag color={detail.result === 1 ? 'success' : 'error'}>
+                    <Pill tone={detail.result === 1 ? 'green' : 'red'}>
                       {detail.result === 1 ? '成功' : '失败'}
-                    </Tag>
+                    </Pill>
                   ),
                 },
                 { label: 'IP地址', children: detail.ip },

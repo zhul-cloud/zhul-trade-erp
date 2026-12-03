@@ -73,7 +73,45 @@ const RULE_NAMES = new Set([
   'required-star',
   'mono-font',
   'confirm-prefix',
+  'fail-toast',
+  'summary-zero',
+  'glossary',
+  'internal-name',
+  'doc-no-title',
+  'antd-tag-color',
+  'cancel-text',
+  'minus-sign',
+  'unit-digits',
+  'profit-color',
 ]);
+
+/**
+ * 用词表（ui-design-patterns「用词表」，UI-139 C16）：界面文字里不用的说法 → 统一的说法。
+ * 只查代码里的字符串和 JSX 文字，注释不查；确认框、警告条里的文字同样不查。改这里时同步规范里的用词表。
+ */
+const GLOSSARY = [
+  ['模版', '模板'],
+  ['最后修改人', '更新人（与列表「更新」列同一个字段）'],
+  ['最后修改时间', '更新时间'],
+  [
+    '资料未核对',
+    '按阶段写「资料待补」「资料待核」；两阶段合起来的筛选写「资料未核」（FACTS_UNVERIFIED）',
+  ],
+  ['资料已核对', '资料已核（FACTS_VERIFIED）'],
+  ['老供应商', '供应商（COUNTERPARTY_LABEL）'],
+  ['平台店铺', '线上店铺（COUNTERPARTY_LABEL）'],
+  ['上传内容包', '上传资料包 / 上传营销包（和打开它的按钮同名）'],
+  ['结汇单列表', '结汇单（页签写对象名，不加「列表」）'],
+  [
+    '交快递',
+    '交货代（状态、按钮、空态都用「交货代」；快递只用于快递公司、单号、运费等字段）',
+  ],
+  [
+    '归一化',
+    '业务说法：型号查重写「查重写法」「按 … 查重（不分大小写，忽略空格和符号）」，需求阶段写「待归类」',
+  ],
+];
+const GLOSSARY_RE = new RegExp(GLOSSARY.map(([bad]) => bad).join('|'));
 
 /**
  * 类别、属性标签（不是流程状态）：用灰或属性色（blue / purple / magenta / indigo / plum / brown / olive），
@@ -268,6 +306,60 @@ const LINE_RULES = [
     re: /['"`]¥/,
   },
   {
+    id: 'fail-toast',
+    level: 'error',
+    message:
+      '失败提示要写原因（UI-139 C6）：请求层已经按后端原因弹过提示的（没设 skipErrorHandler）删掉这条，不要再叠一条「保存失败」；静默请求用 readBizError(e).message；列表、抽屉取数失败用错误态（listEmpty 的 error、ErrorHint），不只弹提示',
+    // 只有「动作 + 失败」（可带「，请稍后重试」），没有原因也没有下一步；「复制失败，请手动选中复制」这类带做法的不算
+    re: /\bmessage\.(error|warning)\(\s*(['"`])[^'"`$]{0,12}失败(，?请?(稍后)?(重试|再试)。?)?\2\s*[,)]/,
+  },
+  {
+    id: 'summary-zero',
+    level: 'error',
+    pages: true,
+    message:
+      '汇总数字在数据回来前传 undefined（PageHeader summary、SummaryBar 显示「—」），不用 `?? 0` 先显示 0 再跳成真数；带单位的先判断汇总回来没有再拼（s ? 拼好的文字 : undefined）（UI-139 C7）',
+    // 直接写、写在模板字符串里（`${a?.b ?? 0} 张`）、包在函数调用里（fmt(a?.b ?? 0)）都算
+    re: /\bvalue:\s*(?:`\$\{\s*|[\w.]+\(\s*)?[\w.]+\?\.[\w.?]+\s*\?\?\s*0\b(?!\.\d)/,
+  },
+  {
+    id: 'internal-name',
+    level: 'error',
+    text: true,
+    message:
+      '内部名称、技术枚举不给用户看（UI-139 C17）：不写内部工具名 llm-wiki，改成业务说法（如「商品资料文件（Markdown）」）；选项的 label 不写 STRING、ROLE_XX 这类枚举原值，经中文 label 字典显示',
+    re: /\b(?:llm|LLM)-(?:wiki|Wiki)\b|\blabel:\s*'(?:STRING|INTEGER|BOOLEAN|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'/,
+  },
+  {
+    id: 'doc-no-title',
+    level: 'error',
+    message:
+      '单号列的表头写「单据名 + 单号」（应付单号、结汇单号、报销单号），不写笼统的「编号」（ui-design-patterns「用词表」）；不是单据的对象（岗位、员工等）确实叫编号的，写 lint-ui-ignore doc-no-title 说明',
+    re: /\btitle:\s*'编号'/,
+  },
+  {
+    id: 'minus-sign',
+    level: 'error',
+    message:
+      '数值的负号一律半角「-」（与 formatAmount 的 -12.30 一致）；全角或数学减号「−」只用于算式里的运算符（期初 + 入库 − 出库），两边留空格（UI-139）',
+    re: /['"`]−['"`]|`−\s*\$\{|−\$\{|−\{|−\d/,
+  },
+  {
+    id: 'unit-digits',
+    level: 'error',
+    pages: true,
+    message:
+      '汇率用 formatRate（6 位，财务规则），单价用公共 UnitPrice（两位、悬停看全精度，用户决定 6），不在页面里写 toFixed(4) / toFixed(6)（UI-139）',
+    re: /\.toFixed\((4|6)\)/,
+  },
+  {
+    id: 'profit-color',
+    level: 'error',
+    message:
+      '毛利、净利润、毛利率、盈亏用 profitColor / useProfitColor（正常不着色，低于红线警告色，负数错误色），不用涨跌色（用户决定 5，UI-139）',
+    re: /\b(deltaOf|\.of)\([^)]*(profit|Profit|margin|Margin)/,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -306,6 +398,10 @@ const MSG = {
     '按钮直接写动作，不加「确认 / 确定」前缀（「退款」「转移」）；「确认」本身是业务动作或核实的事实（确认收货、确认已付）除外',
   monoFont:
     '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
+  antdTagColor:
+    '状态、属性标签只用公共 Pill（语义色浅底 + 文字，属性按 D75 用属性色或 gray），不用 antd Tag 的 color；可关闭的筛选胶囊（closable）、勾选标签 Tag.CheckableTag 不受限（UI-139）',
+  cancelText:
+    '弹窗页脚的「取消」用默认按钮（描边），与 antd Modal 自带页脚一致，不写 type="text"（UI-139）',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
   header:
     '旧页头与面包屑：改用 ListLayout 的 PageHeader（不带说明文字），不显示面包屑',
@@ -446,6 +542,17 @@ function checkSource(src, rel) {
       if (!m) continue;
       if (r.text && inExempt(offset + m.index)) continue;
       push(r.id, r.level, r.message, i);
+    }
+    // 用词表：每个说法给出对应的统一说法
+    const g = GLOSSARY_RE.exec(l);
+    if (g && !inExempt(offset + g.index)) {
+      const good = GLOSSARY.find(([bad]) => bad === g[0])[1];
+      push(
+        'glossary',
+        'error',
+        `用词表（ui-design-patterns「用词表」）：不写「${g[0]}」，写${good}`,
+        i,
+      );
     }
     offset += l.length + 1;
   });
@@ -727,6 +834,33 @@ function checkSource(src, rel) {
     );
     if (before)
       push('required-star', 'error', MSG.requiredStar, lineOf(n.getStart(sf)));
+  });
+
+  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮
+  walk(sf, (n) => {
+    const el = ts.isJsxElement(n)
+      ? n.openingElement
+      : ts.isJsxSelfClosingElement(n)
+        ? n
+        : null;
+    if (!el) return;
+    const name = tagName(el);
+    if (name === 'Tag' && attrs(el).some((a) => attrName(a) === 'color'))
+      push(
+        'antd-tag-color',
+        'error',
+        MSG.antdTagColor,
+        lineOf(el.getStart(sf)),
+      );
+    if (name === 'Button' && ts.isJsxElement(n)) {
+      const type = attrs(el).find((a) => attrName(a) === 'type');
+      const text = n.children
+        .map((c) => (ts.isJsxText(c) ? c.getText(sf) : '#'))
+        .join('')
+        .trim();
+      if (type && stringOf(type.initializer) === 'text' && text === '取消')
+        push('cancel-text', 'error', MSG.cancelText, lineOf(el.getStart(sf)));
+    }
   });
 
   // 表格列里直接写 antd Switch：改用 StatusSwitch（列对象 = 有 render，且有 title、dataIndex 或 key）
@@ -1055,7 +1189,7 @@ function main(argv) {
   return errors.length > 0 ? 1 : 0;
 }
 
-module.exports = { checkSource, run, main, ENFORCED };
+module.exports = { checkSource, run, main, ENFORCED, GLOSSARY };
 
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));

@@ -11,6 +11,7 @@ import React, {
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { choiceCard } from '@/theme/selection';
+import { categoryLabel } from '@/utils/categoryName';
 import { CompletenessBar } from '../components/CompletenessBar';
 import { BrandMark, LifecyclePill, Pill } from '../components/Pills';
 import {
@@ -434,9 +435,9 @@ const WizardInner: React.FC = () => {
   const selectedSub = subCategories.find((c) => c.id === draft.categoryId);
   const topId = selectedSub?.parentId ?? draft.categoryId;
   const subsOfTop = subCategories.filter((c) => c.parentId === topId);
-  const categoryLabel = selectedSub
-    ? selectedSub.categoryNameZh || selectedSub.categoryName
-    : categories.find((c) => c.id === draft.categoryId)?.categoryName;
+  const categoryText = categoryLabel(
+    selectedSub ?? categories.find((c) => c.id === draft.categoryId),
+  );
   const subChoice = (active: boolean): React.CSSProperties => ({
     height: 36,
     padding: '0 16px',
@@ -776,7 +777,8 @@ const WizardInner: React.FC = () => {
                   dup.kind === 'none' &&
                   match ? (
                   <span style={{ color: palette.green }}>
-                    ✓ 可以新建 · 归一化后是 <b className="num">{normalized}</b>
+                    ✓ 可以新建 · 按 <b className="num">{normalized}</b>{' '}
+                    查重（不分大小写，忽略空格和符号）
                   </span>
                 ) : null}
               </div>
@@ -842,7 +844,7 @@ const WizardInner: React.FC = () => {
                     style={bigChoice(topId === c.id)}
                     onClick={() => patch({ categoryId: c.id })}
                   >
-                    <span style={{ flex: 1 }}>{c.categoryName}</span>
+                    <span style={{ flex: 1 }}>{categoryLabel(c)}</span>
                     <span
                       className="num"
                       style={{ color: palette.mute, fontSize: 13 }}
@@ -884,7 +886,7 @@ const WizardInner: React.FC = () => {
                         onClick={() => patch({ categoryId: c.id })}
                         style={subChoice(draft.categoryId === c.id)}
                       >
-                        {c.categoryNameZh || c.categoryName}
+                        {categoryLabel(c)}
                       </button>
                     ))}
                   </div>
@@ -1281,7 +1283,7 @@ const WizardInner: React.FC = () => {
                     {draft.mpn.trim() || '型号'}
                   </div>
                   <div style={{ color: palette.sub, fontSize: 13 }}>
-                    {[draft.brandName, categoryLabel, previewSeries?.seriesName]
+                    {[draft.brandName, categoryText, previewSeries?.seriesName]
                       .filter(Boolean)
                       .join(' · ') || '品牌 · 品类'}
                   </div>

@@ -19,7 +19,6 @@ import {
   Select,
   Space,
   Spin,
-  Tag,
   Tree,
 } from 'antd';
 import {
@@ -256,7 +255,7 @@ const RolePage: React.FC = () => {
       try {
         deptIds = await getRoleDeptIds(record.code);
       } catch {
-        if (seq === editSeq.current) message.error('角色部门加载失败，请重试');
+        // 请求层已按后端原因提示（UI-139 C6）
         return;
       }
     }
@@ -335,7 +334,7 @@ const RolePage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -346,7 +345,7 @@ const RolePage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('删除失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -411,10 +410,11 @@ const RolePage: React.FC = () => {
       render: (_, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <EllipsisText text={record.name} />
-          {record.isBuiltIn === 1 && <Tag color="default">内置</Tag>}
+          {record.isBuiltIn === 1 && <Pill tone="gray">内置</Pill>}
         </div>
       ),
     },
+    // 角色编码是系统内部标识（如 ROLE_WH），默认收进「列」（UI-139 C17）
     { title: '角色编码', dataIndex: 'code', width: 140, search: false },
     {
       title: '数据权限',
@@ -518,7 +518,9 @@ const RolePage: React.FC = () => {
       },
     },
   ];
-  const columnsSet = useColumnSettings('system-role', columns);
+  const columnsSet = useColumnSettings('system-role', columns, {
+    hidden: ['角色编码'],
+  });
 
   const search = () =>
     setFilters({
@@ -576,6 +578,19 @@ const RolePage: React.FC = () => {
           // 条件清空时 ProTable 不会自动回到第 1 页
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
+        // 角色编码是系统内部标识，按编码查的人少，收进「更多筛选」（UI-139 C17）
+        more={
+          <FilterField label="角色编码">
+            <Input
+              allowClear
+              aria-label="角色编码"
+              value={draft.code}
+              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+              onPressEnter={search}
+            />
+          </FilterField>
+        }
+        moreCount={filters.code ? 1 : 0}
       >
         <FilterField label="角色名称" span={2}>
           <Input
@@ -611,16 +626,6 @@ const RolePage: React.FC = () => {
                     : '禁用',
               },
             ]}
-          />
-        </FilterField>
-        <FilterField label="角色编码">
-          <Input
-            allowClear
-            placeholder="全部"
-            aria-label="角色编码"
-            value={draft.code}
-            onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-            onPressEnter={search}
           />
         </FilterField>
       </FilterCard>
@@ -681,14 +686,13 @@ const RolePage: React.FC = () => {
           ]}
         />
 
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, marginBottom: 8 }}>角色编码</div>
-          <Input
-            disabled
-            aria-label="角色编码"
-            value={isEdit ? editingRole?.code : '系统自动生成'}
-          />
-        </div>
+        {/* 编码由系统生成：新增时不显示，编辑时只读文字（UI-139 C17） */}
+        {isEdit && (
+          <div style={{ marginBottom: 24 }}>
+            <div style={{ fontSize: 13, marginBottom: 8 }}>角色编码</div>
+            <div>{editingRole?.code}</div>
+          </div>
+        )}
 
         <Form.Item
           name="permissionScope"
@@ -792,7 +796,7 @@ const RolePage: React.FC = () => {
                     message.success('权限保存成功');
                     setPermOpen(false);
                   } catch {
-                    message.error('权限保存失败');
+                    // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
                   }
                 }}
               >

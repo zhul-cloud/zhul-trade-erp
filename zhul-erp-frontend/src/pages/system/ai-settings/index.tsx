@@ -73,7 +73,6 @@ import {
   orderChanged,
   reasonLabel,
   type SummaryTone,
-  shortLabel,
   summarize,
   testFingerprint,
   toCards,
@@ -232,7 +231,6 @@ const ConnectionCard: React.FC<{
   } = useSortable({ id, disabled: !draggable });
   const [stateLabel, stateTone] = cardState(conn, draft.enabled);
   const off = !draft.enabled;
-  const name = PROVIDER_META[conn.provider].name;
   return (
     <div
       ref={setNodeRef}
@@ -336,7 +334,7 @@ const ConnectionCard: React.FC<{
                 color: off ? palette.mute : palette.ink,
               }}
             >
-              {name} · {conn.mode === 'api' ? 'API Key' : '平台订阅'}
+              {fullLabel(conn)}
             </span>
             {subtitle && (
               <span
@@ -740,7 +738,7 @@ const AiSettingsPage: React.FC = () => {
                           size: 16,
                         })}
                       </span>
-                      {shortLabel(c)}
+                      {fullLabel(c)}
                     </span>
                   </React.Fragment>
                 );

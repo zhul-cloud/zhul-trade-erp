@@ -21,7 +21,7 @@ public final class TextTemplateEngine {
     public static List<TemplateProblem> validate(String template) {
         List<TemplateProblem> problems = new ArrayList<>();
         if (template == null || template.isBlank()) {
-            problems.add(new TemplateProblem("", "模版内容不能为空"));
+            problems.add(new TemplateProblem("", "模板内容不能为空"));
             return problems;
         }
         String outside = BLOCK.matcher(template).replaceAll(r -> " ".repeat(r.group().length()));

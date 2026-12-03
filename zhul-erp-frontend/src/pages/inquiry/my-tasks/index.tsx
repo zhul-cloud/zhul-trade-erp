@@ -742,6 +742,9 @@ const MyTasksPage: React.FC = () => {
     : [];
   const review = !!detail?.reviewRequired;
   const reviewingView = view === 'reviewing';
+  /** 待处理为空、但做过回价且没有待认领：待处理的都处理完了 */
+  const allHandled =
+    view === 'pending' && !done && salesTotal === 0 && counts.done > 0;
   // 型号筛选只影响显示，不影响保存与提交的范围
   const visibleItems =
     itemFilter === 'all'
@@ -951,7 +954,9 @@ const MyTasksPage: React.FC = () => {
                       ? '还没有回价完成的任务'
                       : view === 'reviewing'
                         ? '没有审核中的任务'
-                        : '没有待处理的任务'
+                        : allHandled
+                          ? '待处理的任务都处理完了'
+                          : '没有待处理的任务'
                 }
                 description={
                   done
@@ -960,6 +965,34 @@ const MyTasksPage: React.FC = () => {
                       ? '型号都提交后等采购负责人审核的任务在这里，全部通过后进入已回价。'
                       : '采购负责人分配给你的任务会出现在这里。'
                 }
+                // 做过回价、待处理清空了：按「都已处理」显示，不用「还没有数据」的图标（UI-139 C5）
+                kind={search ? 'noResult' : allHandled ? 'done' : undefined}
+                // 有搜索给「清空搜索」；待处理为空时给去处理的出口：先待认领，再已回价（UI-139 C5）
+                {...(search
+                  ? {
+                      secondaryText: '清空搜索',
+                      onSecondary: () =>
+                        leave(() => {
+                          setKeyword('');
+                          setSearch('');
+                          setDoneLimit(LOAD_STEP);
+                        }),
+                    }
+                  : view === 'pending' && salesTotal > 0
+                    ? {
+                        secondaryText: `去认领 · ${salesTotal}`,
+                        onSecondary: () => leave(() => setView('sales')),
+                      }
+                    : view === 'pending' && counts.done > 0
+                      ? {
+                          secondaryText: '看已回价',
+                          onSecondary: () =>
+                            leave(() => {
+                              setView('done');
+                              setDone(true);
+                            }),
+                        }
+                      : {})}
               />
             </Card>
           ) : (

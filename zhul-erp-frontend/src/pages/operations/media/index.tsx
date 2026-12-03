@@ -72,7 +72,8 @@ const MediaLibraryPage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<MediaModel[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // 初值 true：第一次查询回来前不显示「共 0 条」和空表（UI-139 C7）
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [open, setOpen] = useState<MediaModel>();
 

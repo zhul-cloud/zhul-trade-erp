@@ -205,7 +205,7 @@ class ContentAiContractTest extends InquiryContractSupport {
         assertEquals(1, count("select count(*) from product_fact_task where product_id = ? and verified_at is not null", p1));
         JsonNode again = ok(call(json(post(TASKS + "/facts/verify-batch"), write(Map.of("ids", List.of(p1)))), admin));
         assertEquals(1, again.path("failed").asInt());
-        assertTrue(again.path("items").get(0).path("message").asText().contains("已核对"), again.toString());
+        assertTrue(again.path("items").get(0).path("message").asText().contains("资料已核"), again.toString());
 
         // 没有「商品内容维护」权限不能批量核对
         loginWithResources("it_ai_viewer", 100100);

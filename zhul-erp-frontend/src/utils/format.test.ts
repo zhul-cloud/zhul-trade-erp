@@ -1,4 +1,9 @@
-import { formatAmount, formatMoney } from './format';
+import {
+  formatAmount,
+  formatMoney,
+  formatRate,
+  formatUnitPriceFull,
+} from './format';
 
 describe('formatAmount（金额显示规范：币种代码 + 空格 + 两位小数千分位）', () => {
   it('整数补两位小数', () => {
@@ -47,5 +52,33 @@ describe('formatMoney（整列、整表同币种时只写数字）', () => {
 
   it('与 formatAmount 的数字部分一致', () => {
     expect(formatAmount(98765.4, 'CNY')).toBe(`CNY ${formatMoney(98765.4)}`);
+  });
+});
+
+describe('formatRate（汇率统一 6 位，财务规则）', () => {
+  it('补足 6 位、不加千分位', () => {
+    expect(formatRate(7.15)).toBe('7.150000');
+    expect(formatRate('1')).toBe('1.000000');
+    expect(formatRate(0.0471234567)).toBe('0.047123');
+  });
+
+  it('空值、非数字显示「—」', () => {
+    expect(formatRate(null)).toBe('—');
+    expect(formatRate(undefined)).toBe('—');
+    expect(formatRate('')).toBe('—');
+    expect(formatRate('abc')).toBe('—');
+  });
+});
+
+describe('formatUnitPriceFull（单价悬停看的全精度）', () => {
+  it('至少两位、最多六位，去掉末尾的 0', () => {
+    expect(formatUnitPriceFull(92)).toBe('92.00');
+    expect(formatUnitPriceFull('92.123400')).toBe('92.1234');
+    expect(formatUnitPriceFull(1234.123456)).toBe('1,234.123456');
+  });
+
+  it('负数用半角负号，空值「—」', () => {
+    expect(formatUnitPriceFull(-0.5)).toBe('-0.50');
+    expect(formatUnitPriceFull(null)).toBe('—');
   });
 });

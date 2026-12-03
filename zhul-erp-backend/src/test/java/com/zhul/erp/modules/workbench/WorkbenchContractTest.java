@@ -323,7 +323,7 @@ class WorkbenchContractTest extends TenantContractSupport {
     @Test
     void warehouseBoard_todoMatchesListCounts_andFollowsMenus() throws Exception {
         cleanupWarehouse();
-        // 待打包 2、待交快递 1（发货通知生成的）；直发货代的不在销售出库列表里；退货待处理 1
+        // 待打包 2、待交货代 1（发货通知生成的）；直发货代的不在销售出库列表里；退货待处理 1
         jdbc.update("insert into outbound_order (id, tenant_id, ob_no, source, status) values (99721011, ?, 'ITOB11', 1, 1),"
                 + " (99721012, ?, 'ITOB12', 1, 1), (99721013, ?, 'ITOB13', 1, 2), (99721014, ?, 'ITOB14', 2, 2)", T, T, T, T);
         jdbc.update("insert into return_receipt (id, tenant_id, after_sales_id, sales_return_id, so_id, status) values (99721011, ?, 0, 0, 0, 2)", T);
@@ -345,20 +345,20 @@ class WorkbenchContractTest extends TenantContractSupport {
         assertEquals(List.of("warehouse-todo", "warehouse-inbound", "warehouse-outbound"), keys(board));
 
         JsonNode todo = ok(call(get(API + "/widgets/warehouse-todo"), token));
-        assertEquals(List.of("待收货", "待打包", "待交快递", "退货待入库", "退货待处理", "待拍摄"), todoTitles(todo));
+        assertEquals(List.of("待收货", "待打包", "待交货代", "退货待入库", "退货待处理", "待拍摄"), todoTitles(todo));
         // 数量与各列表状态下拉同口径
         JsonNode outbound = ok(call(get("/api/v1/logistics/outbounds/counts"), token));
         JsonNode returns = ok(call(get("/api/v1/warehouse/returns/counts"), token));
         assertEquals(ok(call(get("/api/v1/warehouse/receipts/counts"), token)).path("pending").asLong(), todoCount(todo, "待收货"));
         assertEquals(2, todoCount(todo, "待打包"));
-        assertEquals(1, todoCount(todo, "待交快递"));
+        assertEquals(1, todoCount(todo, "待交货代"));
         assertEquals(1, todoCount(todo, "退货待处理"));
         assertEquals(outbound.path("pending").asLong(), todoCount(todo, "待打包"));
-        assertEquals(outbound.path("packed").asLong(), todoCount(todo, "待交快递"));
+        assertEquals(outbound.path("packed").asLong(), todoCount(todo, "待交货代"));
         assertEquals(returns.path("pending").asLong(), todoCount(todo, "退货待入库"));
         assertEquals(returns.path("received").asLong(), todoCount(todo, "退货待处理"));
         assertEquals(ok(call(get("/api/v1/warehouse/shoots/counts"), token)).path("pending").asLong(), todoCount(todo, "待拍摄"));
-        assertEquals("/warehouse/outbounds?tab=packed", todoLinks(todo).get("待交快递"));
+        assertEquals("/warehouse/outbounds?tab=packed", todoLinks(todo).get("待交货代"));
         assertEquals("/warehouse/returns?tab=received", todoLinks(todo).get("退货待处理"));
 
         // 拍摄角色：只有实拍任务菜单，只看到待拍摄，没有出入库柱图

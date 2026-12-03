@@ -18,7 +18,6 @@ import {
   Modal,
   Select,
   Space,
-  Tag,
   TreeSelect,
 } from 'antd';
 import {
@@ -143,7 +142,7 @@ const UserPage: React.FC = () => {
       loadStats();
       return true;
     } catch {
-      message.error('新增失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -158,7 +157,7 @@ const UserPage: React.FC = () => {
       actionRef.current?.reload();
       return true;
     } catch {
-      message.error('保存失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -170,7 +169,7 @@ const UserPage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('删除失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -184,7 +183,7 @@ const UserPage: React.FC = () => {
       setResetPwdOpen(false);
       pwdForm.resetFields();
     } catch {
-      message.error('重置失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -196,7 +195,7 @@ const UserPage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -372,12 +371,9 @@ const UserPage: React.FC = () => {
       width: 90,
       search: false,
       render: (_, record) => (
-        <Tag
-          color={record.status === 1 ? 'success' : 'default'}
-          variant="filled"
-        >
+        <Pill tone={record.status === 1 ? 'green' : 'gray'}>
           {record.status === 1 ? '启用' : '禁用'}
-        </Tag>
+        </Pill>
       ),
     },
     ...proAuditColumns<UserItem>(),

@@ -1,12 +1,13 @@
 import { useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Alert, App, Button, Input, Skeleton, Space, Table } from 'antd';
+import { App, Button, Input, Skeleton, Space, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Hash, ListOrdered } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { PageHeader } from '@/components/ListLayout';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { attrTone } from '@/theme/palette';
 import { prefixApi, readBizError } from './service';
@@ -49,7 +50,8 @@ const DocumentNumberingPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setError(undefined);
     prefixApi
       .get()
       .then((r) => {
@@ -58,6 +60,9 @@ const DocumentNumberingPage: React.FC = () => {
       })
       .catch((e) => setError(readBizError(e).message));
   }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const v = value.trim();
   const invalid = v !== '' && !PREFIX_RULE.test(v);
@@ -115,7 +120,8 @@ const DocumentNumberingPage: React.FC = () => {
     <div>
       <PageHeader help="对外单据的编号前缀与编号规则" />
       {error ? (
-        <Alert type="error" showIcon title={error} />
+        // 加载失败：原因加重试，同汇率设置、单据模板（UI-139 C6）
+        <ErrorHint page message={error} onRetry={load} />
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
           <Card style={{ padding: 20 }}>

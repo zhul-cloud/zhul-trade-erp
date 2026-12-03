@@ -95,8 +95,9 @@ const SourcingStatsPage: React.FC = () => {
       `/inquiry/customer-inquiries?dateFrom=${from.format('YYYY-MM-DD')}&dateTo=${to.format('YYYY-MM-DD')}`,
     );
   };
+  // 零值约定：计数 0 写 0（次要色），比率没有分母才写「—」（rateText）
   const n = (v: number, color?: string) => (
-    <span style={{ ...num, color: v ? color : palette.mute }}>{v || '—'}</span>
+    <span style={{ ...num, color: v ? color : palette.mute }}>{v}</span>
   );
 
   const monthColumns: TableColumnsType<MonthRow> = [

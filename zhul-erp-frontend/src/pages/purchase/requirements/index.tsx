@@ -41,7 +41,7 @@ import { CountryText } from '@/components/CountryText';
 import { CustomerCell } from '@/components/DocFields';
 import { DescRemarkCell } from '@/components/DocFields/ItemRemark';
 import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { FoldToggle } from '@/components/FoldToggle';
@@ -59,7 +59,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
 import { CustomerTypePill } from '@/pages/inquiry/shared/components';
-import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { StockPill, useUserOptions } from '@/pages/sales/orders/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -67,6 +67,7 @@ import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   auditColumns,
+  COUNTERPARTY_LABEL,
   CounterpartyPicker,
   counterpartyReady,
   counterpartyTitle,
@@ -111,7 +112,7 @@ const overdueText = (h: number) =>
 export const HELP = {
   page: '渠道已定的型号会自动排进草稿采购订单；点「去下单」打开对应的草稿，填价、确认下单',
   keyword: '可搜：销售订单编号、客户名称或简称、型号、描述',
-  source: '「还没定」：没有回价，要选老供应商或填平台和店铺',
+  source: '「还没定」：没有回价，要选供应商或填平台和店铺',
   inDraft: '还有没下单的型号里，已排进草稿采购订单的个数',
   unassigned:
     '还没排进采购订单、也没指定采购员的型号；指派后会出现在采购员的列表里',
@@ -765,8 +766,8 @@ const RequirementList: React.FC = () => {
             value={draftFilters.sourceType}
             onChange={(v) => applyNow({ sourceType: v })}
             options={[
-              { value: 'supplier', label: '老供应商' },
-              { value: 'shop', label: '线上店铺' },
+              { value: 'supplier', label: COUNTERPARTY_LABEL.supplier },
+              { value: 'shop', label: COUNTERPARTY_LABEL.shop },
               { value: 'none', label: withCount('还没定', stats?.unplanned) },
             ]}
             aria-label="向谁买"
@@ -865,20 +866,25 @@ const RequirementList: React.FC = () => {
         {error ? (
           <ErrorHint message={error} onRetry={load} />
         ) : empty ? (
-          <div>
-            <EmptyHint
-              title={
-                scope === 'mine'
-                  ? '你负责的型号都已下单'
-                  : '没有符合条件的采购需求'
-              }
-              description={
-                scope === 'mine'
-                  ? '新的订单生成后，你负责的型号会自动出现在这里'
-                  : '换个筛选条件试试'
-              }
-            />
-          </div>
+          // 默认只看「还有没下单的」：为空是都下单了，不是数据丢了，给「查看全部」（UI-139 C5）
+          listEmpty({
+            done: filters.status === 'open' &&
+              !hasFilter({ ...filters, status: undefined }) && {
+                title:
+                  scope === 'mine' ? '你负责的型号都已下单' : '需求都已下单',
+                description:
+                  scope === 'mine'
+                    ? '新的订单生成后，你负责的型号会自动出现在这里'
+                    : '新的销售订单生成后，要采购的型号会出现在这里',
+                onShowAll: () => applyNow({ status: 'all' }),
+              },
+            filtered: hasFilter({ ...filters, status: undefined }),
+            noun: '采购需求',
+            empty: {
+              title: '还没有采购需求',
+              description: '新的销售订单生成后，要采购的型号会出现在这里',
+            },
+          })
         ) : view === 'order' ? (
           loading && orders.length === 0 ? (
             <Skeleton active />

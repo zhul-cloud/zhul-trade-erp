@@ -1,6 +1,6 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Skeleton, Table } from 'antd';
+import { App, Button, Skeleton, Table } from 'antd';
 import { CircleX } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -11,7 +11,7 @@ import {
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
-import { tableEmpty } from '@/components/EmptyState';
+import { classifyError, tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
@@ -21,7 +21,12 @@ import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ReceiptWho, SettlePill } from './components';
 import { type FxSettlement, fxApi } from './service';
@@ -41,7 +46,13 @@ const FxSettlementDetail: React.FC = () => {
   const [s, setS] = useState<FxSettlement>();
   const [error, setError] = useState<string>();
   const [voiding, setVoiding] = useState(false);
-  usePageTitle(s ? `结汇单 ${s.settleNo}` : undefined, s?.settleNo);
+  // 单据打不开时标签写固定的「结汇单（打不开）」，不停在「结汇管理详情」；原因只在页面里显示，
+  // 不放进标签和返回条（长原因会撑长标签）（UI-139 C5）
+  const missing =
+    !s && error && classifyError(error) !== 'error'
+      ? '结汇单（打不开）'
+      : undefined;
+  usePageTitle(s ? `结汇单 ${s.settleNo}` : missing, s?.settleNo ?? missing);
 
   const load = useCallback(async () => {
     setError(undefined);
@@ -57,7 +68,19 @@ const FxSettlementDetail: React.FC = () => {
   // 从其他页面返回时重新取数（audit UI-055）
   useOnReactivate(load);
 
-  if (error) return <ErrorHint page message={error} onRetry={load} />;
+  if (error)
+    return (
+      <ErrorHint
+        page
+        message={error}
+        onRetry={load}
+        action={
+          <Button onClick={() => history.push('/finance/fx-settlements')}>
+            返回结汇管理
+          </Button>
+        }
+      />
+    );
   if (!s) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const cur = s.currencyCode;
@@ -156,7 +179,7 @@ const FxSettlementDetail: React.FC = () => {
             value: `${formatAmount(s.feeAmount, cur)} · ${formatAmount(s.feeAmountCny, 'CNY')}`,
             hidden: !hasFee,
           },
-          { label: '结汇汇率', value: Number(s.exchangeRate).toFixed(6) },
+          { label: '结汇汇率', value: formatRate(s.exchangeRate) },
           {
             label: '入账人民币',
             value: <b>{formatAmount(s.amountCny, 'CNY')}</b>,

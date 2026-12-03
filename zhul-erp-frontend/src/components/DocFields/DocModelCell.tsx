@@ -1,8 +1,9 @@
 import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
 import { TriangleAlert } from 'lucide-react';
 import React from 'react';
+import { Pill } from '@/components/Pill';
 import ViewMediaLink from '@/pages/operations/media/ViewMediaLink';
 import { useAppTheme } from '@/theme/AppTheme';
 
@@ -21,13 +22,15 @@ export const CandidateTag: React.FC<{ productId?: number | null }> = ({
   const reviewable = !!productId && !!access['product:candidate:review'];
   return (
     <Tooltip title="还没审核建档的候选商品，审核通过后自动转正">
-      <Tag color="orange" style={{ marginInlineStart: 6, fontWeight: 400 }}>
-        {reviewable ? (
-          <Link to={`/product/candidates?keyword=${productId}`}>候选</Link>
-        ) : (
-          '候选'
-        )}
-      </Tag>
+      <span style={{ marginInlineStart: 6 }}>
+        <Pill tone="orange">
+          {reviewable ? (
+            <Link to={`/product/candidates?keyword=${productId}`}>候选</Link>
+          ) : (
+            '候选'
+          )}
+        </Pill>
+      </span>
     </Tooltip>
   );
 };

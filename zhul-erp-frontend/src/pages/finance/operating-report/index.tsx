@@ -16,7 +16,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import {
@@ -33,7 +33,7 @@ const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
 const OperatingReportPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const thisYear = dayjs().year();
   const [year, setYear] = useState(thisYear);
   const [data, setData] = useState<OperatingReport>();
@@ -147,7 +147,11 @@ const OperatingReportPage: React.FC = () => {
       width: 130,
       align: 'right',
       render: (_, r) =>
-        link(r.profit, () => go('/finance/profit-stats', r), deltaOf(r.profit)),
+        link(
+          r.profit,
+          () => go('/finance/profit-stats', r),
+          profitOf(r.profit),
+        ),
     },
     {
       title: '毛利率',
@@ -245,7 +249,7 @@ const OperatingReportPage: React.FC = () => {
       width: 140,
       align: 'right',
       render: (v: number) =>
-        v ? <b style={{ ...num, color: deltaOf(v) }}>{cny(v)}</b> : dash,
+        v ? <b style={{ ...num, color: profitOf(v) }}>{cny(v)}</b> : dash,
     },
     {
       title: '净利率',
@@ -300,7 +304,7 @@ const OperatingReportPage: React.FC = () => {
               key: 'profit',
               label: '销售毛利',
               value: (
-                <span style={{ color: deltaOf(total.profit) }}>
+                <span style={{ color: profitOf(total.profit) }}>
                   {cny(total.profit)}
                 </span>
               ),
@@ -309,7 +313,7 @@ const OperatingReportPage: React.FC = () => {
             {
               key: 'refund',
               label: '退款与其他收入',
-              value: total.refund ? `−${cny(total.refund)}` : cny(0),
+              value: total.refund ? cny(-total.refund) : cny(0),
               sub: `其他收入 ${cny(total.otherIncome)}`,
             },
             {
@@ -325,7 +329,7 @@ const OperatingReportPage: React.FC = () => {
               key: 'net',
               label: '预计盈亏',
               value: (
-                <span style={{ color: deltaOf(total.net) }}>
+                <span style={{ color: profitOf(total.net) }}>
                   {cny(total.net)}
                 </span>
               ),

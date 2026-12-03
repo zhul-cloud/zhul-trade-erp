@@ -21,7 +21,8 @@ export const STAGE_NODES: Record<string, string[]> = {
 };
 
 export const STAGE_NAMES: Record<string, string> = {
-  unclassified: '需求归一化',
+  // 与板块卡片、规格 supply-chain/followup 的阶段名一致（C4 需求归一化是 SOP 编号，不给用户看）
+  unclassified: '待归类',
   watching: '观察中',
   review: '待复核',
   paused: '暂不覆盖',

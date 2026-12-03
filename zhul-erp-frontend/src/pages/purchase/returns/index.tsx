@@ -1,13 +1,13 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Form, Input, Select, Table } from 'antd';
+import { Form, Input, Select, Table } from 'antd';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -57,7 +57,6 @@ const withCount = (label: string, n?: number) =>
 
 /** 采购管理 → 采购退货（spec purchase/purchase-return） */
 const PurchaseReturnsPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const url = useUrlFilter();
   const users = useUserOptions();
@@ -76,6 +75,8 @@ const PurchaseReturnsPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<{ pending: number; shipped: number }>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());
@@ -84,28 +85,33 @@ const PurchaseReturnsPage: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
+    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
+    purchaseReturnApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        purchaseReturnApi.page({
-          page,
-          pageSize,
-          status: filters.status,
-          supplierId: filters.supplierId,
-          sourceType: filters.sourceType,
-          ownerId: filters.ownerId,
-          keyword: filters.keyword?.trim() || undefined,
-        }),
-        purchaseReturnApi.counts(),
-      ]);
+      const res = await purchaseReturnApi.page({
+        page,
+        pageSize,
+        status: filters.status,
+        supplierId: filters.supplierId,
+        sourceType: filters.sourceType,
+        ownerId: filters.ownerId,
+        keyword: filters.keyword?.trim() || undefined,
+      });
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, filters, message]);
+  }, [page, pageSize, filters]);
   useEffect(() => {
     load();
   }, [load]);
@@ -357,7 +363,11 @@ const PurchaseReturnsPage: React.FC = () => {
           </FilterField>
         </FilterCard>
       </Form>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        loading={loading}
+      >
         <Table<PurchaseReturn>
           rowKey="id"
           loading={loading}
@@ -365,29 +375,30 @@ const PurchaseReturnsPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              filters.status === PR_STATUS.PENDING ? (
-                // 默认只看待办状态：为空时给「查看全部」（UI-117）
-                <EmptyState
-                  title="没有待寄出的采购退货"
-                  description="退货入库去向选「退回供应商」或到货差异选择退货后会出现在这里"
-                  action={
-                    <Button
-                      onClick={() => {
-                        form.setFieldValue('status', undefined);
-                        setFilters((f) => ({ ...f, status: undefined }));
-                        setPage(1);
-                      }}
-                    >
-                      查看全部
-                    </Button>
-                  }
-                />
-              ) : (
-                '没有符合条件的采购退货单'
-              ),
+            emptyText: listEmpty({
               loading,
-            ),
+              error,
+              onRetry: load,
+              // 默认视图（只看待寄出、没有别的条件）为空：都寄出了，给「查看全部」（UI-117、UI-139 C5）
+              done: filters.status === PR_STATUS.PENDING &&
+                !hasFilter({ ...filters, status: undefined }) && {
+                  title: '采购退货都已寄出',
+                  description:
+                    '退货入库去向选「退回供应商」或到货差异选择退货后会出现在这里',
+                  onShowAll: () => {
+                    form.setFieldValue('status', undefined);
+                    setFilters((f) => ({ ...f, status: undefined }));
+                    setPage(1);
+                  },
+                },
+              filtered: hasFilter(filters),
+              noun: '采购退货单',
+              empty: {
+                title: '还没有采购退货单',
+                description:
+                  '退货入库去向选「退回供应商」或到货差异选择退货后生成',
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,

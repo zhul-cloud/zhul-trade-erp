@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Settings2, Wallet } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -237,9 +237,13 @@ const PartTimeSettlements: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<PtSettlement[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // 初值 true：第一次查询回来前不显示「共 0 条」和空表（UI-139 C7）
+  const [loading, setLoading] = useState(true);
+  /** 结算单列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const loadSettlements = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     try {
       const r = await ptApi.page({
         keyword: sQuery.keyword?.trim() || undefined,
@@ -252,11 +256,14 @@ const PartTimeSettlements: React.FC = () => {
       setRows(r.records);
       setTotal(r.total);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [sQuery, page, pageSize, message]);
+  }, [sQuery, page, pageSize]);
   useEffect(() => {
     if (tab === 'settlements') loadSettlements();
   }, [tab, loadSettlements]);
@@ -605,7 +612,7 @@ const PartTimeSettlements: React.FC = () => {
                 </FilterCard>
                 <MainCard
                   settings={columnsSet.settings}
-                  count={total}
+                  count={error ? undefined : total}
                   loading={loading}
                 >
                   <Table<PtSettlement>
@@ -615,7 +622,13 @@ const PartTimeSettlements: React.FC = () => {
                     dataSource={rows}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}
                     locale={{
-                      emptyText: tableEmpty('没有符合条件的结算单', loading),
+                      emptyText: listEmpty({
+                        loading,
+                        error,
+                        onRetry: loadSettlements,
+                        filtered: true,
+                        noun: '结算单',
+                      }),
                     }}
                     pagination={{
                       ...PAGER_STYLE,

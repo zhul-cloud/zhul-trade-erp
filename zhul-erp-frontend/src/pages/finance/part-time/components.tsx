@@ -330,9 +330,7 @@ export const SettleModal: React.FC<{
             <Receipt size={14} aria-hidden style={{ flex: 'none' }} />
             保存后生成私对私费用单（人员工资 · 公共）
           </span>
-          <Button type="text" onClick={onClose}>
-            取消
-          </Button>
+          <Button onClick={onClose}>取消</Button>
           <Button
             type="primary"
             loading={busy}

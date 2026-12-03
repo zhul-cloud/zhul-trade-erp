@@ -1,30 +1,58 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type Country, countryApi } from '../service';
 
-// 清单是静态的，整个页面生命周期里只请求一次
+// 清单是静态的，整个页面生命周期里只请求一次；取到后同步记在 loaded，
+// 之后挂载的组件第一帧就有清单，国家列不会先显示英文名加地球图标、再跳成中文加国旗（UI-139 C7）
 let cache: Promise<Country[]> | null = null;
+let loaded: Country[] | null = null;
+/** 上次取清单失败：组件不再等，按原文显示 */
+let failed = false;
 const loadCountries = () => {
   if (!cache) {
-    cache = countryApi.list().catch((e) => {
-      cache = null;
-      throw e;
-    });
+    failed = false;
+    cache = countryApi
+      .list()
+      .then((rows) => {
+        loaded = rows;
+        return rows;
+      })
+      .catch((e) => {
+        cache = null;
+        failed = true;
+        throw e;
+      });
   }
   return cache;
 };
 
-/** 国家/地区清单，以及把已保存的英文名显示成「中文名 English」、只显示中文名、换成 ISO 两位代码的方法 */
+/** 登录后预先取国家清单（app.tsx 的 getInitialState），首屏的国家列直接显示中文；失败不影响进入系统 */
+export const preloadCountries = () =>
+  loadCountries().then(
+    () => undefined,
+    () => undefined,
+  );
+
+/**
+ * 国家/地区清单，以及把已保存的英文名显示成「中文名 English」、只显示中文名、换成 ISO 两位代码的方法。
+ * ready：清单已取到或取失败（失败时按原文显示）；还没取到时 CountryText 显示占位，不先显示英文
+ */
 export function useCountries() {
-  const [list, setList] = useState<Country[]>([]);
+  const [list, setList] = useState<Country[]>(() => loaded ?? []);
+  const [ready, setReady] = useState(() => loaded !== null || failed);
   useEffect(() => {
+    if (loaded && list === loaded) return undefined;
     let alive = true;
     loadCountries()
-      .then((rows) => alive && setList(rows))
-      .catch(() => undefined);
+      .then((rows) => {
+        if (!alive) return;
+        setList(rows);
+        setReady(true);
+      })
+      .catch(() => alive && setReady(true));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [list]);
 
   const options = useMemo(
     () =>
@@ -60,5 +88,5 @@ export function useCountries() {
     return (v?: string) => (v ? map.get(v.trim().toLowerCase()) : undefined);
   }, [list]);
 
-  return { options, labelOf, zhOf, codeOf, find };
+  return { options, labelOf, zhOf, codeOf, find, ready };
 }

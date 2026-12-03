@@ -72,7 +72,7 @@ const delta = (prefix: string, d: number | null, digits: number, unit = '') => {
   if (d === 0) return `${prefix}持平`;
   return (
     <DeltaText value={d}>
-      {prefix} {d > 0 ? '+' : '−'}
+      {prefix} {d > 0 ? '+' : '-'}
       {Math.abs(d).toFixed(digits)}
       {unit}
     </DeltaText>
@@ -121,9 +121,7 @@ const BrandCategoryPanel: React.FC = () => {
   const hoursDiff = diff(t?.avgHours, p?.avgHours, 1);
 
   const count = (v: number) => (
-    <span style={{ ...num, color: v ? undefined : palette.mute }}>
-      {v || '—'}
-    </span>
+    <span style={{ ...num, color: v ? undefined : palette.mute }}>{v}</span>
   );
 
   const columns: TableColumnsType<BrandCategoryRow> = [
@@ -244,13 +242,13 @@ const BrandCategoryPanel: React.FC = () => {
           {
             key: 'items',
             label: '询价型号',
-            value: t?.items ?? 0,
+            value: t?.items,
             sub: delta(meta.prev, diff(t?.items, p?.items, 0), 0),
           },
           {
             key: 'priced',
             label: '有价',
-            value: t?.priced ?? 0,
+            value: t?.priced,
             sub: `无货 ${t?.noStock ?? 0} · 待回价 ${t?.pending ?? 0}`,
           },
           {
@@ -280,7 +278,7 @@ const BrandCategoryPanel: React.FC = () => {
                   ? undefined
                   : hoursDiff === 0
                     ? `${meta.prev}持平`
-                    : `${meta.prev} ${hoursDiff > 0 ? '+' : '−'}${Math.abs(hoursDiff).toFixed(1)} 小时`,
+                    : `${meta.prev} ${hoursDiff > 0 ? '+' : '-'}${Math.abs(hoursDiff).toFixed(1)} 小时`,
           },
         ]}
       />

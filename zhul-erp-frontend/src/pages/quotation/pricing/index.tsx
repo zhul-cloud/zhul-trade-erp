@@ -14,11 +14,13 @@ import {
 import { ArrowRight, Lock, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { ConditionPill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { exchangeRateApi } from '@/pages/system/exchange-rate/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { formatRate } from '@/utils/format';
 import { formatMargin } from '../calc';
 import { Card } from '../components';
 import { type PricingStrategy, pricingApi, readBizError } from '../service';
@@ -268,7 +270,7 @@ const PricingStrategyPage: React.FC = () => {
             title="品相毛利率与红线"
             extra={
               <span style={{ fontSize: 12, color: palette.mute }}>
-                低于红线的报价行标红提示，不拦截发送
+                低于红线的报价行标出提醒，不拦截发送
               </span>
             }
           >
@@ -293,7 +295,7 @@ const PricingStrategyPage: React.FC = () => {
                     c.configured ? (
                       formatMargin(c.marginRate)
                     ) : (
-                      <Tag color="warning">还没有设置毛利率</Tag>
+                      <CellAlert>还没有设置毛利率</CellAlert>
                     ),
                 },
                 {
@@ -533,7 +535,7 @@ const PricingStrategyPage: React.FC = () => {
                 {rates
                   .map(
                     (r) =>
-                      `${r.currencyCode} ${r.rate != null ? Number(r.rate).toFixed(6) : '未设置'}`,
+                      `${r.currencyCode} ${r.rate != null ? formatRate(r.rate) : '未设置'}`,
                   )
                   .join(' · ')}
               </div>

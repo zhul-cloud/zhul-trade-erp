@@ -93,7 +93,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     public TemplateVersionVO upload(int docType, MultipartFile file, String note) {
         requireType(docType);
         if (DocTypes.isText(docType)) {
-            throw new BizException("文字报价模版请直接编辑文本，不需要上传文件");
+            throw new BizException("文字报价模板请直接编辑文本，不需要上传文件");
         }
         String cleanNote = requireNote(note);
         byte[] bytes;
@@ -103,28 +103,28 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
             throw new BizException("读取上传文件失败，请重新上传", e);
         }
         if (bytes == null || bytes.length == 0) {
-            throw new BizException("请选择要上传的模版文件");
+            throw new BizException("请选择要上传的模板文件");
         }
         if (bytes.length > DocTypes.MAX_BYTES) {
-            throw new BizException("模版文件不能超过 5MB");
+            throw new BizException("模板文件不能超过 5MB");
         }
         String ext = UploadRules.detect(java.util.Arrays.copyOf(bytes, Math.min(bytes.length, 64)), file.getOriginalFilename());
         if (!"xlsx".equals(ext)) {
-            throw new BizException("模版文件需要是 Excel（xlsx）");
+            throw new BizException("模板文件需要是 Excel（xlsx）");
         }
         List<TemplateProblem> problems = inspect(docType, bytes);
         if (!problems.isEmpty()) {
-            throw BizException.of("TEMPLATE_INVALID", "模版有 " + problems.size() + " 处问题，修改后重新上传",
+            throw BizException.of("TEMPLATE_INVALID", "模板有 " + problems.size() + " 处问题，修改后重新上传",
                     problems.stream().map(TemplateProblem::toString).toList());
         }
         FileStorageService.StoredFile stored = fileStorage.store(StorageArea.DOCUMENT, tenantId(), file, Set.of("xlsx"),
-                DocTypes.MAX_BYTES, "模版文件需要是 Excel（xlsx）");
+                DocTypes.MAX_BYTES, "模板文件需要是 Excel（xlsx）");
         DocumentTemplateVersionDO v = newVersion(docType, cleanNote);
         v.setFileKey(stored.fileKey());
         v.setStorage(stored.storage());
         v.setFileName(stored.fileName());
         versionMapper.insert(v);
-        logService.recordOperateLog(MENU, "上传模版版本", null,
+        logService.recordOperateLog(MENU, "上传模板版本", null,
                 Map.of("docType", DocTypes.NAMES.get(docType), "version", "V" + v.getVersionNo(), "note", cleanNote));
         TemplateVersionVO vo = toVo(v, null, ownTemplate(docType), lookups.userNames(List.of(v.getUploadedBy())));
         vo.setWarnings(warnings(docType, bytes));
@@ -136,13 +136,13 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     public TemplateVersionVO saveText(SaveTextTemplateRequest req) {
         List<TemplateProblem> problems = TextTemplateEngine.validate(req.getContent());
         if (!problems.isEmpty()) {
-            throw BizException.of("TEMPLATE_INVALID", "模版有 " + problems.size() + " 处问题，修改后再保存",
+            throw BizException.of("TEMPLATE_INVALID", "模板有 " + problems.size() + " 处问题，修改后再保存",
                     problems.stream().map(TemplateProblem::toString).toList());
         }
         DocumentTemplateVersionDO v = newVersion(DocTypes.TEXT_QUOTE, requireNote(req.getNote()));
         v.setContent(req.getContent());
         versionMapper.insert(v);
-        logService.recordOperateLog(MENU, "保存模版版本", null,
+        logService.recordOperateLog(MENU, "保存模板版本", null,
                 Map.of("docType", DocTypes.NAMES.get(DocTypes.TEXT_QUOTE), "version", "V" + v.getVersionNo(), "note", v.getNote()));
         return toVo(v, null, ownTemplate(DocTypes.TEXT_QUOTE), lookups.userNames(List.of(v.getUploadedBy())));
     }
@@ -179,7 +179,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
             v.setStatus(enabled ? 1 : 0);
             versionMapper.updateById(v);
         }
-        logService.recordOperateLog(MENU, enabled ? "启用模版版本" : "停用模版版本", null,
+        logService.recordOperateLog(MENU, enabled ? "启用模板版本" : "停用模板版本", null,
                 Map.of("docType", DocTypes.NAMES.get(v.getDocType()), "version", "V" + v.getVersionNo()));
     }
 
@@ -187,7 +187,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     public TemplateFile download(Long versionId) {
         DocumentTemplateVersionDO v = visibleVersion(versionId);
         if (DocTypes.isText(v.getDocType())) {
-            return new TemplateFile("文字报价模版-V" + v.getVersionNo() + ".txt", "text/plain;charset=UTF-8",
+            return new TemplateFile("文字报价模板-V" + v.getVersionNo() + ".txt", "text/plain;charset=UTF-8",
                     v.getContent() == null ? new byte[0] : v.getContent().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
         return new TemplateFile(downloadName(v, "xlsx"), XLSX_TYPE, fileOf(v));
@@ -197,7 +197,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     public TemplateFile previewExport(Long versionId, String format) {
         DocumentTemplateVersionDO v = visibleVersion(versionId);
         if (!DocTypes.GENERATABLE.contains(v.getDocType())) {
-            throw new BizException(DocTypes.NAMES.get(v.getDocType()) + " 暂时不能生成预览，可以下载模版查看");
+            throw new BizException(DocTypes.NAMES.get(v.getDocType()) + " 暂时不能生成预览，可以下载模板查看");
         }
         if (DocTypes.isText(v.getDocType())) {
             String text = TextTemplateEngine.render(v.getContent(), SampleData.quotation());
@@ -211,16 +211,16 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
             default -> XlsxRenderer.render(fileOf(v), SampleData.quotation());
         };
         if ("pdf".equalsIgnoreCase(format)) {
-            return new TemplateFile(downloadName(v, "pdf").replace("模版", "预览"), "application/pdf", converter.toPdf(xlsx));
+            return new TemplateFile(downloadName(v, "pdf").replace("模板", "预览"), "application/pdf", converter.toPdf(xlsx));
         }
-        return new TemplateFile(downloadName(v, "xlsx").replace("模版", "预览"), XLSX_TYPE, xlsx);
+        return new TemplateFile(downloadName(v, "xlsx").replace("模板", "预览"), XLSX_TYPE, xlsx);
     }
 
     @Override
     public Resolved resolveDefault(int docType) {
         DocumentTemplateVersionDO def = defaultVersion(docType, visibleVersions(docType));
         if (def == null) {
-            throw new BizException("还没有可用的" + DocTypes.NAMES.get(docType) + "模版，请联系管理员上传");
+            throw new BizException("还没有可用的" + DocTypes.NAMES.get(docType) + "模板，请联系管理员上传");
         }
         if (DocTypes.isText(docType)) {
             return new Resolved(def.getId(), def.getVersionNo(), null, def.getContent());
@@ -261,7 +261,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
         DocumentTemplateVersionDO v = versionId == null ? null : versionMapper.selectById(versionId);
         if (v == null || !(Objects.equals(v.getTenantId(), tenantId())
                 || (Objects.equals(v.getTenantId(), DocTypes.PLATFORM_TENANT) && Objects.equals(v.getBuiltin(), 1)))) {
-            throw new BizException("模版版本不存在");
+            throw new BizException("模板版本不存在");
         }
         return v;
     }
@@ -291,7 +291,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
 
     private DocumentTemplateDO ensureOwnTemplate(int docType) {
         if (tenantId() == DocTypes.PLATFORM_TENANT) {
-            throw new BizException("平台内置模版不能修改，请用租户账号维护本公司模版");
+            throw new BizException("平台内置模板不能修改，请用租户账号维护本公司模板");
         }
         DocumentTemplateDO own = ownTemplate(docType);
         if (own != null) {
@@ -347,17 +347,17 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
                 }
             }
             if (!StorageKeys.owned(StorageArea.DOCUMENT, key, v.getTenantId())) {
-                throw new BizException("模版文件不存在，请重新上传");
+                throw new BizException("模板文件不存在，请重新上传");
             }
             return fileStorage.readAll(v.getStorage(), key);
         } catch (IOException e) {
-            throw new BizException("模版文件不存在，请重新上传", e);
+            throw new BizException("模板文件不存在，请重新上传", e);
         }
     }
 
     private static String downloadName(DocumentTemplateVersionDO v, String ext) {
         String type = DocTypes.NAMES.get(v.getDocType()).split(" ")[0];
-        return type + "模版-V" + v.getVersionNo() + "." + ext;
+        return type + "模板-V" + v.getVersionNo() + "." + ext;
     }
 
     private TemplateVersionVO toVo(DocumentTemplateVersionDO v, DocumentTemplateVersionDO def, DocumentTemplateDO own,

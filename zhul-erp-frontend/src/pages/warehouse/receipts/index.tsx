@@ -19,7 +19,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
-import { auditColumns } from '@/pages/purchase/components';
+import { auditColumns, COUNTERPARTY_LABEL } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -133,7 +133,10 @@ const Receipts: React.FC = () => {
             text={v}
             style={{ fontWeight: 600, color: palette.ink }}
           />
-          {sub(palette.mute, r.shop ? '平台店铺' : '供应商')}
+          {sub(
+            palette.mute,
+            r.shop ? COUNTERPARTY_LABEL.shop : COUNTERPARTY_LABEL.supplier,
+          )}
         </div>
       ),
     },
@@ -466,7 +469,10 @@ const Receipts: React.FC = () => {
               ? shipColumnsSet.settings
               : receiptColumnsSet.settings
           }
-          left={tab === 'pending' ? `待收货 ${total} 张` : `已入库 ${total} 张`}
+          // 结果数交给 MainCard（单据按「张」），第一次查询回来前不显示 0（UI-139 C7）
+          count={total}
+          unit="张"
+          loading={loading}
         >
           {tab === 'pending' ? (
             <Table<Shipment>

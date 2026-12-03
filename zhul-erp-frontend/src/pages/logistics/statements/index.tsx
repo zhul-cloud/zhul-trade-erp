@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -720,10 +720,24 @@ const Statements: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '还没有运费账单；月底收到货代账单后点「新建运费账单」',
+              // 首次为空给「新建运费账单」，按货代筛选后为空给「清空筛选」（UI-139 C5）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: forwarderId != null,
+                noun: '运费账单',
+                empty: {
+                  title: '还没有运费账单',
+                  description: '月底收到货代账单后新建，逐票核对运费',
+                  action: canEdit && (
+                    <Button
+                      icon={<Plus size="1em" />}
+                      onClick={() => setCreating(true)}
+                    >
+                      新建运费账单
+                    </Button>
+                  ),
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

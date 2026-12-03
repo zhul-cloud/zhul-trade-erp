@@ -9,6 +9,7 @@ import { CopyText } from '@/components/CopyText';
 import { tableEmpty } from '@/components/EmptyState';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { UnitPrice } from '@/components/UnitPrice';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -198,7 +199,7 @@ const MovesPage: React.FC = () => {
       align: 'right' as const,
       dataIndex: 'unitPriceCny',
       width: 110,
-      render: (v: number) => Number(v ?? 0).toFixed(6),
+      render: (v: number) => <UnitPrice value={v ?? 0} />,
     },
     {
       title: '金额（CNY）',

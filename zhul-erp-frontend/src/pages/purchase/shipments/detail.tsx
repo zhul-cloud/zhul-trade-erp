@@ -141,7 +141,7 @@ const ShipmentDetailPage: React.FC = () => {
                   style={{ color: palette.link }}
                   onClick={() => setDialog('edit')}
                 >
-                  修改
+                  编辑
                 </Button>
               )}
               {canShip && !s.logisticsId && (

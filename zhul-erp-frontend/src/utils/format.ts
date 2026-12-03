@@ -49,6 +49,35 @@ export const formatMoney = (
 };
 
 /**
+ * 汇率统一 6 位小数（财务规则「汇率保留 6 位」），不加千分位，如 7.150000；空值显示「—」。
+ * 页面不再写 toFixed(4) / toFixed(6)（lint:ui `unit-digits`）。
+ */
+export const formatRate = (
+  value: number | string | null | undefined,
+): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(6) : '—';
+};
+
+const fullPriceFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
+
+/**
+ * 单价的全精度（存储 6 位）：至少两位、最多六位小数，末尾的 0 去掉，千分位，如 92.1234；空值「—」。
+ * 只给悬停提示用，格子里显示 formatMoney 的两位（用户决定 6，2026-12-03）。用公共 UnitPrice 组件即可。
+ */
+export const formatUnitPriceFull = (
+  value: number | string | null | undefined,
+): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = Number(value);
+  return Number.isFinite(n) ? fullPriceFormatter.format(n) : '—';
+};
+
+/**
  * Format a datetime as yyyy-MM-dd HH:mm:ss.
  * Unified display format for create_time / update_time across all list pages.
  */

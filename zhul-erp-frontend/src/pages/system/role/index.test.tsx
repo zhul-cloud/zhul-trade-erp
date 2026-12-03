@@ -249,7 +249,7 @@ describe('RolePage 编辑抽屉的标签（audit UI-026）', () => {
     }
   });
 
-  it('只读的角色编码框也有可读名称', async () => {
+  it('角色编码是系统生成的：编辑时只读文字显示，不放灰色输入框（UI-139 C17）', async () => {
     renderPage();
     fireEvent.click(
       (await screen.findAllByRole('button', { name: '编辑' }))[0],
@@ -257,8 +257,10 @@ describe('RolePage 编辑抽屉的标签（audit UI-026）', () => {
     const drawer = (await screen.findByText('编辑角色 · 角色甲')).closest(
       '.ant-drawer',
     ) as HTMLElement;
+    expect(within(drawer).getByText('角色编码')).toBeTruthy();
+    expect(within(drawer).getByText('RA')).toBeTruthy();
     expect(
-      within(drawer).getByRole('textbox', { name: '角色编码' }),
-    ).toBeTruthy();
+      within(drawer).queryByRole('textbox', { name: '角色编码' }),
+    ).toBeNull();
   });
 });
