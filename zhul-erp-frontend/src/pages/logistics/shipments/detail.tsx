@@ -645,7 +645,7 @@ const ShipmentDetail: React.FC = () => {
                   style={{ color: palette.link }}
                   onClick={() => setDialog('ship')}
                 >
-                  修改出运信息
+                  修改运单与运费
                 </Button>
               )}
               {pending && (

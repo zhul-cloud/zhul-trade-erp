@@ -1091,13 +1091,13 @@ const CustomerFormPage: React.FC = () => {
                 </span>
               </span>
               <span>
-                最后修改人{' '}
+                更新人{' '}
                 <span style={{ color: palette.ink }}>
                   <UserName value={record.updateBy} />
                 </span>
               </span>
               <span>
-                最后修改时间{' '}
+                更新时间{' '}
                 <span className="num" style={{ color: palette.ink }}>
                   {formatDateTime(record.updateTime)}
                 </span>

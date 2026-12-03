@@ -283,7 +283,7 @@ const SalesReturnDetail: React.FC = () => {
             创建
           </>
         }
-        // 页头操作（照销售订单详情）：一个主按钮，修改、补填快递为文字按钮，作废收进「更多」
+        // 页头操作（照销售订单详情）：一个主按钮，编辑、补填快递为文字按钮，作废收进「更多」
         extra={
           <>
             {(r.status === TH_STATUS.CONFIRMING || receiptPending) && (
@@ -293,7 +293,7 @@ const SalesReturnDetail: React.FC = () => {
                 style={{ color: palette.link }}
                 onClick={() => setDialog('edit')}
               >
-                {receiptPending ? '补填快递' : '修改'}
+                {receiptPending ? '补填快递' : '编辑'}
               </Button>
             )}
             {(r.status === TH_STATUS.CONFIRMING || receiptPending) && (

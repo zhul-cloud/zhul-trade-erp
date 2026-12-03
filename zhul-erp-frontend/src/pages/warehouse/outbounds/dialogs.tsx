@@ -264,7 +264,7 @@ export const PackDrawer: React.FC<{
               }}
             >
               <Info size="1em" /> 这 {obs.length}{' '}
-              张单共用这些箱子，要一起交快递、一起放进出运单；需要分开时在销售出库单详情里「拆开」。
+              张单共用这些箱子，要一起交货代、一起放进出运单；需要分开时在销售出库单详情里「拆开」。
             </div>
           )}
           <div
@@ -304,7 +304,7 @@ export const PackDrawer: React.FC<{
   );
 };
 
-// ---------------------------------------------------------------- 交国内快递
+// ---------------------------------------------------------------- 交货代（国内快递寄给货代）
 
 /** 按计费重分摊，两位小数，尾差给计费重最大的一张（与后端一致） */
 const splitFreight = (freight: number, weights: number[]) => {
@@ -402,7 +402,7 @@ export const HandOverModal: React.FC<{
       destroyOnHidden
       title={
         <span>
-          <Car size="1em" /> 交国内快递{forwarder ? ` · ${forwarder}` : ''}
+          <Car size="1em" /> 交货代{forwarder ? ` · ${forwarder}` : ''}
         </span>
       }
       footer={
@@ -414,7 +414,7 @@ export const HandOverModal: React.FC<{
             loading={busy}
             onClick={submit}
           >
-            交快递
+            交货代
           </Button>
         </>
       }

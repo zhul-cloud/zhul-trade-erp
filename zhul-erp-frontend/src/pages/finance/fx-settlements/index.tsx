@@ -508,7 +508,7 @@ const FxSettlementPage: React.FC = () => {
 
   const columns: TableColumnsType<FxSettlement> = [
     {
-      title: '编号',
+      title: '结汇单号',
       dataIndex: 'settleNo',
       width: 150,
       fixed: 'left',
@@ -701,7 +701,7 @@ const FxSettlementPage: React.FC = () => {
         items={[
           {
             key: 'list',
-            label: '结汇单列表',
+            label: '结汇单',
             children: (
               <>
                 <FilterCard

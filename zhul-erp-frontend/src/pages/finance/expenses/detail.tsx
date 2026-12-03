@@ -321,7 +321,7 @@ const ExpenseDetail: React.FC = () => {
                 style={{ color: palette.link }}
                 onClick={() => setEditing(true)}
               >
-                修改
+                编辑
               </Button>
               <MoreActions
                 items={[

@@ -415,6 +415,7 @@ const RolePage: React.FC = () => {
         </div>
       ),
     },
+    // 角色编码是系统内部标识（如 ROLE_WH），默认收进「列」（UI-139 C17）
     { title: '角色编码', dataIndex: 'code', width: 140, search: false },
     {
       title: '数据权限',
@@ -518,7 +519,9 @@ const RolePage: React.FC = () => {
       },
     },
   ];
-  const columnsSet = useColumnSettings('system-role', columns);
+  const columnsSet = useColumnSettings('system-role', columns, {
+    hidden: ['角色编码'],
+  });
 
   const search = () =>
     setFilters({
@@ -576,6 +579,19 @@ const RolePage: React.FC = () => {
           // 条件清空时 ProTable 不会自动回到第 1 页
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
+        // 角色编码是系统内部标识，按编码查的人少，收进「更多筛选」（UI-139 C17）
+        more={
+          <FilterField label="角色编码">
+            <Input
+              allowClear
+              aria-label="角色编码"
+              value={draft.code}
+              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+              onPressEnter={search}
+            />
+          </FilterField>
+        }
+        moreCount={filters.code ? 1 : 0}
       >
         <FilterField label="角色名称" span={2}>
           <Input
@@ -611,16 +627,6 @@ const RolePage: React.FC = () => {
                     : '禁用',
               },
             ]}
-          />
-        </FilterField>
-        <FilterField label="角色编码">
-          <Input
-            allowClear
-            placeholder="全部"
-            aria-label="角色编码"
-            value={draft.code}
-            onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-            onPressEnter={search}
           />
         </FilterField>
       </FilterCard>
@@ -681,14 +687,13 @@ const RolePage: React.FC = () => {
           ]}
         />
 
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, marginBottom: 8 }}>角色编码</div>
-          <Input
-            disabled
-            aria-label="角色编码"
-            value={isEdit ? editingRole?.code : '系统自动生成'}
-          />
-        </div>
+        {/* 编码由系统生成：新增时不显示，编辑时只读文字（UI-139 C17） */}
+        {isEdit && (
+          <div style={{ marginBottom: 24 }}>
+            <div style={{ fontSize: 13, marginBottom: 8 }}>角色编码</div>
+            <div>{editingRole?.code}</div>
+          </div>
+        )}
 
         <Form.Item
           name="permissionScope"

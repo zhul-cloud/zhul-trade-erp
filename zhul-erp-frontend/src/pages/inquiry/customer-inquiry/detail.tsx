@@ -552,7 +552,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
           <>
             {inq.status !== STATUS.CANCELLED &&
               !inq.migrated &&
-              textBtn('修改', () => setEditOpen(true), <Pencil size={16} />)}
+              textBtn('编辑', () => setEditOpen(true), <Pencil size={16} />)}
             {((canDelete && !inq.migrated) || cancellable) && (
               <Dropdown
                 trigger={['click']}

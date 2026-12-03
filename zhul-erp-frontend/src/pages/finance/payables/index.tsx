@@ -187,7 +187,7 @@ const PayableManagement: React.FC = () => {
 
   const columns: TableColumnsType<Payable> = [
     {
-      title: '编号',
+      title: '应付单号',
       dataIndex: 'payableNo',
       width: 152,
       fixed: 'left',

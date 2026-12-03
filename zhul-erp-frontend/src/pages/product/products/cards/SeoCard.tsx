@@ -21,6 +21,7 @@ import { tableScrollX } from '@/utils/tableScroll';
 import { LangSwitch } from '../../components/LangSwitch';
 import { Pill } from '../../components/Pills';
 import { SpecSummaryBlock } from '../../components/SpecSummary';
+import { FACTS_UNVERIFIED, FACTS_VERIFIED } from '../../constants';
 import {
   type ContentLang,
   contentApi,
@@ -54,6 +55,18 @@ export const STAGES: Record<
 /** 资料是否已核对（阶段 3、4） */
 export const factsVerified = (stage: number) => stage >= 3;
 
+export { FACTS_UNVERIFIED, FACTS_VERIFIED };
+
+/** 资料阶段的标签：已核为「资料已核」，否则取 STAGES 的阶段名；列表行、详情页头、营销卡共用 */
+export const factsStage = (
+  stage: number,
+): { text: string; tone: 'gray' | 'orange' | 'green' } =>
+  factsVerified(stage)
+    ? { text: FACTS_VERIFIED, tone: 'green' }
+    : stage === 2
+      ? { text: STAGES[2].text, tone: 'orange' }
+      : { text: STAGES[1].text, tone: 'gray' };
+
 /** 营销平台的中文名与简称（以后端 MarketingPlatform 为准） */
 export const PLATFORM_META: Record<
   MarketingPlatform,
@@ -64,7 +77,7 @@ export const PLATFORM_META: Record<
     short: '阿里',
     file: '型号.alibaba.md · 英文',
   },
-  mic: { label: '中国制造网', short: '中制', file: '型号.mic.md · 英文' },
+  mic: { label: '中国制造网', short: '中国制造', file: '型号.mic.md · 英文' },
   site: {
     label: '独立站',
     short: '独立站',
@@ -171,7 +184,7 @@ export const PlatformChips: React.FC<{
         if (platform === 'site') {
           return (['en', 'ru'] as const).map((lang) => {
             const at = lang === 'en' ? progress.enAt : progress.ruAt;
-            const label = lang === 'en' ? '独立站 EN' : 'RU';
+            const label = lang === 'en' ? '独立站 EN' : '独立站 RU';
             return (
               <Chip
                 key={`site-${lang}`}
@@ -342,7 +355,7 @@ export const useVerifyFacts = () => {
   const { message, modal } = App.useApp();
   return (productId: number, label: string, onDone: () => void) =>
     modal.confirm({
-      title: `确认「${label}」的资料已核对？`,
+      title: `把「${label}」标为${FACTS_VERIFIED}？`,
       content:
         '未核实的中文规格和应用场景会标为已核实，以后导入资料包不再覆盖它们。核对人和时间所有公司都看得到。',
       okText: '资料已核',
@@ -394,6 +407,7 @@ export const FactsStatusBar: React.FC<{
   const [showNotes, setShowNotes] = useState(false);
   if (!data) return null;
   const verified = factsVerified(data.status);
+  const stage = factsStage(data.status);
   const notes = data.factNotes ?? [];
   return (
     <div style={{ marginBottom: 20 }}>
@@ -408,9 +422,7 @@ export const FactsStatusBar: React.FC<{
           background: palette.inset,
         }}
       >
-        <Pill tone={verified ? 'green' : data.status === 2 ? 'orange' : 'gray'}>
-          {verified ? '资料已核对' : STAGES[data.status]?.text}
-        </Pill>
+        <Pill tone={stage.tone}>{stage.text}</Pill>
         <span style={{ fontSize: 13, color: palette.sub }}>
           <FactsSummary v={data} />
         </span>

@@ -302,7 +302,7 @@ const OtherIncomePage: React.FC = () => {
 
   const columns: TableColumnsType<OtherIncome> = [
     {
-      title: '编号',
+      title: '收入单号',
       dataIndex: 'incomeNo',
       width: 150,
       fixed: 'left',

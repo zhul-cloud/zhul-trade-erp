@@ -890,7 +890,7 @@ const ExpensePage: React.FC = () => {
 
   const columns: TableColumnsType<Expense> = [
     {
-      title: '编号',
+      title: '费用单号',
       dataIndex: 'expenseNo',
       width: 150,
       fixed: 'left',

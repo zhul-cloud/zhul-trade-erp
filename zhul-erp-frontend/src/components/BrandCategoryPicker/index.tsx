@@ -1,6 +1,7 @@
 import { AutoComplete, Select } from 'antd';
 import React, { useEffect, useState } from 'react';
 import { brandApi, categoryApi } from '@/pages/product/service';
+import { categoryLabel } from '@/utils/categoryName';
 
 /**
  * 品牌 / 品类选择：取商品主数据做下拉搜索，品牌可按别名搜（如「三菱」找到 Mitsubishi），
@@ -42,7 +43,7 @@ const loadCategories = () =>
   categoryApi.options(0).then((list) => {
     const seen = new Set<string>();
     const toOption = (c: (typeof list)[number]): PickOption | null => {
-      const value = c.categoryNameZh || c.categoryName;
+      const value = categoryLabel(c);
       if (seen.has(value)) return null;
       seen.add(value);
       return {
@@ -54,7 +55,7 @@ const loadCategories = () =>
     return list
       .filter((c) => !c.parentId)
       .map((p) => ({
-        label: p.categoryNameZh || p.categoryName,
+        label: categoryLabel(p),
         options: [p, ...list.filter((c) => c.parentId === p.id)]
           .map(toOption)
           .filter((o): o is PickOption => !!o),

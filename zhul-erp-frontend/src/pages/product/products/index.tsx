@@ -49,6 +49,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
 import { auditColumns } from '@/pages/purchase/components';
+import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -544,7 +545,7 @@ const ProductListInner: React.FC = () => {
                   <div key={r.id} style={{ display: 'flex', gap: 8 }}>
                     <b style={{ minWidth: 170 }}>{r.mpnDisplay}</b>
                     <span style={{ color: palette.sub }}>
-                      {r.categoryNameZh || r.categoryName}
+                      {categoryLabel(r)}
                     </span>
                     →<b>{r.aiCategoryName}</b>
                   </div>
@@ -594,7 +595,7 @@ const ProductListInner: React.FC = () => {
     });
     const name = subCategories.find((c) => c.id === categoryId);
     message.success(
-      `「${r.mpnDisplay}」已改为 ${name?.categoryNameZh || name?.categoryName || '所选品类'}`,
+      `「${r.mpnDisplay}」已改为 ${categoryLabel(name) || '所选品类'}`,
     );
     setRechoose(undefined);
     load();
@@ -810,7 +811,7 @@ const ProductListInner: React.FC = () => {
               <div style={{ minWidth: 0 }}>
                 <EllipsisText text={r.brandName} />
                 <div style={{ fontSize: 12, color: palette.mute }}>
-                  <EllipsisText text={r.categoryNameZh || r.categoryName} />
+                  <EllipsisText text={categoryLabel(r)} />
                 </div>
               </div>
             ),

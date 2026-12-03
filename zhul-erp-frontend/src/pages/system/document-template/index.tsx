@@ -1,4 +1,4 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: 占位符说明里的 ${…} 是给管理员看的模版占位符，不是模板字符串
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: 占位符说明里的 ${…} 是给管理员看的模板占位符，不是模板字符串
 
 import { useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
@@ -117,7 +117,7 @@ const PLACEHOLDERS: { group: string; rows: [string, string][] }[] = [
   },
 ];
 
-/** PI 模版（单据类型 2）的占位符：明细与费用的通用字段同报价单 */
+/** PI 模板（单据类型 2）的占位符：明细与费用的通用字段同报价单 */
 const PI_PLACEHOLDERS: { group: string; rows: [string, string][] }[] = [
   {
     group: 'PI 表头',
@@ -398,7 +398,7 @@ const DocumentTemplatePage: React.FC = () => {
               onClick: () => preview(v),
               disabledReason: current?.generatable
                 ? undefined
-                : '生成功能随发货模块上线，暂时只能下载模版查看',
+                : '生成功能随发货模块上线，暂时只能下载模板查看',
             },
             {
               key: 'download',
@@ -473,7 +473,7 @@ const DocumentTemplatePage: React.FC = () => {
                     .catch((e) => message.error(e.message))
                 }
               >
-                下载示例模版
+                下载示例模板
               </Button>
             )}
             {canEdit && (
@@ -573,8 +573,8 @@ const DocumentTemplatePage: React.FC = () => {
         open={uploadOpen}
         title={
           isText
-            ? '文字报价模版新版本'
-            : `上传${current?.name.split(' ')[0] ?? ''}模版新版本`
+            ? '文字报价模板新版本'
+            : `上传${current?.name.split(' ')[0] ?? ''}模板新版本`
         }
         onCancel={() => setUploadOpen(false)}
         onOk={submit}
@@ -585,7 +585,7 @@ const DocumentTemplatePage: React.FC = () => {
       >
         {isText ? (
           <>
-            <div style={{ marginBottom: 6, color: palette.sub }}>模版内容</div>
+            <div style={{ marginBottom: 6, color: palette.sub }}>模板内容</div>
             <Input.TextArea
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -595,7 +595,7 @@ const DocumentTemplatePage: React.FC = () => {
                 fontFamily: MONO_FONT,
                 fontSize: 13,
               }}
-              aria-label="文字报价模版内容"
+              aria-label="文字报价模板内容"
             />
           </>
         ) : (
@@ -608,7 +608,7 @@ const DocumentTemplatePage: React.FC = () => {
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f && f.size > 5 * 1024 * 1024) {
-                  setProblems(['模版文件不能超过 5MB']);
+                  setProblems(['模板文件不能超过 5MB']);
                 } else {
                   setFile(f);
                   setProblems([]);
@@ -645,7 +645,7 @@ const DocumentTemplatePage: React.FC = () => {
                     color: palette.ink,
                   }}
                 >
-                  {file ? file.name : '选择 Excel 模版（.xlsx，不超过 5MB）'}
+                  {file ? file.name : '选择 Excel 模板（.xlsx，不超过 5MB）'}
                 </span>
                 {file && (
                   <span style={{ fontSize: 12, color: palette.mute }}>
@@ -692,7 +692,7 @@ const DocumentTemplatePage: React.FC = () => {
           >
             占位符说明
           </button>
-          」，或下载示例模版照着改。
+          」，或下载示例模板照着改。
         </div>
       </Modal>
 

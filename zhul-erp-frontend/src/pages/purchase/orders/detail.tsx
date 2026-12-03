@@ -782,7 +782,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 style={{ color: palette.link }}
                 onClick={() => setEditing(true)}
               >
-                修改
+                编辑
               </Button>
             )}
             {po.status === PO_STATUS.ORDERED && editing && (
@@ -2011,7 +2011,7 @@ const ShipmentsCard: React.FC<{
               },
               editable && {
                 key: 'edit',
-                label: '修改',
+                label: '编辑',
                 icon: <Pencil size={18} />,
                 onClick: () => onEdit(r.ref.id),
               },

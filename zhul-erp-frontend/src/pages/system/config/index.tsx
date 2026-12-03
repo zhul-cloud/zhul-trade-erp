@@ -547,7 +547,13 @@ const ConfigPage: React.FC = () => {
             >
               <InfoRow label="配置键" value={editingConfig.configKey} mono />
               <InfoRow label="配置名称" value={editingConfig.configName} />
-              <InfoRow label="类型" value={editingConfig.configType} />
+              <InfoRow
+                label="类型"
+                value={
+                  TYPE_LABEL[editingConfig.configType] ??
+                  editingConfig.configType
+                }
+              />
               <InfoRow
                 label="来源"
                 value={editingConfig.isBuiltin === 1 ? '内置' : '自定义'}
@@ -644,8 +650,8 @@ const ConfigPage: React.FC = () => {
           name="configType"
           label="配置类型"
           rules={[{ required: true }]}
-          options={['STRING', 'INTEGER', 'BOOLEAN', 'JSON', 'URL'].map((t) => ({
-            label: t,
+          options={(Object.keys(TYPE_LABEL) as ConfigType[]).map((t) => ({
+            label: TYPE_LABEL[t],
             value: t,
           }))}
         />

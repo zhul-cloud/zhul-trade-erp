@@ -796,10 +796,10 @@ const CustomerDetailPage: React.FC = () => {
               <SideRow label="创建时间">
                 <span className="num">{formatDateTime(r.createTime)}</span>
               </SideRow>
-              <SideRow label="最后修改人">
+              <SideRow label="更新人">
                 <UserName value={r.updateBy} />
               </SideRow>
-              <SideRow label="最后修改时间">
+              <SideRow label="更新时间">
                 <span className="num">{formatDateTime(r.updateTime)}</span>
               </SideRow>
             </SideCard>

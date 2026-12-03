@@ -646,7 +646,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
 
   const columns: TableColumnsType<Reimbursement> = [
     {
-      title: '编号',
+      title: '报销单号',
       dataIndex: 'reimburseNo',
       width: 150,
       fixed: 'left',
