@@ -43,6 +43,8 @@ public final class VideoConstants {
     public static final String LOG_FAIL = "FAIL";
     public static final String LOG_APPROVE = "APPROVE";
     public static final String LOG_REJECT = "REJECT";
+    /** 实拍任务的营销实拍加入或移出（openspec shoot-to-video） */
+    public static final String LOG_SHOOT = "SHOOT";
     public static final String SYSTEM = "系统";
 
     public static final String MENU = "/operations/videos";
