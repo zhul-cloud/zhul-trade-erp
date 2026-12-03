@@ -18,6 +18,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { partyColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
@@ -213,10 +214,10 @@ const PayableManagement: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    partyColumn<Payable>({
       title: '收款方',
       key: 'payee',
-      width: 146,
+      minWidth: 160,
       render: (_, r) => (
         // 名称单行省略，下面一行类型用次要色文字（同客户列；标签 24 高会撑高行，D21）
         <div style={{ minWidth: 0 }}>
@@ -228,7 +229,7 @@ const PayableManagement: React.FC = () => {
           </div>
         </div>
       ),
-    },
+    }),
     {
       title: '付款方式',
       dataIndex: 'payMethod',
@@ -358,8 +359,15 @@ const PayableManagement: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-payables', columns, {
-    // 「欠款」带待退款提醒，属于风险信息，默认显示
-    hidden: ['应付', '已付', '币种', '来源单号'],
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）；付款方式多为「未定」，收进「列」。
+    // 「欠款」带待退款提醒，属于风险信息：本页有欠款时才默认显示，整列都是「—」时收起
+    hidden: [
+      '付款方式',
+      '应付',
+      '已付',
+      '币种',
+      ...(rows.some((r) => r.creditAmount > 0) ? [] : ['欠款']),
+    ],
   });
 
   return (

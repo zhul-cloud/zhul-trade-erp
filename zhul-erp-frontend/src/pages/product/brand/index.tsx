@@ -90,6 +90,8 @@ const BrandPage: React.FC = () => {
   const confirmDanger = useConfirmDanger();
   const access = useAccess();
   const actionRef = useRef<ActionType>(undefined);
+  /** 当前页的品牌是否都属于同一个行业（或都没写行业） */
+  const [oneIndustry, setOneIndustry] = useState(false);
   const [editing, setEditing] = useState<Brand | null>(null);
   const [open, setOpen] = useState(false);
   // 新建品牌时预填的随机主题色：打开表单时取一次，不能放在 initialValues 里每次渲染重算
@@ -340,7 +342,8 @@ const BrandPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('product-brand', columns, {
-    hidden: ['别名'],
+    // 租户通常只看得到本行业的品牌，整列同一个行业时收起（UI-139 C11）
+    hidden: ['别名', ...(oneIndustry ? ['行业'] : [])],
   });
 
   return (
@@ -484,6 +487,10 @@ const BrandPage: React.FC = () => {
                 ]);
                 setLevelCounts(counts);
                 setTotal(res.total);
+                setOneIndustry(
+                  new Set(res.records.flatMap((b) => b.industryCodes ?? []))
+                    .size <= 1,
+                );
                 return { data: res.records, total: res.total, success: true };
               }}
               pagination={pager}

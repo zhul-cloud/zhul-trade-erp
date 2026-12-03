@@ -28,6 +28,7 @@ import React, {
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
+import EllipsisText from '@/components/EllipsisText';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -1300,19 +1301,24 @@ export const PaymentLineTable: React.FC<{
     {
       title: '付款单号 · 日期',
       dataIndex: 'paymentNo',
-      width: 160,
+      width: 170,
       render: (v: string, l) => (
-        <div>
+        <div style={{ minWidth: 0 }}>
           <Link
             to={`/finance/payments/${l.paymentId}`}
             className="zhul-link zhul-link-doc"
           >
             {v}
           </Link>
+          {/* 「日期 · 登记人」一行显示，放不下省略、悬停看全文，不折成三行（UI-139 C10） */}
           {sub(
-            <>
-              {l.payDate} · <UserName value={l.createBy} />
-            </>,
+            <EllipsisText
+              text={
+                <>
+                  {l.payDate} · <UserName value={l.createBy} />
+                </>
+              }
+            />,
           )}
         </div>
       ),

@@ -395,7 +395,7 @@ const OtherIncomePage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-other-incomes', columns, {
-    hidden: ['所属事业部'],
+    hidden: bu.enabled ? ['所属事业部'] : [],
   });
 
   return (

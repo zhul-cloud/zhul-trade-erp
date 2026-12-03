@@ -4,6 +4,7 @@ import { Button, Input, Select, Table } from 'antd';
 import { Eye, History, Plus, Search, Settings, Waypoints } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -155,13 +156,15 @@ const WebsitesPage: React.FC = () => {
       width: 200,
       fixed: 'left',
       render: (_, s) => (
-        <div>
+        <div style={{ minWidth: 0 }}>
           <Link to={`/operations/websites/${s.id}`} style={{ fontWeight: 600 }}>
             {s.name}
           </Link>
-          <div style={{ fontFamily: MONO, fontSize: 12, color: palette.sub }}>
-            {s.url}
-          </div>
+          {/* 网址一行显示，放不下省略、悬停看全文，不在中间折行（UI-139 C10） */}
+          <EllipsisText
+            text={s.url}
+            style={{ fontFamily: MONO, fontSize: 12, color: palette.sub }}
+          />
         </div>
       ),
     },

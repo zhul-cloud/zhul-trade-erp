@@ -8,7 +8,7 @@ import {
 import { request } from '@umijs/max';
 import { App } from 'antd';
 import React from 'react';
-import { showStockShortage } from './inventoryParts';
+import { SignedQty, showStockShortage } from './inventoryParts';
 import Ledger from './ledger';
 import Stocks from './stocks';
 import { OtherOutboundModal } from './stocks/dialogs';
@@ -428,4 +428,25 @@ it('库存查询：关键词输入框里按回车就查询（筛选卡片的查�
   await waitFor(() =>
     expect(bodies.some((b) => b.keyword === '6ES7')).toBe(true),
   );
+});
+
+// 用户决定（UI-139）：入库、出库是正常业务，数量用正文色，只靠正负号区分
+it('带符号的数量：正负同为正文色，只靠 + - 区分，0 用次要色', () => {
+  const colorOf = (value: number) => {
+    const { container, unmount } = render(
+      React.createElement(SignedQty, { value }),
+    );
+    const b = container.querySelector('b') as HTMLElement;
+    const out = { text: b.textContent, color: b.style.color };
+    unmount();
+    return out;
+  };
+  const plus = colorOf(3);
+  const minus = colorOf(-3);
+  const zero = colorOf(0);
+  expect(plus.text).toBe('+3');
+  expect(minus.text).toBe('-3');
+  expect(zero.text).toBe('0');
+  expect(plus.color).toBe(minus.color);
+  expect(zero.color).not.toBe(plus.color);
 });

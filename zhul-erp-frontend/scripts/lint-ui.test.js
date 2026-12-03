@@ -663,6 +663,71 @@ describe('lint:ui', () => {
     );
   });
 
+  it('人名列宽度不小于 110（UI-139 C10）', () => {
+    expect(
+      rules(
+        "const c = [{ title: '业务员', dataIndex: 'ownerName', width: 90 }];",
+      ),
+    ).toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '收货人', dataIndex: 'by', width: 100 }];"),
+    ).toContain('person-width:error');
+    // 110 及以上、不是人名的列、宽度不是数字的不查
+    expect(
+      rules("const c = [{ title: '负责人', dataIndex: 'o', width: 110 }];"),
+    ).not.toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '状态', dataIndex: 's', width: 72 }];"),
+    ).not.toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '采购员', dataIndex: 'p', width: w }];"),
+    ).not.toContain('person-width:error');
+    // 写例外放行
+    expect(
+      rules(
+        [
+          "const c = [{ title: '拍摄人', dataIndex: 'p',",
+          '  // lint-ui-ignore person-width: 示例',
+          '  width: 80 }];',
+        ].join('\n'),
+      ),
+    ).not.toContain('person-width:error');
+  });
+
+  it('详情主栏表格列宽合计不超过 664（UI-139 C10）', () => {
+    const page = (cols) =>
+      [
+        `const columns = [${cols}];`,
+        'const P = () => <DocColumns wide side={null}><Table columns={columns} /></DocColumns>;',
+      ].join('\n');
+    // 200 + 160 + 110（dateColumn）+ 120（没写宽度）+ 100 = 690
+    expect(
+      rules(
+        page(
+          "{ title: '型号', width: 200 }, { title: '说明', ...fillWidth(160) }, dateColumn({ title: '日期' }), { title: '状态' }, { title: '金额', width: 100 }",
+        ),
+      ),
+    ).toContain('detail-width:error');
+    // 放得下的不报
+    expect(
+      rules(
+        page("{ title: '型号', width: 200 }, { title: '金额', width: 120 }"),
+      ),
+    ).not.toContain('detail-width:error');
+    // 超出一倍以上的宽明细允许横向滚动（D77）
+    expect(
+      rules(
+        page("{ title: '型号', width: 800 }, { title: '金额', width: 600 }"),
+      ),
+    ).not.toContain('detail-width:error');
+    // 不是 DocColumns 详情页的不查
+    expect(
+      rules(
+        "const columns = [{ title: '型号', width: 400 }, { title: '金额', width: 400 }];",
+      ),
+    ).not.toContain('detail-width:error');
+  });
+
   it('注释里的说法不检查', () => {
     expect(
       rules('// 原来是 linear-gradient(...) 和 #2563EB，已改\nconst a = 1;'),

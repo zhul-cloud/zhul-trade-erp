@@ -84,6 +84,8 @@ const RULE_NAMES = new Set([
   'unit-digits',
   'profit-color',
   'list-race',
+  'person-width',
+  'detail-width',
 ]);
 
 /**
@@ -397,6 +399,10 @@ const MSG = {
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
   rowActions:
     '操作列用 RowActions（行内最多 2 个图标，其余收进「更多」，列宽 rowActionsWidth）；审批、工作队列等例外用 lint-ui-ignore row-actions 写明原因',
+  personWidth:
+    '人名列（业务员、负责人、操作人等）宽度不小于 110，五个字的姓名一行放得下、不折行：用 personColumn（src/components/TableColumns），或把宽度改到 110 以上（规范「列表页统一规范」第 5 条，UI-139 C10）',
+  detailWidth:
+    '详情主栏（DocColumns，1366 下宽 664）里的表格列宽合计超过 664：超出不多时把次要列并到相关列的第二行（日期并到单号下、单价并到金额下），留一列 fillWidth 吃剩余宽度，不横向滚动；明细超出一倍以上才允许横向滚动（规范「单据页统一规范」详情页一节，D77，UI-139 C10）',
   numAlign:
     '数量、金额、单价、笔数等数字列要右对齐（align 写 right，规范「对齐出秩序」）；格子里放的不是单个数字（如型号带件数、状态标签）的写 lint-ui-ignore num-align 说明',
   userName:
@@ -685,6 +691,83 @@ function checkSource(src, rel) {
       push('row-actions', 'error', MSG.rowActions, lineOf(title.getStart(sf)));
     }
   });
+
+  // 人名列宽度不小于 110（UI-139 C10）：标题以「人」「员」结尾的列（业务员、负责人、操作人、采购员、收货人等）
+  const PERSON_TITLE = /^[一-龥]{0,5}[人员]$/;
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    const prop = (k) =>
+      n.properties.find(
+        (x) => ts.isPropertyAssignment(x) && x.name.getText() === k,
+      );
+    const title = prop('title');
+    const width = prop('width');
+    if (!title || !width || !ts.isNumericLiteral(width.initializer)) return;
+    const name = stringOf(title.initializer);
+    if (name && PERSON_TITLE.test(name) && Number(width.initializer.text) < 110)
+      push(
+        'person-width',
+        'error',
+        MSG.personWidth,
+        lineOf(width.getStart(sf)),
+      );
+  });
+
+  // 详情主栏表格的列宽合计（UI-139 C10，D77）：用 DocColumns 的详情页，变量名以 columns 结尾的列数组，
+  // 按写死的 width、fillWidth(最小宽) 与公共列函数的宽度累加；条件展开、auditColumns() 这类算不出的不计（只少不多）。
+  // 超过 664 而不到两倍的报错；超出一倍以上的宽明细允许横向滚动
+  if (/<DocColumns\b/.test(code)) {
+    const DETAIL_MAIN = 664;
+    const fnWidth = { personColumn: 110, dateColumn: 110, partyColumn: 180 };
+    const widthOf = (o, fallback) => {
+      for (const p of o.properties) {
+        if (ts.isPropertyAssignment(p)) {
+          const k = p.name.getText();
+          if (k === 'width')
+            return ts.isNumericLiteral(p.initializer)
+              ? Number(p.initializer.text)
+              : 0;
+          if (k === 'minWidth' && ts.isNumericLiteral(p.initializer))
+            fallback = Number(p.initializer.text);
+        } else if (
+          ts.isSpreadAssignment(p) &&
+          ts.isCallExpression(p.expression) &&
+          p.expression.expression.getText() === 'fillWidth' &&
+          p.expression.arguments[0] &&
+          ts.isNumericLiteral(p.expression.arguments[0])
+        )
+          return Number(p.expression.arguments[0].text);
+      }
+      return fallback;
+    };
+    walk(sf, (n) => {
+      if (
+        !ts.isVariableDeclaration(n) ||
+        !/[cC]olumns$/.test(n.name.getText()) ||
+        !n.initializer ||
+        !ts.isArrayLiteralExpression(n.initializer)
+      )
+        return;
+      let sum = 0;
+      for (const e of n.initializer.elements) {
+        if (ts.isObjectLiteralExpression(e)) sum += widthOf(e, 120);
+        else if (ts.isCallExpression(e)) {
+          const fn = e.expression.getText();
+          const o = e.arguments.find((a) => ts.isObjectLiteralExpression(a));
+          const base = fnWidth[fn] ?? 0;
+          const w = o ? widthOf(o, base) : base;
+          sum += fn in fnWidth && fn !== 'partyColumn' ? Math.max(w, base) : w;
+        }
+      }
+      if (sum > DETAIL_MAIN && sum <= DETAIL_MAIN * 2)
+        push(
+          'detail-width',
+          'error',
+          `${MSG.detailWidth}（当前约 ${sum}）`,
+          lineOf(n.getStart(sf)),
+        );
+    });
+  }
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align
   const NUM_INDEX =

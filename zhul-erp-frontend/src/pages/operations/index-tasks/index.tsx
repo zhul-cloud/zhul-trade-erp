@@ -393,8 +393,13 @@ const IndexTasksPage: React.FC = () => {
       ),
     },
   ];
+  // 默认列按页签定（UI-139 C11）：「Google 待提交」已限定引擎和状态，这两列每行都一样，收起把宽度让给链接；
+  // 这个页签没有「上线时间」可选列
   const columnsSet = useColumnSettings('operations-index-tasks', columns, {
-    hidden: ['onlineTime', 'remark'],
+    hidden:
+      tab === 'google_pending'
+        ? ['engine', 'status', 'remark']
+        : ['onlineTime', 'remark'],
   });
 
   const selGooglePending = useMemo(

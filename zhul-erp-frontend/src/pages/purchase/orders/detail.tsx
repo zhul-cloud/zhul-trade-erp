@@ -51,6 +51,7 @@ import {
 } from '@/components/DocFields/DocModelCell';
 import { RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -1570,15 +1571,19 @@ const PurchaseOrderDetail: React.FC = () => {
               key={i}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '120px 56px 1fr',
+                // 人名列 84：五个字的姓名一行放得下，不折成两行把每条日志撑高（UI-139 C10）
+                gridTemplateColumns: '84px 84px 1fr',
                 gap: 8,
                 fontSize: 12,
               }}
             >
-              <span style={{ color: palette.mute }}>
+              <span style={{ color: palette.mute, whiteSpace: 'nowrap' }}>
                 {dayjs(l.createTime).format('MM-DD HH:mm')}
               </span>
-              <span style={{ color: palette.sub }}>{l.operatorName}</span>
+              <EllipsisText
+                text={l.operatorName}
+                style={{ color: palette.sub }}
+              />
               <span style={{ color: palette.sub }}>
                 <b>{l.action}</b> {l.content}
               </span>

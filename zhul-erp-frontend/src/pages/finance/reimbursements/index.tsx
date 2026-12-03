@@ -36,6 +36,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn, fillWidth, personColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import {
@@ -396,10 +397,11 @@ const PendingTab: React.FC<{
         ]
       : []),
     { title: '来源单号', key: 'source', width: 240, render: sourceCell },
-    { title: '日期', dataIndex: 'occurDate', width: 110 },
+    // 日期不折行；说明吃剩余宽度（UI-139 C10）
+    dateColumn<AdvanceItem>({ title: '日期', dataIndex: 'occurDate' }),
     {
       title: '说明',
-      width: 240,
+      ...fillWidth(200),
       render: ellipsisRender,
       dataIndex: 'description',
     },
@@ -460,7 +462,9 @@ const PendingTab: React.FC<{
             ]}
           />
         ) : (
-          <span style={{ color: palette.mute, fontSize: 12 }}>
+          <span
+            style={{ color: palette.mute, fontSize: 12, whiteSpace: 'nowrap' }}
+          >
             {i.sourceType === 2
               ? '随快递单处理'
               : i.sourceType === 3
@@ -651,7 +655,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         </CopyText>
       ),
     },
-    { title: '提交人', dataIndex: 'applicantName', width: 100 },
+    personColumn({ title: '提交人', dataIndex: 'applicantName' }),
     {
       title: '提交时间',
       dataIndex: 'submittedAt',

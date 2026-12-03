@@ -16,6 +16,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { partyColumn, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { PR_STATUS_TONE } from '@/pages/sales/after-sales/service';
@@ -156,7 +157,7 @@ const PurchaseReturnsPage: React.FC = () => {
         </div>
       ),
     },
-    { title: '供应商', dataIndex: 'supplierName', width: 160 },
+    partyColumn({ title: '供应商', dataIndex: 'supplierName', minWidth: 160 }),
     {
       title: '状态',
       dataIndex: 'statusName',
@@ -242,7 +243,7 @@ const PurchaseReturnsPage: React.FC = () => {
       width: 160,
       render: (_, r) => <SourceNos refs={[prSourceRef(r)]} />,
     },
-    { title: '负责人', dataIndex: 'ownerName', width: 100 },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<PurchaseReturn>(),
     {
       title: '操作',
@@ -270,7 +271,7 @@ const PurchaseReturnsPage: React.FC = () => {
       '品类',
       '来源类型',
       '采购订单',
-      '来源单号',
+      '型号 · 数量',
       '负责人',
     ],
   });

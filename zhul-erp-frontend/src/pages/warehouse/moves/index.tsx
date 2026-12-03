@@ -6,6 +6,7 @@ import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
@@ -125,14 +126,14 @@ const MovesPage: React.FC = () => {
     {
       title: '发生时间',
       dataIndex: 'moveTime',
-      width: 168,
+      width: 150,
       fixed: 'left',
       render: (v: string) => formatDateTime(v).slice(0, 16),
     },
     {
       title: '业务类型',
       dataIndex: 'bizName',
-      width: 118,
+      width: 110,
       render: (_: string, r) => (
         <b style={{ color: palette.ink }}>{bizText(r)}</b>
       ),
@@ -172,13 +173,26 @@ const MovesPage: React.FC = () => {
     {
       title: '品牌 · 型号',
       dataIndex: 'model',
-      width: 200,
+      width: 190,
       render: (_, r) => (
         <ModelCell model={r.model} brand={r.brand} category={r.category} />
       ),
     },
-    { title: '仓库', dataIndex: 'warehouseName', width: 122 },
-    { title: '批次', dataIndex: 'batchNo', width: 170 },
+    // 批次并到仓库下面一行（D77 的并列写法），查账时默认看得到批次，1366 下不横向滚动（UI-139 C11）
+    {
+      title: '仓库 · 批次',
+      dataIndex: 'warehouseName',
+      width: 170,
+      render: (v: string, r) => (
+        <div style={{ minWidth: 0 }}>
+          <EllipsisText text={v} />
+          <EllipsisText
+            text={r.batchNo}
+            style={{ fontSize: 12, color: palette.mute }}
+          />
+        </div>
+      ),
+    },
     {
       title: '状态',
       dataIndex: 'stockStatus',
@@ -211,13 +225,13 @@ const MovesPage: React.FC = () => {
     {
       title: '操作人',
       dataIndex: 'operatorName',
-      width: 100,
+      width: 110,
       render: (v?: string) => v || '系统',
     },
   ];
   // 1366 宽默认列放得下（列表页统一规范第 2 条）：次要列默认收进「列」，宽屏自动补回
   const columnsSet = useColumnSettings('warehouse-moves', columns, {
-    hidden: ['操作类型', '批次', '单价（CNY）', '操作人'],
+    hidden: ['操作类型', '单价（CNY）', '操作人'],
   });
 
   const apply = (f: Filters) => {

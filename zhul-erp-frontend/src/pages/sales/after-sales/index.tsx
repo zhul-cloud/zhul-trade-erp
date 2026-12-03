@@ -8,7 +8,6 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { ellipsisRender } from '@/components/EllipsisText';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -19,6 +18,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { searchCustomers } from '@/services/zhul/masterdata';
@@ -192,7 +192,7 @@ const AfterSalesPage: React.FC = () => {
     {
       title: '客户',
       key: 'customer',
-      width: 200,
+      ...fillWidth(150),
       render: (_, r) => (
         <CustomerCell
           name={r.customerName}
@@ -212,7 +212,7 @@ const AfterSalesPage: React.FC = () => {
     {
       title: '下一步 · 截止',
       key: 'next',
-      width: 250,
+      width: 230,
       render: (_, r) => {
         const tone = r.dueState ? DUE_TONE[r.dueState] : 'gray';
         const color =
@@ -293,12 +293,7 @@ const AfterSalesPage: React.FC = () => {
         />
       ),
     },
-    {
-      title: '负责人',
-      dataIndex: 'ownerName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<AfterSales>(),
     {
       title: '操作',
@@ -320,7 +315,7 @@ const AfterSalesPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('sales-after-sales', columns, {
-    hidden: ['型号', '来源单号', '负责人'],
+    hidden: ['型号', '等级', '负责人'],
   });
 
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */

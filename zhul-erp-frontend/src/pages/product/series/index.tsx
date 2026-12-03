@@ -89,6 +89,8 @@ const SeriesPage: React.FC = () => {
   const [brands, setBrands] = useState<{ label: string; value: number }[]>([]);
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
+  /** 当前页的系列状态是否都一样（都启用时状态列没有区分信息） */
+  const [oneStatus, setOneStatus] = useState(false);
   useEffect(() => {
     brandOptions()
       .then(setBrands)
@@ -193,7 +195,10 @@ const SeriesPage: React.FC = () => {
       },
     },
   ];
-  const columnsSet = useColumnSettings('product-series', columns);
+  // 整列同一个状态时收起「状态」（启用、停用在「更多」里操作），UI-139 C11
+  const columnsSet = useColumnSettings('product-series', columns, {
+    hidden: oneStatus ? ['状态'] : [],
+  });
 
   return (
     <ProductThemeProvider>
@@ -287,6 +292,7 @@ const SeriesPage: React.FC = () => {
               status: filters.status,
             });
             setTotal(res.total);
+            setOneStatus(new Set(res.records.map((x) => x.status)).size <= 1);
             return { data: res.records, total: res.total, success: true };
           }}
           pagination={pager}

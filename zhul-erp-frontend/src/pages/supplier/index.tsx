@@ -271,14 +271,14 @@ const SupplierListPage: React.FC = () => {
     {
       title: '联系人',
       dataIndex: 'contactName',
-      width: 100,
+      width: 110,
       ellipsis: { showTitle: true },
       render: (v: string) => v || '—',
     },
     {
       title: '所属采购员',
       dataIndex: 'purchaserName',
-      width: 100,
+      width: 110,
       render: (v: string | null | undefined, r) =>
         v ? (
           <span>

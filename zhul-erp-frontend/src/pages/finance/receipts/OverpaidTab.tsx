@@ -8,6 +8,7 @@ import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { personColumn } from '@/components/TableColumns';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatRate } from '@/utils/format';
@@ -145,7 +146,7 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
       align: 'right',
       render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
-    { title: '业务员', dataIndex: 'salesName', width: 100, ellipsis: true },
+    personColumn({ title: '业务员', dataIndex: 'salesName' }),
     {
       // lint-ui-ignore row-actions: 工作队列，多收款逐笔处理（转余额或退回），保留按钮
       title: '操作',

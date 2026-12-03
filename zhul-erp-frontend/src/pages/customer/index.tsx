@@ -38,6 +38,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
+import { fillWidth } from '@/components/TableColumns';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { auditColumns } from '@/pages/purchase/components';
@@ -322,7 +323,8 @@ const CustomerListPage: React.FC = () => {
       // 名称在前、编码在后（ui-redesign S9：编码是次要信息）
       title: '客户名称',
       dataIndex: 'name',
-      width: 230,
+      // 主名称列吃剩余宽度（UI-139 C10）：宽屏补完列后多出的宽度给客户名，不再留在表格右侧
+      ...fillWidth(230),
       // 客户名可点开详情（列表首列的名称都是入口，UI-118）；表格里平时墨色，悬停主题色下划线
       render: (_: string, r) => (
         <Link
@@ -351,7 +353,8 @@ const CustomerListPage: React.FC = () => {
     {
       title: '国家/地区',
       dataIndex: 'country',
-      width: 110,
+      // 140：国旗加六个字的国名放得下，「阿拉伯联合酋长国」这类更长的省略、悬停看全称（UI-139 C10）
+      width: 140,
       // 国旗 + 中文名，单行省略、悬停看英文名（C2）
       render: (v: string) => <CountryText value={v} />,
     },

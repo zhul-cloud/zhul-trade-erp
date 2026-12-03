@@ -13,6 +13,7 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/crm/opportunity/components';
 import { PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
@@ -176,7 +177,7 @@ const ReceivablesPage: React.FC = () => {
       render: (_, r) => customer(r),
     },
     { title: '来源单号', key: 'piNo', width: 150, render: (_, r) => piLink(r) },
-    { title: '业务员', dataIndex: 'ownerName', width: 90 },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     {
       title: '订单金额',
       key: 'total',
@@ -243,7 +244,7 @@ const ReceivablesPage: React.FC = () => {
     {
       title: '业务员',
       key: 'owners',
-      width: 100,
+      width: 110,
       render: (_, g) => g.owners.join('、') || '—',
     },
     {

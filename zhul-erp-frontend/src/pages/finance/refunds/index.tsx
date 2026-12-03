@@ -401,7 +401,7 @@ const RefundPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-refunds', columns, {
-    hidden: ['人民币', '类型', '来源单号', '去向'],
+    hidden: ['人民币', '类型', '去向'],
   });
 
   return (

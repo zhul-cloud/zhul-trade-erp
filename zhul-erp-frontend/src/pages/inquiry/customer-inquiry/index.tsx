@@ -494,7 +494,7 @@ const CustomerInquiryPage: React.FC = () => {
     {
       title: '负责人',
       dataIndex: 'ownerName',
-      width: 90,
+      width: 110,
       render: (v) => ellipsisRender(v || '—'),
     },
     ...auditColumns<CustomerInquiry>(),

@@ -11,9 +11,9 @@ import {
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
-import { ellipsisRender } from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { partyColumn } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { Card, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -83,12 +83,12 @@ const ReimbursementDetail: React.FC = () => {
         </div>
       ),
     },
-    {
+    // 说明吃剩余宽度，主栏有空余时不截断（UI-139 C10）
+    partyColumn<AdvanceItem>({
       title: '说明',
       dataIndex: 'description',
-      width: 180,
-      render: ellipsisRender,
-    },
+      minWidth: 160,
+    }),
     {
       title: '金额',
       dataIndex: 'amount',

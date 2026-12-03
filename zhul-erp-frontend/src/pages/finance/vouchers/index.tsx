@@ -122,7 +122,7 @@ const VouchersPage: React.FC = () => {
     {
       title: '导出人',
       dataIndex: 'exportedByName',
-      width: 100,
+      width: 110,
       render: (v?: string) => v || dash,
     },
     {

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
+import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -17,6 +18,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
@@ -152,21 +154,23 @@ const PaymentRecords: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    // 收款方吃剩余宽度：名称、账户各一行，放不下时省略、悬停看全文（UI-139 C10）
+    partyColumn<Payment>({
       title: '收款方',
       key: 'payee',
-      width: 240,
+      minWidth: 160,
       render: (_, r) => (
-        <div>
-          <div>{r.payeeName}</div>
+        <div style={{ minWidth: 0 }}>
+          <EllipsisText text={r.payeeName} />
           {r.payeeAccount && (
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              {r.payeeAccount}
-            </div>
+            <EllipsisText
+              text={r.payeeAccount}
+              style={{ fontSize: 12, color: palette.mute }}
+            />
           )}
         </div>
       ),
-    },
+    }),
     {
       title: '状态',
       key: 'status',
@@ -215,7 +219,7 @@ const PaymentRecords: React.FC = () => {
         </span>
       ),
     },
-    { title: '付款日期', dataIndex: 'payDate', width: 110 },
+    dateColumn<Payment>({ title: '付款日期', dataIndex: 'payDate' }),
     {
       title: '核销的应付单',
       key: 'alloc',
@@ -348,7 +352,8 @@ const PaymentRecords: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-payments', columns, {
-    hidden: ['核销的应付单', '类型', '付款方式', '账户 / 垫付人', '来源单号'],
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）
+    hidden: ['核销的应付单', '类型', '付款方式', '账户 / 垫付人'],
   });
 
   return (

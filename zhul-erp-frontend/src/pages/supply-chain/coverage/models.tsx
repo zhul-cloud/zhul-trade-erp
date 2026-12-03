@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { PageHeader } from '@/components/ListLayout';
+import { fillWidth } from '@/components/TableColumns';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -189,7 +190,8 @@ const CoverageModelsPage: React.FC = () => {
     },
     // 110：五个字的人名不折行
     { title: '负责人', dataIndex: 'ownerName', width: 110, render: (v?: string) => v || '—' },
-    { title: '下一步行动 · 日期', key: 'next', width: 220, render: (_, d) => <NextCell d={d} /> },
+    // 下一步行动吃剩余宽度，宽屏时不被截断（UI-139 C10）
+    { title: '下一步行动 · 日期', key: 'next', ...fillWidth(220), render: (_, d) => <NextCell d={d} /> },
     ...auditColumns<Demand>(),
     {
       title: '操作',

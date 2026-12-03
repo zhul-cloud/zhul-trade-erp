@@ -83,24 +83,25 @@ const BatchRows: React.FC<{
   const canOut = !!access['inventory:other-outbound:edit'];
   const canReturn =
     !!access['inventory:return-to-supplier'] && row.warehouseType === WH_OWN;
+  // 展开的批次子表在 1366 下不横向滚动，操作列看得到（UI-139 C10）：入库日期并到批次号下、单价并到金额下，
+  // 操作列固定在右
   const columns: TableColumnsType<StockBatch> = [
     {
-      title: '批次号',
+      title: '批次号 · 入库日期',
       dataIndex: 'batchNo',
       width: 180,
       render: (_, b) => (
-        <BatchLink
-          batchNo={b.batchNo}
-          sourceType={b.sourceType}
-          sourceId={b.sourceId}
-        />
+        <div>
+          <BatchLink
+            batchNo={b.batchNo}
+            sourceType={b.sourceType}
+            sourceId={b.sourceId}
+          />
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {b.inDate ?? '—'}
+          </div>
+        </div>
       ),
-    },
-    {
-      title: '入库日期',
-      dataIndex: 'inDate',
-      width: 110,
-      render: (v?: string) => v ?? '—',
     },
     {
       title: '成色',
@@ -141,23 +142,24 @@ const BatchRows: React.FC<{
       ),
     },
     {
-      title: '单价（CNY）',
-      align: 'right' as const,
-      dataIndex: 'unitPriceCny',
-      width: 110,
-      render: (v: number) => <UnitPrice value={v} />,
-    },
-    {
-      title: '金额（CNY）',
+      title: '金额 · 单价（CNY）',
       align: 'right',
       dataIndex: 'amountCny',
-      width: 110,
-      render: (v: number) => formatMoney(v),
+      width: 140,
+      render: (v: number, b) => (
+        <div>
+          {formatMoney(v)}
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            单价 <UnitPrice value={b.unitPriceCny} />
+          </div>
+        </div>
+      ),
     },
     {
       title: '操作',
       key: 'op',
       width: rowActionsWidth(2),
+      fixed: 'right',
       render: (_, b) =>
         b.free > 0 ? (
           <RowActions
@@ -365,7 +367,11 @@ const StocksPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('warehouse-stocks', columns, {
-    hidden: ['退货待寄出', '最近变动'],
+    // 「退货待寄出」解释了为什么「可用」变少：本页有退货待寄出时默认显示，没有时收起（UI-139 C11）
+    hidden: [
+      '最近变动',
+      ...(rows.some((r) => r.returnReserved > 0) ? [] : ['退货待寄出']),
+    ],
   });
 
   const apply = (f: Filters) => {

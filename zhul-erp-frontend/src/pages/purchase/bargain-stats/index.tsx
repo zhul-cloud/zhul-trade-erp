@@ -15,6 +15,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
+import { personColumn } from '@/components/TableColumns';
 import { SupplierPicker } from '@/pages/purchase/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
@@ -219,7 +220,7 @@ const BargainStatsPage: React.FC = () => {
       ),
     },
     { title: '供应商', dataIndex: 'supplierName', width: 180, ellipsis: true },
-    { title: '采购员', dataIndex: 'purchaserName', width: 90 },
+    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     { title: '数量', dataIndex: 'quantity', width: 70, align: 'right' },
     {
       title: '目标价',

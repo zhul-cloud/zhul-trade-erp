@@ -19,7 +19,6 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -30,6 +29,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import {
   FirstModelCell,
   fetchAllModels,
@@ -237,7 +237,7 @@ const PiList: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 240,
+      ...fillWidth(160),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -357,7 +357,7 @@ const PiList: React.FC = () => {
     {
       title: '来源单号',
       key: 'quotations',
-      width: 200,
+      width: 160,
       render: (_, r) => (
         <SourceNos
           refs={r.quotations.map((x) => ({
@@ -386,12 +386,7 @@ const PiList: React.FC = () => {
           '—'
         ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 100,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     {
       title: '最近发送',
       dataIndex: 'sentAt',
@@ -445,7 +440,6 @@ const PiList: React.FC = () => {
       '总数量',
       '品牌',
       '品类',
-      '来源单号',
       '销售订单',
       '业务员',
       '最近发送',

@@ -16,6 +16,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn, fillWidth } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { PATHS, Pill } from '@/pages/sales/components';
@@ -144,7 +145,7 @@ const RecordsTab: React.FC = () => {
   const source: TableColumnsType<ReceiptRow>[number] = {
     title: '来源单号',
     key: 'pi',
-    width: 180,
+    width: 150,
     render: (_, r) =>
       r.piId || r.soId ? (
         <button
@@ -185,17 +186,16 @@ const RecordsTab: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    dateColumn<ReceiptRow>({
       title: '到账日期',
       dataIndex: 'receiptDate',
-      width: 120,
       sorter: true,
       sortOrder: byDate ? 'descend' : null,
       sortDirections: ['descend'],
-    },
+    }),
     {
       title: '客户',
-      width: 180,
+      ...fillWidth(160),
       dataIndex: 'customerName',
       render: (v: string, r: ReceiptRow) => (
         <CustomerCell
@@ -349,7 +349,14 @@ const RecordsTab: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-receipts-records', columns, {
-    hidden: ['付款方式', '手续费', '实收', '来源单号', '登记人', '所属事业部'],
+    // 来源单号（PI）默认显示：财务按 PI 对账（单据页规范优先于 D55，用户决定 3）
+    hidden: [
+      '付款方式',
+      '手续费',
+      '实收',
+      '登记人',
+      ...(bu.enabled ? ['所属事业部'] : []),
+    ],
   });
 
   return (
