@@ -156,11 +156,12 @@ const Footer: React.FC<{
   actions?: React.ReactNode;
 }> = ({ tone, text, actions }) => {
   const { palette } = useAppTheme();
+  // info 是要用户确认的提示：照 Callout 的 action，中性底、只有图标用主题色，正文墨色（主题色浅底只表示选中，D42）
   const color =
     tone === 'warn'
       ? palette.orange
       : tone === 'info'
-        ? palette.link
+        ? palette.ink
         : palette.mute;
   return (
     <div
@@ -180,17 +181,19 @@ const Footer: React.FC<{
           flexWrap: 'wrap',
           padding: '12px 18px',
           borderRadius: 14,
-          border: `1px solid ${tone === 'warn' ? palette.orange : tone === 'info' ? palette.primaryLine : palette.hairline}`,
-          background:
-            tone === 'warn'
-              ? palette.orangeSoft
-              : tone === 'info'
-                ? palette.primarySoft
-                : palette.card,
+          border: `1px solid ${tone === 'warn' ? palette.orange : palette.hairline}`,
+          background: tone === 'warn' ? palette.orangeSoft : palette.card,
         }}
       >
         <span style={{ flex: 1, minWidth: 240, fontSize: 13, color }}>
-          {tone === 'warn' ? <CircleAlert size="1em" /> : <Info size="1em" />}{' '}
+          {tone === 'warn' ? (
+            <CircleAlert size="1em" />
+          ) : (
+            <Info
+              size="1em"
+              color={tone === 'info' ? palette.link : undefined}
+            />
+          )}{' '}
           {text}
         </span>
         {actions && (

@@ -12,7 +12,7 @@ import {
   type PresetKey,
   type ThemeMode,
 } from './palette';
-import { CURRENT_ROW } from './selection';
+import { CURRENT_ROW, SUB_ROW } from './selection';
 import { toggleThemeMode, useThemeMode, useThemePreset } from './store';
 
 /** 当前的主题模式、主题色与令牌，以及切换函数 */
@@ -143,6 +143,8 @@ const globalCss = (
   .ant-table-tbody > tr.${CURRENT_ROW} > td:first-child { box-shadow: inset 3px 0 0 ${p.link}; }
   .ant-table-tbody > tr.${CURRENT_ROW} > td:first-child:not(.ant-table-selection-column, .ant-table-row-expand-icon-cell),
   .ant-table-tbody > tr.${CURRENT_ROW} > td:first-child:not(.ant-table-selection-column, .ant-table-row-expand-icon-cell) a:not(.ant-btn) { color: ${p.link}; }
+  /* 分组下的子行（SUB_ROW）：卡内浅灰。写在单元格上并带上 .ant-table-wrapper，固定列也跟着变色；悬停仍按 antd 的悬停色 */
+  .ant-table-wrapper .ant-table-tbody > tr.${SUB_ROW} > td { background: ${p.inset}; }
   /* 行内提醒（rowAlert）：首个单元格左侧 3px 色条，不整行铺底色 */
   .ant-table-tbody > tr.zhul-row-alert-error > td:first-child { box-shadow: inset 3px 0 0 ${p.red}; }
   .ant-table-tbody > tr.zhul-row-alert-warning > td:first-child { box-shadow: inset 3px 0 0 ${p.orange}; }

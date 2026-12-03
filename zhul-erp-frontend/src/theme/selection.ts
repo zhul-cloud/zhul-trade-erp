@@ -27,3 +27,9 @@ export const choiceCard = (
  * 勾选多行仍用表格自带的勾选；同一行有 rowAlert 时提醒色条优先
  */
 export const CURRENT_ROW = 'zhul-row-current';
+
+/**
+ * 表格里分组下的子行（卡内浅灰底）。行底色要用类名交给全局样式（AppTheme），不在 onRow 里写 style：
+ * 固定列的单元格自带底色，会把 tr 上的底色盖掉（lint:ui `row-bg`）
+ */
+export const SUB_ROW = 'zhul-row-sub';

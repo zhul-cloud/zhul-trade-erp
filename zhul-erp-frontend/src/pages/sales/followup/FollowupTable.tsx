@@ -21,7 +21,7 @@ import { Stars } from '@/pages/customer/profile/ui';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { RECEIPT_META } from '@/pages/sales/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { CURRENT_ROW } from '@/theme/selection';
+import { CURRENT_ROW, SUB_ROW } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { Picked } from './Batch';
@@ -1521,15 +1521,18 @@ export const FollowupTable: React.FC<{
               }
             : undefined
         }
-        // 右侧作战卡正在显示的那一行（R42 方案 C）
-        rowClassName={(r) => (r._key === selectedKey ? CURRENT_ROW : '')}
+        // 右侧作战卡正在显示的那一行（R42 方案 C）；分组下的子行卡内浅灰，用类名让固定列也跟着变色
+        rowClassName={(r) =>
+          [r._key === selectedKey && CURRENT_ROW, r._child && SUB_ROW]
+            .filter(Boolean)
+            .join(' ')
+        }
         onRow={(r) => ({
           onClick: () =>
             onSelect(r._head && r._group ? stageItem(r._group) : r, r._key),
           style: {
             cursor: 'pointer',
             opacity: r._out ? 0.45 : undefined,
-            background: r._child ? palette.inset : undefined,
           },
         })}
         locale={{
