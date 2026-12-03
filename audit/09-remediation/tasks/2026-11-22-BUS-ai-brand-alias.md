@@ -2,7 +2,7 @@
 
 ## 结论 / 下一步
 
-已修复，随 feat/small-batch-1122 发版。AI 解析结果读出时先把品牌按品牌库及别名换成正式名，再合并同一型号；品牌库没收录的写法（如 Schneider Electric SE、Schneider(Telemecanique)）仍保留原文，需要在「品牌管理」里补别名。下一步：上线后在生产看一张新解析的询盘确认。
+已修复，随 feat/small-batch-1122 发版。AI 解析结果读出时先把品牌按品牌库及别名换成正式名，再合并同一型号；品牌库没收录的写法（如 Schneider Electric SE、Schneider(Telemecanique)）仍保留原文，需要在「品牌管理」里补别名。已随 v1.46.0 上线，2026-11-29 用户生产验收通过，已关闭。
 
 ## 范围与负责人
 

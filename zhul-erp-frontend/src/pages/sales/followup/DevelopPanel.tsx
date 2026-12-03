@@ -17,6 +17,7 @@ import FieldLabel from '@/components/FieldLabel';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { UnitSelect, useBusinessUnits } from '@/utils/businessUnit';
 import { fmtDate, iso, Pill } from './components';
 import {
@@ -471,8 +472,7 @@ export const StopDevelopModal: React.FC<{
                 padding: '10px 12px',
                 borderRadius: 10,
                 cursor: g.subs ? 'default' : 'pointer',
-                border: `1px solid ${on ? palette.link : palette.hairline}`,
-                background: on ? palette.primarySoft : palette.card,
+                ...choiceCard(palette, on),
               }}
             >
               <div style={{ fontWeight: 600, fontSize: 13 }}>{g.title}</div>

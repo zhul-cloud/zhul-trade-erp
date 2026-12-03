@@ -39,6 +39,7 @@ const RULE_NAMES = new Set([
   'cjk-weight',
   'font-scale',
   'choice-primary',
+  'choice-card',
   'bank-label',
   'glow',
   'hardcoded-color',
@@ -276,6 +277,8 @@ const LINE_RULES = [
 
 const FONT_SCALE = new Set([12, 13, 14, 16, 20, 24, 28]);
 const MSG = {
+  choiceCard:
+    '整张卡片的选中用 choiceCard()（底色不变、2px 主题色边框），表格当前行用 rowClassName 加 CURRENT_ROW，不用 onRow 写行底色（src/theme/selection.ts，R42）：选中换成主题色浅底，浅色下像灰底、放在页面上和页面底几乎同色，深色下又是明显的主题色。带勾选框的多选行、快捷筛选、选项胶囊这类写 lint-ui-ignore choice-card 说明',
   fontScale:
     '文字字号只用 12、13、14、16、20、24（看板主角数字 28）：10、11 改 12，18 改 16，22 改 20（检查表 #6）；图标靠 fontSize 定大小不算，分不清的写 lint-ui-ignore font-scale 说明',
   progressColor:
@@ -802,6 +805,36 @@ function checkSource(src, rel) {
     const init = unwrap(n.initializer);
     if (ts.isConditionalExpression(init) && badSoft(init))
       push('primary-soft', 'error', PRIMARY_SOFT_MSG, lineOf(n.getStart(sf)));
+  });
+
+  // 可选卡片（R42）：选中时底色从卡片色或卡内浅灰换成主题色浅底，改用 choiceCard()；换行写法也查得到
+  const isIdleSurface = (x) =>
+    /\.(card|inset)$/.test(unwrap(x).getText(sf).trim());
+  walk(sf, (n) => {
+    if (
+      !ts.isPropertyAssignment(n) ||
+      !['background', 'backgroundColor'].includes(n.name.getText(sf))
+    )
+      return;
+    const init = unwrap(n.initializer);
+    if (
+      ts.isConditionalExpression(init) &&
+      ((isSoft(init.whenTrue) && isIdleSurface(init.whenFalse)) ||
+        (isSoft(init.whenFalse) && isIdleSurface(init.whenTrue)))
+    )
+      push('choice-card', 'error', MSG.choiceCard, lineOf(n.getStart(sf)));
+  });
+  // 表格当前行用 onRow 写主题色浅底：固定列的单元格会把它盖掉，改用 rowClassName 加 CURRENT_ROW
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText(sf) !== 'onRow') return;
+    walk(n, (c) => {
+      if (
+        ts.isPropertyAssignment(c) &&
+        ['background', 'backgroundColor'].includes(c.name.getText(sf)) &&
+        /\.primarySoft\b/.test(c.initializer.getText(sf))
+      )
+        push('choice-card', 'error', MSG.choiceCard, lineOf(c.getStart(sf)));
+    });
   });
 
   // 进度条颜色：strokeColor 只能是 palette.chart（按语法树判断，换行写法也查得到）

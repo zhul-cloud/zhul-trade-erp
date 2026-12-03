@@ -822,7 +822,7 @@ const CompareView: React.FC<{
                 borderRadius: 12,
                 border: `1px solid ${selected.length ? palette.link : palette.hairline}`,
                 // lint-ui-ignore primary-soft: 勾选后的批量操作条
-                background: selected.length
+                background: selected.length // lint-ui-ignore choice-card: 勾选后的批量操作条
                   ? palette.primarySoft
                   : palette.inset,
               }}

@@ -26,6 +26,7 @@ import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
@@ -1003,8 +1004,7 @@ export const RefundRequestModal: React.FC<{
                     borderRadius: 12,
                     cursor: disabled ? 'not-allowed' : 'pointer',
                     opacity: disabled ? 0.45 : 1,
-                    background: on ? palette.primarySoft : palette.inset,
-                    border: `${on ? 1.5 : 1}px solid ${on ? palette.link : palette.hairline}`,
+                    ...choiceCard(palette, on, { bg: palette.inset }),
                     color: palette.ink,
                     font: 'inherit',
                   }}

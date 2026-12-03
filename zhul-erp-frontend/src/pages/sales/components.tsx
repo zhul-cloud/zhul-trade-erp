@@ -224,6 +224,7 @@ export const ChainCard: React.FC<{
         padding: '4px 10px',
         borderRadius: 8,
         fontSize: 13,
+        // lint-ui-ignore choice-card: 单据链里的当前单据节点，属于小控件
         background: n.current ? palette.primarySoft : palette.inset,
         border: `1px solid ${n.current ? palette.primaryLine : palette.hairline}`,
         // 单号墨色 600（同 zhul-link-doc），当前单据用主题色浅底区分

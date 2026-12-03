@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { useQuoteDicts } from './components';
 import { CHANNEL_OPTIONS } from './constants';
 import { type ImportFile, type ImportRow, readBizError } from './service';
@@ -271,9 +272,7 @@ const ImportModal: React.FC<{
                     borderRadius: 12,
                     cursor: 'pointer',
                     textAlign: 'left',
-                    background:
-                      i === active ? palette.primarySoft : palette.inset,
-                    border: `1px solid ${i === active ? palette.primaryLine : palette.hairline}`,
+                    ...choiceCard(palette, i === active, { bg: palette.inset }),
                   }}
                 >
                   <FileSpreadsheet

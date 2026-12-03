@@ -46,6 +46,7 @@ import { ProofLinks } from '@/pages/finance/payables/components';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { DICT_NO_STOCK_REASON, useDictOptions } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { fetchFirst, LOAD_STEP, LoadMore } from '../shared/BrandGroups';
@@ -974,9 +975,7 @@ const MyTasksPage: React.FC = () => {
                   cursor: 'pointer',
                   padding: 16,
                   borderRadius: 16,
-                  background:
-                    t.id === activeId ? palette.primarySoft : palette.card,
-                  border: `1px solid ${t.id === activeId ? palette.primaryLine : palette.hairline}`,
+                  ...choiceCard(palette, t.id === activeId),
                   display: 'grid',
                   gap: 6,
                 }}

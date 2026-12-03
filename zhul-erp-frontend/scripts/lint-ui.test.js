@@ -105,6 +105,36 @@ describe('lint:ui', () => {
     );
   });
 
+  it('整张卡片选中换主题色浅底报错（改用 choiceCard，R42）', () => {
+    const has = (src) => rules(src).includes('choice-card:error');
+    expect(
+      has(
+        'const s = { background: active ? palette.primarySoft : palette.card };',
+      ),
+    ).toBe(true);
+    // 换行写法、卡内浅灰底也查得到
+    expect(
+      has(`const s = {
+        background: on
+          ? palette.primarySoft
+          : palette.inset,
+      };`),
+    ).toBe(true);
+    // 表格当前行用 onRow 写底色
+    expect(
+      has(
+        '<Table onRow={(r) => ({ style: { background: r.id === cur ? palette.primarySoft : undefined } })} />',
+      ),
+    ).toBe(true);
+    // 快捷筛选这类透明底小控件、改用 choiceCard 的不报
+    expect(
+      has(
+        "const s = { background: on ? palette.primarySoft : 'transparent' };",
+      ),
+    ).toBe(false);
+    expect(has('const s = { ...choiceCard(palette, active) };')).toBe(false);
+  });
+
   it('银行账户拼成一串报错（改用 BankAccountLabel）', () => {
     expect(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码文本

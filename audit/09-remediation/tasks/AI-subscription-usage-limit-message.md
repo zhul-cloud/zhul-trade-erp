@@ -2,7 +2,7 @@
 
 ## 结论 / 下一步
 
-未修复，仅登记。2026-11-24 生产询盘 AI 解析失败，实际原因是 ChatGPT 订阅每周额度用完（Codex 返回 usageLimitExceeded，提示 Nov 25th 1:59 PM 恢复），用户界面只显示「订阅 CLI 调用失败；请检查登录、订阅额度、模型与容器运行环境」。用户当天额度已恢复，暂不修。下一步：需要时让 worker 识别 Codex 的 usage_limit_exceeded（及 Claude 对应错误），回传「订阅已达到用量上限，预计某时恢复」；server.py failover_reason 不再把所有 runtime 归为 usage_limit。
+不修，已判为不适用（2026-12-03 用户决定：用量上限偶发，额度恢复即可）。2026-11-24 生产询盘 AI 解析失败，实际原因是 ChatGPT 订阅每周额度用完（Codex 返回 usageLimitExceeded，提示 Nov 25th 1:59 PM 恢复），用户界面只显示「订阅 CLI 调用失败；请检查登录、订阅额度、模型与容器运行环境」。用户当天额度已恢复，暂不修。下一步：无；以后若要改，可让 worker 识别 Codex 的 usage_limit_exceeded（及 Claude 对应错误），回传「订阅已达到用量上限，预计某时恢复」；server.py failover_reason 不再把所有 runtime 归为 usage_limit。
 
 ## 范围与负责人
 

@@ -28,6 +28,7 @@ import FieldLabel from '@/components/FieldLabel';
 import { useQuoteDicts } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
+import { choiceCard } from '@/theme/selection';
 import { liveRequests } from '@/utils/liveRequests';
 import { useBusy } from '@/utils/useBusy';
 import { CHANNEL, STATUS } from './components';
@@ -439,8 +440,7 @@ export const ExportModal: React.FC<{
                 padding: '12px 16px',
                 borderRadius: 12,
                 width: '100%',
-                background: active ? palette.primarySoft : palette.inset,
-                border: `1px solid ${active ? palette.primaryLine : palette.hairline}`,
+                ...choiceCard(palette, active, { bg: palette.inset }),
               }}
             >
               <span

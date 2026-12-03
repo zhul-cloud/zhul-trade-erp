@@ -20,6 +20,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { showStockShortage } from '@/pages/warehouse/inventoryParts';
 import { type Attachment, attachmentApi } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { liveRequests } from '@/utils/liveRequests';
 import {
   BoxEditor,
@@ -280,8 +281,7 @@ export const DocsModal: React.FC<{
         display: 'flex',
         padding: '12px 14px',
         borderRadius: 10,
-        border: `1px solid ${mode === value ? palette.primaryLine : palette.hairline}`,
-        background: mode === value ? palette.primarySoft : undefined,
+        ...choiceCard(palette, mode === value, { bg: 'transparent' }),
         marginBottom: 10,
       }}
     >
@@ -580,9 +580,9 @@ export const ShipModal: React.FC<{
               padding: '10px 12px',
               borderRadius: 10,
               alignItems: 'flex-start',
-              border: `1px solid ${customer === o.value ? palette.link : palette.hairline}`,
-              background:
-                customer === o.value ? palette.primarySoft : undefined,
+              ...choiceCard(palette, customer === o.value, {
+                bg: 'transparent',
+              }),
             }}
           >
             <div style={{ fontWeight: 600, color: palette.ink }}>{o.title}</div>
