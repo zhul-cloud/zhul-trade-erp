@@ -758,6 +758,9 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard：第一次加载中不显示「共 0 条」，带千分位（UI-139 harden）
+        count={picked.length > 0 ? undefined : total}
+        loading={loading}
         left={
           picked.length > 0 ? (
             <>
@@ -774,9 +777,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
               </span>
               {picked.length > 50 && <CellAlert>一次最多 50 张</CellAlert>}
             </>
-          ) : (
-            `共 ${total} 条`
-          )
+          ) : undefined
         }
         right={
           picked.length > 0 && (

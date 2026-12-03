@@ -627,10 +627,18 @@ describe('lint:ui', () => {
     expect(
       rules(['const latest = useLatestRequest();', list].join('\n')),
     ).not.toContain('list-race:error');
-    // 取数写在 effect 里、依赖变化时 cancel 的 liveRequests 也算
+    // 取数写在 effect 里、依赖变化时 cancel 的 liveRequests 也算；写在别处（抽屉、子页签的事件）不算
+    expect(
+      rules(
+        [
+          'useEffect(() => { const { live, cancel } = liveRequests(); return cancel; }, [q]);',
+          list,
+        ].join('\n'),
+      ),
+    ).not.toContain('list-race:error');
     expect(
       rules(['const { live, cancel } = liveRequests();', list].join('\n')),
-    ).not.toContain('list-race:error');
+    ).toContain('list-race:error');
     // 没有重试的空态、组件目录不查；注释里写到 useLatestRequest( 不算用了
     expect(
       rules('const e = listEmpty({ loading, noun: "订单" });'),

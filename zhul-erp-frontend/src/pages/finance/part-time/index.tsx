@@ -96,8 +96,10 @@ const PartTimeSettlements: React.FC = () => {
     loadPending();
   };
 
-  const totalCount = all?.reduce((s, p) => s + p.pieceCount, 0);
-  const totalAmount = all?.reduce((s, p) => s + Number(p.amount), 0);
+  // 取失败时汇总显示「—」，不留上一次的数；all 仍留给兼职下拉（UI-139 harden）
+  const summary = pendingError ? undefined : all;
+  const totalCount = summary?.reduce((s, p) => s + p.pieceCount, 0);
+  const totalAmount = summary?.reduce((s, p) => s + Number(p.amount), 0);
   const people = useMemo(
     () => (all ?? []).map((p) => ({ value: p.userId, label: p.userName })),
     [all],

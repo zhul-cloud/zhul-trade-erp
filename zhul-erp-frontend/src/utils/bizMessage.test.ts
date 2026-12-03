@@ -20,11 +20,11 @@ describe('readableRequestMessage', () => {
       get: () => false,
     });
     expect(readableRequestMessage('Network Error')).toBe(
-      '网络已断开，请检查网络后重试',
+      '网络不可用，请检查网络连接后重试',
     );
   });
 
-  it('超时、网关错误、中断换成中文；网关 403 按无权限', () => {
+  it('超时、网关错误、中断换成中文；网关 403 不说成没权限', () => {
     expect(readableRequestMessage('timeout of 15000ms exceeded')).toBe(
       '服务器响应超时，请稍后重试',
     );
@@ -32,7 +32,7 @@ describe('readableRequestMessage', () => {
       '请求失败（HTTP 502），请稍后重试',
     );
     expect(readableRequestMessage('Request failed with status code 403')).toBe(
-      '无权限访问',
+      '请求失败（HTTP 403），请稍后重试',
     );
     expect(readableRequestMessage('canceled')).toBe('请求被中断，请重试');
   });

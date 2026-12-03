@@ -309,7 +309,7 @@ describe('列表空状态：原因、默认视图为空（UI-139 C5、C6）', ()
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 
-  it('断网、网关报错的英文原文换成中文；网关 403 按无权限不给重试（UI-139 harden）', () => {
+  it('断网、网关报错的英文原文换成中文；网关 403 不说成没权限，照常给重试（UI-139 harden）', () => {
     const onRetry = jest.fn();
     const { rerender } = render(
       h('div', null, listEmpty({ error: 'Network Error', onRetry })),
@@ -324,8 +324,9 @@ describe('列表空状态：原因、默认视图为空（UI-139 C5、C6）', ()
         listEmpty({ error: 'Request failed with status code 403', onRetry }),
       ),
     );
-    expect(screen.getByText('无权限访问')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /重\s*试/ })).toBeNull();
+    expect(screen.queryByText('无权限访问')).toBeNull();
+    expect(screen.getByText('请求失败（HTTP 403），请稍后重试')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
   });
 
   it('长原因折行，不撑出横向滚动；一行版按钮放不下时换行（UI-139 harden）', () => {

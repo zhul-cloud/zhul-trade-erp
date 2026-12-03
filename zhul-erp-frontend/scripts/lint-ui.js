@@ -895,13 +895,24 @@ function checkSource(src, rel) {
     (n) => n.expression.getText(sf) === 'useColumnSettings',
   );
   // 列表有错误态加重试（listEmpty 传了 onRetry）就要只认最后一次请求：加载中切筛选、连点重试时，
-  // 先发后到的结果会冲掉当前结果（UI-139 harden）。取数写在 effect 里、依赖变化时 cancel 的 liveRequests 同样算数。
-  // 按语法树找调用，注释里写的不算
+  // 先发后到的结果会冲掉当前结果（UI-139 harden）。取数写在 effect 里、依赖变化时 cancel 的 liveRequests 同样算数，
+  // 但只认写在 useEffect 里的：抽屉、子页签在事件里调用的 liveRequests 管不到列表的 load（复审更正）。
+  // 按语法树找调用，注释里写的不算。ErrorHint / ErrorState 的 onRetry 不查（规范「数据视图的六种状态」写明了这个边界）
+  const inEffect = (n) => {
+    for (let p = n.parent; p; p = p.parent) {
+      if (ts.isCallExpression(p) && p.expression.getText(sf) === 'useEffect')
+        return true;
+    }
+    return false;
+  };
   if (
     isPage &&
-    !calls.some((n) =>
-      ['useLatestRequest', 'liveRequests'].includes(n.expression.getText(sf)),
-    )
+    !calls.some((n) => {
+      const name = n.expression.getText(sf);
+      return (
+        name === 'useLatestRequest' || (name === 'liveRequests' && inEffect(n))
+      );
+    })
   ) {
     for (const n of calls) {
       const [arg] = n.arguments;

@@ -785,6 +785,10 @@ const RequirementList: React.FC = () => {
 
       <MainCard
         settings={view === 'order' ? linesSet.settings : flatSet.settings}
+        // 结果数交给 MainCard：第一次加载中、取失败时不显示「共 0 条」（UI-139 harden）
+        count={selectedList.length > 0 || error ? undefined : total}
+        unit={view === 'order' ? '张订单' : '条'}
+        loading={loading}
         left={
           selectedList.length > 0 ? (
             <>
@@ -795,11 +799,7 @@ const RequirementList: React.FC = () => {
                 · 来自 {new Set(selectedList.map((r) => r.soId)).size} 张订单
               </span>
             </>
-          ) : view === 'order' ? (
-            `共 ${total} 张订单`
-          ) : (
-            `共 ${total} 条`
-          )
+          ) : undefined
         }
         right={
           selectedList.length > 0 ? (

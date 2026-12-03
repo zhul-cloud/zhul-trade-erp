@@ -3,7 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { Alert, App, Button, Segmented, Skeleton, Table } from 'antd';
 import { CircleAlert, Download, FilePlus, Info, Settings } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { classifyError, tableEmpty } from '@/components/EmptyState';
+import { tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -230,9 +230,9 @@ const VoucherMonthPage: React.FC = () => {
           message={error}
           onRetry={load}
           action={
-            // 只有「还没结账」这类未就绪才给去结账；无权限、业务限制时这个按钮解决不了问题（UI-139 harden）
+            // 只有「还没结账」才给去结账（VoucherService 的原话）；不存在、无权限、业务限制时这个按钮解决不了问题（UI-139 harden）
             access.financePeriods &&
-            classifyError(error) === 'empty' && (
+            /还没结账|未结账|尚未结账/.test(error) && (
               <Button onClick={() => history.push(`/finance/periods/${month}`)}>
                 去结账
               </Button>

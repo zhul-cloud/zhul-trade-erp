@@ -236,9 +236,9 @@
   - 无结果（筛选后）：写「没有符合条件的…」并给「清空筛选」；
   - 默认视图为空（默认只看待办状态，待办都处理完了）：写结论（「退货都已入库」「需求都已下单」），给「查看全部」，有别的待办时再给一个去处理的按钮（「看待处理 · 2」）；不写「没有符合条件的…换个筛选条件试试」，否则用户以为数据丢了（UI-139 C5）；
   - 错误：说明原因（`readBizError(e).message`）加「重试」，保留已填的条件。列表、抽屉、弹窗取数失败都就地显示错误态，不只弹提示后显示「没有数据」或一片空白；请求层（没设 `skipErrorHandler`）已经按后端原因弹过提示的，页面不再叠一条「保存失败」，静默请求的提示写原因（lint:ui `fail-toast`）。AI 任务的失败原因用 `AiFailReason`（换成用户说法，原文放悬停）；
-    - 断网、服务没响应、超时、网关返回 HTML 时 axios 给的是英文（`Network Error`、`Request failed with status code 502`）：`readBizError` 与 `ErrorState` 经 `readableRequestMessage`（`utils/bizMessage`）换成中文说法，网关直接拒绝的 403 按无权限显示、不给重试（UI-139 harden）；
-    - 取失败时结果数不显示（`count` 传 `undefined`），不写「共 0 条」；汇总项也保持「—」，读屏读「暂无数值」，不读「加载中」；
-    - 取数只认最后一次请求（`useLatestRequest`，`utils/liveRequests`）：加载中又切筛选、翻页、连点「重试」或从别的页返回时重新取数，先发后到的结果不能冲掉当前结果和错误态，也不能提前关掉加载状态（lint:ui `list-race`）；
+    - 断网、服务没响应、超时、网关返回 HTML 时 axios 给的是英文（`Network Error`、`Request failed with status code 502`）：`readBizError` 与 `ErrorState` 经 `readableRequestMessage`（`utils/bizMessage`）换成中文说法，与请求层的提示同一说法（断网用 `app.request.offline` 的话）。网关、WAF、CDN、OSS 直接返回的 403 也写「请求失败（HTTP 403）」并给重试，不说成没权限：后端没权限时以 HTTP 200 返回 `FORBIDDEN`、带中文原因，走不到这里，说成无权限会让用户去找管理员加权限（UI-139 harden 复审更正）；
+    - 取失败时结果数不显示（`count` 传 `undefined`），不写「共 0 条」；汇总项也保持「—」，不留上一次的数，读屏读「暂无数值」，不读「加载中」；
+    - 取数只认最后一次请求（`useLatestRequest`，`utils/liveRequests`）：加载中又切筛选、翻页、连点「重试」或从别的页返回时重新取数，先发后到的结果不能冲掉当前结果和错误态，也不能提前关掉加载状态（lint:ui `list-race`）。规则只查 `listEmpty({ onRetry })`，写在 `useEffect` 里的 `liveRequests` 也算数；`ErrorHint`、`ErrorState` 带 `onRetry` 的整块错误态不查，这类页面自己按同样做法处理；
     - 原因很长（后端原文、AI 失败原文、没有空格的链接或英文串）时折行显示，不截断、不撑出横向滚动：`EmptyState` 的标题和说明统一 `overflow-wrap: anywhere`，一行版放不下时按钮换到下一行；
   - 表格没有行（空状态、首次加载的骨架）时不横向滚动：`global.less` 统一关掉，页面不用处理；
   - 可选的子表（如费用单「分摊到订单型号」）为空时用一行版（`tableEmpty(文字, false, true)` 或 `listEmpty({ compact: true })`），不用大号空状态占半屏；
