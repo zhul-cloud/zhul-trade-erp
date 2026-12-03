@@ -44,6 +44,7 @@ import {
 import { recentRange } from '@/utils/dateRange';
 import { useDictTexts } from '@/utils/dict';
 import { formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ACCEPT_PROOF, ProofLinks } from '../payables/components';
@@ -249,7 +250,8 @@ const OtherIncomePage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<OtherIncome[]>([]);
   const [total, setTotal] = useState(0);
-  const [sum, setSum] = useState(0);
+  /** 合计：还没取到、取失败时为 undefined，页头显示「—」，不先显示 0（UI-139 harden） */
+  const [sum, setSum] = useState<number>();
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
   const [error, setError] = useState<string>();
@@ -269,7 +271,9 @@ const OtherIncomePage: React.FC = () => {
     setPage(1);
   };
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     const q = {
@@ -284,18 +288,22 @@ const OtherIncomePage: React.FC = () => {
         incomeApi.page({ ...q, page, pageSize }),
         incomeApi.total(q),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setSum(t);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      // 合计按当前条件算：取失败时不留上一次条件的数（UI-139 harden）
+      setSum(undefined);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [unitFilter, category, range, showVoid, page, pageSize]);
+  }, [unitFilter, category, range, showVoid, page, pageSize, latest]);
 
   useEffect(() => {
     load();

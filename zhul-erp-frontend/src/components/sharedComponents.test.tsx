@@ -309,6 +309,46 @@ describe('列表空状态：原因、默认视图为空（UI-139 C5、C6）', ()
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 
+  it('断网、网关报错的英文原文换成中文；网关 403 不说成没权限，照常给重试（UI-139 harden）', () => {
+    const onRetry = jest.fn();
+    const { rerender } = render(
+      h('div', null, listEmpty({ error: 'Network Error', onRetry })),
+    );
+    expect(screen.queryByText('Network Error')).toBeNull();
+    expect(screen.getByText('服务器没有响应，请稍后重试')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({ error: 'Request failed with status code 403', onRetry }),
+      ),
+    );
+    expect(screen.queryByText('无权限访问')).toBeNull();
+    expect(screen.getByText('请求失败（HTTP 403），请稍后重试')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
+  });
+
+  it('长原因折行，不撑出横向滚动；一行版按钮放不下时换行（UI-139 harden）', () => {
+    const long = `订阅调用失败：${'x'.repeat(200)}`;
+    const { rerender } = render(
+      h('div', null, listEmpty({ error: long, onRetry: jest.fn() })),
+    );
+    expect((screen.getByText(long) as HTMLElement).style.overflowWrap).toBe(
+      'anywhere',
+    );
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({ compact: true, error: long, onRetry: jest.fn() }),
+      ),
+    );
+    const text = screen.getByText(long) as HTMLElement;
+    expect(text.style.overflowWrap).toBe('anywhere');
+    expect((text.parentElement as HTMLElement).style.flexWrap).toBe('wrap');
+  });
+
   it('hasFilter：空值、空串、空数组、false 不算条件', () => {
     expect(hasFilter({ a: undefined, b: '', c: [], d: false, e: null })).toBe(
       false,

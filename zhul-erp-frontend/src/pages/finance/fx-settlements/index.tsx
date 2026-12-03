@@ -50,7 +50,7 @@ import {
 } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount, formatMoney, formatRate } from '@/utils/format';
-import { liveRequests } from '@/utils/liveRequests';
+import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { settleCny, settleRate } from './calc';
@@ -470,7 +470,9 @@ const FxSettlementPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [registering, setRegistering] = useState(false);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
@@ -486,18 +488,20 @@ const FxSettlementPage: React.FC = () => {
         }),
         fxApi.pending(),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setPending(p);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, unitFilter, currency, range, includeVoid]);
+  }, [page, pageSize, unitFilter, currency, range, includeVoid, latest]);
 
   useEffect(() => {
     load();

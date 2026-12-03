@@ -5,7 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Settings2, Wallet } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { listEmpty, tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -20,7 +20,7 @@ import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
-import { liveRequests } from '@/utils/liveRequests';
+import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PiecesTable, PriceModal, SettleModal } from './components';
@@ -52,14 +52,20 @@ const PartTimeSettlements: React.FC = () => {
 
   // ---------------------------------------------------------------- 待结算
   const [pending, setPending] = useState<PtPending[]>();
-  const [all, setAll] = useState<PtPending[]>([]);
+  /** 待结算取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有待结算的计件」（UI-139 harden） */
+  const [pendingError, setPendingError] = useState<string>();
+  /** 全部人的待结算（页头汇总用）：还没取到时为 undefined，汇总显示「—」，不先显示 0 件 */
+  const [all, setAll] = useState<PtPending[]>();
   const [pDraft, setPDraft] = useState<{ user?: number; range: Range }>({
     range: null,
   });
   const [pQuery, setPQuery] = useState<{ user?: number; range: Range }>({
     range: null,
   });
+  const latestPending = useLatestRequest();
   const loadPending = useCallback(async () => {
+    const current = latestPending();
+    setPendingError(undefined);
     try {
       const [list, everyone, p] = await Promise.all([
         ptApi.pending({
@@ -70,23 +76,32 @@ const PartTimeSettlements: React.FC = () => {
         ptApi.pending(),
         ptApi.price(),
       ]);
+      if (!current()) return;
       setPending(list);
       setAll(everyone);
       setPrice(p.price);
     } catch (e) {
+      if (!current()) return;
       setPending([]);
-      message.error(readBizError(e).message);
+      setPendingError(readBizError(e).message);
     }
-  }, [pQuery, message]);
+  }, [pQuery, latestPending]);
   useEffect(() => {
     loadPending();
   }, [loadPending]);
   useOnReactivate(loadPending);
+  /** 重试时先回到加载中（骨架行），不在请求回来前闪「没有待结算的计件」 */
+  const retryPending = () => {
+    setPending(undefined);
+    loadPending();
+  };
 
-  const totalCount = all.reduce((s, p) => s + p.pieceCount, 0);
-  const totalAmount = all.reduce((s, p) => s + Number(p.amount), 0);
+  // 取失败时汇总显示「—」，不留上一次的数；all 仍留给兼职下拉（UI-139 harden）
+  const summary = pendingError ? undefined : all;
+  const totalCount = summary?.reduce((s, p) => s + p.pieceCount, 0);
+  const totalAmount = summary?.reduce((s, p) => s + Number(p.amount), 0);
   const people = useMemo(
-    () => all.map((p) => ({ value: p.userId, label: p.userName })),
+    () => (all ?? []).map((p) => ({ value: p.userId, label: p.userName })),
     [all],
   );
 
@@ -172,9 +187,12 @@ const PartTimeSettlements: React.FC = () => {
     range: week(),
   });
   const [daily, setDaily] = useState<PtDaily>();
+  /** 每日取失败的原因：表格里显示原因加重试；原来只弹提示，第一次就失败时骨架行一直转（UI-139 harden） */
+  const [dailyError, setDailyError] = useState<string>();
   useEffect(() => {
     if (tab !== 'daily') return undefined;
     const { live, cancel } = liveRequests();
+    setDailyError(undefined);
     live(
       ptApi.daily({
         userId: dQuery.user,
@@ -183,9 +201,12 @@ const PartTimeSettlements: React.FC = () => {
       }),
     )
       .then(setDaily)
-      .catch((e) => message.error(readBizError(e).message));
+      .catch((e) => {
+        setDaily(undefined);
+        setDailyError(readBizError(e).message);
+      });
     return cancel;
-  }, [tab, dQuery, message]);
+  }, [tab, dQuery]);
   type DailyRow = PtDaily['rows'][number];
   const cellView = (c?: { count: number; amount: number }) =>
     c ? (
@@ -241,7 +262,9 @@ const PartTimeSettlements: React.FC = () => {
   const [loading, setLoading] = useState(true);
   /** 结算单列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
   const [error, setError] = useState<string>();
+  const latestSettlements = useLatestRequest();
   const loadSettlements = useCallback(async () => {
+    const current = latestSettlements();
     setLoading(true);
     setError(undefined);
     try {
@@ -253,17 +276,19 @@ const PartTimeSettlements: React.FC = () => {
         page,
         pageSize,
       });
+      if (!current()) return;
       setRows(r.records);
       setTotal(r.total);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [sQuery, page, pageSize]);
+  }, [sQuery, page, pageSize, latestSettlements]);
   useEffect(() => {
     if (tab === 'settlements') loadSettlements();
   }, [tab, loadSettlements]);
@@ -404,7 +429,11 @@ const PartTimeSettlements: React.FC = () => {
     <div>
       <PageHeader
         summary={[
-          { key: 'count', label: '待结算', value: `${totalCount} 件` },
+          {
+            key: 'count',
+            label: '待结算',
+            value: totalCount === undefined ? undefined : `${totalCount} 件`,
+          },
           { key: 'amount', label: '金额', value: totalAmount, currency: 'CNY' },
         ]}
         extra={
@@ -425,7 +454,7 @@ const PartTimeSettlements: React.FC = () => {
           {
             key: 'pending',
             label: '待结算',
-            count: all.length,
+            count: all?.length,
             children: (
               <>
                 <FilterCard
@@ -448,7 +477,11 @@ const PartTimeSettlements: React.FC = () => {
                     )}
                   </FilterField>
                 </FilterCard>
-                <MainCard count={pending?.length} unit="人" loading={!pending}>
+                <MainCard
+                  count={pendingError ? undefined : pending?.length}
+                  unit="人"
+                  loading={!pending}
+                >
                   <Table<PtPending>
                     rowKey="userId"
                     loading={!pending}
@@ -457,7 +490,12 @@ const PartTimeSettlements: React.FC = () => {
                     pagination={false}
                     scroll={{ x: tableScrollX(pendingColumns) }}
                     locale={{
-                      emptyText: tableEmpty('没有待结算的计件', !pending),
+                      emptyText: listEmpty({
+                        loading: !pending,
+                        error: pendingError,
+                        onRetry: retryPending,
+                        empty: { title: '没有待结算的计件' },
+                      }),
                     }}
                     expandable={{
                       expandedRowRender: (r) => (
@@ -512,13 +550,19 @@ const PartTimeSettlements: React.FC = () => {
                 >
                   <Table<DailyRow>
                     rowKey="date"
-                    loading={!daily}
+                    loading={!daily && !dailyError}
                     columns={dailyColumns}
                     dataSource={daily?.rows ?? []}
                     pagination={false}
                     scroll={{ x: tableScrollX(dailyColumns) }}
                     locale={{
-                      emptyText: tableEmpty('这段时间没有计件', !daily),
+                      emptyText: listEmpty({
+                        loading: !daily && !dailyError,
+                        error: dailyError,
+                        // 换一个同样的条件对象，重新触发取数
+                        onRetry: () => setDQuery((q) => ({ ...q })),
+                        empty: { title: '这段时间没有计件' },
+                      }),
                     }}
                     summary={() =>
                       daily && daily.rows.length > 0 ? (

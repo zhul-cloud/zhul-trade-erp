@@ -58,7 +58,7 @@ import {
 import { recentRange } from '@/utils/dateRange';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount, formatMoney } from '@/utils/format';
-import { liveRequests } from '@/utils/liveRequests';
+import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -843,13 +843,16 @@ const ExpensePage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Expense[]>([]);
   const [total, setTotal] = useState(0);
-  const [monthTotal, setMonthTotal] = useState(0);
+  /** 汇总：还没取到、取失败时为 undefined，页头显示「—」，不先显示 0、不留上一次条件的合计（UI-139 harden） */
+  const [monthTotal, setMonthTotal] = useState<number>();
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
   const [error, setError] = useState<string>();
   const [drawer, setDrawer] = useState<{ editing?: Expense }>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     const q: Omit<ExpenseQuery, 'page' | 'pageSize'> = {
@@ -868,18 +871,22 @@ const ExpensePage: React.FC = () => {
         expenseApi.page({ ...q, page, pageSize }),
         expenseApi.monthTotal(q),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setMonthTotal(t);
     } catch (e) {
+      if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      // 合计按当前条件算：取失败时不留上一次条件的数（UI-139 harden）
+      setMonthTotal(undefined);
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize]);
+  }, [filters, page, pageSize, latest]);
 
   useEffect(() => {
     load();
