@@ -14,10 +14,10 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
-import { useAppTheme } from '@/theme/AppTheme';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import MediaDrawer from './MediaDrawer';
@@ -50,7 +50,6 @@ const triValue = (v: Tri) => (v === 'all' ? undefined : v === 'yes');
  * 这是按型号汇总的视图，没有单条记录的创建人、更新人，不显示四个审计列；按最近新增素材的时间倒序。
  */
 const MediaLibraryPage: React.FC = () => {
-  const { palette } = useAppTheme();
   const [search] = useSearchParams();
   const initialKeyword = search.get('keyword') ?? '';
   const [keyword, setKeyword] = useState(initialKeyword);
@@ -117,18 +116,12 @@ const MediaLibraryPage: React.FC = () => {
       width: 260,
       fixed: 'left',
       render: (_, r) => (
-        <div>
-          <button
-            type="button"
-            className="zhul-link"
-            onClick={() => setOpen(r)}
-          >
-            <b>{[r.brand, r.model].filter(Boolean).join(' · ')}</b>
-          </button>
-          <div style={{ fontSize: 12, color: palette.mute }}>
-            {r.productName || '—'}
-          </div>
-        </div>
+        <ProductCell
+          model={r.model}
+          brand={r.brand}
+          name={r.productName}
+          onClick={() => setOpen(r)}
+        />
       ),
     },
     {

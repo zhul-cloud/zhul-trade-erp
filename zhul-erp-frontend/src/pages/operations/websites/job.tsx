@@ -22,6 +22,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useTabActive } from '@/components/PageTabs/hooks';
+import ProductCell from '@/components/ProductCell';
 import { UserName } from '@/components/UserName';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -200,26 +201,6 @@ const Footer: React.FC<{
   );
 };
 
-const Product: React.FC<{ brand?: string; model: string; name?: string }> = ({
-  brand,
-  model,
-  name,
-}) => {
-  const { palette } = useAppTheme();
-  return (
-    <div>
-      <span style={{ color: palette.sub }}>{brand || '—'}</span>
-      <span style={{ color: palette.mute }}> · </span>
-      <b>{model}</b>
-      {name && (
-        <div style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}>
-          {name}
-        </div>
-      )}
-    </div>
-  );
-};
-
 // ================================================================ 导入预览
 
 const ImportView: React.FC<{
@@ -262,7 +243,7 @@ const ImportView: React.FC<{
       key: 'product',
       width: 220,
       render: (_, m) => (
-        <Product brand={m.brand} model={m.model} name={m.name} />
+        <ProductCell brand={m.brand} model={m.model} name={m.name} />
       ),
     },
     {
@@ -717,7 +698,7 @@ const CompareView: React.FC<{
       title: '商品',
       key: 'product',
       width: 220,
-      render: (_, d) => <Product brand={brands[d.model]} model={d.model} />,
+      render: (_, d) => <ProductCell brand={brands[d.model]} model={d.model} />,
     },
     {
       title: '字段',

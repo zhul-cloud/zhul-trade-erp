@@ -83,6 +83,15 @@ export const hiddenCount = (
   items.filter((r) => r.left < box.left - 1 || r.right > box.right + 1).length;
 
 /**
+ * 右端放不下的标签：先不显示，右边留空，不露半个标签（左端靠吸附从整个标签开始，S7）；
+ * 它们和左边滚出去的一样算在「+N」里，点开下拉能看到全部
+ */
+export const cutOnRight = (
+  box: { right: number },
+  items: { key: string; right: number }[],
+) => items.filter((r) => r.right > box.right + 1).map((r) => r.key);
+
+/**
  * 让第 index 个标签完整露出的滚动位置（ui-redesign S7、R22 方案 B）：左端总从一个完整标签开始，
  * 不停在标签中间。已经完整露出时返回 null，不滚动。tabs 为各标签相对标签条的左边距和宽度
  */
@@ -151,8 +160,12 @@ export const TabBar: React.FC<{ tree: MenuTree }> = ({ tree }) => {
   const strip = useRef<HTMLDivElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(0);
-  // 哪一侧还有标签：那一侧边缘显示内阴影
-  const [edges, setEdges] = useState({ left: false, right: false });
+  // 左边还有标签时左缘显示内阴影；右边放不下的标签不显示（见 cutOnRight），不用阴影
+  const [leftEdge, setLeftEdge] = useState(false);
+  const [cut, setCut] = useState<string[]>([]);
+  // measure 在缩放回调里也会调用，用 ref 读当前标签：当前标签无论如何都不藏
+  const activeRef = useRef(s.active);
+  activeRef.current = s.active;
 
   /** 各标签相对标签条的位置（标签条是它们的定位父级） */
   const tabBoxes = useCallback(
@@ -175,20 +188,18 @@ export const TabBar: React.FC<{ tree: MenuTree }> = ({ tree }) => {
     const el = strip.current;
     const box = el?.getBoundingClientRect();
     if (!el || !box) return;
-    setHidden(
-      hiddenCount(
-        box,
-        [...refs.current.values()].map((x) => x.getBoundingClientRect()),
-      ),
-    );
-    const left = el.scrollLeft > 1;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setEdges((old) =>
-      old.left === left && old.right === right ? old : { left, right },
-    );
+    const rects = [...refs.current.entries()].map(([key, x]) => {
+      const r = x.getBoundingClientRect();
+      return { key, left: r.left, right: r.right };
+    });
+    setHidden(hiddenCount(box, rects));
+    const next = cutOnRight(box, rects).filter((k) => k !== activeRef.current);
+    setCut((old) => (old.join('|') === next.join('|') ? old : next));
+    setLeftEdge(el.scrollLeft > 1);
   }, []);
 
-  useEffect(() => {
+  /** 补末尾留白、把当前标签完整滚进来，再量哪些标签没露出来 */
+  const reveal = useCallback(() => {
     fitPad();
     const el = strip.current;
     const index = s.tabs.findIndex((t) => t.menuPath === s.active);
@@ -202,6 +213,10 @@ export const TabBar: React.FC<{ tree: MenuTree }> = ({ tree }) => {
     }
     measure();
   }, [s.active, s.tabs, measure, tabBoxes, fitPad]);
+
+  useEffect(() => {
+    reveal();
+  }, [reveal]);
 
   // 鼠标滚轮（纵向）在标签栏上换成左右翻动，一次一个标签；触控板横向滑动走浏览器原生滚动
   useEffect(() => {
@@ -225,16 +240,16 @@ export const TabBar: React.FC<{ tree: MenuTree }> = ({ tree }) => {
     return () => el.removeEventListener('wheel', onWheel);
   }, [tabBoxes]);
 
+  // 标签条变窄（「+N」第一次出现、窗口缩小、侧栏展开）或标签文字变宽时，重新把当前标签滚进来；
+  // 只量不滚的话，刚打开的最右一个标签会被挤出右边界
   useEffect(() => {
     const el = strip.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => {
-      fitPad();
-      measure();
-    });
+    const ro = new ResizeObserver(() => reveal());
     ro.observe(el);
+    for (const tab of refs.current.values()) ro.observe(tab);
     return () => ro.disconnect();
-  }, [measure, fitPad]);
+  }, [reveal]);
 
   /** 关掉的标签里有未保存修改时先确认 */
   const confirmClose = (closing: Tab[], run: () => void) => {
@@ -384,6 +399,7 @@ export const TabBar: React.FC<{ tree: MenuTree }> = ({ tree }) => {
                     borderBottom: `2px solid ${on ? palette.link : 'transparent'}`,
                     paddingTop: 2,
                     userSelect: 'none',
+                    visibility: cut.includes(t.menuPath) ? 'hidden' : undefined,
                   }}
                 >
                   {t.pinned && <House size={14} style={{ flex: 'none' }} />}
@@ -433,23 +449,19 @@ export const TabBar: React.FC<{ tree: MenuTree }> = ({ tree }) => {
             style={{ flex: 'none', marginInlineStart: -TAB_GAP }}
           />
         </div>
-        {(['left', 'right'] as const).map(
-          (side) =>
-            edges[side] && (
-              <span
-                key={side}
-                aria-hidden
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  [side]: 0,
-                  width: 16,
-                  pointerEvents: 'none',
-                  boxShadow: edgeShadow(side, mode === 'light'),
-                }}
-              />
-            ),
+        {leftEdge && (
+          <span
+            aria-hidden
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: 16,
+              pointerEvents: 'none',
+              boxShadow: edgeShadow('left', mode === 'light'),
+            }}
+          />
         )}
       </div>
       {hidden > 0 && (

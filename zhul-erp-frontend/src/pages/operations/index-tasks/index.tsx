@@ -1,4 +1,4 @@
-import { Link, useAccess, useSearchParams } from '@umijs/max';
+import { useAccess, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Input, Select, Table } from 'antd';
 import {
@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -25,6 +24,7 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { auditColumns } from '@/components/UserName';
 import {
@@ -284,27 +284,13 @@ const IndexTasksPage: React.FC = () => {
       title: '商品',
       key: 'product',
       width: 170,
-      render: (_, r) =>
-        r.model ? (
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: palette.sub }}>
-              {r.brandName || '—'}
-            </div>
-            {/* 型号单行省略，不在连字符处折成两行 */}
-            {r.productId ? (
-              <Link
-                to={`/operations/listings/${r.productId}`}
-                style={{ display: 'block' }}
-              >
-                <EllipsisText text={<b>{r.model}</b>} tip={r.model} />
-              </Link>
-            ) : (
-              <EllipsisText text={<b>{r.model}</b>} tip={r.model} />
-            )}
-          </div>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
+      render: (_, r) => (
+        <ProductCell
+          model={r.model}
+          brand={r.brandName}
+          to={r.productId ? `/operations/listings/${r.productId}` : undefined}
+        />
+      ),
     },
     {
       title: '搜索引擎',
@@ -334,12 +320,17 @@ const IndexTasksPage: React.FC = () => {
           <ProgressCell r={r} />
         ),
     },
-    {
-      title: '上线时间',
-      key: 'onlineTime',
-      width: 120,
-      render: (_, r) => <OnlineCell r={r} />,
-    },
+    // 「Google 待提交」的时间列就是上线时间，这一页不再提供同名的可选列
+    ...(tab === 'google_pending'
+      ? []
+      : [
+          {
+            title: '上线时间',
+            key: 'onlineTime',
+            width: 120,
+            render: (_: unknown, r: IndexRecord) => <OnlineCell r={r} />,
+          },
+        ]),
     {
       title: '备注',
       dataIndex: 'remark',
