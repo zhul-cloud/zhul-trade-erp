@@ -437,7 +437,7 @@ const PendingTab: React.FC<{
                 }
               }}
             />
-            <CellAlert>补传截图</CellAlert>
+            <CellAlert>还没截图</CellAlert>
           </Space>
         ) : (
           <CellAlert>原单据没有截图</CellAlert>

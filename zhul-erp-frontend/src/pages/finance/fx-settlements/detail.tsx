@@ -76,7 +76,7 @@ const FxSettlementDetail: React.FC = () => {
         onRetry={load}
         action={
           <Button onClick={() => history.push('/finance/fx-settlements')}>
-            返回结汇管理
+            去结汇管理
           </Button>
         }
       />

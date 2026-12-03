@@ -89,6 +89,7 @@ const RULE_NAMES = new Set([
 /**
  * 用词表（ui-design-patterns「用词表」，UI-139 C16）：界面文字里不用的说法 → 统一的说法。
  * 只查代码里的字符串和 JSX 文字，注释不查；确认框、警告条里的文字同样不查。改这里时同步规范里的用词表。
+ * 第三项可选：匹配用的正则（默认按字面匹配第一项），只用来收窄范围，命中的文字仍须等于第一项。
  */
 const GLOSSARY = [
   ['模版', '模板'],
@@ -102,6 +103,13 @@ const GLOSSARY = [
   ['老供应商', '供应商（COUNTERPARTY_LABEL）'],
   ['平台店铺', '线上店铺（COUNTERPARTY_LABEL）'],
   ['上传内容包', '上传资料包 / 上传营销包（和打开它的按钮同名）'],
+  ['修改出运信息', '修改运单与运费（按钮和弹窗同名）'],
+  // 只查后面没写对象的「去添加」；「去添加供应商」这类写明对象的不报
+  [
+    '去添加',
+    '写明添加什么，如「添加 EUR 账户」（按钮写动词 + 对象）',
+    /去添加(?!\s*[\u4e00-\u9fa5A-Za-z0-9{$])/.source,
+  ],
   ['结汇单列表', '结汇单（页签写对象名，不加「列表」）'],
   [
     '交快递',
@@ -112,7 +120,9 @@ const GLOSSARY = [
     '业务说法：型号查重写「查重写法」「按 … 查重（不分大小写，忽略空格和符号）」，需求阶段写「待归类」',
   ],
 ];
-const GLOSSARY_RE = new RegExp(GLOSSARY.map(([bad]) => bad).join('|'));
+const GLOSSARY_RE = new RegExp(
+  GLOSSARY.map(([bad, , re]) => re ?? bad).join('|'),
+);
 
 /**
  * 类别、属性标签（不是流程状态）：用灰或属性色（blue / purple / magenta / indigo / plum / brown / olive），

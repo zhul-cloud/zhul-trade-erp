@@ -372,6 +372,20 @@ describe('lint:ui', () => {
       'glossary:error',
     );
     expect(rules('<Button>交快递</Button>')).toContain('glossary:error');
+    // 按钮和弹窗同名、按钮写动词 + 对象（UI-139 clarify）
+    expect(rules('<Button>修改出运信息</Button>')).toContain('glossary:error');
+    expect(rules('<Button>去添加</Button>')).toContain('glossary:error');
+    expect(rules("const t = '去添加';")).toContain('glossary:error');
+    // 写明对象的「去添加 + 对象」不报
+    expect(rules('<Button>去添加供应商</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>去添加{currency}账户</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>添加 EUR 账户</Button>')).not.toContain(
+      'glossary:error',
+    );
     const [hit] = checkSource('<Button>下载示例模版</Button>', PAGE);
     expect(hit.message).toContain('不写「模版」，写模板');
     // 统一后的说法、注释里的旧说法不报
