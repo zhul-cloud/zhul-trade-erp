@@ -12,7 +12,7 @@ import {
   Upload,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Check, FileText, Info, Paperclip, Rocket } from 'lucide-react';
+import { Check, FileText, Info, Paperclip, Ship } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -345,7 +345,7 @@ export const DocsModal: React.FC<{
         aria-label="付款参考"
       />
       <div style={{ fontSize: 12, color: palette.mute, marginTop: 14 }}>
-        <Info size="1em" /> 用「业务设置 → 单据模板」里的默认 CI、PL 模版。CI
+        <Info size="1em" /> 用「业务设置 → 单据模板」里的默认 CI、PL 模板。CI
         取订单的型号、英文描述、HS 编码、单价与费用行；PL
         取装箱记录，箱的尺寸重量写在箱内第一行并合并单元格。重新生成时同一组订单编号不变。
       </div>
@@ -522,7 +522,7 @@ export const ShipModal: React.FC<{
       destroyOnHidden
       title={
         <span>
-          <Rocket size="1em" /> {update ? '修改运单与运费' : '登记出运'} ·{' '}
+          <Ship size="1em" /> {update ? '修改运单与运费' : '登记出运'} ·{' '}
           {sh.shNo}
         </span>
       }
@@ -531,7 +531,7 @@ export const ShipModal: React.FC<{
           <Button onClick={onClose}>取消</Button>
           <Button
             type="primary"
-            icon={<Rocket size="1em" />}
+            icon={update ? undefined : <Ship size="1em" />}
             loading={busy}
             onClick={submit}
           >

@@ -1,6 +1,7 @@
 import { Select } from 'antd';
 import { ArrowLeftRight, Bot } from 'lucide-react';
 import React, { useMemo } from 'react';
+import { categoryLabel } from '@/utils/categoryName';
 import { Pill } from '../components/Pills';
 import type {
   CategoryOption,
@@ -143,7 +144,7 @@ export const RechooseSelect: React.FC<{
   onChange: (v: number) => void;
 }> = ({ row, categories, value, onChange }) => {
   const options = useMemo(() => {
-    const name = (c: CategoryOption) => c.categoryNameZh || c.categoryName;
+    const name = (c: CategoryOption) => categoryLabel(c);
     const label = (c: CategoryOption) =>
       c.id === row.aiCategoryId ? `${name(c)}（AI 建议）` : name(c);
     const subs = categories.filter((c) => c.parentId);
@@ -161,7 +162,7 @@ export const RechooseSelect: React.FC<{
       ...(mine.length
         ? [
             {
-              label: `${row.categoryNameZh || row.categoryName}（当前一级品类）`,
+              label: `${categoryLabel(row)}（当前一级品类）`,
               options: mine.map(toOption),
             },
           ]

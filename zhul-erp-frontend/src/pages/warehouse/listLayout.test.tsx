@@ -59,7 +59,7 @@ it('采购入库：状态在搜索条件栏，切到已入库请求入库单', a
   expect(screen.getByText('共 0 张')).toBeTruthy();
 });
 
-it('销售出库：状态下拉带数量，切到待交快递按状态查询', async () => {
+it('销售出库：状态下拉带数量，切到待交货代按状态查询', async () => {
   const bodies: Record<string, unknown>[] = [];
   (request as jest.Mock).mockImplementation(
     (url: string, opt?: { data?: Record<string, unknown> }) => {
@@ -72,7 +72,7 @@ it('销售出库：状态下拉带数量，切到待交快递按状态查询', a
   render(React.createElement(App, null, React.createElement(Outbounds)));
   expect(await screen.findByText('待打包 · 2')).toBeTruthy();
   const before = bodies.length;
-  await pickStatus(/^待交快递 · 5$/);
+  await pickStatus(/^待交货代 · 5$/);
   await waitFor(() => expect(bodies.length).toBeGreaterThan(before));
   expect(bodies[bodies.length - 1].status).not.toEqual(bodies[0].status);
   expect(within(document.body).queryByRole('radio')).toBeNull();

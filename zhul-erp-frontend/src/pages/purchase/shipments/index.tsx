@@ -20,7 +20,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
-import { auditColumns } from '@/pages/purchase/components';
+import { auditColumns, COUNTERPARTY_LABEL } from '@/pages/purchase/components';
 import { PATHS as SALES_PATHS } from '@/pages/sales/components';
 import {
   ArrivalCell,
@@ -150,7 +150,10 @@ const ShipmentsTab: React.FC = () => {
         <div style={{ minWidth: 0 }}>
           {/* 长公司名单行省略，悬停看全名（同客户列，D21 行高） */}
           {ellipsisRender(v)}
-          {sub(palette.mute, r.shop ? '平台店铺' : '供应商')}
+          {sub(
+            palette.mute,
+            r.shop ? COUNTERPARTY_LABEL.shop : COUNTERPARTY_LABEL.supplier,
+          )}
         </div>
       ),
     },

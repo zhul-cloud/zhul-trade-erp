@@ -371,14 +371,14 @@ public class OutboundService {
         if (forwarders.size() > 1) {
             throw new BizException("只能把同一家货代的销售出库单合成一票");
         }
-        requireWholeGroups(obs, "要一起交快递");
+        requireWholeGroups(obs, "要一起交货代");
         for (OutboundOrderDO ob : obs) {
             if (ob.getStatus() != LogisticsConstants.OB_PACKED) {
-                throw new BizException(ob.getObNo() + (ob.getStatus() == LogisticsConstants.OB_PENDING ? " 还没打包" : " 不是待交快递的状态"));
+                throw new BizException(ob.getObNo() + (ob.getStatus() == LogisticsConstants.OB_PENDING ? " 还没打包" : " 不是待交货代的状态"));
             }
         }
         if (req.getSentDate().isAfter(LocalDate.now())) {
-            throw new BizException("发出日期不能晚于今天");
+            throw new BizException("寄出日期不能晚于今天");
         }
         Long me = currentUser.resolve();
         CourierWaybillDO w = new CourierWaybillDO();
@@ -405,8 +405,8 @@ public class OutboundService {
         freight.allocateDomestic(w.getId(), w.getFreight(), ids);
         progress.sync(soItemIds(ids));
         String sent = (w.getCarrier() + " " + w.getTrackingNo()).trim() + "，运费 CNY " + w.getFreight();
-        obs.forEach(ob -> docLogs.add(DocumentType.OB, ob.getId(), "交快递", sent));
-        logService.recordOperateLog(LogisticsConstants.MENU_OUTBOUND, "交国内快递", null, Map.of("outbounds",
+        obs.forEach(ob -> docLogs.add(DocumentType.OB, ob.getId(), "交货代", sent));
+        logService.recordOperateLog(LogisticsConstants.MENU_OUTBOUND, "交货代", null, Map.of("outbounds",
                 obs.stream().map(OutboundOrderDO::getObNo).toList(), "tracking", (w.getCarrier() + " " + w.getTrackingNo()).trim(),
                 "freight", "CNY " + w.getFreight()));
         followupHooks.ordersChanged(obs.stream().map(OutboundOrderDO::getSoId).toList());
@@ -458,7 +458,7 @@ public class OutboundService {
         for (OutboundOrderDO ob : targets) {
             logService.recordOperateLog(LogisticsConstants.MENU_OUTBOUND, "撤销交货代", Map.of("obNo", ob.getObNo(), "status", "已交货代"),
                     Map.of("obNo", ob.getObNo(), "status", "已打包", "reason", reason.trim()));
-            docLogs.add(DocumentType.OB, ob.getId(), "撤销交快递", reason.trim());
+            docLogs.add(DocumentType.OB, ob.getId(), "撤销交货代", reason.trim());
         }
         followupHooks.ordersChanged(targets.stream().map(OutboundOrderDO::getSoId).toList());
         return detail(id, false);

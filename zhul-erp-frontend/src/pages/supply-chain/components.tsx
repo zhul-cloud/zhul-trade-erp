@@ -22,6 +22,7 @@ import {
 import { categoryGroups } from '@/pages/supplier/productScope';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import {
   COVER_NAMES,
   type Demand,
@@ -371,7 +372,7 @@ export const useOptions = () => {
     /** 一级品类 */
     tops: tree.map((t) => ({
       value: t.id,
-      label: t.categoryNameZh || t.categoryName,
+      label: categoryLabel(t),
     })),
   };
 };

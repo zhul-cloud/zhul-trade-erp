@@ -84,7 +84,7 @@ public class FactTaskService {
         productFinder.lockActive(productId);
         ProductFactTaskDO fact = lockOrCreate(productId);
         if (verified(fact)) {
-            throw BizException.of(ProductErrorCodes.FACTS_ALREADY_VERIFIED, "资料已核对，之后没有再导入资料包");
+            throw BizException.of(ProductErrorCodes.FACTS_ALREADY_VERIFIED, "资料已核，之后没有再导入资料包");
         }
         LocalDateTime now = LocalDateTime.now().withNano(0);
         if (fact.getImportedAt() != null && now.isBefore(fact.getImportedAt())) {

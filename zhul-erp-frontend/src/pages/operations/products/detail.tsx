@@ -11,11 +11,11 @@ import { UploadDrawer } from '@/pages/product/fact-tasks/UploadDrawer';
 import { ImportRecordList } from '@/pages/product/products/cards/ImportRecords';
 import {
   FactsSummary,
+  factsStage,
   factsVerified,
   PLATFORM_META,
   PlatformChips,
   PlatformPanel,
-  STAGES,
   useProductContent,
 } from '@/pages/product/products/cards/SeoCard';
 import {
@@ -26,6 +26,7 @@ import {
   readBizError,
 } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import { tableScrollX } from '@/utils/tableScroll';
 
 type Tab = 'keywords' | MarketingPlatform | 'records';
@@ -197,8 +198,8 @@ const OperationsProductDetail: React.FC = () => {
         title={label}
         help="本公司 · 只列本公司启用的平台"
         tags={
-          <Pill tone={verified ? 'green' : 'orange'}>
-            {verified ? '资料已核对' : STAGES[data.status]?.text}
+          <Pill tone={factsStage(data.status).tone}>
+            {factsStage(data.status).text}
           </Pill>
         }
         sub={
@@ -210,10 +211,7 @@ const OperationsProductDetail: React.FC = () => {
               flexWrap: 'wrap',
             }}
           >
-            {[
-              product.productName,
-              product.categoryNameZh || product.categoryName,
-            ]
+            {[product.productName, categoryLabel(product)]
               .filter(Boolean)
               .join(' · ')}
             <PlatformChips progress={data} platforms={data.platforms} />

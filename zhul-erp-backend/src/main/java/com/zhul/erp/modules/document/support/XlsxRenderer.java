@@ -57,7 +57,7 @@ public final class XlsxRenderer {
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(template))) {
             XlsxTemplateInspector.Layout layout = XlsxTemplateInspector.inspect(wb, docType, true);
             if (!layout.ok()) {
-                throw new BizException(typeName + "模版有问题：" + layout.problems().get(0));
+                throw new BizException(typeName + "模板有问题：" + layout.problems().get(0));
             }
             XSSFSheet sheet = wb.getSheetAt(0);
             int itemRow = layout.itemRow();
@@ -95,7 +95,7 @@ public final class XlsxRenderer {
             wb.write(out);
             return out.toByteArray();
         } catch (IOException e) {
-            throw new BizException(typeName + "模版无法打开，请检查是否为有效的 Excel 文件", e);
+            throw new BizException(typeName + "模板无法打开，请检查是否为有效的 Excel 文件", e);
         }
     }
 

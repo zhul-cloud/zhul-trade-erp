@@ -2640,7 +2640,7 @@ const PiDetail: React.FC = () => {
       </div>
       <div style={{ fontSize: 12, color: palette.mute, marginBottom: 12 }}>
         停止输入 1
-        秒后自动刷新；不显示采购成本、毛利率与净利润；公章、签名来自模版
+        秒后自动刷新；不显示采购成本、毛利率与净利润；公章、签名来自模板
       </div>
       {!draft.buyer ? (
         <Alert type="info" showIcon title="填写买方后显示预览" />

@@ -150,7 +150,7 @@ export const TextQuoteModal: React.FC<{
     >
       <Callout style={{ marginBottom: 12 }}>
         复制后直接粘贴到
-        WhatsApp、阿里巴巴国际站等聊天窗口；这里的修改只影响本次发送，不改模版。
+        WhatsApp、阿里巴巴国际站等聊天窗口；这里的修改只影响本次发送，不改模板。
       </Callout>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -211,7 +211,7 @@ export const TextQuoteModal: React.FC<{
           color: palette.mute,
         }}
       >
-        <span>使用模版：文字报价 V{version ?? '—'}（默认）</span>
+        <span>使用模板：文字报价 V{version ?? '—'}（默认）</span>
         <span>
           单价去掉末尾 0 · 货况货期取字典英文名 · 不含采购成本价与毛利率
         </span>

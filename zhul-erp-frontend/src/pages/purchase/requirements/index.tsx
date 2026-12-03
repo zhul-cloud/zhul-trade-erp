@@ -67,6 +67,7 @@ import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   auditColumns,
+  COUNTERPARTY_LABEL,
   CounterpartyPicker,
   counterpartyReady,
   counterpartyTitle,
@@ -111,7 +112,7 @@ const overdueText = (h: number) =>
 export const HELP = {
   page: '渠道已定的型号会自动排进草稿采购订单；点「去下单」打开对应的草稿，填价、确认下单',
   keyword: '可搜：销售订单编号、客户名称或简称、型号、描述',
-  source: '「还没定」：没有回价，要选老供应商或填平台和店铺',
+  source: '「还没定」：没有回价，要选供应商或填平台和店铺',
   inDraft: '还有没下单的型号里，已排进草稿采购订单的个数',
   unassigned:
     '还没排进采购订单、也没指定采购员的型号；指派后会出现在采购员的列表里',
@@ -765,8 +766,8 @@ const RequirementList: React.FC = () => {
             value={draftFilters.sourceType}
             onChange={(v) => applyNow({ sourceType: v })}
             options={[
-              { value: 'supplier', label: '老供应商' },
-              { value: 'shop', label: '线上店铺' },
+              { value: 'supplier', label: COUNTERPARTY_LABEL.supplier },
+              { value: 'shop', label: COUNTERPARTY_LABEL.shop },
               { value: 'none', label: withCount('还没定', stats?.unplanned) },
             ]}
             aria-label="向谁买"

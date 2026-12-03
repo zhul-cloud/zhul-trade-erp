@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { checkSource } = require('./lint-ui');
+const { checkSource, GLOSSARY } = require('./lint-ui');
 
 const PAGE = path.join('src', 'pages', 'sales', 'demo.tsx');
 const COMP = path.join('src', 'components', 'Demo', 'index.tsx');
@@ -363,6 +363,78 @@ describe('lint:ui', () => {
     expect(rules("const a = { fontFamily: 'IBM Plex Mono' };")).toContain(
       'ibm-plex:error',
     );
+  });
+
+  it('用词表：不用的说法报错并给出统一说法，注释和确认框不查（UI-139 C16）', () => {
+    expect(rules('<Button>下载示例模版</Button>')).toContain('glossary:error');
+    expect(rules("const t = '最后修改人';", COMP)).toContain('glossary:error');
+    expect(rules("{ value: 'supplier', label: '老供应商' }")).toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>交快递</Button>')).toContain('glossary:error');
+    const [hit] = checkSource('<Button>下载示例模版</Button>', PAGE);
+    expect(hit.message).toContain('不写「模版」，写模板');
+    // 统一后的说法、注释里的旧说法不报
+    expect(rules('<Button>下载示例模板</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('// 原「交快递」改名为交货代\nconst a = 1;')).not.toContain(
+      'glossary:error',
+    );
+    expect(
+      rules("modal.confirm({ title: '资料已核对？', content: '' });"),
+    ).not.toContain('glossary:error');
+  });
+
+  it('用词表与规范文档一致：每个不用的说法都写进了 ui-design-patterns「用词表」', () => {
+    const fs = require('node:fs');
+    const doc = fs.readFileSync(
+      path.join(
+        __dirname,
+        '..',
+        '..',
+        '.claude',
+        'context',
+        'ui-design-patterns.md',
+      ),
+      'utf8',
+    );
+    const at = doc.indexOf('\n## 用词表');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const end = doc.indexOf('\n## ', at + 1);
+    const section = doc.slice(at, end < 0 ? undefined : end);
+    for (const [bad] of GLOSSARY) expect(section).toContain(bad);
+  });
+
+  it('内部名称与技术枚举不外露（UI-139 C17）', () => {
+    expect(rules('<p>支持 llm-wiki 商品文件</p>')).toContain(
+      'internal-name:error',
+    );
+    expect(
+      rules("const o = [{ label: 'STRING', value: 'STRING' }];", COMP),
+    ).toContain('internal-name:error');
+    expect(rules("const o = [{ label: 'ROLE_WH', value: 1 }];")).toContain(
+      'internal-name:error',
+    );
+    // 贸易术语、单个缩写是正常说法；value 写枚举原值不算外露
+    expect(rules("const o = [{ label: 'FOB', value: 'FOB' }];")).not.toContain(
+      'internal-name:error',
+    );
+    expect(
+      rules("const o = [{ label: '文本', value: 'STRING' }];"),
+    ).not.toContain('internal-name:error');
+    expect(rules('// 解析 llm-wiki 商品文件\nconst a = 1;')).not.toContain(
+      'internal-name:error',
+    );
+  });
+
+  it('单号列表头不写笼统的「编号」', () => {
+    expect(
+      rules("const c = [{ title: '编号', dataIndex: 'payableNo' }];"),
+    ).toContain('doc-no-title:error');
+    expect(
+      rules("const c = [{ title: '应付单号', dataIndex: 'payableNo' }];"),
+    ).not.toContain('doc-no-title:error');
   });
 
   it('常识性套话报错，「保存后生效」只提示', () => {

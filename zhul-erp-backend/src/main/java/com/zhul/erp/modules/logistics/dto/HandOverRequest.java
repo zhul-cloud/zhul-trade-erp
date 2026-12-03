@@ -22,7 +22,7 @@ public class HandOverRequest {
     private String carrier;
     @Size(max = 64, message = "快递单号不能超过64个字")
     private String trackingNo;
-    @NotNull(message = "请填写发出日期")
+    @NotNull(message = "请填写寄出日期")
     private LocalDate sentDate;
     @NotNull(message = "请填写运费")
     @DecimalMin(value = "0", message = "运费不能为负数")

@@ -29,7 +29,7 @@ const STATUS_NAMES: Record<string, string> = {
 };
 
 /**
- * 导入 llm-wiki 的 GSC、Bing、Yandex 索引追踪表（Markdown）：先预览更新、新建、不变、跳过，确认后导入。
+ * 导入 Google、Bing、Yandex 的索引追踪表（Markdown，原为 llm-wiki 维护的 GSC 追踪表）：先预览更新、新建、不变、跳过，确认后导入。
  * 只往前更新：已收录的不会改回未收录。站点管理和收录任务页共用。
  */
 export const ImportModal: React.FC<{
@@ -220,7 +220,7 @@ export const ImportModal: React.FC<{
               <FileUp size={24} color={palette.mute} aria-hidden />
               <div>选择或拖入追踪表</div>
               <div style={{ fontSize: 12, color: palette.mute }}>
-                llm-wiki 的 GSC、Bing、Yandex 索引追踪表（Markdown）
+                索引追踪表（Markdown，含 Google、Bing、Yandex 的收录状态）
               </div>
             </div>
           </Upload.Dragger>
