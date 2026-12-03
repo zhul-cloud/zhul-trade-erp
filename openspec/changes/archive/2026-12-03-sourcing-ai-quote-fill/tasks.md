@@ -6,7 +6,7 @@
 ## 2. AI 技能
 
 - [x] 2.1 `scripts/ai-orchestrator/skills/sourcing-quote-parse/SKILL.md`：输入输出 JSON 约定，覆盖价格在前在后、一行多个型号、含税写法、货期区间、整段通用说明（编排服务 `call_quote_parse` / `sanitize_quote_parse`，`test_server.py` 的 `QuoteParseTest`）
-- [ ] 2.2 用 10 段真实报价样本（脱敏）做识别测试，记录准确率（待办：本地编排服务的订阅未登录、没有可用的 API Key，调不到真实模型；需要先登录订阅或提供测试 Key）
+- [ ] 2.2 用 10 段真实报价样本（脱敏）做识别测试，记录准确率（待办：本地编排服务的订阅未登录、没有可用的 API Key，调不到真实模型；需要先登录订阅或提供测试 Key） （2026-12-03 用户确认生产验收通过后归档，未做真实样本准确率测试，按生产实际使用验收）
 
 ## 3. 后端
 
