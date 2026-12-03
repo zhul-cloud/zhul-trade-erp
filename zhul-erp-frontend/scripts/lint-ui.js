@@ -73,6 +73,8 @@ const RULE_NAMES = new Set([
   'required-star',
   'mono-font',
   'confirm-prefix',
+  'fail-toast',
+  'summary-zero',
 ]);
 
 /**
@@ -266,6 +268,23 @@ const LINE_RULES = [
     message:
       '金额写「币种代码 + 空格 + 金额」（formatAmount），不用 ¥ 符号（ui-design-patterns「金额显示」，复审 S8）',
     re: /['"`]¥/,
+  },
+  {
+    id: 'fail-toast',
+    level: 'error',
+    message:
+      '失败提示要写原因（UI-139 C6）：请求层已经按后端原因弹过提示的（没设 skipErrorHandler）删掉这条，不要再叠一条「保存失败」；静默请求用 readBizError(e).message；列表、抽屉取数失败用错误态（listEmpty 的 error、ErrorHint），不只弹提示',
+    // 只有「动作 + 失败」（可带「，请稍后重试」），没有原因也没有下一步；「复制失败，请手动选中复制」这类带做法的不算
+    re: /\bmessage\.(error|warning)\(\s*(['"`])[^'"`$]{0,12}失败(，?请?(稍后)?(重试|再试)。?)?\2\s*[,)]/,
+  },
+  {
+    id: 'summary-zero',
+    level: 'error',
+    pages: true,
+    message:
+      '汇总数字在数据回来前传 undefined（PageHeader summary、SummaryBar 显示「—」），不用 `?? 0` 先显示 0 再跳成真数；带单位的先判断汇总回来没有再拼（s ? 拼好的文字 : undefined）（UI-139 C7）',
+    // 直接写、写在模板字符串里（`${a?.b ?? 0} 张`）、包在函数调用里（fmt(a?.b ?? 0)）都算
+    re: /\bvalue:\s*(?:`\$\{\s*|[\w.]+\(\s*)?[\w.]+\?\.[\w.?]+\s*\?\?\s*0\b(?!\.\d)/,
   },
   {
     id: 'filler-maybe',

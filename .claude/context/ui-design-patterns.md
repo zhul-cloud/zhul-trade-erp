@@ -227,12 +227,15 @@
 - **不写常识性说明**：如「点击进入对应列表」「保存后生效」「点击可跳转」。可点的数字和链接带右箭头或主题色，已经说明能点。
 - **确认弹窗和警告条的文字原样保留**，只换样式和位置。例外：危险确认（`useConfirmDanger`）的标题与按钮按组件规则写——标题写明对象（「禁用「华东一区」？」），按钮写动作（「禁用」），不加「确认」；说明后果的内容原样保留（2026-11-26 用户确认，复审 9.1 第二轮待定 D）。
 - **数据视图的六种状态**（公共组件 `EmptyState` 等统一实现）：
-  - 首次加载：骨架行（`TableSkeleton`，表格的 `tableEmpty`、`listEmpty` 加载中自动用），与真实行同高，延迟 300ms 出现，表格里有骨架时不叠转圈；第一次加载中不显示「共 0 条」；
+  - 首次加载：骨架行（`TableSkeleton`，表格的 `tableEmpty`、`listEmpty` 加载中自动用），与真实行同高，延迟 300ms 出现，表格里有骨架时不叠转圈；第一次加载中不显示「共 0 条」：列表的 `loading` 初值写 `true`，总数传 `MainCard` 的 `count`（还没有总数时传 `undefined`），不在 `left` 里自己拼「共 N 条」；页头汇总（`PageHeader` 的 `summary`、`SummaryBar`）数据未到时 `value` 传 `undefined`，显示次要色「—」，不写 `?? 0` 先显示 0 再跳成真数（lint:ui `summary-zero`）；国家清单登录后预加载（`preloadCountries`），`CountryText` 在清单到达前显示灰条占位，不先显示英文加地球图标（UI-139 C7）；
   - 结果数一律传给 `MainCard` 的 `count` + `loading`，不在页面里自己按 loading 隐藏：重新查询时保留上次的数，否则结果为 0 时它每查一次就消失再出现，后面的快捷筛选左右跳（2026-11-27 售后管理实测跳 52px）；
   - 重新查询（翻页、筛选、排序）：保留旧数据变淡、不能点，中间转圈（antd 表格默认），转圈和变淡延迟 300ms，快的请求不闪（`global.less`「列表加载」）。2026-11-25 更正（复审 S17，对比图 R23，用户选 A）：原写顶部 2px 进度条，但 Ant Design、Polaris、Atlassian 的数据表都用变淡加转圈，细条在宽屏上离视线远、翻页时容易没注意到在加载；
-  - 空（首次使用）：说明原因或下一步，有可做的操作时给一个按钮；
+  - 空（首次使用）：说明原因或下一步，有可做的操作时给一个按钮（如「新建运费账单」「新增岗位」「去库存月结」），用默认按钮，页头已经有主按钮；不写「点右上角『新增』」让人去页面另一头找；
   - 无结果（筛选后）：写「没有符合条件的…」并给「清空筛选」；
-  - 错误：说明原因加「重试」，保留已填的条件；
+  - 默认视图为空（默认只看待办状态，待办都处理完了）：写结论（「退货都已入库」「需求都已下单」），给「查看全部」，有别的待办时再给一个去处理的按钮（「看待处理 · 2」）；不写「没有符合条件的…换个筛选条件试试」，否则用户以为数据丢了（UI-139 C5）；
+  - 错误：说明原因（`readBizError(e).message`）加「重试」，保留已填的条件。列表、抽屉、弹窗取数失败都就地显示错误态，不只弹提示后显示「没有数据」或一片空白；请求层（没设 `skipErrorHandler`）已经按后端原因弹过提示的，页面不再叠一条「保存失败」，静默请求的提示写原因（lint:ui `fail-toast`）。AI 任务的失败原因用 `AiFailReason`（换成用户说法，原文放悬停）；
+  - 表格没有行（空状态、首次加载的骨架）时不横向滚动：`global.less` 统一关掉，页面不用处理；
+  - 可选的子表（如费用单「分摊到订单型号」）为空时用一行版（`tableEmpty(文字, false, true)` 或 `listEmpty({ compact: true })`），不用大号空状态占半屏；
   - 无权限：锁形图标，写明需要的权限，不能显示成空。
   - 另有业务限制（如「客户在公海，认领后才能操作」）：信息图标，原因作标题，不写「加载失败」、不给重试；有能去处理的地方给一个按钮（`ErrorHint` 的 `action`）。后端以 HTTP 200 拒绝的原因由 `requestErrorConfig` 记下，`ErrorHint` 自动区分，页面不用判断（UI-127）。
   地方小就只用一行文字，不在卡片里再套框。
@@ -342,7 +345,7 @@ import {
 | 组件 | 属性 | 说明 |
 |---|---|---|
 | `PageHeader` | `title`、`tags`、`sub`、`extra`、`summary` | 页头：左侧标题（20/600，`h1`），右侧操作；每个页头最多一个主按钮，其余用文字按钮或收进「更多」菜单。列表页不传 `title`，取当前页面的菜单名称；详情页 `title` 为单号，`tags` 放状态标签，`sub` 为下一行副信息（客户 · 来源单号 · 负责人 · 创建时间）。列表页的汇总指标传 `summary`（见「汇总行」） |
-| `SummaryBar` | `items: SummaryItem[]` | 页签、面板里的统计区（列表页头的指标用 `PageHeader` 的 `summary`）。3 个及以上为白卡分栏，1–2 个为一行紧凑指标。每项 `label`、`value`；金额传 `currency`，按 `formatAmount` 显示；口径写 `help`；副文字写 `sub`，只有页面别处也能看到的副文字才设 `subHideable`（栏宽不够时整段隐藏） |
+| `SummaryBar` | `items: SummaryItem[]` | 页签、面板里的统计区（列表页头的指标用 `PageHeader` 的 `summary`）。3 个及以上为白卡分栏，1–2 个为一行紧凑指标。每项 `label`、`value`（数据未到传 `undefined`，显示「—」，副文字也先不显示）；金额传 `currency`，按 `formatAmount` 显示；口径写 `help`；副文字写 `sub`，只有页面别处也能看到的副文字才设 `subHideable`（栏宽不够时整段隐藏） |
 | `useSidePanel`（`src/components/SidePanel`） | `(storageKey, title)` → `{ button, panel(children) }` | 列表旁的辅助信息（如跟进页的作战卡）不常驻占一栏：默认收起，工具栏右端按钮打开右侧抽屉（不加遮罩，列表照常可点，内容跟随选中行），开关按人记在本机。面板内容不再套卡片（D74，对比图 R33 方案 B） |
 | `FilterCard` | `onSearch`、`onReset`、`more`、`moreCount`、`quick`、`layout` | 搜索条件区，默认一行（`layout="line"`）：常用项写在 children，按钮固定在第一行右侧，窄屏时只有条件换行；其余放 `more`（「更多筛选」展开），`moreCount` 为其中生效的条件数；`quick` 只为还没迁的页面保留，新页面把快捷筛选放主卡操作行。条件多、需要名称在上逐项说明的统计页用 `layout="grid"` |
 | `FilterField` | `label`、`span`、`help` | 搜索条件的一项。一行模式下名称自动放进输入框作前缀（穿过 `Form.Item` 找到 antd 的 Select、Input、InputNumber、DatePicker、RangePicker、Cascader、TreeSelect；其他控件名称放在框左侧）；控件自带前缀（关键词的搜索图标）时不放名称，帮助图标放框右侧。关键词 `span={2}`（220–360），日期范围至少 300（去掉日历图标，两个日期不截断），其余 140–220，统计期间这类组合控件 `span="auto"` 按内容宽度；放得下就排一行（弹性布局按最小宽度排，余量均分），1366 宽下常用的 4 个条件也排一行（视口不到 1400 时「更多筛选」只显示图标和生效数量）；仍放不下时次要条件收进 `more`。完整搜索范围写在 `help`（以 `search-scope.md` 为准） |
@@ -370,9 +373,10 @@ import {
 | 用途 | 组件 | 用法 |
 |---|---|---|
 | 分页 | `usePagination(20, scope, total)`（`src/utils/pageSize.ts`） | `pagination={pager}`。下拉显示「每页 20 条」，与页码同高 32；默认 20 条、记住个人选择；页码有省略号时才显示跳页；传 `total` 时不超过 10 条不显示分页。总数传 `MainCard` 的 `count`（单位 `unit`，默认「条」；`loading`），加载中为 0 或还没有总数时组件自己不显示，页面不拼「共 N 条」；不传 `showTotal`；ProTable 默认会显示「第 1-20 条/总共 N 条」，要关掉。没有主卡的子表、主卡左上角另有用途的页面才自己写总数。卡片列表、团队页的待办清单等不是表格的列表，条数会随数据增长的也要分页（`Pagination`），不能全部铺开；矩阵在卡内滚动，行列表头固定；树表首次只展开一级（UI-126） |
-| 国家 | `CountryText`、`CountryFlag`（`src/components/CountryText`） | `<CountryText value={r.country} />`：国旗 + 中文名，悬停英文名；`value` 为保存的英文名，也认两位代码和中文名。国旗图片由 `config/config.ts` 的 `copy` 复制到 `/flags/` 再用 `<img>` 加载：SVG 不能经 CSS 或 `import` 引用，打包器会把它转成 React 组件 |
+| 国家 | `CountryText`、`CountryFlag`（`src/components/CountryText`） | `<CountryText value={r.country} />`：国旗 + 中文名，悬停英文名；`value` 为保存的英文名，也认两位代码和中文名。国家清单在 `getInitialState` 里预加载（`preloadCountries`，`useCountries` 取到后同步缓存），清单到达前显示灰条占位，取失败时按原文显示（UI-139 C7）。国旗图片由 `config/config.ts` 的 `copy` 复制到 `/flags/` 再用 `<img>` 加载：SVG 不能经 CSS 或 `import` 引用，打包器会把它转成 React 组件 |
 | 客户名下一行 | `CustomerCell`、`CustomerSubLine`（`src/components/DocFields`） | 列表的客户列和详情客户卡共用「新 / 老客户 · 国旗 国家 · 主联系人」；客户名单行省略、悬停看全名 |
-| 空状态 | `EmptyState`（`kind`：`empty`、`noResult`、`error`、`forbidden`；`compact`）、`listEmpty()` | 表格、下拉没写空状态时全站自动用它（`AppTheme` 的 `renderEmpty`）。列表页至少用 `locale={{ emptyText: tableEmpty('没有符合条件的订单，换个筛选条件试试', loading) }}`（加载中不显示；一句话按「，」「；」拆成标题与说明，提到筛选、条件的为无结果）；能区分出错、有没有筛选的页面用 `listEmpty({ loading, error, filtered, onRetry, onClear, noun, empty })`：加载中不显示、出错给「重试」、有筛选给「清空筛选」、否则写首次为空的原因和下一步。只有出错时读屏播报 |
+| 空状态 | `EmptyState`（`kind`：`empty`、`noResult`、`done`、`error`、`forbidden`、`blocked`；`compact`）、`listEmpty()`、`hasFilter()`、`ErrorState` | 表格、下拉没写空状态时全站自动用它（`AppTheme` 的 `renderEmpty`）。列表页至少用 `locale={{ emptyText: tableEmpty('没有符合条件的订单，换个筛选条件试试', loading) }}`（加载中不显示；一句话按「，」「；」拆成标题与说明，提到筛选、条件的为无结果）；能区分出错、默认视图、有没有筛选的页面用 `listEmpty({ loading, error, onRetry, done, filtered, onClear, noun, empty, compact })`，按加载中、出错、默认视图为空、筛选无结果、首次为空的顺序选写法：`error` 传后端原因（`readBizError(e).message`），显示原因加「重试」，不存在、无权限、业务限制不给重试（`ErrorState` 按原因分辨，`ErrorHint` 同一套）；`done` 只在当前条件等于默认条件时传（`{ title: '退货都已入库', onShowAll, action }`），自动给「查看全部」；`filtered` 可用 `hasFilter(filters)`（空值、空串、空数组、false 不算条件）；`empty.action` 放首次为空时的下一步按钮。取数失败时清空行、`MainCard` 的 `count` 传 `undefined`。只有出错时读屏播报（UI-139 C5、C6） |
+| AI 失败原因 | `AiFailReason`、`aiFailText()`（`src/components/AiFailReason`） | `<AiFailReason value={job.failReason} fallback="AI 处理失败" />`：编排服务的技术原文（「订阅 CLI 调用失败…」）换成用户说法（「AI 服务暂时不可用，请联系管理员检查 AI 配置」），原文放悬停；认不出的原样显示。编排服务新增失败类别时在组件里补一条（UI-139 C6） |
 | 操作列 | `RowActions`、`rowActionsWidth(n)`（`src/components/RowActions`） | `inline` 最多 2 个常用图标（32，间距 8），本行不适用的写假值留出空位；其余放 `more`、点击走 `onMore(key)`，危险项自动排到末尾，不能做的项写 `disabledReason`（菜单里置灰并写原因）。列宽用 `rowActionsWidth(图标位数)`（「更多」算一位，3 位为 136），计入 `tableScrollX`；操作列里的点击不会触发行点击。例外：审批、审核、工作队列（退款审批的通过/驳回、商品资料采纳/改选/忽略、待审品牌、客户跟进）每行一个主要动作，保留文字按钮；要显示进度的长操作（生成凭证）保留按钮 |
 | 危险确认 | `useConfirmDanger()`（`src/components/ConfirmDanger`） | `confirm({ title, content, okText, cancelText, width, onOk })`：标题是写明对象的问句（「删除客户「ABC」？」，不写「确认删除」「确认要…吗」），内容只写后果，按钮写动作（默认「删除」，不加「确认」），需要劝阻时取消写「再想想」或「留下」，默认焦点在「取消」；放弃未保存修改也用它；左侧 40 圆错误浅底图标，删除为垃圾桶、其余为警告三角。危险实底按钮深色下用深色字（亮红底上白字只有 2.7:1） |
 | 人名 | `UserName`、`useUserName`（`src/components/UserName`） | 创建人、更新人存的是登录账号，显示姓名（同一轮渲染的账号合并成一次 `/api/v1/system/users/names` 查询；登录、退出时清空缓存，查询失败先显示账号、下次再查）；系统写入显示「系统」。确认人、操作人、作废人等其他存账号的字段同样经它显示，不直接显示账号（lint:ui `user-name` 把关，2026-11-28）。`.by` 和键值对里的 `paidBy` 等也算（UI-126） |
@@ -434,6 +438,8 @@ import {
 | `mono-font` | 错误 | 页面里写死 `monospace` 字体串：用 `MONO_FONT`（UI-129：17 个文件写了 5 种，Windows 上显示成不同字体） |
 | `required-star` | 错误 | 必填红星写在标签后面：用 `FieldLabel required`，或把红星写在文字前面（UI-129） |
 | `currency-symbol` | 错误 | 金额写了 `¥`：用「币种代码 + 空格 + 金额」（复审 S8） |
+| `fail-toast` | 错误 | 只写「动作 + 失败」的提示（`message.error('保存失败')`、`'通知加载失败，请稍后重试'`）：请求层已按后端原因提示的删掉这条，静默请求写 `readBizError(e).message`，列表、抽屉取数失败用错误态；带做法的（「复制失败，请手动选中复制」）放行（UI-139 C6） |
+| `summary-zero` | 错误 | 页面里汇总项写 `value: x?.y ?? 0`：数据未到时传 `undefined`，显示「—」（UI-139 C7） |
 
 - 确认弹窗（`confirm`）、警告条（`Alert`）、`Popconfirm` 里的文字不检查，按「说明文字」一节原样保留。
 - `npm run lint:ui -- src/pages/sales` 只查指定目录（按当前所在目录解析，找不到时报错），有错误就失败；不带参数时扫全仓库，只有已迁移目录（脚本里的 `ENFORCED`）有错误才失败。每迁完一个业务域，把目录加进 `ENFORCED`。全部迁完后（任务 7.8）并入 `npm run lint`。

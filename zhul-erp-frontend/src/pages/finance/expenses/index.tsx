@@ -20,7 +20,7 @@ import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -689,7 +689,10 @@ export const ExpenseDrawer: React.FC<{
             size="small"
             pagination={false}
             dataSource={allocs}
-            locale={{ emptyText: tableEmpty('没有关联订单型号') }}
+            // 可选子表：空着只占一行，不用大号空状态把凭证和说明挤出首屏（UI-139 C5）
+            locale={{
+              emptyText: tableEmpty('还没有关联订单型号', false, true),
+            }}
             columns={[
               { title: '销售订单', width: 160, dataIndex: 'soNo' },
               { title: '型号', width: 160, dataIndex: 'model' },
@@ -829,7 +832,6 @@ const initial = (): Filters => {
 
 /** 财务管理 → 费用单：补发运费这类偶发成本，可以分摊到订单型号 */
 const ExpensePage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canEdit = !!access['finance:expense:edit'];
@@ -843,10 +845,13 @@ const ExpensePage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [monthTotal, setMonthTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [drawer, setDrawer] = useState<{ editing?: Expense }>();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     const q: Omit<ExpenseQuery, 'page' | 'pageSize'> = {
       keyword: filters.keyword.trim() || undefined,
       soNo: filters.soNo.trim() || undefined,
@@ -867,11 +872,14 @@ const ExpensePage: React.FC = () => {
       setTotal(res.total);
       setMonthTotal(t);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, message]);
+  }, [filters, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -1198,7 +1206,11 @@ const ExpensePage: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        loading={loading}
+      >
         <Table<Expense>
           rowKey="id"
           loading={loading}
@@ -1206,7 +1218,15 @@ const ExpensePage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           // 默认带日期条件：为空按「无结果」显示，带「清空筛选」（UI-117）
-          locale={{ emptyText: tableEmpty('没有符合条件的费用单', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              filtered: true,
+              noun: '费用单',
+            }),
+          }}
           pagination={{
             ...PAGER_STYLE,
             current: page,

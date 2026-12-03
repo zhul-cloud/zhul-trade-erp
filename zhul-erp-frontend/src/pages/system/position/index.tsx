@@ -77,7 +77,7 @@ const PositionPage: React.FC = () => {
           message.success('删除成功');
           actionRef.current?.reload();
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });
@@ -90,7 +90,7 @@ const PositionPage: React.FC = () => {
       message.success(newStatus === 1 ? '已启用' : '已禁用');
       actionRef.current?.reload();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -221,19 +221,21 @@ const PositionPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('system-position', columns);
+  const canAdd = !!(access as Record<string, unknown>)['system:position:add'];
+  const openCreate = () => {
+    setEditRecord(undefined);
+    setModalOpen(true);
+  };
 
   return (
     <>
       <PageHeader
         extra={
-          !!(access as Record<string, unknown>)['system:position:add'] && (
+          canAdd && (
             <Button
               type="primary"
               icon={<Plus size={18} />}
-              onClick={() => {
-                setEditRecord(undefined);
-                setModalOpen(true);
-              }}
+              onClick={openCreate}
             >
               新增岗位
             </Button>
@@ -297,9 +299,16 @@ const PositionPage: React.FC = () => {
               filters.name || filters.status !== undefined ? (
                 <EmptyState kind="noResult" title="没有符合条件的岗位" />
               ) : (
+                // 首次为空直接给「新增岗位」，不让人去页面另一头找按钮（UI-139 C5）
                 <EmptyState
                   title="还没有岗位"
-                  description="点右上角「新增岗位」"
+                  action={
+                    canAdd && (
+                      <Button icon={<Plus size={18} />} onClick={openCreate}>
+                        新增岗位
+                      </Button>
+                    )
+                  }
                 />
               ),
           }}

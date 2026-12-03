@@ -244,13 +244,13 @@ const BrandCategoryPanel: React.FC = () => {
           {
             key: 'items',
             label: '询价型号',
-            value: t?.items ?? 0,
+            value: t?.items,
             sub: delta(meta.prev, diff(t?.items, p?.items, 0), 0),
           },
           {
             key: 'priced',
             label: '有价',
-            value: t?.priced ?? 0,
+            value: t?.priced,
             sub: `无货 ${t?.noStock ?? 0} · 待回价 ${t?.pending ?? 0}`,
           },
           {

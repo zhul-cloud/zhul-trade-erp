@@ -42,7 +42,8 @@ const LoginLogPage: React.FC = () => {
     range: defaultRange(),
   }));
   const [draft, setDraft] = useState<Filters>(filters);
-  const [total, setTotal] = useState(0);
+  // 首次查询返回前没有总数，不先显示「共 0 条」（UI-139 C7，同操作日志）
+  const [total, setTotal] = useState<number>();
   const search = () =>
     setFilters({
       ...draft,
@@ -99,13 +100,16 @@ const LoginLogPage: React.FC = () => {
               `${result.successCount} 名下线成功，${result.failCount} 名下线失败，请重试`,
             );
           } else {
-            message.error('强制下线操作失败，请稍后重试');
+            message.error(
+              // 后端按会话已结束（已退出或过期）、不属于本公司账号两种情况记失败（LogServiceImpl.forceLogout）
+              `所选 ${result.failCount} 个会话都没能下线：会话已结束，或不属于本公司账号`,
+            );
           }
           setSelectedRowKeys([]);
           setSelectedRows([]);
           actionRef.current?.reload();
-        } catch (e: any) {
-          message.error(e?.message || '强制下线操作失败，请稍后重试');
+        } catch {
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });
@@ -268,7 +272,7 @@ const LoginLogPage: React.FC = () => {
               count={selectedRowKeys.length}
               onClear={() => setSelectedRowKeys([])}
             />
-          ) : (
+          ) : total === undefined ? undefined : (
             `共 ${total} 条`
           )
         }

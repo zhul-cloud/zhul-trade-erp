@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { EmptyState, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -443,7 +443,6 @@ export const HELP = {
 
 /** 财务管理 → 结汇单：外币到账攒一批结汇，按先进先出分摊到每笔到账 */
 const FxSettlementPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canSettle = !!access['finance:fx:settle'];
@@ -467,10 +466,13 @@ const FxSettlementPage: React.FC = () => {
     includeVoid: false,
   }));
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [registering, setRegistering] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(undefined);
     try {
       const [res, p] = await Promise.all([
         fxApi.page({
@@ -488,11 +490,14 @@ const FxSettlementPage: React.FC = () => {
       setTotal(res.total);
       setPending(p);
     } catch (e) {
-      message.error(readBizError(e).message);
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, unitFilter, currency, range, includeVoid, message]);
+  }, [page, pageSize, unitFilter, currency, range, includeVoid]);
 
   useEffect(() => {
     load();
@@ -791,7 +796,7 @@ const FxSettlementPage: React.FC = () => {
                 </FilterCard>
                 <MainCard
                   settings={columnsSet.settings}
-                  count={total}
+                  count={error ? undefined : total}
                   loading={loading}
                 >
                   <Table<FxSettlement>
@@ -800,7 +805,13 @@ const FxSettlementPage: React.FC = () => {
                     columns={columnsSet.columns}
                     dataSource={rows}
                     locale={{
-                      emptyText: tableEmpty('没有符合条件的结汇单', loading),
+                      emptyText: listEmpty({
+                        loading,
+                        error,
+                        onRetry: load,
+                        filtered: true,
+                        noun: '结汇单',
+                      }),
                     }}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}
                     pagination={{

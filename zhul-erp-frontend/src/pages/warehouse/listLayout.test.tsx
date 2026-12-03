@@ -56,7 +56,7 @@ it('采购入库：状态在搜索条件栏，切到已入库请求入库单', a
   await waitFor(() =>
     expect(urls).toContain('/api/v1/warehouse/receipts/page'),
   );
-  expect(screen.getByText('已入库 0 张')).toBeTruthy();
+  expect(screen.getByText('共 0 张')).toBeTruthy();
 });
 
 it('销售出库：状态下拉带数量，切到待交快递按状态查询', async () => {

@@ -466,7 +466,10 @@ const Receipts: React.FC = () => {
               ? shipColumnsSet.settings
               : receiptColumnsSet.settings
           }
-          left={tab === 'pending' ? `待收货 ${total} 张` : `已入库 ${total} 张`}
+          // 结果数交给 MainCard（单据按「张」），第一次查询回来前不显示 0（UI-139 C7）
+          count={total}
+          unit="张"
+          loading={loading}
         >
           {tab === 'pending' ? (
             <Table<Shipment>

@@ -77,10 +77,29 @@ export const CountryFlag: React.FC<{
 /**
  * 国家：国旗 + 中文国名，悬停显示英文名。value 为保存的国家（英文名，也认两位代码和中文名）；
  * 清单里找不到时原样显示，空值显示「—」。
+ * 国家清单登录后预加载（preloadCountries），还没取到时显示一小段灰条占位，不先显示英文加地球图标再跳成中文（UI-139 C7）；
+ * 清单取失败时按原文显示。
  */
 export const CountryText: React.FC<{ value?: string | null }> = ({ value }) => {
-  const { find } = useCountries();
+  const { find, ready } = useCountries();
+  const { palette } = useAppTheme();
   if (!value) return <>—</>;
+  if (ready === false) {
+    return (
+      <span
+        role="status"
+        aria-label="加载中"
+        style={{
+          display: 'inline-block',
+          width: 64,
+          height: 12,
+          borderRadius: 4,
+          verticalAlign: 'middle',
+          background: palette.neutralSoft,
+        }}
+      />
+    );
+  }
   const c = find(value);
   const body = (
     <span

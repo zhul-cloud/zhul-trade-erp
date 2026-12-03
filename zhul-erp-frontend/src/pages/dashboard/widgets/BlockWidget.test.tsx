@@ -3,6 +3,10 @@ import React from 'react';
 import { BlockView, previousHint } from './BlockWidget';
 
 jest.mock('@umijs/max', () => ({ history: { push: jest.fn() } }));
+// 国家清单取不到（测试里没有接口）：清单已就绪但找不到，按原文显示（UI-139 C7 后未就绪时显示占位）
+jest.mock('@/pages/product/components/useCountries', () => ({
+  useCountries: () => ({ find: () => undefined, ready: true }),
+}));
 
 /** 总经理工作台「客户 · 本月成交额」：客户列显示名称、国家 / 地区、主联系人 */
 it('表格第一列是客户时按客户列显示', () => {
