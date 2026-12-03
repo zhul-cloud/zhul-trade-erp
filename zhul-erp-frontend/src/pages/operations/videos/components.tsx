@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { Image as ImageIcon, Play } from 'lucide-react';
+import { Camera, Image as ImageIcon, Play } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { AlertLabel } from '@/components/MetricCard';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -51,6 +51,8 @@ export const StatusCell: React.FC<{ task: VideoTask }> = ({ task: t }) => {
     note = t.rejectReason;
   } else if (t.status === 7 && t.failReason) {
     note = t.failReason;
+  } else if (t.status === 5 && t.newMaterial) {
+    note = <span style={{ color: palette.info }}>有新素材，可重新生成</span>;
   } else if (t.status === 1 && t.usedCount < 4) {
     // 要处理的提醒做成带图标的浅底标签（规范「警告不用纯文字」）
     note = `选用 ${t.usedCount} 张，至少要 4 张`;
@@ -184,4 +186,35 @@ export const windowOpen = (window: string, now = dayjs()) => {
   const t = now.hour() * 60 + now.minute();
   if (start === end) return true;
   return start < end ? t >= start && t < end : t >= start || t < end;
+};
+
+/** 视频任务图片上的来源标记：来自实拍任务的营销实拍（openspec shoot-to-video） */
+export const ShotTag: React.FC = () => {
+  const { palette } = useAppTheme();
+  return (
+    <span
+      title="来自实拍任务，在这里删除不影响素材库里的营销实拍"
+      style={{
+        position: 'absolute',
+        right: 6,
+        bottom: 6,
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 3,
+        height: 18,
+        padding: '0 5px',
+        borderRadius: 4,
+        fontSize: 12,
+        fontWeight: 600,
+        color: palette.link,
+        background: palette.card,
+        border: `1px solid ${palette.hairline}`,
+        boxSizing: 'border-box',
+        pointerEvents: 'none',
+      }}
+    >
+      <Camera size={12} />
+      实拍
+    </span>
+  );
 };

@@ -18,6 +18,8 @@ public class VideoMaterialDO {
     private Integer tenantId;
     private Long taskId;
     private Long attachmentId;
+    /** 来源营销实拍的附件 ID；0 表示运营在视频任务上传 */
+    private Long sourceAttachmentId;
     private Integer sort;
     /** 0-不用于视频、1-选用 */
     private Integer used;

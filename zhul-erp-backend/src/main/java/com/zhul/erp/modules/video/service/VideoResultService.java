@@ -17,6 +17,8 @@ import com.zhul.erp.modules.video.repository.VideoOutputMapper;
 import com.zhul.erp.modules.video.repository.VideoTaskMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.zhul.erp.modules.video.support.VideoMaterialsOpened;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -46,6 +48,7 @@ public class VideoResultService {
     private final BizAttachmentMapper attachmentMapper;
     private final FileStorageService files;
     private final VideoTaskService tasks;
+    private final ApplicationEventPublisher events;
 
     /** 一个画幅的结果 */
     public record Part(String aspect, MultipartFile video, MultipartFile cover, int durationSec) {
@@ -155,6 +158,8 @@ public class VideoResultService {
                 .set(VideoTaskDO::getUpdateBy, "sys")
                 .eq(VideoTaskDO::getId, t.getId())
                 .eq(VideoTaskDO::getStatus, VideoConstants.STATUS_GENERATING));
+        // 生成结束，可以改素材了：补上生成期间实拍任务新拍的营销实拍
+        events.publishEvent(new VideoMaterialsOpened(t.getId()));
     }
 
     private Long store(VideoTaskDO t, Long outputId, MultipartFile file, Set<String> exts, long max, int kind,

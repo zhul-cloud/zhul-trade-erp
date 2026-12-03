@@ -24,6 +24,10 @@ public class VideoTaskVO {
     private String rejectReason;
     private Integer usedCount;
     private Integer imageCount;
+    /** 其中来自实拍任务的张数 */
+    private Integer shotCount;
+    /** 已通过后又加入了图片：提示「有新素材，可重新生成」 */
+    private Boolean newMaterial;
     /** 选用图片的前 3 张（列表缩略图），按排序 */
     private List<Long> thumbnailIds;
     /** 已通过的竖屏视频与封面（列表缩略图，点击播放） */

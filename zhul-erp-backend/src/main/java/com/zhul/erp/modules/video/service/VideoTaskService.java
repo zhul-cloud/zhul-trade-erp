@@ -41,6 +41,7 @@ import com.zhul.erp.modules.video.repository.VideoMaterialMapper;
 import com.zhul.erp.modules.video.repository.VideoOutputMapper;
 import com.zhul.erp.modules.video.repository.VideoTaskMapper;
 import com.zhul.erp.modules.video.support.ScriptRules;
+import com.zhul.erp.modules.video.support.VideoMaterialsOpened;
 import com.zhul.erp.modules.video.support.VideoSettings;
 import com.zhul.erp.modules.product.content.support.MarketingChangedEvent;
 import lombok.RequiredArgsConstructor;
@@ -85,7 +86,8 @@ public class VideoTaskService {
     private static final String TYPE_MESSAGE = "只支持 JPG、PNG、WEBP 图片，请先转成 JPG";
     private static final Map<String, String> LOG_NAMES = Map.of(VideoConstants.LOG_QUEUE, "加入队列",
             VideoConstants.LOG_DEQUEUE, "移出队列", VideoConstants.LOG_START, "开始生成", VideoConstants.LOG_DONE, "生成完成",
-            VideoConstants.LOG_FAIL, "生成失败", VideoConstants.LOG_APPROVE, "审核通过", VideoConstants.LOG_REJECT, "退回");
+            VideoConstants.LOG_FAIL, "生成失败", VideoConstants.LOG_APPROVE, "审核通过", VideoConstants.LOG_REJECT, "退回",
+            VideoConstants.LOG_SHOOT, "实拍任务");
     private static final Map<Integer, String> OUTPUT_NAMES = Map.of(VideoConstants.OUTPUT_REVIEW, "待审核",
             VideoConstants.OUTPUT_APPROVED, "已通过", VideoConstants.OUTPUT_REPLACED, "已替换", VideoConstants.OUTPUT_REJECTED, "已退回");
     /** 还没有生成记录时，按每个任务 6 分钟估算预计开始时间 */
@@ -194,6 +196,7 @@ public class VideoTaskService {
             mv.setFileSize(a == null ? 0L : a.getFileSize());
             mv.setSort(m.getSort());
             mv.setUsed(Objects.equals(m.getUsed(), 1));
+            mv.setFromShoot(m.getSourceAttachmentId() != null && m.getSourceAttachmentId() > 0);
             vo.getMaterials().add(mv);
         }
         VideoScript script = readScript(t);
@@ -289,6 +292,10 @@ public class VideoTaskService {
             List<VideoMaterialDO> ms = materials.getOrDefault(t.getId(), List.of());
             vo.setImageCount(ms.size());
             vo.setUsedCount((int) ms.stream().filter(m -> Objects.equals(m.getUsed(), 1)).count());
+            vo.setShotCount((int) ms.stream().filter(m -> m.getSourceAttachmentId() != null && m.getSourceAttachmentId() > 0).count());
+            // 已通过后又加入了图片（多为实拍任务补拍）：提示可以重新生成，不自动加入队列
+            vo.setNewMaterial(t.getStatus() == VideoConstants.STATUS_APPROVED && t.getReviewTime() != null
+                    && ms.stream().anyMatch(m -> m.getCreateTime() != null && m.getCreateTime().isAfter(t.getReviewTime())));
             vo.setThumbnailIds(ms.stream().filter(m -> Objects.equals(m.getUsed(), 1))
                     .sorted(Comparator.comparing(VideoMaterialDO::getSort).thenComparing(VideoMaterialDO::getId))
                     .limit(3).map(VideoMaterialDO::getAttachmentId).toList());
@@ -555,6 +562,7 @@ public class VideoTaskService {
             throw new BizException("任务已开始生成，不能移出队列");
         }
         addLog(t, VideoConstants.LOG_DEQUEUE, 0, "");
+        events.publishEvent(new VideoMaterialsOpened(id));
         return detail(id);
     }
 
@@ -664,7 +672,7 @@ public class VideoTaskService {
         return t;
     }
 
-    private VideoTaskDO taskOfProduct(Long productId) {
+    VideoTaskDO taskOfProduct(Long productId) {
         return taskMapper.selectOne(new LambdaQueryWrapper<VideoTaskDO>()
                 .eq(VideoTaskDO::getTenantId, TenantContext.getTenantId())
                 .eq(VideoTaskDO::getProductId, productId)
@@ -673,7 +681,7 @@ public class VideoTaskService {
     }
 
     /** 商品须是本公司可选用的；没有任务时创建（并发创建时以唯一键为准，取已有的） */
-    private VideoTaskDO taskForUpload(Long productId) {
+    VideoTaskDO taskForUpload(Long productId) {
         VideoTaskDO t = taskOfProduct(productId);
         if (t != null) {
             return t;
@@ -773,13 +781,19 @@ public class VideoTaskService {
     void reindex(VideoTaskDO t) {
         List<VideoOutputDO> outputs = outputMapper.selectList(new LambdaQueryWrapper<VideoOutputDO>()
                 .eq(VideoOutputDO::getTaskId, t.getId()));
+        // 来自实拍任务的图片（含已删除的记录）：素材库里已是营销实拍，不作为图片素材重复进入
+        List<Long> shotCopies = materialMapper.selectList(new LambdaQueryWrapper<VideoMaterialDO>()
+                        .eq(VideoMaterialDO::getTaskId, t.getId())
+                        .gt(VideoMaterialDO::getSourceAttachmentId, 0L)).stream()
+                .map(VideoMaterialDO::getAttachmentId).toList();
         mediaIndexer.indexVideoTask(t.getId(), t.getTenantId(), t.getBrand(), t.getModel(),
                 outputs.stream().map(VideoOutputDO::getVideoAttachmentId).filter(x -> x != null && x > 0).toList(),
                 outputs.stream().filter(o -> o.getDeletedAt() == null && Objects.equals(o.getStatus(), VideoConstants.OUTPUT_APPROVED))
-                        .map(VideoOutputDO::getVideoAttachmentId).filter(x -> x != null && x > 0).toList());
+                        .map(VideoOutputDO::getVideoAttachmentId).filter(x -> x != null && x > 0).toList(),
+                shotCopies);
     }
 
-    private void touch(Long id) {
+    void touch(Long id) {
         taskMapper.update(null, new LambdaUpdateWrapper<VideoTaskDO>()
                 .set(VideoTaskDO::getUpdateTime, LocalDateTime.now())
                 .set(VideoTaskDO::getUpdateBy, operator())
@@ -787,14 +801,19 @@ public class VideoTaskService {
     }
 
     void addLog(VideoTaskDO t, String action, int version, String note) {
+        String op = operator();
+        addLog(t, action, version, note, "sys".equals(op) ? VideoConstants.SYSTEM : op);
+    }
+
+    /** 记一条历史，操作人由调用方给出（系统自动处理的记「系统」） */
+    void addLog(VideoTaskDO t, String action, int version, String note, String operatorName) {
         VideoLogDO l = new VideoLogDO();
         l.setTenantId(t.getTenantId());
         l.setTaskId(t.getId());
         l.setAction(action);
         l.setVersion(version);
         l.setNote(note == null ? "" : note.length() > 300 ? note.substring(0, 300) : note);
-        String op = operator();
-        l.setOperator("sys".equals(op) ? VideoConstants.SYSTEM : op);
+        l.setOperator(operatorName);
         logMapper.insert(l);
     }
 

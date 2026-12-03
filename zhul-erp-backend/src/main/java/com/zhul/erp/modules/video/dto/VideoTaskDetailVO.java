@@ -37,6 +37,8 @@ public class VideoTaskDetailVO extends VideoTaskVO {
         private Long fileSize;
         private Integer sort;
         private Boolean used;
+        /** 来自实拍任务的营销实拍 */
+        private Boolean fromShoot;
     }
 
     @Data

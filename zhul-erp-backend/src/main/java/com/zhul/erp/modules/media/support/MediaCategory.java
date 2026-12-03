@@ -64,9 +64,9 @@ public enum MediaCategory {
         return listingAllowed;
     }
 
-    /** 进入素材库时默认勾选「用于发品」：视频任务的图片素材和视频素材 */
+    /** 进入素材库时默认勾选「用于发品」：营销实拍，视频任务的图片素材和视频素材（openspec shoot-to-video） */
     public boolean listingByDefault() {
-        return this == IMAGE_ASSET || this == VIDEO_ASSET;
+        return this == MARKETING || this == IMAGE_ASSET || this == VIDEO_ASSET;
     }
 
     public static Optional<MediaCategory> of(Integer code) {
