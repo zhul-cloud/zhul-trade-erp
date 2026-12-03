@@ -53,6 +53,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import type { Palette } from '@/theme/palette';
 import { POPUP_SHADOW } from '@/theme/palette';
+import { choiceCard, choiceRing } from '@/theme/selection';
 import {
   type AiFormValues,
   type CardDraft,
@@ -246,12 +247,13 @@ const ConnectionCard: React.FC<{
       <div
         style={{
           borderRadius: 10,
-          border: `${selected ? 1.5 : 1}px solid ${
-            selected ? palette.link : palette.hairline
-          }`,
-          background: selected ? palette.primarySoft : palette.card,
-          boxShadow: isDragging ? POPUP_SHADOW : 'none',
-          transition: 'background 200ms ease-out, border-color 200ms ease-out',
+          ...choiceCard(palette, selected),
+          // 拖动时浮起的阴影和选中的内侧主题色线叠在一起，不互相覆盖
+          boxShadow:
+            [isDragging && POPUP_SHADOW, selected && choiceRing(palette)]
+              .filter(Boolean)
+              .join(', ') || undefined,
+          transition: 'border-color 200ms ease-out, box-shadow 200ms ease-out',
         }}
       >
         {/* biome-ignore lint/a11y/useSemanticElements: 整张卡片可点选中，行内还有测试按钮、开关与拖动手柄，不能整体用原生 button 包裹 */}

@@ -15,6 +15,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { useAppTheme } from '@/theme/AppTheme';
 import { POPUP_SHADOW } from '@/theme/palette';
+import { choiceCard } from '@/theme/selection';
 import type { Picked } from './Batch';
 import { fmtDate, iso } from './components';
 import { quickDate, suggestOf } from './nextDate';
@@ -733,8 +734,7 @@ export const AdjustStageModal: React.FC<{
                 gap: 10,
                 padding: '10px 14px',
                 borderRadius: 10,
-                border: `1px solid ${active ? palette.link : palette.hairline}`,
-                background: active ? palette.primarySoft : 'transparent',
+                ...choiceCard(palette, active, { bg: 'transparent' }),
                 color: palette.ink,
               }}
             >

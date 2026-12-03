@@ -87,6 +87,7 @@ import {
 import { type Attachment, shipmentApi } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { attrTone } from '@/theme/palette';
+import { choiceCard } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -2487,9 +2488,9 @@ export const CancelModal: React.FC<{
                     padding: '10px 12px',
                     borderRadius: 10,
                     alignItems: 'flex-start',
-                    border: `1px solid ${refund === o.value ? palette.link : palette.hairline}`,
-                    background:
-                      refund === o.value ? palette.primarySoft : undefined,
+                    ...choiceCard(palette, refund === o.value, {
+                      bg: 'transparent',
+                    }),
                   }}
                 >
                   <div style={{ fontWeight: 600, color: palette.ink }}>

@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
+import { choiceCard } from '@/theme/selection';
 import { CompletenessBar } from '../components/CompletenessBar';
 import { BrandMark, LifecyclePill, Pill } from '../components/Pills';
 import {
@@ -455,8 +456,7 @@ const WizardInner: React.FC = () => {
   }, [brands, draft.brandId]);
 
   const bigChoice = (active: boolean): React.CSSProperties => ({
-    border: `2px solid ${active ? palette.link : palette.control}`,
-    background: active ? palette.primarySoft : palette.card,
+    ...choiceCard(palette, active, { border: palette.control }),
     borderRadius: 16,
     padding: 16,
     cursor: 'pointer',

@@ -2,6 +2,7 @@ import { App, DatePicker, Input, Modal, Skeleton } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useEffect, useState } from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { LevelPill } from '../shared/components';
 import { boardApi, type DeferPreview, readBizError } from '../shared/service';
 
@@ -95,8 +96,7 @@ const DeferModal: React.FC<{
     padding: '10px 14px',
     borderRadius: 10,
     cursor: 'pointer',
-    border: `1px solid ${active ? palette.link : palette.hairline}`,
-    background: active ? palette.primarySoft : 'transparent',
+    ...choiceCard(palette, active, { bg: 'transparent' }),
     color: active ? palette.link : palette.ink,
     font: 'inherit',
   });

@@ -12,6 +12,7 @@ import { readBizError } from '@/pages/crm/opportunity/service';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { CURRENT_ROW } from '@/theme/selection';
 import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -200,12 +201,10 @@ const ExchangeRatePage: React.FC = () => {
                 pagination={false}
                 dataSource={rows}
                 locale={{ emptyText: tableEmpty('还没有汇率') }}
-                onRow={(r) => ({
-                  style:
-                    r.currencyCode === logCurrency
-                      ? { background: palette.primarySoft } // lint-ui-ignore primary-soft: 正在查看记录的币种行，属于选中状态
-                      : undefined,
-                })}
+                // 右侧变更记录正在显示的币种
+                rowClassName={(r) =>
+                  r.currencyCode === logCurrency ? CURRENT_ROW : ''
+                }
                 columns={rateColumns}
               />
             )}

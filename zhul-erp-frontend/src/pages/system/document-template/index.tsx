@@ -36,6 +36,7 @@ import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
+import { choiceCard } from '@/theme/selection';
 import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -509,8 +510,7 @@ const DocumentTemplatePage: React.FC = () => {
                   cursor: 'pointer',
                   padding: '14px 16px',
                   borderRadius: 14,
-                  background: active ? palette.primarySoft : palette.card,
-                  border: `1px solid ${active ? palette.primaryLine : palette.hairline}`,
+                  ...choiceCard(palette, active),
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,

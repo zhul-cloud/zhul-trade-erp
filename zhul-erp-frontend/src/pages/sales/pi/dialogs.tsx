@@ -39,6 +39,7 @@ import { HelpTip } from '@/components/ListLayout';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
@@ -191,8 +192,7 @@ export const ExportModal: React.FC<{
                 padding: '12px 16px',
                 borderRadius: 12,
                 width: '100%',
-                background: active ? palette.primarySoft : palette.inset,
-                border: `1px solid ${active ? palette.primaryLine : palette.hairline}`,
+                ...choiceCard(palette, active, { bg: palette.inset }),
               }}
             >
               <span
@@ -492,8 +492,7 @@ export const PartyModal: React.FC<{
                   cursor: 'pointer',
                   padding: '12px 14px',
                   borderRadius: 12,
-                  background: active ? palette.primarySoft : palette.inset,
-                  border: `1px solid ${active ? palette.primaryLine : palette.hairline}`,
+                  ...choiceCard(palette, active, { bg: palette.inset }),
                 }}
               >
                 <div
