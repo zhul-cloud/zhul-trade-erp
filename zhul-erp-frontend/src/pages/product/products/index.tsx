@@ -1047,7 +1047,10 @@ const ProductListInner: React.FC = () => {
   ];
   // 审核两档的询盘次数、建议 / 忽略时间是次要列，默认收进「列」设置（1366 宽默认列不超过 1043，UI-111）
   const columnsSet = useColumnSettings('product-products', columns, {
-    hidden: ['询盘次数', '建议时间', '忽略时间'],
+    // 这几列只在审核两档出现，hidden 按当前档位写（列设置对不存在的列名会报错，UI-139 C11）
+    hidden: reviewing
+      ? ['询盘次数', refineState === 'pending' ? '建议时间' : '忽略时间']
+      : [],
   });
 
   const normalized = normalizeMpn(debounced);
@@ -1256,6 +1259,8 @@ const ProductListInner: React.FC = () => {
 
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+        count={(platform || refine) && selected.length > 0 ? undefined : total}
         left={
           (platform || refine) && selected.length > 0 ? (
             <SelectionCount
@@ -1264,14 +1269,12 @@ const ProductListInner: React.FC = () => {
               onClear={() => setSelected([])}
             />
           ) : (
-            <>
-              {`共 ${total} 条`}
-              {normalized && normalized !== debounced.toLowerCase() && (
-                <span>
-                  · 已按「{normalized}」匹配（忽略空格、连字符和大小写）
-                </span>
-              )}
-            </>
+            normalized &&
+            normalized !== debounced.toLowerCase() && (
+              <span>
+                · 已按「{normalized}」匹配（忽略空格、连字符和大小写）
+              </span>
+            )
           )
         }
         right={

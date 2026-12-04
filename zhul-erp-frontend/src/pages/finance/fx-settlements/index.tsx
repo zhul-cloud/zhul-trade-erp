@@ -13,7 +13,7 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -32,7 +32,6 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import {
@@ -615,27 +614,10 @@ const FxSettlementPage: React.FC = () => {
         ),
     },
     ...auditColumns<FxSettlement>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => open(r.id),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-fx-settlements', columns, {
-    hidden: ['手续费', '分摊笔数', '所属事业部'],
+    hidden: ['手续费', '分摊笔数', ...(bu.enabled ? ['所属事业部'] : [])],
   });
 
   const pendingColumns: TableColumnsType<ReceiptRow> = [
@@ -801,6 +783,7 @@ const FxSettlementPage: React.FC = () => {
                 <MainCard
                   settings={columnsSet.settings}
                   count={error ? undefined : total}
+                  unit="张"
                   loading={loading}
                 >
                   <Table<FxSettlement>

@@ -28,6 +28,7 @@ import React, {
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
+import EllipsisText from '@/components/EllipsisText';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -89,6 +90,32 @@ const STATUS_META: Record<number, { label: string; tone: Tone }> = {
 export const PayStatusPill: React.FC<{ status?: number }> = ({ status }) => {
   const m = status ? STATUS_META[status] : undefined;
   return m ? <Pill tone={m.tone}>{m.label}</Pill> : <span>—</span>;
+};
+
+/**
+ * 付款状态的文字写法：12 号、按状态着色，用在金额下面的第二行（采购订单「合计 · 付款」），
+ * 整格只占两行（D21：标签 24 高会撑高行）。title 写悬停补充（已付 / 应付等）
+ */
+export const PayStatusText: React.FC<{ status?: number; title?: string }> = ({
+  status,
+  title,
+}) => {
+  const { palette } = useAppTheme();
+  const m = status ? STATUS_META[status] : undefined;
+  if (!m) return null;
+  const color: Partial<Record<string, string>> = {
+    green: palette.green,
+    info: palette.info,
+    mute: palette.mute,
+  };
+  return (
+    <span
+      title={title}
+      style={{ fontSize: 12, color: color[m.tone] ?? palette.sub }}
+    >
+      {m.label}
+    </span>
+  );
 };
 
 const PAYEE_LABELS: Record<number, string> = {
@@ -1300,19 +1327,24 @@ export const PaymentLineTable: React.FC<{
     {
       title: '付款单号 · 日期',
       dataIndex: 'paymentNo',
-      width: 160,
+      width: 170,
       render: (v: string, l) => (
-        <div>
+        <div style={{ minWidth: 0 }}>
           <Link
             to={`/finance/payments/${l.paymentId}`}
             className="zhul-link zhul-link-doc"
           >
             {v}
           </Link>
+          {/* 「日期 · 登记人」一行显示，放不下省略、悬停看全文，不折成三行（UI-139 C10） */}
           {sub(
-            <>
-              {l.payDate} · <UserName value={l.createBy} />
-            </>,
+            <EllipsisText
+              text={
+                <>
+                  {l.payDate} · <UserName value={l.createBy} />
+                </>
+              }
+            />,
           )}
         </div>
       ),

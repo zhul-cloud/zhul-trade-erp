@@ -494,7 +494,7 @@ const CustomerInquiryPage: React.FC = () => {
     {
       title: '负责人',
       dataIndex: 'ownerName',
-      width: 90,
+      width: 110,
       render: (v) => ellipsisRender(v || '—'),
     },
     ...auditColumns<CustomerInquiry>(),
@@ -736,6 +736,7 @@ const CustomerInquiryPage: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
           quick={
             <QuickFilters

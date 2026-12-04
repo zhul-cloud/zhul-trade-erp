@@ -1,7 +1,7 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Form, Input, Select, Table } from 'antd';
-import { Eye, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -10,7 +10,6 @@ import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -26,6 +25,7 @@ import {
   OO_TYPES,
   type OtherOutbound,
   ooPath,
+  ooTypeTone,
   otherOutboundApi,
 } from '../inventoryService';
 import { readBizError } from '../service';
@@ -161,7 +161,9 @@ const OtherOutboundsPage: React.FC = () => {
       title: '出库类型',
       dataIndex: 'outboundTypeName',
       width: 100,
-      render: (v: string) => <Pill tone="gray">{v}</Pill>,
+      render: (v: string, r) => (
+        <Pill tone={ooTypeTone(r.outboundType)}>{v}</Pill>
+      ),
     },
     {
       title: '原因',
@@ -182,27 +184,12 @@ const OtherOutboundsPage: React.FC = () => {
       ),
     },
     ...auditColumns<OtherOutbound>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(ooPath(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('warehouse-other-outbounds', columns, {
-    hidden: ['出库类型', '品牌', '品类', '来源单号'],
+    // 出库类型（报废 / 转样品 / 货代丢失）默认显示，一眼分得出是哪一类；原因是长文本，收进「列」。
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）
+    hidden: ['品牌', '品类', '原因'],
   });
 
   const noFilter = Object.values(JSON.parse(queryKey)).every((v) => v == null);
@@ -235,7 +222,11 @@ const OtherOutboundsPage: React.FC = () => {
           setPage(1);
         }}
       >
-        <FilterField label="关键词" span={2}>
+        <FilterField
+          label="关键词"
+          span={2}
+          help="可搜：出库单号、来源单号、型号"
+        >
           <Form.Item name="keyword" noStyle>
             <Input
               aria-label="关键词"
@@ -243,6 +234,21 @@ const OtherOutboundsPage: React.FC = () => {
               prefix={<Search size="1em" />}
               onPressEnter={() => form.submit()}
               placeholder="出库单号、型号"
+            />
+          </Form.Item>
+        </FilterField>
+        {/* 状态紧跟关键词，切换即查（规范「搜索条件区」） */}
+        <FilterField label="状态">
+          <Form.Item name="status" noStyle>
+            <Select
+              aria-label="状态"
+              allowClear
+              placeholder="全部"
+              onChange={() => form.submit()}
+              options={[
+                { value: 1, label: '已出库' },
+                { value: 2, label: '已作废' },
+              ]}
             />
           </Form.Item>
         </FilterField>
@@ -269,19 +275,6 @@ const OtherOutboundsPage: React.FC = () => {
             />
           </Form.Item>
         </FilterField>
-        <FilterField label="状态">
-          <Form.Item name="status" noStyle>
-            <Select
-              aria-label="状态"
-              allowClear
-              placeholder="全部"
-              options={[
-                { value: 1, label: '已出库' },
-                { value: 2, label: '已作废' },
-              ]}
-            />
-          </Form.Item>
-        </FilterField>
       </FilterCard>
       {error ? (
         <ErrorHint message={error} onRetry={load} />
@@ -289,6 +282,7 @@ const OtherOutboundsPage: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<OtherOutbound>

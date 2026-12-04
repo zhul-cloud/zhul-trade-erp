@@ -258,7 +258,8 @@ const SupplierListPage: React.FC = () => {
     {
       title: '主营品牌',
       dataIndex: 'productScopes',
-      width: 246,
+      // 人名列改为 110 后让出 16，1366 下有竖向滚动条（表格区 1035）也不横向滚动
+      width: 230,
       render: (_: unknown, r) => <ScopeBrandTags scopes={r.productScopes} />,
     },
     {
@@ -271,14 +272,14 @@ const SupplierListPage: React.FC = () => {
     {
       title: '联系人',
       dataIndex: 'contactName',
-      width: 100,
+      width: 110,
       ellipsis: { showTitle: true },
       render: (v: string) => v || '—',
     },
     {
       title: '所属采购员',
       dataIndex: 'purchaserName',
-      width: 100,
+      width: 110,
       render: (v: string | null | undefined, r) =>
         v ? (
           <span>
@@ -357,8 +358,14 @@ const SupplierListPage: React.FC = () => {
   const moreCount = MORE_KEYS.filter(
     (k) => query[k] != null && query[k] !== '',
   ).length;
-  const input = (name: keyof SupplierQuery, label: string, ph: string) => (
-    <FilterField label={label}>
+  // 提示只写放得下的一两项，完整范围放帮助图标（UI-139 C12：占位曾被截成「姓名、...」）
+  const input = (
+    name: keyof SupplierQuery,
+    label: string,
+    ph?: string,
+    help?: string,
+  ) => (
+    <FilterField label={label} help={help}>
       <Form.Item name={name} noStyle>
         <Input
           allowClear
@@ -416,8 +423,18 @@ const SupplierListPage: React.FC = () => {
           moreCount={moreCount}
           more={
             <>
-              {input('contact', '联系人', '姓名、电话、微信或邮箱')}
-              {input('creditCode', '统一社会信用代码', '完整的 18 位')}
+              {input(
+                'contact',
+                '联系人',
+                '姓名或电话',
+                '可搜：姓名、电话、微信、邮箱',
+              )}
+              {input(
+                'creditCode',
+                '统一社会信用代码',
+                undefined,
+                '输入完整的 18 位',
+              )}
               <FilterField label="供应商类型">
                 <Form.Item name="supplierType" noStyle>
                   <Select
@@ -492,14 +509,14 @@ const SupplierListPage: React.FC = () => {
 
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard（千分位、首次加载不闪 0，UI-139 C15）；勾选后换成已选
+        count={selected.length > 0 ? undefined : total}
         left={
-          selected.length > 0 ? (
+          selected.length > 0 && (
             <SelectionCount
               count={selected.length}
               onClear={() => setSelected([])}
             />
-          ) : (
-            `共 ${total} 条`
           )
         }
         right={

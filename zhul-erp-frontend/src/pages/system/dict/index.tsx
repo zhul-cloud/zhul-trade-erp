@@ -17,6 +17,7 @@ import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import { Pill, type PillTone } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { partyColumn } from '@/components/TableColumns';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -339,7 +340,12 @@ const DictPage: React.FC = () => {
 
   const itemColumns = [
     { title: '字典项编码', dataIndex: 'itemCode', width: 140 },
-    { title: '字典项名称', dataIndex: 'itemName', width: 140 },
+    // 名称吃剩余宽度、单行省略，不被挤成两行（UI-139 C10）
+    partyColumn<DictItemRow>({
+      title: '字典项名称',
+      dataIndex: 'itemName',
+      minWidth: 140,
+    }),
     {
       title: '英文名称',
       dataIndex: 'itemNameEn',
@@ -405,7 +411,13 @@ const DictPage: React.FC = () => {
   ];
   // 右侧表格区较窄：英文名称、样式标签、排序默认收进「列」
   const itemSet = useColumnSettings('system-dict-items', itemColumns, {
-    hidden: ['英文名称', '样式标签', '排序'],
+    // 字典值和编码全都一样时收起「字典值」，不重复占一列（UI-139 C11）
+    hidden: [
+      '英文名称',
+      '样式标签',
+      '排序',
+      ...(itemList.every((x) => x.itemValue === x.itemCode) ? ['字典值'] : []),
+    ],
   });
 
   return (

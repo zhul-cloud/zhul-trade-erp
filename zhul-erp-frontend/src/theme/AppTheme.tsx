@@ -49,6 +49,8 @@ const globalCss = (
   const focusInset = light
     ? `outline: 2px solid ${p.primary} !important; outline-offset: -2px !important; box-shadow: inset 0 0 0 4px ${FOCUS_OUTER} !important;`
     : `outline: 2px solid ${p.link} !important; outline-offset: -2px !important;`;
+  /** 固定列的分隔阴影：墨色 16%（深色下黑 60%），比 antd 默认的发丝线色深一档 */
+  const fixShadow = light ? 'rgba(33,43,54,.16)' : 'rgba(0,0,0,.6)';
   const tag = (fg: string, bg: string) =>
     `color: ${fg} !important; background: ${bg} !important; border-color: transparent !important;`;
   return `
@@ -148,6 +150,12 @@ const globalCss = (
   .ant-table-tbody > tr.${CURRENT_ROW} > td:first-child:not(.ant-table-selection-column, .ant-table-row-expand-icon-cell) a:not(.ant-btn) { color: ${p.link}; }
   /* 分组下的子行（SUB_ROW）：卡内浅灰。写在单元格上并带上 .ant-table-wrapper，固定列也跟着变色；悬停仍按 antd 的悬停色 */
   .ant-table-wrapper .ant-table-tbody > tr.${SUB_ROW} > td { background: ${p.inset}; }
+  /* 固定列（UI-139 C10）：antd 的分隔阴影用 colorSplit（发丝线色），横向滚动时几乎看不见，固定的操作列像直接盖在金额上。
+     阴影改深一档，看得出哪一列固定、下面还有内容；固定单元格的底色仍跟行走（悬停、勾选、SUB_ROW 都写在 td 上，固定列一起变） */
+  .ant-table-wrapper .ant-table-cell-fix-start-shadow-show::after,
+  .ant-table-wrapper .ant-table-fix-start-shadow-show .ant-table-container::before { box-shadow: inset 10px 0 8px -8px ${fixShadow}; }
+  .ant-table-wrapper .ant-table-cell-fix-end-shadow-show::after,
+  .ant-table-wrapper .ant-table-fix-end-shadow-show .ant-table-container::after { box-shadow: inset -10px 0 8px -8px ${fixShadow}; }
   /* 行内提醒（rowAlert）：首个单元格左侧 3px 色条，不整行铺底色 */
   .ant-table-tbody > tr.zhul-row-alert-error > td:first-child { box-shadow: inset 3px 0 0 ${p.red}; }
   .ant-table-tbody > tr.zhul-row-alert-warning > td:first-child { box-shadow: inset 3px 0 0 ${p.orange}; }

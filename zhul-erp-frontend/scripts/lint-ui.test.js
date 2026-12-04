@@ -274,6 +274,23 @@ describe('lint:ui', () => {
       expect(rules(ok, COMP)).not.toContain('fail-toast:error');
   });
 
+  it('操作列只有「查看」报错，有别的动作或主动作放行（用户决定 4，UI-139 C9）', () => {
+    const view =
+      "{ key: 'view', label: '查看', icon: <Eye size={18} />, onClick: open }";
+    expect(rules(`const a = <RowActions inline={[${view}]} />;`)).toContain(
+      'view-only-actions:error',
+    );
+    for (const ok of [
+      `const a = <RowActions inline={[${view}, canEdit && edit]} />;`,
+      `const a = <RowActions inline={[${view}]} more={[del]} />;`,
+      `const a = <RowActions primary={ship} inline={[${view}]} />;`,
+      "const a = <RowActions inline={[{ key: 'edit', label: '编辑', icon, onClick }]} />;",
+      // 名称随状态变化（草稿是「编辑」）的不算
+      "const a = <RowActions inline={[{ key: 'v', label: d ? '编辑' : '查看', icon, onClick }]} />;",
+    ])
+      expect(rules(ok)).not.toContain('view-only-actions:error');
+  });
+
   it('汇总数字不用 ?? 0 先显示 0（UI-139 C7）', () => {
     expect(
       rules("const s = [{ label: '付款合计', value: stats?.total ?? 0 }];"),
@@ -661,6 +678,148 @@ describe('lint:ui', () => {
     expect(rules(['// useLatestRequest()', list].join('\n'))).toContain(
       'list-race:error',
     );
+  });
+
+  it('人名列宽度不小于 110（UI-139 C10）', () => {
+    expect(
+      rules(
+        "const c = [{ title: '业务员', dataIndex: 'ownerName', width: 90 }];",
+      ),
+    ).toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '收货人', dataIndex: 'by', width: 100 }];"),
+    ).toContain('person-width:error');
+    // 110 及以上、不是人名的列、宽度不是数字的不查
+    expect(
+      rules("const c = [{ title: '负责人', dataIndex: 'o', width: 110 }];"),
+    ).not.toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '状态', dataIndex: 's', width: 72 }];"),
+    ).not.toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '采购员', dataIndex: 'p', width: w }];"),
+    ).not.toContain('person-width:error');
+    // 写例外放行
+    expect(
+      rules(
+        [
+          "const c = [{ title: '拍摄人', dataIndex: 'p',",
+          '  // lint-ui-ignore person-width: 示例',
+          '  width: 80 }];',
+        ].join('\n'),
+      ),
+    ).not.toContain('person-width:error');
+  });
+
+  it('详情主栏表格列宽合计不超过 624（UI-139 C10）', () => {
+    const page = (cols) =>
+      [
+        `const columns = [${cols}];`,
+        'const P = () => <DocColumns wide side={null}><Table columns={columns} /></DocColumns>;',
+      ].join('\n');
+    // 200 + 160 + 110（dateColumn）+ 120（没写宽度）+ 100 = 690
+    expect(
+      rules(
+        page(
+          "{ title: '型号', width: 200 }, { title: '说明', ...fillWidth(160) }, dateColumn({ title: '日期' }), { title: '状态' }, { title: '金额', width: 100 }",
+        ),
+      ),
+    ).toContain('detail-width:error');
+    // 主栏 664 减去卡片内边距后表格只有约 624：合计 640 也要报
+    expect(
+      rules(
+        page("{ title: '型号', width: 400 }, { title: '金额', width: 240 }"),
+      ),
+    ).toContain('detail-width:error');
+    // 放得下的不报
+    expect(
+      rules(
+        page("{ title: '型号', width: 200 }, { title: '金额', width: 120 }"),
+      ),
+    ).not.toContain('detail-width:error');
+    // 超出一倍以上的宽明细允许横向滚动（D77）
+    expect(
+      rules(
+        page("{ title: '型号', width: 800 }, { title: '金额', width: 600 }"),
+      ),
+    ).not.toContain('detail-width:error');
+    // 不是 DocColumns 详情页的不查
+    expect(
+      rules(
+        "const columns = [{ title: '型号', width: 400 }, { title: '金额', width: 400 }];",
+      ),
+    ).not.toContain('detail-width:error');
+  });
+
+  it('搜索条件区的提示要放得下（UI-139 C12）', () => {
+    const kw = (ph) =>
+      `<FilterField label="关键词" span={2}><KeywordInput placeholder="${ph}" /></FilterField>`;
+    // 关键词超过约 14 个字为错误
+    expect(rules(kw('采购订单编号、供应商或店铺、型号'))).toContain(
+      'filter-placeholder:error',
+    );
+    expect(rules(kw('单号、供应商、型号'))).not.toContain(
+      'filter-placeholder:error',
+    );
+    // 带放大镜前缀的 Input 也按关键词算
+    expect(
+      rules(
+        '<FilterField label="关键词"><Input prefix={<Search size={16} />} placeholder="发货单号、快递单号、采购订单编号" /></FilterField>',
+      ),
+    ).toContain('filter-placeholder:error');
+    // 名称作前缀的文本框：名称加提示超过约 7 个字为提示（一格 148 宽）
+    expect(
+      rules(
+        '<FilterField label="联系人"><Input placeholder="姓名或电话" /></FilterField>',
+      ),
+    ).toContain('filter-placeholder:warn');
+    expect(
+      rules(
+        '<FilterField label="联系人"><Input placeholder="手机尾号" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 提示和名称重复的会被 FilterField 去掉，不查
+    expect(
+      rules(
+        '<FilterField label="关联订单号"><Input placeholder="订单编号" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 占两格的约 18 个字
+    expect(
+      rules(
+        '<FilterField label="联系人" span={2}><Input placeholder="姓名、电话、微信或邮箱" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 穿过 Form.Item 也查；不在 FilterField 里、写「全部」的不查
+    expect(
+      rules(
+        '<FilterField label="IP 地址"><Form.Item noStyle><Input placeholder="支持网段，如 192.168" /></Form.Item></FilterField>',
+      ),
+    ).toContain('filter-placeholder:warn');
+    expect(
+      rules('<Input placeholder="采购订单编号、供应商或店铺、型号" />'),
+    ).not.toContain('filter-placeholder:error');
+    expect(
+      rules(
+        '<FilterField label="统一社会信用代码"><Input placeholder="全部" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+  });
+
+  it('结果数交给 MainCard 的 count（UI-139 C15）', () => {
+    // 被检查的源码里有模板字符串「共 ${total} 条」，这里用拼接写出来
+    const leftOf = (tag) => `<${tag} left={\`共 ${'$'}{total} 条\`} />`;
+    expect(rules(leftOf('MainCard'))).toContain('count-left:error');
+    expect(
+      rules(
+        '<MainCard left={<>共 {rows.length} 项<HelpTip /></>}>x</MainCard>',
+      ),
+    ).toContain('count-left:error');
+    expect(
+      rules('<MainCard count={total} unit="张" left={<HelpTip />} />'),
+    ).not.toContain('count-left:error');
+    // 不是 MainCard 的 left 不查
+    expect(rules(leftOf('Toolbar'))).not.toContain('count-left:error');
   });
 
   it('注释里的说法不检查', () => {

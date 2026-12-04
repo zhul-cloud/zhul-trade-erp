@@ -7,7 +7,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
-import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -18,7 +17,11 @@ import {
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
+import StatsRangeFilter, {
+  presetRange,
+  statsEmpty,
+} from '@/components/StatsRangeFilter';
+import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
@@ -262,7 +265,7 @@ const ProfitStatsPage: React.FC = () => {
         />
       ),
     },
-    { title: '业务员', dataIndex: 'ownerName', width: 90 },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     { title: '销售日期', dataIndex: 'salesDate', width: 110 },
     {
       title: '收入',
@@ -340,15 +343,8 @@ const ProfitStatsPage: React.FC = () => {
         }
       >
         <FilterField label="统计期间" span="auto">
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <StatsRangeFilter value={range} onChange={setRange} />
-          </div>
+          <StatsRangeFilter value={range} onChange={setRange} />
         </FilterField>
-        {bu.enabled && (
-          <FilterField label="事业部" span="auto">
-            <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
-          </FilterField>
-        )}
         <FilterField label="业务员">
           <Select
             allowClear
@@ -360,6 +356,12 @@ const ProfitStatsPage: React.FC = () => {
             showSearch={{ optionFilterProp: 'label' }}
           />
         </FilterField>
+        {/* 事业部放在业务员后面：期间加业务员在 1366 宽排满第一行，事业部分段放不下时整格换到第二行（C12） */}
+        {bu.enabled && (
+          <FilterField label="事业部" span="auto">
+            <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
+          </FilterField>
+        )}
       </FilterCard>
       {summary && (
         <SummaryBar
@@ -442,7 +444,9 @@ const ProfitStatsPage: React.FC = () => {
           dataSource={groups}
           pagination={false}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
-          locale={{ emptyText: tableEmpty('这段时间没有订单', loading) }}
+          locale={{
+            emptyText: statsEmpty('这段时间没有订单', loading, range, setRange),
+          }}
           expandable={{
             expandRowByClick: true,
             expandedRowRender: (g) => (

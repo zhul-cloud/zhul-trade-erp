@@ -243,10 +243,12 @@ const OperatingReportPage: React.FC = () => {
       align: 'right',
       render: (v: number) => (v ? <b style={num}>{cny(v)}</b> : dash),
     },
+    // 结论列固定在右：1366 下按费用类目展开后要横向滚动，预计盈亏、净利率始终看得到（UI-139 C10）
     {
       title: '预计盈亏',
       dataIndex: 'net',
       width: 140,
+      fixed: 'right',
       align: 'right',
       render: (v: number) =>
         v ? <b style={{ ...num, color: profitOf(v) }}>{cny(v)}</b> : dash,
@@ -255,6 +257,7 @@ const OperatingReportPage: React.FC = () => {
       title: '净利率',
       dataIndex: 'netRate',
       width: 80,
+      fixed: 'right',
       align: 'right',
       render: rateText,
     },
@@ -310,11 +313,17 @@ const OperatingReportPage: React.FC = () => {
               ),
               sub: `毛利率 ${rateText(total.profitRate)}`,
             },
+            // 退款、其他收入分开写（UI-139 C15）：原来合成一项「退款与其他收入」，数值却只显示退款
             {
               key: 'refund',
-              label: '退款与其他收入',
+              label: '退款',
               value: total.refund ? cny(-total.refund) : cny(0),
-              sub: `其他收入 ${cny(total.otherIncome)}`,
+            },
+            {
+              key: 'otherIncome',
+              label: '其他收入',
+              value: total.otherIncome,
+              currency: 'CNY',
             },
             {
               key: 'opex',

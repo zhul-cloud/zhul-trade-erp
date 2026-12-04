@@ -1,7 +1,7 @@
-import { history, Link } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Button, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { App, Button, Input, Table } from 'antd';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -9,6 +9,7 @@ import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -16,7 +17,12 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
@@ -32,21 +38,19 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import { DisposeModal, ReceiveModal } from './dialogs';
 
 /** 帮助文字：help-texts.md「退货入库列表」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
-  page: '业务员确认销售退货单后生成；验收与处理去向在详情页',
+  page: '业务员确认销售退货单后生成；在列表或详情页验收、处理去向',
   keyword:
     '可搜：退货入库单号、订单编号、退货单号、退货快递单号、售后单号、型号',
 } as const;
 
-/** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
-const withCount = (label: string, n?: number) =>
-  n ? `${label} · ${n}` : label;
-
-/** 仓库管理 → 退货入库（spec warehouse/sales-return）：退货入库单列表，验收与处理去向在详情页 */
+/** 仓库管理 → 退货入库（spec warehouse/sales-return）：退货入库单列表；行内可直接验收、处理去向（与详情页同一个弹窗） */
 const ReturnsPage: React.FC = () => {
   const { palette } = useAppTheme();
+  const { message } = App.useApp();
   const url = useUrlFilter();
   const [status, setStatus] = useState<number | 'all'>(
     // 工作台「退货待处理」带 ?tab=received 进来
@@ -66,6 +70,33 @@ const ReturnsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有退货」（UI-139 C6） */
   const [error, setError] = useState<string>();
+  const access = useAccess();
+  const canReceive = !!access['warehouse:return:receive'];
+  const canDispose = !!access['purchase:return:dispose'];
+  /** 行内验收、处理去向：弹窗要明细和已处理记录，先取详情再打开 */
+  const [dialog, setDialog] = useState<{
+    kind: 'receive' | 'dispose';
+    data: ReturnReceipt;
+  }>();
+  const [opening, setOpening] = useState<number>();
+  /** 快速点了两行时只认最后一次：先点的详情后到也不会盖掉后点的弹窗 */
+  const latestOpen = useLatestRequest();
+  const openDialog = async (id: number, kind: 'receive' | 'dispose') => {
+    const current = latestOpen();
+    setOpening(id);
+    try {
+      const data = await returnApi.detail(id);
+      if (current()) setDialog({ kind, data });
+    } catch (e) {
+      if (current()) message.error(readBizError(e).message);
+    } finally {
+      if (current()) setOpening(undefined);
+    }
+  };
+  const done = () => {
+    setDialog(undefined);
+    load();
+  };
 
   const latest = useLatestRequest();
   const load = useCallback(async () => {
@@ -124,7 +155,7 @@ const ReturnsPage: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 220,
+      ...fillWidth(200),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -199,29 +230,40 @@ const ReturnsPage: React.FC = () => {
         />
       ),
     },
-    { title: '负责人', dataIndex: 'ownerName', width: 100 },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<ReturnReceipt>(),
     {
+      // 单号已能进详情，操作列不再放「查看」；放工作队列的主动作：待入库「验收」、已入库「处理去向」，
+      // 打开详情页同一个弹窗（用户决定 4，UI-139 C9）。两种权限都没有时不显示操作列
       title: '操作',
       key: 'op',
-      width: rowActionsWidth(1),
+      width: rowActionsWidth(0, '处理去向'),
       fixed: 'right',
+      ...actionsColumnHidden(canReceive, canDispose),
       render: (_, r) => (
         <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.returnReceipt(r.id)),
-            },
-          ]}
+          primary={
+            r.status === RT_STATUS.PENDING && canReceive
+              ? {
+                  key: 'receive',
+                  label: '验收',
+                  loading: opening === r.id,
+                  onClick: () => openDialog(r.id, 'receive'),
+                }
+              : r.status === RT_STATUS.RECEIVED &&
+                canDispose && {
+                  key: 'dispose',
+                  label: '处理去向',
+                  loading: opening === r.id,
+                  onClick: () => openDialog(r.id, 'dispose'),
+                }
+          }
         />
       ),
     },
   ];
   const columnsSet = useColumnSettings('warehouse-returns', columns, {
-    hidden: ['品牌', '品类', '来源单号', '负责人'],
+    hidden: ['型号 · 数量', '品牌', '品类', '负责人'],
   });
 
   const search = () => {
@@ -255,9 +297,8 @@ const ReturnsPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
+          {/* 第一项「全部」：默认看待入库，想看全部不用去点清空（UI-139 C12） */}
+          <StatusSelect<number>
             value={status === 'all' ? undefined : status}
             onChange={(v) => {
               // 切换状态立即查询（doc-list-unify 状态下拉的写法）
@@ -267,22 +308,24 @@ const ReturnsPage: React.FC = () => {
             options={[
               {
                 value: RT_STATUS.PENDING,
-                label: withCount('待入库', counts?.pending),
+                label: '待入库',
+                count: counts?.pending,
               },
               {
                 value: RT_STATUS.RECEIVED,
-                label: withCount('待处理', counts?.received),
+                label: '待处理',
+                count: counts?.received,
               },
               { value: RT_STATUS.DONE, label: '已处理' },
               { value: RT_STATUS.VOID, label: '已作废' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
         count={error ? undefined : total}
+        unit="张"
         loading={loading}
       >
         <Table<ReturnReceipt>
@@ -336,6 +379,16 @@ const ReturnsPage: React.FC = () => {
           }}
         />
       </MainCard>
+      <ReceiveModal
+        data={dialog?.kind === 'receive' ? dialog.data : undefined}
+        onClose={() => setDialog(undefined)}
+        onDone={done}
+      />
+      <DisposeModal
+        data={dialog?.kind === 'dispose' ? dialog.data : undefined}
+        onClose={() => setDialog(undefined)}
+        onDone={done}
+      />
     </div>
   );
 };

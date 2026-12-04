@@ -209,31 +209,42 @@ const CoverageMatrixPage: React.FC = () => {
       <PageHeader
         title="覆盖矩阵"
         extra={
-          stock ? (
-            <span style={{ color: palette.mute, fontSize: 13 }}>颜色越深，无货次数越多</span>
-          ) : sup ? (
-            <span style={{ display: 'inline-flex', gap: 16, fontSize: 13 }}>
-              {[
-                [0, '已达标'],
-                [1, '缺 1 家'],
-                [2, '缺 2 家及以上'],
-              ].map(([g, label]) => (
-                <span key={g} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 3, background: gapColor(g as number) }} />
-                  {label}
-                </span>
-              ))}
-            </span>
-          ) : (
-            <span style={{ display: 'inline-flex', gap: 16, fontSize: 13 }}>
-              {[4, 3, 2, 1].map((k) => (
-                <span key={k} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 3, background: colors[k] }} />
-                  {COVER_NAMES[k]}
-                </span>
-              ))}
-            </span>
-          )
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            {stock ? (
+              <span style={{ color: palette.mute, fontSize: 13 }}>颜色越深，无货次数越多</span>
+            ) : sup ? (
+              <span style={{ display: 'inline-flex', gap: 16, fontSize: 13 }}>
+                {[
+                  [0, '已达标'],
+                  [1, '缺 1 家'],
+                  [2, '缺 2 家及以上'],
+                ].map(([g, label]) => (
+                  <span key={g} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <span style={{ width: 10, height: 10, borderRadius: 3, background: gapColor(g as number) }} />
+                    {label}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span style={{ display: 'inline-flex', gap: 16, fontSize: 13 }}>
+                {[4, 3, 2, 1].map((k) => (
+                  <span key={k} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <span style={{ width: 10, height: 10, borderRadius: 3, background: colors[k] }} />
+                    {COVER_NAMES[k]}
+                  </span>
+                ))}
+              </span>
+            )}
+            <HelpTip
+              title={
+                stock
+                  ? '点格子查看无货的型号；在格子下方可以直接建专项。'
+                  : sup
+                    ? `格子里是近 ${data?.days ?? 90} 天有报价或下单的合格供应商数 / 按热度要求的家数。点格子到供应商开发清单处理。`
+                    : '格子里的数字是已进入矩阵的需求数，后面依次是可直接报价 / 需确认 / 有线索未验证 / 无渠道的数量；颜色取其中最差的一档。点格子查看型号。'
+              }
+            />
+          </span>
         }
       />
       {/* 三张不同的矩阵（图例、筛选不同），用视图页签（复审 S3） */}
@@ -301,39 +312,22 @@ const CoverageMatrixPage: React.FC = () => {
             </FilterField>
           </>
         )}
-      </FilterCard>
-      {/* 汇总与「只看有缺口」放在矩阵卡上方一行；口径说明收进帮助图标 */}
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '16px 0 12px' }}>
-        {stock ? (
-          <b>
-            共 {totals[0]} 个型号 · {totals[1]} 次
-          </b>
-        ) : (
-          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-            {sup && data && (
-              <b style={{ marginRight: 16 }}>
-                有缺口 {gapCells.length} 个 · 共缺 {gapSum} 家
-              </b>
-            )}
-            <Switch
-              size="small"
-              aria-label="只看有缺口"
-              checked={gapsOnly}
-              onChange={setGapsOnly}
-            />
-            只看有缺口
-          </span>
+        {!stock && (
+          <FilterField label="只看有缺口">
+            <Switch size="small" aria-label="只看有缺口" checked={gapsOnly} onChange={setGapsOnly} />
+          </FilterField>
         )}
-        <HelpTip
-          title={
-            stock
-              ? '点格子查看无货的型号；在格子下方可以直接建专项。'
-              : sup
-                ? `格子里是近 ${data?.days ?? 90} 天有报价或下单的合格供应商数 / 按热度要求的家数。点格子到供应商开发清单处理。`
-                : '格子里的数字是已进入矩阵的需求数，后面依次是可直接报价 / 需确认 / 有线索未验证 / 无渠道的数量；颜色取其中最差的一档。点格子查看型号。'
-          }
-        />
-      </div>
+      </FilterCard>
+      {/* 汇总放在矩阵卡上方一行；「只看有缺口」并入搜索区，格子的看法收进页头图例旁的帮助图标（UI-139 C12） */}
+      {(stock || (sup && data)) && (
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '16px 0 12px' }}>
+          <b>
+            {stock
+              ? `共 ${totals[0]} 个型号 · ${totals[1]} 次`
+              : `有缺口 ${gapCells.length} 个 · 共缺 ${gapSum} 家`}
+          </b>
+        </div>
+      )}
       <Card style={{ overflow: 'hidden' }}>
         {error ? (
           <ErrorHint message={error} onRetry={load} />

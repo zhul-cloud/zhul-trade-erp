@@ -20,6 +20,7 @@ import {
   ChevronDown,
   CircleCheck,
   CircleX,
+  ClipboardCopy,
   Copy,
   Download,
   Ellipsis,
@@ -28,7 +29,6 @@ import {
   FileCheck,
   History,
   Lock,
-  MessageSquareText,
   Pencil,
   Plus,
   Send,
@@ -1556,7 +1556,7 @@ const QuotationDetail: React.FC = () => {
         </Button>
       )}
       {textBtn('报价策略', <Zap size={16} />, () => setStrategyOpen(true))}
-      {textBtn('文字报价', <MessageSquareText size={16} />, async () => {
+      {textBtn('文字报价', <ClipboardCopy size={16} />, async () => {
         if (await ensureSaved()) setTextOpen(true);
       })}
       {textBtn('导出', <Download size={16} />, async () => {
@@ -1595,7 +1595,7 @@ const QuotationDetail: React.FC = () => {
     </>
   ) : (
     <>
-      {textBtn('文字报价', <MessageSquareText size={16} />, () =>
+      {textBtn('文字报价', <ClipboardCopy size={16} />, () =>
         setTextOpen(true),
       )}
       {textBtn('导出', <Download size={16} />, () => setExportOpen(true))}

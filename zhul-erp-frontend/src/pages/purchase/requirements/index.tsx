@@ -56,7 +56,11 @@ import {
   ScopeSwitch,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
 import { CustomerTypePill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -440,7 +444,7 @@ const RequirementList: React.FC = () => {
     {
       title: '采购员',
       dataIndex: 'purchaserName',
-      width: 90,
+      width: 110,
       render: (v?: string) =>
         v ? (
           ellipsisRender(v)
@@ -461,32 +465,36 @@ const RequirementList: React.FC = () => {
       // 选渠道、指派放行内，拆分、删除收进「更多」（ui-redesign S6：原来四个文字链接会折行）
       width: rowActionsWidth(canSplit || canRemove ? 3 : 2),
       fixed: 'right',
+      // 四项权限都没有时整列不显示（UI-139 C9）
+      ...actionsColumnHidden(canCreate, canAssign, canSplit, canRemove),
       render: (_, r) => {
         const open = isOpen(r);
         const planned = !!(r.suggestedSupplierName || r.suggestedShopName);
+        // 已下单、已关闭的行图标置灰写原因，不留一行空白（UI-139 C9）
+        const closed = open ? undefined : `「${r.statusName}」的需求不能再改`;
         return (
           <RowActions
             inline={[
-              canCreate &&
-                open && {
-                  key: 'source',
-                  label: planned ? '换渠道' : '选渠道',
-                  // 还没定渠道的行图标用警告色，一眼看出要先选
-                  icon: (
-                    <Store
-                      size={18}
-                      color={planned ? undefined : palette.orange}
-                    />
-                  ),
-                  onClick: () => setSourcing([r]),
-                },
-              canAssign &&
-                open && {
-                  key: 'assign',
-                  label: '指派',
-                  icon: <UserRoundPlus size={18} />,
-                  onClick: () => setAssigning([r]),
-                },
+              canCreate && {
+                key: 'source',
+                label: planned ? '换渠道' : '选渠道',
+                // 还没定渠道的行图标用警告色，一眼看出要先选
+                icon: (
+                  <Store
+                    size={18}
+                    color={planned || !open ? undefined : palette.orange}
+                  />
+                ),
+                onClick: () => setSourcing([r]),
+                disabledReason: closed,
+              },
+              canAssign && {
+                key: 'assign',
+                label: '指派',
+                icon: <UserRoundPlus size={18} />,
+                onClick: () => setAssigning([r]),
+                disabledReason: closed,
+              },
             ]}
             more={[
               canSplit &&
@@ -674,7 +682,8 @@ const RequirementList: React.FC = () => {
               key: 'drafts',
               label: '草稿采购订单',
               help: HELP.drafts,
-              value: (
+              // 为 0 时没有可去的地方，按普通数字写，不用链接色强调（UI-139 C15 零值约定）
+              value: stats.drafts ? (
                 <button
                   type="button"
                   className="zhul-link"
@@ -682,6 +691,8 @@ const RequirementList: React.FC = () => {
                 >
                   {stats.drafts}
                 </button>
+              ) : (
+                0
               ),
             },
           ]

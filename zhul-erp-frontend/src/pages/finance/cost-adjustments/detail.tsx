@@ -14,6 +14,7 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { fillWidth } from '@/components/TableColumns';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { BatchLink } from '@/pages/warehouse/inventoryParts';
@@ -83,71 +84,75 @@ const CostAdjustDetail: React.FC = () => {
 
   const sourceHref = docHref(r.sourceDocType, r.sourceDocId);
 
+  // 明细在左栏（1366 下宽约 664），不横向滚动（D77，UI-139 C10）：批次并到型号下面，原、新单位成本合成一列，
+  // 四项单位差额只列有变化的，数量并到调整金额下面；原来 10 列合计 1170 宽，「新单位成本」被截断
+  const DIFF_PARTS = [
+    ['货款', 'diffGoods'],
+    ['开票', 'diffInvoice'],
+    ['采购费用', 'diffFee'],
+    ['质量索赔', 'diffClaim'],
+  ] as const;
   const batchColumns: TableColumnsType<CostAdjustBatch> = [
     docModelColumn<CostAdjustBatch>((x) => x, {
-      title: '型号',
+      title: '型号 · 批次',
       dataIndex: 'model',
-      width: 200,
-      render: (_, x) => <DocModelCell model={x.model} brand={x.brand} />,
+      width: 240,
+      render: (_, x) => (
+        <DocModelCell model={x.model} brand={x.brand}>
+          <span style={{ fontSize: 12 }}>
+            <BatchLink batchNo={x.batchNo} />
+          </span>
+        </DocModelCell>
+      ),
     }),
     {
-      title: '批次',
-      dataIndex: 'batchNo',
-      width: 170,
-      render: (v: string) => <BatchLink batchNo={v} />,
-    },
-    {
-      title: '原单位成本',
-      align: 'right' as const,
-      dataIndex: 'oldUnitCost',
-      width: 120,
-      render: unit,
-    },
-    {
-      title: '新单位成本',
+      title: '单位成本（新 · 原）',
       align: 'right' as const,
       dataIndex: 'newUnitCost',
-      width: 120,
-      render: (v: number) => <b>{unit(v)}</b>,
+      width: 140,
+      render: (v: number, x) => (
+        <div>
+          <b>{unit(v)}</b>
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            原 {unit(x.oldUnitCost)}
+          </div>
+        </div>
+      ),
     },
     {
-      title: '货款',
-      dataIndex: 'diffGoods',
-      width: 110,
-      render: (v: number) => <UnitDiff value={v} />,
-    },
-    {
-      title: '开票',
-      dataIndex: 'diffInvoice',
-      width: 110,
-      render: (v: number) => <UnitDiff value={v} />,
-    },
-    {
-      title: '采购费用',
+      title: '单位差额',
+      key: 'diffs',
       align: 'right' as const,
-      dataIndex: 'diffFee',
-      width: 110,
-      render: (v: number) => <UnitDiff value={v} />,
+      ...fillWidth(120),
+      render: (_, x) => {
+        const parts = DIFF_PARTS.filter(([, k]) => Number(x[k] ?? 0) !== 0);
+        if (!parts.length)
+          return <span style={{ color: palette.mute }}>—</span>;
+        return (
+          <div style={{ display: 'grid', gap: 2, fontSize: 13 }}>
+            {parts.map(([label, k]) => (
+              <span key={k} style={{ whiteSpace: 'nowrap' }}>
+                <span style={{ color: palette.mute }}>{label} </span>
+                <UnitDiff value={x[k]} />
+              </span>
+            ))}
+          </div>
+        );
+      },
     },
     {
-      title: '质量索赔',
-      align: 'right' as const,
-      dataIndex: 'diffClaim',
-      width: 110,
-      render: (v: number) => <UnitDiff value={v} />,
-    },
-    {
-      title: '数量',
-      align: 'right' as const,
-      dataIndex: 'quantity',
-      width: 70,
-    },
-    {
-      title: '调整金额',
+      title: '调整金额 · 数量',
       align: 'right' as const,
       dataIndex: 'amountCny',
       width: 110,
-      render: (v: number) => <SignedMoney value={v} />,
+      render: (v: number, x) => (
+        <div>
+          <SignedMoney value={v} />
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {x.quantity} 件
+          </div>
+        </div>
+      ),
     },
   ];
 

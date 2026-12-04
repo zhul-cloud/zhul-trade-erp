@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import { attrTone } from '@/theme/palette';
 import type { Attachment, Audit, DocLog, PageResult } from './service';
 
 /** 库存（openspec inventory-foundation）：库存查询、流水、台账、仓库档案、其他出库的接口 */
@@ -48,6 +49,11 @@ export const OO_TYPES = [
   { value: 3, label: '货代丢失', hint: '货代仓盘点少了', own: false },
   { value: 4, label: '货代损坏', hint: '货代仓里的货损坏', own: false },
 ];
+/** 出库类型的属性色：按 OO_TYPES 顺序取，同列不重复（D75，UI-139 C11：原来是灰标签，和灰色状态分不清） */
+export const ooTypeTone = (type?: number) => {
+  const i = OO_TYPES.findIndex((t) => t.value === type);
+  return i < 0 ? ('gray' as const) : attrTone(i);
+};
 export const ooPath = (id: number) => `/warehouse/other-outbounds/${id}`;
 export const OO_DONE = 1;
 export const OO_VOID = 2;

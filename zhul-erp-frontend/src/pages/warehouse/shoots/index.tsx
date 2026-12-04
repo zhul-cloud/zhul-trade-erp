@@ -265,7 +265,7 @@ const Shoots: React.FC = () => {
     {
       title: '拍摄人',
       dataIndex: 'shooterName',
-      width: 90,
+      width: 110,
       render: (v?: string) =>
         v || <span style={{ color: palette.mute }}>—</span>,
     },

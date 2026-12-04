@@ -1,7 +1,7 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Form, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -16,7 +16,7 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
@@ -150,7 +150,7 @@ const SalesReturnsPage: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 220,
+      ...fillWidth(200),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -251,29 +251,12 @@ const SalesReturnsPage: React.FC = () => {
         />
       ),
     },
-    { title: '负责人', dataIndex: 'ownerName', width: 100 },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<SalesReturn>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.salesReturn(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('sales-returns', columns, {
-    hidden: ['处理方式', '品牌', '品类', '来源单号', '负责人'],
+    hidden: ['处理方式', '型号 · 数量', '品牌', '品类', '负责人'],
   });
 
   /** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
@@ -302,7 +285,7 @@ const SalesReturnsPage: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="退货单号、订单编号、型号"
+                placeholder="单号、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />
@@ -361,6 +344,7 @@ const SalesReturnsPage: React.FC = () => {
       <MainCard
         settings={columnsSet.settings}
         count={error ? undefined : total}
+        unit="张"
         loading={loading}
       >
         <Table<SalesReturn>

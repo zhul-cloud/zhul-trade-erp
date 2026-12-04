@@ -84,6 +84,11 @@ const RULE_NAMES = new Set([
   'unit-digits',
   'profit-color',
   'list-race',
+  'person-width',
+  'detail-width',
+  'view-only-actions',
+  'filter-placeholder',
+  'count-left',
 ]);
 
 /**
@@ -395,8 +400,14 @@ const MSG = {
     '用了「创建」「更新」列（auditColumns）的列表要接列设置 useColumnSettings：这两列默认收起，用户可从「列」按钮打开（ui-redesign D55）',
   tableSwitch:
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
+  viewOnlyActions:
+    '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
     '操作列用 RowActions（行内最多 2 个图标，其余收进「更多」，列宽 rowActionsWidth）；审批、工作队列等例外用 lint-ui-ignore row-actions 写明原因',
+  personWidth:
+    '人名列（业务员、负责人、操作人等）宽度不小于 110，五个字的姓名一行放得下、不折行：用 personColumn（src/components/TableColumns），或把宽度改到 110 以上（规范「列表页统一规范」第 5 条，UI-139 C10）',
+  detailWidth:
+    '详情主栏（DocColumns，1366 下宽 664，扣掉卡片左右内边距 20 后表格可用约 624）里的表格列宽合计超过 624：超出不多时把次要列并到相关列的第二行（日期并到单号下、单价并到金额下），留一列 fillWidth 吃剩余宽度，不横向滚动；明细超出一倍以上才允许横向滚动（规范「单据页统一规范」详情页一节，D77，UI-139 C10）',
   numAlign:
     '数量、金额、单价、笔数等数字列要右对齐（align 写 right，规范「对齐出秩序」）；格子里放的不是单个数字（如型号带件数、状态标签）的写 lint-ui-ignore num-align 说明',
   userName:
@@ -684,6 +695,107 @@ function checkSource(src, rel) {
     if (render && !render.initializer.getText(sf).includes('RowActions')) {
       push('row-actions', 'error', MSG.rowActions, lineOf(title.getStart(sf)));
     }
+  });
+
+  // 人名列宽度不小于 110（UI-139 C10）：标题以「人」「员」结尾的列（业务员、负责人、操作人、采购员、收货人等）
+  const PERSON_TITLE = /^[一-龥]{0,5}[人员]$/;
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    const prop = (k) =>
+      n.properties.find(
+        (x) => ts.isPropertyAssignment(x) && x.name.getText() === k,
+      );
+    const title = prop('title');
+    const width = prop('width');
+    if (!title || !width || !ts.isNumericLiteral(width.initializer)) return;
+    const name = stringOf(title.initializer);
+    if (name && PERSON_TITLE.test(name) && Number(width.initializer.text) < 110)
+      push(
+        'person-width',
+        'error',
+        MSG.personWidth,
+        lineOf(width.getStart(sf)),
+      );
+  });
+
+  // 详情主栏表格的列宽合计（UI-139 C10，D77）：用 DocColumns 的详情页，变量名以 columns 结尾的列数组，
+  // 按写死的 width、fillWidth(最小宽) 与公共列函数的宽度累加；条件展开、auditColumns() 这类算不出的不计（只少不多）。
+  // 主栏 1366 下宽 664，明细放在内边距 20 的卡片里，表格可用约 624：超过 624 而不到两倍的报错；
+  // 超出一倍以上的宽明细允许横向滚动
+  if (/<DocColumns\b/.test(code)) {
+    const DETAIL_MAIN = 624;
+    const fnWidth = { personColumn: 110, dateColumn: 110, partyColumn: 180 };
+    const widthOf = (o, fallback) => {
+      for (const p of o.properties) {
+        if (ts.isPropertyAssignment(p)) {
+          const k = p.name.getText();
+          if (k === 'width')
+            return ts.isNumericLiteral(p.initializer)
+              ? Number(p.initializer.text)
+              : 0;
+          if (k === 'minWidth' && ts.isNumericLiteral(p.initializer))
+            fallback = Number(p.initializer.text);
+        } else if (
+          ts.isSpreadAssignment(p) &&
+          ts.isCallExpression(p.expression) &&
+          p.expression.expression.getText() === 'fillWidth' &&
+          p.expression.arguments[0] &&
+          ts.isNumericLiteral(p.expression.arguments[0])
+        )
+          return Number(p.expression.arguments[0].text);
+      }
+      return fallback;
+    };
+    walk(sf, (n) => {
+      if (
+        !ts.isVariableDeclaration(n) ||
+        !/[cC]olumns$/.test(n.name.getText()) ||
+        !n.initializer ||
+        !ts.isArrayLiteralExpression(n.initializer)
+      )
+        return;
+      let sum = 0;
+      for (const e of n.initializer.elements) {
+        if (ts.isObjectLiteralExpression(e)) sum += widthOf(e, 120);
+        else if (ts.isCallExpression(e)) {
+          const fn = e.expression.getText();
+          const o = e.arguments.find((a) => ts.isObjectLiteralExpression(a));
+          const base = fnWidth[fn] ?? 0;
+          const w = o ? widthOf(o, base) : base;
+          sum += fn in fnWidth && fn !== 'partyColumn' ? Math.max(w, base) : w;
+        }
+      }
+      if (sum > DETAIL_MAIN && sum <= DETAIL_MAIN * 2)
+        push(
+          'detail-width',
+          'error',
+          `${MSG.detailWidth}（当前约 ${sum}）`,
+          lineOf(n.getStart(sf)),
+        );
+    });
+  }
+
+  // 操作列只有「查看」：RowActions 只有 inline 一项、名称为「查看」，没有 primary、more（用户决定 4）
+  walk(sf, (n) => {
+    if (!ts.isJsxSelfClosingElement(n) || tagName(n) !== 'RowActions') return;
+    const names = attrs(n).map(attrName);
+    if (names.some((a) => a !== 'inline')) return;
+    const inline = attrs(n).find((a) => attrName(a) === 'inline');
+    const arr = inline?.initializer?.expression;
+    if (!arr || !ts.isArrayLiteralExpression(arr) || arr.elements.length !== 1)
+      return;
+    const [only] = arr.elements;
+    if (!ts.isObjectLiteralExpression(only)) return;
+    const label = only.properties.find(
+      (x) => ts.isPropertyAssignment(x) && x.name.getText(sf) === 'label',
+    );
+    if (label && stringOf(label.initializer) === '查看')
+      push(
+        'view-only-actions',
+        'error',
+        MSG.viewOnlyActions,
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align
@@ -1129,6 +1241,82 @@ function checkSource(src, rel) {
         'warn',
         `输入框提示 ${text.length} 个字，单行输入框里可能显示不全`,
         line,
+      );
+  });
+
+  // 搜索条件区的提示放不下（UI-139 C12）：一格至少 148 宽（FILTER_CELL），关键词两格至少 308 宽，
+  // 去掉放大镜、清空和帮助图标后约 222 宽（14px 字约 15 个，留一字余量按 14 算）；名称作前缀的文本框
+  // 和名称共用一格，去掉内边距和清空图标后约 104 宽，名称加提示超过 7 个字就会截断（1366 宽实测）。
+  // 完整搜索范围写在 FilterField 的 help 里
+  const textWidth = (t) =>
+    [...t].reduce((a, c) => a + (/[\u2E80-\uFFFF]/.test(c) ? 1 : 0.55), 0);
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText() !== 'placeholder') return;
+    const text = stringOf(n.initializer);
+    if (text === null || text === '全部' || inExempt(n.getStart(sf))) return;
+    const el = n.parent.parent;
+    let field = null;
+    for (let p = el.parent; p; p = p.parent) {
+      if (ts.isJsxElement(p) && tagName(p.openingElement) === 'FilterField') {
+        field = p.openingElement;
+        break;
+      }
+    }
+    if (!field) return;
+    const tag = tagName(el);
+    const keyword =
+      tag === 'KeywordInput' ||
+      attrs(el).some(
+        (a) => attrName(a) === 'prefix' && /Search/.test(a.getText(sf)),
+      );
+    const line = lineOf(n.getStart(sf));
+    if (keyword) {
+      if (textWidth(text) > 14)
+        push(
+          'filter-placeholder',
+          'error',
+          `关键词提示约 ${Math.ceil(textWidth(text))} 个字，搜索框里放不下（最多约 14 个字）；只写最常用的两三项，完整范围放 FilterField 的 help`,
+          line,
+        );
+      return;
+    }
+    if (tag !== 'Input') return;
+    const labelAttr = attrs(field).find((a) => attrName(a) === 'label');
+    const label = labelAttr ? (stringOf(labelAttr.initializer) ?? '') : '';
+    // 提示和名称有两个字相同时 FilterField 会去掉提示（ListLayout 的 textPlaceholder），不会截断
+    for (let i = 0; i + 2 <= text.length; i += 1)
+      if (label.includes(text.slice(i, i + 2))) return;
+    const total = textWidth(label) + textWidth(text);
+    // 占两格（span={2}）的文本框多一格加间距（160 宽，约 11 个字）
+    const wide = attrs(field).some(
+      (a) => attrName(a) === 'span' && /2/.test(a.getText(sf)),
+    );
+    const limit = wide ? 18 : 7;
+    if (total > limit)
+      push(
+        'filter-placeholder',
+        'warn',
+        `名称「${label}」加提示约 ${Math.ceil(total)} 个字，和名称挤在一格里会被截断；提示缩短或放进 help`,
+        line,
+      );
+  });
+
+  // 结果数交给 MainCard 的 count + unit（UI-139 C15）：不在 left 里自己拼「共 N 条 / 张」，
+  // 否则第一次加载先闪「共 0 条」、没有千分位，单位也各写各的
+  walk(sf, (n) => {
+    if (
+      !(ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) ||
+      tagName(n) !== 'MainCard'
+    )
+      return;
+    const left = attrs(n).find((a) => attrName(a) === 'left');
+    if (!left?.initializer || inExempt(left.getStart(sf))) return;
+    if (/共 ?(\$\{|\{)/.test(left.initializer.getText(sf)))
+      push(
+        'count-left',
+        'error',
+        'MainCard 的 left 里自己拼了「共 N …」：结果数传 count，单位传 unit（单据「张」、记录和档案「条」，其他写对象如「个客户」）',
+        lineOf(left.getStart(sf)),
       );
   });
 

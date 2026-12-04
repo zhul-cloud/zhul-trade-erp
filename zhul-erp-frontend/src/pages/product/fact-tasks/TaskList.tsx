@@ -7,7 +7,6 @@ import {
   Download,
   Eye,
   History,
-  Layers,
   Search,
   Settings,
   Sparkles,
@@ -28,6 +27,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { Pill } from '@/pages/product/components/Pills';
@@ -52,6 +52,7 @@ import {
   useVerifyFacts,
 } from '../products/cards/SeoCard';
 import {
+  AI_STATUS,
   type BrandOption,
   brandApi,
   type CategoryOption,
@@ -412,7 +413,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     {
       title: 'AI 生成',
       key: 'ai',
-      width: 200,
+      // 吃剩余宽度：失败原因是这张表里最长的文字，宽屏时多出的宽度给它，不贴着固定的操作列被截断（UI-139 C10）
+      ...fillWidth(200),
       render: (_, t) => (
         <AiCell
           job={t.ai}
@@ -450,8 +452,10 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
         return (
           <RowActions
             inline={[
+              // 失败的行在「AI 生成」列里有「重新生成」，这里不再放第二个入口（UI-139 C9）
               canAi &&
-                !aiBusy(t.ai) && {
+                !aiBusy(t.ai) &&
+                t.ai?.status !== AI_STATUS.FAILED && {
                   key: 'ai',
                   label: 'AI 生成',
                   icon: <Sparkles size={18} />,
@@ -480,18 +484,30 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                   label: '资料已核',
                   icon: <BadgeCheck size={16} />,
                 },
-              ...(facts
-                ? []
-                : marketingPicks(platforms).map((p) => ({
-                    key: `dl:${p.key}`,
-                    label: `下载 · ${p.name}`,
-                    icon: <Download size={16} />,
-                  }))),
-              { key: 'upload', label: '上传', icon: <Upload size={16} /> },
+              // 各平台的下载、两种上传各收成二级菜单，「更多」一级不超过 4 项（原来营销模式 9 项平铺，UI-139 C9）
+              !facts && {
+                key: 'dl',
+                label: '下载',
+                icon: <Download size={16} />,
+                children: marketingPicks(platforms).map((p) => ({
+                  key: `dl:${p.key}`,
+                  label: p.name,
+                })),
+              },
               {
-                key: 'combined',
-                label: '资料+营销',
-                icon: <Layers size={16} />,
+                key: 'uploads',
+                label: '上传',
+                icon: <Upload size={16} />,
+                children: [
+                  {
+                    key: 'upload',
+                    label: facts ? '上传资料包' : '上传营销包',
+                  },
+                  {
+                    key: 'combined',
+                    label: '一起上传资料与营销',
+                  },
+                ],
               },
               {
                 key: 'records',
@@ -663,6 +679,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
+          // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+          count={selected.length > 0 ? undefined : total}
           left={
             selected.length > 0 ? (
               <SelectionCount
@@ -671,10 +689,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                 onClear={() => setSelected([])}
               />
             ) : (
-              <>
-                {`共 ${total} 条`}
-                <HelpTip title={copy.footer} />
-              </>
+              <HelpTip title={copy.footer} />
             )
           }
           // 批量操作随勾选出现（ui-design-patterns 原则 10）

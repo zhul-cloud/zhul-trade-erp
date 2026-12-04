@@ -1,7 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Form, Input, Modal, Select, Skeleton, Table } from 'antd';
-import { Box, Boxes, House, Pencil, Search } from 'lucide-react';
+import { Box, House, PackageSearch, Pencil, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
@@ -249,20 +249,22 @@ const WarehousesPage: React.FC = () => {
       render: (_, r) => (
         <RowActions
           inline={[
-            r.type === WH_OWN &&
-              editable && {
-                key: 'rename',
-                label: '改名',
-                icon: <Pencil size={18} />,
-                onClick: () => {
-                  setRenaming(r);
-                  setName(r.name);
-                },
+            // 货代仓也占「改名」位、置灰写原因，「查看库存」每行同一位置（UI-139 C9）
+            editable && {
+              key: 'rename',
+              label: '改名',
+              icon: <Pencil size={18} />,
+              onClick: () => {
+                setRenaming(r);
+                setName(r.name);
               },
+              disabledReason:
+                r.type === WH_OWN ? undefined : '货代仓的名称跟着货代',
+            },
             {
               key: 'stock',
               label: '查看库存',
-              icon: <Boxes size={18} />,
+              icon: <PackageSearch size={18} />,
               onClick: () =>
                 history.push(
                   r.type === WH_OWN
@@ -342,7 +344,8 @@ const WarehousesPage: React.FC = () => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
-          left={list ? `共 ${rows.length} 条` : undefined}
+          // 结果数交给 MainCard（档案按「条」，UI-139 C15）
+          count={list ? rows.length : undefined}
         >
           <Table<InvWarehouse>
             rowKey="id"

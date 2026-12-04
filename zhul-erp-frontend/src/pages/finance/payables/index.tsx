@@ -4,6 +4,7 @@ import { Button, Checkbox, Input, Select, Space, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Banknote, Eye, Plus, Search, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
@@ -18,11 +19,12 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { partyColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatMoney } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -213,10 +215,10 @@ const PayableManagement: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    partyColumn<Payable>({
       title: '收款方',
       key: 'payee',
-      width: 146,
+      minWidth: 160,
       render: (_, r) => (
         // 名称单行省略，下面一行类型用次要色文字（同客户列；标签 24 高会撑高行，D21）
         <div style={{ minWidth: 0 }}>
@@ -228,7 +230,7 @@ const PayableManagement: React.FC = () => {
           </div>
         </div>
       ),
-    },
+    }),
     {
       title: '付款方式',
       dataIndex: 'payMethod',
@@ -253,8 +255,29 @@ const PayableManagement: React.FC = () => {
       dataIndex: 'unpaidAmount',
       width: 120,
       align: 'right',
+      // 欠款（多付）并到未付下一行，不单占一列：来源单号默认显示后，1366 下有欠款的页也不横向滚动（UI-139 C11）。
+      // 币种同第一行，欠款只写数字；「欠款」「待退款」各自不折行，列窄时在两项之间换行
       render: (v: number, r) => (
-        <b style={num}>{formatAmount(v, r.currencyCode)}</b>
+        <div>
+          <b style={num}>{formatAmount(v, r.currencyCode)}</b>
+          {r.creditAmount > 0 && (
+            <div>
+              <CellAlert>
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  欠款 {formatMoney(r.creditAmount)}
+                </span>
+                {r.refundExpectedAt && (
+                  <>
+                    {' · '}
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      待退款 {refundDays(r.refundExpectedAt)}
+                    </span>
+                  </>
+                )}
+              </CellAlert>
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -282,27 +305,6 @@ const PayableManagement: React.FC = () => {
       render: (v: number, r) => (
         <span style={num}>{formatAmount(v, r.currencyCode)}</span>
       ),
-    },
-    {
-      title: '欠款',
-      dataIndex: 'creditAmount',
-      width: 120,
-      align: 'right',
-      render: (v: number, r) =>
-        v > 0 ? (
-          <div>
-            <span style={{ ...num, color: palette.orange }}>
-              {formatAmount(v, r.currencyCode)}
-            </span>
-            {r.refundExpectedAt && (
-              <div style={{ fontSize: 12, color: palette.orange }}>
-                待退款 · {refundDays(r.refundExpectedAt)}
-              </div>
-            )}
-          </div>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
     },
     { title: '币种', dataIndex: 'currencyCode', width: 64 },
     {
@@ -358,8 +360,8 @@ const PayableManagement: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-payables', columns, {
-    // 「欠款」带待退款提醒，属于风险信息，默认显示
-    hidden: ['应付', '已付', '币种', '来源单号'],
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）；付款方式多为「未定」，收进「列」
+    hidden: ['付款方式', '应付', '已付', '币种'],
   });
 
   return (
@@ -506,6 +508,7 @@ const PayableManagement: React.FC = () => {
         settings={columnsSet.settings}
         // 结果数交给 MainCard：第一次加载中、取失败时不显示「共 0 条」（UI-139 harden）
         count={picked.length > 0 || error ? undefined : total}
+        unit="张"
         loading={loading}
         left={
           picked.length > 0 ? (

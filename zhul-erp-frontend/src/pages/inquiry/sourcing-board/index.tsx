@@ -3,6 +3,7 @@ import {
   App,
   Button,
   Checkbox,
+  DatePicker,
   Dropdown,
   Input,
   Modal,
@@ -10,7 +11,7 @@ import {
   Skeleton,
   Tooltip,
 } from 'antd';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   Clock,
   Download,
@@ -25,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -63,7 +65,10 @@ import {
   type RulePreview,
   readBizError,
 } from '../shared/service';
-import AllTasksTable from './AllTasksTable';
+import AllTasksTable, {
+  ALL_TASK_STATES,
+  allTasksDefaultRange,
+} from './AllTasksTable';
 import DeferModal, { type DeferTarget } from './DeferModal';
 import DeferredList from './DeferredList';
 import ReviewDrawer from './ReviewDrawer';
@@ -122,6 +127,10 @@ const SourcingBoardPage: React.FC = () => {
   const [keyword, setKeyword] = useState(initKeyword);
   const [search, setSearch] = useState(initKeyword);
   const [purchaserId, setPurchaserId] = useState<number>();
+  /** 「全部」页签的状态、创建日期：和关键词、采购员放在同一个搜索区，选了就查 */
+  const [allState, setAllState] = useState<number>();
+  const [allRange, setAllRange] =
+    useState<[Dayjs, Dayjs]>(allTasksDefaultRange);
   const [deferredView, setDeferredView] = useState(false);
   const [deferTarget, setDeferTarget] = useState<DeferTarget>();
   const fold = useFold();
@@ -337,6 +346,8 @@ const SourcingBoardPage: React.FC = () => {
               setKeyword('');
               setSearch('');
               setPurchaserId(undefined);
+              setAllState(undefined);
+              setAllRange(allTasksDefaultRange());
             }}
           >
             <FilterField label="关键词" span={2} help={HELP.keyword}>
@@ -367,6 +378,32 @@ const SourcingBoardPage: React.FC = () => {
                 aria-label="按采购员筛选"
               />
             </FilterField>
+            {tab === ALL && (
+              <>
+                <FilterField label="状态">
+                  <StatusSelect<number>
+                    value={allState}
+                    onChange={setAllState}
+                    options={ALL_TASK_STATES}
+                  />
+                </FilterField>
+                <FilterField
+                  label="创建日期"
+                  help="按任务创建日期查询，默认最近 30 天"
+                >
+                  <DatePicker.RangePicker
+                    value={allRange}
+                    onChange={(v) =>
+                      setAllRange(
+                        v?.[0] && v[1] ? [v[0], v[1]] : allTasksDefaultRange(),
+                      )
+                    }
+                    allowClear={false}
+                    aria-label="任务创建日期"
+                  />
+                </FilterField>
+              </>
+            )}
           </FilterCard>
           <div
             style={{
@@ -516,6 +553,8 @@ const SourcingBoardPage: React.FC = () => {
                 <AllTasksTable
                   keyword={search}
                   purchaserId={purchaserId}
+                  state={allState}
+                  range={allRange}
                   onOpen={setDetailId}
                 />
               )}

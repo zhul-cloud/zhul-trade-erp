@@ -86,7 +86,7 @@ const ReceiptDetailPage: React.FC = () => {
     docModelColumn<ReceiptItem>((x) => x, {
       title: '型号',
       dataIndex: 'model',
-      width: 220,
+      width: 200,
       render: (_, x) => <DocModelCell model={x.model} brand={x.brand} />,
     }),
     {
@@ -111,7 +111,7 @@ const ReceiptDetailPage: React.FC = () => {
       title: '不良',
       align: 'right' as const,
       dataIndex: 'defectiveQty',
-      // 明细进主栏后 1366 下可见 664：各列合计 664，不横向滚动（D80）
+      // 明细进主栏后 1366 下卡片里可用约 624（主栏 664 减内边距）：各列合计 624，不横向滚动（D80，UI-139 C10）
       width: 90,
       render: (v: number, x) => (
         <div>

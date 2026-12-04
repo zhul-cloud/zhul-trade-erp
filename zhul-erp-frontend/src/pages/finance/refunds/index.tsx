@@ -10,7 +10,7 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -22,11 +22,9 @@ import {
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { orderApi, readBizError } from '@/pages/sales/service';
@@ -270,20 +268,28 @@ const RefundPage: React.FC = () => {
       dataIndex: 'refundNo',
       width: 150,
       fixed: 'left',
+      // 迁移来的单据在单号下标「迁移」（原来挂在只有「查看」的操作列里，同采购订单，UI-139 C9）
       render: (v: string, r) => (
-        <CopyText text={v}>
-          <button
-            type="button"
-            className="zhul-link"
-            style={{
-              whiteSpace: 'nowrap',
-              textDecoration: r.status === 2 ? 'line-through' : undefined,
-            }}
-            onClick={() => history.push(DOC_PATHS.refund(r.id))}
-          >
-            {v}
-          </button>
-        </CopyText>
+        <div>
+          <CopyText text={v}>
+            <button
+              type="button"
+              className="zhul-link"
+              style={{
+                whiteSpace: 'nowrap',
+                textDecoration: r.status === 2 ? 'line-through' : undefined,
+              }}
+              onClick={() => history.push(DOC_PATHS.refund(r.id))}
+            >
+              {v}
+            </button>
+          </CopyText>
+          {r.migrated && (
+            <div style={{ marginTop: 4 }}>
+              <MigratedPill migrated />
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -377,37 +383,40 @@ const RefundPage: React.FC = () => {
       ),
     },
     ...auditColumns<Refund>(),
-    {
-      title: '操作',
-      key: 'op',
-      // 迁移来的单据在图标后标「迁移」
-      width: rowActionsWidth(1) + 48,
-      fixed: 'right',
-      render: (_, r) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <RowActions
-            inline={[
-              {
-                key: 'view',
-                label: '查看',
-                icon: <Eye size={18} />,
-                onClick: () => history.push(DOC_PATHS.refund(r.id)),
-              },
-            ]}
-          />
-          {r.migrated && <MigratedPill migrated />}
-        </span>
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-refunds', columns, {
-    hidden: ['人民币', '类型', '来源单号', '去向'],
+    hidden: ['人民币', '类型', '去向'],
   });
 
   return (
     <div>
       <PageHeader
         help={HELP.page}
+        // 列表指标只走 PageHeader 的 summary（UI-139 C15）：原来直接铺在页面底色上；只属于「退款单」页签
+        summary={
+          view === 'refunds'
+            ? [
+                {
+                  key: 'afterSales',
+                  label: '售后退款',
+                  value: sum?.afterSales,
+                  currency: 'CNY',
+                  sub:
+                    sum &&
+                    `${sum.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum.toCredit ?? 0, 'CNY')}`,
+                },
+                {
+                  key: 'withdraw',
+                  label: '余额提现',
+                  help: HELP.withdraw,
+                  value: sum?.withdraw,
+                  currency: 'CNY',
+                  sub: sum && `${sum.withdrawCount ?? 0} 笔`,
+                },
+              ]
+            : undefined
+        }
         extra={
           canEdit && (
             <Button
@@ -437,25 +446,6 @@ const RefundPage: React.FC = () => {
         />
       ) : (
         <>
-          <SummaryBar
-            items={[
-              {
-                key: 'afterSales',
-                label: '售后退款',
-                value: sum?.afterSales,
-                currency: 'CNY',
-                sub: `${sum?.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum?.toCredit ?? 0, 'CNY')}`,
-              },
-              {
-                key: 'withdraw',
-                label: '余额提现',
-                help: HELP.withdraw,
-                value: sum?.withdraw,
-                currency: 'CNY',
-                sub: `${sum?.withdrawCount ?? 0} 笔`,
-              },
-            ]}
-          />
           <FilterCard
             onSearch={apply}
             onReset={reset}
@@ -541,6 +531,7 @@ const RefundPage: React.FC = () => {
           <MainCard
             settings={columnsSet.settings}
             count={error ? undefined : total}
+            unit="张"
             loading={loading}
           >
             <Table<Refund>
