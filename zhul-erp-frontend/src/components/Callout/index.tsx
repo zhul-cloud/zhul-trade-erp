@@ -63,4 +63,71 @@ export const Callout: React.FC<{
   );
 };
 
+/** 挡住主按钮的一张单据 */
+export interface DocBlocker {
+  key: string;
+  /** 单据名 + 单号，如「退货入库单 RR20261201001」 */
+  doc: string;
+  /** 卡在哪：对方单据的状态或还要做的事，如「待验收」「还有数量没处理去向」 */
+  state?: string;
+  /** 点单据名进去办（一般是打开那张单据的详情页）；不传时只写文字 */
+  onOpen?: () => void;
+  /** 能在本页办的动作，如出运单上直发货的「确认实收」 */
+  action?: { label: string; onClick: () => void };
+}
+
+/**
+ * 主按钮因下游单据没办完而做不了时，页头下方的一条提醒（规范「单据页统一规范 · 页头」，2026-12-04 用户决定）：
+ * 「{step}前先办完：单据名 单号（卡在哪）、…」，每张单据可点进去办；主按钮同时用 ReasonButton 写一句原因。
+ * 没有阻塞单据时不渲染。直接放在页面底上（页头和两栏之间），所以用白卡底（onPage）。
+ */
+export const BlockerCallout: React.FC<{
+  /** 被挡住的那一步，与主按钮同名，如「结案」「执行」「登记出运」 */
+  step: string;
+  blockers: DocBlocker[];
+  style?: React.CSSProperties;
+}> = ({ step, blockers, style }) => {
+  const { palette } = useAppTheme();
+  if (blockers.length === 0) return null;
+  // 有本页动作时一项里字多，改用分号分开
+  const sep = blockers.some((b) => b.action) ? '；' : '、';
+  return (
+    <Callout
+      tone="action"
+      role="status"
+      onPage
+      style={{ marginBottom: 16, color: palette.ink, ...style }}
+    >
+      {step}前先办完：
+      {blockers.map((b, i) => (
+        <React.Fragment key={b.key}>
+          {i > 0 && sep}
+          {b.onOpen ? (
+            <button
+              type="button"
+              className="zhul-link zhul-link-doc"
+              onClick={b.onOpen}
+            >
+              {b.doc}
+            </button>
+          ) : (
+            <b>{b.doc}</b>
+          )}
+          {b.state && <span style={{ color: palette.sub }}>（{b.state}）</span>}
+          {b.action && (
+            <button
+              type="button"
+              className="zhul-link"
+              style={{ marginLeft: 8 }}
+              onClick={b.action.onClick}
+            >
+              {b.action.label}
+            </button>
+          )}
+        </React.Fragment>
+      ))}
+    </Callout>
+  );
+};
+
 export default Callout;

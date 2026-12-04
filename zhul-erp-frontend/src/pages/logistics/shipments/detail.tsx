@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import {
@@ -8,9 +8,9 @@ import {
   FileText,
   Pencil,
   Ship,
-  TriangleAlert,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { BlockerCallout } from '@/components/Callout';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -508,36 +508,6 @@ const ShipmentDetail: React.FC = () => {
             `${docCount} 张单据 · ${rows.reduce((n, r) => n + r.quantity, 0)} 件`,
           )}
         </SectionTitle>
-        {waiting.length > 0 &&
-          waiting.map((d) => (
-            <div
-              key={d.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                flexWrap: 'wrap',
-                padding: '10px 14px',
-                borderRadius: 10,
-                marginBottom: 12,
-                background: palette.orangeSoft,
-                color: palette.orange,
-                fontSize: 13,
-              }}
-            >
-              <TriangleAlert size="1em" />
-              <span style={{ flex: 1 }}>
-                直发货 {d.sdNo}
-                {d.supplierName ? `（${d.supplierName}）` : ''}{' '}
-                待确认实收，确认后才能登记出运
-              </span>
-              {canEdit && pending && !sh.migrated && (
-                <Button size="small" onClick={() => setConfirming(d)}>
-                  确认实收
-                </Button>
-              )}
-            </div>
-          ))}
         <Table<ItemRow>
           rowKey="key"
           size="middle"
@@ -679,7 +649,9 @@ const ShipmentDetail: React.FC = () => {
                   type="primary"
                   icon={<Ship size={16} />}
                   disabledReason={
-                    waiting.length ? '直发货确认实收后才能登记出运' : undefined
+                    waiting.length
+                      ? `先办完下面 ${waiting.length} 张单据才能登记出运`
+                      : undefined
                   }
                   onClick={() => setDialog('ship')}
                 >
@@ -690,6 +662,20 @@ const ShipmentDetail: React.FC = () => {
           )
         }
       />
+      {/* 直发货没确认实收时挡住「登记出运」：列在页头下方，在这里点「确认实收」（规范「单据页统一规范 · 页头」）；
+          只给看得到「登记出运」的人显示（有编辑权限、不是迁移来的单据） */}
+      {pending && canEdit && !sh.migrated && (
+        <BlockerCallout
+          step="登记出运"
+          blockers={waiting.map((d) => ({
+            key: `sd-${d.id}`,
+            doc: `直发货 ${d.sdNo}`,
+            state: [d.supplierName, '待确认实收'].filter(Boolean).join(' · '),
+            onOpen: () => history.push(DOC_PATHS.shipment(d.id)),
+            action: { label: '确认实收', onClick: () => setConfirming(d) },
+          }))}
+        />
+      )}
       <DocColumns
         side={
           <>

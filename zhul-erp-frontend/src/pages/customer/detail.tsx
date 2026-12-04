@@ -322,6 +322,9 @@ const CustomerDetailPage: React.FC = () => {
   // 「跟进」分区：有客户跟进菜单权限才显示（openspec customer-followup）
   const showFollowup = !!access.salesFollowup && !!ownedId;
   const followup = useCustomerFollowup(Number(id), showFollowup);
+  const canRecordFollowup = showFollowup && !!access['crm:followup:record'];
+  /** 「记一次跟进」弹窗：页头主按钮和跟进卡里的次按钮共用 */
+  const [recording, setRecording] = useState(false);
 
   /** silent：返回刷新时不换成骨架屏、不卸载页面，取数失败保留原内容（audit UI-055） */
   const load = useCallback(
@@ -418,13 +421,14 @@ const CustomerDetailPage: React.FC = () => {
         <StatusPill status={r.status} />
       </>
     );
-    // 页头操作（照销售订单详情）：一个主按钮；常用的次要操作为文字按钮；放入公海、转移、合并收进「更多」
+    // 页头操作（照销售订单详情）：一个主按钮；常用的次要操作为文字按钮（最多两个）；其余收进「更多」
     const textBtn = (
       label: string,
       icon: React.ReactNode,
       onClick: () => void,
     ) => (
       <Button
+        key={label}
         type="text"
         icon={icon}
         style={{ color: palette.link }}
@@ -465,7 +469,6 @@ const CustomerDetailPage: React.FC = () => {
           ]
         : []),
     ];
-    // 「上传报告」在背调组件里，页头时一起收进「更多」（UI-139 C8：文字按钮最多两个）
     const moreBtnWith = (list: typeof more) =>
       list.length > 0 && (
         <Dropdown
@@ -484,8 +487,61 @@ const CustomerDetailPage: React.FC = () => {
           />
         </Dropdown>
       );
-    const moreBtn = moreBtnWith(more);
+    /**
+     * 主按钮是最常做的那一步：能记跟进时是「记一次跟进」（2026-12-04 用户决定，原来是「AI 背调」，
+     * 背调一个客户做一两次，跟进天天记）；没有跟进权限时依次退到「AI 背调」「编辑」。
+     * 文字按钮按「补全档案 → AI 背调 → 编辑」取前两个，多出来的收进「更多」（UI-139 C8：文字按钮最多两个）。
+     */
+    const primary = canRecordFollowup
+      ? 'followup'
+      : canBackground
+        ? 'background'
+        : canEdit
+          ? 'edit'
+          : undefined;
+    const goEdit = () => history.push(`${LIST_PATH}/${r.id}/edit`);
+    const missing = profile?.completeness.missing ?? [];
+    // 「补全档案」只在有缺项时出现，和「编辑」（基本资料）分开叫，不再两个「编辑」（UI-118）
+    const showFill = canEdit && missing.length > 0;
+    const showAiText = canBackground && primary !== 'background';
+    const showEdit = canEdit && primary !== 'edit';
+    const editInMore = showEdit && Number(showFill) + Number(showAiText) >= 2;
+    const fillBtn =
+      showFill &&
+      textBtn('补全档案', <SquarePen size={16} />, () =>
+        setEditModule(missing[0].module),
+      );
+    const editBtn =
+      showEdit && !editInMore && textBtn('编辑', <Pencil size={16} />, goEdit);
+    const moreList = [
+      ...(editInMore
+        ? [
+            {
+              key: 'edit',
+              label: '编辑',
+              icon: <Pencil size={16} />,
+              onClick: goEdit,
+            },
+          ]
+        : []),
+      ...more,
+    ];
+    const primaryBtn =
+      primary === 'followup' ? (
+        <Button
+          type="primary"
+          icon={<Pencil size={18} />}
+          onClick={() => setRecording(true)}
+        >
+          记一次跟进
+        </Button>
+      ) : primary === 'edit' ? (
+        <Button type="primary" icon={<Pencil size={18} />} onClick={goEdit}>
+          编辑
+        </Button>
+      ) : null;
     actions = inPool ? (
+      // 公海客户认领前只读：跟进、背调、编辑都要先认领
       <Button
         type="primary"
         icon={<UserPlus size={18} />}
@@ -493,52 +549,40 @@ const CustomerDetailPage: React.FC = () => {
       >
         认领
       </Button>
+    ) : canBackground ? (
+      <BackgroundActions
+        customerId={r.id}
+        customerName={r.displayName}
+        running={bg.running}
+        onStarted={bg.reload}
+        precheck={precheck}
+        onFix={fixPrecheck}
+        buttonType={primary === 'background' ? 'primary' : 'text'}
+        // 照原型 B1：文字按钮 → 更多 → 主按钮；「上传报告」收进「更多」
+        layout={(aiButton, openUpload) => (
+          <>
+            {fillBtn}
+            {showAiText && aiButton}
+            {editBtn}
+            {moreBtnWith([
+              {
+                key: 'upload',
+                label: '上传报告',
+                icon: <FileUp size={16} />,
+                onClick: openUpload,
+              },
+              ...moreList,
+            ])}
+            {primary === 'background' ? aiButton : primaryBtn}
+          </>
+        )}
+      />
     ) : (
       <>
-        {/* 照原型 B1：文字按钮 → 更多 → 主按钮 */}
-        {/* 「补全档案」只在有缺项时出现，和「编辑」（基本资料）分开叫，不再两个「编辑」（UI-118） */}
-        {canEdit &&
-          profile &&
-          profile.completeness.missing.length > 0 &&
-          textBtn('补全档案', <SquarePen size={16} />, () =>
-            setEditModule(profile.completeness.missing[0].module),
-          )}
-        {canEdit &&
-          canBackground &&
-          textBtn('编辑', <Pencil size={16} />, () =>
-            history.push(`${LIST_PATH}/${r.id}/edit`),
-          )}
-        {!canBackground && moreBtn}
-        {canEdit && !canBackground && (
-          <Button
-            type="primary"
-            icon={<Pencil size={18} />}
-            onClick={() => history.push(`${LIST_PATH}/${r.id}/edit`)}
-          >
-            编辑
-          </Button>
-        )}
-        {canBackground && (
-          <BackgroundActions
-            customerId={r.id}
-            customerName={r.displayName}
-            running={bg.running}
-            onStarted={bg.reload}
-            precheck={precheck}
-            onFix={fixPrecheck}
-            more={(openUpload) =>
-              moreBtnWith([
-                {
-                  key: 'upload',
-                  label: '上传报告',
-                  icon: <FileUp size={16} />,
-                  onClick: openUpload,
-                },
-                ...more,
-              ])
-            }
-          />
-        )}
+        {fillBtn}
+        {editBtn}
+        {moreBtnWith(moreList)}
+        {primaryBtn}
       </>
     );
     const payment = labelOf(PAYMENT_OPTIONS, r.paymentMethod);
@@ -598,10 +642,12 @@ const CustomerDetailPage: React.FC = () => {
               <FollowupSection
                 customerId={r.id}
                 customerName={r.displayName}
-                canRecord={!!access['crm:followup:record']}
+                canRecord={canRecordFollowup}
                 data={followup.data}
                 failed={followup.failed}
                 onChanged={followup.reload}
+                recording={recording}
+                onRecording={setRecording}
               />
             )}
             {profile && <CompletenessCard profile={profile} />}

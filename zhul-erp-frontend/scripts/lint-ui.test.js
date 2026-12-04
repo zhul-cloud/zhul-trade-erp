@@ -1327,8 +1327,15 @@ function B() { const actions = <Button type="primary">c</Button>; return <div />
         `const x = <Tooltip title="仓库验收后才能执行"><Button type="primary" disabled={wait}>执行</Button></Tooltip>;`,
       ),
     ).toContain('disabled-reason:error');
+    // 隔一层 span 包着也拦（售后详情原来的「结案」）
+    expect(
+      rules(
+        `const x = <Tooltip title="先办完下面的单据"><span style={{ display: 'inline-flex' }}><Button type="primary" disabled>结案</Button></span></Tooltip>;`,
+      ),
+    ).toContain('disabled-reason:error');
     for (const ok of [
       `const x = <ReasonButton disabledReason={ok ? undefined : '先勾选'}>生成</ReasonButton>;`,
+      `const x = <Tooltip title="复制"><span><Button>复制</Button></span></Tooltip>;`,
       `const x = <Button disabled={saving}>保存</Button>;`,
       `const x = <Button title="复制">复制</Button>;`,
       `const x = <Tooltip title="复制"><Button>复制</Button></Tooltip>;`,

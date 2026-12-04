@@ -1,8 +1,9 @@
-import { useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Skeleton, Table } from 'antd';
 import { TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { BlockerCallout, type DocBlocker } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import DocModelCell, {
   docModelColumn,
@@ -21,7 +22,7 @@ import EllipsisText from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
-import { Card, Pill, } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   RQ_STATUS_TONE,
@@ -55,6 +56,8 @@ const RefundRequestDetail: React.FC = () => {
   const access = useAccess() as Record<string, boolean>;
   const [q, setQ] = useState<RefundRequest>();
   const [th, setTh] = useState<SalesReturn>();
+  // 销售退货单取回来（或确定取不到）之前不显示阻塞提醒，免得先出现兜底文字再变成单号
+  const [thReady, setThReady] = useState(false);
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<
     'execute' | 'reject' | 'rejectApproval'
@@ -71,7 +74,9 @@ const RefundRequestDetail: React.FC = () => {
           .detail(x.salesReturnId)
           .then(setTh)
           // 没有销售退货的查看权限时不显示退货入库单
-          .catch(() => setTh(undefined));
+          .catch(() => setTh(undefined))
+          .finally(() => setThReady(true));
+      else setThReady(true);
     } catch (e) {
       setError(readBizError(e).message);
     }
@@ -195,23 +200,37 @@ const RefundRequestDetail: React.FC = () => {
       : []),
   ];
 
+  /**
+   * 挡住「执行」的单据：仓库还没验收退货（规范「单据页统一规范 · 页头」）。
+   * 有退货入库单时指向它，还没入库时指向销售退货单；没有销售退货的查看权限时只写文字。
+   * 只给看得到「执行」的人（有退款执行权限）显示
+   */
+  const receiptBlockers: DocBlocker[] =
+    q.status !== RQ_STATUS.PENDING_RECEIPT || !canEdit || !thReady
+      ? []
+      : th?.receipt
+        ? [
+            {
+              key: 'receipt',
+              doc: `退货入库单 ${th.receipt.no}`,
+              state: th.receipt.statusName,
+              onOpen: () =>
+                th.receipt && history.push(PATHS.returnReceipt(th.receipt.id)),
+            },
+          ]
+        : th
+          ? [
+              {
+                key: 'return',
+                doc: `销售退货单 ${th.returnNo}`,
+                state: th.statusName,
+                onOpen: () => history.push(PATHS.salesReturn(th.id)),
+              },
+            ]
+          : [{ key: 'receipt', doc: '退货入库', state: '仓库还没验收' }];
+
   const info = (
     <>
-      {q.status === RQ_STATUS.PENDING_RECEIPT && (
-        <div
-          role="status"
-          style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            marginBottom: 16,
-            background: palette.orangeSoft,
-            color: palette.orange,
-          }}
-        >
-          <TriangleAlert size="1em" /> 仓库还没验收
-          {th?.receipt ? ` ${th.receipt.no}` : '退货'}，验收后才能执行
-        </div>
-      )}
       {q.receivedHint && q.status !== RQ_STATUS.PENDING_RECEIPT && (
         <div
           role="status"
@@ -382,7 +401,7 @@ const RefundRequestDetail: React.FC = () => {
                   type="primary"
                   disabledReason={
                     q.status === RQ_STATUS.PENDING_RECEIPT
-                      ? '仓库验收后才能执行'
+                      ? '先办完下面 1 张单据才能执行'
                       : undefined
                   }
                   onClick={() => setDialog('execute')}
@@ -393,6 +412,7 @@ const RefundRequestDetail: React.FC = () => {
           </>
         }
       />
+      <BlockerCallout step="执行" blockers={receiptBlockers} />
       <DocColumns
         side={
           <>

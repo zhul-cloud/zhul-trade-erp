@@ -431,8 +431,9 @@ const ReportRow: React.FC<{ report: BackgroundReport; onOpen: () => void }> = ({
 /**
  * 「上传报告」「AI 背调」两个按钮及其弹窗（原型 C9、C10）。
  * 24 小时内背调过只提醒不拦截；同一客户同时只能有一份「背调中」。
- * 页头传 more：「上传报告」交给调用方收进「更多」，页头只留文字按钮 1–2 个（UI-139 C8）；
- * 放在卡片里时传 secondary，「AI 背调」用次按钮（卡内按钮一律用次按钮）。
+ * 页头传 layout：「AI 背调」按钮和「上传报告」的打开函数交给调用方，由页头按「文字按钮 → 更多 → 主按钮」排，
+ * 「上传报告」收进「更多」（UI-139 C8）。按钮样式用 buttonType：客户详情的主按钮是「记一次跟进」，
+ * 「AI 背调」是文字按钮（2026-12-04 用户决定）；没有跟进权限时才是主按钮；放在卡片里用次按钮（default）。
  */
 export const BackgroundActions: React.FC<{
   customerId: number;
@@ -444,12 +445,15 @@ export const BackgroundActions: React.FC<{
   /** 能编辑客户时传入，检查窗口里显示「去补充」 */
   onFix?: (target: string) => void;
   /**
-   * 页头用：渲染放在「AI 背调」前面的「更多」（原型 B1：文字按钮 → 更多 → 主按钮），
-   * 参数是打开「上传报告」的函数，由调用方放进菜单；传了就不再单独显示「上传报告」按钮
+   * 页头用：由调用方排「AI 背调」按钮的位置（原型 B1：文字按钮 → 更多 → 主按钮），
+   * openUpload 打开「上传报告」，由调用方放进「更多」；传了就不再单独显示「上传报告」按钮
    */
-  more?: (openUpload: () => void) => React.ReactNode;
-  /** 放在卡片里时传：「AI 背调」用次按钮 */
-  secondary?: boolean;
+  layout?: (
+    aiButton: React.ReactNode,
+    openUpload: () => void,
+  ) => React.ReactNode;
+  /** 「AI 背调」的按钮样式：页头主按钮 primary（默认）、页头文字按钮 text、卡片里 default */
+  buttonType?: 'primary' | 'text' | 'default';
 }> = ({
   customerId,
   customerName,
@@ -457,8 +461,8 @@ export const BackgroundActions: React.FC<{
   onStarted,
   precheck,
   onFix,
-  more,
-  secondary,
+  layout,
+  buttonType = 'primary',
 }) => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
@@ -500,29 +504,40 @@ export const BackgroundActions: React.FC<{
     else start(false);
   };
 
+  const primary = buttonType === 'primary';
+  const aiButton = (
+    <Button
+      type={buttonType}
+      icon={<Sparkles size={primary ? 18 : 16} />}
+      // 文字按钮用链接色，和页头其他文字按钮一致；背调中置灰，不加链接色（否则盖掉 antd 的置灰色，看着像能点）
+      style={
+        buttonType === 'text' && !running ? { color: palette.link } : undefined
+      }
+      loading={running || checking || (starting && !checkOpen)}
+      disabled={running}
+      onClick={check}
+    >
+      {running ? '背调中' : 'AI 背调'}
+    </Button>
+  );
+
   return (
     <>
-      {more ? (
-        more(() => setUploadOpen(true))
+      {layout ? (
+        layout(aiButton, () => setUploadOpen(true))
       ) : (
-        <Button
-          type="text"
-          icon={<FileUp size={16} />}
-          style={{ color: palette.link }}
-          onClick={() => setUploadOpen(true)}
-        >
-          上传报告
-        </Button>
+        <>
+          <Button
+            type="text"
+            icon={<FileUp size={16} />}
+            style={{ color: palette.link }}
+            onClick={() => setUploadOpen(true)}
+          >
+            上传报告
+          </Button>
+          {aiButton}
+        </>
       )}
-      <Button
-        type={secondary ? 'default' : 'primary'}
-        icon={<Sparkles size={secondary ? 16 : 18} />}
-        loading={running || checking || (starting && !checkOpen)}
-        disabled={running}
-        onClick={check}
-      >
-        {running ? '背调中' : 'AI 背调'}
-      </Button>
       <PrecheckModal
         open={checkOpen}
         customerName={customerName}
