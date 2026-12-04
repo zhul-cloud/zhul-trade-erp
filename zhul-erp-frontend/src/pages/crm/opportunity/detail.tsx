@@ -1,5 +1,5 @@
 import { history, Link, useAccess, useParams } from '@umijs/max';
-import { Alert, App, Button, Dropdown, Skeleton } from 'antd';
+import { Alert, App, Button, Skeleton } from 'antd';
 import {
   ArrowLeftRight,
   ArrowRight,

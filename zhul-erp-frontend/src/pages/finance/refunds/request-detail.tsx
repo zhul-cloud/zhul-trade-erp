@@ -21,7 +21,7 @@ import EllipsisText from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill, } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   RQ_STATUS_TONE,
