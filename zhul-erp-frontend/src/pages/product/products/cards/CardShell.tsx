@@ -3,6 +3,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -148,16 +149,19 @@ export const CardEmpty: React.FC<{
   benefit: string;
   actionText?: string;
   onAction?: () => void;
-}> = ({ benefit, actionText, onAction }) => {
+  /** 只读时是否把整张卡折成一行；空状态之外卡里还有别的内容（如关税参考）时传 false，免得内容被一起藏掉 */
+  collapse?: boolean;
+}> = ({ benefit, actionText, onAction, collapse = true }) => {
   const { palette } = useProductTheme();
   const setEmpty = useContext(EmptyContext);
-  const readOnly = !actionText;
-  // 只读的空状态让外壳折成一行，卸载（有了内容）时展开
-  useEffect(() => {
-    if (!readOnly) return undefined;
+  const fold = !actionText && collapse;
+  // 只读的空状态让外壳折成一行，卸载（有了内容）时展开。用 layout effect 在绘制前折叠，
+  // 加载完是空的时不会先闪一下整卡再收起
+  useLayoutEffect(() => {
+    if (!fold) return undefined;
     setEmpty(true);
     return () => setEmpty(false);
-  }, [readOnly, setEmpty]);
+  }, [fold, setEmpty]);
   return (
     <div
       style={{

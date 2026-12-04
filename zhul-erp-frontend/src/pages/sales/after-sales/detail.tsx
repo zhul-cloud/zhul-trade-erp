@@ -249,7 +249,7 @@ const AfterSalesDetail: React.FC = () => {
     );
   };
   const dueTime = a.dueAt ? dayjs(a.dueAt).format('MM-DD HH:mm') : '';
-  const levelText = levelShort(a.levelCode, a.levelName);
+  const levelText = levelShort(a.levelCode);
   const slaBar = (() => {
     if (a.status === AS_STATUS.CLOSED) {
       return bar(
@@ -546,7 +546,7 @@ const AfterSalesDetail: React.FC = () => {
           }}
         >
           <b style={{ color: palette.ink, fontSize: 13 }}>
-            处理时限 · {levelShort(a.levelCode, a.levelName)}
+            处理时限 · {levelShort(a.levelCode)}
           </b>
           <div style={{ marginTop: 8 }}>
             {kv('收到反馈', formatDateTime(a.receivedAt).slice(0, 16))}
@@ -845,11 +845,8 @@ const AfterSalesDetail: React.FC = () => {
         title={a.asNo}
         tags={
           <>
-            {/* 等级没定时写「等级待定」，免得和状态「待客户确认」并排分不清（UI-139） */}
             <Pill tone={LEVEL_TONE[a.levelCode] ?? 'gray'}>
-              {a.levelCode && a.levelCode !== 'PENDING'
-                ? levelShort(a.levelCode, a.levelName)
-                : '等级待定'}
+              {levelShort(a.levelCode)}
             </Pill>
             <Pill tone={AS_STATUS_TONE[a.status] ?? 'gray'}>
               {a.statusName}

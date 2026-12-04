@@ -37,4 +37,19 @@ describe('CardShell 只读空模块折成一行（UI-139）', () => {
     expect(screen.getByText('待补充')).toBeTruthy();
     expect(screen.getByRole('button', { name: '添加规格' })).toBeTruthy();
   });
+
+  it('空状态之外还有内容（collapse=false）时不折叠，其余内容照常显示', () => {
+    render(
+      h(
+        CardShell,
+        { id: 'card-logistics', title: '物流与海关' } as never,
+        h(CardEmpty, { benefit: 'HS 编码还没填', collapse: false }),
+        h('div', null, '目的国进口关税参考'),
+      ),
+    );
+    expect(screen.queryByText('暂未提供')).toBeNull();
+    expect(
+      screen.getByText('目的国进口关税参考').closest('[hidden]'),
+    ).toBeNull();
+  });
 });

@@ -1,4 +1,4 @@
-import { App, Button, Skeleton, Table, Tooltip } from 'antd';
+import { App, Button, Skeleton, Table } from 'antd';
 import {
   Check,
   CloudUpload,
@@ -9,6 +9,7 @@ import {
   Rocket,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ReasonButton } from '@/components/ReasonButton';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -459,23 +460,20 @@ const SitePanel: React.FC<{
                 {showAll ? '收起预览' : '预览全部'}
               </Button>
               {canPublish && (
-                <Tooltip
-                  title={
+                <ReasonButton
+                  type="primary"
+                  icon={<CloudUpload size="1em" />}
+                  disabled={!preview.publishable}
+                  disabledReason={
                     preview.publishable
                       ? undefined
                       : preview.blockers.join('；')
                   }
+                  loading={publishing}
+                  onClick={sync}
                 >
-                  <Button
-                    type="primary"
-                    icon={<CloudUpload size="1em" />}
-                    disabled={!preview.publishable}
-                    loading={publishing}
-                    onClick={sync}
-                  >
-                    同步到站点
-                  </Button>
-                </Tooltip>
+                  同步到站点
+                </ReasonButton>
               )}
             </>
           }

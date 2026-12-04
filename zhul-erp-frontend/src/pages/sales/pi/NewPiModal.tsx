@@ -106,7 +106,7 @@ const QuotationLines: React.FC<{
                 {checked && i.inPiNo && (
                   <span style={{ color: palette.orange }}>
                     {' '}
-                    · 会和 {i.inPiNo} 重复开票
+                    · 会和 {i.inPiNo} 重复开 PI
                   </span>
                 )}
               </div>
@@ -173,7 +173,7 @@ const NewPiModal: React.FC<{
       live(piApi.candidateQuotation(quotationId))
         .then((q) => {
           setQuotations([q]);
-          // 默认带入未成交、也不在别的 PI 里的型号：已在 PI 里的再勾就会重复开票（UI-139）
+          // 默认带入未成交、也不在别的 PI 里的型号：已在 PI 里的再勾就会重复开 PI（UI-139）
           setPicked(
             new Map(
               q.items
@@ -352,7 +352,7 @@ const NewPiModal: React.FC<{
               <Callout style={{ marginBottom: 12 }}>
                 未成交的型号都已在{' '}
                 {[...new Set(unwon.map((i) => i.inPiNo))].join('、')}{' '}
-                中，不用再开 PI；再勾选会重复开票。
+                中，不用再开 PI；再勾选会重复开 PI。
               </Callout>
             )}
             {quotationBlock(single)}

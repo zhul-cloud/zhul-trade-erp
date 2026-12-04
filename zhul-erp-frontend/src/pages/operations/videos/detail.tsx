@@ -1,4 +1,4 @@
-import { history, Link, useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import { Alert, App, Button, Input, Modal, Select, Upload } from 'antd';
 import dayjs from 'dayjs';
 import {
@@ -38,6 +38,7 @@ import {
   PERM_REVIEW,
   PERM_UPLOAD,
   QUEUEABLE,
+  queueProblem,
   readBizError,
   resizeForUpload,
   STATUS,
@@ -252,30 +253,13 @@ const VideoTaskDetailPage: React.FC = () => {
     total <= LIMITS.maxSeconds &&
     draft.shots.length >= LIMITS.minShots &&
     draft.shots.length <= LIMITS.maxShots;
-  // 加入队列前在前端按后端同样的顺序检查（VideoTaskService.queueChecked、ScriptRules.problem），
-  // 不满足时按钮置灰写第一处缺什么，不让人点了才知道（UI-139 C8）
-  const queueReason = (() => {
-    const n = draft.shots.length;
-    const usable = new Set(used.map((m) => m.attachmentId));
-    const noImage = draft.shots.findIndex(
-      (sh) => sh.attachmentId == null || !usable.has(sh.attachmentId),
-    );
-    const noCaption = draft.shots.findIndex((sh) => !sh.caption?.trim());
-    if (data.scriptStatus === 1) return '脚本正在生成，请稍后再加入队列';
-    if (used.length < LIMITS.minShots)
-      return `选用 ${used.length} 张，至少要 ${LIMITS.minShots} 张`;
-    if (used.length > LIMITS.maxShots)
-      return `选用 ${used.length} 张，最多 ${LIMITS.maxShots} 张`;
-    if (n === 0) return '还没有脚本';
-    if (!draft.title.trim()) return '请填写视频标题';
-    if (n < LIMITS.minShots || n > LIMITS.maxShots)
-      return `镜头 ${n} 个，需要 ${LIMITS.minShots}–${LIMITS.maxShots} 个`;
-    if (noImage >= 0) return `镜头 ${noImage + 1} 的图片不在选用的图片里`;
-    if (noCaption >= 0) return `镜头 ${noCaption + 1} 没有字幕`;
-    if (total < LIMITS.minSeconds || total > LIMITS.maxSeconds)
-      return `估算时长 ${total} 秒，需要 ${LIMITS.minSeconds}–${LIMITS.maxSeconds} 秒，请${total > LIMITS.maxSeconds ? '精简字幕' : '补充字幕'}`;
-    return undefined;
-  })();
+  // 加入队列前在前端按后端同样的顺序检查（queueProblem），不满足时按钮置灰写第一处缺什么，不让人点了才知道（UI-139 C8）
+  const queueReason = queueProblem(
+    draft,
+    used.map((m) => m.attachmentId),
+    data.scriptStatus,
+    total,
+  );
   const current = data.outputs;
   const currentVersion = current[0]?.version;
   const approvedVersion = data.approvedOutputs[0]?.version;
@@ -404,17 +388,18 @@ const VideoTaskDetailPage: React.FC = () => {
         // 页头操作：一个主按钮（加入队列 / 重新生成），其余为普通或文字按钮
         extra={
           <>
-            <Link
-              to={`/operations/media?keyword=${encodeURIComponent(data.model ?? '')}`}
+            <Button
+              icon={<ImageIcon size="1em" />}
+              type="text"
+              style={{ color: palette.link }}
+              onClick={() =>
+                history.push(
+                  `/operations/media?keyword=${encodeURIComponent(data.model ?? '')}`,
+                )
+              }
             >
-              <Button
-                icon={<ImageIcon size="1em" />}
-                type="text"
-                style={{ color: palette.link }}
-              >
-                在素材库查看
-              </Button>
-            </Link>
+              在素材库查看
+            </Button>
             {/* 只在待审核时有用（UI-139 C8：待生成时也显示，与当前要做的事无关） */}
             {canReview && data.status === STATUS.REVIEW && (
               <Button icon={<ArrowRight size="1em" />} onClick={nextReview}>

@@ -7,6 +7,7 @@ import { CopyText } from '@/components/CopyText';
 import { tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { ModelCell, useWarehouses } from '@/pages/warehouse/inventoryParts';
@@ -588,15 +589,15 @@ const PeriodDetail: React.FC = () => {
               onClick={() => setReopening(true)}
             />
             {!closed && access['inventory:period:close'] && (
-              <Button
+              <ReasonButton
                 type="primary"
                 icon={<Lock size="1em" />}
                 disabled={!p.closable}
-                title={p.closable ? undefined : p.closeBlock}
+                disabledReason={p.closable ? undefined : p.closeBlock}
                 onClick={() => setClosing(true)}
               >
                 结账
-              </Button>
+              </ReasonButton>
             )}
           </>
         }

@@ -1,4 +1,4 @@
-import { Link, useParams } from '@umijs/max';
+import { history, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Alert, Button, Table } from 'antd';
 import { Upload } from 'lucide-react';
@@ -227,11 +227,13 @@ const OperationsProductDetail: React.FC = () => {
         // 页头主操作是「上传营销包」（AI 生成后上传），「下载营销包」「去商品资料」为次要操作（UI-139 C8：原来页头没有主操作）
         extra={
           <>
-            <Link to={`/product/products/${id}`}>
-              <Button type="text" style={{ color: palette.link }}>
-                去商品资料
-              </Button>
-            </Link>
+            <Button
+              type="text"
+              style={{ color: palette.link }}
+              onClick={() => history.push(`/product/products/${id}`)}
+            >
+              去商品资料
+            </Button>
             <MarketingDownload
               platforms={data.platforms}
               downloading={downloading}

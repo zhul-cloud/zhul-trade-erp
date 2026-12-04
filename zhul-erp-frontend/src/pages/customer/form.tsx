@@ -27,6 +27,7 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
+import { ReasonButton } from '@/components/ReasonButton';
 import { UserName } from '@/components/UserName';
 import {
   ALI_LEVEL_OPTIONS,
@@ -522,32 +523,31 @@ const CustomerFormPage: React.FC = () => {
     );
   }
 
+  const partiesFull =
+    parties.length >= MAX_PARTIES
+      ? `每个客户最多 ${MAX_PARTIES} 条单证信息`
+      : undefined;
   const partyActions = (
     <div style={{ display: 'flex', gap: 8 }}>
-      <Button
+      <ReasonButton
         size="small"
         icon={<Copy size="1em" />}
-        disabled={parties.length >= MAX_PARTIES}
+        disabledReason={partiesFull}
         onClick={() => {
           setCopyOnOpen(true);
           setDrawer({ open: true, index: undefined });
         }}
       >
         从注册信息复制
-      </Button>
-      <Button
+      </ReasonButton>
+      <ReasonButton
         size="small"
         icon={<Plus size="1em" />}
-        disabled={parties.length >= MAX_PARTIES}
-        title={
-          parties.length >= MAX_PARTIES
-            ? '每个客户最多 20 条单证信息'
-            : undefined
-        }
+        disabledReason={partiesFull}
         onClick={() => setDrawer({ open: true, index: undefined })}
       >
         新增
-      </Button>
+      </ReasonButton>
     </div>
   );
   return (

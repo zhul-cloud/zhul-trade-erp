@@ -1,4 +1,4 @@
-import { Link } from '@umijs/max';
+import { history } from '@umijs/max';
 import { Button, Card, Result } from 'antd';
 
 export default () => (
@@ -8,9 +8,9 @@ export default () => (
       title="500"
       subTitle="Sorry, something went wrong."
       extra={
-        <Link to="/" prefetch>
-          <Button type="primary">Back Home</Button>
-        </Link>
+        <Button type="primary" onClick={() => history.push('/')}>
+          Back Home
+        </Button>
       }
     />
   </Card>

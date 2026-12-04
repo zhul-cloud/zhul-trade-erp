@@ -669,6 +669,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   {inq.status >= STATUS.QUOTED ? '再报一张' : '去报价'}
                 </ReasonButton>
               ) : (
+                // lint-ui-ignore disabled-reason: 提示写的是按钮可用时的说明，disabled 只在提交中短暂生效，不需要原因
                 <Tooltip
                   title={
                     detail.items.some((i) => i.quoteStatus === ITEM_PENDING)

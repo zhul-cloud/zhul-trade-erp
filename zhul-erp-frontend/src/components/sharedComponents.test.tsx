@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
 import dayjs from 'dayjs';
@@ -540,5 +542,33 @@ describe('ReasonButton 置灰写原因（UI-139 C8）', () => {
     fireEvent.click(btn);
     expect(onClick).toHaveBeenCalled();
     expect(container.querySelector('span[tabindex="0"]')).toBeNull();
+  });
+
+  it('放进弹窗页脚时和相邻按钮保持 8px 间距（外层 span 让 antd 的 .ant-btn + .ant-btn 失效，靠全局样式补上）', () => {
+    const { container } = render(
+      React.createElement(
+        'div',
+        { className: 'ant-modal-footer' },
+        React.createElement(
+          'button',
+          { type: 'button', className: 'ant-btn' },
+          '取消',
+        ),
+        React.createElement(
+          ReasonButton,
+          { type: 'primary', disabledReason: '先勾选' } as never,
+          '生成草稿 PI',
+        ),
+      ),
+    );
+    const wrap = container.querySelector(
+      '.ant-modal-footer > .zhul-reason-btn',
+    );
+    expect(wrap?.previousElementSibling?.classList.contains('ant-btn')).toBe(
+      true,
+    );
+    const css = readFileSync(join(__dirname, '../theme/AppTheme.tsx'), 'utf8');
+    expect(css).toContain('.ant-modal-footer > .ant-btn + .zhul-reason-btn');
+    expect(css).toContain('.ant-modal-footer > .zhul-reason-btn + .ant-btn');
   });
 });

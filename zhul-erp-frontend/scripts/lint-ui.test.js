@@ -1170,4 +1170,42 @@ describe('lint:ui 复审补充', () => {
     ])
       expect(rules(ok)).not.toContain('one-primary:error');
   });
+  it('one-primary 顺着找变量时按作用域取最近的同名变量', () => {
+    // 两个组件都声明 actions：各自的页头各一个主按钮，不串到对方
+    const twoComps = `function A() { const actions = <Button type="primary">a</Button>; return <PageHeader extra={actions} />; }
+function B() { const actions = <><Button type="primary">b</Button><Button type="primary">c</Button></>; return <div />; }`;
+    expect(rules(twoComps)).not.toContain('one-primary:error');
+    const twoCompsBad = `function A() { const actions = <><Button type="primary">a</Button><Button type="primary">b</Button></>; return <PageHeader extra={actions} />; }
+function B() { const actions = <Button type="primary">c</Button>; return <div />; }`;
+    expect(rules(twoCompsBad)).toContain('one-primary:error');
+  });
+  it('置灰写原因用 ReasonButton，不写 disabled 加 title、不用 Tooltip 直接包置灰按钮（UI-139 C8）', () => {
+    expect(
+      rules(`const x = <Button disabled={!ok} title="先勾选">生成</Button>;`),
+    ).toContain('disabled-reason:error');
+    expect(
+      rules(
+        `const x = <Tooltip title="仓库验收后才能执行"><Button type="primary" disabled={wait}>执行</Button></Tooltip>;`,
+      ),
+    ).toContain('disabled-reason:error');
+    for (const ok of [
+      `const x = <ReasonButton disabledReason={ok ? undefined : '先勾选'}>生成</ReasonButton>;`,
+      `const x = <Button disabled={saving}>保存</Button>;`,
+      `const x = <Button title="复制">复制</Button>;`,
+      `const x = <Tooltip title="复制"><Button>复制</Button></Tooltip>;`,
+    ])
+      expect(rules(ok)).not.toContain('disabled-reason:error');
+  });
+  it('不用 Link 包 Button（嵌套的可交互元素）', () => {
+    expect(
+      rules(
+        `const x = <Link to="/a"><Button type="text">去商品资料</Button></Link>;`,
+      ),
+    ).toContain('link-button:error');
+    for (const ok of [
+      `const x = <Button onClick={() => history.push('/a')}>去商品资料</Button>;`,
+      `const x = <Link to="/a">查看</Link>;`,
+    ])
+      expect(rules(ok)).not.toContain('link-button:error');
+  });
 });

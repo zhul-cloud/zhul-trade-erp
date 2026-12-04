@@ -537,18 +537,16 @@ const OrderDetail: React.FC = () => {
           // 部分型号已走到这一步（订单整体还没到）
           const ahead = !completed && r > slowest && count > 0;
           const on = reached || current;
+          // 已走到这一步及以后的型号数：可见文字和读屏共用同一个数，口径一致
+          const arrived = completed
+            ? modelRanks.length
+            : modelRanks.filter((x) => x >= r).length;
           return (
             <li
               key={s.code}
               aria-current={current ? 'step' : undefined}
-              aria-label={`${s.name}：${
-                reached
-                  ? '已完成'
-                  : current
-                    ? `当前${count ? `，${count} 个型号` : ''}`
-                    : ahead
-                      ? `${count} 个型号已到这一步`
-                      : '未开始'
+              aria-label={`${s.name}：${arrived}/${modelRanks.length} 个型号已到这一步${
+                current ? '，当前步' : reached ? '，已完成' : ''
               }`}
               style={{
                 flex: 1,
@@ -622,7 +620,7 @@ const OrderDetail: React.FC = () => {
                   color: current || ahead ? palette.link : palette.mute,
                 }}
               >
-                {`${completed ? modelRanks.length : modelRanks.filter((x) => x >= r).length}/${modelRanks.length} 个型号`}
+                {`${arrived}/${modelRanks.length} 个型号`}
               </span>
             </li>
           );
@@ -1871,7 +1869,7 @@ const OrderDetail: React.FC = () => {
               {x.asNo}
             </button>
             <Pill tone={LEVEL_TONE[x.levelCode] ?? 'gray'}>
-              {levelShort(x.levelCode, x.levelName)}
+              {levelShort(x.levelCode)}
             </Pill>
             <span
               style={{
@@ -1964,9 +1962,16 @@ const OrderDetail: React.FC = () => {
   };
 
   // 发货通知只能发已入库的货：每个型号都有采购跟踪、在仓件数都是 0 时置灰写原因，
-  // 不让人点进弹窗才看到「可出库 0」（UI-139 C8）。系统外采购的型号不知道到货情况，照常可点
+  // 不让人点进弹窗才看到「可出库 0」（UI-139 C8）。系统外采购的型号不知道到货情况，照常可点。
+  // 在仓件数照弹窗的可出库数（OutboundService.noticeForm）按 min(已收货, 型号数量) 算，不用 goodsInWarehouse：
+  // 后者按需采购数量封顶，部分型号不需采购又多收了货时会是 0，而弹窗里其实还有可出库的货
   const noStock = o.items.every(
-    (i) => i.purchaseTracked && (i.goodsInWarehouse ?? 0) === 0,
+    (i) =>
+      i.purchaseTracked &&
+      Math.min(i.purchaseReceivedQty ?? 0, i.quantity) -
+        (i.goodsHanded ?? 0) -
+        (i.goodsShipped ?? 0) <=
+        0,
   );
   const allOut =
     noStock &&

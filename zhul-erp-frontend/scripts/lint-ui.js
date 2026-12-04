@@ -90,6 +90,8 @@ const RULE_NAMES = new Set([
   'filter-placeholder',
   'count-left',
   'one-primary',
+  'disabled-reason',
+  'link-button',
 ]);
 
 /**
@@ -403,6 +405,10 @@ const MSG = {
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
   onePrimary:
     '页头最多一个主按钮（UI-139 C8）：当前这一步该做的事用主按钮，按单据状态切换，做不了时置灰写原因（ReasonButton 的 disabledReason）；其余常用操作用文字按钮（1–2 个），低频与危险操作收进 MoreActions。互斥的条件分支只算一个；确需例外写 lint-ui-ignore one-primary 说明',
+  disabledReason:
+    '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
+  linkButton:
+    '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   calloutPrimary:
     '提醒条（Callout）里的按钮用次按钮（默认或文字按钮），主按钮留给页头当前这一步（UI-139 C8）；确需例外写 lint-ui-ignore one-primary 说明',
   viewOnlyActions:
@@ -807,17 +813,38 @@ function checkSource(src, rel) {
   // 互斥的条件分支（a ? <主> : <主>）、组件里不同的 return 只算较多的一支；extra 写成同文件的变量或组件时顺着找；
   // 弹窗、抽屉、下拉里的按钮不算页头按钮。只认写死的 type="primary"
   {
+    // 变量、组件按所在作用域（最近的函数体或文件）登记：同一文件几个组件都声明 actions 时，
+    // 从引用处向外逐层找，取最近的那个，不会顺着别的组件里的同名变量找错
+    const scopeOf = (n) => {
+      let p = n.parent;
+      while (p && !ts.isFunctionLike(p) && !ts.isSourceFile(p)) p = p.parent;
+      return p;
+    };
     const decls = new Map();
+    const declare = (name, node, at) => {
+      if (!decls.has(name)) decls.set(name, []);
+      decls.get(name).push({ node, scope: scopeOf(at) });
+    };
     walk(sf, (n) => {
       if (
         ts.isVariableDeclaration(n) &&
         ts.isIdentifier(n.name) &&
         n.initializer
       )
-        decls.set(n.name.text, n.initializer);
+        declare(n.name.text, n.initializer, n);
       else if (ts.isFunctionDeclaration(n) && n.name && n.body)
-        decls.set(n.name.text, n);
+        declare(n.name.text, n, n);
     });
+    const lookup = (name, from) => {
+      const list = decls.get(name);
+      if (!list) return undefined;
+      for (let p = from; p; p = p.parent) {
+        if (!ts.isFunctionLike(p) && !ts.isSourceFile(p)) continue;
+        const hit = list.find((d) => d.scope === p);
+        if (hit) return hit.node;
+      }
+      return undefined;
+    };
     const OVERLAY = /^(Modal|Drawer|ModalForm|DrawerForm|Dropdown|Popover)$/;
     const isPrimary = (el) =>
       /Button$/.test(tagName(el)) &&
@@ -836,8 +863,8 @@ function checkSource(src, rel) {
       if (fn.body) ts.forEachChild(fn.body, visit);
       return best;
     };
-    const resolve = (name, seenNames) => {
-      const d = decls.get(name);
+    const resolve = (name, from, seenNames) => {
+      const d = lookup(name, from);
       if (!d || seenNames.has(name)) return 0;
       const next = new Set(seenNames).add(name);
       if (
@@ -861,7 +888,7 @@ function checkSource(src, rel) {
         if (OVERLAY.test(name)) return 0;
         let c = isPrimary(el) ? 1 : 0;
         if (/^[A-Z]\w*$/.test(name) && !/Button$/.test(name))
-          c += resolve(name, seenNames);
+          c += resolve(name, el, seenNames);
         if (ts.isJsxElement(node)) c += siblings(node.children, seenNames);
         for (const a of attrs(el))
           if (ts.isJsxAttribute(a) && a.initializer)
@@ -869,9 +896,11 @@ function checkSource(src, rel) {
         return c;
       }
       if (ts.isIdentifier(node)) {
-        const d = decls.get(node.text);
+        const d = lookup(node.text, node);
         // 只顺着找写成 JSX 的变量，不进事件处理函数
-        return d && !ts.isFunctionLike(d) ? resolve(node.text, seenNames) : 0;
+        return d && !ts.isFunctionLike(d)
+          ? resolve(node.text, node, seenNames)
+          : 0;
       }
       if (ts.isJsxFragment(node)) return siblings(node.children, seenNames);
       if (ts.isFunctionLike(node)) return 0;
@@ -1010,6 +1039,48 @@ function checkSource(src, rel) {
         );
     });
   }
+
+  // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
+  const isButtonWith = (el, prop) =>
+    tagName(el) === 'Button' && attrs(el).some((a) => attrName(a) === prop);
+  walk(sf, (n) => {
+    const el =
+      ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+    if (el && isButtonWith(el, 'disabled') && isButtonWith(el, 'title'))
+      push(
+        'disabled-reason',
+        'error',
+        MSG.disabledReason,
+        lineOf(el.getStart(sf)),
+      );
+    if (!ts.isJsxElement(n)) return;
+    const outer = tagName(n.openingElement);
+    if (outer === 'Link') {
+      const inner = n.children.find(
+        (c) =>
+          (ts.isJsxElement(c) && tagName(c.openingElement) === 'Button') ||
+          (ts.isJsxSelfClosingElement(c) && tagName(c) === 'Button'),
+      );
+      if (inner)
+        push('link-button', 'error', MSG.linkButton, lineOf(n.getStart(sf)));
+      return;
+    }
+    if (outer !== 'Tooltip') return;
+    for (const c of n.children) {
+      const child = ts.isJsxElement(c)
+        ? c.openingElement
+        : ts.isJsxSelfClosingElement(c)
+          ? c
+          : null;
+      if (child && isButtonWith(child, 'disabled'))
+        push(
+          'disabled-reason',
+          'error',
+          MSG.disabledReason,
+          lineOf(n.getStart(sf)),
+        );
+    }
+  });
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align
   const NUM_INDEX =

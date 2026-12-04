@@ -1140,7 +1140,6 @@ export const PlatformPanel: React.FC<{
 }> = ({ productId, platform: p, data: d, onChanged }) => {
   const { palette } = useProductTheme();
   const access = useAccess() as Record<string, boolean>;
-  const { download, downloading } = useDownloadPackage();
   const skip = d.skips?.[p];
   const at = writtenAt(d, p);
   const pc = d.platformContents?.[p];
@@ -1178,23 +1177,14 @@ export const PlatformPanel: React.FC<{
         )}
         <span style={{ fontSize: 12, color: palette.sub }}>{text}</span>
         <span style={{ flex: 1 }} />
-        <Space size={10}>
-          <Button
-            size="small"
-            icon={<Download size="1em" />}
-            loading={downloading === p}
-            onClick={() => download([productId], 'marketing', [d.status], p)}
-          >
-            下载营销包
-          </Button>
-          <SkipSwitch
-            productId={productId}
-            platform={p}
-            skip={skip}
-            disabled={!access['operations:marketing:edit']}
-            onDone={onChanged}
-          />
-        </Space>
+        {/* 下载营销包只在页头（全部 / 单个平台），这里不再放第二个入口（UI-139） */}
+        <SkipSwitch
+          productId={productId}
+          platform={p}
+          skip={skip}
+          disabled={!access['operations:marketing:edit']}
+          onDone={onChanged}
+        />
       </div>
       {p === 'site' ? (
         <SiteBody productId={productId} data={d} onChanged={onChanged} />

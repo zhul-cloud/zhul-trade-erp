@@ -1,4 +1,4 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import { App, Button, Form, Input, Modal, Segmented, Skeleton } from 'antd';
 import {
   Check,
@@ -882,12 +882,19 @@ const ListingPanel: React.FC<{
                 action={
                   <>
                     {access.operationsMedia && (
-                      <Link
-                        to={`/operations/media?keyword=${encodeURIComponent(model)}`}
-                        target="_blank"
+                      <Button
+                        size="small"
+                        // 原来就在新窗口打开，发品页的进度不丢
+                        onClick={() =>
+                          window.open(
+                            `/operations/media?keyword=${encodeURIComponent(model)}`,
+                            '_blank',
+                            'noopener',
+                          )
+                        }
                       >
-                        <Button size="small">去素材库</Button>
-                      </Link>
+                        去素材库
+                      </Button>
                     )}
                     {pending && canEdit && (
                       <Button size="small" onClick={() => setPicking(true)}>
