@@ -11,6 +11,9 @@ import CustomerDetailPage from './detail';
 import { profileApi } from './profile/service';
 import { customerApi } from './service';
 
+/** 权限：各用例按需改，beforeEach 恢复 */
+const BASE_ACCESS = { salesFollowup: true, 'partner:customer:merge': true };
+let mockAccess: Record<string, boolean> = BASE_ACCESS;
 jest.mock('@umijs/max', () => ({
   history: {
     push: jest.fn(),
@@ -24,7 +27,7 @@ jest.mock('@umijs/max', () => ({
   useLocation: () => ({ pathname: '/customer/list/7' }),
   useModel: () => ({ initialState: {} }),
   Link: (p: { children: unknown }) => p.children,
-  useAccess: () => ({ salesFollowup: true, 'partner:customer:merge': true }),
+  useAccess: () => mockAccess,
 }));
 // boardStyle 的 JSX 依赖全局 React（jest 下没有）
 jest.mock('@/pages/sales/followup/boardStyle', () => ({
@@ -82,6 +85,36 @@ jest.mock('./profile/ManualMergeModal', () => ({
       : null,
 }));
 
+/** 档案各卡片只在「有缺项」用例里渲染，这里只看页头按钮，不展开卡片内容 */
+jest.mock('./profile/ProfileModules', () => ({
+  ...jest.requireActual('./profile/ProfileModules'),
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('./profile/ModuleEditModal', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('./profile/CompletenessCard', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('./profile/GradeCard', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('./profile/ContactsCard', () => ({
+  __esModule: true,
+  default: () => null,
+  ContactModal: () => null,
+}));
+/** 记跟进弹窗：打开时写一句，看页头和跟进卡打开的是不是同一个 */
+jest.mock('@/pages/sales/followup/RecordFollowupModal', () => ({
+  __esModule: true,
+  default: (p: { open: boolean; target: { customerName: string } }) =>
+    p.open ? `记跟进弹窗：${p.target.customerName}` : null,
+}));
+
 const h = React.createElement;
 
 const customer = (over: Record<string, unknown> = {}) => ({
@@ -107,6 +140,7 @@ const summary = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAccess = BASE_ACCESS;
   (customerApi.detail as jest.Mock).mockResolvedValue(customer());
   (profileApi.get as jest.Mock).mockRejectedValue(new Error('无档案'));
   (backgroundApi.list as jest.Mock).mockResolvedValue([]);
@@ -193,4 +227,97 @@ it('当前客户被合并：用替换打开保留的客户', async () => {
   fireEvent.click(screen.getByText('模拟合并完成'));
   expect(history.replace).toHaveBeenCalledWith('/customer/list/99');
   expect(history.push).not.toHaveBeenCalled();
+});
+
+/** 2026-12-04 用户决定：客户详情主按钮是「记一次跟进」，和跟进卡里的次按钮打开同一个弹窗 */
+it('能记跟进时页头主按钮是「记一次跟进」，AI 背调降为文字按钮', async () => {
+  mockAccess = {
+    ...BASE_ACCESS,
+    'crm:followup:record': true,
+    'partner:customer:background': true,
+    'partner:customer:edit': true,
+  };
+  render(h(Page, { active: true }));
+  await flush();
+  const records = screen.getAllByRole('button', { name: /记一次跟进/ });
+  // 页头一个（主按钮）+ 跟进卡一个（次按钮）
+  expect(records).toHaveLength(2);
+  const primaries = document.querySelectorAll('.ant-btn-primary');
+  expect(primaries).toHaveLength(1);
+  expect(primaries[0].textContent).toContain('记一次跟进');
+  const ai = screen.getByRole('button', { name: /AI 背调/ });
+  expect(ai.className).toContain('ant-btn-text');
+
+  fireEvent.click(primaries[0]);
+  expect(screen.getByText('记跟进弹窗：Pacific Controls Pty Ltd')).toBeTruthy();
+});
+
+it('跟进卡里的「记一次跟进」打开的是同一个弹窗', async () => {
+  mockAccess = { ...BASE_ACCESS, 'crm:followup:record': true };
+  render(h(Page, { active: true }));
+  await flush();
+  const section = screen.getByRole('region', { name: '跟进' });
+  const inCard = Array.from(section.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('记一次跟进'),
+  );
+  expect(inCard?.className).not.toContain('ant-btn-primary');
+  fireEvent.click(inCard as HTMLButtonElement);
+  expect(screen.getAllByText(/记跟进弹窗/)).toHaveLength(1);
+});
+
+it('没有记跟进权限时主按钮退到「AI 背调」', async () => {
+  mockAccess = {
+    ...BASE_ACCESS,
+    'partner:customer:background': true,
+    'partner:customer:edit': true,
+  };
+  render(h(Page, { active: true }));
+  await flush();
+  expect(screen.queryByRole('button', { name: /记一次跟进/ })).toBeNull();
+  const primaries = document.querySelectorAll('.ant-btn-primary');
+  expect(primaries).toHaveLength(1);
+  expect(primaries[0].textContent).toContain('AI 背调');
+  expect(screen.getByRole('button', { name: /编\s*辑/ }).className).toContain(
+    'ant-btn-text',
+  );
+});
+
+it('文字按钮最多两个：有缺项时「编辑」收进「更多」', async () => {
+  mockAccess = {
+    ...BASE_ACCESS,
+    'crm:followup:record': true,
+    'partner:customer:background': true,
+    'partner:customer:edit': true,
+  };
+  (profileApi.get as jest.Mock).mockResolvedValue({
+    completeness: { missing: [{ module: 3, labels: ['设计能力'] }] },
+    grade: { finalGrade: 0 },
+    contacts: [],
+  });
+  render(h(Page, { active: true }));
+  await flush();
+  expect(screen.getByRole('button', { name: /补全档案/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /AI 背调/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^编\s*辑$/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+  expect(await screen.findByRole('menuitem', { name: /编\s*辑/ })).toBeTruthy();
+});
+
+it('公海客户只有「认领」', async () => {
+  mockAccess = {
+    ...BASE_ACCESS,
+    'crm:followup:record': true,
+    'partner:customer:background': true,
+    'partner:customer:edit': true,
+  };
+  (customerApi.detail as jest.Mock).mockResolvedValue(
+    customer({ inPool: true }),
+  );
+  render(h(Page, { active: true }));
+  await flush();
+  const primaries = document.querySelectorAll('.ant-btn-primary');
+  expect(primaries).toHaveLength(1);
+  expect(primaries[0].textContent).toContain('认领');
+  expect(screen.queryByRole('button', { name: /记一次跟进/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /AI 背调/ })).toBeNull();
 });

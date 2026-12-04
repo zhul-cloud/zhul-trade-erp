@@ -1,13 +1,5 @@
 import { history, useAccess, useParams } from '@umijs/max';
-import {
-  App,
-  Button,
-  Checkbox,
-  Dropdown,
-  Input,
-  Skeleton,
-  Tooltip,
-} from 'antd';
+import { App, Button, Checkbox, Dropdown, Input, Skeleton } from 'antd';
 import dayjs from 'dayjs';
 import {
   ArrowLeftRight,
@@ -28,7 +20,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Callout } from '@/components/Callout';
+import { BlockerCallout } from '@/components/Callout';
 import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
@@ -37,6 +29,7 @@ import {
   usePageTitle,
   useUnsavedGuard,
 } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import ExpenseQuickModal from '@/pages/finance/expenses/AfterSalesExpense';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -939,55 +932,33 @@ const AfterSalesDetail: React.FC = () => {
                   aria-label="更多操作"
                 />
               </Dropdown>
-              {blockers.length > 0 ? (
-                // 置灰的按钮收不到悬停：套一层 span 让原因能显示
-                <Tooltip title={`先办完下面 ${blockers.length} 张单据才能结案`}>
-                  <span
-                    style={{ display: 'inline-flex', cursor: 'not-allowed' }}
-                  >
-                    <Button
-                      type="primary"
-                      disabled
-                      icon={<CircleCheck size={18} />}
-                    >
-                      结案
-                    </Button>
-                  </span>
-                </Tooltip>
-              ) : (
-                <Button
-                  type="primary"
-                  icon={<CircleCheck size={18} />}
-                  onClick={() => setDialog('close')}
-                >
-                  结案
-                </Button>
-              )}
+              {/* 有阻塞单据时置灰写原因，阻塞单据列在页头下方（规范「单据页统一规范 · 页头」） */}
+              <ReasonButton
+                type="primary"
+                icon={<CircleCheck size={18} />}
+                disabledReason={
+                  blockers.length > 0
+                    ? `先办完下面 ${blockers.length} 张单据才能结案`
+                    : undefined
+                }
+                onClick={() => setDialog('close')}
+              >
+                结案
+              </ReasonButton>
             </>
           )
         }
       />
       {slaBar}
-      {blockers.length > 0 && (
-        <Callout tone="action" style={{ marginBottom: 16 }}>
-          结案前先办完：
-          {blockers.map((b, i) => (
-            <React.Fragment key={`${b.type}-${b.id}`}>
-              {i > 0 && '、'}
-              <button
-                type="button"
-                className="zhul-link zhul-link-doc"
-                onClick={() => history.push(blockerPath(b))}
-              >
-                {BLOCKER_LABEL[b.type]} {b.no}
-              </button>
-              {b.state && (
-                <span style={{ color: palette.sub }}>（{b.state}）</span>
-              )}
-            </React.Fragment>
-          ))}
-        </Callout>
-      )}
+      <BlockerCallout
+        step="结案"
+        blockers={blockers.map((b) => ({
+          key: `${b.type}-${b.id}`,
+          doc: `${BLOCKER_LABEL[b.type]} ${b.no}`,
+          state: b.state,
+          onOpen: () => history.push(blockerPath(b)),
+        }))}
+      />
       {/* 两栏，版面窄于 1000 改单栏（DocColumns，用户决定 7；原来没有断点，828 宽下仍挤成两栏） */}
       <DocColumns
         side={

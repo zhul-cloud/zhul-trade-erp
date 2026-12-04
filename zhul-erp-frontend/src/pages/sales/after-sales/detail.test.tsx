@@ -149,8 +149,12 @@ it('有挡住结案的单据时禁用结案并列出', async () => {
   expect((close as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(close);
   expect(screen.queryByText('结案弹窗')).toBeNull();
+  // 置灰写原因用 ReasonButton：读屏能念出原因
+  expect(screen.getByText('先办完下面 2 张单据才能结案')).toBeTruthy();
 
-  expect(screen.getByText(/结案前先办完/)).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe(
+    '结案前先办完：退货入库单 RR20261115001（还有数量没处理去向）、退款申请 RQ20261115001（待财务处理）',
+  );
   fireEvent.click(
     screen.getByRole('button', { name: '退款申请 RQ20261115001' }),
   );

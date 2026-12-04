@@ -1110,20 +1110,30 @@ function checkSource(src, rel) {
       return;
     }
     if (outer !== 'Tooltip') return;
-    for (const c of n.children) {
-      const child = ts.isJsxElement(c)
-        ? c.openingElement
-        : ts.isJsxSelfClosingElement(c)
-          ? c
-          : null;
-      if (child && isButtonWith(child, 'disabled'))
-        push(
-          'disabled-reason',
-          'error',
-          MSG.disabledReason,
-          lineOf(n.getStart(sf)),
+    // 直接包着，或隔一层 span / div 包着（售后详情原来的「结案」就是 Tooltip > span > 置灰 Button，躲过了只查直接子节点的写法）
+    const disabledButtonIn = (children, depth) =>
+      children.some((c) => {
+        const child = ts.isJsxElement(c)
+          ? c.openingElement
+          : ts.isJsxSelfClosingElement(c)
+            ? c
+            : null;
+        if (!child) return false;
+        if (isButtonWith(child, 'disabled')) return true;
+        return (
+          depth > 0 &&
+          ts.isJsxElement(c) &&
+          ['span', 'div'].includes(tagName(child)) &&
+          disabledButtonIn(c.children, depth - 1)
         );
-    }
+      });
+    if (disabledButtonIn(n.children, 1))
+      push(
+        'disabled-reason',
+        'error',
+        MSG.disabledReason,
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align

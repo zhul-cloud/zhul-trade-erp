@@ -384,7 +384,11 @@ export const FollowupTimeline: React.FC<{
   );
 };
 
-/** 客户详情主栏最上面的「跟进」分区（K9），可收起 / 展开，记住上次的选择 */
+/**
+ * 客户详情主栏最上面的「跟进」分区（K9），可收起 / 展开，记住上次的选择。
+ * 「记一次跟进」弹窗的开关由页面持有（recording / onRecording）：页头主按钮和本卡的次按钮打开同一个弹窗
+ * （2026-12-04 用户决定：客户详情的主按钮是「记一次跟进」）。
+ */
 export const FollowupSection: React.FC<{
   customerId: number;
   customerName: string;
@@ -392,10 +396,21 @@ export const FollowupSection: React.FC<{
   data?: CustomerFollowup;
   failed: boolean;
   onChanged: () => void;
-}> = ({ customerId, customerName, canRecord, data, failed, onChanged }) => {
+  /** 「记一次跟进」弹窗是否打开 */
+  recording: boolean;
+  onRecording: (open: boolean) => void;
+}> = ({
+  customerId,
+  customerName,
+  canRecord,
+  data,
+  failed,
+  onChanged,
+  recording,
+  onRecording: setRecording,
+}) => {
   const { palette } = useAppTheme();
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const [recording, setRecording] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [joining, setJoining] = useState(false);
   /** 主动开发记跟进选了「明确拒绝」：接着打开停止开发 */
@@ -480,7 +495,7 @@ export const FollowupSection: React.FC<{
           在客户跟进中查看
         </Button>
       )}
-      {/* 卡内按钮用次按钮，页头只有一个主按钮（UI-139 C8） */}
+      {/* 卡内按钮用次按钮，和页头主按钮「记一次跟进」打开同一个弹窗（UI-139 C8） */}
       {canRecord && (
         <Button icon={<Pencil size="1em" />} onClick={() => setRecording(true)}>
           记一次跟进
@@ -587,11 +602,8 @@ export const FollowupSection: React.FC<{
                 </Button>
               )}
               {develop.state === 'eligible' && canRecord && (
-                <Button
-                  size="small"
-                  type="primary"
-                  onClick={() => setJoining(true)}
-                >
+                // 卡内按钮用次按钮，主按钮只在页头（UI-139 C8）
+                <Button size="small" onClick={() => setJoining(true)}>
                   加入主动开发
                 </Button>
               )}
