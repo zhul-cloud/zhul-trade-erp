@@ -175,10 +175,13 @@ export const ActualModelLine: React.FC<{
       >
         真实型号：{actualModel}
         {editable && (
-          <Pencil
-            size="1em"
+          // 真按钮：键盘能聚焦，点击区 24×24；上下负边距不把这一行撑高（lint:ui icon-click）
+          <Button
+            type="text"
+            size="small"
             aria-label="修改真实型号"
-            style={{ color: palette.faint, cursor: 'pointer' }}
+            icon={<Pencil size={12} />}
+            style={{ color: palette.faint, marginBlock: -6 }}
             onClick={() => setEditing(true)}
           />
         )}

@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
 public class PositionServiceImpl implements PositionService {
 
     private static final int MAX_SAMPLE_USER_NAMES = 4;
+    /** 岗位编码前缀：PS + 主键（编码规范「前缀缩写 + 主键」） */
+    static final String CODE_PREFIX = "PS";
 
     private final PositionMapper positionMapper;
     private final UserBasicMapper userBasicMapper;
@@ -69,17 +71,18 @@ public class PositionServiceImpl implements PositionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void create(SavePositionRequest req) {
-        checkCodeDuplicate(req.getCode(), null);
         checkNameDuplicate(req.getName(), null);
 
         PositionDO position = new PositionDO();
         position.setTenantId(TenantContext.getTenantId() != null ? TenantContext.getTenantId() : 0);
-        position.setCode(req.getCode());
         position.setName(req.getName());
         position.setSort(req.getSort());
         position.setStatus(req.getStatus());
         position.setRemark(req.getRemark());
         positionMapper.insert(position);
+        // 编码由系统生成，和部门（DP + 主键）同一规则；主键全局唯一，不会和其他岗位重复
+        position.setCode(CODE_PREFIX + position.getId());
+        positionMapper.updateById(position);
     }
 
     @Override
@@ -97,16 +100,6 @@ public class PositionServiceImpl implements PositionService {
         position.setStatus(req.getStatus());
         position.setRemark(req.getRemark());
         positionMapper.updateById(position);
-    }
-
-    private void checkCodeDuplicate(String code, Integer excludeId) {
-        LambdaQueryWrapper<PositionDO> wrapper = activeWrapper().eq(PositionDO::getCode, code);
-        if (excludeId != null) {
-            wrapper.ne(PositionDO::getId, excludeId);
-        }
-        if (positionMapper.selectCount(wrapper) > 0) {
-            throw new BizException("岗位编码已存在");
-        }
     }
 
     private void checkNameDuplicate(String name, Integer excludeId) {

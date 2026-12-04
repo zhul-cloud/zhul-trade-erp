@@ -38,6 +38,7 @@ import { APPEARANCE_IMAGE_KEYS } from '@/utils/appearance';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { CONFIG_KEY_MESSAGE, CONFIG_KEY_PATTERN } from './configKey';
+import { GradeValueField, isGradeKey } from './gradeConfig';
 import { GROUP_OPTIONS, groupLabel } from './groupLabel';
 import type { ConfigGroupCount, ConfigItem, ConfigType } from './service';
 import {
@@ -566,12 +567,20 @@ const ConfigPage: React.FC = () => {
               )}
             </div>
 
-            {renderValueEditor(
-              editingConfig.configType,
-              'value',
-              editingConfig.isEncrypted === 1,
-              true,
-              APPEARANCE_IMAGE_KEYS.includes(editingConfig.configKey),
+            {/* 经营等级的分界、权重是逗号串：按段输入并校验个数和顺序，写错会把客户分级算错 */}
+            {isGradeKey(editingConfig.configKey) ? (
+              <GradeValueField
+                configKey={editingConfig.configKey}
+                name="value"
+              />
+            ) : (
+              renderValueEditor(
+                editingConfig.configType,
+                'value',
+                editingConfig.isEncrypted === 1,
+                true,
+                APPEARANCE_IMAGE_KEYS.includes(editingConfig.configKey),
+              )
             )}
           </>
         )}

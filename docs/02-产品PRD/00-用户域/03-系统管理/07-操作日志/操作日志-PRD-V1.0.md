@@ -152,6 +152,7 @@
 | 操作人 | operator_name | 120px | 左对齐 | — | 直接显示姓名 |
 | 操作模块 | menu | 140px | 左对齐 | — | 超长文字省略（ellipsis），hover 显示 Tooltip |
 | 操作名称 | operation | 160px | 左对齐 | — | 超长省略，hover 显示 Tooltip |
+| 单据 | content 中以 No / Code 结尾的字段 | 150px | 左对齐 | — | 后端从操作内容取单号（先操作后、再操作前，No 优先，最多 3 个），显示第一个、可复制，其余「+N」悬停看；日志不记单据类型和 id，暂不跳转详情 |
 | 操作结果 | result | 100px | 居中 | — | Tag 组件：成功=成功色，失败=错误色 |
 | IP地址 | ip | 140px | 左对齐 | — | 显示原始 IP，不解析地理位置 |
 | 操作时间 | operate_time | 180px | 左对齐 | — | 按登录用户时区格式化，格式：YYYY-MM-DD HH:mm:ss |
@@ -205,7 +206,8 @@
 | 标题 | 「操作详情」，右上角关闭图标 |
 | 基本信息区 | Descriptions 组件，2列布局，label 次要文字色，value 正文色 |
 | 操作结果 | Tag 组件，样式同列表页 |
-| JSON 对比区 | 左右两栏等宽（各 50%），中间 1px 分割线，小标题「操作前（Before）」/「操作后（After）」 |
+| 字段对照 | 「字段 / 操作前 / 操作后」三列表，字段按常用键翻成中文名（`operate/contentDiff.tsx` 的 FIELD_LABEL），改动过的行加粗；内容不是对象时直接显示原始数据 |
+| JSON 对比区 | 收进「查看原始数据」，展开后左右两栏等宽，小标题「操作前（Before）」/「操作后（After）」 |
 | JSON 渲染 | 只读模式，格式化缩进（2空格），代码块背景为中性浅底，字体 monospace 14px；单栏 max-height: 400px，overflow-y: auto |
 | 新增操作（before=null） | 左栏居中灰色文字：「新增操作，无操作前数据」 |
 | 删除操作（after=null） | 右栏居中灰色文字：「删除操作，无操作后数据」 |

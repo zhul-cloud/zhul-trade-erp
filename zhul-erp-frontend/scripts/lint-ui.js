@@ -99,6 +99,7 @@ const RULE_NAMES = new Set([
   'tab-label',
   'coming-soon',
   'protable-pager',
+  'icon-click',
 ]);
 
 /**
@@ -447,6 +448,8 @@ const MSG = {
     '页头最多一个主按钮（UI-139 C8）：当前这一步该做的事用主按钮，按单据状态切换，做不了时置灰写原因（ReasonButton 的 disabledReason）；其余常用操作用文字按钮（1–2 个），低频与危险操作收进 MoreActions。互斥的条件分支只算一个；确需例外写 lint-ui-ignore one-primary 说明',
   disabledReason:
     '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
+  iconClick:
+    '图标不直接当按钮：lucide 图标上写 onClick 时键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 Button 的 icon（type="text"，点击区不小于 24×24）并写 aria-label；确需例外写 lint-ui-ignore icon-click 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   calloutPrimary:
@@ -1083,6 +1086,30 @@ function checkSource(src, rel) {
         );
     });
   }
+
+  // 图标不直接当按钮（UI-139 第 5 批）：从 lucide-react 导入的图标上写 onClick
+  const lucideIcons = new Set();
+  for (const st of sf.statements) {
+    if (
+      ts.isImportDeclaration(st) &&
+      st.moduleSpecifier.getText() === "'lucide-react'" &&
+      st.importClause?.namedBindings &&
+      ts.isNamedImports(st.importClause.namedBindings)
+    )
+      for (const e of st.importClause.namedBindings.elements)
+        lucideIcons.add(e.name.getText());
+  }
+  if (lucideIcons.size > 0)
+    walk(sf, (n) => {
+      const el =
+        ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+      if (
+        el &&
+        lucideIcons.has(tagName(el)) &&
+        attrs(el).some((a) => attrName(a) === 'onClick')
+      )
+        push('icon-click', 'error', MSG.iconClick, lineOf(el.getStart(sf)));
+    });
 
   // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
   const isButtonWith = (el, prop) =>

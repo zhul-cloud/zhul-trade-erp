@@ -8,6 +8,8 @@ export interface LoginLogItem {
   browser: string;
   os: string;
   result: 0 | 1;
+  /** 登录失败原因（密码错误、账号已锁定、账号已禁用等）；成功或早期记录没有 */
+  failReason?: string | null;
   online: boolean;
   checkable: boolean;
   /** 会话记录 ID，用于强制下线；不是登录凭据 */

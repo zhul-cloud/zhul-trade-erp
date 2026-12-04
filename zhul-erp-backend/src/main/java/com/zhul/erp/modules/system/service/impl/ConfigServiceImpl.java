@@ -8,6 +8,7 @@ import com.zhul.erp.common.result.ResultCode;
 import com.zhul.erp.common.utils.AesUtils;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.framework.tenant.TenantScope;
+import com.zhul.erp.modules.masterdata.customerprofile.support.CustomerGradeSettings;
 import com.zhul.erp.modules.system.dto.AppearanceVO;
 import com.zhul.erp.modules.system.dto.ConfigGroupCountVO;
 import com.zhul.erp.modules.system.dto.ConfigVO;
@@ -180,6 +181,11 @@ public class ConfigServiceImpl implements ConfigService {
         // 外观的图片地址（Logo、登录页背景）允许清空，清空后显示默认样式
         if (!(appearance && !StringUtils.hasText(value))) {
             validateValueByType(config.getConfigType(), value);
+        }
+        // 客户经营等级的分界、权重：格式和顺序不对时拒绝保存，免得把客户分级算错
+        String gradeError = CustomerGradeSettings.check(config.getConfigKey(), value);
+        if (gradeError != null) {
+            throw new BizException(gradeError);
         }
         String storedValue = config.getIsEncrypted() == 1 ? aesUtils.encrypt(value) : (value == null ? "" : value);
 
