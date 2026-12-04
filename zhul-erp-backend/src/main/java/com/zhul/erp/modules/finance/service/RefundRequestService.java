@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.framework.security.DataScopeResolver;
@@ -173,10 +174,10 @@ public class RefundRequestService {
             lines.forEach(l -> insertItem(q, FinanceConstants.RQ_LINE_OTHER, null, null, l.getItemName().trim(), "", null, null,
                     l.getAmount().setScale(2, RoundingMode.HALF_UP), trim(l.getNote())));
         }
-        docLogs.add(DocumentType.RA, q.getId(), "提出", o.getCurrencyCode() + " " + amount + "，"
+        docLogs.add(DocumentType.RA, q.getId(), "提出", MoneyText.of(o.getCurrencyCode(), amount) + "，"
                 + FinanceConstants.REFUND_METHOD_NAMES.get(method) + "（" + FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()) + "）");
-        afterSalesLogs.add(q.getAfterSalesId(), AfterSalesConstants.LOG_REFUND, "申请退款 " + q.getRequestNo() + "：" + o.getCurrencyCode() + " "
-                + amount + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method) + "（" + FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()) + "）", me);
+        afterSalesLogs.add(q.getAfterSalesId(), AfterSalesConstants.LOG_REFUND, "申请退款 " + q.getRequestNo() + "：" + MoneyText.of(o.getCurrencyCode(), amount)
+                + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method) + "（" + FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()) + "）", me);
         logService.recordOperateLog(MENU, "提出退款申请", null, Map.of("requestNo", q.getRequestNo(), "soNo", o.getSoNo(),
                 "amount", o.getCurrencyCode() + " " + amount));
         return detail(q.getId());
@@ -264,7 +265,7 @@ public class RefundRequestService {
         q.setHandlerId(me());
         q.setHandledAt(LocalDateTime.now());
         mapper.updateById(q);
-        docLogs.add(DocumentType.RA, id, "执行", "生成退款单 " + f.getRefundNo() + "，" + q.getCurrencyCode() + " " + f.getAmount());
+        docLogs.add(DocumentType.RA, id, "执行", "生成退款单 " + f.getRefundNo() + "，" + MoneyText.of(q.getCurrencyCode(), f.getAmount()));
         afterSalesLogs.add(q.getAfterSalesId(), AfterSalesConstants.LOG_REFUND, "退款申请 " + q.getRequestNo() + " 已执行，生成退款单 "
                 + f.getRefundNo(), me());
         logService.recordOperateLog(MENU, "执行退款申请", null, Map.of("requestNo", q.getRequestNo(), "refundNo", f.getRefundNo()));
@@ -339,7 +340,7 @@ public class RefundRequestService {
             insertItem(q, FinanceConstants.RQ_LINE_RETURN, x.getSoItemId(), x.getId(), x.getModel(), x.getBrand(), x.getQuantity(),
                     si == null ? null : si.getUnitPrice(), amounts.get(x.getId()), "");
         }
-        docLogs.add(DocumentType.RA, q.getId(), "生成", "销售退货单 " + r.getReturnNo() + " 确认退货：" + o.getCurrencyCode() + " " + total
+        docLogs.add(DocumentType.RA, q.getId(), "生成", "销售退货单 " + r.getReturnNo() + " 确认退货：" + MoneyText.of(o.getCurrencyCode(), total)
                 + "（" + FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()) + "）");
         logService.recordOperateLog(MENU, "由销售退货生成退款申请", null, Map.of("requestNo", q.getRequestNo(), "returnNo", r.getReturnNo(),
                 "amount", o.getCurrencyCode() + " " + total));

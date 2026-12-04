@@ -57,6 +57,13 @@ class CostAdjustContractTest extends SalesContractSupport {
         assertEquals(1, page("{\"keyword\":\"PY20261205003\"}").path("total").asInt());
         assertEquals(1, page("{\"keyword\":\"214-1AG40\"}").path("total").asInt(), "按型号找");
         assertEquals(1, page("{\"keyword\":\"GR20261201001\"}").path("total").asInt(), "按批次号找");
+        // 按调整日期范围（含两端）：列表默认近 30 天（UI-139 第 4 批）
+        assertEquals("CA20261205001", page("{\"dateFrom\":\"2026-12-05\",\"dateTo\":\"2026-12-05\"}")
+                .path("records").get(0).path("adjustNo").asText());
+        assertEquals(1, page("{\"dateFrom\":\"2026-12-05\",\"dateTo\":\"2026-12-05\"}").path("total").asInt());
+        assertEquals(2, page("{\"dateFrom\":\"2026-11-05\",\"dateTo\":\"2026-12-05\"}").path("total").asInt());
+        assertEquals(1, page("{\"dateTo\":\"2026-11-30\"}").path("total").asInt(), "只给结束日期");
+        assertEquals(0, page("{\"dateFrom\":\"2026-12-06\"}").path("total").asInt());
         for (String f : new String[]{"createTime", "createBy", "updateTime", "updateBy"}) {
             assertEquals(false, row.path(f).isMissingNode(), f);
         }

@@ -1011,7 +1011,7 @@ class PayableContractTest extends SalesContractSupport {
         TenantContext.runAs(0, () -> payableSync.syncPurchaseOrder(poId));
         d = ok(call(get(AP + "/" + apId), admin));
         assertEquals("应付金额变化", d.path("logs").get(0).path("action").asText());
-        assertTrue(d.path("logs").get(0).path("content").asText().contains("CNY 10000.00 → CNY 9500.00"),
+        assertTrue(d.path("logs").get(0).path("content").asText().contains("CNY 10,000.00 → CNY 9,500.00"),
                 d.path("logs").get(0).toString());
 
         // 付款核销与作废写到应付单

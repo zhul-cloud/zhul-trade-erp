@@ -44,10 +44,41 @@ server {
         proxy_buffering off;
         proxy_intercept_errors off;
 
+        # 网关自己产生的错误（后端没起来、处理超时、上传太大）也返回和后端一样的 {code, message}，
+        # 前端照常显示中文原因，不再出现「请求失败（HTTP 502）」或网关的 HTML 页面（UI-139 第 4 批）。
+        # 后端返回的错误不经过这里，原样透传（proxy_intercept_errors off）。
+        error_page 502 503 = @api_unavailable;
+        error_page 504 = @api_timeout;
+        error_page 413 = @api_too_large;
+
         proxy_ssl_server_name on;
         proxy_ssl_verify on;
         proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
         proxy_ssl_verify_depth 3;
+    }
+
+    location @api_unavailable {
+        default_type application/json;
+        charset utf-8;
+        charset_types application/json;
+        add_header Cache-Control "no-store" always;
+        return 502 '{"code":502,"message":"服务器暂时不可用，请稍后重试"}';
+    }
+
+    location @api_timeout {
+        default_type application/json;
+        charset utf-8;
+        charset_types application/json;
+        add_header Cache-Control "no-store" always;
+        return 504 '{"code":504,"message":"服务器响应超时，请稍后重试"}';
+    }
+
+    location @api_too_large {
+        default_type application/json;
+        charset utf-8;
+        charset_types application/json;
+        add_header Cache-Control "no-store" always;
+        return 413 '{"code":413,"message":"上传的文件太大，单次不能超过 100 MB"}';
     }
 
     location = /index.html {

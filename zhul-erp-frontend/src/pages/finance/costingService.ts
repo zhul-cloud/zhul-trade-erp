@@ -95,6 +95,9 @@ export interface CostAdjust extends Audit {
 }
 
 export interface CostAdjustQuery {
+  /** 调整日期范围（含两端，YYYY-MM-DD）；列表默认近 30 天，都不传为全部时间 */
+  dateFrom?: string;
+  dateTo?: string;
   month?: string;
   reason?: number;
   keyword?: string;

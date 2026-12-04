@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { listEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterField,
   MainCard,
@@ -15,6 +15,7 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { RANGE_PRESETS, recentDays } from '@/components/StatsRangeFilter';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { FilterCard } from '@/pages/warehouse/inventoryParts';
@@ -34,12 +35,23 @@ import {
 
 interface Filters {
   keyword?: string;
+  /** 调整日期范围；null 为全部时间 */
+  range: [Dayjs, Dayjs] | null;
   month?: string;
   reason?: number;
   cogsOnly?: boolean;
 }
 
 const thisMonth = () => dayjs().format('YYYY-MM');
+
+/** 流水类列表默认看近 30 天（用户决定 2，UI-139 第 4 批；后端按调整日期查） */
+const defaultRange = () => recentDays(30);
+
+const isDefaultRange = (range?: [Dayjs, Dayjs] | null) => {
+  if (!range) return false;
+  const [a, b] = defaultRange();
+  return range[0].isSame(a, 'day') && range[1].isSame(b, 'day');
+};
 
 /** 帮助文字：help-texts.md「成本调整」 */
 export const HELP = {
@@ -53,8 +65,10 @@ const CostAdjustmentsPage: React.FC = () => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [form] = Form.useForm();
-  // 默认看全部月份（UI-139 C4）：月初默认当月几乎总是空表；接口只能按月份筛，做不了「近 30 天」
-  const [filters, setFilters] = useState<Filters>({});
+  // 默认看近 30 天（用户决定 2）：月初默认当月几乎总是空表；所属月份收进「更多筛选」
+  const [filters, setFilters] = useState<Filters>(() => ({
+    range: defaultRange(),
+  }));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<CostAdjust[]>([]);
@@ -65,8 +79,11 @@ const CostAdjustmentsPage: React.FC = () => {
   const [error, setError] = useState<string>();
 
   const queryKey = JSON.stringify({
-    ...filters,
     keyword: filters.keyword?.trim() || undefined,
+    dateFrom: filters.range?.[0].format('YYYY-MM-DD'),
+    dateTo: filters.range?.[1].format('YYYY-MM-DD'),
+    month: filters.month,
+    reason: filters.reason,
     cogsOnly: filters.cogsOnly || undefined,
   });
   const summaryMonth = filters.month ?? thisMonth();
@@ -183,8 +200,17 @@ const CostAdjustmentsPage: React.FC = () => {
     hidden: ['其他出库调整'],
   });
 
-  const parsed = JSON.parse(queryKey) as Filters;
-  const noFilter = !parsed.keyword && !parsed.reason && !parsed.cogsOnly;
+  const parsed = JSON.parse(queryKey);
+  // 默认视图：近 30 天、没有别的条件
+  const defaultView =
+    !hasFilter({ ...filters, range: undefined }) &&
+    isDefaultRange(filters.range);
+  const resetFilters = () => {
+    form.resetFields();
+    form.setFieldsValue({ range: defaultRange() });
+    setFilters({ range: defaultRange() });
+    setPage(1);
+  };
   const reasonText = Object.entries(summary?.countByReason ?? {})
     .map(([k, n]) => `${k} ${n}`)
     .join(' · ');
@@ -228,11 +254,13 @@ const CostAdjustmentsPage: React.FC = () => {
       />
       <FilterCard
         form={form}
-        initialValues={{}}
+        initialValues={{ range: filters.range }}
         onSearch={(v) => {
           const month = v.month as Dayjs | undefined;
+          const range = v.range as [Dayjs, Dayjs] | null | undefined;
           setFilters((f) => ({
             keyword: v.keyword as string | undefined,
+            range: range?.[0] && range[1] ? range : null,
             reason: v.reason as number | undefined,
             month: month ? month.format('YYYY-MM') : undefined,
             cogsOnly: f.cogsOnly,
@@ -240,9 +268,24 @@ const CostAdjustmentsPage: React.FC = () => {
           setPage(1);
         }}
         onReset={() => {
-          setFilters({});
+          // 重置回近 30 天，不回到全部时间
+          form.setFieldsValue({ range: defaultRange() });
+          setFilters({ range: defaultRange() });
           setPage(1);
         }}
+        moreCount={filters.month ? 1 : 0}
+        more={
+          <FilterField label="所属月份" htmlFor="ca-month">
+            <Form.Item name="month" noStyle>
+              <DatePicker
+                id="ca-month"
+                picker="month"
+                placeholder="全部月份"
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+          </FilterField>
+        }
       >
         <FilterField label="关键词" span={2} help={HELP.keyword}>
           <Form.Item name="keyword" noStyle>
@@ -255,13 +298,12 @@ const CostAdjustmentsPage: React.FC = () => {
             />
           </Form.Item>
         </FilterField>
-        <FilterField label="所属月份" htmlFor="ca-month">
-          <Form.Item name="month" noStyle>
-            <DatePicker
-              id="ca-month"
-              picker="month"
-              placeholder="全部月份"
+        <FilterField label="调整日期" span={2} htmlFor="ca-range">
+          <Form.Item name="range" noStyle>
+            <DatePicker.RangePicker
+              id={{ start: 'ca-range' }}
               style={{ width: '100%' }}
+              presets={RANGE_PRESETS}
             />
           </Form.Item>
         </FilterField>
@@ -318,28 +360,24 @@ const CostAdjustmentsPage: React.FC = () => {
             dataSource={rows}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
+              // 默认视图（近 30 天、没有别的条件）为空：给「查看全部时间」；「清空筛选」回到近 30 天，不回到同一个空视图
               emptyText: listEmpty({
                 loading,
                 noun: '成本调整',
-                filtered: !noFilter,
-                onClear: () => {
-                  form.resetFields();
-                  setFilters({});
-                  setPage(1);
-                },
-                // 只选了月份：给「查看全部月份」，不让人以为没有数据
-                empty: parsed.month
+                filtered: !defaultView && hasFilter(filters),
+                onClear: resetFilters,
+                empty: filters.range
                   ? {
-                      title: `${parsed.month} 没有成本调整`,
+                      title: '近 30 天没有成本调整',
                       action: (
                         <Button
                           onClick={() => {
-                            form.setFieldsValue({ month: undefined });
-                            setFilters((f) => ({ ...f, month: undefined }));
+                            form.setFieldsValue({ range: null });
+                            setFilters((f) => ({ ...f, range: null }));
                             setPage(1);
                           }}
                         >
-                          查看全部月份
+                          查看全部时间
                         </Button>
                       ),
                     }

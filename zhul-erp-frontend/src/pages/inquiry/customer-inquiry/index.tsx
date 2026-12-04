@@ -13,15 +13,7 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import {
-  ClipboardCheck,
-  Eye,
-  PencilLine,
-  Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
-} from 'lucide-react';
+import { PencilLine, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -501,7 +493,8 @@ const CustomerInquiryPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(2),
+      // 两种行取宽者：解析、手动录入两个图标位（96），或「去确认」一个文字按钮（82）
+      width: Math.max(rowActionsWidth(2), rowActionsWidth(0, '去确认')),
       fixed: 'right',
       render: (_, r) => {
         const busy = busyId === r.id;
@@ -545,23 +538,16 @@ const CustomerInquiryPage: React.FC = () => {
             />
           );
         }
+        // 待确认的行只有一个要做的事：带文字的主动作「去确认」（UI-139 第 4 批）。
+        // 其余状态没有行内动作，询盘编号本身能点进详情，不再放和它重复的「查看」（用户决定 4）
+        if (r.status !== STATUS.PENDING_CONFIRM) return null;
         return (
           <RowActions
-            inline={[
-              {
-                key: 'view',
-                label: '查看',
-                icon: <Eye size={18} />,
-                onClick: () => history.push(`${PATHS.inquiries}/${r.id}`),
-              },
-              r.status === STATUS.PENDING_CONFIRM && {
-                key: 'confirm',
-                label: '去确认',
-                icon: <ClipboardCheck size={18} color={palette.link} />,
-                onClick: () =>
-                  history.push(`${PATHS.inquiries}/${r.id}/confirm`),
-              },
-            ]}
+            primary={{
+              key: 'confirm',
+              label: '去确认',
+              onClick: () => history.push(`${PATHS.inquiries}/${r.id}/confirm`),
+            }}
           />
         );
       },

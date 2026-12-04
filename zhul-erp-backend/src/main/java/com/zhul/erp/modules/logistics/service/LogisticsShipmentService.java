@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.logistics.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -456,7 +457,7 @@ public class LogisticsShipmentService {
         progress.sync(outbounds.soItemIds(obs.stream().map(OutboundOrderDO::getId).toList()));
         logService.recordOperateLog(LogisticsConstants.MENU_SHIPMENT, "登记出运", null, Map.of("shNo", sh.getShNo(),
                 "waybill", waybillText(sh), "freight", "CNY " + sh.getFreight()));
-        docLogs.add(DocumentType.SH, id, "登记出运", waybillText(sh) + "，" + freightLabel(sh) + " CNY " + sh.getFreight());
+        docLogs.add(DocumentType.SH, id, "登记出运", waybillText(sh) + "，" + freightLabel(sh) + " " + MoneyText.of("CNY", sh.getFreight()));
         followupHooks.customerChanged(sh.getCustomerId());
         return detail(id);
     }
@@ -485,7 +486,7 @@ public class LogisticsShipmentService {
         }
         logService.recordOperateLog(LogisticsConstants.MENU_SHIPMENT, "修改运单", Map.of("shNo", sh.getShNo(), "freight", String.valueOf(before)),
                 Map.of("shNo", sh.getShNo(), "waybill", waybillText(sh), "freight", String.valueOf(after)));
-        docLogs.add(DocumentType.SH, id, "修改出运信息", waybillText(sh) + "，" + freightLabel(sh) + " CNY " + sh.getFreight());
+        docLogs.add(DocumentType.SH, id, "修改出运信息", waybillText(sh) + "，" + freightLabel(sh) + " " + MoneyText.of("CNY", sh.getFreight()));
         followupHooks.customerChanged(sh.getCustomerId());
         return detail(id);
     }

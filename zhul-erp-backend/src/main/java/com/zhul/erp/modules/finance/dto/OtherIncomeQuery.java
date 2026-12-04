@@ -10,6 +10,8 @@ public class OtherIncomeQuery {
     private Integer page = 1;
     private Integer pageSize = 20;
     private String category;
+    /** 收入单号、说明（部分匹配） */
+    private String keyword;
     private LocalDate dateFrom;
     private LocalDate dateTo;
     private Boolean showVoid;

@@ -1,5 +1,13 @@
 import { history, useAccess, useParams } from '@umijs/max';
-import { App, Button, Checkbox, Dropdown, Input, Skeleton } from 'antd';
+import {
+  App,
+  Button,
+  Checkbox,
+  Dropdown,
+  Input,
+  Skeleton,
+  Tooltip,
+} from 'antd';
 import dayjs from 'dayjs';
 import {
   ArrowLeftRight,
@@ -20,6 +28,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
@@ -52,6 +61,7 @@ import {
   AS_STATUS,
   AS_STATUS_TONE,
   afterSalesApi,
+  type CloseBlocker,
   HANDLING,
   LEVEL_TONE,
   levelShort,
@@ -85,6 +95,24 @@ type Dialog =
   | 'replacement';
 
 /** 售后单详情（spec sales/after-sales） */
+
+/** 挡住结案的单据名与去处 */
+const BLOCKER_LABEL: Record<CloseBlocker['type'], string> = {
+  SALES_RETURN: '销售退货单',
+  RETURN_RECEIPT: '退货入库单',
+  PURCHASE_RETURN: '采购退货单',
+  REFUND_REQUEST: '退款申请',
+  REPLACEMENT: '补发订单',
+};
+const blockerPath = (b: CloseBlocker) =>
+  ({
+    SALES_RETURN: PATHS.salesReturn,
+    RETURN_RECEIPT: PATHS.returnReceipt,
+    PURCHASE_RETURN: PATHS.purchaseReturn,
+    REFUND_REQUEST: PATHS.refundRequest,
+    REPLACEMENT: PATHS.order,
+  })[b.type](b.id);
+
 const AfterSalesDetail: React.FC = () => {
   const { id: idParam } = useParams<{ id: string }>();
   const id = Number(idParam);
@@ -126,6 +154,8 @@ const AfterSalesDetail: React.FC = () => {
   if (!a) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const active = a.status === AS_STATUS.OPEN || a.status === AS_STATUS.WAITING;
+  /** 挡住结案的单据：「结案」置灰，页头下列出并可点进去办（UI-139 第 4 批） */
+  const blockers = active ? (a.closeBlockers ?? []) : [];
   const done = (next: AfterSales) => {
     setA(next);
     setDialog(undefined);
@@ -912,18 +942,55 @@ const AfterSalesDetail: React.FC = () => {
                   aria-label="更多操作"
                 />
               </Dropdown>
-              <Button
-                type="primary"
-                icon={<CircleCheck size={18} />}
-                onClick={() => setDialog('close')}
-              >
-                结案
-              </Button>
+              {blockers.length > 0 ? (
+                // 置灰的按钮收不到悬停：套一层 span 让原因能显示
+                <Tooltip title={`先办完下面 ${blockers.length} 张单据才能结案`}>
+                  <span
+                    style={{ display: 'inline-flex', cursor: 'not-allowed' }}
+                  >
+                    <Button
+                      type="primary"
+                      disabled
+                      icon={<CircleCheck size={18} />}
+                    >
+                      结案
+                    </Button>
+                  </span>
+                </Tooltip>
+              ) : (
+                <Button
+                  type="primary"
+                  icon={<CircleCheck size={18} />}
+                  onClick={() => setDialog('close')}
+                >
+                  结案
+                </Button>
+              )}
             </>
           )
         }
       />
       {slaBar}
+      {blockers.length > 0 && (
+        <Callout tone="action" style={{ marginBottom: 16 }}>
+          结案前先办完：
+          {blockers.map((b, i) => (
+            <React.Fragment key={`${b.type}-${b.id}`}>
+              {i > 0 && '、'}
+              <button
+                type="button"
+                className="zhul-link zhul-link-doc"
+                onClick={() => history.push(blockerPath(b))}
+              >
+                {BLOCKER_LABEL[b.type]} {b.no}
+              </button>
+              {b.state && (
+                <span style={{ color: palette.sub }}>（{b.state}）</span>
+              )}
+            </React.Fragment>
+          ))}
+        </Callout>
+      )}
       <div
         style={{
           display: 'grid',

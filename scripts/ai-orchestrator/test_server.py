@@ -102,6 +102,40 @@ PARSE_RESULT = {"groups": [{"brand": "西门子", "category": "PLC", "items": [
     {"originalModel": "6ES7", "confirmedModel": "6ES7", "confidence": 1, "quantity": 1, "unit": "pcs"}]}]}
 
 
+class SplitHintTest(unittest.TestCase):
+    """内容太多时的下一步按任务类型给：询盘、报价识别能拆，背调、资料任务不说「拆分」（UI-139 第 4 批）"""
+
+    def setUp(self):
+        self.server = load_server()
+
+    def test_hint_follows_task_type(self):
+        self.server.start_job(split_hint=self.server.SPLIT_INQUIRY)
+        self.assertEqual(str(self.server.too_long_error()), "输出超过长度上限，内容可能过多，请拆分询盘后重试")
+        # 同一线程接着跑背调：提示要重设，不能沿用上一个询盘任务的
+        self.server.start_job()
+        self.assertEqual(str(self.server.too_long_error()), "输出超过长度上限，内容可能过多")
+        self.assertNotIn("拆分", str(self.server.too_long_error()))
+
+    def test_hint_reaches_batch_threads(self):
+        self.server.start_job(split_hint="请把报价分几次识别")
+        propagate = self.server._call_deadline_propagator(self.server._JOB.deadline)
+        seen = []
+
+        def worker():
+            propagate()
+            seen.append(str(self.server.too_long_error()))
+
+        t = threading.Thread(target=worker)
+        t.start()
+        t.join()
+        self.assertEqual(seen, ["输出超过长度上限，内容可能过多，请把报价分几次识别"])
+
+    def test_subscription_messages_do_not_ask_to_split_inquiry(self):
+        import subscription
+        with open(subscription.__file__, encoding="utf-8") as f:
+            self.assertNotIn("拆分询盘", f.read())
+
+
 class AiConfigTest(unittest.TestCase):
     def setUp(self):
         self.server = load_server()

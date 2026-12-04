@@ -1080,6 +1080,25 @@ describe('lint:ui 复审补充', () => {
     ).not.toContain('cancel-text:error');
   });
 
+  it('ProTable 分页不自写 onChange（UI-139 第 4 批）', () => {
+    expect(
+      rules(
+        '<ProTable pagination={{ ...PAGER_STYLE, onChange: (p) => setPage(p) }} />',
+      ),
+    ).toContain('protable-pager:error');
+    expect(
+      rules(
+        '<ProTable pagination={{ ...pager, pageSizeOptions: [20, 50] }} />',
+      ),
+    ).not.toContain('protable-pager:error');
+    expect(rules('<ProTable pagination={pager} />')).not.toContain(
+      'protable-pager:error',
+    );
+    expect(
+      rules('<Table pagination={{ ...PAGER_STYLE, onChange: setPage }} />'),
+    ).not.toContain('protable-pager:error');
+  });
+
   it('数值负号用半角，算式运算符不管（UI-139）', () => {
     expect(rules("{v > 0 ? '+' : '−'}")).toContain('minus-sign:error');
     // 拆开写，免得测试本身被当成模板占位符

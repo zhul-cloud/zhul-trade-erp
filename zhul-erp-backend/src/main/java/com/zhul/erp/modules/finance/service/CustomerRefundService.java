@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -147,7 +148,7 @@ public class CustomerRefundService {
         f.setReason(req.getReason());
         refundMapper.insert(f);
         afterSalesLogs.add(f.getAfterSalesId(), com.zhul.erp.modules.aftersales.constants.AfterSalesConstants.LOG_REFUND,
-                "退款单 " + f.getRefundNo() + "：" + o.getCurrencyCode() + " " + amount + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method),
+                "退款单 " + f.getRefundNo() + "：" + MoneyText.of(o.getCurrencyCode(), amount) + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method),
                 null);
         if (toCredit) {
             CustomerCreditEntryDO in = ledger.credit(new Account(o.getCustomerId(), o.getCurrencyCode(), o.getBusinessUnitId()),
@@ -158,7 +159,7 @@ public class CustomerRefundService {
         }
         attachments.attach(AttachmentService.REFUND, f.getId(), req.getAttachmentIds());
         String from = refundRequestId == null ? "登记售后退款" : "执行退款申请 " + requestMapper.selectById(refundRequestId).getRequestNo();
-        docLogs.add(DocumentType.TK, f.getId(), "登记", from + "：" + o.getCurrencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.TK, f.getId(), "登记", from + "：" + MoneyText.of(o.getCurrencyCode(), amount)
                 + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method));
         logService.recordOperateLog(MENU, "登记退款", null, Map.of("refundNo", f.getRefundNo(), "soNo", o.getSoNo(),
                 "amount", o.getCurrencyCode() + " " + amount, "amountCny", cny.toPlainString(),
@@ -176,7 +177,7 @@ public class CustomerRefundService {
                 a.currencyCode(), amount, actualCny, method, methodName, payeeAccount, remark);
         f.setReason("");
         refundMapper.insert(f);
-        docLogs.add(DocumentType.TK, f.getId(), "登记", "余额提现：" + a.currencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.TK, f.getId(), "登记", "余额提现：" + MoneyText.of(a.currencyCode(), amount)
                 + "，" + (StringUtils.hasText(methodName) ? methodName : FinanceConstants.REFUND_METHOD_NAMES.get(method)));
         return f;
     }

@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.framework.security.PermissionChecker;
@@ -450,7 +451,7 @@ public class ReimbursementService {
             log.put("applicant", bx.getApplicantName());
             log.put("submittedFor", "代提交");
         }
-        docLogs.add(DocumentType.BX, bx.getId(), "提交", chosen.size() + " 项，合计 CNY " + total.toPlainString()
+        docLogs.add(DocumentType.BX, bx.getId(), "提交", chosen.size() + " 项，合计 " + MoneyText.of("CNY", total)
                 + (Objects.equals(applicantId, me.id()) ? "" : "，代 " + bx.getApplicantName() + " 提交"));
         logService.recordOperateLog(MENU, "提交报销单", null, log);
         return detail(bx.getId());
@@ -609,10 +610,10 @@ public class ReimbursementService {
         bx.setPayRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         bx.setPaymentId(p.getId());
         reimbursementMapper.updateById(bx);
-        docLogs.add(DocumentType.BX, bx.getId(), "登记已付", "CNY " + bx.getTotalAmount().toPlainString() + "，付款单 "
+        docLogs.add(DocumentType.BX, bx.getId(), "登记已付", MoneyText.of("CNY", bx.getTotalAmount()) + "，付款单 "
                 + p.getPaymentNo() + (shareFrom == null ? "" : "（批量登记）"));
-        docLogs.add(DocumentType.PY, p.getId(), "登记", "报销付款：报销单 " + bx.getReimburseNo() + "，CNY "
-                + bx.getTotalAmount().toPlainString() + "，收款人 " + bx.getApplicantName());
+        docLogs.add(DocumentType.PY, p.getId(), "登记", "报销付款：报销单 " + bx.getReimburseNo() + "，"
+                + MoneyText.of("CNY", bx.getTotalAmount()) + "，收款人 " + bx.getApplicantName());
         logService.recordOperateLog(MENU, "登记报销已付", null, Map.of("reimburseNo", bx.getReimburseNo(), "paymentNo", p.getPaymentNo(),
                 "total", "CNY " + bx.getTotalAmount()));
     }

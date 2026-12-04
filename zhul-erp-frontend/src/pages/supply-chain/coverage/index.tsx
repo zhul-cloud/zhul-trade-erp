@@ -349,8 +349,9 @@ const CoverageMatrixPage: React.FC = () => {
             <div
               style={{
                 display: 'grid',
-                // 格子最宽 240：品类少时不被拉成整行长条（进度条只有几十像素，格子却上千宽）
-                gridTemplateColumns: `160px repeat(${cols}, minmax(170px, 240px))`,
+                // 格子 170–320：1366 下 3 个品类起就铺满卡片（原上限 240 时右侧约三分之一留白）；
+                // 品类只有一两个时也不被拉成上千宽的长条（规范「组件标准 · 分页」矩阵一条）
+                gridTemplateColumns: `160px repeat(${cols}, minmax(170px, 320px))`,
                 minWidth: 160 + cols * 180,
               }}
             >

@@ -180,6 +180,9 @@ class InquiryIntakeContractTest extends InquiryContractSupport {
         assertEquals(3, inq.path("taskCount").asInt());
         JsonNode tasks = detail.path("tasks");
         String code = inq.path("inquiryCode").asText();
+        // 已确认的询盘再打开确认页：提示写清单号和当前状态（UI-139 第 4 批）
+        assertEquals("询盘 " + code + " 当前为询价中，只有待解析、解析失败或待确认的询盘可以录入型号",
+                call(get(INQ + "/" + id + "/draft"), admin).path("message").asText());
         assertEquals(code + "A", tasks.get(0).path("taskCode").asText());
         assertEquals(3, tasks.get(0).path("itemCount").asInt(), "三菱·伺服三个型号一组");
         assertEquals("Delta", tasks.get(1).path("brand").asText());

@@ -11,6 +11,7 @@ import com.zhul.erp.framework.security.SecurityUtils;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.content.constants.ContentConstants;
+import com.zhul.erp.modules.product.content.support.ContentV2Parser;
 import com.zhul.erp.modules.product.content.dto.ContentTaskQuery;
 import com.zhul.erp.modules.product.content.dto.ContentTaskVO;
 import com.zhul.erp.modules.product.content.dto.MarketingSkipVO;
@@ -464,6 +465,23 @@ public class ContentTaskService {
             vo.getPlatformContents().put(platform.code(), c);
         }
         vo.setKeywordLibrary(keywordLibrary(keywords, uses, enabled));
+        // 「依据」里的资料包编号换成名称：取这个商品最近一次资料包上传的原文（资料包属于全局商品库，各公司都能看）
+        if (keywords.stream().anyMatch(k -> StringUtils.hasText(k.getBasis()))) {
+            Map<String, String> names = ContentV2Parser.basisNames(latestFactsText(productId));
+            vo.getKeywordLibrary().forEach(k -> k.setBasis(ContentV2Parser.resolveBasis(k.getBasis(), names)));
+        }
+    }
+
+    /** 商品最近一次资料包上传的原文；没有时为 null */
+    private String latestFactsText(Long productId) {
+        ProductContentImportDO imp = importMapper.selectOne(new LambdaQueryWrapper<ProductContentImportDO>()
+                .select(ProductContentImportDO::getId, ProductContentImportDO::getRawText)
+                .eq(ProductContentImportDO::getProductId, productId)
+                .eq(ProductContentImportDO::getPackageType, ContentConstants.TYPE_FACTS)
+                .isNull(ProductContentImportDO::getDeletedAt)
+                .orderByDesc(ProductContentImportDO::getId)
+                .last("LIMIT 1"));
+        return imp == null ? null : imp.getRawText();
     }
 
     /**

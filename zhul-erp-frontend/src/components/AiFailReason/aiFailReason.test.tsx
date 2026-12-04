@@ -21,6 +21,13 @@ describe('AI 失败原因（UI-139 C6）', () => {
     expect(
       aiFailText('联网搜索操作达到订阅模式上限，任务已终止，请拆分询盘后重试'),
     ).toBe('联网搜索次数到了上限，请联系管理员处理');
+    // 输出过长：背调、资料任务的原文不带拆分建议，换成用户说法；询盘带了拆分建议的原样显示
+    expect(aiFailText('输出超过长度上限，内容可能过多')).toBe(
+      'AI 要写的内容太长没能完成，请联系管理员处理',
+    );
+    expect(aiFailText('输出超过长度上限，内容可能过多，请拆分询盘后重试')).toBe(
+      '输出超过长度上限，内容可能过多，请拆分询盘后重试',
+    );
     expect(aiFailText('型号资料不足')).toBe('型号资料不足');
     expect(aiFailText('')).toBeUndefined();
     expect(aiFailText(null)).toBeUndefined();

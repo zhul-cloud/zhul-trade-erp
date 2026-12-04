@@ -2,6 +2,7 @@ import { Link, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Alert, Table } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
+import EllipsisText from '@/components/EllipsisText';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card } from '@/pages/inquiry/shared/components';
@@ -58,9 +59,10 @@ const KeywordLibrary: React.FC<{ data: ProductContent }> = ({ data }) => {
       render: (v: string, k) => (
         <span>
           <b>{v}</b>
+          {/* 依据由后端把资料包编号换成名称（S01 发布者、F01 项目），较长：单行省略，悬停看全文 */}
           {k.basis && (
             <div style={{ fontSize: 12, color: palette.mute }}>
-              依据：{k.basis}
+              <EllipsisText text={`依据：${k.basis}`} />
             </div>
           )}
         </span>

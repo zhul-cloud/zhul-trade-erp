@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
@@ -246,7 +247,7 @@ public class PartTimeSettlementService {
         ExpenseVO expense = expenseService.createForPartTime(expenseRequest(s, userName), s.getId());
         s.setExpenseId(expense.getId());
         settlementMapper.updateById(s);
-        docLogs.add(DocumentType.JZ, s.getId(), "结算", s.getPieceCount() + " 件 CNY " + amount.toPlainString()
+        docLogs.add(DocumentType.JZ, s.getId(), "结算", s.getPieceCount() + " 件 " + MoneyText.of("CNY", amount)
                 + "（" + s.getPeriodFrom() + " ～ " + s.getPeriodTo() + "），生成费用单 " + expense.getExpenseNo());
         logService.recordOperateLog(MENU, "兼职结算", null, Map.of("settleNo", s.getSettleNo(), "user", userName,
                 "pieces", s.getPieceCount(), "amount", "CNY " + amount.toPlainString(), "expenseNo", expense.getExpenseNo()));

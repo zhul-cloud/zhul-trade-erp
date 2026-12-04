@@ -3,6 +3,7 @@ package com.zhul.erp.modules.finance.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -197,7 +198,7 @@ public class PaymentService {
         com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger paid = new com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger(com.zhul.erp.modules.inventory.constants.InvConstants.CA_PAYMENT, "PY", pay.getId(), pay.getPaymentNo());
         ids.forEach(id -> sync.refresh(id, paid));
         logPayables(pay, allocationsOf(List.of(pay.getId())).getOrDefault(pay.getId(), List.of()), false);
-        docLogs.add(DocumentType.PY, pay.getId(), "登记", "付款：" + pay.getCurrencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.PY, pay.getId(), "登记", "付款：" + MoneyText.of(pay.getCurrencyCode(), amount)
                 + "，" + FinanceConstants.METHOD_NAMES.get(method) + "，收款方 " + pay.getPayeeName());
         logService.recordOperateLog(MENU, "登记付款", null, Map.of("paymentNo", pay.getPaymentNo(), "payee", pay.getPayeeName(),
                 "amount", pay.getCurrencyCode() + " " + amount, "method", FinanceConstants.METHOD_NAMES.get(method)));
@@ -442,7 +443,7 @@ public class PaymentService {
         attachments.attach(OWNER_TYPE, pay.getId(), req.getAttachmentIds());
         sync.refresh(p.getId(), new com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger(com.zhul.erp.modules.inventory.constants.InvConstants.CA_SUPPLIER_REFUND, "PY", pay.getId(), pay.getPaymentNo()));
         logPayables(pay, List.of(a), false);
-        docLogs.add(DocumentType.PY, pay.getId(), "登记", "供应商退款：" + pay.getCurrencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.PY, pay.getId(), "登记", "供应商退款：" + MoneyText.of(pay.getCurrencyCode(), amount)
                 + "，冲减应付单 " + p.getPayableNo());
         logService.recordOperateLog(MENU, "登记供应商退款", null, Map.of("paymentNo", pay.getPaymentNo(), "payable", p.getPayableNo(),
                 "amount", pay.getCurrencyCode() + " " + amount));
@@ -524,7 +525,7 @@ public class PaymentService {
         attachments.attach(OWNER_TYPE, pay.getId(), attachmentIds);
         sync.refresh(p.getId(), new com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger(com.zhul.erp.modules.inventory.constants.InvConstants.CA_SUPPLIER_REFUND, "PY", pay.getId(), pay.getPaymentNo()));
         logPayables(pay, List.of(a), false);
-        docLogs.add(DocumentType.PY, pay.getId(), "登记", "已收到供应商退款：" + pay.getCurrencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.PY, pay.getId(), "登记", "已收到供应商退款：" + MoneyText.of(pay.getCurrencyCode(), amount)
                 + "，冲减应付单 " + p.getPayableNo());
         logService.recordOperateLog(MENU, "登记已收到退款", null, Map.of("paymentNo", pay.getPaymentNo(), "payable", p.getPayableNo(),
                 "amount", pay.getCurrencyCode() + " " + amount));
@@ -721,9 +722,8 @@ public class PaymentService {
         }
         Map<Long, String> nos = payableMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(PayableDO::getId, PayableDO::getPayableNo));
-        String cur = pay.getCurrencyCode() + " ";
         for (PaymentAllocationDO a : allocs) {
-            String amt = cur + a.getAmount().toPlainString();
+            String amt = MoneyText.of(pay.getCurrencyCode(), a.getAmount());
             int from = a.getFromCredit() == null ? 0 : a.getFromCredit();
             if (voided) {
                 docLogs.add(DocumentType.AP, a.getPayableId(), "付款作废", pay.getPaymentNo() + " 作废，撤回 " + amt);
