@@ -189,6 +189,44 @@ describe('useColumnSettings', () => {
     expect(visible()).toContain('品牌');
   });
 
+  it('hidden 写了不存在的列名：开发期报错，写对的不报（UI-139 C11）', () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const Bad: React.FC<{ hidden: string[] }> = ({ hidden }) => {
+      useColumnSettings('demo-bad', cols, { hidden });
+      return null;
+    };
+    const { rerender } = render(<Bad hidden={['品牌', '登记来源']} />);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0][0])).toContain('登记来源');
+    expect(String(spy.mock.calls[0][0])).not.toContain('品牌、');
+    spy.mockClear();
+    // 列标识、列名都算存在
+    rerender(<Bad hidden={['brands', '型号']} />);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('默认收起的列可以随数据、页签变化（UI-139 C11）', () => {
+    const Dyn: React.FC<{ empty: boolean }> = ({ empty }) => {
+      const s = useColumnSettings('demo-dyn', cols, {
+        hidden: empty ? ['品牌'] : [],
+      });
+      return (
+        <ul>
+          {s.columns
+            .filter((c) => !(c as { hidden?: boolean }).hidden)
+            .map((c) => (
+              <li key={String(colId(c))}>{String(c.title)}</li>
+            ))}
+        </ul>
+      );
+    };
+    const { rerender } = render(<Dyn empty />);
+    expect(visible()).not.toContain('品牌');
+    rerender(<Dyn empty={false} />);
+    expect(visible()).toContain('品牌');
+  });
+
   it('只剩一列可设置的列时不能再收起', async () => {
     render(<Demo />);
     fireEvent.click(screen.getByRole('button', { name: /列设置/ }));
@@ -221,6 +259,18 @@ describe('宽屏自动补列 autoFill', () => {
       'create',
       'update',
     ]);
+  });
+
+  it('吃剩余宽度的列（没写 width）按 minWidth 计宽（UI-139 C10）', () => {
+    const fill = [
+      { title: '单号', dataIndex: 'no', fixed: 'left' as const, width: 170 },
+      { title: '客户', dataIndex: 'customer', minWidth: 180 },
+      { title: '品牌', key: 'brands', minWidth: 300 },
+    ];
+    const b = arrange(fill, EMPTY, ['brands']);
+    // 空余 299 放不下最小宽 300 的列，300 正好放下
+    expect(autoFill(b, EMPTY, ['brands'], 299).auto.size).toBe(0);
+    expect([...autoFill(b, EMPTY, ['brands'], 300).auto]).toEqual(['brands']);
   });
 
   it('只补不减：没有空余时保持默认，用户手动关掉的不补', () => {

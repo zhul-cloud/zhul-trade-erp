@@ -41,7 +41,7 @@ const writable = (p: ImportPreview) =>
   p.result === 'NEW' || p.result === 'IN_POOL';
 
 /**
- * 添加候选（spec product/product-candidate「从商品文件导入候选」）：上传 llm-wiki 商品文件 → 预览 → 确认；
+ * 添加候选（spec product/product-candidate「从商品文件导入候选」）：上传商品资料文件（Markdown，后端 WikiProductParser 解析）→ 预览 → 确认；
  * 「输入型号（AI 解析）」暂不可用。有商品候选菜单即可使用，建档仍需审核权限。
  */
 export const ImportDrawer: React.FC<{
@@ -325,9 +325,8 @@ export const ImportDrawer: React.FC<{
               {loading ? '正在解析…' : '点击或拖入商品 Markdown 文件，可多选'}
             </p>
             <p className="ant-upload-hint">
-              支持 llm-wiki
-              商品文件（wiki/products/品牌/品类/型号.md）；一次最多 200
-              个，每个不超过 1MB
+              支持商品资料文件（Markdown，开头写明品牌、型号、品类）；一次最多
+              200 个，每个不超过 1MB
             </p>
           </Upload.Dragger>
           <div

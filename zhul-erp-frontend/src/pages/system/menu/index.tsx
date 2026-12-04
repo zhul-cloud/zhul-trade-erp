@@ -12,7 +12,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Space, Tag } from 'antd';
+import { App, Button, Input, Space } from 'antd';
 import {
   Ban,
   CircleCheck,
@@ -36,7 +36,11 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import FieldLabel from '@/components/FieldLabel';
 import { MainCard, PageHeader, SummaryBar } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
@@ -310,7 +314,7 @@ const MenuPage: React.FC = () => {
     try {
       await updateMenuSort(record.id, sortDraft);
     } catch {
-      message.error('排序更新失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     } finally {
       setEditingSortId(null);
       loadTree();
@@ -324,7 +328,7 @@ const MenuPage: React.FC = () => {
       message.success(newStatus === 1 ? '已启用' : '已禁用');
       loadTree();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -334,7 +338,7 @@ const MenuPage: React.FC = () => {
       message.success('删除成功');
       loadTree();
     } catch {
-      message.error('删除失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -495,9 +499,9 @@ const MenuPage: React.FC = () => {
       dataIndex: 'status',
       width: 80,
       render: (_, r) => (
-        <Tag color={r.status === 1 ? 'success' : 'default'} variant="filled">
+        <Pill tone={r.status === 1 ? 'green' : 'gray'}>
           {r.status === 1 ? '启用' : '禁用'}
-        </Tag>
+        </Pill>
       ),
     },
     {
@@ -513,6 +517,8 @@ const MenuPage: React.FC = () => {
       valueType: 'option',
       // 编辑、加子节点放行内；启用/禁用、删除收进「更多」（ui-redesign S6）
       width: rowActionsWidth(3),
+      // 只读账号（没有编辑、新增、删除权限）整列不显示，不留一列空白（UI-139 C9）
+      ...actionsColumnHidden(canEdit, canAdd, canDelete),
       render: (_, record) => {
         const enabled = record.status === 1;
         const children = countDescendants(record);

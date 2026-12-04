@@ -1,6 +1,6 @@
 import { Link } from '@umijs/max';
-import { Button, Skeleton } from 'antd';
-import { Bell, CircleCheck, Copy, Lightbulb } from 'lucide-react';
+import { Button, Dropdown, Skeleton } from 'antd';
+import { Bell, CircleCheck, Copy, Ellipsis, Lightbulb } from 'lucide-react';
 import React, { useState } from 'react';
 import { QuickFilters } from '@/components/ListLayout';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -156,13 +156,25 @@ const TodayCardView: React.FC<{
           )}
         </div>
         {canEdit && (
-          <span style={{ display: 'inline-flex', gap: 8, flex: 'none' }}>
-            <Button size="small" onClick={() => onDefer(c)}>
-              延后
-            </Button>
+          // 同客户跟进（D74）：只露主操作「记处理」，延后收进「…」；与供应商开发待办的「去处理」同一位置（UI-139 C9）
+          <span style={{ display: 'inline-flex', gap: 6, flex: 'none' }}>
             <Button size="small" onClick={() => onRecord(c)}>
               记处理
             </Button>
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              menu={{
+                items: [{ key: 'defer', label: '延后' }],
+                onClick: () => onDefer(c),
+              }}
+            >
+              <Button
+                size="small"
+                icon={<Ellipsis size={16} />}
+                aria-label="更多操作"
+              />
+            </Dropdown>
           </span>
         )}
       </div>

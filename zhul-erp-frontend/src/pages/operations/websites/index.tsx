@@ -1,9 +1,10 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Select, Table } from 'antd';
-import { Eye, History, Plus, Search, Settings, Waypoints } from 'lucide-react';
+import { Eye, History, Plus, Search, Settings } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -114,7 +115,8 @@ const WebsitesPage: React.FC = () => {
   const canEdit = !!access[PERM_EDIT];
   const { palette } = useAppTheme();
   const [rows, setRows] = useState<Site[]>([]);
-  const [loading, setLoading] = useState(false);
+  // 初值 true：第一次查询回来前不显示「共 0 个站点」和空表（UI-139 C7）
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState<number>();
@@ -154,13 +156,15 @@ const WebsitesPage: React.FC = () => {
       width: 200,
       fixed: 'left',
       render: (_, s) => (
-        <div>
+        <div style={{ minWidth: 0 }}>
           <Link to={`/operations/websites/${s.id}`} style={{ fontWeight: 600 }}>
             {s.name}
           </Link>
-          <div style={{ fontFamily: MONO, fontSize: 12, color: palette.sub }}>
-            {s.url}
-          </div>
+          {/* 网址一行显示，放不下省略、悬停看全文，不在中间折行（UI-139 C10） */}
+          <EllipsisText
+            text={s.url}
+            style={{ fontFamily: MONO, fontSize: 12, color: palette.sub }}
+          />
         </div>
       ),
     },
@@ -199,7 +203,8 @@ const WebsitesPage: React.FC = () => {
     {
       title: '最近发布',
       key: 'release',
-      width: 212,
+      // 第二行（发布人 · 时间 · 商品数）本来就折成两行，收窄不影响；给行内「接管」腾位置，1366 宽不横向滚动
+      width: 192,
       render: (_, s) => <LastReleaseCell site={s} />,
     },
     {
@@ -212,10 +217,23 @@ const WebsitesPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(3),
+      // 「更多」里原来只有一项「接管」：改为接管中的站点行内带文字的「接管」（跳到详情的接管区），
+      // 其余行留出同宽空位，「配置」「发布记录」每行同一位置（UI-139 C9）
+      width: rowActionsWidth(2, canEdit ? '接管' : undefined),
       fixed: 'right',
       render: (_, s) => (
         <RowActions
+          primary={
+            canEdit &&
+            s.publishMode === MODE_AUTO &&
+            s.takeoverStatus === TAKEOVER_PENDING && {
+              key: 'takeover',
+              label: '接管',
+              onClick: () =>
+                history.push(`/operations/websites/${s.id}#takeover`),
+            }
+          }
+          primarySlot={canEdit ? '接管' : undefined}
           inline={[
             {
               key: 'open',
@@ -230,16 +248,6 @@ const WebsitesPage: React.FC = () => {
               onClick: () => setReleasesOf(s),
             },
           ]}
-          more={[
-            canEdit &&
-              s.publishMode === MODE_AUTO &&
-              s.takeoverStatus === TAKEOVER_PENDING && {
-                key: 'takeover',
-                label: '接管',
-                icon: <Waypoints size="1em" />,
-              },
-          ]}
-          onMore={() => history.push(`/operations/websites/${s.id}#takeover`)}
         />
       ),
     },
@@ -263,6 +271,7 @@ const WebsitesPage: React.FC = () => {
           )
         }
       />
+      {/* 站点是一次取全的短列表，在本页过滤、改了就生效，不放「查询」（规范「搜索条件区」前端过滤的例外，UI-139 C12） */}
       <FilterCard
         onReset={() => {
           setKeyword('');

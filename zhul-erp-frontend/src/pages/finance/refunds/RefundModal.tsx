@@ -19,7 +19,7 @@ import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { useDictTexts } from '@/utils/dict';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { ACCEPT_PROOF } from '../payables/components';
 import RefundAccountSelect from './RefundAccountSelect';
 import {
@@ -363,8 +363,8 @@ const RefundModal: React.FC<{
           (toCredit ? (
             <Callout>
               <div>
-                按订单现金收款的加权到账汇率{' '}
-                {Number(info.creditRate).toFixed(6)} 折算并锁定：
+                按订单现金收款的加权到账汇率 {formatRate(info.creditRate)}{' '}
+                折算并锁定：
                 <b style={{ color: palette.ink }}>
                   {lockedCny != null ? formatAmount(lockedCny, 'CNY') : '—'}
                 </b>
@@ -378,7 +378,7 @@ const RefundModal: React.FC<{
             </Callout>
           ) : (
             <div style={{ fontSize: 12, color: palette.mute }}>
-              默认按这张订单的平均到账汇率 {Number(info.averageRate).toFixed(6)}{' '}
+              默认按这张订单的平均到账汇率 {formatRate(info.averageRate)}{' '}
               折算，按平台或银行实际扣款修改；退款会冲减这张订单的毛利。
             </div>
           ))}

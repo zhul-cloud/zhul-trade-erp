@@ -5,7 +5,13 @@ import React from 'react';
 import { setToken } from '@/utils/tokenStore';
 import { CopyText } from './CopyText';
 import { CountryText } from './CountryText';
-import { EmptyState, listEmpty, renderEmpty, tableEmpty } from './EmptyState';
+import {
+  EmptyState,
+  hasFilter,
+  listEmpty,
+  renderEmpty,
+  tableEmpty,
+} from './EmptyState';
 import { SelectionCount } from './ListLayout';
 import { MetricTile } from './MetricCard';
 import { RowActions, rowActionsWidth } from './RowActions';
@@ -248,6 +254,127 @@ describe('列表空状态', () => {
     expect(onClear).toHaveBeenCalled();
     rerender(h('div', null, listEmpty({ empty: { title: '还没有订单' } })));
     expect(screen.getByText('还没有订单')).toBeTruthy();
+  });
+});
+
+describe('列表空状态：原因、默认视图为空（UI-139 C5、C6）', () => {
+  it('error 传后端原因：显示原因和重试；不存在、无权限的原因不给重试', () => {
+    const onRetry = jest.fn();
+    const { rerender } = render(
+      h(
+        'div',
+        null,
+        listEmpty({ error: '服务器没有响应，请稍后重试', onRetry }),
+      ),
+    );
+    expect(screen.getByText('服务器没有响应，请稍后重试')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    expect(onRetry).toHaveBeenCalled();
+    rerender(h('div', null, listEmpty({ error: '没有权限查看', onRetry })));
+    expect(screen.getByText('没有权限查看')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /重\s*试/ })).toBeNull();
+  });
+
+  it('默认视图为空：写结论并给「查看全部」，可再带一个下一步；出错优先', () => {
+    const onShowAll = jest.fn();
+    const { rerender } = render(
+      h(
+        'div',
+        null,
+        listEmpty({
+          filtered: true,
+          done: {
+            title: '退货都已入库',
+            onShowAll,
+            action: h('button', { type: 'button' }, '看待处理 · 2'),
+          },
+        }),
+      ),
+    );
+    expect(screen.getByText('退货都已入库')).toBeTruthy();
+    expect(screen.getByText('看待处理 · 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '查看全部' }));
+    expect(onShowAll).toHaveBeenCalled();
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({
+          error: '网络连接失败',
+          done: { title: '退货都已入库', onShowAll },
+        }),
+      ),
+    );
+    expect(screen.queryByText('退货都已入库')).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('断网、网关报错的英文原文换成中文；网关 403 不说成没权限，照常给重试（UI-139 harden）', () => {
+    const onRetry = jest.fn();
+    const { rerender } = render(
+      h('div', null, listEmpty({ error: 'Network Error', onRetry })),
+    );
+    expect(screen.queryByText('Network Error')).toBeNull();
+    expect(screen.getByText('服务器没有响应，请稍后重试')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({ error: 'Request failed with status code 403', onRetry }),
+      ),
+    );
+    expect(screen.queryByText('无权限访问')).toBeNull();
+    expect(screen.getByText('请求失败（HTTP 403），请稍后重试')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy();
+  });
+
+  it('长原因折行，不撑出横向滚动；一行版按钮放不下时换行（UI-139 harden）', () => {
+    const long = `订阅调用失败：${'x'.repeat(200)}`;
+    const { rerender } = render(
+      h('div', null, listEmpty({ error: long, onRetry: jest.fn() })),
+    );
+    expect((screen.getByText(long) as HTMLElement).style.overflowWrap).toBe(
+      'anywhere',
+    );
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({ compact: true, error: long, onRetry: jest.fn() }),
+      ),
+    );
+    const text = screen.getByText(long) as HTMLElement;
+    expect(text.style.overflowWrap).toBe('anywhere');
+    expect((text.parentElement as HTMLElement).style.flexWrap).toBe('wrap');
+  });
+
+  it('hasFilter：空值、空串、空数组、false 不算条件', () => {
+    expect(hasFilter({ a: undefined, b: '', c: [], d: false, e: null })).toBe(
+      false,
+    );
+    expect(hasFilter({ status: 0 })).toBe(true);
+    expect(hasFilter({ keyword: 'x' })).toBe(true);
+    expect(hasFilter({ ids: [1] })).toBe(true);
+  });
+
+  it('done 为 false 时按筛选、首次为空处理；compact 只占一行', () => {
+    const { rerender } = render(
+      h('div', null, listEmpty({ done: false, noun: '账单', filtered: true })),
+    );
+    expect(screen.getByText('没有符合条件的账单')).toBeTruthy();
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({ compact: true, empty: { title: '没有关联订单型号' } }),
+      ),
+    );
+    expect(screen.getByText('没有关联订单型号')).toBeTruthy();
+    rerender(h('div', null, listEmpty({ compact: true, loading: true })));
+    expect(
+      screen.getByRole('status', { name: '加载中' }).childElementCount,
+    ).toBe(2);
   });
 });
 

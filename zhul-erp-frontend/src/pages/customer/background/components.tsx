@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AiFailReason, aiFailText } from '@/components/AiFailReason';
 import { Callout } from '@/components/Callout';
 import { useTabActive } from '@/components/PageTabs/hooks';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -198,7 +199,9 @@ export const useBackgroundReports = (customerId?: number) => {
           if (r.status === STATUS.DONE) {
             message.success(`背调完成：${r.reportNo}，结论在右侧「背调报告」`);
           } else if (r.status === STATUS.FAILED) {
-            message.warning(`背调失败：${r.failReason || r.reportNo}`);
+            message.warning(
+              `背调失败：${aiFailText(r.failReason) || r.reportNo}`,
+            );
           }
         }
         runningIds.current = rows
@@ -401,12 +404,7 @@ const ReportRow: React.FC<{ report: BackgroundReport; onOpen: () => void }> = ({
         </span>
       )}
       {r.status === STATUS.FAILED && (
-        <span
-          style={{ color: palette.red, fontWeight: 600 }}
-          title={r.failReason}
-        >
-          失败
-        </span>
+        <span style={{ color: palette.red, fontWeight: 600 }}>失败</span>
       )}
       {r.status === STATUS.DONE && (
         <>
@@ -422,8 +420,8 @@ const ReportRow: React.FC<{ report: BackgroundReport; onOpen: () => void }> = ({
         {r.requestedByName} · {formatDateTime(r.createTime).slice(5, 16)}
       </span>
       {r.status === STATUS.FAILED && r.failReason && (
-        <div style={{ flexBasis: '100%', color: palette.mute }}>
-          {r.failReason}
+        <div style={{ flexBasis: '100%', color: palette.mute, minWidth: 0 }}>
+          <AiFailReason value={r.failReason} />
         </div>
       )}
     </div>

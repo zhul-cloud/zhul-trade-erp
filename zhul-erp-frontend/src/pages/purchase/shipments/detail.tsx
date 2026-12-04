@@ -130,7 +130,7 @@ const ShipmentDetailPage: React.FC = () => {
             {formatDateTime(s.createTime).slice(0, 16)} 创建
           </>
         }
-        // 页头操作（照销售订单详情）：验收入库为主按钮，修改为文字按钮，作废收进「更多」
+        // 页头操作（照销售订单详情）：验收入库为主按钮，编辑为文字按钮，作废收进「更多」
         extra={
           inTransit && (
             <>
@@ -141,7 +141,7 @@ const ShipmentDetailPage: React.FC = () => {
                   style={{ color: palette.link }}
                   onClick={() => setDialog('edit')}
                 >
-                  修改
+                  编辑
                 </Button>
               )}
               {canShip && !s.logisticsId && (

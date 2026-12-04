@@ -61,6 +61,7 @@
 | 应付管理 | 应付单号、收款方、来源单号 | `finance/service/PayableQueryService:74` | 无 |
 | 付款管理 | 付款单号、收款方 | `finance/service/PaymentService:675` | 无 |
 | 报销管理 | 报销单号、提交人 | `finance/service/ReimbursementService:731` | 无 |
+| 报销管理 · 待报销 | 来源单号、说明（一次取全，在本页过滤） | `finance/reimbursements/index.tsx` 的 `PendingTab`（UI-139 C12） | 无 |
 | 费用管理 | 费用编号、名称、收款方 | `finance/service/ExpenseService:680` | 无 |
 
 ## 商品与运营
@@ -88,8 +89,8 @@
 
 | 页面 | 可搜范围 | 代码位置 | 提示问题 |
 |---|---|---|---|
-| 用户管理 | 姓名 | `system/service/impl/UserServiceImpl:62` | 无 |
-| 角色管理 | 角色名称；角色编码另有单独输入框 | `system/service/impl/RoleServiceImpl:111` | 无 |
+| 用户管理 | 姓名（包含匹配）；输入一串数字时按手机号（完整匹配） | `system/service/impl/UserServiceImpl:62`；前端按输入内容分到 `name` / `phone`（UI-139 C12） | 无 |
+| 角色管理 | 角色名称（角色编码是系统内部标识，2026-12-04 去掉单独的编码输入框，UI-139 C12） | `system/service/impl/RoleServiceImpl:111` | 无 |
 | 岗位管理 | 岗位名称 | `system/service/impl/PositionServiceImpl:40` | 无 |
 | 部门管理 | 部门名称（前端过滤，不区分大小写） | `system/dept/index.tsx:77` | 无 |
 | 菜单管理 | 菜单名称（前端过滤，不区分大小写） | `system/menu/index.tsx:117` | 无 |

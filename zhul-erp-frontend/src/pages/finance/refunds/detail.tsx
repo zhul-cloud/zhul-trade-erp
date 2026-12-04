@@ -24,7 +24,12 @@ import { PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   REFUND_TYPE_WITHDRAW,
@@ -132,7 +137,7 @@ const RefundDetail: React.FC = () => {
           },
           {
             label: '人民币',
-            value: `${formatAmount(f.amountCny, 'CNY')}${cur === 'CNY' ? '' : ` · 汇率 ${Number(f.exchangeRate).toFixed(6)}`}`,
+            value: `${formatAmount(f.amountCny, 'CNY')}${cur === 'CNY' ? '' : ` · 汇率 ${formatRate(f.exchangeRate)}`}`,
           },
           {
             label: '所属事业部',

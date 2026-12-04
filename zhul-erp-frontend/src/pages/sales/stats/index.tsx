@@ -11,7 +11,6 @@ import {
   Target,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
 import {
   CardTitle,
   FilterCard,
@@ -24,13 +23,16 @@ import {
 } from '@/components/ListLayout';
 import { useBalancedCols } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
+import StatsRangeFilter, {
+  presetRange,
+  statsEmpty,
+} from '@/components/StatsRangeFilter';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { usePagination } from '@/utils/pageSize';
@@ -79,7 +81,7 @@ const SalesStatsPage: React.FC = () => {
   const { palette } = useAppTheme();
   const { zhOf } = useCountries();
   const customerPager = usePagination(20, 'customer');
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const users = useUserOptions();
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
     presetRange('month'),
@@ -318,7 +320,7 @@ const SalesStatsPage: React.FC = () => {
           <button
             type="button"
             className="zhul-link"
-            style={{ ...num, color: deltaOf(r.profit.all) }}
+            style={{ ...num, color: profitOf(r.profit.all) }}
             onClick={() => go('/finance/profit-stats', r)}
           >
             {cny(r.profit.all)}
@@ -379,7 +381,7 @@ const SalesStatsPage: React.FC = () => {
       width: 140,
       align: 'right',
       render: (v: number) => (
-        <span style={{ ...num, color: deltaOf(v) }}>{cny(v)}</span>
+        <span style={{ ...num, color: profitOf(v) }}>{cny(v)}</span>
       ),
     },
     {
@@ -542,15 +544,8 @@ const SalesStatsPage: React.FC = () => {
       {/* 统计条件选了就生效 */}
       <FilterCard>
         <FilterField label="统计期间" span="auto">
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <StatsRangeFilter value={range} onChange={setRange} />
-          </div>
+          <StatsRangeFilter value={range} onChange={setRange} />
         </FilterField>
-        {bu.enabled && (
-          <FilterField label="事业部" span="auto">
-            <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
-          </FilterField>
-        )}
         <FilterField label="业务员">
           <Select
             allowClear
@@ -562,6 +557,12 @@ const SalesStatsPage: React.FC = () => {
             showSearch={{ optionFilterProp: 'label' }}
           />
         </FilterField>
+        {/* 事业部放在业务员后面：期间加业务员在 1366 宽排满第一行，事业部分段放不下时整格换到第二行（C12） */}
+        {bu.enabled && (
+          <FilterField label="事业部" span="auto">
+            <StatsUnitSwitch info={bu} value={unit} onChange={setUnit} />
+          </FilterField>
+        )}
       </FilterCard>
       {total && (
         // 一组数字不外包卡片，标题直接落在页面底上（规范「层级不超过三层」）
@@ -613,7 +614,14 @@ const SalesStatsPage: React.FC = () => {
               ...customerPager,
               showTotal: (t) => `共 ${t} 个客户`,
             }}
-            locale={{ emptyText: tableEmpty('期间内没有成交客户', loading) }}
+            locale={{
+              emptyText: statsEmpty(
+                '期间内没有成交客户',
+                loading,
+                range,
+                setRange,
+              ),
+            }}
           />
         ) : (
           <Table<StatsRow>
@@ -623,7 +631,9 @@ const SalesStatsPage: React.FC = () => {
             dataSource={data?.rows ?? []}
             pagination={false}
             scroll={{ x: tableScrollX(columns) }}
-            locale={{ emptyText: tableEmpty('期间内没有数据', loading) }}
+            locale={{
+              emptyText: statsEmpty('期间内没有数据', loading, range, setRange),
+            }}
             summary={() =>
               total ? (
                 <Table.Summary fixed>

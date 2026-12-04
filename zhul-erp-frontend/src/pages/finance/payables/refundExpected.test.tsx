@@ -22,7 +22,7 @@ it('待退款天数：当天为今天', () => {
   ).toBe('3 天');
 });
 
-it('勾选待退款后按待退款筛选，欠款旁显示待退款', async () => {
+it('勾选待退款后按待退款筛选，未付下一行显示欠款与待退款', async () => {
   const params: Record<string, unknown>[] = [];
   (request as jest.Mock).mockImplementation(
     (url: string, opt?: { params?: Record<string, unknown> }) => {
@@ -59,8 +59,9 @@ it('勾选待退款后按待退款筛选，欠款旁显示待退款', async () =
     React.createElement(App, null, React.createElement(PayableManagement)),
   );
   expect(
-    await screen.findByText('待退款 · 今天', {}, { timeout: 5000 }),
+    await screen.findByText('待退款 今天', {}, { timeout: 5000 }),
   ).toBeTruthy();
+  expect(screen.getByText('欠款 2,000.00')).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /更多筛选/ }));
   });

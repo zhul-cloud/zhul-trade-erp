@@ -51,6 +51,7 @@ import {
 } from '@/components/DocFields/DocModelCell';
 import { RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -246,7 +247,7 @@ const PurchaseOrderDetail: React.FC = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
-  /** 登记发货：0；修改发货单：发货单 ID */
+  /** 登记发货：0；编辑发货单：发货单 ID */
   const [shipping, setShipping] = useState<number>();
   const [voiding, setVoiding] = useState<PoShipmentRef>();
 
@@ -782,7 +783,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 style={{ color: palette.link }}
                 onClick={() => setEditing(true)}
               >
-                修改
+                编辑
               </Button>
             )}
             {po.status === PO_STATUS.ORDERED && editing && (
@@ -1491,8 +1492,13 @@ const PurchaseOrderDetail: React.FC = () => {
                 }}
               >
                 {f.feeType === FEE_TYPE.DISCOUNT ? '优惠 · ' : ''}
-                {f.feeName} {f.feeType === FEE_TYPE.DISCOUNT ? '−' : ''}
-                {formatAmount(f.amount ?? 0, po.currencyCode)}
+                {f.feeName}{' '}
+                {formatAmount(
+                  f.feeType === FEE_TYPE.DISCOUNT
+                    ? -(f.amount ?? 0)
+                    : (f.amount ?? 0),
+                  po.currencyCode,
+                )}
               </span>
             ),
           )}
@@ -1565,15 +1571,19 @@ const PurchaseOrderDetail: React.FC = () => {
               key={i}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '120px 56px 1fr',
+                // 人名列 84：五个字的姓名一行放得下，不折成两行把每条日志撑高（UI-139 C10）
+                gridTemplateColumns: '84px 84px 1fr',
                 gap: 8,
                 fontSize: 12,
               }}
             >
-              <span style={{ color: palette.mute }}>
+              <span style={{ color: palette.mute, whiteSpace: 'nowrap' }}>
                 {dayjs(l.createTime).format('MM-DD HH:mm')}
               </span>
-              <span style={{ color: palette.sub }}>{l.operatorName}</span>
+              <EllipsisText
+                text={l.operatorName}
+                style={{ color: palette.sub }}
+              />
               <span style={{ color: palette.sub }}>
                 <b>{l.action}</b> {l.content}
               </span>
@@ -2011,7 +2021,7 @@ const ShipmentsCard: React.FC<{
               },
               editable && {
                 key: 'edit',
-                label: '修改',
+                label: '编辑',
                 icon: <Pencil size={18} />,
                 onClick: () => onEdit(r.ref.id),
               },
@@ -2395,7 +2405,7 @@ const settleText = (s: CancelSettlement, refund?: boolean) => {
   }
   if (s.action === 1) return '作废这笔垫付，不再报销';
   if (s.action === 2)
-    return `以 ${s.advanceUser} 名义登记已收到退款 −${formatAmount(s.amount, s.currencyCode)}，下次报销扣回`;
+    return `以 ${s.advanceUser} 名义登记已收到退款 ${formatAmount(-s.amount, s.currencyCode)}，下次报销扣回`;
   return '应付单标「待退款」，财务到账后登记退款';
 };
 

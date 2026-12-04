@@ -16,7 +16,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import {
@@ -33,7 +33,7 @@ const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
 const OperatingReportPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const thisYear = dayjs().year();
   const [year, setYear] = useState(thisYear);
   const [data, setData] = useState<OperatingReport>();
@@ -147,7 +147,11 @@ const OperatingReportPage: React.FC = () => {
       width: 130,
       align: 'right',
       render: (_, r) =>
-        link(r.profit, () => go('/finance/profit-stats', r), deltaOf(r.profit)),
+        link(
+          r.profit,
+          () => go('/finance/profit-stats', r),
+          profitOf(r.profit),
+        ),
     },
     {
       title: '毛利率',
@@ -239,18 +243,21 @@ const OperatingReportPage: React.FC = () => {
       align: 'right',
       render: (v: number) => (v ? <b style={num}>{cny(v)}</b> : dash),
     },
+    // 结论列固定在右：1366 下按费用类目展开后要横向滚动，预计盈亏、净利率始终看得到（UI-139 C10）
     {
       title: '预计盈亏',
       dataIndex: 'net',
       width: 140,
+      fixed: 'right',
       align: 'right',
       render: (v: number) =>
-        v ? <b style={{ ...num, color: deltaOf(v) }}>{cny(v)}</b> : dash,
+        v ? <b style={{ ...num, color: profitOf(v) }}>{cny(v)}</b> : dash,
     },
     {
       title: '净利率',
       dataIndex: 'netRate',
       width: 80,
+      fixed: 'right',
       align: 'right',
       render: rateText,
     },
@@ -300,17 +307,23 @@ const OperatingReportPage: React.FC = () => {
               key: 'profit',
               label: '销售毛利',
               value: (
-                <span style={{ color: deltaOf(total.profit) }}>
+                <span style={{ color: profitOf(total.profit) }}>
                   {cny(total.profit)}
                 </span>
               ),
               sub: `毛利率 ${rateText(total.profitRate)}`,
             },
+            // 退款、其他收入分开写（UI-139 C15）：原来合成一项「退款与其他收入」，数值却只显示退款
             {
               key: 'refund',
-              label: '退款与其他收入',
-              value: total.refund ? `−${cny(total.refund)}` : cny(0),
-              sub: `其他收入 ${cny(total.otherIncome)}`,
+              label: '退款',
+              value: total.refund ? cny(-total.refund) : cny(0),
+            },
+            {
+              key: 'otherIncome',
+              label: '其他收入',
+              value: total.otherIncome,
+              currency: 'CNY',
             },
             {
               key: 'opex',
@@ -325,7 +338,7 @@ const OperatingReportPage: React.FC = () => {
               key: 'net',
               label: '预计盈亏',
               value: (
-                <span style={{ color: deltaOf(total.net) }}>
+                <span style={{ color: profitOf(total.net) }}>
                   {cny(total.net)}
                 </span>
               ),

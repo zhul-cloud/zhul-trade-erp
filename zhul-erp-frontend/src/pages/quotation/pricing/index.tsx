@@ -11,14 +11,17 @@ import {
   Table,
   Tag,
 } from 'antd';
-import { ArrowRight, Lock, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
+import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { ConditionPill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { exchangeRateApi } from '@/pages/system/exchange-rate/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { formatRate } from '@/utils/format';
 import { formatMargin } from '../calc';
 import { Card } from '../components';
 import { type PricingStrategy, pricingApi, readBizError } from '../service';
@@ -268,7 +271,7 @@ const PricingStrategyPage: React.FC = () => {
             title="品相毛利率与红线"
             extra={
               <span style={{ fontSize: 12, color: palette.mute }}>
-                低于红线的报价行标红提示，不拦截发送
+                低于红线的报价行标出提醒，不拦截发送
               </span>
             }
           >
@@ -293,7 +296,7 @@ const PricingStrategyPage: React.FC = () => {
                     c.configured ? (
                       formatMargin(c.marginRate)
                     ) : (
-                      <Tag color="warning">还没有设置毛利率</Tag>
+                      <CellAlert>还没有设置毛利率</CellAlert>
                     ),
                 },
                 {
@@ -324,19 +327,27 @@ const PricingStrategyPage: React.FC = () => {
                     ),
                 },
                 {
-                  title: '',
+                  // 表格里的动作放进 RowActions，不用墨色文字（UI-139 C9）；没有编辑权限时整列不显示
+                  title: '操作',
                   key: 'a',
-                  width: 60,
-                  render: (_, c) =>
-                    canEdit && c.itemCondition !== TO_CONFIRM ? (
-                      <button
-                        type="button"
-                        className="zhul-link"
-                        onClick={() => openEdit(c)}
-                      >
-                        编辑
-                      </button>
-                    ) : null,
+                  width: rowActionsWidth(1),
+                  hidden: !canEdit,
+                  render: (_, c) => (
+                    <RowActions
+                      inline={[
+                        {
+                          key: 'edit',
+                          label: '编辑',
+                          icon: <Pencil size={18} />,
+                          onClick: () => openEdit(c),
+                          disabledReason:
+                            c.itemCondition === TO_CONFIRM
+                              ? '按低值耗材金额分层定价，在下方分层里改'
+                              : undefined,
+                        },
+                      ]}
+                    />
+                  ),
                 },
               ]}
             />
@@ -533,7 +544,7 @@ const PricingStrategyPage: React.FC = () => {
                 {rates
                   .map(
                     (r) =>
-                      `${r.currencyCode} ${r.rate != null ? Number(r.rate).toFixed(6) : '未设置'}`,
+                      `${r.currencyCode} ${r.rate != null ? formatRate(r.rate) : '未设置'}`,
                   )
                   .join(' · ')}
               </div>

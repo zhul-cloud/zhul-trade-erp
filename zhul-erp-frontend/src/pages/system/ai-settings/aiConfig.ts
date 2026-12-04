@@ -74,11 +74,7 @@ const PROVIDER_NAME: Record<AiProvider, string> = {
   openai: 'OpenAI',
 };
 
-/** 短名，用于顶部顺序：Claude API、OpenAI 订阅 */
-export const shortLabel = (c: { mode: AiMode; provider: AiProvider }) =>
-  `${PROVIDER_NAME[c.provider]} ${c.mode === 'api' ? 'API' : '订阅'}`;
-
-/** 全名：Claude API Key、OpenAI 平台订阅 */
+/** 连接方式的名称：Claude API Key、OpenAI 平台订阅；顶部顺序、卡片标题、提示都用这一个，不另起简称（UI-139 C16） */
 export const fullLabel = (c: { mode: AiMode; provider: AiProvider }) =>
   `${PROVIDER_NAME[c.provider]} ${c.mode === 'api' ? 'API Key' : '平台订阅'}`;
 

@@ -1,4 +1,4 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   App,
@@ -13,10 +13,10 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -26,7 +26,6 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
@@ -44,6 +43,7 @@ import {
 import { recentRange } from '@/utils/dateRange';
 import { useDictTexts } from '@/utils/dict';
 import { formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ACCEPT_PROOF, ProofLinks } from '../payables/components';
@@ -233,7 +233,6 @@ export const HELP = {
 
 /** 财务管理 → 其他收入：平台返点、利息、补贴等，按月计入经营统计 */
 const OtherIncomePage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canEdit = !!access['finance:income:edit'];
@@ -250,8 +249,11 @@ const OtherIncomePage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<OtherIncome[]>([]);
   const [total, setTotal] = useState(0);
-  const [sum, setSum] = useState(0);
+  /** 合计：还没取到、取失败时为 undefined，页头显示「—」，不先显示 0（UI-139 harden） */
+  const [sum, setSum] = useState<number>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [modal, setModal] = useState<{ editing?: OtherIncome }>();
   /** 搜索区里还没点「查询」的条件 */
   const [draft, setDraft] = useState(() => ({
@@ -268,8 +270,11 @@ const OtherIncomePage: React.FC = () => {
     setPage(1);
   };
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     const q = {
       businessUnitId: unitFilter,
       category,
@@ -282,15 +287,22 @@ const OtherIncomePage: React.FC = () => {
         incomeApi.page({ ...q, page, pageSize }),
         incomeApi.total(q),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setSum(t);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      // 合计按当前条件算：取失败时不留上一次条件的数（UI-139 harden）
+      setSum(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [unitFilter, category, range, showVoid, page, pageSize, message]);
+  }, [unitFilter, category, range, showVoid, page, pageSize, latest]);
 
   useEffect(() => {
     load();
@@ -302,7 +314,7 @@ const OtherIncomePage: React.FC = () => {
 
   const columns: TableColumnsType<OtherIncome> = [
     {
-      title: '编号',
+      title: '收入单号',
       dataIndex: 'incomeNo',
       width: 150,
       fixed: 'left',
@@ -362,27 +374,10 @@ const OtherIncomePage: React.FC = () => {
         ),
     },
     ...auditColumns<OtherIncome>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.otherIncome(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-other-incomes', columns, {
-    hidden: ['所属事业部'],
+    hidden: bu.enabled ? ['所属事业部'] : [],
   });
 
   return (
@@ -482,13 +477,26 @@ const OtherIncomePage: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        unit="张"
+        loading={loading}
+      >
         <Table<OtherIncome>
           rowKey="id"
           loading={loading}
           columns={columnsSet.columns}
           dataSource={rows}
-          locale={{ emptyText: tableEmpty('没有符合条件的其他收入', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              filtered: true,
+              noun: '其他收入',
+            }),
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={{
             ...PAGER_STYLE,

@@ -20,7 +20,7 @@ import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { usePaymentMethods } from '@/utils/dict';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { KIND, Pill } from '../components';
 import {
@@ -405,7 +405,7 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
             if (tooFar && rate != null && systemRate != null) {
               modal.confirm({
                 title: `折合汇率与系统汇率相差 ${deviation?.toFixed(2)}%`,
-                content: `实收 ${formatAmount(picked?.amount ?? 0, 'CNY')} 抵扣 ${formatAmount(offset ?? 0, cur)}，折合 ${rate.toFixed(6)}；系统汇率 ${systemRate.toFixed(6)}。金额没填错吗？`,
+                content: `实收 ${formatAmount(picked?.amount ?? 0, 'CNY')} 抵扣 ${formatAmount(offset ?? 0, cur)}，折合 ${formatRate(rate)}；系统汇率 ${formatRate(systemRate)}。金额没填错吗？`,
                 okText: '认领',
                 cancelText: '返回修改',
                 onOk: checkOverpaid,
@@ -528,7 +528,7 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
           </div>
           <div style={{ fontSize: 13, paddingBottom: 4 }}>
             {rate != null && (
-              <b style={{ color: palette.ink }}>折合汇率 {rate.toFixed(6)}</b>
+              <b style={{ color: palette.ink }}>折合汇率 {formatRate(rate)}</b>
             )}
             <div
               style={{
@@ -537,7 +537,7 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
               }}
             >
               {systemRate != null
-                ? `系统汇率 ${systemRate.toFixed(6)}（相差 ${(deviation ?? 0).toFixed(2)}%）${tooFar ? '，请核对金额' : ''}`
+                ? `系统汇率 ${formatRate(systemRate)}（相差 ${(deviation ?? 0).toFixed(2)}%）${tooFar ? '，请核对金额' : ''}`
                 : `PI 剩余 ${formatAmount(pi?.remainingAmount ?? 0, cur)}`}
             </div>
           </div>

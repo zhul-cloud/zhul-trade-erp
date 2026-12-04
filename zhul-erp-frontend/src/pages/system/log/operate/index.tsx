@@ -9,7 +9,7 @@ import {
   Input,
   Modal,
   Select,
-  Tag,
+  Skeleton,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Download, Eye, Search } from 'lucide-react';
@@ -22,8 +22,11 @@ import {
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { UserName } from '@/components/UserName';
+import { readBizError } from '@/pages/crm/opportunity/service';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { usePagination } from '@/utils/pageSize';
@@ -106,7 +109,6 @@ const OperateLogPage: React.FC = () => {
       ...draft,
       operatorName: draft.operatorName?.trim() || undefined,
       operation: draft.operation?.trim() || undefined,
-      result: filters.result,
     });
   const { palette: p } = useAppTheme();
   const actionRef = useRef<ActionType>(undefined);
@@ -119,6 +121,9 @@ const OperateLogPage: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState<OperateLogDetail | null>(null);
+  /** 详情取失败：弹窗里显示原因加重试，不关弹窗、不只弹提示 */
+  const [detailError, setDetailError] = useState<string>();
+  const detailId = useRef<number>(undefined);
 
   useEffect(() => {
     getOperateModules()
@@ -126,18 +131,24 @@ const OperateLogPage: React.FC = () => {
       .catch(() => message.error('模块列表加载失败，请刷新页面'));
   }, [message]);
 
-  const openDetail = async (record: OperateLogItem) => {
-    setDetailOpen(true);
+  const loadDetail = async (id: number) => {
+    detailId.current = id;
     setDetailLoading(true);
+    setDetailError(undefined);
+    setDetail(null);
     try {
-      const data = await getOperateLogDetail(record.id);
-      setDetail(data);
-    } catch {
-      message.error('加载详情失败');
-      setDetailOpen(false);
+      const data = await getOperateLogDetail(id);
+      if (detailId.current === id) setDetail(data);
+    } catch (e) {
+      if (detailId.current === id) setDetailError(readBizError(e).message);
     } finally {
-      setDetailLoading(false);
+      if (detailId.current === id) setDetailLoading(false);
     }
+  };
+
+  const openDetail = (record: OperateLogItem) => {
+    setDetailOpen(true);
+    loadDetail(record.id);
   };
 
   const handleExport = async () => {
@@ -182,9 +193,9 @@ const OperateLogPage: React.FC = () => {
       align: 'center',
       search: false,
       render: (_, r) => (
-        <Tag color={r.result === 1 ? 'success' : 'error'}>
+        <Pill tone={r.result === 1 ? 'green' : 'red'}>
           {r.result === 1 ? '成功' : '失败'}
-        </Tag>
+        </Pill>
       ),
     },
     {
@@ -234,9 +245,27 @@ const OperateLogPage: React.FC = () => {
           setDraft(d);
           setFilters(d);
         }}
-        moreCount={[filters.menu, filters.operation].filter(Boolean).length}
+        moreCount={
+          [filters.menu, filters.operation].filter(Boolean).length +
+          (filters.result != null ? 1 : 0)
+        }
         more={
           <>
+            {/* 1366 下第一行只放得下 5 格（操作时间带时分秒占 3 格），操作结果收进更多筛选（UI-139 第 3 批） */}
+            <FilterField label="操作结果">
+              <Select<0 | 1>
+                allowClear
+                placeholder="全部"
+                aria-label="操作结果"
+                // 收进更多筛选后和其他更多条件一样点「查询」生效，收起后的条件胶囊才和实际查询一致
+                value={draft.result}
+                onChange={(v) => setDraft({ ...draft, result: v })}
+                options={[
+                  { value: 1, label: '成功' },
+                  { value: 0, label: '失败' },
+                ]}
+              />
+            </FilterField>
             <FilterField label="操作模块">
               <Select
                 allowClear
@@ -276,23 +305,6 @@ const OperateLogPage: React.FC = () => {
               setDraft({ ...draft, operatorName: e.target.value })
             }
             onPressEnter={search}
-          />
-        </FilterField>
-        <FilterField label="操作结果">
-          <Select<0 | 1>
-            allowClear
-            placeholder="全部"
-            aria-label="操作结果"
-            value={filters.result}
-            // 和状态一样，切换后立即查询
-            onChange={(v) => {
-              setFilters({ ...filters, result: v });
-              setDraft({ ...draft, result: v });
-            }}
-            options={[
-              { value: 1, label: '成功' },
-              { value: 0, label: '失败' },
-            ]}
           />
         </FilterField>
         <FilterField label="操作时间" span={2}>
@@ -374,6 +386,16 @@ const OperateLogPage: React.FC = () => {
         ]}
         destroyOnHidden
       >
+        {/* 加载中画骨架，不留白；失败写原因加重试（UI-139 C6、C7） */}
+        {detailLoading && <Skeleton active paragraph={{ rows: 6 }} />}
+        {!detailLoading && detailError && (
+          <ErrorHint
+            message={detailError}
+            onRetry={() =>
+              detailId.current !== undefined && loadDetail(detailId.current)
+            }
+          />
+        )}
         {!detailLoading && detail && (
           <>
             <Descriptions
@@ -399,9 +421,9 @@ const OperateLogPage: React.FC = () => {
                 {
                   label: '操作结果',
                   children: (
-                    <Tag color={detail.result === 1 ? 'success' : 'error'}>
+                    <Pill tone={detail.result === 1 ? 'green' : 'red'}>
                       {detail.result === 1 ? '成功' : '失败'}
-                    </Tag>
+                    </Pill>
                   ),
                 },
                 { label: 'IP地址', children: detail.ip },

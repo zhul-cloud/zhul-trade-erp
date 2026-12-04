@@ -1,9 +1,9 @@
-import { DatePicker, Select, Table, type TableColumnsType } from 'antd';
+import { Table, type TableColumnsType } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
-import { FilterField } from '@/components/ListLayout';
+import { MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
@@ -11,14 +11,14 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { Card, Pill } from '../shared/components';
+import { Pill } from '../shared/components';
 import {
   type BoardHistoryRow,
   boardApi,
   readBizError,
 } from '../shared/service';
 
-const STATES = [
+export const ALL_TASK_STATES = [
   { value: 1, label: '待分配' },
   { value: 2, label: '询价中' },
   { value: 3, label: '已回价' },
@@ -36,28 +36,30 @@ const STATE_TONE: Record<
   5: 'mute',
 };
 
-const defaultRange = (): [Dayjs, Dayjs] => [
+/** 「全部」页签的创建日期默认最近 30 天 */
+export const allTasksDefaultRange = (): [Dayjs, Dayjs] => [
   dayjs().subtract(29, 'day'),
   dayjs(),
 ];
 
 /**
  * 询价分配「全部」页签：全部询价任务（含已报价、已关闭），按更新时间倒序分页。
- * 关键词与采购员来自页签上方的搜索栏（spec inquiry/sourcing-task「全部询价任务」）。
+ * 关键词、采购员、创建日期、状态都在页签上方的搜索区（spec inquiry/sourcing-task「全部询价任务」；
+ * UI-139 C12：原来创建日期、状态在表格卡里另成一组，一页两处筛选）。
  */
 const AllTasksTable: React.FC<{
   keyword?: string;
   purchaserId?: number;
+  state?: number;
+  range: [Dayjs, Dayjs];
   onOpen: (taskId: number) => void;
-}> = ({ keyword, purchaserId, onOpen }) => {
+}> = ({ keyword, purchaserId, state, range, onOpen }) => {
   const { palette } = useAppTheme();
-  const [state, setState] = useState<number>();
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(defaultRange);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20, 'all');
   const [rows, setRows] = useState<BoardHistoryRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // 搜索条件变化时回到第一页
@@ -71,8 +73,8 @@ const AllTasksTable: React.FC<{
         keyword: keyword || undefined,
         purchaserId,
         state,
-        dateFrom: range?.[0]?.format('YYYY-MM-DD'),
-        dateTo: range?.[1]?.format('YYYY-MM-DD'),
+        dateFrom: range[0].format('YYYY-MM-DD'),
+        dateTo: range[1].format('YYYY-MM-DD'),
         page,
         pageSize,
       });
@@ -119,7 +121,7 @@ const AllTasksTable: React.FC<{
     {
       title: '采购员',
       key: 'purchasers',
-      width: 100,
+      width: 110,
       render: (_, r) =>
         r.purchaserNames.length ? r.purchaserNames.join('、') : '—',
     },
@@ -149,39 +151,11 @@ const AllTasksTable: React.FC<{
   const columnsSet = useColumnSettings('sourcing-board-all', columns);
 
   return (
-    <Card style={{ padding: 16 }}>
-      <div
-        style={{
-          display: 'flex',
-          gap: 12,
-          flexWrap: 'wrap',
-          marginBottom: 12,
-          alignItems: 'center',
-        }}
-      >
-        {/* 条件写法同搜索条件区：名称作前缀，口径进帮助图标（复审 9.1 第二轮） */}
-        <FilterField label="创建日期" help="按任务创建日期查询，默认最近 30 天">
-          <DatePicker.RangePicker
-            value={range}
-            onChange={(v) =>
-              setRange(v?.[0] && v[1] ? [v[0], v[1]] : defaultRange())
-            }
-            allowClear={false}
-            aria-label="任务创建日期"
-          />
-        </FilterField>
-        <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
-            value={state}
-            onChange={setState}
-            options={STATES}
-            aria-label="状态"
-          />
-        </FilterField>
-        <div style={{ marginLeft: 'auto' }}>{columnsSet.settings}</div>
-      </div>
+    <MainCard
+      count={error ? undefined : total}
+      loading={loading}
+      settings={columnsSet.settings}
+    >
       {error ? (
         <ErrorHint message={error} onRetry={load} />
       ) : (
@@ -201,7 +175,6 @@ const AllTasksTable: React.FC<{
             current: page,
             pageSize,
             total,
-            showTotal: (t) => `共 ${t} 条`,
             onChange: (p, s) => {
               if (s !== pageSize) {
                 setPageSize(s);
@@ -213,7 +186,7 @@ const AllTasksTable: React.FC<{
           }}
         />
       )}
-    </Card>
+    </MainCard>
   );
 };
 

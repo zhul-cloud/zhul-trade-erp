@@ -140,9 +140,13 @@ export const arrange = <C extends Col>(
   });
 };
 
-/** 列宽：没写宽度的按 120 计（同 tableScrollX） */
-const widthOf = (c: Col & { width?: unknown }) =>
-  typeof c.width === 'number' ? c.width : 120;
+/** 列宽：没写宽度的按 minWidth（吃剩余宽度的列）或 120 计（同 tableScrollX） */
+const widthOf = (c: Col & { width?: unknown; minWidth?: unknown }) =>
+  typeof c.width === 'number'
+    ? c.width
+    : typeof c.minWidth === 'number'
+      ? c.minWidth
+      : 120;
 
 /**
  * 宽屏自动补列（2026-11-24 用户：允许滚动、信息齐全、不浪费空间）：
@@ -300,7 +304,10 @@ const Row: React.FC<{
 /**
  * 列设置 hook：传页面标识（如 'sales-orders'）和完整列定义，返回按设置处理后的列和「列」按钮。
  * hidden：页面默认收起的列，写列标识（key / dataIndex）或列名都行（「创建」「更新」总是默认收起，不用写）。
- * 默认显示的列加起来不超过 1043px（1366 宽屏幕表格区的宽度），一屏放下不横向滚动。
+ * 默认列按这一页的任务定，可以随页签、视图或数据变化：每次渲染重新按 hidden 算默认值，
+ * 如品牌在本页只有一个行业时收起「行业」，商机在本页填了需求摘要时才显示该列；用户亲手开关过的列不受影响。
+ * 写了当前列里没有的名字，开发期在控制台报错。
+ * 默认显示的列加起来不超过 1035px（1366 宽屏幕、页面有竖向滚动条时表格区的宽度，勾选列一起算），一屏放下不横向滚动。
  * 按钮放进 MainCard 的 settings。
  */
 export function useColumnSettings<C extends Col>(
@@ -323,6 +330,23 @@ export function useColumnSettings<C extends Col>(
     .map((c) => colId(c) as string);
   const foundKey = JSON.stringify(found);
   const defaults = useMemo(() => JSON.parse(foundKey) as string[], [foundKey]);
+  // 开发期校验（UI-139 C11）：hidden 里写了当前列里没有的名字（抄来的配置、改了列名没同步）直接报错，生产不查。
+  // 列随页签、视图增减的页面，hidden 也按当前页签算，只写当前有的列
+  const unknownKey =
+    process.env.NODE_ENV === 'production'
+      ? '[]'
+      : JSON.stringify(
+          (opts.hidden ?? []).filter(
+            (h) => !columns.some((c) => colId(c) === h || colLabel(c) === h),
+          ),
+        );
+  useEffect(() => {
+    const unknown = JSON.parse(unknownKey) as string[];
+    if (unknown.length)
+      console.error(
+        `列设置「${id}」的 hidden 写了不存在的列：${unknown.join('、')}。改成现有的列名或列标识，或删掉`,
+      );
+  }, [id, unknownKey]);
   const trigger = useRef<HTMLButtonElement>(null);
   // 表格区宽度：从「列」按钮往上找到同时装着表格的容器，减去它的左右内边距、勾选列和展开列
   const [avail, setAvail] = useState(0);

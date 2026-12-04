@@ -1,6 +1,7 @@
 import { App, Button, Form, Input, Select, Space } from 'antd';
 import { Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { categoryLabel } from '@/utils/categoryName';
 import { groupedCategoryOptions } from '../../components/categoryOptions';
 import {
   type BrandOption,
@@ -278,7 +279,7 @@ export const BasicCard: React.FC<{
             <Field label="订货号">
               {product.orderCodes?.length ? product.orderCodes.join('、') : '—'}
             </Field>
-            <Field label="品类">{product.categoryName}</Field>
+            <Field label="品类">{categoryLabel(product)}</Field>
             <Field label="系列">{product.seriesName}</Field>
             <Field label="产品名称">{product.productName}</Field>
           </FieldGrid>

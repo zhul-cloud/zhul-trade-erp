@@ -8,15 +8,16 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Table, Tag, Tooltip } from 'antd';
+import { App, Button, Input, Table, Tooltip } from 'antd';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
-import { Pill } from '@/components/Pill';
+import { Pill, type PillTone } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { partyColumn } from '@/components/TableColumns';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -33,21 +34,22 @@ import {
   updateDictType,
 } from './service';
 
-const CSS_CLASS_OPTIONS = [
-  { label: 'default', value: 'default' },
-  { label: 'success', value: 'success' },
-  { label: 'warning', value: 'warning' },
-  { label: 'error', value: 'error' },
-  { label: 'processing', value: 'processing' },
-];
-
-const CSS_CLASS_COLOR: Record<string, string> = {
-  success: 'success',
-  warning: 'warning',
-  error: 'error',
-  processing: 'processing',
-  default: 'default',
+/**
+ * 字典项的「样式标签」：库里存组件库的取值（default / success …），界面只显示颜色名，并直接画成标签预览
+ * （UI-139 C17：技术枚举不给用户看）
+ */
+const CSS_CLASS_META: Record<string, { label: string; tone: PillTone }> = {
+  default: { label: '灰', tone: 'gray' },
+  success: { label: '绿', tone: 'green' },
+  warning: { label: '橙', tone: 'orange' },
+  error: { label: '红', tone: 'red' },
+  processing: { label: '蓝', tone: 'info' },
 };
+
+const CSS_CLASS_OPTIONS = Object.entries(CSS_CLASS_META).map(([value, m]) => ({
+  value,
+  label: <Pill tone={m.tone}>{m.label}</Pill>,
+}));
 
 type TypeDrawerMode = 'create' | 'edit';
 type ItemDrawerMode = 'create' | 'edit';
@@ -183,7 +185,7 @@ const DictPage: React.FC = () => {
           const list = await loadTypes();
           if (selectedType?.id === record.id) setSelectedType(list[0] ?? null);
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });
@@ -246,7 +248,7 @@ const DictPage: React.FC = () => {
           message.success('删除成功');
           if (selectedType) loadItems(selectedType.id);
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });
@@ -338,7 +340,12 @@ const DictPage: React.FC = () => {
 
   const itemColumns = [
     { title: '字典项编码', dataIndex: 'itemCode', width: 140 },
-    { title: '字典项名称', dataIndex: 'itemName', width: 140 },
+    // 名称吃剩余宽度、单行省略，不被挤成两行（UI-139 C10）
+    partyColumn<DictItemRow>({
+      title: '字典项名称',
+      dataIndex: 'itemName',
+      minWidth: 140,
+    }),
     {
       title: '英文名称',
       dataIndex: 'itemNameEn',
@@ -352,7 +359,7 @@ const DictPage: React.FC = () => {
       width: 110,
       render: (v: string, r: DictItemRow) =>
         v ? (
-          <Tag color={CSS_CLASS_COLOR[v] ?? 'default'}>{r.itemName}</Tag>
+          <Pill tone={CSS_CLASS_META[v]?.tone ?? 'gray'}>{r.itemName}</Pill>
         ) : (
           '-'
         ),
@@ -404,7 +411,13 @@ const DictPage: React.FC = () => {
   ];
   // 右侧表格区较窄：英文名称、样式标签、排序默认收进「列」
   const itemSet = useColumnSettings('system-dict-items', itemColumns, {
-    hidden: ['英文名称', '样式标签', '排序'],
+    // 字典值和编码全都一样时收起「字典值」，不重复占一列（UI-139 C11）
+    hidden: [
+      '英文名称',
+      '样式标签',
+      '排序',
+      ...(itemList.every((x) => x.itemValue === x.itemCode) ? ['字典值'] : []),
+    ],
   });
 
   return (
@@ -737,7 +750,7 @@ const DictPage: React.FC = () => {
         <ProFormSelect
           name="cssClass"
           label="样式标签"
-          placeholder="default / success / warning / error / processing"
+          placeholder="选择标签颜色"
           options={CSS_CLASS_OPTIONS}
         />
         <ProFormSwitch

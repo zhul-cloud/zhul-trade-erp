@@ -11,9 +11,11 @@ import {
 import { Download, GitBranch, Info, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { rowAlert } from '@/components/RowAlert';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { useProfitColor } from '@/theme/delta';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { DISCOUNT } from '../components';
 import { type Pi, type PiItem, piApi, readBizError } from '../service';
@@ -46,6 +48,7 @@ const BargainDrawer: React.FC<{
   ) => Promise<void>;
 }> = ({ pi, open, onClose, canApply, onApply }) => {
   const { palette } = useAppTheme();
+  const profitOf = useProfitColor();
   const { message } = App.useApp();
   const v = pi.version;
   const cur = pi.currencyCode;
@@ -165,7 +168,7 @@ const BargainDrawer: React.FC<{
         return a.profit == null ? (
           '—'
         ) : (
-          <span style={{ ...num, color: red ? palette.red : palette.green }}>
+          <span style={{ ...num, color: profitOf(a.profit, { below: red }) }}>
             {formatAmount(a.profit, 'CNY')}
           </span>
         );
@@ -183,10 +186,10 @@ const BargainDrawer: React.FC<{
           <span
             style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}
           >
-            <b style={{ ...num, color: red ? palette.red : palette.green }}>
+            <b style={{ ...num, color: profitOf(a.margin, { below: red }) }}>
               {pct(a.margin)}
             </b>
-            {red && <Pill tone="red">低于红线</Pill>}
+            {red && <CellAlert>低于红线</CellAlert>}
           </span>
         );
       },
@@ -393,8 +396,7 @@ const BargainDrawer: React.FC<{
                 marginLeft: 'auto',
                 padding: '10px 16px',
                 borderRadius: 12,
-                background:
-                  max && max > 0 ? palette.greenSoft : palette.redSoft,
+                background: max && max > 0 ? palette.inset : palette.orangeSoft,
               }}
             >
               <div style={{ fontSize: 12, color: palette.mute }}>
@@ -405,10 +407,10 @@ const BargainDrawer: React.FC<{
                   <div
                     style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}
                   >
-                    <b style={{ ...num, fontSize: 20, color: palette.green }}>
+                    <b style={{ ...num, fontSize: 20, color: palette.ink }}>
                       {formatAmount(max, cur)}
                     </b>
-                    <b style={{ ...num, color: palette.green }}>
+                    <b style={{ ...num, color: palette.ink }}>
                       {points(max, s.itemAmount)} 点
                     </b>
                   </div>
@@ -417,7 +419,7 @@ const BargainDrawer: React.FC<{
                   </div>
                 </>
               ) : (
-                <b style={{ color: palette.red }}>已低于红线，不建议再让</b>
+                <CellAlert>已低于红线，不建议再让</CellAlert>
               )}
             </div>
           </div>
@@ -446,17 +448,18 @@ const BargainDrawer: React.FC<{
               '毛利（CNY）',
               formatAmount(profitAfter(s, d0, r), 'CNY'),
               formatAmount(profitAfter(s, d1, r), 'CNY'),
-              below ? palette.red : palette.ink,
+              profitOf(profitAfter(s, d1, r), { below }) ?? palette.ink,
             )}
             {metric(
               '毛利率',
               pct(margin0),
               pct(margin1),
-              below ? palette.red : palette.green,
-              gap == null ? undefined : (
-                <span style={{ color: below ? palette.red : palette.green }}>
-                  {below ? '低于' : '比'}红线{below ? '' : '高'}{' '}
-                  {Math.abs(gap).toFixed(1)} 点
+              profitOf(margin1, { below }) ?? palette.ink,
+              gap == null ? undefined : below ? (
+                <CellAlert>低于红线 {Math.abs(gap).toFixed(1)} 点</CellAlert>
+              ) : (
+                <span style={{ color: palette.mute }}>
+                  比红线高 {Math.abs(gap).toFixed(1)} 点
                 </span>
               ),
             )}
@@ -481,13 +484,13 @@ const BargainDrawer: React.FC<{
                 a.margin != null &&
                 i.floorMargin != null &&
                 a.margin < i.floorMargin;
-              return red ? rowAlert('error') : {};
+              return red ? rowAlert('warning') : {};
             }}
           />
 
           {trying && (below || belowLines.length > 0) && (
             <Alert
-              type={below ? 'error' : 'warning'}
+              type="warning"
               showIcon
               icon={<TriangleAlert size="1em" />}
               title={

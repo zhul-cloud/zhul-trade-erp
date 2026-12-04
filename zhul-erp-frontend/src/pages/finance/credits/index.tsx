@@ -82,7 +82,8 @@ const summaryItems = (s: CreditSummary): SummaryItem[] => [
       ? s.occupied
           .map((o) => formatAmount(o.amount, o.currencyCode))
           .join(' · ')
-      : '—',
+      : // 零值约定：金额 0 写 0.00，与相邻的可用余额一致
+        formatAmount(0, s.currencies[0]?.currencyCode ?? 'USD'),
     sub: s.occupied.length
       ? `${s.occupied.reduce((n, o) => n + o.count, 0)} 张 PI`
       : undefined,
@@ -389,13 +390,13 @@ const CreditPage: React.FC = () => {
             </FilterCard>
           </Form>
           <MainCard
+            // 结果数交给 MainCard：第一次加载中不显示「共 0 条」，带千分位（UI-139 harden）
+            count={total}
+            loading={rows === null}
             left={
-              <>
-                {`共 ${total} 条`}
-                <HelpTip
-                  title={`每行是一个余额账户（客户 + 币种${bu.enabled ? ' + 事业部' : ''}），审计信息在流水里。「PI 占用中」是还没转订单的 PI 上的抵扣，已从可用余额扣除，关闭 PI 后退回`}
-                />
-              </>
+              <HelpTip
+                title={`每行是一个余额账户（客户 + 币种${bu.enabled ? ' + 事业部' : ''}），审计信息在流水里。「PI 占用中」是还没转订单的 PI 上的抵扣，已从可用余额扣除，关闭 PI 后退回`}
+              />
             }
             quick={
               <QuickFilters

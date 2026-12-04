@@ -11,7 +11,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EmptyState } from '@/components/EmptyState';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
+import { readBizError } from '@/pages/crm/opportunity/service';
 import {
   type NotificationItem,
   notificationApi,
@@ -230,6 +231,8 @@ export const NotificationBell: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  /** 第一页取失败的原因：抽屉里显示原因加重试，不只弹提示后显示「没有通知」（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
   const refreshCount = useCallback(async () => {
     try {
@@ -265,13 +268,20 @@ export const NotificationBell: React.FC = () => {
       const live = liveRef.current;
       if (!live) return;
       setLoading(true);
+      if (p === 1) setError(undefined);
       try {
         const r = await live(notificationApi.list(t, p, PAGE_SIZE));
         setItems((prev) => (p === 1 ? r.records : [...prev, ...r.records]));
         setTotal(r.total);
         setPage(p);
-      } catch {
-        message.error('通知加载失败，请稍后重试');
+      } catch (e) {
+        const reason = readBizError(e).message;
+        // 第一页失败在抽屉里就地显示；「加载更多」失败保留已有的，弹提示
+        if (p === 1) {
+          setItems([]);
+          setTotal(0);
+          setError(reason);
+        } else message.error(reason);
       } finally {
         setLoading(false);
       }
@@ -310,8 +320,8 @@ export const NotificationBell: React.FC = () => {
     try {
       await notificationApi.readAll();
       await Promise.all([load(tab, 1), refreshCount()]);
-    } catch {
-      message.error('操作失败，请稍后重试');
+    } catch (e) {
+      message.error(readBizError(e).message);
     }
   };
 
@@ -363,7 +373,9 @@ export const NotificationBell: React.FC = () => {
           style={{ marginBottom: 16 }}
         />
         <Spin spinning={loading && page === 1}>
-          {items.length === 0 && !loading ? (
+          {error && !loading ? (
+            <ErrorState compact message={error} onRetry={() => load(tab, 1)} />
+          ) : items.length === 0 && !loading ? (
             <EmptyState
               compact
               title={tab === 'todo' ? '没有待处理的通知' : '还没有通知'}

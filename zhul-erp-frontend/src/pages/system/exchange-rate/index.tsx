@@ -1,8 +1,10 @@
 import { useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, InputNumber, Modal, Skeleton, Table } from 'antd';
-import { ArrowRight, History, Info, Pencil, TriangleAlert } from 'lucide-react';
+import { ArrowRight, History, Pencil, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
@@ -13,7 +15,7 @@ import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { CURRENT_ROW } from '@/theme/selection';
-import { formatDateTime } from '@/utils/format';
+import { formatDateTime, formatRate } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   type ExchangeRate,
@@ -21,7 +23,7 @@ import {
   exchangeRateApi,
 } from './service';
 
-const fmt = (v?: number | null) => (v == null ? '—' : Number(v).toFixed(6));
+const fmt = formatRate;
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
 const ExchangeRatePage: React.FC = () => {
@@ -137,9 +139,7 @@ const ExchangeRatePage: React.FC = () => {
       key: 'updated',
       render: (_, r) =>
         r.rate == null ? (
-          <span style={{ color: palette.orange }}>
-            {r.currencyCode} 客户暂时不能新建报价单
-          </span>
+          <CellAlert>{r.currencyCode} 客户暂时不能新建报价单</CellAlert>
         ) : (
           <div>
             <EllipsisText text={r.updatedByName ?? '—'} />
@@ -209,19 +209,9 @@ const ExchangeRatePage: React.FC = () => {
               />
             )}
           </Card>
-          <div
-            style={{
-              marginTop: 12,
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: palette.inset,
-              color: palette.sub,
-              fontSize: 13,
-            }}
-          >
-            <Info size="1em" />{' '}
+          <Callout onPage style={{ marginTop: 12 }}>
             汇率调整后：已发送的报价单不变；打开草稿报价单时会提示「系统汇率已更新」，业务员可一键按新汇率重算。
-          </div>
+          </Callout>
         </div>
 
         <Card title={`变更记录 · ${logCurrency ?? ''}`}>

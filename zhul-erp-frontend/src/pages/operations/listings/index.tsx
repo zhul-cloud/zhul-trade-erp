@@ -25,6 +25,7 @@ import {
 } from '@/pages/product/service';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { usePermission } from '@/utils/permission';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -267,7 +268,7 @@ const ListingTasksPage: React.FC = () => {
                 placeholder="全部"
                 options={categories.map((c) => ({
                   value: c.id,
-                  label: c.categoryNameZh || c.categoryName,
+                  label: categoryLabel(c),
                 }))}
                 aria-label="品类"
               />

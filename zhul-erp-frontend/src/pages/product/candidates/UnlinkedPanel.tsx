@@ -1,7 +1,7 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Input, Modal, Popover, Radio, Select, Table } from 'antd';
-import { Link2, RotateCcw, Search, Sparkles } from 'lucide-react';
+import { RotateCcw, Search, Sparkles } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
@@ -500,18 +500,16 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
           {
             title: '操作',
             key: 'actions',
-            width: rowActionsWidth(1),
+            // 待关联是工作队列，每行的主要动作「关联」用带文字的按钮，同「候选审核」的「审核」（UI-139 C9）
+            width: rowActionsWidth(0, '关联'),
             fixed: 'right',
             render: (_, g) => (
               <RowActions
-                inline={[
-                  {
-                    key: 'link',
-                    label: '关联',
-                    icon: <Link2 size={18} />,
-                    onClick: () => setLinking({ group: g }),
-                  },
-                ]}
+                primary={{
+                  key: 'link',
+                  label: '关联',
+                  onClick: () => setLinking({ group: g }),
+                }}
               />
             ),
           },

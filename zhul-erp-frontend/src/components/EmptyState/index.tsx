@@ -1,12 +1,24 @@
 import { Button } from 'antd';
-import { Inbox, Info, Lock, SearchX, TriangleAlert } from 'lucide-react';
+import {
+  CircleCheck,
+  Inbox,
+  Info,
+  Lock,
+  SearchX,
+  TriangleAlert,
+} from 'lucide-react';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
+import { isBizMessage, readableRequestMessage } from '@/utils/bizMessage';
 
-/** 空（首次使用）、无结果（筛选后）、错误、无权限、业务限制（现在不能看或不能做）；加载中用骨架屏，不用这个组件 */
+/**
+ * 空（首次使用）、无结果（筛选后）、默认视图已清空（待办都处理完了）、错误、无权限、业务限制（现在不能看或不能做）；
+ * 加载中用骨架屏，不用这个组件
+ */
 export type EmptyKind =
   | 'empty'
   | 'noResult'
+  | 'done'
   | 'error'
   | 'forbidden'
   | 'blocked';
@@ -14,6 +26,7 @@ export type EmptyKind =
 const DEFAULTS: Record<EmptyKind, [React.ElementType, string]> = {
   empty: [Inbox, '暂无数据'],
   noResult: [SearchX, '没有符合条件的结果'],
+  done: [CircleCheck, '都已处理'],
   error: [TriangleAlert, '加载失败'],
   forbidden: [Lock, '没有查看权限'],
   blocked: [Info, '现在不能操作'],
@@ -64,14 +77,19 @@ export const EmptyState: React.FC<{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
+          // 原因很长（后端原文、AI 失败原文）时按钮换到下一行，文字在抽屉、卡片里折行，不撑出横向滚动
+          flexWrap: 'wrap',
           gap: 6,
           padding: '12px 8px',
           fontSize: 13,
           color: palette.mute,
+          textAlign: 'center',
         }}
       >
         <Icon size={16} aria-hidden style={{ color, flex: 'none' }} />
-        <span>{title ?? text}</span>
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          {title ?? text}
+        </span>
         {action}
       </div>
     );
@@ -102,7 +120,16 @@ export const EmptyState: React.FC<{
       >
         <Icon size={28} />
       </span>
-      <span style={{ fontSize: 16, fontWeight: 600, color: palette.ink }}>
+      {/* 没有空格的长串（链接、英文原文、长单号）也能折行，不撑出表格宽度（UI-139 harden）；overflow-wrap 会继承给里面的 AiFailReason 等 */}
+      <span
+        style={{
+          fontSize: 16,
+          fontWeight: 600,
+          color: palette.ink,
+          maxWidth: '100%',
+          overflowWrap: 'anywhere',
+        }}
+      >
         {title ?? text}
       </span>
       {description && (
@@ -112,6 +139,7 @@ export const EmptyState: React.FC<{
             fontSize: 13,
             color: palette.mute,
             maxWidth: 360,
+            overflowWrap: 'anywhere',
           }}
         >
           {description}
@@ -119,6 +147,59 @@ export const EmptyState: React.FC<{
       )}
       {action && <div style={{ marginTop: 16 }}>{action}</div>}
     </div>
+  );
+};
+
+/** 业务拒绝里仍该重试的：数据刚变化（请刷新后重试）、依赖的服务出错；「解析失败的询盘」这类状态名里的失败不算 */
+const RETRYABLE = /稍后|重试|再试|超时|中断|失败(?=$|[，。：:；])/;
+
+/**
+ * 按后端的提示分辨：记录不存在、业务还没就绪（如「还没结账」）、没有权限、业务限制（如「客户在公海，认领后才能操作」），
+ * 重试没有意义，不给「重试」；其余（网络、服务出错）才是「加载失败」加「重试」（检查表 #20，UI-117、UI-127）
+ */
+export const classifyError = (message: string): EmptyKind => {
+  if (/无权|没有权限|权限不足/.test(message)) return 'forbidden';
+  if (
+    /不存在|已删除|找不到|还没|尚未|未结账|未开始|^(这个|该).{0,8}没有/.test(
+      message,
+    )
+  )
+    return 'empty';
+  if (isBizMessage(message) && !RETRYABLE.test(message)) return 'blocked';
+  return 'error';
+};
+
+/**
+ * 取数失败（公共组件，规范「说明文字 · 数据视图的六种状态」）：网络、服务出错写原因加「重试」；
+ * 不存在、未就绪、无权限、业务限制按各自的状态显示原因，不给重试，action 是能去处理的下一步。
+ * 列表表格里用 listEmpty({ error, onRetry })，整块区域用 ErrorHint（pages/product/components/EmptyHint）。
+ */
+export const ErrorState: React.FC<{
+  message: string;
+  onRetry?: () => void;
+  action?: React.ReactNode;
+  compact?: boolean;
+}> = ({ message: raw, onRetry, action, compact }) => {
+  // 静默请求断网、超时时 readBizError 之外拿到的英文报错，也按中文说法显示、按说法分类（UI-139 harden）
+  const message = readableRequestMessage(raw);
+  const kind = classifyError(message);
+  return kind === 'error' ? (
+    <EmptyState
+      kind="error"
+      compact={compact}
+      // 一行版没有说明的位置，原因直接作标题
+      title={compact ? message : undefined}
+      description={message}
+      action={
+        onRetry && (
+          <Button size={compact ? 'small' : undefined} onClick={onRetry}>
+            重试
+          </Button>
+        )
+      }
+    />
+  ) : (
+    <EmptyState kind={kind} compact={compact} title={message} action={action} />
   );
 };
 
@@ -197,31 +278,75 @@ export const TableSkeleton: React.FC<{ compact?: boolean }> = ({ compact }) => {
 };
 
 /**
- * 列表表格的空状态（给 Table 的 locale.emptyText）：
- * 加载中显示骨架行（TableSkeleton，不在转圈下面闪「暂无数据」）；出错给「重试」；有筛选条件时为「没有符合条件的…」加「清空筛选」；
- * 否则为首次为空，empty 里写原因和下一步。
+ * 列表表格的空状态（给 Table 的 locale.emptyText），按情况选写法（规范「说明文字 · 数据视图的六种状态」，UI-139 C5、C6）：
+ * - 加载中：骨架行（TableSkeleton，不在转圈下面闪「暂无数据」）；
+ * - 出错：error 传后端原因（readBizError(e).message），显示原因加「重试」；只传 true 时写「网络或服务出错」；
+ * - 默认视图为空（默认只看待办，待办都处理完了）：done 写「…都已处理」，自动给「查看全部」，不让人以为数据丢了；
+ *   页面只在当前条件等于默认条件时传 done；
+ * - 有筛选条件：「没有符合条件的…」加「清空筛选」；
+ * - 否则为首次为空：empty 写原因，有能做的操作时 action 放按钮（如「新建运费账单」，用默认按钮，页头已有主按钮）。
+ * 用法：`locale={{ emptyText: listEmpty({ loading, error, onRetry: load, done: isDefault && {…}, filtered, noun: '订单', empty: {…} }) }}`
  */
 export const listEmpty = (o: {
   loading?: boolean;
-  error?: boolean;
+  error?: boolean | string;
   filtered?: boolean;
   onRetry?: () => void;
   onClear?: () => void;
   /** 无结果时的对象名，如「订单」→「没有符合条件的订单」 */
   noun?: string;
+  /** 默认视图为空：title 写「…都已处理」一类的结论，onShowAll 切到全部；action 放在「查看全部」前面（如「去看待处理」） */
+  done?:
+    | {
+        title: React.ReactNode;
+        description?: React.ReactNode;
+        onShowAll: () => void;
+        action?: React.ReactNode;
+      }
+    | false;
   empty?: {
     title?: React.ReactNode;
     description?: React.ReactNode;
     action?: React.ReactNode;
   };
+  /** 详情、抽屉里的小表格：一行版 */
+  compact?: boolean;
 }): React.ReactNode => {
-  if (o.loading) return <TableSkeleton />;
+  if (o.loading) return <TableSkeleton compact={o.compact} />;
+  if (typeof o.error === 'string' && o.error) {
+    return (
+      <ErrorState message={o.error} onRetry={o.onRetry} compact={o.compact} />
+    );
+  }
   if (o.error) {
     return (
       <EmptyState
         kind="error"
+        compact={o.compact}
         description="网络或服务出错，筛选条件已保留"
-        action={o.onRetry && <Button onClick={o.onRetry}>重试</Button>}
+        action={
+          o.onRetry && (
+            <Button size={o.compact ? 'small' : undefined} onClick={o.onRetry}>
+              重试
+            </Button>
+          )
+        }
+      />
+    );
+  }
+  if (o.done) {
+    return (
+      <EmptyState
+        kind="done"
+        compact={o.compact}
+        title={o.done.title}
+        description={o.done.description}
+        action={
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+            {o.done.action}
+            <Button onClick={o.done.onShowAll}>查看全部</Button>
+          </div>
+        }
       />
     );
   }
@@ -229,14 +354,28 @@ export const listEmpty = (o: {
     return (
       <EmptyState
         kind="noResult"
+        compact={o.compact}
         title={o.noun ? `没有符合条件的${o.noun}` : undefined}
         description="换个关键词，或清空筛选再看"
         action={o.onClear && <Button onClick={o.onClear}>清空筛选</Button>}
       />
     );
   }
-  return <EmptyState {...o.empty} />;
+  return <EmptyState compact={o.compact} {...o.empty} />;
 };
+
+/**
+ * 搜索条件里有没有生效的条件（listEmpty 的 filtered 用）：有任一项不是空值、空串、空数组、false。
+ * 默认视图（如默认只看待办状态）的判断由页面自己写，传给 done。
+ */
+export const hasFilter = (filters: object) =>
+  Object.values(filters).some(
+    (v) =>
+      v != null &&
+      v !== '' &&
+      v !== false &&
+      !(Array.isArray(v) && v.length === 0),
+  );
 
 /** 给 ConfigProvider 的 renderEmpty：表格、列表用完整空状态，下拉等小地方用一行 */
 export const renderEmpty = (componentName?: string) =>

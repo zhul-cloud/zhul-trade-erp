@@ -289,11 +289,14 @@ const PriceHistoryPage: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          <FilterField label="品牌">
+          <FilterField
+            label="品牌"
+            help="英文名或中文名都可以，如 Mitsubishi 或 三菱"
+          >
             <Form.Item name="brand" noStyle>
               <Input
                 allowClear
-                placeholder="如 Mitsubishi 或 三菱"
+                placeholder="如 三菱"
                 aria-label="品牌"
                 onPressEnter={search}
               />

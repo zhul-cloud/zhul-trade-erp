@@ -15,7 +15,10 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import StatsRangeFilter, { presetRange } from '@/components/StatsRangeFilter';
+import StatsRangeFilter, {
+  presetRange,
+  statsEmpty,
+} from '@/components/StatsRangeFilter';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -95,8 +98,13 @@ const SourcingStatsPage: React.FC = () => {
       `/inquiry/customer-inquiries?dateFrom=${from.format('YYYY-MM-DD')}&dateTo=${to.format('YYYY-MM-DD')}`,
     );
   };
+  // 询盘单表的空态：上面工作量表也为空时已给出期间出口，这里只留一行，不叠两个大空态（UI-139 C4）
+  const monthEmpty = data?.workload?.length
+    ? statsEmpty('期间内没有进入询价的询盘单', loading, range, setRange)
+    : tableEmpty('期间内没有进入询价的询盘单', loading, true);
+  // 零值约定：计数 0 写 0（次要色），比率没有分母才写「—」（rateText）
   const n = (v: number, color?: string) => (
-    <span style={{ ...num, color: v ? color : palette.mute }}>{v || '—'}</span>
+    <span style={{ ...num, color: v ? color : palette.mute }}>{v}</span>
   );
 
   const monthColumns: TableColumnsType<MonthRow> = [
@@ -275,9 +283,7 @@ const SourcingStatsPage: React.FC = () => {
         // 统计条件选了就生效
         <FilterCard>
           <FilterField label="统计期间" span="auto">
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <StatsRangeFilter value={range} onChange={setRange} />
-            </div>
+            <StatsRangeFilter value={range} onChange={setRange} />
           </FilterField>
         </FilterCard>
       )}
@@ -328,7 +334,12 @@ const SourcingStatsPage: React.FC = () => {
             dataSource={data?.workload ?? []}
             pagination={false}
             locale={{
-              emptyText: tableEmpty('期间内没有分配或认领的型号', loading),
+              emptyText: statsEmpty(
+                '期间内没有分配或认领的型号',
+                loading,
+                range,
+                setRange,
+              ),
             }}
             summary={() => {
               const w = data?.workloadTotal;
@@ -357,7 +368,7 @@ const SourcingStatsPage: React.FC = () => {
       >
         {view === 'month' && (
           <div style={{ flex: '1 1 560px', minWidth: 0 }}>
-            <MainCard left={<CardTitle>按月份（询盘单）</CardTitle>}>
+            <MainCard left={<CardTitle>询盘单完成情况</CardTitle>}>
               <Table<MonthRow>
                 rowKey="key"
                 size="small"
@@ -366,9 +377,7 @@ const SourcingStatsPage: React.FC = () => {
                 dataSource={data?.months ?? []}
                 pagination={false}
                 scroll={{ x: tableScrollX(monthColumns) }}
-                locale={{
-                  emptyText: tableEmpty('期间内没有进入询价的询盘单', loading),
-                }}
+                locale={{ emptyText: monthEmpty }}
                 summary={() =>
                   total && total.total > 0 ? (
                     <Table.Summary.Row>
@@ -426,7 +435,12 @@ const SourcingStatsPage: React.FC = () => {
                 pagination={false}
                 scroll={{ x: tableScrollX(purchaserColumns) }}
                 locale={{
-                  emptyText: tableEmpty('期间内没有分配出去的型号', loading),
+                  emptyText: statsEmpty(
+                    '期间内没有分配出去的型号',
+                    loading,
+                    range,
+                    setRange,
+                  ),
                 }}
               />
             </MainCard>

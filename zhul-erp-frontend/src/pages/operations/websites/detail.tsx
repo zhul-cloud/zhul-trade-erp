@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { FoldSection } from '@/components/FoldSection';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
 import {
   usePageTitle,
@@ -44,6 +45,7 @@ import {
   categoryApi,
 } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime } from '@/utils/format';
 import { CategoryMapModal } from './CategoryMapModal';
 import { MONO, StatusPill, TakeoverPill } from './components';
@@ -125,6 +127,18 @@ const toForm = (s: Site): SiteForm => ({
 });
 
 // ================================================================ 小组件
+
+/**
+ * 技术配置的帮助（help-texts.md「站点配置」）：取自后端 WebsiteSiteService 的校验、
+ * scripts/site-publisher/README.md 和 IndexNowClient，不另编
+ */
+const HELP = {
+  repo: '站点代码所在的 Git 仓库，填不带账号的 https 地址；发布时在这个分支上提交并推送，分支不填为 main。访问令牌要能读写这个仓库，加密保存，不会再显示。',
+  deploy:
+    '构建后通过 SSH 把站点文件同步到这台主机的目标目录；端口不填为 22。私钥粘贴完整内容（以 -----BEGIN 开头），不能带密码。',
+  indexNow:
+    '填了以后，发布成功时向 Bing、Yandex 推送这次的页面链接；站点根目录要能访问到「密钥.txt」文件，内容就是这个密钥。',
+};
 
 const Section: React.FC<{
   title: React.ReactNode;
@@ -673,7 +687,7 @@ const WebsiteDetailPage: React.FC = () => {
     () =>
       categories.map((c) => ({
         value: c.id,
-        label: c.categoryNameZh || c.categoryName,
+        label: categoryLabel(c),
       })),
     [categories],
   );
@@ -734,6 +748,18 @@ const WebsiteDetailPage: React.FC = () => {
   if (loading) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const auto = form.publishMode === MODE_AUTO;
+  /**
+   * 自动发布必填的仓库、部署都已填好：技术配置默认收起，否则展开（后端 WebsiteSiteService 校验同样这几项）。
+   * 按正在编辑的表单算，展开后清空某项再收起时，状态说明跟着变；令牌、密钥留空表示沿用已保存的。
+   */
+  const techReady = Boolean(
+    form.repoUrl.trim() &&
+      form.deployHost.trim() &&
+      form.deployUser.trim() &&
+      form.deployPath.trim() &&
+      (form.repoToken.trim() || site?.repoToken.configured) &&
+      (form.deployKey.trim() || site?.deployKey.configured),
+  );
   const readOnly = !canEdit;
   const savedAuto = site?.publishMode === MODE_AUTO;
   const usedCodes = form.languages.map((l) => l.code);
@@ -898,9 +924,26 @@ const WebsiteDetailPage: React.FC = () => {
           style={{ marginBottom: 16 }}
         />
         {auto ? (
-          <>
-            <div style={{ fontWeight: 600, margin: '4px 0 10px' }}>
+          <FoldSection
+            title="技术配置"
+            summary={
+              techReady
+                ? '代码仓库、部署已配置'
+                : '代码仓库、部署还没配置完，自动发布前要填'
+            }
+            defaultOpen={!techReady}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                fontWeight: 600,
+                margin: '4px 0 10px',
+              }}
+            >
               代码仓库
+              <HelpTip title={HELP.repo} />
             </div>
             <Row cols="1fr 140px">
               <Field label="仓库地址">
@@ -934,8 +977,17 @@ const WebsiteDetailPage: React.FC = () => {
                 />
               </Field>
             </Row>
-            <div style={{ fontWeight: 600, margin: '18px 0 10px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                fontWeight: 600,
+                margin: '18px 0 10px',
+              }}
+            >
               部署（SSH 同步）
+              <HelpTip title={HELP.deploy} />
             </div>
             <Row cols="1fr 110px 200px">
               <Field label="主机">
@@ -992,7 +1044,18 @@ const WebsiteDetailPage: React.FC = () => {
               </Field>
             </Row>
             <Field
-              label="IndexNow 密钥（选填，填了以后发布成功时向 Bing、Yandex 推送）"
+              label={
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  IndexNow 密钥（选填）
+                  <HelpTip title={HELP.indexNow} />
+                </span>
+              }
               hint={
                 !readOnly &&
                 site?.indexNowKey.configured && (
@@ -1022,7 +1085,7 @@ const WebsiteDetailPage: React.FC = () => {
                 onChange={(v) => set('indexNowKey', v)}
               />
             </Field>
-          </>
+          </FoldSection>
         ) : (
           <div style={{ fontSize: 13, color: palette.mute }}>
             ERP 只生成内容，在发品任务里复制到站点后台，再手工标记已发布

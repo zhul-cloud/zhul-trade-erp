@@ -1,14 +1,18 @@
 import {
   Button,
   Cascader,
+  Checkbox,
   DatePicker,
   Dropdown,
   Form,
   Input,
   InputNumber,
   Popover,
+  Radio,
   Segmented,
   Select,
+  Space,
+  Switch,
   Tabs,
   Tooltip,
   TreeSelect,
@@ -27,7 +31,7 @@ import React, {
 import { FilterResetContext } from '@/components/EmptyState';
 import { useAppTheme } from '@/theme/AppTheme';
 import { CARD_SHADOW } from '@/theme/palette';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatNumber } from '@/utils/format';
 import { useMenu } from '@/utils/menuName';
 
 /**
@@ -341,29 +345,48 @@ export interface MoreAction {
   danger?: boolean;
   /** 有值时菜单项置灰，原因写在名称下一行（置灰项收不到悬停和焦点，不能用 Tooltip） */
   disabledReason?: React.ReactNode;
+  /**
+   * 二级菜单：同类项多于 3 个时收成一组（如「下载 ▸」各平台，UI-139 C9）。
+   * 有 children 时本项只展开下级，点击回调的是下级的 key；下级都是假值时整组不显示。
+   */
+  children?: (MoreAction | false | null | undefined | '' | 0)[];
 }
 
+type MenuItem = NonNullable<
+  NonNullable<React.ComponentProps<typeof Dropdown>['menu']>['items']
+>[number];
+
+const menuLabel = (a: MoreAction) =>
+  a.disabledReason ? (
+    <span>
+      {a.label}
+      <span style={{ display: 'block', fontSize: 12 }}>{a.disabledReason}</span>
+    </span>
+  ) : (
+    a.label
+  );
+
 /** 「更多」菜单项：危险操作排在后面，前面还有普通操作时用分隔线隔开（ui-design-patterns「详情页头」）；详情页头与表格操作列共用 */
-export const moreMenuItems = (list: MoreAction[]) => {
-  const firstDanger = list.findIndex((a) => a.danger);
-  return list.flatMap((a, i) => [
+export const moreMenuItems = (list: MoreAction[]): MenuItem[] => {
+  const shown = list.filter((a) => !a.children || a.children.some(Boolean));
+  const firstDanger = shown.findIndex((a) => a.danger);
+  return shown.flatMap((a, i): MenuItem[] => [
     ...(i > 0 && i === firstDanger ? [{ type: 'divider' as const }] : []),
-    {
-      key: a.key,
-      icon: a.icon,
-      danger: a.danger,
-      disabled: !!a.disabledReason,
-      label: a.disabledReason ? (
-        <span>
-          {a.label}
-          <span style={{ display: 'block', fontSize: 12 }}>
-            {a.disabledReason}
-          </span>
-        </span>
-      ) : (
-        a.label
-      ),
-    },
+    a.children
+      ? {
+          key: a.key,
+          icon: a.icon,
+          label: a.label,
+          disabled: !!a.disabledReason,
+          children: moreMenuItems(a.children.filter(Boolean) as MoreAction[]),
+        }
+      : {
+          key: a.key,
+          icon: a.icon,
+          danger: a.danger,
+          disabled: !!a.disabledReason,
+          label: menuLabel(a),
+        },
   ]);
 };
 
@@ -403,6 +426,10 @@ export interface SummaryItem {
   label: string;
   /** 口径从名称看不出时写在这里，名称旁显示帮助图标 */
   help?: React.ReactNode;
+  /**
+   * 数值。数据还没回来（首次加载中、加载失败）时传 undefined，显示次要色「—」，
+   * 不要写 `stats?.total ?? 0` 先显示 0 再跳成真数（UI-139 C7，lint:ui summary-zero）
+   */
   value: React.ReactNode;
   /** 金额的币种：有币种时数值按 formatAmount 显示（如「CNY 386,420.00」） */
   currency?: string;
@@ -414,10 +441,32 @@ export interface SummaryItem {
 
 const summaryKeyOf = (it: SummaryItem) => it.key ?? it.label;
 
+/**
+ * 数据未到（value 为 undefined 或 null）时的占位：次要色「—」，和有数时同一行高，回来后原位替换。
+ * 首次加载中和加载失败都用它，读屏读「暂无数值」；不写「加载中」，否则失败后读屏一直说在加载（UI-139 harden）。
+ * 加载中、出错由表格区的骨架行和错误态播报，这里不再设 role=status
+ */
+const SummaryPending: React.FC = () => {
+  const { palette } = useAppTheme();
+  return (
+    <span style={{ color: palette.mute, fontWeight: 400 }}>
+      <span aria-hidden>—</span>
+      <span className="zhul-sr-only">暂无数值</span>
+    </span>
+  );
+};
+
+const summaryPending = (it: SummaryItem) => it.value == null;
+
 const summaryValue = (it: SummaryItem) =>
-  it.currency && (typeof it.value === 'number' || typeof it.value === 'string')
-    ? formatAmount(it.value, it.currency)
-    : it.value;
+  summaryPending(it) ? (
+    <SummaryPending />
+  ) : it.currency &&
+    (typeof it.value === 'number' || typeof it.value === 'string') ? (
+    formatAmount(it.value, it.currency)
+  ) : (
+    it.value
+  );
 
 /** 指标名称：次要色，口径写在帮助图标里 */
 const SummaryLabel: React.FC<{ it: SummaryItem; size: number }> = ({
@@ -479,7 +528,7 @@ const SummaryInline: React.FC<{
           >
             {summaryValue(it)}
           </span>
-          {it.sub && (
+          {it.sub && !summaryPending(it) && (
             <span
               className="num"
               style={{
@@ -532,14 +581,16 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
     >
       <div ref={ref} style={{ display: 'flex' }}>
         {items.map((it, i) => {
+          // 数值还没回来时副文字先不放进帮助图标，不让人悬停看到「无货 0」一类的 0 值（UI-139 C7）
+          const sub = summaryPending(it) ? undefined : it.sub;
           const tip =
-            it.help && it.sub ? (
+            it.help && sub ? (
               <>
                 {it.help}
-                <div style={{ marginTop: 4 }}>{it.sub}</div>
+                <div style={{ marginTop: 4 }}>{sub}</div>
               </>
             ) : (
-              (it.help ?? it.sub)
+              (it.help ?? sub)
             );
           return (
             <div
@@ -572,7 +623,7 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
                     title={tip}
                     // 口径和副文字合在一起时，读屏也能读到两段
                     label={
-                      [it.help, it.sub]
+                      [it.help, sub]
                         .filter(
                           (x) => typeof x === 'string' || typeof x === 'number',
                         )
@@ -702,6 +753,10 @@ const withPrefix = (
   );
 };
 
+/** 关键词框（FilterInputs 的 KeywordInput 带这个标记）：自带搜索图标，帮助图标放进框内右侧 */
+const isKeywordControl = (node?: React.ReactElement) =>
+  !!node && !!(node.type as { filterKeyword?: boolean }).filterKeyword;
+
 /** 文本框内右侧放帮助图标（穿过 Form.Item）；不是文本框时返回 undefined */
 const withSuffix = (
   node: React.ReactNode,
@@ -718,7 +773,7 @@ const withSuffix = (
       : React.cloneElement(node, {}, inner);
   }
   if (
-    node.type !== Input ||
+    (node.type !== Input && !isKeywordControl(node)) ||
     (node.props as { suffix?: React.ReactNode }).suffix !== undefined
   )
     return undefined;
@@ -729,12 +784,68 @@ const withSuffix = (
 };
 
 /**
- * 搜索条件区的一项。一行模式（默认）：名称放进输入框作前缀，关键词占两格；控件不支持前缀时名称在框左侧。
+ * 搜索条件区的格子（UI-139 C12）：一行模式也是固定最小宽度的栅格，第二行（含「更多筛选」展开的条件）和第一行按格对齐。
+ * 格宽按 1366 宽、侧栏展开、有竖向滚动条算：条件区约 805 宽（1366 − 侧栏 260 − 页边 32 − 卡内边距 32 − 间距 12
+ * − 按钮区约 208 − 滚动条 17），5 格要 5 × 148 + 4 × 12 = 788，放得下「关键词（2 格）+ 3 个常用条件」；
+ * 160 时要 848，只排得下 4 格（复审实测）。日期范围 2 格 = 308，仍不小于两个日期不截断要的 300。宽屏格数自动增加，每格仍等宽。
+ */
+export const FILTER_CELL = 148;
+const FILTER_GAP = 12;
+
+/** 宽度随内容走的控件（复选框组、分段、开关）：按内容算占几格，文字不折行 */
+const FIT_CONTROLS = new Set<unknown>([
+  Segmented,
+  Space,
+  Checkbox,
+  Checkbox.Group,
+  Radio.Group,
+  Switch,
+]);
+
+/**
+ * 按内容宽度算占几格：量出内容的自然宽度，换算成格数，不超过一行的格数。
+ * 没有 ResizeObserver（测试环境）时按 3 格。
+ */
+const useFitCells = (
+  on: boolean,
+  inner: React.RefObject<HTMLDivElement | null>,
+) => {
+  const [cells, setCells] = useState(3);
+  useLayoutEffect(() => {
+    const el = inner.current;
+    const grid = el?.closest<HTMLElement>('[data-zhul-filter-grid]');
+    if (!on || !el || !grid || typeof ResizeObserver === 'undefined')
+      return undefined;
+    const measure = () => {
+      const tracks = getComputedStyle(grid)
+        .gridTemplateColumns.split(' ')
+        .map((t) => Number.parseFloat(t))
+        .filter((t) => t > 0);
+      const track = tracks[0] || FILTER_CELL;
+      const need = Math.max(
+        1,
+        Math.ceil((el.offsetWidth + FILTER_GAP) / (track + FILTER_GAP)),
+      );
+      setCells(tracks.length ? Math.min(tracks.length, need) : need);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(grid);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [on, inner]);
+  return cells;
+};
+
+/**
+ * 搜索条件区的一项。一行模式（默认）：名称放进输入框作前缀；控件不支持前缀时名称在框左侧。
+ * 占几格：关键词 span={2}、日期范围 2 格、带时间的日期范围 3 格，其余 1 格；
+ * 复选框组、分段、开关和 span="auto" 按内容宽度占格，不折行（商品档案「有图片 有视频」曾挤成两行）。
  * 网格模式：名称在上、输入在下。名称旁可放帮助图标。
  */
 export const FilterField: React.FC<{
   label: string;
-  /** auto：按内容宽度（如统计期间的快捷期间加日期范围） */
+  /** auto：按内容宽度占格（如统计期间的快捷期间加日期范围） */
   span?: 1 | 2 | 'auto';
   help?: React.ReactNode;
   /** 输入框的 id：标签与它关联（没有 aria-label 的输入，如日期范围，靠它读出名称） */
@@ -743,6 +854,11 @@ export const FilterField: React.FC<{
 }> = ({ label, span = 1, help, htmlFor, children }) => {
   const { palette } = useAppTheme();
   const layout = React.useContext(FilterLayoutContext);
+  const fitRef = useRef<HTMLDivElement>(null);
+  const fit =
+    layout === 'line' &&
+    (span === 'auto' || FIT_CONTROLS.has(controlOf(children)?.type));
+  const fitCells = useFitCells(fit, fitRef);
   const name = (
     <span
       style={{
@@ -760,25 +876,37 @@ export const FilterField: React.FC<{
     </span>
   );
   if (layout === 'line') {
-    // 日期范围放进名称后至少 300 宽，两个日期不截断；带时间（showTime）的两端各多 8 个字符，至少 440（UI-117）
+    // 日期范围放进名称后要约 300 宽，两个日期才不截断，占 2 格；带时间（showTime）的两端各多 8 个字符，占 3 格（UI-117）
     const control = controlOf(children);
     const range = control?.type === DatePicker.RangePicker;
     const timed =
       range && !!(control?.props as { showTime?: unknown }).showTime;
-    const min =
-      span === 'auto'
-        ? undefined
-        : timed
-          ? 440
-          : range
-            ? 300
-            : span === 2
-              ? 220
-              : 140;
+    const cells = fit ? fitCells : timed ? 3 : range || span === 2 ? 2 : 1;
+    if (fit) {
+      return (
+        <div style={{ gridColumn: `span ${cells}`, minWidth: 0 }}>
+          <div
+            ref={fitRef}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              width: 'max-content',
+              whiteSpace: 'nowrap',
+              minHeight: 40,
+            }}
+          >
+            {name}
+            {children}
+          </div>
+        </div>
+      );
+    }
     // 控件自带前缀（关键词的搜索图标）：不放名称（提示文字已说明），帮助图标放在框右侧
     const own =
-      (controlOf(children)?.props as { prefix?: React.ReactNode } | undefined)
-        ?.prefix !== undefined;
+      isKeywordControl(control) ||
+      (control?.props as { prefix?: React.ReactNode } | undefined)?.prefix !==
+        undefined;
     const prefixed = own
       ? undefined
       : withPrefix(
@@ -792,18 +920,8 @@ export const FilterField: React.FC<{
     return (
       <div
         style={{
-          // 关键词占两格（220–360），日期范围 300–360，其余 140–220；auto 按内容
-          // 能换行的弹性布局里，项目按基准宽度先换行、不会先收窄：基准取最小宽度，放得下就排一行再均分余量
-          flex: span === 'auto' ? '0 0 auto' : `1 1 ${min}px`,
-          minWidth: min,
-          maxWidth:
-            span === 'auto'
-              ? undefined
-              : timed
-                ? 480
-                : span === 2 || range
-                  ? 360
-                  : 220,
+          gridColumn: cells > 1 ? `span ${cells}` : undefined,
+          minWidth: 0,
           display: 'flex',
           alignItems: 'center',
           gap: 8,
@@ -1334,7 +1452,7 @@ export const FilterCard: React.FC<{
   moreCount?: number;
   quick?: React.ReactNode;
   layout?: 'line' | 'grid';
-  /** 网格模式的最小列宽，默认 170 */
+  /** 只对 layout="grid"（名称在上）生效的最小列宽，默认 170；一行模式的格宽固定为 FILTER_CELL */
   minColumn?: number;
 }> = ({
   children,
@@ -1454,16 +1572,17 @@ export const FilterCard: React.FC<{
         }}
       >
         {line ? (
-          // 按钮固定在第一行右侧；窄屏时只有条件换行
+          // 按钮固定在第一行右侧；条件排成固定最小宽度的栅格，换行后按格对齐（C12）
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
             <div
+              data-zhul-filter-grid
               style={{
                 flex: 1,
                 minWidth: 0,
-                display: 'flex',
+                display: 'grid',
+                gridTemplateColumns: `repeat(auto-fill, minmax(${FILTER_CELL}px, 1fr))`,
                 alignItems: 'center',
-                gap: 12,
-                flexWrap: 'wrap',
+                gap: FILTER_GAP,
               }}
             >
               {children}
@@ -1659,7 +1778,8 @@ export const MainCard: React.FC<{
   const counted =
     count === undefined || (loading && !count && !loaded.current)
       ? undefined
-      : `共 ${count} ${unit}`;
+      : // 千分位：结果上万时「共 12,480 条」（规范「数字要精确、可比」）
+        `共 ${formatNumber(count)} ${unit}`;
   const left =
     counted && leftNode ? (
       <>

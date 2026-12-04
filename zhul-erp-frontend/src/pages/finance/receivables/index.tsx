@@ -1,10 +1,10 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Input, Segmented, Select, Table } from 'antd';
+import { Input, Segmented, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CustomerCell } from '@/components/DocFields';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -13,11 +13,13 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/crm/opportunity/components';
 import { PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -60,10 +62,11 @@ const DueState: React.FC<{ r?: ReceivableRow }> = ({ r }) => {
 
 /** 财务管理 → 应收管理：有效销售订单里还没收齐的款（原型 V1、V2），只读 */
 const ReceivablesPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [data, setData] = useState<ReceivableOverview>();
   const [loading, setLoading] = useState(true);
+  /** 取数失败的原因：表格里显示原因加重试，不只弹提示后显示「没有未收的款」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [view, setView] = useState<'customer' | 'order'>('customer');
   const [filters, setFilters] = useState<ReceivableFilters>({});
   /** 搜索区里还没点「查询」的条件；到期由快捷筛选立即生效 */
@@ -71,16 +74,23 @@ const ReceivablesPage: React.FC = () => {
   const apply = () => setFilters(draft);
   const [pageSize, setPageSize] = usePageSize(20);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
-      setData(await receivableApi.overview());
+      const res = await receivableApi.overview();
+      if (!current()) return;
+      setData(res);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setData(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [message]);
+  }, [latest]);
 
   useEffect(() => {
     load();
@@ -167,7 +177,7 @@ const ReceivablesPage: React.FC = () => {
       render: (_, r) => customer(r),
     },
     { title: '来源单号', key: 'piNo', width: 150, render: (_, r) => piLink(r) },
-    { title: '业务员', dataIndex: 'ownerName', width: 90 },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     {
       title: '订单金额',
       key: 'total',
@@ -234,7 +244,7 @@ const ReceivablesPage: React.FC = () => {
     {
       title: '业务员',
       key: 'owners',
-      width: 100,
+      width: 110,
       render: (_, g) => g.owners.join('、') || '—',
     },
     {
@@ -302,10 +312,15 @@ const ReceivablesPage: React.FC = () => {
     },
   ];
 
-  const footer =
-    view === 'customer'
-      ? `共 ${groups.length} 个客户 · 合计 ${cny(filteredCny)}`
-      : `共 ${rows.length} 张订单 · 合计 ${cny(filteredCny)}`;
+  // 结果数交给 MainCard（数据回来前不显示，UI-139 C7）；没有筛选时合计就是页头的「应收未收」，
+  // 只在筛选后写「筛选合计」，不重复同一组数（UI-139 C15）
+  const count = !data
+    ? undefined
+    : view === 'customer'
+      ? groups.length
+      : rows.length;
+  const filteredTotal =
+    data && hasFilter(filters) ? `筛选合计 ${cny(filteredCny)}` : undefined;
 
   return (
     <div>
@@ -314,8 +329,9 @@ const ReceivablesPage: React.FC = () => {
           {
             key: 'total',
             label: '应收未收',
-            value: cny(s?.totalCny),
-            sub: `${s?.customers ?? 0} 个客户 · ${s?.orders ?? 0} 张订单`,
+            // 数据回来前显示「—」，不先显示「CNY 0.00 · 0 个客户」（UI-139 C7）
+            value: s ? cny(s.totalCny) : undefined,
+            sub: s && `${s.customers} 个客户 · ${s.orders} 张订单`,
           },
         ]}
       />
@@ -372,7 +388,10 @@ const ReceivablesPage: React.FC = () => {
         </FilterField>
       </FilterCard>
       <MainCard
-        left={footer}
+        count={count}
+        unit={view === 'customer' ? '个客户' : '张订单'}
+        loading={loading}
+        left={filteredTotal}
         right={
           <Segmented
             value={view}
@@ -415,6 +434,7 @@ const ReceivablesPage: React.FC = () => {
           />
         }
       >
+        {/* 一个列表空状态给两种视图共用：出错、筛选无结果、真的没有应收 */}
         {view === 'customer' ? (
           <Table<CustomerGroup>
             rowKey="customerId"
@@ -434,11 +454,19 @@ const ReceivablesPage: React.FC = () => {
                 />
               ),
             }}
-            locale={{ emptyText: tableEmpty('没有未收的款', loading) }}
+            locale={{
+              emptyText: listEmpty({
+                loading,
+                error,
+                onRetry: load,
+                filtered: hasFilter(filters),
+                noun: '应收',
+                empty: { title: '没有未收的款' },
+              }),
+            }}
             pagination={{
               ...PAGER_STYLE,
               pageSize,
-              showTotal: () => footer,
               onShowSizeChange: (_, n) => setPageSize(n),
             }}
           />
@@ -449,11 +477,19 @@ const ReceivablesPage: React.FC = () => {
             columns={orderColumns}
             dataSource={rows}
             scroll={{ x: tableScrollX(orderColumns) }}
-            locale={{ emptyText: tableEmpty('没有未收的款', loading) }}
+            locale={{
+              emptyText: listEmpty({
+                loading,
+                error,
+                onRetry: load,
+                filtered: hasFilter(filters),
+                noun: '应收',
+                empty: { title: '没有未收的款' },
+              }),
+            }}
             pagination={{
               ...PAGER_STYLE,
               pageSize,
-              showTotal: () => footer,
               onShowSizeChange: (_, n) => setPageSize(n),
             }}
           />

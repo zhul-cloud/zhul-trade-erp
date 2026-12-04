@@ -457,7 +457,7 @@ export const OrderOutbounds: React.FC<{
                   className="zhul-link"
                   onClick={() => setEditing(r)}
                 >
-                  修改
+                  编辑
                 </button>
                 <button
                   type="button"

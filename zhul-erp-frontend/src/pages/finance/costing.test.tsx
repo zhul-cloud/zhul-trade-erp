@@ -96,8 +96,13 @@ it('成本调整列表：月份合计卡片，只看有销售成本调整，来�
   mount(CostAdjustments);
   expect(await screen.findByText('CA20261205001')).toBeTruthy();
   expect(screen.getByText('CNY +1,284.06')).toBeTruthy();
+  // 销售成本调整的金额在页头汇总，不再塞进快捷筛选胶囊（UI-139 C15）
+  expect(screen.getByText('CNY +2,031.55')).toBeTruthy();
+  // 三项汇总成白卡，按原因的分布收进「调整单」旁的帮助图标（D76）
   expect(
-    screen.getByText('外币付款 9 · 采购订单费用 3 · 折价接收 2'),
+    screen.getByRole('img', {
+      name: '外币付款 9 · 采购订单费用 3 · 折价接收 2',
+    }),
   ).toBeTruthy();
   expect(
     screen.getByText('FK20261205003').closest('a')?.getAttribute('href'),
@@ -213,9 +218,10 @@ it('库存月结：没有按钮权限只能查看', async () => {
   expect(await screen.findByText('2026-12')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '结账' })).toBeNull();
   expect(screen.queryByRole('button', { name: '反结账' })).toBeNull();
-  // 操作列为图标按钮（ui-redesign S6），每行一个「查看」，没有「更多」
-  expect(screen.getAllByRole('button', { name: '查看' })).toHaveLength(2);
+  // 月份本身能点进详情，操作列不放「查看」；没有结账、反结账权限时整列不显示（UI-139 C9，用户决定 4）
+  expect(screen.queryByRole('button', { name: '查看' })).toBeNull();
   expect(screen.queryByRole('button', { name: '更多' })).toBeNull();
+  expect(screen.queryByText('操作')).toBeNull();
   // 汇总按算式排：表头带 + − =
   for (const t of ['+ 本月入库', '− 本月出库', '+ 在库调整', '= 期末库存金额'])
     expect(screen.getAllByText(t).length).toBeGreaterThan(0);
@@ -241,7 +247,7 @@ it('库存月结：结账先看汇总与提醒，确认后才结账', async () =
     await screen.findByText('3 条采购入库行还没关联商品，这些货不在库存里'),
   ).toBeTruthy();
   expect(screen.getByText('本月出库')).toBeTruthy();
-  expect(screen.getByText('+CNY 3,105.00')).toBeTruthy();
+  expect(screen.getByText('CNY +3,105.00')).toBeTruthy();
   expect(
     screen.getByText(/（在库 \+3,105\.00、销售成本 \+210\.61）/),
   ).toBeTruthy();

@@ -89,18 +89,20 @@ export const StockStatusPill: React.FC<{ status: number; name?: string }> = ({
   </Pill>
 );
 
-/** 数量：正数绿色带 +，负数红色 */
+/**
+ * 带符号的数量（库存流水、其他出库详情）：正数带 +、负数带 -，只靠符号区分，用正文色；0 用次要色。
+ * 入库、出库是正常业务，不是好坏，不用绿、红（用户决定，UI-139 第 2 批拍板）
+ */
 export const SignedQty: React.FC<{ value: number }> = ({ value }) => {
   const { palette } = useAppTheme();
   return (
     <b
       style={{
-        color:
-          value > 0 ? palette.green : value < 0 ? palette.red : palette.mute,
+        color: value === 0 ? palette.mute : palette.ink,
         fontVariantNumeric: 'tabular-nums',
       }}
     >
-      {value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0'}
+      {value > 0 ? `+${value}` : value < 0 ? `-${-value}` : '0'}
     </b>
   );
 };

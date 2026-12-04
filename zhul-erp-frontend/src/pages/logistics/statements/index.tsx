@@ -18,7 +18,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -36,6 +37,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { LOGISTICS_PATHS, StatementStatusPill } from '../components';
@@ -52,6 +54,13 @@ type Line = NonNullable<Statement['lines']>[number];
 const money = (v?: number | null) => formatAmount(v, 'CNY');
 const diffText = (v: number) => (v > 0 ? `+${money(v)}` : money(v));
 
+/**
+ * 新建账单的默认对账月份：货代账单月初才到，每月 1–10 日默认上个月，之后默认当月
+ * （规范「统计期间」：按月补录的单据，月初默认上个月）
+ */
+const defaultPeriod = () =>
+  dayjs().date() <= 10 ? dayjs().subtract(1, 'month') : dayjs();
+
 // ---------------------------------------------------------------- 新建
 
 const CreateModal: React.FC<{
@@ -63,12 +72,12 @@ const CreateModal: React.FC<{
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [forwarderId, setForwarderId] = useState<number>();
-  const [month, setMonth] = useState<Dayjs>(dayjs());
+  const [month, setMonth] = useState<Dayjs>(defaultPeriod);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (open) {
       setForwarderId(forwarders.length === 1 ? forwarders[0].id : undefined);
-      setMonth(dayjs());
+      setMonth(defaultPeriod());
     }
   }, [open, forwarders]);
   return (
@@ -507,6 +516,7 @@ const Statements: React.FC = () => {
   const canEdit = !!access['logistics:statement:edit'];
   const [forwarders, setForwarders] = useState<Forwarder[]>([]);
   const [forwarderId, setForwarderId] = useState<number>();
+  const [status, setStatus] = useState<number>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Statement[]>([]);
@@ -523,19 +533,28 @@ const Statements: React.FC = () => {
       .catch(() => setForwarders([]));
   }, []);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
-      const res = await statementApi.page({ page, pageSize, forwarderId });
+      const res = await statementApi.page({
+        page,
+        pageSize,
+        forwarderId,
+        status,
+      });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
+      if (!current()) return;
       setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, forwarderId]);
+  }, [page, pageSize, forwarderId, status, latest]);
 
   useEffect(() => {
     load();
@@ -686,16 +705,30 @@ const Statements: React.FC = () => {
         onSearch={() => load()}
         onReset={() => {
           setForwarderId(undefined);
+          setStatus(undefined);
           setPage(1);
         }}
-        minColumn={200}
       >
+        <FilterField label="状态">
+          <StatusSelect<number>
+            value={status}
+            onChange={(v) => {
+              // 状态切换即查
+              setStatus(v);
+              setPage(1);
+            }}
+            options={[
+              { value: 1, label: '草稿' },
+              { value: 2, label: '已确认' },
+            ]}
+          />
+        </FilterField>
         <FilterField label="货代">
           <Select
             allowClear
             value={forwarderId}
             onChange={(v) => {
-              // 只有这一个条件，切换后立即查询
+              // 条件只有两个下拉，切换后立即查询
               setForwarderId(v);
               setPage(1);
             }}
@@ -711,6 +744,7 @@ const Statements: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<Statement>
@@ -720,10 +754,24 @@ const Statements: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '还没有运费账单；月底收到货代账单后点「新建运费账单」',
+              // 首次为空给「新建运费账单」，按货代筛选后为空给「清空筛选」（UI-139 C5）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: forwarderId != null || status != null,
+                noun: '运费账单',
+                empty: {
+                  title: '还没有运费账单',
+                  description: '月底收到货代账单后新建，逐票核对运费',
+                  action: canEdit && (
+                    <Button
+                      icon={<Plus size="1em" />}
+                      onClick={() => setCreating(true)}
+                    >
+                      新建运费账单
+                    </Button>
+                  ),
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

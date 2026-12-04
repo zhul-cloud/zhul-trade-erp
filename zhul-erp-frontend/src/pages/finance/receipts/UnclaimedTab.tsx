@@ -36,6 +36,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn } from '@/components/TableColumns';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { PATHS, Pill } from '@/pages/sales/components';
@@ -55,7 +56,7 @@ import {
   unitFilterOptions,
   useBusinessUnits,
 } from '@/utils/businessUnit';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ledgerApi } from './service';
 
@@ -111,7 +112,7 @@ export const NetCnyCell: React.FC<{ r: ReceiptRow }> = ({ r }) => {
           : r.rateSource === 6
             ? '人民币收款'
             : '人民币'}{' '}
-        {Number(r.exchangeRate).toFixed(6)}
+        {formatRate(r.exchangeRate)}
       </div>
       {!!r.settleNos?.length && (
         <div style={{ fontSize: 12, color: palette.mute }}>
@@ -502,7 +503,7 @@ const UnclaimedTab: React.FC<{
           '—'
         ),
     },
-    { title: '到账日期', dataIndex: 'receiptDate', width: 110 },
+    dateColumn({ title: '到账日期', dataIndex: 'receiptDate' }),
     {
       title: '金额',
       key: 'amount',
@@ -611,7 +612,7 @@ const UnclaimedTab: React.FC<{
           '—'
         ),
     },
-    { title: '到账日期', dataIndex: 'receiptDate', width: 110 },
+    dateColumn({ title: '到账日期', dataIndex: 'receiptDate' }),
     {
       title: '金额',
       key: 'amount',
@@ -682,7 +683,12 @@ const UnclaimedTab: React.FC<{
 
   // 1366 宽放不下全部列：附件、说明、事业部、实收人民币默认收起，宽屏自动补上
   const columnsSet = useColumnSettings('finance-receipts-unclaimed', columns, {
-    hidden: ['所属事业部', '实收人民币', '附件', '说明'],
+    hidden: [
+      '实收人民币',
+      '附件',
+      '说明',
+      ...(bu.enabled ? ['所属事业部'] : []),
+    ],
   });
 
   return (

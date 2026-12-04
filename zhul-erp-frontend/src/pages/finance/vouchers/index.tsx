@@ -1,9 +1,9 @@
-import { Link, useAccess } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Space, Table } from 'antd';
 import { FilePlus, Settings } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import { MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -144,7 +144,7 @@ const VouchersPage: React.FC = () => {
     {
       title: '导出人',
       dataIndex: 'exportedByName',
-      width: 100,
+      width: 110,
       render: (v?: string) => v || dash,
     },
     {
@@ -220,7 +220,7 @@ const VouchersPage: React.FC = () => {
       {error ? (
         <ErrorHint message={error} onRetry={load} />
       ) : (
-        <MainCard count={rows.length} loading={loading}>
+        <MainCard count={rows.length} unit="个月" loading={loading}>
           <Table<VoucherMonth>
             rowKey="month"
             loading={loading}
@@ -228,10 +228,19 @@ const VouchersPage: React.FC = () => {
             dataSource={rows}
             scroll={{ x: tableScrollX(columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '还没有已结账的月份，库存月结结账后自动生成凭证',
+              // 首次为空给去结账的入口，不让人自己到菜单里找（UI-139 C5）
+              emptyText: listEmpty({
                 loading,
-              ),
+                empty: {
+                  title: '还没有已结账的月份',
+                  description: '库存月结结账后自动生成凭证',
+                  action: access.financePeriods && (
+                    <Button onClick={() => history.push('/finance/periods')}>
+                      去库存月结
+                    </Button>
+                  ),
+                },
+              }),
             }}
             pagination={pager}
           />

@@ -223,7 +223,7 @@ const ShipmentDrawer: React.FC<{
       destroyOnHidden
       title={
         <span>
-          {shipmentId ? '修改发货单' : '登记供应商发货'}
+          {shipmentId ? '编辑发货单' : '登记供应商发货'}
           {form && (
             <span
               style={{

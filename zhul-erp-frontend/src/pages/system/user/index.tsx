@@ -18,7 +18,6 @@ import {
   Modal,
   Select,
   Space,
-  Tag,
   TreeSelect,
 } from 'antd';
 import {
@@ -96,6 +95,8 @@ const UserPage: React.FC = () => {
   /** 搜索条件：状态切换后立即查询，姓名、部门点「查询」才生效 */
   const [filters, setFilters] = useState<{
     name?: string;
+    /** 关键词是一串数字时按手机号查（后端手机号要完整匹配），否则按姓名模糊查 */
+    phone?: string;
     deptId?: number;
     status?: number;
   }>({});
@@ -143,7 +144,7 @@ const UserPage: React.FC = () => {
       loadStats();
       return true;
     } catch {
-      message.error('新增失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -158,7 +159,7 @@ const UserPage: React.FC = () => {
       actionRef.current?.reload();
       return true;
     } catch {
-      message.error('保存失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -170,7 +171,7 @@ const UserPage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('删除失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -184,7 +185,7 @@ const UserPage: React.FC = () => {
       setResetPwdOpen(false);
       pwdForm.resetFields();
     } catch {
-      message.error('重置失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -196,7 +197,7 @@ const UserPage: React.FC = () => {
       actionRef.current?.reload();
       loadStats();
     } catch {
-      message.error('操作失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
     }
   };
 
@@ -372,12 +373,9 @@ const UserPage: React.FC = () => {
       width: 90,
       search: false,
       render: (_, record) => (
-        <Tag
-          color={record.status === 1 ? 'success' : 'default'}
-          variant="filled"
-        >
+        <Pill tone={record.status === 1 ? 'green' : 'gray'}>
           {record.status === 1 ? '启用' : '禁用'}
-        </Tag>
+        </Pill>
       ),
     },
     ...proAuditColumns<UserItem>(),
@@ -462,9 +460,12 @@ const UserPage: React.FC = () => {
   const withCount = (label: string, n?: number) =>
     n ? `${label} · ${n}` : label;
   const search = () => {
+    const kw = keyword.trim();
+    const phone = /^\+?\d{5,}$/.test(kw);
     setFilters({
       ...filters,
-      name: keyword.trim() || undefined,
+      name: !phone && kw ? kw : undefined,
+      phone: phone ? kw : undefined,
       deptId: draftDept,
     });
   };
@@ -508,11 +509,15 @@ const UserPage: React.FC = () => {
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
       >
-        <FilterField label="用户" span={2}>
+        <FilterField
+          label="用户"
+          span={2}
+          help="姓名可输入一部分；手机号要输入完整"
+        >
           <Input
             allowClear
             prefix={<Search size={16} />}
-            placeholder="姓名"
+            placeholder="姓名或手机号"
             aria-label="用户"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}

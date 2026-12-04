@@ -14,7 +14,7 @@ import dayjs from 'dayjs';
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useColumnSettings } from '@/components/ColumnSettings';
+import { colLabel, useColumnSettings } from '@/components/ColumnSettings';
 import { CustomerSubLine } from '@/components/DocFields';
 import { tableEmpty } from '@/components/EmptyState';
 import { Stars } from '@/pages/customer/profile/ui';
@@ -1458,6 +1458,7 @@ export const FollowupTable: React.FC<{
   const colSet = useColumnSettings(
     `sales-followup-${boardNo}${filter.nurture ? '-nurture' : ''}`,
     cols,
+    // 各板块的列不同，这里列的是所有板块的次要列，只取当前板块有的（列设置对不存在的列名会报错）
     {
       hidden: [
         '价值',
@@ -1470,7 +1471,7 @@ export const FollowupTable: React.FC<{
         '客户反馈',
         '上次联系',
         '采购规律（系统推测）',
-      ],
+      ].filter((t) => cols.some((c) => colLabel(c) === t)),
     },
   );
 

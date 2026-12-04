@@ -11,13 +11,13 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { CopyPlus, Eye, Plus, Search, TriangleAlert } from 'lucide-react';
+import { Eye, Plus, Repeat, Search, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -26,10 +26,10 @@ import {
   MainCard,
   PageHeader,
   QuickFilters,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import {
   ModalTitle,
   PagedModelsModal,
@@ -40,7 +40,7 @@ import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
@@ -103,6 +103,7 @@ const QUICK_LOSS = 'loss';
 
 /** 收在「更多筛选」里的条件 */
 const MORE_KEYS = [
+  'receiptStatus',
   'source',
   'stockType',
   'customerType',
@@ -153,7 +154,7 @@ export const initial = (): Filters => {
 
 const OrderList: React.FC = () => {
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const goodsColors = useGoodsColors();
   const { message } = App.useApp();
   const access = useAccess();
@@ -312,7 +313,7 @@ const OrderList: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 182,
+      ...fillWidth(150),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -330,36 +331,33 @@ const OrderList: React.FC = () => {
         <div>
           <ProgressPill code={v} name={r.progressName} />
           {r.cancelReason && sub(r.cancelReason)}
+          {/* 先采购后收款是订单属性，放状态下面（「合计 · 收款」只留两行，D21） */}
+          {r.payLater && (
+            <div style={{ fontSize: 12, color: palette.orange }}>
+              先采购后收款
+            </div>
+          )}
         </div>
       ),
     },
+    // 合计与收款进度并成一列：金额第一行、进度第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
+    // lint-ui-ignore num-align: 金额下面一行是进度条或付款状态，整格左对齐
     {
-      title: '合计',
+      title: <HeadHelp title="合计 · 收款" help={HELP.receipt} />,
       dataIndex: 'totalAmount',
-      width: 140,
-      align: 'right',
+      width: 160,
       render: (v: number, r) => (
-        <b style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {formatAmount(v, r.currencyCode)}
-        </b>
-      ),
-    },
-    {
-      title: <HeadHelp title="收款进度" help={HELP.receipt} />,
-      key: 'receipt',
-      width: 150,
-      render: (_, r) => (
         <div>
+          <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {formatAmount(v, r.currencyCode)}
+          </b>
           <ReceiptProgress
+            inline
+            width={56}
             received={r.receivedAmount ?? 0}
             total={r.totalAmount}
             status={r.receiptStatus}
           />
-          {r.payLater && (
-            <span style={{ display: 'inline-block', marginTop: 4 }}>
-              <Pill tone="orange">先采购后收款</Pill>
-            </span>
-          )}
         </div>
       ),
     },
@@ -513,7 +511,7 @@ const OrderList: React.FC = () => {
             <b
               style={{
                 fontVariantNumeric: 'tabular-nums',
-                color: deltaOf(r.profit),
+                color: profitOf(r.profit),
               }}
             >
               {formatAmount(r.profit, 'CNY')}
@@ -547,17 +545,12 @@ const OrderList: React.FC = () => {
     {
       title: '来源单号',
       key: 'source',
-      width: 200,
+      width: 160,
       render: (_, r) => (
         <SourceNos refs={orderSourceRefs(r)} empty="手动创建" />
       ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     ...auditColumns<OrderListItem>(),
     {
       title: '操作',
@@ -573,14 +566,16 @@ const OrderList: React.FC = () => {
               icon: <Eye size={18} />,
               onClick: () => history.push(PATHS.order(r.id)),
             },
-            // 再下一单：复制这张订单的内容新建手动订单；费用订单没有型号，不提供
-            canManual &&
-              r.source !== 4 && {
-                key: 'reorder',
-                label: '再下一单',
-                icon: <CopyPlus size={18} />,
-                onClick: () => setReorderPick(r.id),
-              },
+            // 再下一单：按这张订单的型号新建手动订单（循环箭头，不用「复制」图标，免得像复制单号，UI-139 C9）；
+            // 费用订单没有型号，置灰写原因
+            canManual && {
+              key: 'reorder',
+              label: '再下一单',
+              icon: <Repeat size={18} />,
+              onClick: () => setReorderPick(r.id),
+              disabledReason:
+                r.source === 4 ? '费用订单没有型号，不能再下一单' : undefined,
+            },
           ]}
         />
       ),
@@ -593,7 +588,6 @@ const OrderList: React.FC = () => {
       'categories',
       'profit',
       'purchasers',
-      'source',
       'ownerName',
     ],
   });
@@ -634,7 +628,44 @@ const OrderList: React.FC = () => {
 
   return (
     <div>
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」 */}
       <PageHeader
+        summary={[
+          {
+            key: 'net',
+            label: '本月实收人民币',
+            value: stats?.monthNetCny,
+            currency: 'CNY',
+            sub:
+              stats &&
+              `线上 ${formatAmount(stats.monthOnlineCny, 'CNY')} · 线下 ${formatAmount(stats.monthOfflineCny, 'CNY')}`,
+          },
+          {
+            key: 'progress',
+            label: '进行中',
+            help: HELP.inProgress,
+            value: stats?.inProgressCount,
+            // 各阶段数量在「订单状态」下拉里也能看到，宽度不够时可以隐藏
+            sub: stats?.progressCounts.length
+              ? stats.progressCounts
+                  .map((c) => `${c.name} ${c.count}`)
+                  .join(' · ')
+              : undefined,
+            subHideable: true,
+          },
+          {
+            key: 'month',
+            label: '本月订单',
+            help: HELP.monthCount,
+            value: stats?.monthCount,
+          },
+          {
+            key: 'unassigned',
+            label: '未指定采购员',
+            help: HELP.unassigned,
+            value: stats?.unassignedCount,
+          },
+        ]}
         extra={
           (canFromPi || canManual) && (
             <Button
@@ -648,45 +679,6 @@ const OrderList: React.FC = () => {
         }
       />
 
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'net',
-              label: '本月实收人民币',
-              value: stats.monthNetCny,
-              currency: 'CNY',
-              sub: `线上 ${formatAmount(stats.monthOnlineCny, 'CNY')} · 线下 ${formatAmount(stats.monthOfflineCny, 'CNY')}`,
-            },
-            {
-              key: 'progress',
-              label: '进行中',
-              help: HELP.inProgress,
-              value: stats.inProgressCount,
-              // 各阶段数量在「订单状态」下拉里也能看到，宽度不够时可以隐藏
-              sub: stats.progressCounts.length
-                ? stats.progressCounts
-                    .map((c) => `${c.name} ${c.count}`)
-                    .join(' · ')
-                : undefined,
-              subHideable: true,
-            },
-            {
-              key: 'month',
-              label: '本月订单',
-              help: HELP.monthCount,
-              value: stats.monthCount,
-            },
-            {
-              key: 'unassigned',
-              label: '未指定采购员',
-              help: HELP.unassigned,
-              value: stats.unassignedCount,
-            },
-          ]}
-        />
-      )}
-
       <Form form={form} initialValues={initial()} component={false}>
         <FilterCard
           onSearch={search}
@@ -695,10 +687,16 @@ const OrderList: React.FC = () => {
             applyFilters(initial());
           }}
           moreCount={moreCount}
-          // 列宽 110：1366 宽时关键词、状态、日期、收款状态四项排一行（原型 A3）
-          minColumn={110}
           more={
             <>
+              {/* 1366 下第一行只放得下 5 格，收款状态收进更多筛选（UI-139 第 3 批用户决定） */}
+              {select('receiptStatus', '收款状态', [
+                ...Object.entries(RECEIPT_META).map(([k, v]) => ({
+                  value: Number(k),
+                  label: v.label,
+                })),
+                { value: PAY_LATER_OPEN, label: '先采购后收款未收款' },
+              ])}
               {select('source', '来源', [
                 { value: 1, label: 'PI 生成' },
                 { value: 2, label: '手动建单' },
@@ -771,13 +769,6 @@ const OrderList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select('receiptStatus', '收款状态', [
-            ...Object.entries(RECEIPT_META).map(([k, v]) => ({
-              value: Number(k),
-              label: v.label,
-            })),
-            { value: PAY_LATER_OPEN, label: '先采购后收款未收款' },
-          ])}
         </FilterCard>
       </Form>
 
@@ -795,6 +786,7 @@ const OrderList: React.FC = () => {
       ) : (
         <MainCard
           count={total}
+          unit="张"
           loading={loading}
           settings={cols.settings}
           quick={

@@ -1,10 +1,12 @@
-import { Eye, GitBranch, Search } from 'lucide-react';
+import { Eye, GitBranch } from 'lucide-react';
 import { history, Link, useLocation } from '@umijs/max';
-import { Input, Select, Table, type TableColumnsType } from 'antd';
+import { Select, Table, type TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { PageHeader } from '@/components/ListLayout';
+import { fillWidth } from '@/components/TableColumns';
+import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
+import { FilterCard, FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -12,7 +14,7 @@ import { formatDateTime } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { usePageSize, PAGER_STYLE } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { Card, CoverPill, NextCell, PriorityPill, useUsers } from '../components';
+import { CoverPill, NextCell, PriorityPill, useUsers } from '../components';
 import {
   COVER_NAMES,
   type Demand,
@@ -57,7 +59,8 @@ const CoverageModelsPage: React.FC = () => {
     ? Number(q.get('categoryId'))
     : undefined;
   const [f, setF] = useState<Filters>(() => fromUrl(q));
-  const [keywordInput, setKeywordInput] = useState('');
+  /** 搜索区还没点「查询」的条件；覆盖状态是状态类，切换即查，不经过这里（规范「搜索条件区」） */
+  const [draft, setDraft] = useState<Pick<Filters, 'priority' | 'ownerId' | 'stockoutDays' | 'keyword'>>(() => fromUrl(q));
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Demand[]>([]);
   const [total, setTotal] = useState(0);
@@ -78,7 +81,7 @@ const CoverageModelsPage: React.FC = () => {
       return;
     }
     setF(fromUrl(q));
-    setKeywordInput('');
+    setDraft(fromUrl(q));
   }, [q]);
 
   useEffect(() => {
@@ -189,26 +192,10 @@ const CoverageModelsPage: React.FC = () => {
     },
     // 110：五个字的人名不折行
     { title: '负责人', dataIndex: 'ownerName', width: 110, render: (v?: string) => v || '—' },
-    { title: '下一步行动 · 日期', key: 'next', width: 220, render: (_, d) => <NextCell d={d} /> },
+    // 下一步行动吃剩余宽度，宽屏时不被截断（UI-139 C10）
+    { title: '下一步行动 · 日期', key: 'next', ...fillWidth(220), render: (_, d) => <NextCell d={d} /> },
     ...auditColumns<Demand>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, d) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.demand(d.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的型号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('supply-chain-coverage-models', columns, { hidden: ['备选', '最近证据'] });
 
@@ -234,58 +221,74 @@ const CoverageModelsPage: React.FC = () => {
             )
           )
         }
-        extra={
-          <>
+      />
+      <FilterCard
+        onSearch={() =>
+          change({
+            priority: draft.priority,
+            ownerId: draft.ownerId,
+            stockoutDays: draft.stockoutDays,
+            keyword: draft.keyword,
+          })
+        }
+        onReset={() => {
+          setDraft({ keyword: '' });
+          change({ priority: undefined, ownerId: undefined, stockoutDays: undefined, coverage: undefined, keyword: '' });
+        }}
+        moreCount={draft.stockoutDays ? 1 : 0}
+        more={
+          <FilterField label="无货">
             <Select
               allowClear
-              style={{ width: 120 }}
-              placeholder="优先级"
-              value={f.priority}
-              onChange={(v) => change({ priority: v })}
-              options={[3, 2, 1].map((k) => ({ value: k, label: PRIORITY_NAMES[k] }))}
-            />
-            <Select
-              allowClear
-              style={{ width: 150 }}
-              placeholder="覆盖状态"
-              value={f.coverage}
-              onChange={(v) => change({ coverage: v })}
-              options={[4, 3, 2, 1].map((k) => ({ value: k, label: COVER_NAMES[k] }))}
-            />
-            <Select
-              allowClear
-              style={{ width: 140 }}
-              placeholder="负责人"
-              showSearch={{ optionFilterProp: 'label' }}
-              value={f.ownerId}
-              onChange={(v) => change({ ownerId: v })}
-              options={users}
-            />
-            <Select
-              allowClear
-              style={{ width: 140 }}
-              placeholder="无货"
-              value={f.stockoutDays}
-              onChange={(v) => change({ stockoutDays: v })}
+              placeholder="全部"
+              aria-label="无货"
+              value={draft.stockoutDays}
+              onChange={(v) => setDraft((d) => ({ ...d, stockoutDays: v }))}
               options={[30, 90].map((d) => ({ value: d, label: `近 ${d} 天无货` }))}
             />
-            <Input
-              allowClear
-              prefix={<Search size="1em" />}
-              placeholder="型号"
-              style={{ width: 220 }}
-              value={keywordInput}
-              onChange={(e) => {
-                setKeywordInput(e.target.value);
-                if (!e.target.value && f.keyword) change({ keyword: '' });
-              }}
-              onPressEnter={() => change({ keyword: keywordInput })}
-            />
-            <div style={{ marginLeft: 'auto' }}>{columnsSet.settings}</div>
-          </>
+          </FilterField>
         }
-      />
-      <Card style={{ overflow: 'hidden' }}>
+      >
+        <FilterField label="型号" span={2}>
+          <KeywordInput
+            placeholder="型号"
+            aria-label="型号"
+            value={draft.keyword}
+            onChange={(e) => setDraft((d) => ({ ...d, keyword: e.target.value }))}
+            onPressEnter={() => change({ ...draft })}
+          />
+        </FilterField>
+        <FilterField label="覆盖状态">
+          <StatusSelect<number>
+            aria-label="覆盖状态"
+            value={f.coverage}
+            onChange={(v) => change({ coverage: v })}
+            options={[4, 3, 2, 1].map((k) => ({ value: k, label: COVER_NAMES[k] }))}
+          />
+        </FilterField>
+        <FilterField label="优先级">
+          <Select
+            allowClear
+            placeholder="全部"
+            aria-label="优先级"
+            value={draft.priority}
+            onChange={(v) => setDraft((d) => ({ ...d, priority: v }))}
+            options={[3, 2, 1].map((k) => ({ value: k, label: PRIORITY_NAMES[k] }))}
+          />
+        </FilterField>
+        <FilterField label="负责人">
+          <Select
+            allowClear
+            placeholder="全部"
+            aria-label="负责人"
+            showSearch={{ optionFilterProp: 'label' }}
+            value={draft.ownerId}
+            onChange={(v) => setDraft((d) => ({ ...d, ownerId: v }))}
+            options={users}
+          />
+        </FilterField>
+      </FilterCard>
+      <MainCard count={error ? undefined : total} unit="个型号" loading={loading} settings={columnsSet.settings}>
         <Table<Demand>
           rowKey="id"
           loading={loading}
@@ -299,18 +302,17 @@ const CoverageModelsPage: React.FC = () => {
               : tableEmpty('没有符合条件的型号', loading),
           }}
           pagination={{
-...PAGER_STYLE,
+            ...PAGER_STYLE,
             current: f.page,
             pageSize,
             total,
-            showTotal: (t) => `共 ${t} 条`,
             onChange: (p, s) => {
               setF((o) => ({ ...o, page: s === pageSize ? p : 1 }));
               setPageSize(s);
             },
           }}
         />
-      </Card>
+      </MainCard>
     </div>
   );
 };

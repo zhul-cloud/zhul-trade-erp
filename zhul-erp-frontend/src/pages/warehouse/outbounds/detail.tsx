@@ -63,7 +63,7 @@ const OutboundDetailPage: React.FC = () => {
   const [ob, setOb] = useState<Outbound>();
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<Dialog>();
-  /** 交快递的单：合并打包的整组一起交 */
+  /** 交货代的单：合并打包的整组一起交 */
   const [handing, setHanding] = useState<Outbound[]>([]);
   usePageTitle(ob ? `销售出库单 ${ob.obNo}` : undefined, ob?.obNo);
 
@@ -199,7 +199,7 @@ const OutboundDetailPage: React.FC = () => {
           {
             key: 'undo',
             icon: <RotateCcw size={16} />,
-            label: '撤销交快递',
+            label: '撤销交货代',
             danger: true,
           },
         ]
@@ -230,7 +230,7 @@ const OutboundDetailPage: React.FC = () => {
             {formatDateTime(ob.createTime).slice(0, 16)} 创建
           </>
         }
-        // 页头操作（照销售订单详情）：打包或交快递为主按钮，修改通知、修改装箱、拆开为文字按钮，撤回、撤销交快递收进「更多」
+        // 页头操作（照销售订单详情）：打包或交货代为主按钮，修改通知、修改装箱、拆开为文字按钮，撤回、撤销交货代收进「更多」
         extra={
           <>
             {ob.status === 1 && canNotice && ob.source === 1 && (
@@ -289,7 +289,7 @@ const OutboundDetailPage: React.FC = () => {
             )}
             {ob.status === 2 && canPack && (
               <Button type="primary" onClick={openHandOver}>
-                交快递
+                交货代
               </Button>
             )}
           </>
@@ -333,7 +333,7 @@ const OutboundDetailPage: React.FC = () => {
               </b>
               <div style={{ marginTop: 4, fontSize: 13, color: palette.sub }}>
                 {mates.length + 1}{' '}
-                张单要一起交快递、一起放进出运单；业务员要修改或撤回发货通知时，先在这里「拆开」。
+                张单要一起交货代、一起放进出运单；业务员要修改或撤回发货通知时，先在这里「拆开」。
               </div>
             </div>
           )}
@@ -477,7 +477,7 @@ const OutboundDetailPage: React.FC = () => {
                       : formatAmount(ob.courier.freight, 'CNY'),
                 },
                 { label: '垫付人', value: ob.courier.payerName },
-                { label: '交快递日期', value: ob.courier.sentDate },
+                { label: '寄出日期', value: ob.courier.sentDate },
                 {
                   label: '同一票',
                   hidden: sameTicket.length === 0,
@@ -562,15 +562,15 @@ const OutboundDetailPage: React.FC = () => {
       />
       <ReasonModal
         open={dialog === 'undo'}
-        title={`撤销交快递 · ${ob.obNo}`}
-        description="撤销后销售出库单回到「待交快递」，订单型号进度随之回退；共用快递的其他销售出库单重新分摊运费。"
+        title={`撤销交货代 · ${ob.obNo}`}
+        description="撤销后销售出库单回到「待交货代」，订单型号进度随之回退；共用快递的其他销售出库单重新分摊运费。"
         okText="撤销"
         danger
         onCancel={close}
         onOk={async (reason) => {
           try {
             await outboundApi.undoHandOver(ob.id, reason);
-            message.success('已撤销交快递');
+            message.success('已撤销交货代');
             done();
           } catch (e) {
             message.error(readBizError(e).message);

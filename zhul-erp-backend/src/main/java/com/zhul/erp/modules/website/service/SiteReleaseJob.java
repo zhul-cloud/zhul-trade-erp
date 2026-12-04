@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 发布单定时任务（design 第 9 条）：每 30 秒先跑看门狗（执行中超过 40 分钟标为失败），再给有排队发布单的站点派发。
+ * 发布单定时任务（design 第 9 条）：每 30 秒先跑看门狗（执行中超过 40 分钟标为失败），发布服务启用时再给有排队发布单的站点派发。
  * 定时任务没有登录上下文：平台范围查询，再按发布单所属公司 runAs 处理。
  */
 @Slf4j
@@ -33,13 +33,13 @@ public class SiteReleaseJob {
 
     @Scheduled(fixedDelay = 30_000L, initialDelay = 30_000L)
     public void tick() {
-        if (!client.enabled()) {
-            return;
-        }
+        // 看门狗不依赖发布服务：服务停用或没配置时，执行中的发布单、导入比对任务也要按时标为失败，不能一直卡在执行中（UI-139）
         TenantScope.platform(() -> {
             watchdog(LocalDateTime.now());
             imports.watchdog(LocalDateTime.now());
-            dispatchQueued();
+            if (client.enabled()) {
+                dispatchQueued();
+            }
         });
     }
 
@@ -48,10 +48,15 @@ public class SiteReleaseJob {
                 .eq(WebsiteReleaseDO::getStatus, WebsiteConstants.RELEASE_RUNNING)
                 .lt(WebsiteReleaseDO::getStartedAt, now.minusMinutes(WebsiteConstants.RELEASE_TIMEOUT_MINUTES)));
         for (WebsiteReleaseDO r : stale) {
-            TenantContext.runAs(r.getTenantId(), () -> callback.finishFailed(r.getId(), r.getJobNo(),
-                    callback.runningStep(r.getId(), r.getJobNo()),
-                    "超过 " + WebsiteConstants.RELEASE_TIMEOUT_MINUTES + " 分钟没有完成，已标为失败"));
-            log.warn("独立站发布单超时，releaseNo={}", r.getReleaseNo());
+            // 一张单出错不影响其他单和后面的导入看门狗、派发
+            try {
+                TenantContext.runAs(r.getTenantId(), () -> callback.finishFailed(r.getId(), r.getJobNo(),
+                        callback.runningStep(r.getId(), r.getJobNo()),
+                        "超过 " + WebsiteConstants.RELEASE_TIMEOUT_MINUTES + " 分钟没有完成，已标为失败"));
+                log.warn("独立站发布单超时，releaseNo={}", r.getReleaseNo());
+            } catch (RuntimeException e) {
+                log.error("独立站发布单超时处理失败，releaseNo={}", r.getReleaseNo(), e);
+            }
         }
     }
 

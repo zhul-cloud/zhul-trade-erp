@@ -1,7 +1,6 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
-  App,
   Button,
   Checkbox,
   DatePicker,
@@ -11,23 +10,21 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { orderApi, readBizError } from '@/pages/sales/service';
@@ -36,6 +33,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount, formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import RefundModal from './RefundModal';
@@ -138,7 +136,6 @@ const PickOrderModal: React.FC<{
 
 /** 财务管理 → 退款单：给客户的退款，冲减订单毛利 */
 const RefundPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canEdit = !!access['finance:refund:edit'];
@@ -191,6 +188,8 @@ const RefundPage: React.FC = () => {
   };
   const [sum, setSum] = useState<RefundTotals>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [soId, setSoId] = useState<number>();
   const [view, setView] = useState<'refunds' | 'requests'>(() =>
@@ -209,8 +208,11 @@ const RefundPage: React.FC = () => {
     loadPending();
   }, [loadPending]);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     const q = {
       keyword: query || undefined,
       reason,
@@ -225,13 +227,20 @@ const RefundPage: React.FC = () => {
         refundApi.page({ ...q, page, pageSize }),
         refundApi.totals(q),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setSum(t);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      // 汇总按当前条件算：取失败时不留上一次条件的数（UI-139 harden）
+      setSum(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [
     query,
@@ -242,7 +251,7 @@ const RefundPage: React.FC = () => {
     method,
     page,
     pageSize,
-    message,
+    latest,
   ]);
 
   useEffect(() => {
@@ -259,20 +268,28 @@ const RefundPage: React.FC = () => {
       dataIndex: 'refundNo',
       width: 150,
       fixed: 'left',
+      // 迁移来的单据在单号下标「迁移」（原来挂在只有「查看」的操作列里，同采购订单，UI-139 C9）
       render: (v: string, r) => (
-        <CopyText text={v}>
-          <button
-            type="button"
-            className="zhul-link"
-            style={{
-              whiteSpace: 'nowrap',
-              textDecoration: r.status === 2 ? 'line-through' : undefined,
-            }}
-            onClick={() => history.push(DOC_PATHS.refund(r.id))}
-          >
-            {v}
-          </button>
-        </CopyText>
+        <div>
+          <CopyText text={v}>
+            <button
+              type="button"
+              className="zhul-link"
+              style={{
+                whiteSpace: 'nowrap',
+                textDecoration: r.status === 2 ? 'line-through' : undefined,
+              }}
+              onClick={() => history.push(DOC_PATHS.refund(r.id))}
+            >
+              {v}
+            </button>
+          </CopyText>
+          {r.migrated && (
+            <div style={{ marginTop: 4 }}>
+              <MigratedPill migrated />
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -366,37 +383,40 @@ const RefundPage: React.FC = () => {
       ),
     },
     ...auditColumns<Refund>(),
-    {
-      title: '操作',
-      key: 'op',
-      // 迁移来的单据在图标后标「迁移」
-      width: rowActionsWidth(1) + 48,
-      fixed: 'right',
-      render: (_, r) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <RowActions
-            inline={[
-              {
-                key: 'view',
-                label: '查看',
-                icon: <Eye size={18} />,
-                onClick: () => history.push(DOC_PATHS.refund(r.id)),
-              },
-            ]}
-          />
-          {r.migrated && <MigratedPill migrated />}
-        </span>
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-refunds', columns, {
-    hidden: ['人民币', '类型', '来源单号', '去向'],
+    hidden: ['人民币', '类型', '去向'],
   });
 
   return (
     <div>
       <PageHeader
         help={HELP.page}
+        // 列表指标只走 PageHeader 的 summary（UI-139 C15）：原来直接铺在页面底色上；只属于「退款单」页签
+        summary={
+          view === 'refunds'
+            ? [
+                {
+                  key: 'afterSales',
+                  label: '售后退款',
+                  value: sum?.afterSales,
+                  currency: 'CNY',
+                  sub:
+                    sum &&
+                    `${sum.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum.toCredit ?? 0, 'CNY')}`,
+                },
+                {
+                  key: 'withdraw',
+                  label: '余额提现',
+                  help: HELP.withdraw,
+                  value: sum?.withdraw,
+                  currency: 'CNY',
+                  sub: sum && `${sum.withdrawCount ?? 0} 笔`,
+                },
+              ]
+            : undefined
+        }
         extra={
           canEdit && (
             <Button
@@ -426,25 +446,6 @@ const RefundPage: React.FC = () => {
         />
       ) : (
         <>
-          <SummaryBar
-            items={[
-              {
-                key: 'afterSales',
-                label: '售后退款',
-                value: sum?.afterSales ?? 0,
-                currency: 'CNY',
-                sub: `${sum?.afterSalesCount ?? 0} 笔 · 其中转客户余额 ${formatAmount(sum?.toCredit ?? 0, 'CNY')}`,
-              },
-              {
-                key: 'withdraw',
-                label: '余额提现',
-                help: HELP.withdraw,
-                value: sum?.withdraw ?? 0,
-                currency: 'CNY',
-                sub: `${sum?.withdrawCount ?? 0} 笔`,
-              },
-            ]}
-          />
           <FilterCard
             onSearch={apply}
             onReset={reset}
@@ -529,7 +530,8 @@ const RefundPage: React.FC = () => {
           </FilterCard>
           <MainCard
             settings={columnsSet.settings}
-            count={total}
+            count={error ? undefined : total}
+            unit="张"
             loading={loading}
           >
             <Table<Refund>
@@ -538,7 +540,13 @@ const RefundPage: React.FC = () => {
               columns={columnsSet.columns}
               dataSource={rows}
               locale={{
-                emptyText: tableEmpty('没有符合条件的退款单', loading),
+                emptyText: listEmpty({
+                  loading,
+                  error,
+                  onRetry: load,
+                  filtered: true,
+                  noun: '退款单',
+                }),
               }}
               scroll={{ x: tableScrollX(columnsSet.columns) }}
               pagination={{

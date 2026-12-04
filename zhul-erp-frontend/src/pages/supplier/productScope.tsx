@@ -8,6 +8,7 @@ import {
   categoryApi,
 } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import type { SupplierProductScope } from './service';
 
 /** 主营品牌最多 50 个，与后端一致 */
@@ -62,13 +63,13 @@ export function useScopeCatalog() {
 export const categoryGroups = (tree: Category[], selected: number[] = []) =>
   tree
     .map((top) => ({
-      label: top.categoryNameZh || top.categoryName,
+      label: categoryLabel(top),
       title: top.categoryName,
       options: (top.children ?? [])
         .filter((c) => c.status === 1 || selected.includes(c.id))
         .map((c) => ({
           value: c.id,
-          label: c.categoryNameZh || c.categoryName,
+          label: categoryLabel(c),
           disabled: c.status !== 1,
         })),
     }))
@@ -80,7 +81,7 @@ export const topCategoryOptions = (tree: Category[], selected: number[] = []) =>
     .filter((c) => c.status === 1 || selected.includes(c.id))
     .map((c) => ({
       value: c.id,
-      label: c.categoryNameZh || c.categoryName,
+      label: categoryLabel(c),
       disabled: c.status !== 1,
     }));
 

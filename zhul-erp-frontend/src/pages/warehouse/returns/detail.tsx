@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { Ellipsis, RotateCcw } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -15,8 +16,10 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
+import EllipsisText from '@/components/EllipsisText';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { fillWidth } from '@/components/TableColumns';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -84,6 +87,12 @@ const ReturnReceiptDetail: React.FC = () => {
   };
   const dispsOf = (itemId: number) =>
     r.dispositions.filter((d) => d.itemId === itemId);
+  /** 数量下面一行的次要数（12 号次要色） */
+  const qtySub = (text: string) => (
+    <div style={{ fontSize: 12, color: palette.mute, whiteSpace: 'nowrap' }}>
+      {text}
+    </div>
+  );
 
   const columns: TableColumnsType<ReturnReceiptItem> = [
     {
@@ -98,46 +107,57 @@ const ReturnReceiptDetail: React.FC = () => {
       width: 200,
       render: (_, x) => <DocModelCell model={x.model} brand={x.brand} />,
     }),
+    // 主栏（1366 下宽 664）不横向滚动（D77，UI-139 C10）：已处理并到退货下、合格并到实收下，
+    // 说明并到去向下；去向不写宽度，吃剩余空间
     {
-      title: '退货',
+      title: '退货 · 已处理',
       align: 'right' as const,
       dataIndex: 'quantity',
-      width: 70,
+      width: 96,
+      render: (v: number, x) => (
+        <div>
+          {v}
+          {qtySub(`已处理 ${x.disposedQty ?? 0}`)}
+        </div>
+      ),
     },
     {
-      title: '实收',
+      title: '实收 · 合格',
       align: 'right' as const,
       dataIndex: 'receivedQty',
-      width: 70,
-      render: (v) => v ?? '—',
+      width: 96,
+      render: (v: number | undefined, x) => (
+        <div>
+          {v ?? '—'}
+          {v != null && qtySub(`合格 ${x.qualifiedQty ?? '—'}`)}
+        </div>
+      ),
     },
     {
-      title: '合格',
-      align: 'right' as const,
-      dataIndex: 'qualifiedQty',
-      width: 70,
-      render: (v) => v ?? '—',
-    },
-    {
-      title: '已处理',
-      align: 'right' as const,
-      dataIndex: 'disposedQty',
-      width: 80,
-    },
-    {
-      title: '去向',
+      title: '去向 · 说明',
       key: 'disp',
-      width: 280,
+      ...fillWidth(184),
       render: (_, x) => {
         const list = dispsOf(x.id);
+        const note = x.note ? (
+          <EllipsisText
+            text={`说明：${x.note}`}
+            style={{ fontSize: 12, color: palette.mute }}
+          />
+        ) : null;
         if (list.length === 0)
-          return r.receivedDate ? (
-            <span style={{ color: palette.orange }}>未处理</span>
-          ) : (
-            <span style={{ color: palette.mute }}>—</span>
+          return (
+            <div style={{ minWidth: 0 }}>
+              {r.receivedDate ? (
+                <CellAlert>未处理</CellAlert>
+              ) : (
+                <span style={{ color: palette.mute }}>—</span>
+              )}
+              {note}
+            </div>
           );
         return (
-          <div style={{ display: 'grid', gap: 4 }}>
+          <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
             {list.map((d) => (
               <div
                 key={d.id}
@@ -164,15 +184,10 @@ const ReturnReceiptDetail: React.FC = () => {
                 </span>
               </div>
             ))}
+            {note}
           </div>
         );
       },
-    },
-    {
-      title: '说明',
-      dataIndex: 'note',
-      width: 160,
-      render: (v?: string) => v || '—',
     },
   ];
 

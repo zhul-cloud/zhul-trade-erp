@@ -341,7 +341,8 @@ const CategoryPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('product-category', columns, {
-    hidden: ['目的国关税参考', '中文简介', '排序', '行业'],
+    // 品类编码是内部代号、层级已由树形缩进表达，默认收进「列」（UI-139 C11）
+    hidden: ['品类编码', '层级', '目的国关税参考', '中文简介', '排序', '行业'],
   });
 
   const locked = !!editing && editing.productCount > 0;

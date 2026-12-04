@@ -15,6 +15,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CountryText } from '@/components/CountryText';
 import { PageHeader } from '@/components/ListLayout';
@@ -460,23 +461,13 @@ const OpportunityDetailPage: React.FC = () => {
           })}
         </div>
         {isActive && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: '8px 12px',
-              borderRadius: 8,
-              fontSize: 13,
-              color: palette.sub,
-              background: palette.greenSoft,
-            }}
-          >
-            <Trophy size="1em" style={{ color: palette.green }} />{' '}
-            <b style={{ color: palette.green }}>
+          <Callout icon={<Trophy size="1em" />} style={{ marginTop: 12 }}>
+            <b style={{ color: palette.ink }}>
               收款到账后系统自动赢单，不用手动标记。
             </b>{' '}
             发 PI 后自动推进到 {last ? `${last.code} ${last.name}` : '最后阶段'}
             ；记跟进勾选「客户给了反馈 / 在谈条件」自动推进到 S5 / S6。
-          </div>
+          </Callout>
         )}
         <div style={{ marginTop: 8, fontSize: 12, color: palette.mute }}>
           可以前进或退回到任一阶段；S1、S2 没做成标记无效，S3 起标记输单。

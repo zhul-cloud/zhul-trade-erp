@@ -85,7 +85,7 @@ public class SourcingExcelServiceImpl implements SourcingExcelService {
     private static final Pattern NO_STOCK = Pattern.compile("无货|没货|缺货|断货");
     private static final String[][] SECTIONS = {{"淘宝", "1"}, {"1688", "2"}, {"闲鱼", "3"}};
     private static final String[] GUIDE = {
-        "注：左侧为模版，请按实际询价结果填写！", "", "各字段填写规范如下：", "",
+        "注：左侧为模板，请按实际询价结果填写！", "", "各字段填写规范如下：", "",
         "【型号】", "- 第一行型号已填好；同一型号多条报价，在下面空行继续填，型号可留空", "",
         "【单价】", "- 填写人民币单价，默认不含税，只填数字", "- 店家只给含税价时写「含税」，如：113含税；税率不是 13% 时写明，如：113含税3%", "- 没有货在单价里写「无货」", "",
         "【货况】", "- 从下拉中选择：%s", "",
@@ -188,7 +188,7 @@ public class SourcingExcelServiceImpl implements SourcingExcelService {
             lines.add("难度：" + difficultyLabel(i.getDifficulty()));
         }
         lines.add("");
-        lines.add("💬 询价模版");
+        lines.add("💬 询价模板");
         for (InquiryItemDO i : items) {
             lines.add(StringUtils.hasText(i.getInquiryScript()) ? i.getInquiryScript() : MyTaskServiceImpl.defaultScript(i));
         }

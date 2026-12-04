@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Alert, App, Button, Segmented, Skeleton, Table, Tooltip } from 'antd';
 import { CircleAlert, Download, FilePlus, Info, Settings } from 'lucide-react';
@@ -374,7 +374,27 @@ const VoucherMonthPage: React.FC = () => {
     load,
   );
 
-  if (error) return <ErrorHint page message={error} onRetry={load} />;
+  // 还没结账等原因：保留页头，给去结账的入口（UI-139 C5）；网络、服务出错仍是原因加重试
+  if (error)
+    return (
+      <div>
+        <PageHeader title={`${month} 业务凭证`} />
+        <ErrorHint
+          page
+          message={error}
+          onRetry={load}
+          action={
+            // 只有「还没结账」才给去结账（VoucherService 的原话）；不存在、无权限、业务限制时这个按钮解决不了问题（UI-139 harden）
+            access.financePeriods &&
+            /还没结账|未结账|尚未结账/.test(error) && (
+              <Button onClick={() => history.push(`/finance/periods/${month}`)}>
+                去结账
+              </Button>
+            )
+          }
+        />
+      </div>
+    );
   if (!d) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const exported = (d.exportCount ?? 0) > 0;

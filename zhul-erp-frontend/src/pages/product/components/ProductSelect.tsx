@@ -1,5 +1,6 @@
-import { Select, Tag } from 'antd';
+import { Select } from 'antd';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pill } from '@/components/Pill';
 import { type ProductOption, productApi } from '../service';
 
 /**
@@ -98,9 +99,9 @@ export const ProductSelect: React.FC<{
         <span>
           {o.label}
           {o.data.candidate && (
-            <Tag color="orange" style={{ marginInlineStart: 6 }}>
-              候选
-            </Tag>
+            <span style={{ marginInlineStart: 6 }}>
+              <Pill tone="orange">候选</Pill>
+            </span>
           )}
         </span>
       )}
