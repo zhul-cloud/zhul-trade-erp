@@ -11,7 +11,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { docHref } from '@/pages/warehouse/inventoryService';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatAmount, formatDateTime, formatRate } from '@/utils/format';
 import {
   AccountDrawer,
   CategoryPill,
@@ -256,7 +256,7 @@ const Entries: React.FC<{ v: Voucher }> = ({ v }) => {
         {foreign && (
           <div style={{ fontSize: 12, color: palette.sub }}>
             {e.currencyCode} {plain(e.origAmount)} ×{' '}
-            {Number(e.exchangeRate ?? 0).toFixed(6)}
+            {formatRate(e.exchangeRate)}
             {v.category === 7 && e.credit != null ? ' 账面' : ''}
           </div>
         )}
