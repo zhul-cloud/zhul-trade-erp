@@ -517,6 +517,52 @@ describe('更多筛选的条件胶囊', () => {
     expect(await screen.findByText('编码：A1')).toBeTruthy();
   });
 
+  it('自定义选择器挂了 chipText：收起后按名称出胶囊，点 × 调它的 onChange 清空再查询（UI-139 第 4 批）', async () => {
+    // 模拟供应商选择：值是 ID，名称由 chipText 查出来
+    const Picker = (p: { value?: number; onChange: (v?: number) => void }) =>
+      h(
+        'button',
+        { type: 'button', onClick: () => p.onChange(12) },
+        `选择 ${p.value ?? ''}`,
+      );
+    Object.assign(Picker, {
+      chipText: (v: unknown) => (v === 12 ? '华芯电子' : ''),
+    });
+    const onSearch = jest.fn();
+    const Wrap = () => {
+      const [id, setId] = useState<number>();
+      return h(
+        'div',
+        null,
+        h(FilterCard, {
+          onSearch: () => onSearch(id),
+          more: h(FilterField, {
+            label: '供应商',
+            children: h(Picker, { value: id, onChange: setId }),
+          }),
+          children: h(FilterField, {
+            label: '关键词',
+            children: h(Input, { 'aria-label': '关键词' }),
+          }),
+        }),
+        h(MainCard, { children: h('div', null, '表格') }),
+      );
+    };
+    render(h(App, null, h(Wrap)));
+    toggleMore();
+    fireEvent.click(screen.getByRole('button', { name: /选择/ }));
+    query();
+    toggleMore();
+    expect(await screen.findByText('供应商：华芯电子')).toBeTruthy();
+    onSearch.mockClear();
+    fireEvent.click(
+      screen.getByRole('button', { name: '去掉条件 供应商：华芯电子' }),
+    );
+    await act(async () => {});
+    expect(screen.queryByText('供应商：华芯电子')).toBeNull();
+    expect(onSearch).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('同一页两组搜索条件区和主卡互不串', async () => {
     render(
       h(

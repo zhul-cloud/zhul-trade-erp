@@ -1,13 +1,19 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import SourceNos, { hasSourceNo, listHref } from './SourceNos';
+import SourceNos, {
+  hasSourceNo,
+  listHref,
+  supplierListHref,
+  useUrlFilter,
+} from './SourceNos';
 
+let mockSearch = '';
 jest.mock('@umijs/max', () => {
   const R = jest.requireActual('react');
   return {
     Link: ({ to, children }: any) =>
       R.createElement('a', { href: to }, children),
-    useLocation: () => ({ search: '' }),
+    useLocation: () => ({ search: mockSearch }),
   };
 });
 
@@ -81,4 +87,26 @@ it('没有详情页的单据链到列表并按单号筛选', () => {
   expect(listHref('/purchase/shipments', 'SD 01')).toBe(
     '/purchase/shipments?keyword=SD+01',
   );
+});
+
+/** 供应商详情「在列表中打开」（UI-139 第 4 批，原型 R46 方案 B） */
+it('带供应商打开列表：地址带 supplierId（可带页签），列表读出数字 ID；不是正整数的不算', () => {
+  expect(supplierListHref('/purchase/orders', 5)).toBe(
+    '/purchase/orders?supplierId=5',
+  );
+  expect(supplierListHref('/warehouse/receipts', 5, 'received')).toBe(
+    '/warehouse/receipts?supplierId=5&tab=received',
+  );
+  let got: Record<string, unknown> | undefined;
+  const Probe = () => {
+    got = useUrlFilter();
+    return null;
+  };
+  mockSearch = '?supplierId=5&tab=received';
+  render(React.createElement(Probe));
+  expect(got).toEqual({ keyword: '', tab: 'received', supplierId: 5 });
+  mockSearch = '?supplierId=abc';
+  render(React.createElement(Probe));
+  expect(got?.supplierId).toBeUndefined();
+  mockSearch = '';
 });

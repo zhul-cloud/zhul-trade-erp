@@ -6,7 +6,7 @@ import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
 import {
@@ -18,7 +18,11 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
-import { auditColumns } from '@/pages/purchase/components';
+import {
+  auditColumns,
+  SupplierPicker,
+  useSupplierName,
+} from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
 import { DOC_PATHS } from '@/pages/warehouse/components';
@@ -28,8 +32,6 @@ import { formatAmount, formatRate } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { PAY_WAY_TONE } from '../payables/payMethod';
-import { PAY_CHANNEL_NAMES } from '../payables/payQr';
 import {
   METHOD,
   type Payment,
@@ -37,6 +39,7 @@ import {
   type PaymentStats,
   paymentApi,
 } from '../payables/service';
+import { PaymentMethodCell, PaymentStatusCell } from './cells';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
@@ -48,6 +51,8 @@ interface Filters {
   currencyCode?: string;
   kind?: number;
   showVoid: boolean;
+  /** 收款方为该供应商 */
+  supplierId?: number;
 }
 
 /** 帮助文字：help-texts.md「付款管理」，关键词范围以 search-scope.md 为准 */
@@ -67,8 +72,16 @@ const initial = (): Filters => ({
 /** 财务管理 → 付款单：公司对公与员工垫付的付款、供应商退款；登记人或财务可以作废 */
 const PaymentRecords: React.FC = () => {
   const { palette } = useAppTheme();
-  const [draft, setDraft] = useState<Filters>(initial);
-  const [filters, setFilters] = useState<Filters>(initial);
+  // 从供应商详情「在列表中打开」带供应商来：按供应商看全部日期（与详情页签的张数一致），重置回默认视图
+  const url = useUrlFilter();
+  const [start] = useState<Filters>(() =>
+    url.supplierId
+      ? { ...initial(), range: null, supplierId: url.supplierId }
+      : initial(),
+  );
+  useSupplierName(url.supplierId);
+  const [draft, setDraft] = useState<Filters>(start);
+  const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Payment[]>([]);
@@ -92,6 +105,7 @@ const PaymentRecords: React.FC = () => {
       currencyCode: filters.currencyCode,
       kind: filters.kind,
       showVoid: filters.showVoid || undefined,
+      supplierId: filters.supplierId,
     };
     try {
       const [res, s] = await Promise.all([
@@ -173,17 +187,7 @@ const PaymentRecords: React.FC = () => {
       title: '状态',
       key: 'status',
       width: 140,
-      render: (_, r) =>
-        r.voided ? (
-          <div>
-            <Pill tone="mute">已作废</Pill>
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              {r.voidReason}
-            </div>
-          </div>
-        ) : (
-          <Pill tone="green">有效</Pill>
-        ),
+      render: (_, r) => <PaymentStatusCell row={r} />,
     },
     {
       title: '金额',
@@ -293,21 +297,7 @@ const PaymentRecords: React.FC = () => {
       title: '付款方式',
       key: 'method',
       width: 110,
-      render: (_, r) =>
-        r.kind === 2 ? (
-          '—'
-        ) : r.method === METHOD.ADVANCE ? (
-          <Pill tone={PAY_WAY_TONE.advance}>员工垫付</Pill>
-        ) : r.method === METHOD.PRIVATE ? (
-          <Pill tone={PAY_WAY_TONE.private}>
-            私对私
-            {r.payChannel && r.payChannel !== 1
-              ? ` · ${PAY_CHANNEL_NAMES[r.payChannel]}`
-              : ''}
-          </Pill>
-        ) : (
-          <Pill tone={PAY_WAY_TONE.public}>公司对公</Pill>
-        ),
+      render: (_, r) => <PaymentMethodCell row={r} />,
     },
     {
       title: '账户 / 垫付人',
@@ -394,10 +384,19 @@ const PaymentRecords: React.FC = () => {
             filters.kind,
             filters.currencyCode,
             filters.showVoid || undefined,
+            filters.supplierId,
           ].filter((v) => v != null).length
         }
         more={
           <>
+            <FilterField label="供应商">
+              <SupplierPicker
+                aria-label="供应商"
+                placeholder="全部"
+                value={draft.supplierId}
+                onChange={(id) => setDraft({ ...draft, supplierId: id })}
+              />
+            </FilterField>
             <FilterField label="垫付人账号">
               <Input
                 allowClear

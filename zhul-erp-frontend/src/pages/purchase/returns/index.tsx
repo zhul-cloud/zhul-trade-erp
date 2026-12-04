@@ -33,7 +33,7 @@ import { formatAmount } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { auditColumns, PATHS } from '../components';
+import { auditColumns, PATHS, useSupplierName } from '../components';
 import { ShipModal } from './dialogs';
 import {
   PR_SOURCE_OPTIONS,
@@ -68,10 +68,16 @@ const PurchaseReturnsPage: React.FC = () => {
   const url = useUrlFilter();
   const users = useUserOptions();
   const [form] = Form.useForm<Filters>();
-  // 默认看待寄出；从别的单据带单号跳来时看全部
+  // 默认看待寄出；从别的单据带单号跳来、从供应商详情「在列表中打开」带供应商来时看全部
   const [defaults] = useState<Filters>(() =>
-    url.keyword ? { keyword: url.keyword } : { status: PR_STATUS.PENDING },
+    url.keyword
+      ? { keyword: url.keyword }
+      : url.supplierId
+        ? { supplierId: url.supplierId }
+        : { status: PR_STATUS.PENDING },
   );
+  // 带来的供应商不在搜索结果里时，下拉用它的名称回显，不显示成 ID
+  const urlSupplierName = useSupplierName(url.supplierId);
   const [filters, setFilters] = useState<Filters>(defaults);
   const [supplierOptions, setSupplierOptions] = useState<
     { value: number; label: string }[]
@@ -297,7 +303,12 @@ const PurchaseReturnsPage: React.FC = () => {
             // 重置回默认视图：待寄出
             const d = { status: PR_STATUS.PENDING };
             form.resetFields();
-            form.setFieldsValue({ ...d, keyword: undefined });
+            // 初始值可能带着地址栏的单号、供应商，一并清掉
+            form.setFieldsValue({
+              ...d,
+              keyword: undefined,
+              supplierId: undefined,
+            });
             setFilters(d);
             setPage(1);
           }}
@@ -372,7 +383,16 @@ const PurchaseReturnsPage: React.FC = () => {
                 allowClear
                 showSearch={{ filterOption: false, onSearch: searchSup }}
                 placeholder="全部"
-                options={supplierOptions}
+                options={
+                  url.supplierId &&
+                  urlSupplierName &&
+                  !supplierOptions.some((o) => o.value === url.supplierId)
+                    ? [
+                        { value: url.supplierId, label: urlSupplierName },
+                        ...supplierOptions,
+                      ]
+                    : supplierOptions
+                }
                 onFocus={() => supplierOptions.length === 0 && searchSup('')}
                 aria-label="供应商"
               />

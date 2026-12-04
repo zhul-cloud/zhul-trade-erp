@@ -243,6 +243,42 @@ export const ArrivalCell: React.FC<{ date?: string; overdue?: boolean }> = ({
 export const trackingText = (carrier?: string, trackingNo?: string) =>
   [carrier, trackingNo].filter(Boolean).join(' ') || '—';
 
+/** 表格里的「快递 · 单号」：快递名称加粗，单号第二行（发货跟踪、待收货、供应商详情「发货」页签共用） */
+export const TrackingCell: React.FC<{
+  carrier?: string;
+  trackingNo?: string;
+}> = ({ carrier, trackingNo }) => {
+  const { palette } = useAppTheme();
+  return (
+    <div>
+      <b style={{ color: palette.ink }}>{carrier || '—'}</b>
+      {trackingNo && sub(palette.mute, trackingNo)}
+    </div>
+  );
+};
+
+/** 入库单的「合格 · 不良 · 差异」：合格成功色，有不良错误色、有差异警告色，为 0 次要色（入库列表、供应商详情「入库」页签共用） */
+export const ReceiptQtyCell: React.FC<{
+  qualified: number;
+  defective: number;
+  discrepancies: number;
+}> = ({ qualified, defective, discrepancies }) => {
+  const { palette } = useAppTheme();
+  return (
+    <span>
+      <span style={{ color: palette.green }}>{qualified}</span>
+      {' · '}
+      <span style={{ color: defective ? palette.red : palette.mute }}>
+        {defective}
+      </span>
+      {' · '}
+      <span style={{ color: discrepancies ? palette.orange : palette.mute }}>
+        {discrepancies}
+      </span>
+    </span>
+  );
+};
+
 // ---------------------------------------------------------------- 附件
 
 const IMAGE_MAX = 10 * 1024 * 1024;
