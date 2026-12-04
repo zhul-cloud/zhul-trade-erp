@@ -4,6 +4,7 @@ import { DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
@@ -23,7 +24,7 @@ import {
   rowActionsWidth,
 } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
-import { PayStatusPill } from '@/pages/finance/payables/components';
+import { PayStatusText } from '@/pages/finance/payables/components';
 import { PAY_STATUS } from '@/pages/finance/payables/service';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -267,22 +268,29 @@ const PurchaseOrderList: React.FC = () => {
             </b>
           )}
           {r.payStatus !== undefined && (
-            <div>
-              <PayStatusPill status={r.payStatus} />
-              {r.payStatus === PAY_STATUS.PARTIAL && (
-                <div style={{ fontSize: 12, color: palette.sub }}>
-                  <span style={{ whiteSpace: 'nowrap' }}>
-                    {formatAmount(r.paidAmount, r.currencyCode)} /
-                  </span>{' '}
-                  <span style={{ whiteSpace: 'nowrap' }}>
-                    {formatAmount(r.payableAmount, r.currencyCode)}
-                  </span>
-                </div>
-              )}
+            // 第二行：付款状态文字，部分付款的金额放悬停；有欠款时后面跟单元格提醒（D21 两行、D75）
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <PayStatusText
+                status={r.payStatus}
+                title={
+                  r.payStatus === PAY_STATUS.PARTIAL
+                    ? `已付 ${formatAmount(r.paidAmount, r.currencyCode)} / 应付 ${formatAmount(r.payableAmount, r.currencyCode)}`
+                    : undefined
+                }
+              />
               {!!r.creditAmount && r.creditAmount > 0 && (
-                <div style={{ fontSize: 12, color: palette.orange }}>
-                  欠款 {formatAmount(r.creditAmount, r.currencyCode)}
-                </div>
+                <CellAlert
+                  title={`欠款 ${formatAmount(r.creditAmount, r.currencyCode)}`}
+                >
+                  有欠款
+                </CellAlert>
               )}
             </div>
           )}
@@ -490,7 +498,8 @@ const PurchaseOrderList: React.FC = () => {
   );
   const search = () => applyFilters(form.getFieldsValue());
   const moreCount = [
-    filters.shipProgress,
+    // 「逾期未发」是快捷筛选写进来的，选中状态在快捷按钮上，不算更多筛选
+    filters.shipProgress === 'OVERDUE' ? undefined : filters.shipProgress,
     filters.payStatus,
     filters.invoiceStatus,
     filters.supplierId,

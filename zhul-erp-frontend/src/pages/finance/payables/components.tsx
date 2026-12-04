@@ -92,6 +92,32 @@ export const PayStatusPill: React.FC<{ status?: number }> = ({ status }) => {
   return m ? <Pill tone={m.tone}>{m.label}</Pill> : <span>—</span>;
 };
 
+/**
+ * 付款状态的文字写法：12 号、按状态着色，用在金额下面的第二行（采购订单「合计 · 付款」），
+ * 整格只占两行（D21：标签 24 高会撑高行）。title 写悬停补充（已付 / 应付等）
+ */
+export const PayStatusText: React.FC<{ status?: number; title?: string }> = ({
+  status,
+  title,
+}) => {
+  const { palette } = useAppTheme();
+  const m = status ? STATUS_META[status] : undefined;
+  if (!m) return null;
+  const color: Partial<Record<string, string>> = {
+    green: palette.green,
+    info: palette.info,
+    mute: palette.mute,
+  };
+  return (
+    <span
+      title={title}
+      style={{ fontSize: 12, color: color[m.tone] ?? palette.sub }}
+    >
+      {m.label}
+    </span>
+  );
+};
+
 const PAYEE_LABELS: Record<number, string> = {
   [PAYEE.SUPPLIER]: '供应商',
   [PAYEE.SHOP]: '线上店铺',

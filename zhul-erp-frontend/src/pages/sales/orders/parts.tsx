@@ -27,13 +27,76 @@ export const ReceiptProgress: React.FC<{
   width?: number | string;
   /** 卡头已显示收款状态时不再重复（详情页收款卡，ui-redesign R8-2） */
   hideStatus?: boolean;
-}> = ({ received, total, status, width = 110, hideStatus }) => {
+  /**
+   * 单行：进度条后面跟 12 号状态文字，百分比放悬停。用在「合计 · 收款」这种金额下面的第二行，
+   * 整格只占两行（D21：标签 24 高会撑高行）
+   */
+  inline?: boolean;
+}> = ({ received, total, status, width = 110, hideStatus, inline }) => {
   const { palette } = useAppTheme();
   const ratio = total > 0 ? received / total : 0;
   const pct = Math.min(100, Math.round(ratio * 100));
   const meta = status ? RECEIPT_META[status] : undefined;
   // 进度只用主题色（D48），收齐、逾期等状态由下面的状态标签表达，不再换绿、橙
   const color = palette.chart;
+  if (inline) {
+    const toneColor: Partial<Record<string, string>> = {
+      green: palette.green,
+      orange: palette.orange,
+      red: palette.red,
+      info: palette.info,
+    };
+    const over = ratio > 1;
+    const text = over ? '多收' : meta?.label;
+    return (
+      <div
+        title={`已到账 ${Math.round(ratio * 100)}%`}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          height: 18,
+          fontSize: 12,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <div
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          style={{
+            width,
+            flex: 'none',
+            height: 6,
+            borderRadius: 3,
+            background: palette.hairline,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: `${pct}%`,
+              height: '100%',
+              borderRadius: 3,
+              background: color,
+            }}
+          />
+        </div>
+        {text && (
+          <span
+            style={{
+              color: over
+                ? palette.orange
+                : ((meta && toneColor[meta.tone]) ?? palette.sub),
+            }}
+          >
+            {text}
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
     // 进度条一行定高 16、与下面的状态标签不留间距：合计 40，列表行高落在两行的 60–64（D21）
     <div>

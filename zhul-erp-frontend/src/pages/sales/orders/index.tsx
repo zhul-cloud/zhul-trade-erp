@@ -331,6 +331,12 @@ const OrderList: React.FC = () => {
         <div>
           <ProgressPill code={v} name={r.progressName} />
           {r.cancelReason && sub(r.cancelReason)}
+          {/* 先采购后收款是订单属性，放状态下面（「合计 · 收款」只留两行，D21） */}
+          {r.payLater && (
+            <div style={{ fontSize: 12, color: palette.orange }}>
+              先采购后收款
+            </div>
+          )}
         </div>
       ),
     },
@@ -346,15 +352,12 @@ const OrderList: React.FC = () => {
             {formatAmount(v, r.currencyCode)}
           </b>
           <ReceiptProgress
+            inline
+            width={56}
             received={r.receivedAmount ?? 0}
             total={r.totalAmount}
             status={r.receiptStatus}
           />
-          {r.payLater && (
-            <span style={{ display: 'inline-block', marginTop: 4 }}>
-              <Pill tone="orange">先采购后收款</Pill>
-            </span>
-          )}
         </div>
       ),
     },

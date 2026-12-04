@@ -179,7 +179,7 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      ...fillWidth(180),
+      ...fillWidth(170),
       render: (v: string, r) => (
         <CustomerCell
           name={v}

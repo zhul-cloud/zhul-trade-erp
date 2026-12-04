@@ -109,7 +109,6 @@ const OperateLogPage: React.FC = () => {
       ...draft,
       operatorName: draft.operatorName?.trim() || undefined,
       operation: draft.operation?.trim() || undefined,
-      result: filters.result,
     });
   const { palette: p } = useAppTheme();
   const actionRef = useRef<ActionType>(undefined);
@@ -252,18 +251,15 @@ const OperateLogPage: React.FC = () => {
         }
         more={
           <>
-            {/* 1366 下第一行只放得下 5 格（操作时间带时分秒要占 3 格），操作结果收进更多筛选（UI-139 第 3 批） */}
+            {/* 1366 下第一行只放得下 5 格（操作时间带时分秒占 3 格），操作结果收进更多筛选（UI-139 第 3 批） */}
             <FilterField label="操作结果">
               <Select<0 | 1>
                 allowClear
                 placeholder="全部"
                 aria-label="操作结果"
-                value={filters.result}
-                // 和状态一样，切换后立即查询
-                onChange={(v) => {
-                  setFilters({ ...filters, result: v });
-                  setDraft({ ...draft, result: v });
-                }}
+                // 收进更多筛选后和其他更多条件一样点「查询」生效，收起后的条件胶囊才和实际查询一致
+                value={draft.result}
+                onChange={(v) => setDraft({ ...draft, result: v })}
                 options={[
                   { value: 1, label: '成功' },
                   { value: 0, label: '失败' },

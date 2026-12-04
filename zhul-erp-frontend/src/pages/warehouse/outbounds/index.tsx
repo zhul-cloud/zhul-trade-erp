@@ -267,7 +267,7 @@ const Outbounds: React.FC = () => {
     {
       title: '型号 · 数量',
       key: 'items',
-      width: 200,
+      width: 176,
       render: (_, r) => (
         <ModelQtyCell
           items={r.items}

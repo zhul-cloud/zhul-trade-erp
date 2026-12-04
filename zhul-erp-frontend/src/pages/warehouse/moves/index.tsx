@@ -183,7 +183,7 @@ const MovesPage: React.FC = () => {
     {
       title: '品牌 · 型号',
       dataIndex: 'model',
-      width: 190,
+      width: 180,
       render: (_, r) => (
         <ModelCell model={r.model} brand={r.brand} category={r.category} />
       ),

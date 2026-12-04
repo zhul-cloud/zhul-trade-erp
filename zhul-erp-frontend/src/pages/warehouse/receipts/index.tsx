@@ -163,7 +163,7 @@ const Receipts: React.FC = () => {
     {
       title: '型号 · 数量',
       key: 'items',
-      width: 200,
+      width: 192,
       render: (_, r) => (
         <ModelQtyCell
           items={r.items}
