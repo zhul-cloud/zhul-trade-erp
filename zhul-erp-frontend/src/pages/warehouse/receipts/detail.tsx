@@ -14,7 +14,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -174,11 +174,18 @@ const ReceiptDetailPage: React.FC = () => {
         sub={
           <>
             {r.supplierName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[{ no: r.sdNo, href: DOC_PATHS.shipment(r.shipmentId) }]}
-            />{' '}
-            · {r.receivedByName ?? '—'} ·{' '}
+            {hasSourceNo([{ no: r.sdNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    { no: r.sdNo, href: DOC_PATHS.shipment(r.shipmentId) },
+                  ]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {r.receivedByName ?? '—'} ·{' '}
             {formatDateTime(r.createTime).slice(0, 16)} 创建
           </>
         }

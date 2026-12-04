@@ -20,7 +20,7 @@ import {
   Trash2,
   UploadIcon,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import FileName from '@/components/FileName';
 import { ChoiceChips } from '@/components/ListLayout';
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
@@ -455,6 +455,8 @@ export const DocFilesCard: React.FC<{
   const [editing, setEditing] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<Record<string, number>>({});
+  // 多组上传时每组的隐藏上传框，菜单选中哪组就点开哪组的选择文件
+  const pickers = useRef<Record<string, HTMLSpanElement | null>>({});
   // 备注改了还没保存：关标签、刷新、返回或离开浏览器页面前先确认（audit UI-052）
   const remarkDirty =
     editing !== undefined && editing.trim() !== (remark ?? '').trim();
@@ -543,23 +545,38 @@ export const DocFilesCard: React.FC<{
         </span>
       </Tooltip>
     ) : uploadable.length > 1 ? (
-      <Dropdown
-        trigger={['click']}
-        placement="bottomRight"
-        menu={{
-          items: uploadable.map((g) => ({
-            key: g.label,
-            label: uploadOf(
-              g,
-              <span title={uploadHint(g)} style={{ display: 'block' }}>
-                {g.label}
-              </span>,
-            ),
-          })),
-        }}
-      >
-        <a>{uploadText()}</a>
-      </Dropdown>
+      <>
+        {/* 菜单项只是文字，选中（鼠标点整项或方向键 + Enter）后点开对应组的隐藏上传框；
+            不把 Upload 包进菜单项里，否则键盘选中只触发菜单、点到项的内边距也不上传 */}
+        <span style={{ display: 'none' }}>
+          {uploadable.map((g) => (
+            <span
+              key={g.label}
+              ref={(el) => {
+                pickers.current[g.label] = el;
+              }}
+            >
+              {uploadOf(g, <span />)}
+            </span>
+          ))}
+        </span>
+        <Dropdown
+          trigger={['click']}
+          placement="bottomRight"
+          menu={{
+            items: uploadable.map((g) => ({
+              key: g.label,
+              label: <span title={uploadHint(g)}>{g.label}</span>,
+            })),
+            onClick: ({ key }) =>
+              pickers.current[key]
+                ?.querySelector<HTMLInputElement>('input[type="file"]')
+                ?.click(),
+          }}
+        >
+          <a>{uploadText()}</a>
+        </Dropdown>
+      </>
     ) : (
       filesLockedReason && (
         <span style={{ color: palette.mute, fontSize: 12 }}>

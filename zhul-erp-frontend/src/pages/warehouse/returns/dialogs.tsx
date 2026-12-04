@@ -25,7 +25,7 @@ import { formatAmount } from '@/utils/format';
 import { AttachmentWall } from '../components';
 import type { Attachment } from '../service';
 
-export /** 处理去向每行的列：去向、数量、供应商、关联采购订单、说明、删除（弹窗 880 宽，内容区约 808） */
+/** 处理去向每行的列：去向、数量、供应商、关联采购订单、说明、删除（弹窗 880 宽，内容区约 808） */
 const DISPOSE_GRID: React.CSSProperties = {
   display: 'grid',
   gridTemplateColumns: '120px 96px 190px 140px minmax(120px, 1fr) 32px',
@@ -33,7 +33,7 @@ const DISPOSE_GRID: React.CSSProperties = {
   alignItems: 'center',
 };
 
-const DISP_OPTIONS = [
+export const DISP_OPTIONS = [
   { value: DISP.SUPPLIER, label: '退回供应商' },
   { value: DISP.HOLD, label: '转可用库存' },
   { value: DISP.SCRAP, label: '报废' },

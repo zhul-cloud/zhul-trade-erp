@@ -21,7 +21,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -587,6 +587,11 @@ const ShipmentDetail: React.FC = () => {
     </>
   );
 
+  const outboundRefs = (sh.outbounds ?? []).map((o) => ({
+    no: o.obNo,
+    href: DOC_PATHS.outbound(o.id),
+  }));
+
   return (
     <div>
       <PageHeader
@@ -605,15 +610,13 @@ const ShipmentDetail: React.FC = () => {
               ? `客户指定货代 · ${sh.pickupLabel ?? '上门取件'} · `
               : sh.customerForwarder && '客户指定货代 · '}
             {sh.customerName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={(sh.outbounds ?? []).map((o) => ({
-                no: o.obNo,
-                href: DOC_PATHS.outbound(o.id),
-              }))}
-            />{' '}
-            · {sh.ownerName ?? '—'} ·{' '}
-            {formatDateTime(sh.createTime).slice(0, 16)} 创建
+            {hasSourceNo(outboundRefs) && (
+              <>
+                <SourceNos mode="inline" refs={outboundRefs} /> ·{' '}
+              </>
+            )}
+            {sh.ownerName ?? '—'} · {formatDateTime(sh.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         // 页头操作（照销售订单详情）：登记出运为主按钮，其余为文字按钮，作废收进「更多」

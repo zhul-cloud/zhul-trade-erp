@@ -21,14 +21,16 @@ import {
   SectionTitle,
   StageNote,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import {
   kg,
   LOGISTICS_PATHS,
+  OB_STATUS,
   ObStatusPill,
+  SH_STATUS,
   shortNos,
 } from '@/pages/logistics/components';
 import {
@@ -99,11 +101,11 @@ const OutboundDetailPage: React.FC = () => {
   // 交货代以后，货卡在出运单上：页头状态后面写出运到哪一步（UI-139 C14，原来要看右栏关联单据才知道货已经走了）
   const sh = (ob.related ?? []).find((r) => r.type === 'SH');
   const stage =
-    ob.status !== 3
+    ob.status !== OB_STATUS.HANDED
       ? undefined
       : !sh
         ? '等货代出运'
-        : sh.status === 2
+        : sh.status === SH_STATUS.SHIPPED
           ? `已随 ${sh.no} 出运`
           : `出运单 ${sh.no} ${sh.statusName ?? '待出运'}`;
   /** 合并打包的同组单（箱子、箱数、计费重按整组） */
@@ -231,14 +233,19 @@ const OutboundDetailPage: React.FC = () => {
           <>
             {merged && '合并打包 · '}
             {ob.customerName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[
-                { no: ob.soNo, href: LOGISTICS_PATHS.salesOrder(ob.soId) },
-              ]}
-            />{' '}
-            · {ob.ownerName ?? '—'} ·{' '}
-            {formatDateTime(ob.createTime).slice(0, 16)} 创建
+            {hasSourceNo([{ no: ob.soNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    { no: ob.soNo, href: LOGISTICS_PATHS.salesOrder(ob.soId) },
+                  ]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {ob.ownerName ?? '—'} · {formatDateTime(ob.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         // 页头操作（照销售订单详情）：打包或交货代为主按钮，修改通知、修改装箱、拆开为文字按钮，撤回、撤销交货代收进「更多」

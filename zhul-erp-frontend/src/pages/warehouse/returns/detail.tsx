@@ -14,7 +14,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { PageHeader } from '@/components/ListLayout';
@@ -307,13 +307,21 @@ const ReturnReceiptDetail: React.FC = () => {
         sub={
           <>
             {r.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[
-                { no: r.returnNo, href: PATHS.salesReturn(r.salesReturnId) },
-              ]}
-            />{' '}
-            · {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
+            {hasSourceNo([{ no: r.returnNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    {
+                      no: r.returnNo,
+                      href: PATHS.salesReturn(r.salesReturnId),
+                    },
+                  ]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
             创建
           </>
         }

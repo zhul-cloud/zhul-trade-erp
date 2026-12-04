@@ -8,7 +8,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -184,7 +184,9 @@ const PayableDetail: React.FC = () => {
         tags={<PayStatusPill status={p.status} />}
         sub={
           <>
-            {p.payeeName || '—'} · {source} · <UserName value={p.createBy} /> ·{' '}
+            {p.payeeName || '—'} ·{' '}
+            {hasSourceNo([{ no: p.sourceNo }]) && <>{source} · </>}
+            <UserName value={p.createBy} /> ·{' '}
             {formatDateTime(p.createTime).slice(0, 16)} 创建
           </>
         }

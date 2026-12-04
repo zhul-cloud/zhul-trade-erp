@@ -175,8 +175,8 @@ const CostAdjustDetail: React.FC = () => {
           p.warehouseName
         ) : (
           <div>
+            {/* 表格单元格只显示单号，不带页头说明行的「来源单号」前缀 */}
             <SourceNos
-              mode="inline"
               refs={
                 p.docNo
                   ? [{ no: p.docNo, href: docHref(p.docType, p.docId) }]

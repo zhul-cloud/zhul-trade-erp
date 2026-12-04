@@ -21,7 +21,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -41,6 +41,7 @@ import { AttachmentWall, ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import { round2 } from '../calc';
 import { PATHS } from '../components';
 import { CompleteModal, QuantityModal, ShipModal } from './dialogs';
 import {
@@ -180,10 +181,12 @@ const PurchaseReturnDetail: React.FC = () => {
           ]),
   ];
 
-  // 明细合计：只在每行都有采购单价时给出，缺了不算半个数
-  const itemsTotal = p.items.every((i) => i.amount != null)
-    ? p.items.reduce((n, i) => n + Number(i.amount ?? 0), 0)
-    : undefined;
+  // 明细合计：有明细且每行都有采购单价时给出，缺了不算半个数。
+  // 精度：各行金额全精度相加，最后四舍五入（HALF_UP）到 2 位，同后端入库口径
+  const itemsTotal =
+    p.items.length > 0 && p.items.every((i) => i.amount != null)
+      ? round2(p.items.reduce((n, i) => n + Number(i.amount ?? 0), 0))
+      : undefined;
 
   const payer = p.payerName
     ? `${p.payerName}（进待报销）`
@@ -338,8 +341,14 @@ const PurchaseReturnDetail: React.FC = () => {
         sub={
           <>
             {p.sourceTypeName} · {p.supplierName ?? '—'} ·{' '}
-            <SourceNos mode="inline" refs={[src]} /> · {p.ownerName ?? '—'} ·{' '}
-            {formatDateTime(p.createTime).slice(0, 16)} 创建
+            {/* 库存来源没有来源单据，不写空的「来源单号 —」 */}
+            {hasSourceNo([src]) && (
+              <>
+                <SourceNos mode="inline" refs={[src]} /> ·{' '}
+              </>
+            )}
+            {p.ownerName ?? '—'} · {formatDateTime(p.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         // 页头操作（照销售订单详情）：一个主按钮，改数量、重新打开为文字按钮，作废收进「更多」

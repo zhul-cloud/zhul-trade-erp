@@ -178,6 +178,31 @@ it('分组：上传在卡片右上角，没有附件的组不占位、不写「�
   expect(screen.getByText('上传')).toBeTruthy();
 });
 
+it('分组：下拉选中哪组就点开哪组的选择文件（键盘选中菜单项也能上传）', async () => {
+  const group = (label: string) => ({
+    label,
+    ownerType: 'RECEIPT' as const,
+    files: [],
+    editable: true,
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+  });
+  const { container } = mountFiles({
+    groups: [group('验收照片'), group('不良照片')],
+  });
+  const inputs =
+    container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+  expect(inputs.length).toBe(2);
+  const clicks = [jest.fn(), jest.fn()];
+  inputs.forEach((el, i) => {
+    el.click = clicks[i];
+  });
+  fireEvent.click(screen.getByText('上传'));
+  fireEvent.click(await screen.findByText('不良照片'));
+  expect(clicks[0]).not.toHaveBeenCalled();
+  expect(clicks[1]).toHaveBeenCalledTimes(1);
+});
+
 it('图片缩略图取不到时显示「无法预览」', async () => {
   attachmentApi.blobUrl.mockRejectedValueOnce(new Error('404'));
   mountFiles({

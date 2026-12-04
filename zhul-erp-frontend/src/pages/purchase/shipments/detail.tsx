@@ -13,7 +13,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -120,11 +120,16 @@ const ShipmentDetailPage: React.FC = () => {
         sub={
           <>
             {s.supplierName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[{ no: s.poNo, href: WAREHOUSE_PATHS.order(s.poId) }]}
-            />{' '}
-            · {s.purchaserName ?? '—'} ·{' '}
+            {hasSourceNo([{ no: s.poNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[{ no: s.poNo, href: WAREHOUSE_PATHS.order(s.poId) }]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {s.purchaserName ?? '—'} ·{' '}
             {formatDateTime(s.createTime).slice(0, 16)} 创建
           </>
         }

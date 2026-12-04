@@ -471,7 +471,7 @@ const PurchaseOrderDetail: React.FC = () => {
           <ItemRemarkText text={r.itemRemark} alert={r.remarkAlert} />
           {isFeeLikeModel(r.model) && (
             <div>
-              <CellAlert title="运费、快递费不是型号：计入货款会算错砍价，登记发货时还要发货。请移除这一行，在下面「其他费用与优惠」里录费用">
+              <CellAlert title="运费、快递费不是型号：计入货款会算错砍价，登记发货时还要发货。建议移除这一行，在下面「其他费用与优惠」里录费用；来自销售订单的型号行要在销售订单里一并改掉">
                 像运费，应录在「其他费用」
               </CellAlert>
             </div>
@@ -700,8 +700,30 @@ const PurchaseOrderDetail: React.FC = () => {
   ];
 
   const title = po.poNo ?? `草稿采购订单 · ${po.supplierName ?? ''}`;
-  // 型号行里像运费的条目：行内提醒，下单前拦截（后端校验见 backendFollowups）
+  // 型号行里像运费的条目：行内提醒，下单前再提醒一次。名称按关键词判断会误判，所以可以「仍要下单」，不硬拦截
   const feeLines = po.items.filter((i) => isFeeLikeModel(i.model));
+  const confirmFeeLines = () => {
+    const dialog = modal.confirm({
+      title: `${feeLines.length} 行像运费，仍要按型号下单？`,
+      content: `${feeLines.map((i) => i.model).join('、')}：运费、快递费计入货款会算错砍价，登记发货时还要发货，建议移除后在「其他费用与优惠」里录费用。移除的数量回到需求池；这一行来自销售订单的型号行时，要在销售订单里一并改掉，否则会一直留在需求池待采购。确实是型号的，可以仍要下单。`,
+      okText: '仍要下单',
+      onOk: () => setConfirmOpen(true),
+      footer: (_, { OkBtn, CancelBtn }) => (
+        <>
+          <CancelBtn />
+          <Button
+            onClick={() => {
+              dialog.destroy();
+              removeItems(feeLines.map((i) => i.id));
+            }}
+          >
+            去移除
+          </Button>
+          <OkBtn />
+        </>
+      ),
+    });
+  };
   // 来源单号：明细来自哪些销售订单，页头说明行全部列出（单据页统一规范；原来只在明细最右一列，1366 下在屏幕外）
   const sourceRefs = [
     ...new Map(
@@ -885,13 +907,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 icon={<Check size={16} />}
                 disabled={termsBad}
                 onClick={() =>
-                  feeLines.length > 0
-                    ? modal.warning({
-                        title: `${feeLines.length} 行像运费，不能当型号下单`,
-                        content: `${feeLines.map((i) => i.model).join('、')}：运费、快递费计入货款会算错砍价，登记发货时还要发货。请移除这些行（数量回到需求池），在「其他费用与优惠」里录费用后再下单。`,
-                        okText: '知道了',
-                      })
-                    : setConfirmOpen(true)
+                  feeLines.length > 0 ? confirmFeeLines() : setConfirmOpen(true)
                 }
               >
                 下单

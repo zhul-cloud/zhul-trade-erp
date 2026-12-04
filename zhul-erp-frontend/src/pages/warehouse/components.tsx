@@ -10,12 +10,14 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import type { Tone } from '@/pages/inquiry/shared/constants';
+import { poRefTone } from '@/pages/purchase/components';
 import {
   AS_STATUS_TONE,
   RQ_STATUS_TONE,
   TH_STATUS_TONE,
 } from '@/pages/sales/after-sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { docHref } from './inventoryService';
 import {
   type Attachment,
   attachmentApi,
@@ -79,7 +81,7 @@ const DOC_META: Record<
   string,
   {
     label: string;
-    href?: (id: number, no: string) => string;
+    href?: (id: number, no: string) => string | undefined;
     tones?: Record<number, Tone>;
   }
 > = {
@@ -178,10 +180,11 @@ const DOC_META: Record<
     tones: { 1: 'green', 2: 'mute' },
   },
   // 成本调整单、其他出库单等的来源单据（UI-139 C14：来源单据放进关联单据卡）
-  RR: { label: '退货入库单', href: (id) => `/warehouse/returns/${id}` },
-  PR: { label: '采购退货单', href: (id) => `/purchase/returns/${id}` },
-  OO: { label: '其他出库单', href: (id) => `/warehouse/other-outbounds/${id}` },
-  CA: { label: '成本调整单', href: (id) => `/finance/cost-adjustments/${id}` },
+  // 地址复用库存流水的 docHref，不两处维护
+  RR: { label: '退货入库单', href: (id) => docHref('RR', id) },
+  PR: { label: '采购退货单', href: (id) => docHref('PR', id) },
+  OO: { label: '其他出库单', href: (id) => docHref('OO', id) },
+  CA: { label: '成本调整单', href: (id) => docHref('CA', id) },
 };
 
 /** 后端返回的关联单据转为关联单据卡片的行 */
@@ -201,7 +204,12 @@ export const relatedRows = (
       no: r.no,
       href: m?.href?.(r.id, r.no),
       statusName: r.statusName,
-      tone: r.status != null ? (m?.tones?.[r.status] ?? 'accent') : undefined,
+      tone:
+        r.status == null
+          ? undefined
+          : r.type === 'PO'
+            ? poRefTone(r.status, r.statusName)
+            : (m?.tones?.[r.status] ?? 'accent'),
     };
   });
 

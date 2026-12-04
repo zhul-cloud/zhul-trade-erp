@@ -14,12 +14,13 @@ import {
   SectionTitle,
   StageNote,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
+import { round2 } from '@/pages/purchase/calc';
 import {
   HANDLING,
   RQ_STATUS_TONE,
@@ -172,10 +173,13 @@ const SalesReturnDetail: React.FC = () => {
           },
         ]),
   ];
-  const goodsTotal = r.items.reduce(
-    (s, i) =>
-      s + (i.unitPrice == null ? 0 : lineRefund(i.quantity, i.unitPrice)),
-    0,
+  // 精度：每行 lineRefund 已四舍五入（HALF_UP）到 2 位，相加后再舍一次，去掉浮点相加的尾差
+  const goodsTotal = round2(
+    r.items.reduce(
+      (s, i) =>
+        s + (i.unitPrice == null ? 0 : lineRefund(i.quantity, i.unitPrice)),
+      0,
+    ),
   );
 
   const info = (
@@ -304,11 +308,18 @@ const SalesReturnDetail: React.FC = () => {
         sub={
           <>
             {r.handlingName} · {r.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[{ no: r.asNo, href: PATHS.afterSales(r.afterSalesId) }]}
-            />{' '}
-            · {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
+            {hasSourceNo([{ no: r.asNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    { no: r.asNo, href: PATHS.afterSales(r.afterSalesId) },
+                  ]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
             创建
           </>
         }

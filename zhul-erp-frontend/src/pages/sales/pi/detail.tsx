@@ -69,7 +69,7 @@ import DocModelCell, {
 } from '@/components/DocFields/DocModelCell';
 import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
   CardTitle,
   HelpTip,
@@ -2712,6 +2712,11 @@ const PiDetail: React.FC = () => {
     </div>
   );
 
+  const quotationRefs = pi.quotations.map((q) => ({
+    no: q.quotationNo,
+    href: PATHS.quotation(q.id),
+  }));
+
   return (
     <div>
       <PageHeader
@@ -2746,15 +2751,13 @@ const PiDetail: React.FC = () => {
         sub={
           <>
             {pi.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={pi.quotations.map((q) => ({
-                no: q.quotationNo,
-                href: PATHS.quotation(q.id),
-              }))}
-            />{' '}
-            · {pi.ownerName ?? '—'} ·{' '}
-            {formatDateTime(pi.createTime).slice(0, 16)} 创建
+            {hasSourceNo(quotationRefs) && (
+              <>
+                <SourceNos mode="inline" refs={quotationRefs} /> ·{' '}
+              </>
+            )}
+            {pi.ownerName ?? '—'} · {formatDateTime(pi.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         extra={actions}

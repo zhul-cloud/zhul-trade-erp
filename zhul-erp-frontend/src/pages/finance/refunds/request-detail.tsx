@@ -15,7 +15,7 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
@@ -43,6 +43,7 @@ import {
   RQ_STATUS,
   refundRequestApi,
 } from './service';
+import { showRefundItems } from './showItems';
 
 /** 退款申请详情（spec finance/refund-request）：明细、审批、执行、驳回、撤回 */
 const RefundRequestDetail: React.FC = () => {
@@ -96,10 +97,10 @@ const RefundRequestDetail: React.FC = () => {
     load();
   };
 
-  // 只有一行非型号的明细（仅退款）时，那一行就是原因和金额，和基本信息重复：不显示明细卡（UI-139 C14）
+  // 只有一行后端占位行（仅退款没填分项）时，那一行就是原因和金额，和基本信息重复：不显示明细卡；手填分项照常显示（UI-139 C14）
   const items = q.items ?? [];
   const hasModels = items.some((x) => x.lineType === 1);
-  const showItems = hasModels || items.length > 1;
+  const showItems = showRefundItems(items, q.reasonName);
   const columns: TableColumnsType<RefundRequestItem> = [
     {
       title: '#',
@@ -299,7 +300,12 @@ const RefundRequestDetail: React.FC = () => {
         sub={
           <>
             {q.customerName} ·{' '}
-            <SourceNos mode="inline" refs={[refundSourceRef(q)]} /> ·{' '}
+            {/* 直接从销售订单申请的退款没有售后单、退货单，不写空的「来源单号 —」 */}
+            {hasSourceNo([refundSourceRef(q)]) && (
+              <>
+                <SourceNos mode="inline" refs={[refundSourceRef(q)]} /> ·{' '}
+              </>
+            )}
             {q.applicantName ?? '—'} ·{' '}
             {formatDateTime(q.createTime).slice(0, 16)} 创建
           </>

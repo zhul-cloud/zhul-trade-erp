@@ -37,6 +37,7 @@ import {
   type RefundRequestItem,
   refundApi,
 } from './service';
+import { showRefundItems } from './showItems';
 
 /** 退款单详情（change finance-cash-docs）：生效后只改备注与附件，录错作废重开 */
 const RefundDetail: React.FC = () => {
@@ -75,10 +76,10 @@ const RefundDetail: React.FC = () => {
       ? { no: f.soNo ?? '', href: PATHS.order(f.soId) }
       : undefined;
 
-  // 只有一行非型号的明细（仅退款、余额提现）时，那一行就是退款原因和金额，和基本信息重复：不显示明细卡（UI-139 C14）
+  // 只有一行后端占位行（仅退款、余额提现）时，那一行就是退款原因和金额，和基本信息重复：不显示明细卡；手填分项照常显示（UI-139 C14）
   const items = f.items ?? [];
   const hasModels = items.some((x) => x.lineType === 1);
-  const showItems = hasModels || items.length > 1;
+  const showItems = showRefundItems(items, f.reasonName);
   const columns: TableColumnsType<RefundRequestItem> = [
     {
       title: '#',
