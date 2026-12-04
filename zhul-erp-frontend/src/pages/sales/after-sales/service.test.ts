@@ -1,4 +1,4 @@
-import { levelShort } from './service';
+import { levelShort, levelTag } from './service';
 
 jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
@@ -13,5 +13,13 @@ describe('levelShort 售后等级短名（UI-139）', () => {
     expect(levelShort('')).toBe('等级待定');
     expect(levelShort(undefined)).toBe('等级待定');
     expect(levelShort(null)).toBe('等级待定');
+  });
+});
+
+describe('levelTag 等级标签文字（UI-139）', () => {
+  it('带「等级」前缀，和状态标签分得开', () => {
+    expect(levelTag('S1')).toBe('等级 S1');
+    expect(levelTag('PENDING')).toBe('等级待定');
+    expect(levelTag(null)).toBe('等级待定');
   });
 });
