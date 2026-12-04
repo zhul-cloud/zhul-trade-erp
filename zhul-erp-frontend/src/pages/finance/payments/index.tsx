@@ -1,22 +1,22 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
+import { Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Eye, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { tableEmpty } from '@/components/EmptyState';
+import EllipsisText from '@/components/EllipsisText';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
@@ -25,6 +25,7 @@ import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PAY_WAY_TONE } from '../payables/payMethod';
@@ -65,7 +66,6 @@ const initial = (): Filters => ({
 
 /** 财务管理 → 付款单：公司对公与员工垫付的付款、供应商退款；登记人或财务可以作废 */
 const PaymentRecords: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [draft, setDraft] = useState<Filters>(initial);
   const [filters, setFilters] = useState<Filters>(initial);
@@ -75,9 +75,14 @@ const PaymentRecords: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<PaymentStats>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     const q: Omit<PaymentQuery, 'page' | 'pageSize'> = {
       keyword: filters.keyword.trim() || undefined,
       dateFrom: filters.range?.[0].format('YYYY-MM-DD'),
@@ -93,15 +98,22 @@ const PaymentRecords: React.FC = () => {
         paymentApi.page({ ...q, page, pageSize }),
         paymentApi.stats(q),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setStats(s);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      // 汇总按当前条件算：取失败时不留上一次条件的数（UI-139 harden）
+      setStats(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize, message]);
+  }, [filters, page, pageSize, latest]);
 
   useEffect(() => {
     load();
@@ -140,21 +152,23 @@ const PaymentRecords: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    // 收款方吃剩余宽度：名称、账户各一行，放不下时省略、悬停看全文（UI-139 C10）
+    partyColumn<Payment>({
       title: '收款方',
       key: 'payee',
-      width: 240,
+      minWidth: 160,
       render: (_, r) => (
-        <div>
-          <div>{r.payeeName}</div>
+        <div style={{ minWidth: 0 }}>
+          <EllipsisText text={r.payeeName} />
           {r.payeeAccount && (
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              {r.payeeAccount}
-            </div>
+            <EllipsisText
+              text={r.payeeAccount}
+              style={{ fontSize: 12, color: palette.mute }}
+            />
           )}
         </div>
       ),
-    },
+    }),
     {
       title: '状态',
       key: 'status',
@@ -203,7 +217,7 @@ const PaymentRecords: React.FC = () => {
         </span>
       ),
     },
-    { title: '付款日期', dataIndex: 'payDate', width: 110 },
+    dateColumn<Payment>({ title: '付款日期', dataIndex: 'payDate' }),
     {
       title: '核销的应付单',
       key: 'alloc',
@@ -316,63 +330,48 @@ const PaymentRecords: React.FC = () => {
       ),
     },
     ...auditColumns<Payment>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.payment(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-payments', columns, {
-    hidden: ['核销的应付单', '类型', '付款方式', '账户 / 垫付人', '来源单号'],
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）
+    hidden: ['核销的应付单', '类型', '付款方式', '账户 / 垫付人'],
   });
 
   return (
     <div>
-      <PageHeader help={HELP.page} />
-      <SummaryBar
-        items={[
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15）；按当前搜索条件统计 */}
+      <PageHeader
+        help={HELP.page}
+        summary={[
           {
             key: 'total',
             label: '付款合计',
-            value: stats?.total ?? 0,
+            value: stats?.total,
             currency: 'CNY',
           },
           {
             key: 'company',
             label: '公司对公',
-            value: stats?.company ?? 0,
+            value: stats?.company,
             currency: 'CNY',
           },
           {
             key: 'advance',
             label: '员工垫付',
-            value: stats?.advance ?? 0,
+            value: stats?.advance,
             currency: 'CNY',
           },
           {
             key: 'personal',
             label: '私对私',
-            value: stats?.personal ?? 0,
+            value: stats?.personal,
             currency: 'CNY',
           },
           {
             key: 'reimburse',
             label: '报销付款',
             help: HELP.reimburse,
-            value: stats?.reimburse ?? 0,
+            value: stats?.reimburse,
             currency: 'CNY',
           },
         ]}
@@ -483,13 +482,26 @@ const PaymentRecords: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        unit="张"
+        loading={loading}
+      >
         <Table<Payment>
           rowKey="id"
           loading={loading}
           columns={columnsSet.columns}
           dataSource={rows}
-          locale={{ emptyText: tableEmpty('没有符合条件的付款单', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              filtered: true,
+              noun: '付款单',
+            }),
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={{
             ...PAGER_STYLE,

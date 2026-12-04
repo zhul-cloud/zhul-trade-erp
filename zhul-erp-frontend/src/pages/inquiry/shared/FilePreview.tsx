@@ -12,6 +12,7 @@ import FileName from '@/components/FileName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { downloadFile, fileUrl } from '@/utils/fileLink';
 import { fileKind, imagePosition, type PreviewFile, stepImage } from './files';
+import { readBizError } from './service';
 
 /** 签名链接 10 分钟有效，缓存 8 分钟，避免缩略图和预览重复取 */
 const cache = new Map<string, { url: string; at: number }>();
@@ -135,8 +136,8 @@ export const useFilePreview = () => {
     ) => {
       const f = files[index];
       if (fileKind(f) === 'sheet') {
-        downloadFile(endpointOf(f)).catch(() =>
-          message.error('下载失败，请稍后再试'),
+        downloadFile(endpointOf(f)).catch((e) =>
+          message.error(`下载失败：${readBizError(e).message}`),
         );
         return;
       }
@@ -226,8 +227,8 @@ export const useFilePreview = () => {
             <Button
               icon={<Download size="1em" />}
               onClick={() =>
-                downloadFile(state.endpointOf(current)).catch(() =>
-                  message.error('下载失败，请稍后再试'),
+                downloadFile(state.endpointOf(current)).catch((e) =>
+                  message.error(`下载失败：${readBizError(e).message}`),
                 )
               }
             >

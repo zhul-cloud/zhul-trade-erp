@@ -587,8 +587,13 @@ export const logisticsApi = {
 const ST = `${L}/statements`;
 
 export const statementApi = {
-  page: (q: { page: number; pageSize: number; forwarderId?: number }) =>
-    get<PageResult<Statement>>(ST, q),
+  page: (q: {
+    page: number;
+    pageSize: number;
+    forwarderId?: number;
+    /** 1-草稿、2-已确认 */
+    status?: number;
+  }) => get<PageResult<Statement>>(ST, q),
   detail: (id: number) => get<Statement>(`${ST}/${id}`),
   create: (forwarderId: number, period: string) =>
     send<Statement>('POST', ST, { forwarderId, period }),

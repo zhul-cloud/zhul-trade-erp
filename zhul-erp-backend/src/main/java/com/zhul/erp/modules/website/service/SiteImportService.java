@@ -261,8 +261,13 @@ public class SiteImportService {
         for (WebsiteSiteJobDO j : jobMapper.selectList(new LambdaQueryWrapper<WebsiteSiteJobDO>()
                 .eq(WebsiteSiteJobDO::getStatus, JOB_RUNNING)
                 .lt(WebsiteSiteJobDO::getStartedAt, now.minusMinutes(WebsiteConstants.RELEASE_TIMEOUT_MINUTES)))) {
-            TenantContext.runAs(j.getTenantId(), () -> finish(j.getId(), JOB_FAILED, null,
-                    "超过 " + WebsiteConstants.RELEASE_TIMEOUT_MINUTES + " 分钟没有完成，已标为失败"));
+            // 一条出错不影响其他任务和后面的派发
+            try {
+                TenantContext.runAs(j.getTenantId(), () -> finish(j.getId(), JOB_FAILED, null,
+                        "超过 " + WebsiteConstants.RELEASE_TIMEOUT_MINUTES + " 分钟没有完成，已标为失败"));
+            } catch (RuntimeException e) {
+                log.error("站点任务超时处理失败，jobNo={}", j.getJobNo(), e);
+            }
         }
     }
 

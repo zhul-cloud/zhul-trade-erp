@@ -68,10 +68,10 @@ const ImageUrlField: React.FC<{ name: string; allowEmpty?: boolean }> = ({
         form.validateFields([name]).catch(() => undefined);
         message.success('图片上传成功');
       } else {
-        message.error('图片上传失败，请稍后重试');
+        message.error('上传没有返回图片地址，请重新上传');
       }
     } catch {
-      message.error('图片上传失败，请稍后重试');
+      // 请求层已按后端原因提示（UI-139 C6）
     } finally {
       setUploading(false);
     }
@@ -219,7 +219,7 @@ const ConfigPage: React.FC = () => {
       reload();
       return true;
     } catch {
-      message.error('保存失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -251,7 +251,7 @@ const ConfigPage: React.FC = () => {
       reload();
       return true;
     } catch {
-      message.error('新增失败');
+      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
       return false;
     }
   };
@@ -267,7 +267,7 @@ const ConfigPage: React.FC = () => {
           message.success('删除成功');
           reload();
         } catch {
-          message.error('删除失败');
+          // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
       },
     });
@@ -295,13 +295,14 @@ const ConfigPage: React.FC = () => {
       fixed: 'left',
       title: '配置名称',
       dataIndex: 'configName',
-      width: 150,
+      // 名称是主信息给 220：「经营等级 R 分界（天）」「建议跟进间隔 S,A,B,C」一行放得下；技术键收窄（UI-139 C10）
+      width: 220,
       render: ellipsisRender,
     },
     {
       title: '配置键',
       dataIndex: 'configKey',
-      width: 220,
+      width: 180,
       render: (_, r) => (
         <EllipsisText
           text={r.configKey}
@@ -547,7 +548,13 @@ const ConfigPage: React.FC = () => {
             >
               <InfoRow label="配置键" value={editingConfig.configKey} mono />
               <InfoRow label="配置名称" value={editingConfig.configName} />
-              <InfoRow label="类型" value={editingConfig.configType} />
+              <InfoRow
+                label="类型"
+                value={
+                  TYPE_LABEL[editingConfig.configType] ??
+                  editingConfig.configType
+                }
+              />
               <InfoRow
                 label="来源"
                 value={editingConfig.isBuiltin === 1 ? '内置' : '自定义'}
@@ -644,8 +651,8 @@ const ConfigPage: React.FC = () => {
           name="configType"
           label="配置类型"
           rules={[{ required: true }]}
-          options={['STRING', 'INTEGER', 'BOOLEAN', 'JSON', 'URL'].map((t) => ({
-            label: t,
+          options={(Object.keys(TYPE_LABEL) as ConfigType[]).map((t) => ({
+            label: TYPE_LABEL[t],
             value: t,
           }))}
         />

@@ -43,7 +43,7 @@ interface Values {
   remark?: string;
 }
 
-/** 修改询盘（原型 10-30询盘修改 F2）：客户、询盘内容与型号不在这里改 */
+/** 编辑询盘（原型 10-30询盘修改 F2）：客户、询盘内容与型号不在这里改 */
 const EditInquiryModal: React.FC<{
   detail: InquiryDetail;
   open: boolean;
@@ -195,7 +195,7 @@ const EditInquiryModal: React.FC<{
   return (
     <Modal
       open={open}
-      title="修改询盘"
+      title="编辑询盘"
       width={600}
       destroyOnHidden
       onCancel={close}

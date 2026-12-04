@@ -34,6 +34,9 @@ public class RefundVO {
     private Integer method;
     private String methodName;
     private String payeeAccount;
+    /** 退款账户；本功能上线前的退款单为空 */
+    private Integer bankAccountId;
+    private String bankAccountLabel;
     private String remark;
     private Integer status;
     private String voidReason;

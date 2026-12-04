@@ -2,6 +2,7 @@ import { App, Button, Modal } from 'antd';
 import dayjs from 'dayjs';
 import { Box, Zap } from 'lucide-react';
 import React, { useState } from 'react';
+import { AiFailReason } from '@/components/AiFailReason';
 import EllipsisText from '@/components/EllipsisText';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/product/components/Pills';
@@ -91,7 +92,8 @@ export const AiCell: React.FC<{
       </>
     );
   } else if (job.status === AI_STATUS.FAILED) {
-    line = <EllipsisText text={job.failReason || 'AI 处理失败'} />;
+    // 编排服务的技术原文换成用户说法，原文放悬停（UI-139 C6）
+    line = <AiFailReason value={job.failReason} fallback="AI 处理失败" />;
     action = canEdit && link('重新生成', onRetry);
   } else {
     line = <EllipsisText text={job.failReason || '已取消'} />;

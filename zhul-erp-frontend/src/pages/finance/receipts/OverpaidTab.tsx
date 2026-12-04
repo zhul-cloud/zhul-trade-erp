@@ -8,9 +8,10 @@ import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { personColumn } from '@/components/TableColumns';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   emptyPayout,
@@ -143,9 +144,9 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
       dataIndex: 'rate',
       width: 100,
       align: 'right',
-      render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
+      render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
-    { title: '业务员', dataIndex: 'salesName', width: 100, ellipsis: true },
+    personColumn({ title: '业务员', dataIndex: 'salesName' }),
     {
       // lint-ui-ignore row-actions: 工作队列，多收款逐笔处理（转余额或退回），保留按钮
       title: '操作',
@@ -176,12 +177,9 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
 
   return (
     <MainCard
-      left={
-        <>
-          {`共 ${rows?.length ?? 0} 条`}
-          <HelpTip title={OVERPAID_HELP.list} />
-        </>
-      }
+      // 结果数交给 MainCard：数据未到时不先写「共 0 条」（UI-139 C15）
+      count={rows?.length}
+      left={<HelpTip title={OVERPAID_HELP.list} />}
     >
       <Table<Overpaid>
         rowKey={(r) => `${r.ownerType}-${r.ownerId}`}
@@ -237,6 +235,12 @@ const ProcessModal: React.FC<{
       actualCny:
         mode === 'REFUND' && !payout.actualCny && '请填写实际转出人民币',
       files: mode === 'REFUND' && payout.files.length === 0 && '请上传凭证',
+      // 原路退回平台时后端默认取平台到账的收款账户
+      bank:
+        mode === 'REFUND' &&
+        !target?.row.platformReceipts?.length &&
+        !payout.bankAccountId &&
+        '请选择退款账户',
     },
     target,
   );
@@ -307,8 +311,7 @@ const ProcessModal: React.FC<{
           </div>
           <div style={{ fontSize: 12, color: palette.mute }}>
             待处理多收 {formatAmount(r.pending, cur)} · 到账汇率{' '}
-            {Number(r.rate).toFixed(6)}，价值约{' '}
-            {formatAmount(r.pendingCny, 'CNY')}
+            {formatRate(r.rate)}，价值约 {formatAmount(r.pendingCny, 'CNY')}
           </div>
         </div>
         <Segmented<'CREDIT' | 'REFUND'>

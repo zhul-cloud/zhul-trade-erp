@@ -32,7 +32,12 @@ import {
 } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PayStatusPill } from '../payables/components';
 import { METHOD } from '../payables/service';
@@ -202,7 +207,7 @@ const ExpenseDetail: React.FC = () => {
           },
           {
             label: '汇率 · 人民币',
-            value: `${Number(e.exchangeRate).toFixed(4)} · ${formatAmount(e.amountCny, 'CNY')}`,
+            value: `${formatRate(e.exchangeRate)} · ${formatAmount(e.amountCny, 'CNY')}`,
             hidden: c === 'CNY',
           },
           {
@@ -321,7 +326,7 @@ const ExpenseDetail: React.FC = () => {
                 style={{ color: palette.link }}
                 onClick={() => setEditing(true)}
               >
-                修改
+                编辑
               </Button>
               <MoreActions
                 items={[

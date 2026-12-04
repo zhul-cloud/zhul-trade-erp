@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { checkSource } = require('./lint-ui');
+const { checkSource, GLOSSARY } = require('./lint-ui');
 
 const PAGE = path.join('src', 'pages', 'sales', 'demo.tsx');
 const COMP = path.join('src', 'components', 'Demo', 'index.tsx');
@@ -135,6 +135,30 @@ describe('lint:ui', () => {
     expect(has('const s = { ...choiceCard(palette, active) };')).toBe(false);
   });
 
+  it('和字符串常量比较是按类别上色，主题色浅底报错', () => {
+    expect(
+      rules(
+        "const s = { background: tone === 'info' ? palette.primarySoft : palette.card };",
+      ),
+    ).toContain('primary-soft:error');
+    expect(
+      rules(
+        'const s = { background: mode === value ? palette.primarySoft : undefined };',
+      ),
+    ).not.toContain('primary-soft:error');
+  });
+
+  it('onRow 里写行底色报错（固定列会盖掉，改用 rowClassName）', () => {
+    expect(
+      rules(
+        '<Table onRow={(r) => ({ style: { background: r.sub ? palette.inset : undefined } })} />',
+      ),
+    ).toContain('row-bg:error');
+    expect(
+      rules('<Table onRow={(r) => ({ style: { cursor: "pointer" } })} />'),
+    ).not.toContain('row-bg:error');
+  });
+
   it('银行账户拼成一串报错（改用 BankAccountLabel）', () => {
     expect(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码文本
@@ -231,6 +255,70 @@ describe('lint:ui', () => {
       );
   });
 
+  it('失败提示只写「xx失败」报错，带原因或做法的放行（UI-139 C6）', () => {
+    for (const bad of [
+      "message.error('保存失败');",
+      'message.error("权限保存失败");',
+      "message.warning('加载详情失败');",
+      "message.error('通知加载失败，请稍后重试');",
+      "message.error('下载失败，请稍后再试', 3);",
+    ])
+      expect(rules(bad, COMP)).toContain('fail-toast:error');
+    for (const ok of [
+      'message.error(readBizError(e).message);',
+      "message.error('复制失败，请手动选中复制');",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码里本来就是模板字符串
+      'message.error(`保存失败：${readBizError(e).message}`);',
+      "message.error('没有可退的订单');",
+    ])
+      expect(rules(ok, COMP)).not.toContain('fail-toast:error');
+  });
+
+  it('操作列只有「查看」报错，有别的动作或主动作放行（用户决定 4，UI-139 C9）', () => {
+    const view =
+      "{ key: 'view', label: '查看', icon: <Eye size={18} />, onClick: open }";
+    expect(rules(`const a = <RowActions inline={[${view}]} />;`)).toContain(
+      'view-only-actions:error',
+    );
+    for (const ok of [
+      `const a = <RowActions inline={[${view}, canEdit && edit]} />;`,
+      `const a = <RowActions inline={[${view}]} more={[del]} />;`,
+      `const a = <RowActions primary={ship} inline={[${view}]} />;`,
+      "const a = <RowActions inline={[{ key: 'edit', label: '编辑', icon, onClick }]} />;",
+      // 名称随状态变化（草稿是「编辑」）的不算
+      "const a = <RowActions inline={[{ key: 'v', label: d ? '编辑' : '查看', icon, onClick }]} />;",
+    ])
+      expect(rules(ok)).not.toContain('view-only-actions:error');
+  });
+
+  it('汇总数字不用 ?? 0 先显示 0（UI-139 C7）', () => {
+    expect(
+      rules("const s = [{ label: '付款合计', value: stats?.total ?? 0 }];"),
+    ).toContain('summary-zero:error');
+    expect(rules('const s = { value: t?.items ?? 0, currency };')).toContain(
+      'summary-zero:error',
+    );
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码里本来就是模板字符串
+    expect(rules('const s = { value: `${t?.count ?? 0} 张` };')).toContain(
+      'summary-zero:error',
+    );
+    expect(rules('const s = { value: fmt(t?.amount ?? 0) };')).toContain(
+      'summary-zero:error',
+    );
+    for (const ok of [
+      "const s = [{ label: '付款合计', value: stats?.total }];",
+      'const s = { value: x ?? 0 };',
+      'const s = { value: t?.rate ?? 0.5 };',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: 被检查的源码里本来就是模板字符串
+      'const s = { value: t ? `${t.count} 张` : undefined };',
+    ])
+      expect(rules(ok)).not.toContain('summary-zero:error');
+    // 组件目录不查
+    expect(rules('const s = { value: t?.items ?? 0 };', COMP)).not.toContain(
+      'summary-zero:error',
+    );
+  });
+
   it('写死等宽字体报错，用 MONO_FONT 放行', () => {
     expect(
       rules("const a = <b style={{ fontFamily: 'Menlo, monospace' }}>x</b>;"),
@@ -292,6 +380,92 @@ describe('lint:ui', () => {
     expect(rules("const a = { fontFamily: 'IBM Plex Mono' };")).toContain(
       'ibm-plex:error',
     );
+  });
+
+  it('用词表：不用的说法报错并给出统一说法，注释和确认框不查（UI-139 C16）', () => {
+    expect(rules('<Button>下载示例模版</Button>')).toContain('glossary:error');
+    expect(rules("const t = '最后修改人';", COMP)).toContain('glossary:error');
+    expect(rules("{ value: 'supplier', label: '老供应商' }")).toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>交快递</Button>')).toContain('glossary:error');
+    // 按钮和弹窗同名、按钮写动词 + 对象（UI-139 clarify）
+    expect(rules('<Button>修改出运信息</Button>')).toContain('glossary:error');
+    expect(rules('<Button>去添加</Button>')).toContain('glossary:error');
+    expect(rules("const t = '去添加';")).toContain('glossary:error');
+    // 写明对象的「去添加 + 对象」不报
+    expect(rules('<Button>去添加供应商</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>去添加{currency}账户</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('<Button>添加 EUR 账户</Button>')).not.toContain(
+      'glossary:error',
+    );
+    const [hit] = checkSource('<Button>下载示例模版</Button>', PAGE);
+    expect(hit.message).toContain('不写「模版」，写模板');
+    // 统一后的说法、注释里的旧说法不报
+    expect(rules('<Button>下载示例模板</Button>')).not.toContain(
+      'glossary:error',
+    );
+    expect(rules('// 原「交快递」改名为交货代\nconst a = 1;')).not.toContain(
+      'glossary:error',
+    );
+    expect(
+      rules("modal.confirm({ title: '资料已核对？', content: '' });"),
+    ).not.toContain('glossary:error');
+  });
+
+  it('用词表与规范文档一致：每个不用的说法都写进了 ui-design-patterns「用词表」', () => {
+    const fs = require('node:fs');
+    const doc = fs.readFileSync(
+      path.join(
+        __dirname,
+        '..',
+        '..',
+        '.claude',
+        'context',
+        'ui-design-patterns.md',
+      ),
+      'utf8',
+    );
+    const at = doc.indexOf('\n## 用词表');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const end = doc.indexOf('\n## ', at + 1);
+    const section = doc.slice(at, end < 0 ? undefined : end);
+    for (const [bad] of GLOSSARY) expect(section).toContain(bad);
+  });
+
+  it('内部名称与技术枚举不外露（UI-139 C17）', () => {
+    expect(rules('<p>支持 llm-wiki 商品文件</p>')).toContain(
+      'internal-name:error',
+    );
+    expect(
+      rules("const o = [{ label: 'STRING', value: 'STRING' }];", COMP),
+    ).toContain('internal-name:error');
+    expect(rules("const o = [{ label: 'ROLE_WH', value: 1 }];")).toContain(
+      'internal-name:error',
+    );
+    // 贸易术语、单个缩写是正常说法；value 写枚举原值不算外露
+    expect(rules("const o = [{ label: 'FOB', value: 'FOB' }];")).not.toContain(
+      'internal-name:error',
+    );
+    expect(
+      rules("const o = [{ label: '文本', value: 'STRING' }];"),
+    ).not.toContain('internal-name:error');
+    expect(rules('// 解析 llm-wiki 商品文件\nconst a = 1;')).not.toContain(
+      'internal-name:error',
+    );
+  });
+
+  it('单号列表头不写笼统的「编号」', () => {
+    expect(
+      rules("const c = [{ title: '编号', dataIndex: 'payableNo' }];"),
+    ).toContain('doc-no-title:error');
+    expect(
+      rules("const c = [{ title: '应付单号', dataIndex: 'payableNo' }];"),
+    ).not.toContain('doc-no-title:error');
   });
 
   it('常识性套话报错，「保存后生效」只提示', () => {
@@ -475,6 +649,177 @@ describe('lint:ui', () => {
         ),
       ),
     ).toContain('column-settings:error');
+  });
+
+  it('列表有错误态加重试就要只认最后一次请求（UI-139 harden）', () => {
+    const list =
+      'const e = listEmpty({ loading, error, onRetry: load, noun: "订单" });';
+    expect(rules(list)).toContain('list-race:error');
+    expect(
+      rules(['const latest = useLatestRequest();', list].join('\n')),
+    ).not.toContain('list-race:error');
+    // 取数写在 effect 里、依赖变化时 cancel 的 liveRequests 也算；写在别处（抽屉、子页签的事件）不算
+    expect(
+      rules(
+        [
+          'useEffect(() => { const { live, cancel } = liveRequests(); return cancel; }, [q]);',
+          list,
+        ].join('\n'),
+      ),
+    ).not.toContain('list-race:error');
+    expect(
+      rules(['const { live, cancel } = liveRequests();', list].join('\n')),
+    ).toContain('list-race:error');
+    // 没有重试的空态、组件目录不查；注释里写到 useLatestRequest( 不算用了
+    expect(
+      rules('const e = listEmpty({ loading, noun: "订单" });'),
+    ).not.toContain('list-race:error');
+    expect(rules(list, COMP)).not.toContain('list-race:error');
+    expect(rules(['// useLatestRequest()', list].join('\n'))).toContain(
+      'list-race:error',
+    );
+  });
+
+  it('人名列宽度不小于 110（UI-139 C10）', () => {
+    expect(
+      rules(
+        "const c = [{ title: '业务员', dataIndex: 'ownerName', width: 90 }];",
+      ),
+    ).toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '收货人', dataIndex: 'by', width: 100 }];"),
+    ).toContain('person-width:error');
+    // 110 及以上、不是人名的列、宽度不是数字的不查
+    expect(
+      rules("const c = [{ title: '负责人', dataIndex: 'o', width: 110 }];"),
+    ).not.toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '状态', dataIndex: 's', width: 72 }];"),
+    ).not.toContain('person-width:error');
+    expect(
+      rules("const c = [{ title: '采购员', dataIndex: 'p', width: w }];"),
+    ).not.toContain('person-width:error');
+    // 写例外放行
+    expect(
+      rules(
+        [
+          "const c = [{ title: '拍摄人', dataIndex: 'p',",
+          '  // lint-ui-ignore person-width: 示例',
+          '  width: 80 }];',
+        ].join('\n'),
+      ),
+    ).not.toContain('person-width:error');
+  });
+
+  it('详情主栏表格列宽合计不超过 624（UI-139 C10）', () => {
+    const page = (cols) =>
+      [
+        `const columns = [${cols}];`,
+        'const P = () => <DocColumns wide side={null}><Table columns={columns} /></DocColumns>;',
+      ].join('\n');
+    // 200 + 160 + 110（dateColumn）+ 120（没写宽度）+ 100 = 690
+    expect(
+      rules(
+        page(
+          "{ title: '型号', width: 200 }, { title: '说明', ...fillWidth(160) }, dateColumn({ title: '日期' }), { title: '状态' }, { title: '金额', width: 100 }",
+        ),
+      ),
+    ).toContain('detail-width:error');
+    // 主栏 664 减去卡片内边距后表格只有约 624：合计 640 也要报
+    expect(
+      rules(
+        page("{ title: '型号', width: 400 }, { title: '金额', width: 240 }"),
+      ),
+    ).toContain('detail-width:error');
+    // 放得下的不报
+    expect(
+      rules(
+        page("{ title: '型号', width: 200 }, { title: '金额', width: 120 }"),
+      ),
+    ).not.toContain('detail-width:error');
+    // 超出一倍以上的宽明细允许横向滚动（D77）
+    expect(
+      rules(
+        page("{ title: '型号', width: 800 }, { title: '金额', width: 600 }"),
+      ),
+    ).not.toContain('detail-width:error');
+    // 不是 DocColumns 详情页的不查
+    expect(
+      rules(
+        "const columns = [{ title: '型号', width: 400 }, { title: '金额', width: 400 }];",
+      ),
+    ).not.toContain('detail-width:error');
+  });
+
+  it('搜索条件区的提示要放得下（UI-139 C12）', () => {
+    const kw = (ph) =>
+      `<FilterField label="关键词" span={2}><KeywordInput placeholder="${ph}" /></FilterField>`;
+    // 关键词超过约 14 个字为错误
+    expect(rules(kw('采购订单编号、供应商或店铺、型号'))).toContain(
+      'filter-placeholder:error',
+    );
+    expect(rules(kw('单号、供应商、型号'))).not.toContain(
+      'filter-placeholder:error',
+    );
+    // 带放大镜前缀的 Input 也按关键词算
+    expect(
+      rules(
+        '<FilterField label="关键词"><Input prefix={<Search size={16} />} placeholder="发货单号、快递单号、采购订单编号" /></FilterField>',
+      ),
+    ).toContain('filter-placeholder:error');
+    // 名称作前缀的文本框：名称加提示超过约 7 个字为提示（一格 148 宽）
+    expect(
+      rules(
+        '<FilterField label="联系人"><Input placeholder="姓名或电话" /></FilterField>',
+      ),
+    ).toContain('filter-placeholder:warn');
+    expect(
+      rules(
+        '<FilterField label="联系人"><Input placeholder="手机尾号" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 提示和名称重复的会被 FilterField 去掉，不查
+    expect(
+      rules(
+        '<FilterField label="关联订单号"><Input placeholder="订单编号" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 占两格的约 18 个字
+    expect(
+      rules(
+        '<FilterField label="联系人" span={2}><Input placeholder="姓名、电话、微信或邮箱" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+    // 穿过 Form.Item 也查；不在 FilterField 里、写「全部」的不查
+    expect(
+      rules(
+        '<FilterField label="IP 地址"><Form.Item noStyle><Input placeholder="支持网段，如 192.168" /></Form.Item></FilterField>',
+      ),
+    ).toContain('filter-placeholder:warn');
+    expect(
+      rules('<Input placeholder="采购订单编号、供应商或店铺、型号" />'),
+    ).not.toContain('filter-placeholder:error');
+    expect(
+      rules(
+        '<FilterField label="统一社会信用代码"><Input placeholder="全部" /></FilterField>',
+      ),
+    ).not.toContain('filter-placeholder:warn');
+  });
+
+  it('结果数交给 MainCard 的 count（UI-139 C15）', () => {
+    // 被检查的源码里有模板字符串「共 ${total} 条」，这里用拼接写出来
+    const leftOf = (tag) => `<${tag} left={\`共 ${'$'}{total} 条\`} />`;
+    expect(rules(leftOf('MainCard'))).toContain('count-left:error');
+    expect(
+      rules(
+        '<MainCard left={<>共 {rows.length} 项<HelpTip /></>}>x</MainCard>',
+      ),
+    ).toContain('count-left:error');
+    expect(
+      rules('<MainCard count={total} unit="张" left={<HelpTip />} />'),
+    ).not.toContain('count-left:error');
+    // 不是 MainCard 的 left 不查
+    expect(rules(leftOf('Toolbar'))).not.toContain('count-left:error');
   });
 
   it('注释里的说法不检查', () => {
@@ -701,6 +1046,87 @@ describe('lint:ui 复审补充', () => {
     );
     expect(rules("const o = [{ key: 'mine', label: '我的' }];")).not.toContain(
       'scope-switch:error',
+    );
+  });
+
+  it('状态、属性标签不用 antd Tag 的 color（UI-139）', () => {
+    expect(rules('<Tag color="success">启用</Tag>')).toContain(
+      'antd-tag-color:error',
+    );
+    expect(
+      rules("<Tag\n  color={ok ? 'success' : 'error'}\n>\n  成功\n</Tag>"),
+    ).toContain('antd-tag-color:error');
+    // 可关闭的筛选胶囊、勾选标签、Pill 不管
+    expect(rules('<Tag closable onClose={f}>西门子</Tag>')).not.toContain(
+      'antd-tag-color:error',
+    );
+    expect(
+      rules('<Tag.CheckableTag checked={a} onChange={f}>x</Tag.CheckableTag>'),
+    ).not.toContain('antd-tag-color:error');
+    expect(rules('<Pill tone="green">启用</Pill>')).not.toContain(
+      'antd-tag-color:error',
+    );
+  });
+
+  it('弹窗「取消」不写成文字按钮（UI-139）', () => {
+    expect(
+      rules('<Button type="text" onClick={onClose}>\n  取消\n</Button>'),
+    ).toContain('cancel-text:error');
+    expect(rules('<Button onClick={onClose}>取消</Button>')).not.toContain(
+      'cancel-text:error',
+    );
+    expect(
+      rules('<Button type="text" onClick={f}>撤销</Button>'),
+    ).not.toContain('cancel-text:error');
+  });
+
+  it('数值负号用半角，算式运算符不管（UI-139）', () => {
+    expect(rules("{v > 0 ? '+' : '−'}")).toContain('minus-sign:error');
+    // 拆开写，免得测试本身被当成模板占位符
+    expect(rules('const t = `−$' + '{formatAmount(v)}`;')).toContain(
+      'minus-sign:error',
+    );
+    // 模板开头的「− 」后跟金额也是负号（手续费扣减），不是算式
+    expect(rules('const t = `− $' + '{formatAmount(v)}`;')).toContain(
+      'minus-sign:error',
+    );
+    expect(rules('const t = `$' + '{a} − $' + '{b}`;')).not.toContain(
+      'minus-sign:error',
+    );
+    expect(rules('<span>−{formatMoney(v)}</span>')).toContain(
+      'minus-sign:error',
+    );
+    expect(rules("const h = '期初 + 入库 − 出库 = 期末';")).not.toContain(
+      'minus-sign:error',
+    );
+    expect(rules("{v > 0 ? '+' : '-'}")).not.toContain('minus-sign:error');
+  });
+
+  it('页面里汇率、单价不写 toFixed(4/6)（UI-139）', () => {
+    expect(rules('Number(r.exchangeRate).toFixed(4)')).toContain(
+      'unit-digits:error',
+    );
+    expect(rules('Number(v).toFixed(6)')).toContain('unit-digits:error');
+    expect(rules('formatRate(r.exchangeRate)')).not.toContain(
+      'unit-digits:error',
+    );
+    expect(rules('deviation.toFixed(2)')).not.toContain('unit-digits:error');
+    // 公共组件、工具函数不管
+    expect(rules('n.toFixed(6)', COMP)).not.toContain('unit-digits:error');
+  });
+
+  it('利润类数字不用涨跌色（用户决定 5）', () => {
+    expect(rules('color: deltaOf(r.netProfit)')).toContain(
+      'profit-color:error',
+    );
+    expect(rules('color: deltaOf(t.marginRate)')).toContain(
+      'profit-color:error',
+    );
+    expect(rules('color: profitOf(r.netProfit)')).not.toContain(
+      'profit-color:error',
+    );
+    expect(rules('color: deltaOf(r.bargainAmount)')).not.toContain(
+      'profit-color:error',
     );
   });
 });

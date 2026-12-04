@@ -31,7 +31,7 @@ const delta = (cur?: number | null, prev?: number | null, points = false) => {
     '与上期持平'
   ) : (
     <DeltaText value={d}>
-      较上期 {d > 0 ? '+' : '−'}
+      较上期 {d > 0 ? '+' : '-'}
       {Math.abs(d)}
       {unit}
     </DeltaText>
@@ -232,13 +232,13 @@ const NoStockPanel: React.FC = () => {
           {
             key: 'models',
             label: '询价型号',
-            value: t?.models ?? 0,
+            value: t?.models,
             sub: delta(t?.models, p?.models),
           },
           {
             key: 'noStock',
             label: '无货',
-            value: t?.noStock ?? 0,
+            value: t?.noStock,
             sub: delta(t?.noStock, p?.noStock),
           },
           {
@@ -250,7 +250,7 @@ const NoStockPanel: React.FC = () => {
           {
             key: 'brands',
             label: '涉及品牌',
-            value: t?.brandCount ?? 0,
+            value: t?.brandCount,
             sub: t?.topBrand
               ? `无货最多：${t.topBrand} ${t.topBrandNoStock}`
               : undefined,

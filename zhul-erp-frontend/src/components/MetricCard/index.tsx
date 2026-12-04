@@ -60,7 +60,7 @@ export const DeltaPill: React.FC<MetricDelta> = ({
         }}
       >
         {Icon && <Icon size={12} aria-hidden />}
-        {value > 0 ? '+' : value < 0 ? '−' : ''}
+        {value > 0 ? '+' : value < 0 ? '-' : ''}
         {text}
       </span>
       <span style={{ fontSize: 12, color: palette.mute }}>{suffix}</span>

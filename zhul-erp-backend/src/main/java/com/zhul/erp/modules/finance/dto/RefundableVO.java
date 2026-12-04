@@ -18,4 +18,6 @@ public class RefundableVO {
     private BigDecimal creditRate;
     /** 有平台收款：只能原路退回 */
     private Boolean platformOnly;
+    /** 原路退回平台时默认的退款账户：最近一笔平台到账的收款账户 */
+    private Integer defaultBankAccountId;
 }

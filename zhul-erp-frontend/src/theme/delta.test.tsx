@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import React from 'react';
-import { DeltaText, deltaColors } from './delta';
+import { DeltaText, deltaColors, profitColor } from './delta';
 import { buildPalette } from './palette';
 import { setDeltaPref } from './store';
 
@@ -58,5 +58,22 @@ describe('涨跌颜色', () => {
   it('没有变化时不显示箭头', () => {
     const { container } = render(h(DeltaText, { value: 0 }, '较上月 0%'));
     expect(container.querySelector('svg')).toBeNull();
+  });
+});
+
+describe('利润颜色（用户决定 5）', () => {
+  const p = buildPalette('light');
+
+  it('正常不着色，跟随正文色；不受涨跌设置影响', () => {
+    expect(profitColor(p, 98.77)).toBeUndefined();
+    expect(profitColor(p, 0)).toBeUndefined();
+    expect(profitColor(p, null)).toBeUndefined();
+    expect(profitColor(p, undefined)).toBeUndefined();
+  });
+
+  it('低于红线用警告色，负数用错误色（负数优先）', () => {
+    expect(profitColor(p, 0.08, { below: true })).toBe(p.orange);
+    expect(profitColor(p, -12)).toBe(p.red);
+    expect(profitColor(p, -12, { below: true })).toBe(p.red);
   });
 });

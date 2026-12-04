@@ -1,4 +1,4 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   Alert,
@@ -13,19 +13,20 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Search, TriangleAlert, Undo2 } from 'lucide-react';
+import { Search, TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { KeywordInput } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
-  HelpTip,
   MainCard,
   PageHeader,
   type Scope,
@@ -34,7 +35,8 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { RowActions } from '@/components/RowActions';
+import { dateColumn, fillWidth, personColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import {
@@ -300,6 +302,7 @@ const PendingTab: React.FC<{
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [person, setPerson] = useState<number>();
+  const [keyword, setKeyword] = useState('');
   const [items, setItems] = useState<AdvanceItem[]>([]);
   const [reminders, setReminders] = useState<RefundReminder[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -344,13 +347,15 @@ const PendingTab: React.FC<{
     }
     return [...m].map(([value, label]) => ({ value, label }));
   }, [items]);
-  const shown = useMemo(
-    () =>
-      scope === 'all' && person != null
-        ? items.filter((i) => i.advanceUserId === person)
-        : items,
-    [items, scope, person],
-  );
+  // 待报销是一次取全的短列表，在本页过滤、改了就生效（规范「搜索条件区」前端过滤的例外）
+  const shown = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return items.filter(
+      (i) =>
+        (scope !== 'all' || person == null || i.advanceUserId === person) &&
+        (!kw || `${i.sourceNo} ${i.description}`.toLowerCase().includes(kw)),
+    );
+  }, [items, scope, person, keyword]);
   const chosen = useMemo(
     () => items.filter((i) => selected.includes(keyOf(i))),
     [items, selected],
@@ -395,10 +400,11 @@ const PendingTab: React.FC<{
         ]
       : []),
     { title: '来源单号', key: 'source', width: 240, render: sourceCell },
-    { title: '日期', dataIndex: 'occurDate', width: 110 },
+    // 日期不折行；说明吃剩余宽度（UI-139 C10）
+    dateColumn<AdvanceItem>({ title: '日期', dataIndex: 'occurDate' }),
     {
       title: '说明',
-      width: 240,
+      ...fillWidth(200),
       render: ellipsisRender,
       dataIndex: 'description',
     },
@@ -436,14 +442,10 @@ const PendingTab: React.FC<{
                 }
               }}
             />
-            <span style={{ color: palette.orange, fontSize: 12 }}>
-              补传截图
-            </span>
+            <CellAlert>还没截图</CellAlert>
           </Space>
         ) : (
-          <span style={{ color: palette.orange, fontSize: 12 }}>
-            原单据没有截图
-          </span>
+          <CellAlert>原单据没有截图</CellAlert>
         ),
     },
     {
@@ -463,7 +465,9 @@ const PendingTab: React.FC<{
             ]}
           />
         ) : (
-          <span style={{ color: palette.mute, fontSize: 12 }}>
+          <span
+            style={{ color: palette.mute, fontSize: 12, whiteSpace: 'nowrap' }}
+          >
             {i.sourceType === 2
               ? '随快递单处理'
               : i.sourceType === 3
@@ -476,6 +480,33 @@ const PendingTab: React.FC<{
 
   return (
     <div>
+      <FilterCard
+        onReset={() => {
+          setKeyword('');
+          setPerson(undefined);
+        }}
+      >
+        <FilterField label="关键词" span={2}>
+          <KeywordInput
+            placeholder="来源单号、说明"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+        </FilterField>
+        {scope === 'all' && (
+          <FilterField label="垫付人" help={HELP.allPeople}>
+            <Select
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              placeholder="全部"
+              aria-label="垫付人"
+              value={person}
+              onChange={setPerson}
+              options={people}
+            />
+          </FilterField>
+        )}
+      </FilterCard>
       {reminders.length > 0 && (
         <Alert
           type="warning"
@@ -504,28 +535,7 @@ const PendingTab: React.FC<{
           }
         />
       )}
-      <MainCard
-        left={
-          scope === 'all' ? (
-            <>
-              {`共 ${shown.length} 项`}
-              <Select
-                allowClear
-                showSearch={{ optionFilterProp: 'label' }}
-                placeholder="垫付人"
-                aria-label="垫付人"
-                style={{ width: 160 }}
-                value={person}
-                onChange={setPerson}
-                options={people}
-              />
-              <HelpTip title={HELP.allPeople} />
-            </>
-          ) : (
-            `共 ${shown.length} 项`
-          )
-        }
-      >
+      <MainCard count={shown.length} unit="项" loading={loading}>
         <Table<AdvanceItem>
           rowKey={keyOf}
           loading={loading}
@@ -536,7 +546,18 @@ const PendingTab: React.FC<{
             selectedRowKeys: selected,
             onChange: (keys) => setSelected(keys as string[]),
           }}
-          locale={{ emptyText: tableEmpty('没有待报销的垫付', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              noun: '垫付',
+              filtered: !!keyword.trim() || (scope === 'all' && person != null),
+              onClear: () => {
+                setKeyword('');
+                setPerson(undefined);
+              },
+              empty: { title: '没有待报销的垫付' },
+            }),
+          }}
           scroll={{ x: tableScrollX(columns) }}
         />
         <div
@@ -556,9 +577,7 @@ const PendingTab: React.FC<{
             <b style={{ ...num, fontSize: 16 }}>{formatAmount(total, 'CNY')}</b>
           </span>
           {missing > 0 && (
-            <span style={{ color: palette.orange, fontSize: 12 }}>
-              {missing} 项还没截图，补传后才能提交
-            </span>
+            <CellAlert>{missing} 项还没截图，补传后才能提交</CellAlert>
           )}
           <span style={{ flex: 1 }} />
           <Button
@@ -646,7 +665,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
 
   const columns: TableColumnsType<Reimbursement> = [
     {
-      title: '编号',
+      title: '报销单号',
       dataIndex: 'reimburseNo',
       width: 150,
       fixed: 'left',
@@ -656,7 +675,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         </CopyText>
       ),
     },
-    { title: '提交人', dataIndex: 'applicantName', width: 100 },
+    personColumn({ title: '提交人', dataIndex: 'applicantName' }),
     {
       title: '提交时间',
       dataIndex: 'submittedAt',
@@ -689,24 +708,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
       render: (v?: string) => v || '—',
     },
     ...auditColumns<Reimbursement>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.reimbursement(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-reimbursements', columns);
 
@@ -763,6 +765,10 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard：第一次加载中不显示「共 0 条」，带千分位（UI-139 harden）
+        count={picked.length > 0 ? undefined : total}
+        unit="张"
+        loading={loading}
         left={
           picked.length > 0 ? (
             <>
@@ -777,13 +783,9 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
                   'CNY',
                 )}
               </span>
-              {picked.length > 50 && (
-                <span style={{ color: palette.orange }}>一次最多 50 张</span>
-              )}
+              {picked.length > 50 && <CellAlert>一次最多 50 张</CellAlert>}
             </>
-          ) : (
-            `共 ${total} 条`
-          )
+          ) : undefined
         }
         right={
           picked.length > 0 && (

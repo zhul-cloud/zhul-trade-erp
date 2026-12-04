@@ -14,6 +14,7 @@ import React, { useState } from 'react';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { fieldLabel } from '@/pages/operations/websites/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { formatRate } from '@/utils/format';
 import { readBizError } from '../service';
 import { MONO } from './ReleaseDrawer';
 import {
@@ -404,7 +405,7 @@ export const SiteDataCard: React.FC<{
               color: palette.mute,
             }}
           >
-            CNY {money(pr.unitPriceCny)} × {pr.factor} ÷ {pr.rate}
+            CNY {money(pr.unitPriceCny)} × {pr.factor} ÷ {formatRate(pr.rate)}
             {pr.rateDate && ` · ${pr.rateDate} 汇率`}
           </div>
         )}

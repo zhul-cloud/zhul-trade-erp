@@ -2,11 +2,16 @@ package com.zhul.erp.modules.finance.controller;
 
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.finance.dto.SaveVoucherAccountsRequest;
+import com.zhul.erp.modules.finance.dto.SaveVoucherBankAccountsRequest;
+import com.zhul.erp.modules.finance.dto.VoucherBankAccountVO;
+import com.zhul.erp.modules.finance.dto.VoucherCustomerVO;
 import com.zhul.erp.modules.finance.dto.SaveVoucherSupplierRequest;
 import com.zhul.erp.modules.finance.dto.VoucherAccountVO;
 import com.zhul.erp.modules.finance.dto.VoucherMonthDetailVO;
 import com.zhul.erp.modules.finance.dto.VoucherMonthVO;
 import com.zhul.erp.modules.finance.dto.VoucherSupplierVO;
+import com.zhul.erp.modules.finance.dto.VoucherAnalysisRowVO;
+import com.zhul.erp.modules.finance.service.VoucherAnalysisService;
 import com.zhul.erp.modules.finance.service.VoucherService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 
 /** 业务凭证（spec finance/business-voucher）：「财务管理 → 业务凭证」 */
@@ -38,6 +44,7 @@ public class VoucherController {
     private static final String ACCOUNT = VIEW + " and @perm.has('finance:voucher:account')";
 
     private final VoucherService service;
+    private final VoucherAnalysisService analysis;
 
     @GetMapping("/months")
     @PreAuthorize(VIEW)
@@ -56,6 +63,13 @@ public class VoucherController {
     @PreAuthorize(EXPORT)
     public Result<VoucherMonthDetailVO> generate(@PathVariable String month) {
         return Result.ok(service.generateManually(month));
+    }
+
+    /** 上线前结账、已有库存类凭证的月份：补生成收付款凭证 */
+    @PostMapping("/months/{month}/generate-cash")
+    @PreAuthorize(EXPORT)
+    public Result<VoucherMonthDetailVO> generateCash(@PathVariable String month) {
+        return Result.ok(service.generateCash(month));
     }
 
     /** 导出 T+ 凭证导入表；重复导出或核对不相符时先返回 VOUCHER_EXPORT_CONFIRM，确认后带 confirmed=true 再调 */
@@ -95,5 +109,40 @@ public class VoucherController {
     public Result<VoucherSupplierVO> saveSupplier(@PathVariable Long supplierId,
                                                   @Valid @RequestBody SaveVoucherSupplierRequest req) {
         return Result.ok(service.saveSupplierCode(supplierId, req.getPartnerCode()));
+    }
+
+    /** 全部启用的公司账户与 T+ 科目 */
+    @GetMapping("/bank-accounts")
+    @PreAuthorize(VIEW)
+    public Result<List<VoucherBankAccountVO>> bankAccounts() {
+        return Result.ok(service.bankAccountSettings());
+    }
+
+    @PutMapping("/bank-accounts")
+    @PreAuthorize(ACCOUNT)
+    public Result<List<VoucherBankAccountVO>> saveBankAccounts(@Valid @RequestBody SaveVoucherBankAccountsRequest req) {
+        return Result.ok(service.saveBankAccounts(req));
+    }
+
+    /** 凭证里出现过的客户与 T+ 往来单位编码 */
+    @GetMapping("/customers")
+    @PreAuthorize(VIEW)
+    public Result<List<VoucherCustomerVO>> customers(@RequestParam(required = false) String keyword) {
+        return Result.ok(service.voucherCustomers(keyword));
+    }
+
+    @PutMapping("/customers/{customerId}")
+    @PreAuthorize(ACCOUNT)
+    public Result<VoucherCustomerVO> saveCustomer(@PathVariable Long customerId,
+                                                  @Valid @RequestBody SaveVoucherSupplierRequest req) {
+        return Result.ok(service.saveCustomerCode(customerId, req.getPartnerCode()));
+    }
+
+    /** 汇总查询（给管理报表预留）：日期范围内有效凭证按分组汇总借方、贷方、净额；groupBy 可选 item、partner、businessUnit、salesperson、order */
+    @GetMapping("/analysis")
+    @PreAuthorize(VIEW)
+    public Result<List<VoucherAnalysisRowVO>> analysis(@RequestParam LocalDate from, @RequestParam LocalDate to,
+                                                       @RequestParam(required = false) List<String> groupBy) {
+        return Result.ok(analysis.summarize(from, to, groupBy));
     }
 }

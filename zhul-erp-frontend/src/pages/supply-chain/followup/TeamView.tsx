@@ -242,7 +242,7 @@ const TeamView: React.FC<{
     {
       title: '负责人',
       key: 'name',
-      width: 96,
+      width: 110,
       render: (_, r) => (
         <div style={{ display: 'grid' }}>
           {/* 没有负责人的行没有对应的筛选，不做成链接，避免跳到「全部负责人」（audit UI-089） */}

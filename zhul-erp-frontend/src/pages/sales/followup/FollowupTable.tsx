@@ -14,14 +14,14 @@ import dayjs from 'dayjs';
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useColumnSettings } from '@/components/ColumnSettings';
+import { colLabel, useColumnSettings } from '@/components/ColumnSettings';
 import { CustomerSubLine } from '@/components/DocFields';
 import { tableEmpty } from '@/components/EmptyState';
 import { Stars } from '@/pages/customer/profile/ui';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { RECEIPT_META } from '@/pages/sales/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { CURRENT_ROW } from '@/theme/selection';
+import { CURRENT_ROW, SUB_ROW } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { Picked } from './Batch';
@@ -1458,6 +1458,7 @@ export const FollowupTable: React.FC<{
   const colSet = useColumnSettings(
     `sales-followup-${boardNo}${filter.nurture ? '-nurture' : ''}`,
     cols,
+    // 各板块的列不同，这里列的是所有板块的次要列，只取当前板块有的（列设置对不存在的列名会报错）
     {
       hidden: [
         '价值',
@@ -1470,7 +1471,7 @@ export const FollowupTable: React.FC<{
         '客户反馈',
         '上次联系',
         '采购规律（系统推测）',
-      ],
+      ].filter((t) => cols.some((c) => colLabel(c) === t)),
     },
   );
 
@@ -1521,15 +1522,18 @@ export const FollowupTable: React.FC<{
               }
             : undefined
         }
-        // 右侧作战卡正在显示的那一行（R42 方案 C）
-        rowClassName={(r) => (r._key === selectedKey ? CURRENT_ROW : '')}
+        // 右侧作战卡正在显示的那一行（R42 方案 C）；分组下的子行卡内浅灰，用类名让固定列也跟着变色
+        rowClassName={(r) =>
+          [r._key === selectedKey && CURRENT_ROW, r._child && SUB_ROW]
+            .filter(Boolean)
+            .join(' ')
+        }
         onRow={(r) => ({
           onClick: () =>
             onSelect(r._head && r._group ? stageItem(r._group) : r, r._key),
           style: {
             cursor: 'pointer',
             opacity: r._out ? 0.45 : undefined,
-            background: r._child ? palette.inset : undefined,
           },
         })}
         locale={{

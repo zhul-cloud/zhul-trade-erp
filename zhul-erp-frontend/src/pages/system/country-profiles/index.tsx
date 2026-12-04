@@ -11,7 +11,7 @@ import {
   Select,
   Table,
 } from 'antd';
-import { FilePlus2, Pencil, Plus, Search } from 'lucide-react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
@@ -314,18 +314,30 @@ const CountryProfilesPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(1),
+      // 本页的主要任务是给未维护的国家补资料：未维护的行用带文字的「去维护」，已维护的行用铅笔「编辑」（UI-139 C9）
+      width: rowActionsWidth(0, '去维护'),
       fixed: 'right',
       render: (_, r) => (
         <RowActions
-          inline={[
-            {
+          primary={
+            !r.id && {
               key: 'edit',
-              label: r.id ? '编辑' : '去维护',
-              icon: r.id ? <Pencil size={18} /> : <FilePlus2 size={18} />,
+              label: '去维护',
               onClick: () => setEditing(r),
-            },
-          ]}
+            }
+          }
+          inline={
+            r.id
+              ? [
+                  {
+                    key: 'edit',
+                    label: '编辑',
+                    icon: <Pencil size={18} />,
+                    onClick: () => setEditing(r),
+                  },
+                ]
+              : []
+          }
         />
       ),
     },
@@ -368,9 +380,10 @@ const CountryProfilesPage: React.FC = () => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
-        left={
-          loading && !shown.length ? undefined : `共 ${shown.length} 个国家`
-        }
+        // 结果数交给 MainCard（第一次加载中不显示，UI-139 C15）
+        count={shown.length}
+        unit="个国家"
+        loading={loading}
         quick={
           // 未维护、外汇管制严格是条件，改为快捷筛选（互斥，再点取消）
           <QuickFilters

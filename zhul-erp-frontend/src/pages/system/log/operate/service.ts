@@ -58,9 +58,11 @@ export const getOperateModules = (): Promise<string[]> =>
   );
 
 export const getOperateLogDetail = (id: number): Promise<OperateLogDetail> =>
-  request(`/api/v1/system/logs/operate/${id}`, { method: 'GET' }).then(
-    (r) => r.data,
-  );
+  // 失败原因在详情弹窗里就地显示（原因加重试），不弹全局提示（UI-139 C6）
+  request(`/api/v1/system/logs/operate/${id}`, {
+    method: 'GET',
+    skipErrorHandler: true,
+  }).then((r) => r.data);
 
 export async function exportOperateLogs(
   params: Omit<OperateLogQueryParams, 'current' | 'pageSize'>,

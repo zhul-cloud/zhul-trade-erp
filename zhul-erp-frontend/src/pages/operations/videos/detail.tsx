@@ -26,6 +26,7 @@ import {
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
+import { FACTS_UNVERIFIED, FACTS_VERIFIED } from '@/pages/product/constants';
 import { useAppTheme } from '@/theme/AppTheme';
 import { ShotTag, STATUS_TONE, Thumb, useTaskLinks } from './components';
 import {
@@ -359,7 +360,9 @@ const VideoTaskDetailPage: React.FC = () => {
                 ? ` · 第 ${data.queuePosition} 位`
                 : ''}
             </Pill>
-            {data.factsUnverified && <Pill tone="orange">资料未核对</Pill>}
+            {data.factsUnverified && (
+              <Pill tone="orange">{FACTS_UNVERIFIED}</Pill>
+            )}
           </>
         }
         sub={[
@@ -368,7 +371,7 @@ const VideoTaskDetailPage: React.FC = () => {
           data.status === 2 && data.expectedAt
             ? `预计 ${dayjs(data.expectedAt).format('MM-DD HH:mm')} 开始`
             : undefined,
-          data.factsUnverified ? undefined : '资料已核对',
+          data.factsUnverified ? undefined : FACTS_VERIFIED,
         ]
           .filter(Boolean)
           .join(' · ')}

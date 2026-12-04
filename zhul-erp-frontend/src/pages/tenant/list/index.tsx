@@ -18,7 +18,6 @@ import {
   Radio,
   Select,
   Space,
-  Tag,
   Tooltip,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -307,7 +306,7 @@ const TenantListPage: React.FC = () => {
       search: false,
       width: 100,
       render: (_, r) => (
-        <Tag color="geekblue">{industryLabel(r.industryCode)}</Tag>
+        <Pill tone="gray">{industryLabel(r.industryCode)}</Pill>
       ),
     },
     {
@@ -315,7 +314,7 @@ const TenantListPage: React.FC = () => {
       dataIndex: 'packageName',
       search: false,
       width: 110,
-      render: (_, r) => <Tag color="blue">{r.packageName}</Tag>,
+      render: (_, r) => <Pill tone="gray">{r.packageName}</Pill>,
     },
     {
       title: '联系人',
@@ -890,8 +889,8 @@ const TenantListPage: React.FC = () => {
                   }}
                 >
                   <span style={{ width: 72, fontWeight: 600 }}>{it.type}</span>
-                  <Tag color="green">新建 {it.created}</Tag>
-                  <Tag>已存在 {it.existed}</Tag>
+                  <Pill tone="green">新建 {it.created}</Pill>
+                  <Pill tone="gray">已存在 {it.existed}</Pill>
                   <span style={{ fontSize: 12, color: palette.mute }}>
                     {it.note}
                   </span>
@@ -909,7 +908,7 @@ const TenantListPage: React.FC = () => {
                 <span style={{ width: 72, fontWeight: 600 }}>商品主数据</span>
                 {initResult.industryCode ? (
                   <>
-                    <Tag color="geekblue">{initResult.industryName}</Tag>
+                    <Pill tone="gray">{initResult.industryName}</Pill>
                     <span style={{ fontSize: 12, color: palette.mute }}>
                       品牌 {initResult.brandCount}、品类{' '}
                       {initResult.categoryCount}、系列 {initResult.seriesCount}

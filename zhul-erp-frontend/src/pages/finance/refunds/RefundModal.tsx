@@ -19,12 +19,14 @@ import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { useDictTexts } from '@/utils/dict';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { ACCEPT_PROOF } from '../payables/components';
+import RefundAccountSelect from './RefundAccountSelect';
 import {
   afterSalesOptions,
   DICT_REFUND_REASON,
   REFUND_METHODS,
+  REFUND_PLATFORM,
   REFUND_TO_CREDIT,
   type Refundable,
   type RefundRequest,
@@ -59,6 +61,7 @@ const RefundModal: React.FC<{
   const [cny, setCny] = useState<number | null>(null);
   const [cnyTouched, setCnyTouched] = useState(false);
   const [method, setMethod] = useState(1);
+  const [bankAccountId, setBankAccountId] = useState<number>();
   const [remark, setRemark] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [saving, setSaving] = useState(false);
@@ -86,12 +89,17 @@ const RefundModal: React.FC<{
       setReason(request.reason);
       setAmount(Number(request.amount));
     }
+    setBankAccountId(undefined);
     refundApi
       .refundable(soId)
       .then((r) => {
         if (stale) return;
         setInfo(r);
-        setMethod(request ? request.method : r.platformOnly ? 1 : 2);
+        const m = request ? request.method : r.platformOnly ? 1 : 2;
+        setMethod(m);
+        setBankAccountId(
+          m === REFUND_PLATFORM ? r.defaultBankAccountId : undefined,
+        );
       })
       .catch((e) => {
         if (!stale) message.error(readBizError(e).message);
@@ -134,6 +142,7 @@ const RefundModal: React.FC<{
       reason: !reason && '请选择原因',
       amount: !amount && '请填写退款金额',
       files: !toCredit && files.length === 0 && '请上传凭证',
+      bank: !toCredit && !bankAccountId && '请选择退款账户',
     },
     open,
   );
@@ -147,6 +156,7 @@ const RefundModal: React.FC<{
         amount,
         amountCny: toCredit ? undefined : (cny ?? undefined),
         method,
+        bankAccountId: toCredit ? undefined : bankAccountId,
         remark: remark.trim() || undefined,
         attachmentIds: files.map((f) => f.id),
       };
@@ -311,7 +321,16 @@ const RefundModal: React.FC<{
                   type="button"
                   aria-pressed={on}
                   disabled={disabled}
-                  onClick={() => setMethod(m.value)}
+                  onClick={() => {
+                    setMethod(m.value);
+                    setBankAccountId(
+                      m.value === REFUND_PLATFORM
+                        ? info?.defaultBankAccountId
+                        : m.value === REFUND_TO_CREDIT
+                          ? undefined
+                          : bankAccountId,
+                    );
+                  }}
                   style={{
                     textAlign: 'left',
                     padding: '10px 12px',
@@ -332,12 +351,20 @@ const RefundModal: React.FC<{
             })}
           </div>
         </div>
+        {!toCredit && (
+          <RefundAccountSelect
+            value={bankAccountId}
+            onChange={setBankAccountId}
+            status={errs.status('bank')}
+            error={errs.error('bank')}
+          />
+        )}
         {info &&
           (toCredit ? (
             <Callout>
               <div>
-                按订单现金收款的加权到账汇率{' '}
-                {Number(info.creditRate).toFixed(6)} 折算并锁定：
+                按订单现金收款的加权到账汇率 {formatRate(info.creditRate)}{' '}
+                折算并锁定：
                 <b style={{ color: palette.ink }}>
                   {lockedCny != null ? formatAmount(lockedCny, 'CNY') : '—'}
                 </b>
@@ -351,7 +378,7 @@ const RefundModal: React.FC<{
             </Callout>
           ) : (
             <div style={{ fontSize: 12, color: palette.mute }}>
-              默认按这张订单的平均到账汇率 {Number(info.averageRate).toFixed(6)}{' '}
+              默认按这张订单的平均到账汇率 {formatRate(info.averageRate)}{' '}
               折算，按平台或银行实际扣款修改；退款会冲减这张订单的毛利。
             </div>
           ))}

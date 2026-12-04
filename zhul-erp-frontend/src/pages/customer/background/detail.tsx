@@ -12,7 +12,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { AiFailReason } from '@/components/AiFailReason';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import {
   useOnReactivate,
@@ -241,34 +243,50 @@ const BackgroundReportPage: React.FC = () => {
         )}
       </>
     );
-    if (r.status !== STATUS.DONE) {
+    if (r.status !== STATUS.DONE && !running) {
+      // 失败：原因加下一步按钮，不只写一句红字让人自己找回客户页（UI-139 C6）
+      body = (
+        <div className="zhul-card" style={{ padding: 24 }}>
+          <EmptyState
+            kind="error"
+            title="背调失败"
+            description={
+              <AiFailReason
+                value={r.failReason}
+                fallback="原因未知"
+                style={{ whiteSpace: 'normal' }}
+              />
+            }
+            action={
+              <Button
+                onClick={() => history.push(`/customer/list/${customerId}`)}
+              >
+                回到客户重新发起
+              </Button>
+            }
+          />
+        </div>
+      );
+    } else if (running) {
       body = (
         <div
           className="zhul-card"
           style={{
             padding: 40,
             textAlign: 'center',
-            color: running ? palette.sub : palette.red,
+            color: palette.sub,
           }}
         >
-          {running ? (
-            <>
-              <LoaderCircle
-                size="1em"
-                className="zhul-spin"
-                style={{ fontSize: 24, color: palette.link }}
-              />
-              <div style={{ marginTop: 12, fontSize: 16 }}>
-                {r.source === SOURCE_AI
-                  ? '正在联网背调，大约需要 3–5 分钟，完成后自动刷新'
-                  : '正在从报告里提取结论和字段建议，约 1 分钟'}
-              </div>
-            </>
-          ) : (
-            <div style={{ fontSize: 16 }}>
-              背调失败：{r.failReason || '原因未知'}。可以回到客户重新发起。
-            </div>
-          )}
+          <LoaderCircle
+            size="1em"
+            className="zhul-spin"
+            style={{ fontSize: 24, color: palette.link }}
+          />
+          <div style={{ marginTop: 12, fontSize: 16 }}>
+            {r.source === SOURCE_AI
+              ? '正在联网背调，大约需要 3–5 分钟，完成后自动刷新'
+              : '正在从报告里提取结论和字段建议，约 1 分钟'}
+          </div>
         </div>
       );
     } else {

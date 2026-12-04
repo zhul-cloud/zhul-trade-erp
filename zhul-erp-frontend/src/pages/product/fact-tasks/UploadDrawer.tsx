@@ -416,7 +416,7 @@ export const UploadDrawer: React.FC<{
               ? `一起上传资料与营销${product ? ` · ${product.label}` : ''}`
               : product
                 ? `上传 · ${product.label}（只接收这个商品的文件）`
-                : '上传内容包 · 解析预览'
+                : `${entry === 'facts' ? '上传资料包' : '上传营销包'} · 解析预览`
       }
       footer={
         result ? (
@@ -620,8 +620,8 @@ export const UploadDrawer: React.FC<{
             </p>
             <p className="ant-upload-hint">
               {entry === 'facts'
-                ? '按《商品内容规范 v2》的资料包（schema: 2、type: facts、lang: zh）；旧格式资料包和 llm-wiki 商品文件也能上传。营销包请到运营管理 → 营销任务上传。'
-                : '按《商品内容规范 v2》的营销包（schema: 2、type: marketing）：一个文件可以包含关键词库、多个平台和「独立站俄文」，按项预览、按项写入；单独的俄文文件只写独立站。旧格式营销包也能上传。资料包请到运营管理 → 资料任务上传。'}
+                ? '按《商品内容规范 v2》的资料包；旧格式资料包和商品资料文件（Markdown）也能上传。营销包请到运营管理 → 营销任务上传。'
+                : '按《商品内容规范 v2》的营销包：一个文件可以包含关键词库、多个平台和「独立站俄文」，按项预览、按项写入；单独的俄文文件只写独立站。旧格式营销包也能上传。资料包请到运营管理 → 资料任务上传。'}
               一次最多 50 个，每个不超过 1MB
             </p>
           </Upload.Dragger>
@@ -845,7 +845,7 @@ export const UploadDrawer: React.FC<{
         destroyOnHidden
       >
         <div style={{ fontSize: 12, color: palette.sub, marginBottom: 8 }}>
-          按内容包的格式修改这一节的正文（不含标题），清空等于不写入这一节。
+          按资料包、营销包的格式修改这一节的正文（不含标题），清空等于不写入这一节。
         </div>
         <Input.TextArea
           value={draft}

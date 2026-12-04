@@ -832,7 +832,8 @@ export const CloseModal: React.FC<{
           <div>费用 {formatAmount(data.expenseCny ?? 0, 'CNY')}</div>
           {Number(data.returnCreditCny ?? 0) > 0 && (
             <div style={{ color: palette.green }}>
-              退货冲减订单成本 −{formatAmount(data.returnCreditCny ?? 0, 'CNY')}
+              退货冲减订单成本{' '}
+              {formatAmount(-(data.returnCreditCny ?? 0), 'CNY')}
             </div>
           )}
           <b>已发生 {formatAmount(total, 'CNY')}</b>

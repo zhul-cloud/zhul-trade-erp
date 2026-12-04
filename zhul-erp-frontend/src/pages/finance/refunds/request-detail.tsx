@@ -315,20 +315,13 @@ const RefundRequestDetail: React.FC = () => {
           <>
             {/* 照原型 B1：文字按钮 → 更多 → 主按钮 */}
             {q.status === RQ_STATUS.PENDING_APPROVAL && canApprove && (
-              <Button
-                type="text"
-                style={{ color: palette.link }}
-                onClick={() => setDialog('rejectApproval')}
-              >
+              // 否定动作用中性色文字按钮，与列表一致（UI-139 C9）
+              <Button type="text" onClick={() => setDialog('rejectApproval')}>
                 驳回
               </Button>
             )}
             {q.status === RQ_STATUS.PENDING_FINANCE && canEdit && (
-              <Button
-                type="text"
-                style={{ color: palette.link }}
-                onClick={() => setDialog('reject')}
-              >
+              <Button type="text" onClick={() => setDialog('reject')}>
                 驳回
               </Button>
             )}

@@ -321,7 +321,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
     {
       title: '负责人',
       key: 'name',
-      width: 96,
+      width: 110,
       render: (_, o) => (
         <div style={{ display: 'grid', gap: 2 }}>
           <b style={{ color: palette.ink }}>{o.ownerName}</b>

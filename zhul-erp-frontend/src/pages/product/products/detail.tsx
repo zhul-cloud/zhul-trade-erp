@@ -26,6 +26,7 @@ import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { MONO_FONT } from '@/theme/fonts';
 import { POPUP_SHADOW } from '@/theme/palette';
+import { categoryLabel } from '@/utils/categoryName';
 import { useBusy } from '@/utils/useBusy';
 import { CompletenessBar } from '../components/CompletenessBar';
 import { ErrorHint } from '../components/EmptyHint';
@@ -254,7 +255,7 @@ const Sidebar: React.FC<{
           </span>,
         )}
         {row(
-          '归一化型号',
+          '查重写法',
           <span style={{ fontFamily: MONO_FONT }}>
             {product.mpnNormalized}
           </span>,
@@ -414,7 +415,7 @@ const DetailInner: React.FC = () => {
         }
         sub={
           <>
-            {[product.brandName, product.categoryName, product.seriesName]
+            {[product.brandName, categoryLabel(product), product.seriesName]
               .filter(Boolean)
               .join(' · ')}
             {product.productName ? ` · ${product.productName}` : ''}

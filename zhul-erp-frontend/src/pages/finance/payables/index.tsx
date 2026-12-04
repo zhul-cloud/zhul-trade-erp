@@ -1,13 +1,14 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Checkbox, Input, Select, Space, Table } from 'antd';
+import { Button, Checkbox, Input, Select, Space, Table } from 'antd';
 import dayjs from 'dayjs';
 import { Banknote, Eye, Plus, Search, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -18,11 +19,13 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { partyColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { BatchPayModal } from './BatchPayModal';
@@ -93,7 +96,6 @@ const payableOpen = (r: Payable) =>
 
 /** 财务管理 → 应付单：采购订单、运费账单确认后自动生成；付款按到期先后核销 */
 const PayableManagement: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canRegister = !!access['finance:payment:register'];
@@ -105,13 +107,18 @@ const PayableManagement: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<PayableStats>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [payAnchor, setPayAnchor] = useState<number | 'pick'>();
   const [refund, setRefund] = useState<Payable>();
   const [picked, setPicked] = useState<Payable[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
       const q: PayableQuery = {
         page,
@@ -130,6 +137,7 @@ const PayableManagement: React.FC = () => {
         payableApi.page(q),
         payableApi.stats(),
       ]);
+      if (!current()) return;
       setRows(res.records);
       // 已选的应付换成刚取到的最新数据，已付清、已关闭的剔除，已选合计与批量付款默认金额按最新未付（audit UI-076）
       setPicked((cur) =>
@@ -142,11 +150,15 @@ const PayableManagement: React.FC = () => {
       setTotal(res.total);
       setStats(s);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize, message]);
+  }, [filters, page, pageSize, latest]);
 
   useEffect(() => {
     load();
@@ -187,7 +199,7 @@ const PayableManagement: React.FC = () => {
 
   const columns: TableColumnsType<Payable> = [
     {
-      title: '编号',
+      title: '应付单号',
       dataIndex: 'payableNo',
       width: 152,
       fixed: 'left',
@@ -203,10 +215,10 @@ const PayableManagement: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    partyColumn<Payable>({
       title: '收款方',
       key: 'payee',
-      width: 146,
+      minWidth: 160,
       render: (_, r) => (
         // 名称单行省略，下面一行类型用次要色文字（同客户列；标签 24 高会撑高行，D21）
         <div style={{ minWidth: 0 }}>
@@ -218,7 +230,7 @@ const PayableManagement: React.FC = () => {
           </div>
         </div>
       ),
-    },
+    }),
     {
       title: '付款方式',
       dataIndex: 'payMethod',
@@ -243,8 +255,29 @@ const PayableManagement: React.FC = () => {
       dataIndex: 'unpaidAmount',
       width: 120,
       align: 'right',
+      // 欠款（多付）并到未付下一行，不单占一列：来源单号默认显示后，1366 下有欠款的页也不横向滚动（UI-139 C11）。
+      // 币种同第一行，欠款只写数字；「欠款」「待退款」各自不折行，列窄时在两项之间换行
       render: (v: number, r) => (
-        <b style={num}>{formatAmount(v, r.currencyCode)}</b>
+        <div>
+          <b style={num}>{formatAmount(v, r.currencyCode)}</b>
+          {r.creditAmount > 0 && (
+            <div>
+              <CellAlert>
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  欠款 {formatMoney(r.creditAmount)}
+                </span>
+                {r.refundExpectedAt && (
+                  <>
+                    {' · '}
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      待退款 {refundDays(r.refundExpectedAt)}
+                    </span>
+                  </>
+                )}
+              </CellAlert>
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -272,27 +305,6 @@ const PayableManagement: React.FC = () => {
       render: (v: number, r) => (
         <span style={num}>{formatAmount(v, r.currencyCode)}</span>
       ),
-    },
-    {
-      title: '欠款',
-      dataIndex: 'creditAmount',
-      width: 120,
-      align: 'right',
-      render: (v: number, r) =>
-        v > 0 ? (
-          <div>
-            <span style={{ ...num, color: palette.orange }}>
-              {formatAmount(v, r.currencyCode)}
-            </span>
-            {r.refundExpectedAt && (
-              <div style={{ fontSize: 12, color: palette.orange }}>
-                待退款 · {refundDays(r.refundExpectedAt)}
-              </div>
-            )}
-          </div>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
     },
     { title: '币种', dataIndex: 'currencyCode', width: 64 },
     {
@@ -348,8 +360,8 @@ const PayableManagement: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('finance-payables', columns, {
-    // 「欠款」带待退款提醒，属于风险信息，默认显示
-    hidden: ['应付', '已付', '币种', '来源单号'],
+    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）；付款方式多为「未定」，收进「列」
+    hidden: ['付款方式', '应付', '已付', '币种'],
   });
 
   return (
@@ -494,6 +506,10 @@ const PayableManagement: React.FC = () => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
+        // 结果数交给 MainCard：第一次加载中、取失败时不显示「共 0 条」（UI-139 harden）
+        count={picked.length > 0 || error ? undefined : total}
+        unit="张"
+        loading={loading}
         left={
           picked.length > 0 ? (
             <>
@@ -509,10 +525,7 @@ const PayableManagement: React.FC = () => {
               )}
             </>
           ) : (
-            <>
-              {`共 ${total} 条`}
-              <HelpTip title={HELP.list} />
-            </>
+            <HelpTip title={HELP.list} />
           )
         }
         right={
@@ -579,7 +592,15 @@ const PayableManagement: React.FC = () => {
           loading={loading}
           columns={columnsSet.columns}
           dataSource={rows}
-          locale={{ emptyText: tableEmpty('没有符合条件的应付', loading) }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              filtered: true,
+              noun: '应付',
+            }),
+          }}
           rowSelection={
             canRegister
               ? {

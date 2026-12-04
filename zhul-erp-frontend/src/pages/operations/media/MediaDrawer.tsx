@@ -22,9 +22,11 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { ErrorState } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { usePermission } from '@/utils/permission';
 import {
   downloadAll,
@@ -339,15 +341,24 @@ const ReferencePanel: React.FC<{ brand: string; model: string }> = ({
     Record<string, { list: MediaItem[]; previews: Record<string, string> }>
   >({});
   const preview = usePreviewer(brand, model);
+  /** 取参考素材失败：显示原因加重试，不显示成「没有找到」（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
-  useEffect(() => {
+  // 换了型号或连点重试时，上一次迟到的结果不覆盖当前型号的参考素材（UI-139 harden）
+  const latest = useLatestRequest();
+  const loadRefs = useCallback(() => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     mediaApi
       .references(brand, model)
-      .then(setData)
-      .catch((e) => message.error(readBizError(e).message))
-      .finally(() => setLoading(false));
-  }, [brand, model, message]);
+      .then((d) => current() && setData(d))
+      .catch((e) => current() && setError(readBizError(e).message))
+      .finally(() => current() && setLoading(false));
+  }, [brand, model, latest]);
+  useEffect(() => {
+    loadRefs();
+  }, [loadRefs]);
 
   const expand = async (b: string, m: string) => {
     const key = `${b}|${m}`;
@@ -389,6 +400,7 @@ const ReferencePanel: React.FC<{ brand: string; model: string }> = ({
   };
 
   if (loading) return <Skeleton active paragraph={{ rows: 3 }} />;
+  if (error) return <ErrorState compact message={error} onRetry={loadRefs} />;
   if (!data || data.level === 0) {
     return (
       <div style={{ color: palette.mute, fontSize: 13 }}>
@@ -473,7 +485,9 @@ export const MediaDrawer: React.FC<{
   onClose: () => void;
   /** 标记、上传、删除后通知外层刷新 */
   onChanged?: () => void;
-}> = ({ brand, model, open, onClose, onChanged }) => {
+}> = ({ brand: brandProp, model, open, onClose, onChanged }) => {
+  // 没有品牌的型号按空品牌查（素材按「品牌 + 型号」建索引，空品牌也是一个键），不能当作没指定型号（UI-139）
+  const brand = brandProp ?? '';
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const confirmDanger = useConfirmDanger();
@@ -488,10 +502,10 @@ export const MediaDrawer: React.FC<{
   const [showRefs, setShowRefs] = useState(false);
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(0);
-  const preview = usePreviewer(brand ?? '', model ?? '');
+  const preview = usePreviewer(brand, model ?? '');
 
   const load = useCallback(async () => {
-    if (!brand || !model) return;
+    if (!model) return;
     setLoading(true);
     setError(undefined);
     try {
@@ -528,7 +542,7 @@ export const MediaDrawer: React.FC<{
     i: MediaItem,
     change: { canSend?: boolean; forListing?: boolean },
   ) => {
-    if (!brand || !model) return;
+    if (!model) return;
     try {
       await mediaApi.flag(refOf(i, brand, model), change);
       await load();
@@ -553,7 +567,7 @@ export const MediaDrawer: React.FC<{
     });
 
   const downloadSelected = async () => {
-    if (!brand || !model) return;
+    if (!model) return;
     const list = all.filter((i) => selected.has(itemKey(i)));
     try {
       await downloadAll(
@@ -604,7 +618,7 @@ export const MediaDrawer: React.FC<{
               multiple
               showUploadList={false}
               beforeUpload={(file) => {
-                if (!brand || !model) return Upload.LIST_IGNORE;
+                if (!model) return Upload.LIST_IGNORE;
                 setUploading((n) => n + 1);
                 mediaApi
                   .uploadNetwork(brand, model, file, note.trim() || undefined)
@@ -674,7 +688,7 @@ export const MediaDrawer: React.FC<{
                     {showRefs ? '收起参考素材' : '参考素材'}
                   </Button>
                 </div>
-                {showRefs && brand && model && (
+                {showRefs && model && (
                   <ReferencePanel brand={brand} model={model} />
                 )}
               </div>

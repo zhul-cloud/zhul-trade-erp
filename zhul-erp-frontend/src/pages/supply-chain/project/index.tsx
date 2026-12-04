@@ -317,13 +317,22 @@ const ProjectDetailPage: React.FC = () => {
         ),
     },
   ];
-  // 同在左栏：主渠道和最近证据并成一列，下一步占剩下的宽度（固定布局，各列宽度才生效），1366 宽也不横向滚动
+  // 同在左栏：主渠道和最近证据并成一列，负责人并到型号下面一行，下一步占剩下的宽度（固定布局，各列宽度才生效），
+  // 1366 宽也不横向滚动；原来负责人单占 72 宽，「测试管理员」折成两行、下一步被截断（UI-139 C10）
   const columns: TableColumnsType<Demand> = [
     {
-      title: '型号',
+      title: '型号 · 负责人',
       key: 'model',
       width: 140,
-      render: (_, d) => <Link to={PATHS.demand(d.id)}>{modelName(d)}</Link>,
+      render: (_, d) => (
+        <div style={{ minWidth: 0 }}>
+          <Link to={PATHS.demand(d.id)}>{modelName(d)}</Link>
+          <EllipsisText
+            text={d.ownerName || '—'}
+            style={{ fontSize: 12, color: palette.mute }}
+          />
+        </div>
+      ),
     },
     {
       title: '覆盖状态',
@@ -357,12 +366,6 @@ const ProjectDetailPage: React.FC = () => {
       title: '下一步行动 · 日期',
       key: 'next',
       render: (_, d) => <NextCell d={d} />,
-    },
-    {
-      title: '负责人',
-      dataIndex: 'ownerName',
-      width: 72,
-      render: (v?: string) => v || '—',
     },
   ];
 

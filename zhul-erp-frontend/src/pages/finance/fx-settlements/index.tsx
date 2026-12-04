@@ -13,12 +13,12 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { EmptyState, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -32,7 +32,6 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import {
@@ -49,8 +48,8 @@ import {
   useBusinessUnits,
 } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
-import { formatAmount, formatMoney } from '@/utils/format';
-import { liveRequests } from '@/utils/liveRequests';
+import { formatAmount, formatMoney, formatRate } from '@/utils/format';
+import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { settleCny, settleRate } from './calc';
@@ -317,7 +316,7 @@ const RegisterModal: React.FC<{
                   style={{ fontSize: 12, color: palette.orange, marginTop: 4 }}
                 >
                   已按银行入账修改，实际汇率{' '}
-                  {settleRate(round2(amount - (fee ?? 0)), cny).toFixed(6)}
+                  {formatRate(settleRate(round2(amount - (fee ?? 0)), cny))}
                   {rate ? (
                     <Button
                       type="link"
@@ -443,7 +442,6 @@ export const HELP = {
 
 /** 财务管理 → 结汇单：外币到账攒一批结汇，按先进先出分摊到每笔到账 */
 const FxSettlementPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canSettle = !!access['finance:fx:settle'];
@@ -467,10 +465,15 @@ const FxSettlementPage: React.FC = () => {
     includeVoid: false,
   }));
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
+  const [error, setError] = useState<string>();
   const [registering, setRegistering] = useState(false);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
       const [res, p] = await Promise.all([
         fxApi.page({
@@ -484,15 +487,20 @@ const FxSettlementPage: React.FC = () => {
         }),
         fxApi.pending(),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setPending(p);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, unitFilter, currency, range, includeVoid, message]);
+  }, [page, pageSize, unitFilter, currency, range, includeVoid, latest]);
 
   useEffect(() => {
     load();
@@ -508,7 +516,7 @@ const FxSettlementPage: React.FC = () => {
 
   const columns: TableColumnsType<FxSettlement> = [
     {
-      title: '编号',
+      title: '结汇单号',
       dataIndex: 'settleNo',
       width: 150,
       fixed: 'left',
@@ -573,7 +581,7 @@ const FxSettlementPage: React.FC = () => {
       dataIndex: 'exchangeRate',
       width: 100,
       align: 'right',
-      render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
+      render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
     {
       title: '入账账户',
@@ -606,27 +614,10 @@ const FxSettlementPage: React.FC = () => {
         ),
     },
     ...auditColumns<FxSettlement>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => open(r.id),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-fx-settlements', columns, {
-    hidden: ['手续费', '分摊笔数', '所属事业部'],
+    hidden: ['手续费', '分摊笔数', ...(bu.enabled ? ['所属事业部'] : [])],
   });
 
   const pendingColumns: TableColumnsType<ReceiptRow> = [
@@ -701,7 +692,7 @@ const FxSettlementPage: React.FC = () => {
         items={[
           {
             key: 'list',
-            label: '结汇单列表',
+            label: '结汇单',
             children: (
               <>
                 <FilterCard
@@ -791,7 +782,8 @@ const FxSettlementPage: React.FC = () => {
                 </FilterCard>
                 <MainCard
                   settings={columnsSet.settings}
-                  count={total}
+                  count={error ? undefined : total}
+                  unit="张"
                   loading={loading}
                 >
                   <Table<FxSettlement>
@@ -800,7 +792,13 @@ const FxSettlementPage: React.FC = () => {
                     columns={columnsSet.columns}
                     dataSource={rows}
                     locale={{
-                      emptyText: tableEmpty('没有符合条件的结汇单', loading),
+                      emptyText: listEmpty({
+                        loading,
+                        error,
+                        onRetry: load,
+                        filtered: true,
+                        noun: '结汇单',
+                      }),
                     }}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}
                     pagination={{
@@ -848,7 +846,7 @@ const FxSettlementPage: React.FC = () => {
                           {
                             key: 'rate',
                             label: '估算汇率',
-                            value: Number(p.estimateRate).toFixed(6),
+                            value: formatRate(p.estimateRate),
                             sub: p.latestSettleNo
                               ? `最近一次结汇 ${p.latestSettleDate} ${p.latestSettleNo}`
                               : '还没有结汇单，按系统汇率',

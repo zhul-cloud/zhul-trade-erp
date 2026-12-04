@@ -360,7 +360,7 @@ public class CustomerCreditService {
     public RefundVO withdraw(WithdrawCreditRequest req) {
         Account a = new Account(req.getCustomerId(), req.getCurrencyCode(), req.getBusinessUnitId());
         return withdraw(a, req.getAmount(), req.getWithdrawDate(), req.getMethod(), req.getMethodName(), req.getPayeeAccount(),
-                req.getActualCny(), req.getAttachmentIds(), req.getRemark(), null, false);
+                req.getActualCny(), req.getAttachmentIds(), req.getRemark(), null, false, req.getBankAccountId());
     }
 
     // ---------------------------------------------------------------- 多收
@@ -440,10 +440,11 @@ public class CustomerCreditService {
             String orderNos = String.join("、", platform.stream().map(PaymentReceiptDO::getPlatformOrderNo)
                     .filter(StringUtils::hasText).distinct().toList());
             withdraw(a, amount, req.getWithdrawDate(), FinanceConstants.REFUND_PLATFORM, cut(names, 32), cut(orderNos, 128),
-                    req.getActualCny(), req.getAttachmentIds(), "原路退回多收 " + p.ownerNo(), in.getId(), true);
+                    req.getActualCny(), req.getAttachmentIds(), "原路退回多收 " + p.ownerNo(), in.getId(), true,
+                    req.getBankAccountId() != null ? req.getBankAccountId() : CustomerRefundService.defaultAccount(platform));
         } else if (refund) {
             withdraw(a, amount, req.getWithdrawDate(), req.getMethod(), req.getMethodName(), req.getPayeeAccount(),
-                    req.getActualCny(), req.getAttachmentIds(), "退回多收 " + p.ownerNo(), in.getId(), false);
+                    req.getActualCny(), req.getAttachmentIds(), "退回多收 " + p.ownerNo(), in.getId(), false, req.getBankAccountId());
         }
         logService.recordOperateLog("收款管理", viaPlatform ? "多收原路退回平台" : refund ? "多收退回客户" : "多收转客户余额", null,
                 Map.of("no", p.ownerNo(), "amount", p.currencyCode() + " " + amount));
@@ -454,7 +455,7 @@ public class CustomerCreditService {
 
     private RefundVO withdraw(Account a, BigDecimal amount, LocalDate date, Integer method, String methodName, String payeeAccount,
                               BigDecimal actualCny, List<Long> attachmentIds, String remark, Long preferredLotId,
-                              boolean viaPlatform) {
+                              boolean viaPlatform, Integer bankAccountId) {
         if (date.isAfter(LocalDate.now())) {
             throw new BizException("转出日期不能晚于今天");
         }
@@ -475,7 +476,7 @@ public class CustomerCreditService {
             throw new BizException("实际转出人民币须大于 0");
         }
         ledger.lock(a.customerId());
-        CustomerRefundDO f = refundService.newWithdraw(a, date, amt, actual, method, methodName, payeeAccount, remark);
+        CustomerRefundDO f = refundService.newWithdraw(a, date, amt, actual, method, methodName, payeeAccount, remark, bankAccountId);
         CustomerCreditEntryDO out = ledger.consume(a, FinanceConstants.CREDIT_WITHDRAW, amt,
                 new Source(FinanceConstants.SRC_REFUND, f.getId(), f.getRefundNo()),
                 "转给客户" + (StringUtils.hasText(payeeAccount) ? "：" + payeeAccount.trim() : ""), preferredLotId);

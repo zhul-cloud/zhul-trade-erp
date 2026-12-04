@@ -1,15 +1,14 @@
 import { history, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Form, Input, Select, Table } from 'antd';
+import { Button, Form, Input, Select, Table } from 'antd';
 import dayjs from 'dayjs';
-import { Eye, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { ellipsisRender } from '@/components/EllipsisText';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -18,12 +17,13 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDictTexts } from '@/utils/dict';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { readBizError } from '../service';
@@ -62,7 +62,6 @@ export const HELP = {
 
 /** 销售管理 → 售后管理（spec sales/after-sales） */
 const AfterSalesPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const levels = useDictTexts(DICT_LEVEL);
   const reasons = useDictTexts(DICT_REASON);
@@ -100,34 +99,45 @@ const AfterSalesPage: React.FC = () => {
     closedThisMonth: number;
   }>();
   const [creating, setCreating] = useState(false);
+  /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
+    // 数量单独取：数量接口失败只是不带数，不让整张表变空
+    afterSalesApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        afterSalesApi.page({
-          page,
-          pageSize,
-          status: filters.status,
-          keyword: filters.keyword?.trim() || undefined,
-          customerId: filters.customerId,
-          levelCode: filters.levelCode,
-          reasonCode: filters.reasonCode,
-          ownerId: filters.ownerId,
-          overdue: due === 'overdue' || undefined,
-          dueSoon: due === 'soon' || undefined,
-        }),
-        afterSalesApi.counts(),
-      ]);
+      const res = await afterSalesApi.page({
+        page,
+        pageSize,
+        status: filters.status,
+        keyword: filters.keyword?.trim() || undefined,
+        customerId: filters.customerId,
+        levelCode: filters.levelCode,
+        reasonCode: filters.reasonCode,
+        ownerId: filters.ownerId,
+        overdue: due === 'overdue' || undefined,
+        dueSoon: due === 'soon' || undefined,
+      });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, filters, due, message]);
+  }, [page, pageSize, filters, due, latest]);
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());
@@ -181,7 +191,7 @@ const AfterSalesPage: React.FC = () => {
     {
       title: '客户',
       key: 'customer',
-      width: 200,
+      ...fillWidth(150),
       render: (_, r) => (
         <CustomerCell
           name={r.customerName}
@@ -201,7 +211,7 @@ const AfterSalesPage: React.FC = () => {
     {
       title: '下一步 · 截止',
       key: 'next',
-      width: 250,
+      width: 230,
       render: (_, r) => {
         const tone = r.dueState ? DUE_TONE[r.dueState] : 'gray';
         const color =
@@ -282,34 +292,12 @@ const AfterSalesPage: React.FC = () => {
         />
       ),
     },
-    {
-      title: '负责人',
-      dataIndex: 'ownerName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<AfterSales>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(`/sales/after-sales/${r.id}`),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('sales-after-sales', columns, {
-    hidden: ['型号', '来源单号', '负责人'],
+    hidden: ['型号', '等级', '负责人'],
   });
 
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */
@@ -443,7 +431,8 @@ const AfterSalesPage: React.FC = () => {
       </Form>
       <MainCard
         settings={columnsSet.settings}
-        count={total}
+        count={error ? undefined : total}
+        unit="张"
         loading={loading}
         quick={
           <QuickFilters
@@ -482,29 +471,53 @@ const AfterSalesPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              filters.status === AS_STATUS.OPEN ? (
-                // 默认只看待办状态：为空时给「查看全部」（UI-117）
-                <EmptyState
-                  title="没有处理中的售后单"
-                  description="客户反馈问题时点右上角「新建售后单」，或在订单详情点「售后」"
-                  action={
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              // 默认视图（只看处理中、没有别的条件）为空：给「查看全部」（UI-117、UI-139 C5）。
+              // 默认改「未结案」（含待客户确认）要后端支持多状态查询，见 UI-139 后端跟进
+              done: filters.status === AS_STATUS.OPEN &&
+                !due &&
+                !hasFilter({ ...filters, status: undefined }) && {
+                  title: '没有处理中的售后单',
+                  description: '客户反馈问题时新建，或在订单详情点「售后」',
+                  onShowAll: () => {
+                    form.setFieldValue('status', undefined);
+                    setFilters((f) => ({ ...f, status: undefined }));
+                    setPage(1);
+                  },
+                  // 处理中为空但还有等客户确认的：直接给去看的入口，不让人以为都结案了
+                  action: counts?.waiting ? (
                     <Button
                       onClick={() => {
-                        form.setFieldValue('status', undefined);
-                        setFilters((f) => ({ ...f, status: undefined }));
+                        form.setFieldValue('status', AS_STATUS.WAITING);
+                        setFilters((f) => ({
+                          ...f,
+                          status: AS_STATUS.WAITING,
+                        }));
                         setPage(1);
                       }}
                     >
-                      查看全部
+                      看待客户确认 · {counts.waiting}
                     </Button>
-                  }
-                />
-              ) : (
-                '没有符合条件的售后单'
-              ),
-              loading,
-            ),
+                  ) : undefined,
+                },
+              filtered: hasFilter(filters) || !!due,
+              noun: '售后单',
+              empty: {
+                title: '还没有售后单',
+                description: '客户反馈问题时新建，或在订单详情点「售后」',
+                action: (
+                  <Button
+                    icon={<Plus size="1em" />}
+                    onClick={() => setCreating(true)}
+                  >
+                    新建售后单
+                  </Button>
+                ),
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,

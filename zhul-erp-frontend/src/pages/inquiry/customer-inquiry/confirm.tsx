@@ -29,6 +29,7 @@ import { usePageTitle } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { type CategoryOption, categoryApi } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -215,8 +216,7 @@ const ConfirmPage: React.FC = () => {
       .finally(() => setCategoriesReady(true));
   }, []);
 
-  const categoryName = (c: CategoryOption) =>
-    c.categoryNameZh || c.categoryName;
+  const categoryName = (c: CategoryOption) => categoryLabel(c);
   /** 下拉里的品类名对应的品类；手填的文字对应不上时为空，确认时由后端按文字匹配 */
   const categoryIdOf = (text: string) =>
     categories.find((c) => categoryName(c) === text.trim())?.id ?? null;
@@ -890,19 +890,23 @@ const ConfirmPage: React.FC = () => {
     return <Skeleton active paragraph={{ rows: 10 }} />;
   }
   if (error || !draft) {
+    // 拦截时保留页头标题，看得出是哪个页面拦下的（UI-139 C5）
     return (
-      <ErrorHint
-        page
-        message={error || '加载失败'}
-        onRetry={load}
-        action={
-          <Button
-            onClick={() => history.push(`${PATHS.inquiries}/${inquiryId}`)}
-          >
-            打开询盘
-          </Button>
-        }
-      />
+      <div>
+        <PageHeader title={appendId ? '追加型号' : '确认询盘型号'} />
+        <ErrorHint
+          page
+          message={error || '加载失败'}
+          onRetry={load}
+          action={
+            <Button
+              onClick={() => history.push(`${PATHS.inquiries}/${inquiryId}`)}
+            >
+              打开询盘
+            </Button>
+          }
+        />
+      </div>
     );
   }
   // 待确认：确认 AI 解析结果；待解析 / 解析失败：手动录入（不改状态，确认时才离开原状态）

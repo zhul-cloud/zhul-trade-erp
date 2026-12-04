@@ -5,6 +5,12 @@ describe('tableScrollX（audit UI-041）', () => {
     expect(tableScrollX([{ width: 160 }, { width: 90 }, {}])).toBe(370);
   });
 
+  it('吃剩余宽度的列（没写 width）按 minWidth 计（UI-139 C10）', () => {
+    expect(tableScrollX([{ width: 160 }, { minWidth: 200 }])).toBe(360);
+    // 写了 width 的以 width 为准
+    expect(tableScrollX([{ width: 150, minWidth: 200 }])).toBe(150);
+  });
+
   it('隐藏的列不计入', () => {
     expect(
       tableScrollX([

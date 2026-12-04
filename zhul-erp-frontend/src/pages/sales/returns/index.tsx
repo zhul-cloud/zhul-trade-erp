@@ -1,14 +1,14 @@
 import { history, Link } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Form, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { Button, Form, Input, Select, Table } from 'antd';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -16,7 +16,7 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
@@ -31,6 +31,7 @@ import {
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PATHS } from '../components';
@@ -51,7 +52,6 @@ export const HELP = {
 } as const;
 
 const SalesReturnsPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const url = useUrlFilter();
   const [form] = Form.useForm<Filters>();
@@ -72,35 +72,46 @@ const SalesReturnsPage: React.FC = () => {
     pending: number;
   }>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());
     setPage(1);
   };
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
+    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
+    salesReturnApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        salesReturnApi.page({
-          page,
-          pageSize,
-          status: filters.status,
-          handling: filters.handling,
-          customerId: filters.customerId,
-          keyword: filters.keyword?.trim() || undefined,
-        }),
-        salesReturnApi.counts(),
-      ]);
+      const res = await salesReturnApi.page({
+        page,
+        pageSize,
+        status: filters.status,
+        handling: filters.handling,
+        customerId: filters.customerId,
+        keyword: filters.keyword?.trim() || undefined,
+      });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, filters, message]);
+  }, [page, pageSize, filters, latest]);
   useEffect(() => {
     load();
   }, [load]);
@@ -139,7 +150,7 @@ const SalesReturnsPage: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 220,
+      ...fillWidth(200),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -240,29 +251,12 @@ const SalesReturnsPage: React.FC = () => {
         />
       ),
     },
-    { title: '负责人', dataIndex: 'ownerName', width: 100 },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<SalesReturn>(),
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.salesReturn(r.id)),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('sales-returns', columns, {
-    hidden: ['处理方式', '品牌', '品类', '来源单号', '负责人'],
+    hidden: ['处理方式', '型号 · 数量', '品牌', '品类', '负责人'],
   });
 
   /** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
@@ -291,7 +285,7 @@ const SalesReturnsPage: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="退货单号、订单编号、型号"
+                placeholder="单号、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />
@@ -347,7 +341,12 @@ const SalesReturnsPage: React.FC = () => {
           </FilterField>
         </FilterCard>
       </Form>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        unit="张"
+        loading={loading}
+      >
         <Table<SalesReturn>
           rowKey="id"
           loading={loading}
@@ -355,29 +354,44 @@ const SalesReturnsPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              filters.status === TH_STATUS.CONFIRMING ? (
-                // 默认只看待办状态：为空时给「查看全部」（UI-117）
-                <EmptyState
-                  title="没有待确认的退货"
-                  description="在售后单选择「仅退货」或「退货退款」后会出现在这里"
-                  action={
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              // 默认视图（只看待确认、没有别的条件）为空：都确认了，给「查看全部」（UI-117、UI-139 C5）
+              done: filters.status === TH_STATUS.CONFIRMING &&
+                !hasFilter({ ...filters, status: undefined }) && {
+                  title: '退货都已确认',
+                  description:
+                    '在售后单选择「仅退货」或「退货退款」后会出现在这里',
+                  onShowAll: () => {
+                    form.setFieldValue('status', undefined);
+                    setFilters((f) => ({ ...f, status: undefined }));
+                    setPage(1);
+                  },
+                  // 都确认了但还有待入库的：给去看的入口
+                  action: counts?.pending ? (
                     <Button
                       onClick={() => {
-                        form.setFieldValue('status', undefined);
-                        setFilters((f) => ({ ...f, status: undefined }));
+                        form.setFieldValue('status', TH_STATUS.PENDING);
+                        setFilters((f) => ({
+                          ...f,
+                          status: TH_STATUS.PENDING,
+                        }));
                         setPage(1);
                       }}
                     >
-                      查看全部
+                      看待入库 · {counts.pending}
                     </Button>
-                  }
-                />
-              ) : (
-                '没有符合条件的销售退货单'
-              ),
-              loading,
-            ),
+                  ) : undefined,
+                },
+              filtered: hasFilter(filters),
+              noun: '销售退货单',
+              empty: {
+                title: '还没有销售退货单',
+                description: '在售后单选择「仅退货」或「退货退款」后生成',
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,

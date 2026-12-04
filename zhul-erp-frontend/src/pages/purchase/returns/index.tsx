@@ -1,13 +1,13 @@
-import { history, Link } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Form, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { Form, Input, Select, Table } from 'antd';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -15,7 +15,12 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
+import { partyColumn, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { PR_STATUS_TONE } from '@/pages/sales/after-sales/service';
@@ -25,9 +30,11 @@ import { readBizError } from '@/pages/sales/service';
 import { searchSuppliers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { auditColumns, PATHS } from '../components';
+import { ShipModal } from './dialogs';
 import {
   PR_SOURCE_OPTIONS,
   PR_STATUS,
@@ -57,7 +64,6 @@ const withCount = (label: string, n?: number) =>
 
 /** 采购管理 → 采购退货（spec purchase/purchase-return） */
 const PurchaseReturnsPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const url = useUrlFilter();
   const users = useUserOptions();
@@ -76,36 +82,51 @@ const PurchaseReturnsPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<{ pending: number; shipped: number }>();
   const [loading, setLoading] = useState(true);
+  /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
+  const [error, setError] = useState<string>();
+  const access = useAccess();
+  const canEdit = !!access['purchase:purchase-return:edit'];
+  /** 正在寄出的退货单 */
+  const [shipping, setShipping] = useState<PurchaseReturn>();
 
   const searchNow = () => {
     setFilters(form.getFieldsValue());
     setPage(1);
   };
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
+    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
+    purchaseReturnApi
+      .counts()
+      .then(setCounts)
+      .catch(() => setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        purchaseReturnApi.page({
-          page,
-          pageSize,
-          status: filters.status,
-          supplierId: filters.supplierId,
-          sourceType: filters.sourceType,
-          ownerId: filters.ownerId,
-          keyword: filters.keyword?.trim() || undefined,
-        }),
-        purchaseReturnApi.counts(),
-      ]);
+      const res = await purchaseReturnApi.page({
+        page,
+        pageSize,
+        status: filters.status,
+        supplierId: filters.supplierId,
+        sourceType: filters.sourceType,
+        ownerId: filters.ownerId,
+        keyword: filters.keyword?.trim() || undefined,
+      });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      // 总数也清掉，分页不按上次的总数显示页码
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, filters, message]);
+  }, [page, pageSize, filters, latest]);
   useEffect(() => {
     load();
   }, [load]);
@@ -145,7 +166,7 @@ const PurchaseReturnsPage: React.FC = () => {
         </div>
       ),
     },
-    { title: '供应商', dataIndex: 'supplierName', width: 160 },
+    partyColumn({ title: '供应商', dataIndex: 'supplierName', minWidth: 160 }),
     {
       title: '状态',
       dataIndex: 'statusName',
@@ -231,23 +252,25 @@ const PurchaseReturnsPage: React.FC = () => {
       width: 160,
       render: (_, r) => <SourceNos refs={[prSourceRef(r)]} />,
     },
-    { title: '负责人', dataIndex: 'ownerName', width: 100 },
+    personColumn({ title: '负责人', dataIndex: 'ownerName' }),
     ...auditColumns<PurchaseReturn>(),
     {
       title: '操作',
       key: 'op',
-      width: rowActionsWidth(1),
+      // 单号已能进详情，操作列不再放「查看」；待寄出的行直接「寄出」，打开详情页同一个弹窗（用户决定 4，UI-139 C9）。
+      // 没有编辑权限时不显示操作列
+      width: rowActionsWidth(0, '寄出'),
       fixed: 'right',
+      ...actionsColumnHidden(canEdit),
       render: (_, r) => (
         <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(SALES_PATHS.purchaseReturn(r.id)),
-            },
-          ]}
+          primary={
+            r.status === PR_STATUS.PENDING && {
+              key: 'ship',
+              label: '寄出',
+              onClick: () => setShipping(r),
+            }
+          }
         />
       ),
     },
@@ -259,7 +282,7 @@ const PurchaseReturnsPage: React.FC = () => {
       '品类',
       '来源类型',
       '采购订单',
-      '来源单号',
+      '型号 · 数量',
       '负责人',
     ],
   });
@@ -357,7 +380,12 @@ const PurchaseReturnsPage: React.FC = () => {
           </FilterField>
         </FilterCard>
       </Form>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={error ? undefined : total}
+        unit="张"
+        loading={loading}
+      >
         <Table<PurchaseReturn>
           rowKey="id"
           loading={loading}
@@ -365,29 +393,30 @@ const PurchaseReturnsPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              filters.status === PR_STATUS.PENDING ? (
-                // 默认只看待办状态：为空时给「查看全部」（UI-117）
-                <EmptyState
-                  title="没有待寄出的采购退货"
-                  description="退货入库去向选「退回供应商」或到货差异选择退货后会出现在这里"
-                  action={
-                    <Button
-                      onClick={() => {
-                        form.setFieldValue('status', undefined);
-                        setFilters((f) => ({ ...f, status: undefined }));
-                        setPage(1);
-                      }}
-                    >
-                      查看全部
-                    </Button>
-                  }
-                />
-              ) : (
-                '没有符合条件的采购退货单'
-              ),
+            emptyText: listEmpty({
               loading,
-            ),
+              error,
+              onRetry: load,
+              // 默认视图（只看待寄出、没有别的条件）为空：都寄出了，给「查看全部」（UI-117、UI-139 C5）
+              done: filters.status === PR_STATUS.PENDING &&
+                !hasFilter({ ...filters, status: undefined }) && {
+                  title: '采购退货都已寄出',
+                  description:
+                    '退货入库去向选「退回供应商」或到货差异选择退货后会出现在这里',
+                  onShowAll: () => {
+                    form.setFieldValue('status', undefined);
+                    setFilters((f) => ({ ...f, status: undefined }));
+                    setPage(1);
+                  },
+                },
+              filtered: hasFilter(filters),
+              noun: '采购退货单',
+              empty: {
+                title: '还没有采购退货单',
+                description:
+                  '退货入库去向选「退回供应商」或到货差异选择退货后生成',
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,
@@ -401,6 +430,14 @@ const PurchaseReturnsPage: React.FC = () => {
           }}
         />
       </MainCard>
+      <ShipModal
+        data={shipping}
+        onClose={() => setShipping(undefined)}
+        onDone={() => {
+          setShipping(undefined);
+          load();
+        }}
+      />
     </div>
   );
 };

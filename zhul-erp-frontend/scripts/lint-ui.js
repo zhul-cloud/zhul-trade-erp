@@ -40,6 +40,7 @@ const RULE_NAMES = new Set([
   'font-scale',
   'choice-primary',
   'choice-card',
+  'row-bg',
   'bank-label',
   'glow',
   'hardcoded-color',
@@ -72,7 +73,61 @@ const RULE_NAMES = new Set([
   'required-star',
   'mono-font',
   'confirm-prefix',
+  'fail-toast',
+  'summary-zero',
+  'glossary',
+  'internal-name',
+  'doc-no-title',
+  'antd-tag-color',
+  'cancel-text',
+  'minus-sign',
+  'unit-digits',
+  'profit-color',
+  'list-race',
+  'person-width',
+  'detail-width',
+  'view-only-actions',
+  'filter-placeholder',
+  'count-left',
 ]);
+
+/**
+ * 用词表（ui-design-patterns「用词表」，UI-139 C16）：界面文字里不用的说法 → 统一的说法。
+ * 只查代码里的字符串和 JSX 文字，注释不查；确认框、警告条里的文字同样不查。改这里时同步规范里的用词表。
+ * 第三项可选：匹配用的正则（默认按字面匹配第一项），只用来收窄范围，命中的文字仍须等于第一项。
+ */
+const GLOSSARY = [
+  ['模版', '模板'],
+  ['最后修改人', '更新人（与列表「更新」列同一个字段）'],
+  ['最后修改时间', '更新时间'],
+  [
+    '资料未核对',
+    '按阶段写「资料待补」「资料待核」；两阶段合起来的筛选写「资料未核」（FACTS_UNVERIFIED）',
+  ],
+  ['资料已核对', '资料已核（FACTS_VERIFIED）'],
+  ['老供应商', '供应商（COUNTERPARTY_LABEL）'],
+  ['平台店铺', '线上店铺（COUNTERPARTY_LABEL）'],
+  ['上传内容包', '上传资料包 / 上传营销包（和打开它的按钮同名）'],
+  ['修改出运信息', '修改运单与运费（按钮和弹窗同名）'],
+  // 只查后面没写对象的「去添加」；「去添加供应商」这类写明对象的不报
+  [
+    '去添加',
+    '写明添加什么，如「添加 EUR 账户」（按钮写动词 + 对象）',
+    /去添加(?!\s*[\u4e00-\u9fa5A-Za-z0-9{$])/.source,
+  ],
+  ['结汇单列表', '结汇单（页签写对象名，不加「列表」）'],
+  [
+    '交快递',
+    '交货代（状态、按钮、空态都用「交货代」；快递只用于快递公司、单号、运费等字段）',
+  ],
+  [
+    '归一化',
+    '业务说法：型号查重写「查重写法」「按 … 查重（不分大小写，忽略空格和符号）」，需求阶段写「待归类」',
+  ],
+];
+const GLOSSARY_RE = new RegExp(
+  GLOSSARY.map(([bad, , re]) => re ?? bad).join('|'),
+);
 
 /**
  * 类别、属性标签（不是流程状态）：用灰或属性色（blue / purple / magenta / indigo / plum / brown / olive），
@@ -267,6 +322,60 @@ const LINE_RULES = [
     re: /['"`]¥/,
   },
   {
+    id: 'fail-toast',
+    level: 'error',
+    message:
+      '失败提示要写原因（UI-139 C6）：请求层已经按后端原因弹过提示的（没设 skipErrorHandler）删掉这条，不要再叠一条「保存失败」；静默请求用 readBizError(e).message；列表、抽屉取数失败用错误态（listEmpty 的 error、ErrorHint），不只弹提示',
+    // 只有「动作 + 失败」（可带「，请稍后重试」），没有原因也没有下一步；「复制失败，请手动选中复制」这类带做法的不算
+    re: /\bmessage\.(error|warning)\(\s*(['"`])[^'"`$]{0,12}失败(，?请?(稍后)?(重试|再试)。?)?\2\s*[,)]/,
+  },
+  {
+    id: 'summary-zero',
+    level: 'error',
+    pages: true,
+    message:
+      '汇总数字在数据回来前传 undefined（PageHeader summary、SummaryBar 显示「—」），不用 `?? 0` 先显示 0 再跳成真数；带单位的先判断汇总回来没有再拼（s ? 拼好的文字 : undefined）（UI-139 C7）',
+    // 直接写、写在模板字符串里（`${a?.b ?? 0} 张`）、包在函数调用里（fmt(a?.b ?? 0)）都算
+    re: /\bvalue:\s*(?:`\$\{\s*|[\w.]+\(\s*)?[\w.]+\?\.[\w.?]+\s*\?\?\s*0\b(?!\.\d)/,
+  },
+  {
+    id: 'internal-name',
+    level: 'error',
+    text: true,
+    message:
+      '内部名称、技术枚举不给用户看（UI-139 C17）：不写内部工具名 llm-wiki，改成业务说法（如「商品资料文件（Markdown）」）；选项的 label 不写 STRING、ROLE_XX 这类枚举原值，经中文 label 字典显示',
+    re: /\b(?:llm|LLM)-(?:wiki|Wiki)\b|\blabel:\s*'(?:STRING|INTEGER|BOOLEAN|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'/,
+  },
+  {
+    id: 'doc-no-title',
+    level: 'error',
+    message:
+      '单号列的表头写「单据名 + 单号」（应付单号、结汇单号、报销单号），不写笼统的「编号」（ui-design-patterns「用词表」）；不是单据的对象（岗位、员工等）确实叫编号的，写 lint-ui-ignore doc-no-title 说明',
+    re: /\btitle:\s*'编号'/,
+  },
+  {
+    id: 'minus-sign',
+    level: 'error',
+    message:
+      '数值的负号一律半角「-」（与 formatAmount 的 -12.30 一致）；全角或数学减号「−」只用于算式里的运算符（期初 + 入库 − 出库），两边留空格（UI-139）',
+    re: /['"`]−['"`]|`−\s*\$\{|−\$\{|−\{|−\d/,
+  },
+  {
+    id: 'unit-digits',
+    level: 'error',
+    pages: true,
+    message:
+      '汇率用 formatRate（6 位，财务规则），单价用公共 UnitPrice（两位、悬停看全精度，用户决定 6），不在页面里写 toFixed(4) / toFixed(6)（UI-139）',
+    re: /\.toFixed\((4|6)\)/,
+  },
+  {
+    id: 'profit-color',
+    level: 'error',
+    message:
+      '毛利、净利润、毛利率、盈亏用 profitColor / useProfitColor（正常不着色，低于红线警告色，负数错误色），不用涨跌色（用户决定 5，UI-139）',
+    re: /\b(deltaOf|\.of)\([^)]*(profit|Profit|margin|Margin)/,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -277,6 +386,10 @@ const LINE_RULES = [
 
 const FONT_SCALE = new Set([12, 13, 14, 16, 20, 24, 28]);
 const MSG = {
+  listRace:
+    '列表取数用 useLatestRequest（utils/liveRequests）只认最后一次请求：加载中又切筛选、翻页或连点「重试」时，先发的请求后到会冲掉当前结果、提前关掉加载状态（UI-139 harden）。写结果、写错误、关加载前先判断 current()；取数写在 effect 里的，用 liveRequests 在依赖变化时作废上一次',
+  rowBg:
+    '表格行底色不在 onRow 的 style 里写：固定列的单元格自带底色，会把它盖掉（汇率设置当前行发白即此原因）。用 rowClassName 加类名，样式写进 AppTheme（当前行 CURRENT_ROW、分组子行 SUB_ROW，src/theme/selection.ts）',
   choiceCard:
     '整张卡片的选中用 choiceCard()（底色不变、2px 主题色边框），表格当前行用 rowClassName 加 CURRENT_ROW，不用 onRow 写行底色（src/theme/selection.ts，R42）：选中换成主题色浅底，浅色下像灰底、放在页面上和页面底几乎同色，深色下又是明显的主题色。带勾选框的多选行、快捷筛选、选项胶囊这类写 lint-ui-ignore choice-card 说明',
   fontScale:
@@ -287,8 +400,14 @@ const MSG = {
     '用了「创建」「更新」列（auditColumns）的列表要接列设置 useColumnSettings：这两列默认收起，用户可从「列」按钮打开（ui-redesign D55）',
   tableSwitch:
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
+  viewOnlyActions:
+    '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
     '操作列用 RowActions（行内最多 2 个图标，其余收进「更多」，列宽 rowActionsWidth）；审批、工作队列等例外用 lint-ui-ignore row-actions 写明原因',
+  personWidth:
+    '人名列（业务员、负责人、操作人等）宽度不小于 110，五个字的姓名一行放得下、不折行：用 personColumn（src/components/TableColumns），或把宽度改到 110 以上（规范「列表页统一规范」第 5 条，UI-139 C10）',
+  detailWidth:
+    '详情主栏（DocColumns，1366 下宽 664，扣掉卡片左右内边距 20 后表格可用约 624）里的表格列宽合计超过 624：超出不多时把次要列并到相关列的第二行（日期并到单号下、单价并到金额下），留一列 fillWidth 吃剩余宽度，不横向滚动；明细超出一倍以上才允许横向滚动（规范「单据页统一规范」详情页一节，D77，UI-139 C10）',
   numAlign:
     '数量、金额、单价、笔数等数字列要右对齐（align 写 right，规范「对齐出秩序」）；格子里放的不是单个数字（如型号带件数、状态标签）的写 lint-ui-ignore num-align 说明',
   userName:
@@ -303,6 +422,10 @@ const MSG = {
     '按钮直接写动作，不加「确认 / 确定」前缀（「退款」「转移」）；「确认」本身是业务动作或核实的事实（确认收货、确认已付）除外',
   monoFont:
     '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
+  antdTagColor:
+    '状态、属性标签只用公共 Pill（语义色浅底 + 文字，属性按 D75 用属性色或 gray），不用 antd Tag 的 color；可关闭的筛选胶囊（closable）、勾选标签 Tag.CheckableTag 不受限（UI-139）',
+  cancelText:
+    '弹窗页脚的「取消」用默认按钮（描边），与 antd Modal 自带页脚一致，不写 type="text"（UI-139）',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
   header:
     '旧页头与面包屑：改用 ListLayout 的 PageHeader（不带说明文字），不显示面包屑',
@@ -444,6 +567,17 @@ function checkSource(src, rel) {
       if (r.text && inExempt(offset + m.index)) continue;
       push(r.id, r.level, r.message, i);
     }
+    // 用词表：每个说法给出对应的统一说法
+    const g = GLOSSARY_RE.exec(l);
+    if (g && !inExempt(offset + g.index)) {
+      const good = GLOSSARY.find(([bad]) => bad === g[0])[1];
+      push(
+        'glossary',
+        'error',
+        `用词表（ui-design-patterns「用词表」）：不写「${g[0]}」，写${good}`,
+        i,
+      );
+    }
     offset += l.length + 1;
   });
 
@@ -561,6 +695,107 @@ function checkSource(src, rel) {
     if (render && !render.initializer.getText(sf).includes('RowActions')) {
       push('row-actions', 'error', MSG.rowActions, lineOf(title.getStart(sf)));
     }
+  });
+
+  // 人名列宽度不小于 110（UI-139 C10）：标题以「人」「员」结尾的列（业务员、负责人、操作人、采购员、收货人等）
+  const PERSON_TITLE = /^[一-龥]{0,5}[人员]$/;
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    const prop = (k) =>
+      n.properties.find(
+        (x) => ts.isPropertyAssignment(x) && x.name.getText() === k,
+      );
+    const title = prop('title');
+    const width = prop('width');
+    if (!title || !width || !ts.isNumericLiteral(width.initializer)) return;
+    const name = stringOf(title.initializer);
+    if (name && PERSON_TITLE.test(name) && Number(width.initializer.text) < 110)
+      push(
+        'person-width',
+        'error',
+        MSG.personWidth,
+        lineOf(width.getStart(sf)),
+      );
+  });
+
+  // 详情主栏表格的列宽合计（UI-139 C10，D77）：用 DocColumns 的详情页，变量名以 columns 结尾的列数组，
+  // 按写死的 width、fillWidth(最小宽) 与公共列函数的宽度累加；条件展开、auditColumns() 这类算不出的不计（只少不多）。
+  // 主栏 1366 下宽 664，明细放在内边距 20 的卡片里，表格可用约 624：超过 624 而不到两倍的报错；
+  // 超出一倍以上的宽明细允许横向滚动
+  if (/<DocColumns\b/.test(code)) {
+    const DETAIL_MAIN = 624;
+    const fnWidth = { personColumn: 110, dateColumn: 110, partyColumn: 180 };
+    const widthOf = (o, fallback) => {
+      for (const p of o.properties) {
+        if (ts.isPropertyAssignment(p)) {
+          const k = p.name.getText();
+          if (k === 'width')
+            return ts.isNumericLiteral(p.initializer)
+              ? Number(p.initializer.text)
+              : 0;
+          if (k === 'minWidth' && ts.isNumericLiteral(p.initializer))
+            fallback = Number(p.initializer.text);
+        } else if (
+          ts.isSpreadAssignment(p) &&
+          ts.isCallExpression(p.expression) &&
+          p.expression.expression.getText() === 'fillWidth' &&
+          p.expression.arguments[0] &&
+          ts.isNumericLiteral(p.expression.arguments[0])
+        )
+          return Number(p.expression.arguments[0].text);
+      }
+      return fallback;
+    };
+    walk(sf, (n) => {
+      if (
+        !ts.isVariableDeclaration(n) ||
+        !/[cC]olumns$/.test(n.name.getText()) ||
+        !n.initializer ||
+        !ts.isArrayLiteralExpression(n.initializer)
+      )
+        return;
+      let sum = 0;
+      for (const e of n.initializer.elements) {
+        if (ts.isObjectLiteralExpression(e)) sum += widthOf(e, 120);
+        else if (ts.isCallExpression(e)) {
+          const fn = e.expression.getText();
+          const o = e.arguments.find((a) => ts.isObjectLiteralExpression(a));
+          const base = fnWidth[fn] ?? 0;
+          const w = o ? widthOf(o, base) : base;
+          sum += fn in fnWidth && fn !== 'partyColumn' ? Math.max(w, base) : w;
+        }
+      }
+      if (sum > DETAIL_MAIN && sum <= DETAIL_MAIN * 2)
+        push(
+          'detail-width',
+          'error',
+          `${MSG.detailWidth}（当前约 ${sum}）`,
+          lineOf(n.getStart(sf)),
+        );
+    });
+  }
+
+  // 操作列只有「查看」：RowActions 只有 inline 一项、名称为「查看」，没有 primary、more（用户决定 4）
+  walk(sf, (n) => {
+    if (!ts.isJsxSelfClosingElement(n) || tagName(n) !== 'RowActions') return;
+    const names = attrs(n).map(attrName);
+    if (names.some((a) => a !== 'inline')) return;
+    const inline = attrs(n).find((a) => attrName(a) === 'inline');
+    const arr = inline?.initializer?.expression;
+    if (!arr || !ts.isArrayLiteralExpression(arr) || arr.elements.length !== 1)
+      return;
+    const [only] = arr.elements;
+    if (!ts.isObjectLiteralExpression(only)) return;
+    const label = only.properties.find(
+      (x) => ts.isPropertyAssignment(x) && x.name.getText(sf) === 'label',
+    );
+    if (label && stringOf(label.initializer) === '查看')
+      push(
+        'view-only-actions',
+        'error',
+        MSG.viewOnlyActions,
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align
@@ -726,6 +961,33 @@ function checkSource(src, rel) {
       push('required-star', 'error', MSG.requiredStar, lineOf(n.getStart(sf)));
   });
 
+  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮
+  walk(sf, (n) => {
+    const el = ts.isJsxElement(n)
+      ? n.openingElement
+      : ts.isJsxSelfClosingElement(n)
+        ? n
+        : null;
+    if (!el) return;
+    const name = tagName(el);
+    if (name === 'Tag' && attrs(el).some((a) => attrName(a) === 'color'))
+      push(
+        'antd-tag-color',
+        'error',
+        MSG.antdTagColor,
+        lineOf(el.getStart(sf)),
+      );
+    if (name === 'Button' && ts.isJsxElement(n)) {
+      const type = attrs(el).find((a) => attrName(a) === 'type');
+      const text = n.children
+        .map((c) => (ts.isJsxText(c) ? c.getText(sf) : '#'))
+        .join('')
+        .trim();
+      if (type && stringOf(type.initializer) === 'text' && text === '取消')
+        push('cancel-text', 'error', MSG.cancelText, lineOf(el.getStart(sf)));
+    }
+  });
+
   // 表格列里直接写 antd Switch：改用 StatusSwitch（列对象 = 有 render，且有 title、dataIndex 或 key）
   walk(sf, (n) => {
     if (!ts.isObjectLiteralExpression(n)) return;
@@ -754,6 +1016,38 @@ function checkSource(src, rel) {
   const hasSettings = calls.some(
     (n) => n.expression.getText(sf) === 'useColumnSettings',
   );
+  // 列表有错误态加重试（listEmpty 传了 onRetry）就要只认最后一次请求：加载中切筛选、连点重试时，
+  // 先发后到的结果会冲掉当前结果（UI-139 harden）。取数写在 effect 里、依赖变化时 cancel 的 liveRequests 同样算数，
+  // 但只认写在 useEffect 里的：抽屉、子页签在事件里调用的 liveRequests 管不到列表的 load（复审更正）。
+  // 按语法树找调用，注释里写的不算。ErrorHint / ErrorState 的 onRetry 不查（规范「数据视图的六种状态」写明了这个边界）
+  const inEffect = (n) => {
+    for (let p = n.parent; p; p = p.parent) {
+      if (ts.isCallExpression(p) && p.expression.getText(sf) === 'useEffect')
+        return true;
+    }
+    return false;
+  };
+  if (
+    isPage &&
+    !calls.some((n) => {
+      const name = n.expression.getText(sf);
+      return (
+        name === 'useLatestRequest' || (name === 'liveRequests' && inEffect(n))
+      );
+    })
+  ) {
+    for (const n of calls) {
+      const [arg] = n.arguments;
+      if (
+        n.expression.getText(sf) === 'listEmpty' &&
+        arg &&
+        ts.isObjectLiteralExpression(arg) &&
+        arg.properties.some((p) => p.name && p.name.getText(sf) === 'onRetry')
+      ) {
+        push('list-race', 'error', MSG.listRace, lineOf(n.getStart(sf)));
+      }
+    }
+  }
   if (isPage && !hasSettings) {
     for (const n of calls) {
       const name = n.expression.getText(sf);
@@ -787,7 +1081,11 @@ function checkSource(src, rel) {
     const cond = e.condition.getText(sf).replace(/\s+/g, '').replace(/^!!/, '');
     // 取反（!x、!(x)、!picked(id)）和不等比较（!==）表示「没选中」，不算选中态
     const negated = cond.startsWith('!') || cond.includes('!==');
-    const selected = inSelected || (!negated && SELECTED_COND.test(cond));
+    // 和字符串常量比较（tone === 'info'、kind === 'ai'）是按类别上色，不算选中态；
+    // 和变量比较（mode === value、r.id === activeId）才是「当前选的是这一项」
+    const literalCmp = /={2,3}['"`]|['"`]={2,3}/.test(cond);
+    const selected =
+      inSelected || (!negated && !literalCmp && SELECTED_COND.test(cond));
     if (isSoft(yes) && !selected) return true;
     // 外层已是选中分支时，内层两个分支都属选中态
     if (isSoft(no) && !inSelected) return true;
@@ -829,11 +1127,15 @@ function checkSource(src, rel) {
     if (!ts.isJsxAttribute(n) || n.name.getText(sf) !== 'onRow') return;
     walk(n, (c) => {
       if (
-        ts.isPropertyAssignment(c) &&
-        ['background', 'backgroundColor'].includes(c.name.getText(sf)) &&
-        /\.primarySoft\b/.test(c.initializer.getText(sf))
+        !ts.isPropertyAssignment(c) ||
+        !['background', 'backgroundColor'].includes(c.name.getText(sf))
       )
+        return;
+      const v = c.initializer.getText(sf);
+      if (/\.primarySoft\b/.test(v))
         push('choice-card', 'error', MSG.choiceCard, lineOf(c.getStart(sf)));
+      else if (v.trim() !== 'undefined')
+        push('row-bg', 'error', MSG.rowBg, lineOf(c.getStart(sf)));
     });
   });
 
@@ -942,6 +1244,82 @@ function checkSource(src, rel) {
       );
   });
 
+  // 搜索条件区的提示放不下（UI-139 C12）：一格至少 148 宽（FILTER_CELL），关键词两格至少 308 宽，
+  // 去掉放大镜、清空和帮助图标后约 222 宽（14px 字约 15 个，留一字余量按 14 算）；名称作前缀的文本框
+  // 和名称共用一格，去掉内边距和清空图标后约 104 宽，名称加提示超过 7 个字就会截断（1366 宽实测）。
+  // 完整搜索范围写在 FilterField 的 help 里
+  const textWidth = (t) =>
+    [...t].reduce((a, c) => a + (/[\u2E80-\uFFFF]/.test(c) ? 1 : 0.55), 0);
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText() !== 'placeholder') return;
+    const text = stringOf(n.initializer);
+    if (text === null || text === '全部' || inExempt(n.getStart(sf))) return;
+    const el = n.parent.parent;
+    let field = null;
+    for (let p = el.parent; p; p = p.parent) {
+      if (ts.isJsxElement(p) && tagName(p.openingElement) === 'FilterField') {
+        field = p.openingElement;
+        break;
+      }
+    }
+    if (!field) return;
+    const tag = tagName(el);
+    const keyword =
+      tag === 'KeywordInput' ||
+      attrs(el).some(
+        (a) => attrName(a) === 'prefix' && /Search/.test(a.getText(sf)),
+      );
+    const line = lineOf(n.getStart(sf));
+    if (keyword) {
+      if (textWidth(text) > 14)
+        push(
+          'filter-placeholder',
+          'error',
+          `关键词提示约 ${Math.ceil(textWidth(text))} 个字，搜索框里放不下（最多约 14 个字）；只写最常用的两三项，完整范围放 FilterField 的 help`,
+          line,
+        );
+      return;
+    }
+    if (tag !== 'Input') return;
+    const labelAttr = attrs(field).find((a) => attrName(a) === 'label');
+    const label = labelAttr ? (stringOf(labelAttr.initializer) ?? '') : '';
+    // 提示和名称有两个字相同时 FilterField 会去掉提示（ListLayout 的 textPlaceholder），不会截断
+    for (let i = 0; i + 2 <= text.length; i += 1)
+      if (label.includes(text.slice(i, i + 2))) return;
+    const total = textWidth(label) + textWidth(text);
+    // 占两格（span={2}）的文本框多一格加间距（160 宽，约 11 个字）
+    const wide = attrs(field).some(
+      (a) => attrName(a) === 'span' && /2/.test(a.getText(sf)),
+    );
+    const limit = wide ? 18 : 7;
+    if (total > limit)
+      push(
+        'filter-placeholder',
+        'warn',
+        `名称「${label}」加提示约 ${Math.ceil(total)} 个字，和名称挤在一格里会被截断；提示缩短或放进 help`,
+        line,
+      );
+  });
+
+  // 结果数交给 MainCard 的 count + unit（UI-139 C15）：不在 left 里自己拼「共 N 条 / 张」，
+  // 否则第一次加载先闪「共 0 条」、没有千分位，单位也各写各的
+  walk(sf, (n) => {
+    if (
+      !(ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) ||
+      tagName(n) !== 'MainCard'
+    )
+      return;
+    const left = attrs(n).find((a) => attrName(a) === 'left');
+    if (!left?.initializer || inExempt(left.getStart(sf))) return;
+    if (/共 ?(\$\{|\{)/.test(left.initializer.getText(sf)))
+      push(
+        'count-left',
+        'error',
+        'MainCard 的 left 里自己拼了「共 N …」：结果数传 count，单位传 unit（单据「张」、记录和档案「条」，其他写对象如「个客户」）',
+        lineOf(left.getStart(sf)),
+      );
+  });
+
   // 例外本身的问题
   for (const ig of ignores.values()) {
     if (!RULE_NAMES.has(ig.rule)) {
@@ -1044,7 +1422,7 @@ function main(argv) {
   return errors.length > 0 ? 1 : 0;
 }
 
-module.exports = { checkSource, run, main, ENFORCED };
+module.exports = { checkSource, run, main, ENFORCED, GLOSSARY };
 
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));

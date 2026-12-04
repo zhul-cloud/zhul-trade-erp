@@ -21,6 +21,8 @@ public class VoucherMonthDO {
     private Long generatedBy;
     private String generatedByName;
     private LocalDateTime generatedAt;
+    /** 收付款类凭证生成时间，为空表示还没生成（上线前结账的月份） */
+    private LocalDateTime cashGeneratedAt;
     private Integer exportCount;
     private Long exportedBy;
     private String exportedByName;

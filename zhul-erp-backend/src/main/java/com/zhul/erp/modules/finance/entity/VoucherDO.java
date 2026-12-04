@@ -33,6 +33,8 @@ public class VoucherDO {
     private BigDecimal creditTotal;
     /** 1-有效、2-已作废 */
     private Integer status;
+    /** 最近导出时间，为空表示没导出过 */
+    private LocalDateTime exportedAt;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

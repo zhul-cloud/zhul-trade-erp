@@ -69,6 +69,21 @@ class EffectivePermissionIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void platformOnlyMenusAreNeverGivenToTenantAccountsEvenIfPackageIncludesThem() {
+        // 套餐误勾了租户管理（目录、租户列表、套餐管理、新增租户）和菜单管理（菜单、新增菜单）
+        jdbc.update("update tenant_package set menu_ids = ? where id = ?",
+                "[100001,100003,100021,100022,110061,100002,100013,110021]", TEST_PACKAGE_ID);
+        List<String> keys = menuService.getEffectiveMenuKeys(USERNAME);
+
+        assertTrue(keys.contains("/dashboard"));
+        assertFalse(keys.contains("/tenant/list"), "租户管理只给平台账号");
+        assertFalse(keys.contains("/tenant/package"), "套餐管理只给平台账号");
+        assertFalse(keys.contains("/system/menu"), "菜单管理只给平台账号（UI-139 用户决定）");
+        assertFalse(permissionChecker.has("tenant:list:add"));
+        assertFalse(permissionChecker.has("system:menu:add"));
+    }
+
+    @Test
     void tenantAdminCannotCallButtonNotInPackageEvenThoughAdminFlagIsSet() {
         // 套餐里只给了「品牌管理」这个菜单本身，没给「新增品牌」这个按钮
         assertFalse(permissionChecker.has("product:brand:add"),

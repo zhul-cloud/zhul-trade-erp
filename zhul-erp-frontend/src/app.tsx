@@ -138,6 +138,15 @@ export async function getInitialState(): Promise<{
   const { location } = history;
   if (!publicPaths.includes(normalizePath(location.pathname))) {
     const currentUser = await fetchUserInfo();
+    // 国家清单和菜单同时开始取，但不等它：国家接口慢时首屏不跟着等，
+    // 国家列在清单到之前显示占位，不先显示英文再跳（UI-139 C7）。
+    // 动态导入：静态导入会让 app.tsx 和商品 service 互相引用（测试里报「初始化前访问」）
+    if (currentUser) {
+      import('@/pages/product/components/useCountries').then(
+        (m) => m.preloadCountries(),
+        () => undefined,
+      );
+    }
     const menuTree = currentUser
       ? await getMenuTree().catch(() => [])
       : undefined;

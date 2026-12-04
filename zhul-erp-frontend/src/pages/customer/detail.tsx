@@ -550,10 +550,10 @@ const CustomerDetailPage: React.FC = () => {
             tone="action"
             role="status"
             icon={<Inbox size="1em" />}
+            onPage
             style={{
               marginBottom: 16,
               color: palette.ink,
-              background: palette.card,
             }}
           >
             <b>在公海</b>
@@ -796,10 +796,10 @@ const CustomerDetailPage: React.FC = () => {
               <SideRow label="创建时间">
                 <span className="num">{formatDateTime(r.createTime)}</span>
               </SideRow>
-              <SideRow label="最后修改人">
+              <SideRow label="更新人">
                 <UserName value={r.updateBy} />
               </SideRow>
-              <SideRow label="最后修改时间">
+              <SideRow label="更新时间">
                 <span className="num">{formatDateTime(r.updateTime)}</span>
               </SideRow>
             </SideCard>

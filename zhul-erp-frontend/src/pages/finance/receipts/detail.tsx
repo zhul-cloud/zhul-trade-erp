@@ -28,7 +28,12 @@ import {
 } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ledgerApi, type ReceiptDoc, receiptDocApi } from './service';
 import { MethodCell } from './UnclaimedTab';
@@ -108,20 +113,22 @@ const ReceiptDocDetail: React.FC = () => {
           ),
         },
         {
-          label: r.piNo ? '抵扣金额（计入 PI 已到账）' : '抵扣金额（计入订单已到账）',
+          label: r.piNo
+            ? '抵扣金额（计入 PI 已到账）'
+            : '抵扣金额（计入订单已到账）',
           value: <b>{formatAmount(r.amount, cur)}</b>,
         },
         ...(r.feeDiff > 0
           ? [
               {
                 label: '银行中转手续费差额',
-                value: `− ${formatAmount(r.feeDiff, cur)}`,
+                value: formatAmount(-r.feeDiff, cur),
               },
             ]
           : []),
         {
           label: '折合汇率',
-          value: `${Number(r.exchangeRate).toFixed(6)} · 人民币收款`,
+          value: `${formatRate(r.exchangeRate)} · 人民币收款`,
         },
       ]
     : [
@@ -130,7 +137,7 @@ const ReceiptDocDetail: React.FC = () => {
           ? [
               {
                 label: '平台手续费',
-                value: `− ${formatAmount(r.platformFee, cur)}`,
+                value: formatAmount(-r.platformFee, cur),
               },
             ]
           : []),
@@ -138,7 +145,7 @@ const ReceiptDocDetail: React.FC = () => {
           ? [
               {
                 label: '银行中转手续费差额',
-                value: `− ${formatAmount(r.feeDiff, cur)}`,
+                value: formatAmount(-r.feeDiff, cur),
               },
             ]
           : []),
@@ -148,7 +155,7 @@ const ReceiptDocDetail: React.FC = () => {
           : [
               {
                 label: '汇率',
-                value: `${Number(r.exchangeRate).toFixed(6)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
+                value: `${formatRate(r.exchangeRate)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
               },
               {
                 label: '实收人民币',
@@ -157,11 +164,12 @@ const ReceiptDocDetail: React.FC = () => {
             ]),
       ];
 
+  // 卡片里表格可用约 624（主栏 664 减内边距），各列合计 620，不横向滚动（UI-139 C10）
   const settleColumns: TableColumnsType<Settlement> = [
     {
       title: '结汇单号',
       dataIndex: 'settleNo',
-      width: 160,
+      width: 150,
       render: (v: string, s) => (
         <CopyText text={v}>
           <Link to={DOC_PATHS.fxSettlement(s.settlementId)}>{v}</Link>
@@ -179,9 +187,9 @@ const ReceiptDocDetail: React.FC = () => {
     {
       title: '结汇汇率',
       dataIndex: 'exchangeRate',
-      width: 110,
+      width: 100,
       align: 'right',
-      render: (v: number) => <span style={num}>{Number(v).toFixed(6)}</span>,
+      render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
     {
       title: '人民币',

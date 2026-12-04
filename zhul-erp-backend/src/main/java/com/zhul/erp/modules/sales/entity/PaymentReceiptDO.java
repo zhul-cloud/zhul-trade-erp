@@ -40,6 +40,8 @@ public class PaymentReceiptDO {
     private String platformOrderNo;
     private BigDecimal amount;
     private BigDecimal exchangeRate;
+    /** 记账汇率：登记时的汇率，结汇重算不改它；收款凭证与结汇账面价值按它算 */
+    private BigDecimal bookRate;
     private BigDecimal amountCny;
     private BigDecimal feeDiff;
     private BigDecimal platformFee;
@@ -70,6 +72,7 @@ public class PaymentReceiptDO {
     private String note;
     private Integer status;
     private String voidReason;
+    private LocalDateTime voidedAt;
     private Long operatorId;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long claimedBy;

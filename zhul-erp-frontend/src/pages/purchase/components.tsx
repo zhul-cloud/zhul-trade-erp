@@ -371,7 +371,13 @@ export const SHOP_CHANNELS = [
   { value: 5, label: '其他' },
 ];
 
-/** 选采购对象：老供应商，或线上店铺（平台 + 店铺名） */
+/** 采购对象的两类说法（全站用词表）：供应商档案里的叫「供应商」，平台上临时买的叫「线上店铺」，不写「老供应商」「平台店铺」 */
+export const COUNTERPARTY_LABEL = {
+  supplier: '供应商',
+  shop: '线上店铺',
+} as const;
+
+/** 选采购对象：供应商，或线上店铺（平台 + 店铺名） */
 export const CounterpartyPicker: React.FC<{
   value: CounterpartyValue;
   onChange: (v: CounterpartyValue) => void;
@@ -389,8 +395,8 @@ export const CounterpartyPicker: React.FC<{
           onChange(k === 'shop' ? { channel: 1, shopName: '' } : {});
         }}
         options={[
-          { value: 'supplier', label: '老供应商' },
-          { value: 'shop', label: '线上店铺' },
+          { value: 'supplier', label: COUNTERPARTY_LABEL.supplier },
+          { value: 'shop', label: COUNTERPARTY_LABEL.shop },
         ]}
       />
       {kind === 'supplier' ? (
@@ -447,7 +453,7 @@ export const counterpartyTitle = (v: CounterpartyValue) =>
     ? (v.supplierName ?? '')
     : `${SHOP_CHANNELS.find((c) => c.value === v.channel)?.label ?? ''} · ${v.shopName?.trim() ?? ''}`;
 
-/** 「向谁买」：老供应商 / 线上店铺 / 还没定 */
+/** 「向谁买」：供应商 / 线上店铺 / 还没定 */
 export const SourceCell: React.FC<{
   supplierName?: string;
   channelName?: string;
@@ -471,7 +477,9 @@ export const SourceCell: React.FC<{
             </>
           }
         />
-        <div style={{ fontSize: 12, color: palette.mute }}>老供应商</div>
+        <div style={{ fontSize: 12, color: palette.mute }}>
+          {COUNTERPARTY_LABEL.supplier}
+        </div>
       </div>
     );
   }
@@ -492,7 +500,9 @@ export const SourceCell: React.FC<{
             </>
           }
         />
-        <div style={{ fontSize: 12, color: palette.mute }}>线上店铺</div>
+        <div style={{ fontSize: 12, color: palette.mute }}>
+          {COUNTERPARTY_LABEL.shop}
+        </div>
       </div>
     );
   }

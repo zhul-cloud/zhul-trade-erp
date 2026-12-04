@@ -381,7 +381,8 @@ export type AttrTone =
   | 'indigo'
   | 'plum'
   | 'brown'
-  | 'olive';
+  | 'olive'
+  | 'teal';
 export const ATTR_ORDER: AttrTone[] = [
   'blue',
   'purple',
@@ -390,6 +391,7 @@ export const ATTR_ORDER: AttrTone[] = [
   'plum',
   'brown',
   'olive',
+  'teal',
 ];
 export const ATTR_TONE: Record<
   ThemeMode,
@@ -403,6 +405,7 @@ export const ATTR_TONE: Record<
     plum: ['#86198F', '#FAE8FF'],
     brown: ['#7C4A1E', '#F3E8DC'],
     olive: ['#4D5A12', '#EEF2D6'],
+    teal: ['#0F6466', '#D6F1EF'],
   },
   dark: {
     blue: ['#76B0F8', '#1A293D'],
@@ -412,6 +415,7 @@ export const ATTR_TONE: Record<
     plum: ['#F0ABFC', '#3A1D3F'],
     brown: ['#D9A877', '#352A20'],
     olive: ['#C5D27A', '#2C3018'],
+    teal: ['#6FD3CB', '#173331'],
   },
 };
 

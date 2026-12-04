@@ -41,7 +41,7 @@ import { CountryText } from '@/components/CountryText';
 import { CustomerCell } from '@/components/DocFields';
 import { DescRemarkCell } from '@/components/DocFields/ItemRemark';
 import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { FoldToggle } from '@/components/FoldToggle';
@@ -56,17 +56,23 @@ import {
   ScopeSwitch,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
 import { CustomerTypePill } from '@/pages/inquiry/shared/components';
-import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
+import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { StockPill, useUserOptions } from '@/pages/sales/orders/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   auditColumns,
+  COUNTERPARTY_LABEL,
   CounterpartyPicker,
   counterpartyReady,
   counterpartyTitle,
@@ -111,7 +117,7 @@ const overdueText = (h: number) =>
 export const HELP = {
   page: '渠道已定的型号会自动排进草稿采购订单；点「去下单」打开对应的草稿，填价、确认下单',
   keyword: '可搜：销售订单编号、客户名称或简称、型号、描述',
-  source: '「还没定」：没有回价，要选老供应商或填平台和店铺',
+  source: '「还没定」：没有回价，要选供应商或填平台和店铺',
   inDraft: '还有没下单的型号里，已排进草稿采购订单的个数',
   unassigned:
     '还没排进采购订单、也没指定采购员的型号；指派后会出现在采购员的列表里',
@@ -174,32 +180,39 @@ const RequirementList: React.FC = () => {
     [filters, scope, page, pageSize],
   );
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
       if (view === 'order') {
         const res = await requirementApi.orders(query());
+        if (!current()) return;
         setOrders(res.records);
         setTotal(res.total);
       } else {
         const res = await requirementApi.page(query());
+        if (!current()) return;
         setRows(res.records);
         setTotal(res.total);
       }
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [view, query]);
+  }, [view, query, latest]);
 
+  // 「我的 / 全部」来回切时，先切的数量后到不覆盖当前范围的
+  const latestStats = useLatestRequest();
   const loadStats = useCallback(() => {
+    const current = latestStats();
     requirementApi
       .stats(scope === 'mine')
-      .then(setStats)
-      .catch(() => setStats(undefined));
-  }, [scope]);
+      .then((s) => current() && setStats(s))
+      .catch(() => current() && setStats(undefined));
+  }, [scope, latestStats]);
 
   useEffect(() => {
     load();
@@ -431,7 +444,7 @@ const RequirementList: React.FC = () => {
     {
       title: '采购员',
       dataIndex: 'purchaserName',
-      width: 90,
+      width: 110,
       render: (v?: string) =>
         v ? (
           ellipsisRender(v)
@@ -452,32 +465,36 @@ const RequirementList: React.FC = () => {
       // 选渠道、指派放行内，拆分、删除收进「更多」（ui-redesign S6：原来四个文字链接会折行）
       width: rowActionsWidth(canSplit || canRemove ? 3 : 2),
       fixed: 'right',
+      // 四项权限都没有时整列不显示（UI-139 C9）
+      ...actionsColumnHidden(canCreate, canAssign, canSplit, canRemove),
       render: (_, r) => {
         const open = isOpen(r);
         const planned = !!(r.suggestedSupplierName || r.suggestedShopName);
+        // 已下单、已关闭的行图标置灰写原因，不留一行空白（UI-139 C9）
+        const closed = open ? undefined : `「${r.statusName}」的需求不能再改`;
         return (
           <RowActions
             inline={[
-              canCreate &&
-                open && {
-                  key: 'source',
-                  label: planned ? '换渠道' : '选渠道',
-                  // 还没定渠道的行图标用警告色，一眼看出要先选
-                  icon: (
-                    <Store
-                      size={18}
-                      color={planned ? undefined : palette.orange}
-                    />
-                  ),
-                  onClick: () => setSourcing([r]),
-                },
-              canAssign &&
-                open && {
-                  key: 'assign',
-                  label: '指派',
-                  icon: <UserRoundPlus size={18} />,
-                  onClick: () => setAssigning([r]),
-                },
+              canCreate && {
+                key: 'source',
+                label: planned ? '换渠道' : '选渠道',
+                // 还没定渠道的行图标用警告色，一眼看出要先选
+                icon: (
+                  <Store
+                    size={18}
+                    color={planned || !open ? undefined : palette.orange}
+                  />
+                ),
+                onClick: () => setSourcing([r]),
+                disabledReason: closed,
+              },
+              canAssign && {
+                key: 'assign',
+                label: '指派',
+                icon: <UserRoundPlus size={18} />,
+                onClick: () => setAssigning([r]),
+                disabledReason: closed,
+              },
             ]}
             more={[
               canSplit &&
@@ -665,7 +682,8 @@ const RequirementList: React.FC = () => {
               key: 'drafts',
               label: '草稿采购订单',
               help: HELP.drafts,
-              value: (
+              // 为 0 时没有可去的地方，按普通数字写，不用链接色强调（UI-139 C15 零值约定）
+              value: stats.drafts ? (
                 <button
                   type="button"
                   className="zhul-link"
@@ -673,6 +691,8 @@ const RequirementList: React.FC = () => {
                 >
                   {stats.drafts}
                 </button>
+              ) : (
+                0
               ),
             },
           ]
@@ -765,8 +785,8 @@ const RequirementList: React.FC = () => {
             value={draftFilters.sourceType}
             onChange={(v) => applyNow({ sourceType: v })}
             options={[
-              { value: 'supplier', label: '老供应商' },
-              { value: 'shop', label: '线上店铺' },
+              { value: 'supplier', label: COUNTERPARTY_LABEL.supplier },
+              { value: 'shop', label: COUNTERPARTY_LABEL.shop },
               { value: 'none', label: withCount('还没定', stats?.unplanned) },
             ]}
             aria-label="向谁买"
@@ -776,6 +796,10 @@ const RequirementList: React.FC = () => {
 
       <MainCard
         settings={view === 'order' ? linesSet.settings : flatSet.settings}
+        // 结果数交给 MainCard：第一次加载中、取失败时不显示「共 0 条」（UI-139 harden）
+        count={selectedList.length > 0 || error ? undefined : total}
+        unit={view === 'order' ? '张订单' : '条'}
+        loading={loading}
         left={
           selectedList.length > 0 ? (
             <>
@@ -786,11 +810,7 @@ const RequirementList: React.FC = () => {
                 · 来自 {new Set(selectedList.map((r) => r.soId)).size} 张订单
               </span>
             </>
-          ) : view === 'order' ? (
-            `共 ${total} 张订单`
-          ) : (
-            `共 ${total} 条`
-          )
+          ) : undefined
         }
         right={
           selectedList.length > 0 ? (
@@ -865,20 +885,25 @@ const RequirementList: React.FC = () => {
         {error ? (
           <ErrorHint message={error} onRetry={load} />
         ) : empty ? (
-          <div>
-            <EmptyHint
-              title={
-                scope === 'mine'
-                  ? '你负责的型号都已下单'
-                  : '没有符合条件的采购需求'
-              }
-              description={
-                scope === 'mine'
-                  ? '新的订单生成后，你负责的型号会自动出现在这里'
-                  : '换个筛选条件试试'
-              }
-            />
-          </div>
+          // 默认只看「还有没下单的」：为空是都下单了，不是数据丢了，给「查看全部」（UI-139 C5）
+          listEmpty({
+            done: filters.status === 'open' &&
+              !hasFilter({ ...filters, status: undefined }) && {
+                title:
+                  scope === 'mine' ? '你负责的型号都已下单' : '需求都已下单',
+                description:
+                  scope === 'mine'
+                    ? '新的订单生成后，你负责的型号会自动出现在这里'
+                    : '新的销售订单生成后，要采购的型号会出现在这里',
+                onShowAll: () => applyNow({ status: 'all' }),
+              },
+            filtered: hasFilter({ ...filters, status: undefined }),
+            noun: '采购需求',
+            empty: {
+              title: '还没有采购需求',
+              description: '新的销售订单生成后，要采购的型号会出现在这里',
+            },
+          })
         ) : view === 'order' ? (
           loading && orders.length === 0 ? (
             <Skeleton active />

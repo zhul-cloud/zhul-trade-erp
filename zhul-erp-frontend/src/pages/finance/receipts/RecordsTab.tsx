@@ -2,7 +2,7 @@ import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Checkbox, DatePicker, Input, Select, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Eye, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -15,7 +15,7 @@ import {
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn, fillWidth } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { PATHS, Pill } from '@/pages/sales/components';
@@ -144,7 +144,7 @@ const RecordsTab: React.FC = () => {
   const source: TableColumnsType<ReceiptRow>[number] = {
     title: '来源单号',
     key: 'pi',
-    width: 180,
+    width: 150,
     render: (_, r) =>
       r.piId || r.soId ? (
         <button
@@ -185,17 +185,16 @@ const RecordsTab: React.FC = () => {
         </CopyText>
       ),
     },
-    {
+    dateColumn<ReceiptRow>({
       title: '到账日期',
       dataIndex: 'receiptDate',
-      width: 120,
       sorter: true,
       sortOrder: byDate ? 'descend' : null,
       sortDirections: ['descend'],
-    },
+    }),
     {
       title: '客户',
-      width: 180,
+      ...fillWidth(160),
       dataIndex: 'customerName',
       render: (v: string, r: ReceiptRow) => (
         <CustomerCell
@@ -329,27 +328,17 @@ const RecordsTab: React.FC = () => {
       ),
     },
     ...auditColumns<ReceiptRow>(),
-    {
-      title: '操作',
-      key: 'view',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => open(r),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
   const columnsSet = useColumnSettings('finance-receipts-records', columns, {
-    hidden: ['付款方式', '手续费', '实收', '来源单号', '登记人', '所属事业部'],
+    // 来源单号（PI）默认显示：财务按 PI 对账（单据页规范优先于 D55，用户决定 3）
+    hidden: [
+      '付款方式',
+      '手续费',
+      '实收',
+      '登记人',
+      ...(bu.enabled ? ['所属事业部'] : []),
+    ],
   });
 
   return (
@@ -467,7 +456,12 @@ const RecordsTab: React.FC = () => {
           />
         </FilterField>
       </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total} loading={loading}>
+      <MainCard
+        settings={columnsSet.settings}
+        count={total}
+        unit="张"
+        loading={loading}
+      >
         <Table<ReceiptRow>
           rowKey="id"
           columns={columnsSet.columns}

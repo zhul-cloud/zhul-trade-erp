@@ -7,7 +7,6 @@ import {
   Download,
   Eye,
   History,
-  Layers,
   Search,
   Settings,
   Sparkles,
@@ -28,16 +27,21 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { Pill } from '@/pages/product/components/Pills';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
+import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ImportRecordsDrawer } from '../products/cards/ImportRecords';
 import {
+  FACTS_UNVERIFIED,
+  FACTS_VERIFIED,
+  factsStage,
   factsVerified,
   MarketingDownload,
   type MarketingPick,
@@ -48,6 +52,7 @@ import {
   useVerifyFacts,
 } from '../products/cards/SeoCard';
 import {
+  AI_STATUS,
   type BrandOption,
   brandApi,
   type CategoryOption,
@@ -92,18 +97,18 @@ const TABS: Record<
     },
     {
       key: 'verified',
-      label: '资料已核',
+      label: FACTS_VERIFIED,
       tone: 'green',
-      empty: '还没有资料已核的商品',
+      empty: `还没有${FACTS_VERIFIED}的商品`,
     },
   ],
   marketing: [
     { key: 'all', label: '全部', tone: 'gray', empty: '没有记录' },
     {
       key: 'unverified',
-      label: '资料未核对',
+      label: FACTS_UNVERIFIED,
       tone: 'orange',
-      empty: '没有资料未核对的商品',
+      empty: `没有${FACTS_UNVERIFIED}的商品`,
     },
     {
       key: '3',
@@ -120,29 +125,28 @@ const TABS: Record<
   ],
 };
 
-/** 行状态：资料任务看资料阶段，营销任务看营销阶段 */
-const rowStatus = (entry: PackageType, status: number) => {
-  if (entry === 'facts') {
-    return status === 1
-      ? TABS.facts[1]
-      : status === 2
-        ? TABS.facts[2]
-        : TABS.facts[3];
+/**
+ * 行状态：资料任务看资料阶段，营销任务看营销阶段；营销任务里资料还没核的按资料阶段写「资料待补 / 资料待核」，
+ * 与详情页头同一个说法（factsStage），「资料未核」只作筛选页签
+ */
+const rowStatus = (
+  entry: PackageType,
+  status: number,
+): { label: string; tone: Tone } => {
+  if (entry === 'facts' || status <= 2) {
+    const s = factsStage(status);
+    return { label: s.text, tone: s.tone };
   }
-  return status <= 2
-    ? TABS.marketing[1]
-    : status === 3
-      ? TABS.marketing[2]
-      : TABS.marketing[3];
+  return status === 3 ? TABS.marketing[2] : TABS.marketing[3];
 };
 
 /** 帮助文字：help-texts.md「资料任务、营销任务」；关键词范围以 search-scope.md 为准 */
 const COPY: Record<PackageType, { description: string; footer: string }> = {
   facts: {
     description:
-      '补商品资料（中文，所有公司共用一份）：下载资料包交给 AI，或直接上传 llm-wiki 商品文件；导入后有人核对。营销内容在「运营管理 → 营销任务」。',
+      '补商品资料（中文，所有公司共用一份）：下载资料包交给 AI，或直接上传商品资料文件（Markdown）；导入后有人核对。营销内容在「运营管理 → 营销任务」。',
     footer:
-      '只收资料包和 llm-wiki 商品文件；「资料已核」会把未核实的中文规格和应用场景标为已核实，以后导入资料包不再覆盖；按更新时间倒序',
+      '只收资料包和商品资料文件；「资料已核」会把未核实的中文规格和应用场景标为已核实，以后导入资料包不再覆盖；按更新时间倒序',
   },
   marketing: {
     description:
@@ -409,7 +413,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     {
       title: 'AI 生成',
       key: 'ai',
-      width: 200,
+      // 吃剩余宽度：失败原因是这张表里最长的文字，宽屏时多出的宽度给它，不贴着固定的操作列被截断（UI-139 C10）
+      ...fillWidth(200),
       render: (_, t) => (
         <AiCell
           job={t.ai}
@@ -447,8 +452,10 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
         return (
           <RowActions
             inline={[
+              // 失败的行在「AI 生成」列里有「重新生成」，这里不再放第二个入口（UI-139 C9）
               canAi &&
-                !aiBusy(t.ai) && {
+                !aiBusy(t.ai) &&
+                t.ai?.status !== AI_STATUS.FAILED && {
                   key: 'ai',
                   label: 'AI 生成',
                   icon: <Sparkles size={18} />,
@@ -477,18 +484,30 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                   label: '资料已核',
                   icon: <BadgeCheck size={16} />,
                 },
-              ...(facts
-                ? []
-                : marketingPicks(platforms).map((p) => ({
-                    key: `dl:${p.key}`,
-                    label: `下载 · ${p.name}`,
-                    icon: <Download size={16} />,
-                  }))),
-              { key: 'upload', label: '上传', icon: <Upload size={16} /> },
+              // 各平台的下载、两种上传各收成二级菜单，「更多」一级不超过 4 项（原来营销模式 9 项平铺，UI-139 C9）
+              !facts && {
+                key: 'dl',
+                label: '下载',
+                icon: <Download size={16} />,
+                children: marketingPicks(platforms).map((p) => ({
+                  key: `dl:${p.key}`,
+                  label: p.name,
+                })),
+              },
               {
-                key: 'combined',
-                label: '资料+营销',
-                icon: <Layers size={16} />,
+                key: 'uploads',
+                label: '上传',
+                icon: <Upload size={16} />,
+                children: [
+                  {
+                    key: 'upload',
+                    label: facts ? '上传资料包' : '上传营销包',
+                  },
+                  {
+                    key: 'combined',
+                    label: '一起上传资料与营销',
+                  },
+                ],
               },
               {
                 key: 'records',
@@ -534,7 +553,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                 .map((t) => t.label)
                 .join(
                   ' → ',
-                )}。资料在「商品管理 → 资料任务」补和核对，所有公司共用；这里只管本公司的营销内容。资料未核对时也能先做营销，资料核对后才算完成。`
+                )}。资料在「商品管理 → 资料任务」补和核对，所有公司共用；这里只管本公司的营销内容。${FACTS_UNVERIFIED}时也能先做营销，${FACTS_VERIFIED}后才算完成。`
         }
         extra={
           <>
@@ -597,7 +616,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                 placeholder="全部"
                 options={categories.map((c) => ({
                   value: c.id,
-                  label: c.categoryNameZh || c.categoryName,
+                  label: categoryLabel(c),
                 }))}
                 aria-label="品类"
               />
@@ -660,6 +679,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
       ) : (
         <MainCard
           settings={columnsSet.settings}
+          // 结果数交给 MainCard（UI-139 C15）；勾选后换成已选
+          count={selected.length > 0 ? undefined : total}
           left={
             selected.length > 0 ? (
               <SelectionCount
@@ -668,10 +689,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                 onClear={() => setSelected([])}
               />
             ) : (
-              <>
-                {`共 ${total} 条`}
-                <HelpTip title={copy.footer} />
-              </>
+              <HelpTip title={copy.footer} />
             )
           }
           // 批量操作随勾选出现（ui-design-patterns 原则 10）

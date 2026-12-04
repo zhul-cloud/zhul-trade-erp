@@ -233,10 +233,10 @@ const SupplierDetailPage: React.FC = () => {
             <Field label="创建时间" mono>
               {formatDateTime(record.createTime)}
             </Field>
-            <Field label="最后修改人">
+            <Field label="更新人">
               <UserName value={record.updateBy} />
             </Field>
-            <Field label="最后修改时间" mono>
+            <Field label="更新时间" mono>
               {formatDateTime(record.updateTime)}
             </Field>
           </Grid>

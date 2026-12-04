@@ -15,6 +15,7 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { UnitPrice } from '@/components/UnitPrice';
 import { UserName } from '@/components/UserName';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -113,7 +114,7 @@ const OtherOutboundDetail: React.FC = () => {
         <div className="num">
           <div>{formatMoney(v)}</div>
           <div style={{ fontSize: 12, color: palette.mute }}>
-            单价 {Number(x.unitPriceCny).toFixed(6)}
+            单价 <UnitPrice value={x.unitPriceCny} />
           </div>
         </div>
       ),

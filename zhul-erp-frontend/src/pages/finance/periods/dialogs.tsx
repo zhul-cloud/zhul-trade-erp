@@ -13,11 +13,11 @@ import { type Period, periodApi } from '../costingService';
 const nextMonth = (month: string) =>
   dayjs(`${month}-01`).add(1, 'month').format('YYYY-MM');
 
-/** 带正负号的人民币金额：+CNY 12.00 / −CNY 3.50；0 为 CNY 0.00 */
+/** 带正负号的人民币金额：CNY +12.00 / CNY -3.50（符号贴数字，与 formatAmount、SignedMoney 一致）；0 为 CNY 0.00 */
 export const signedCny = (v?: number) => {
   const n = Number(v ?? 0);
-  const text = formatAmount(Math.abs(n), 'CNY');
-  return n > 0 ? `+${text}` : n < 0 ? `−${text}` : text;
+  const text = formatAmount(Math.abs(n), 'CNY').replace(/^CNY /, '');
+  return `CNY ${n > 0 ? '+' : n < 0 ? '-' : ''}${text}`;
 };
 
 /**
@@ -39,6 +39,7 @@ export const PeriodTiles: React.FC<{ p: Period }> = ({ p }) => {
     ],
     ['期末库存金额', formatAmount(p.closingAmount, 'CNY')],
   ];
+  // lint-ui-ignore minus-sign: 算式卡片之间的运算符，不是数值的负号
   const ops = ['+', '−', '+', '='];
   const parts = [
     ['在库', p.stockAdjustAmount],

@@ -12,8 +12,8 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import {
+  ClipboardCopy,
   Eye,
-  MessageSquareText,
   Plus,
   Search,
   SlidersHorizontal,
@@ -25,17 +25,16 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
   MainCard,
   PageHeader,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
 import {
   FirstModelCell,
   fetchAllModels,
@@ -224,7 +223,7 @@ const QuotationList: React.FC = () => {
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 240,
+      ...fillWidth(200),
       render: (v: string, r) => (
         <CustomerCell
           name={v}
@@ -329,17 +328,12 @@ const QuotationList: React.FC = () => {
         />
       ),
     },
-    {
-      title: '业务员',
-      dataIndex: 'ownerName',
-      width: 100,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     ...auditColumns<QuotationListItem>(),
     {
       title: '操作',
       key: 'actions',
-      // 编辑（草稿）或查看、文字报价放行内，删除收进「更多」（ui-redesign S6）
+      // 查看、文字报价（复制给客户）放行内，删除收进「更多」（ui-redesign S6）
       width: rowActionsWidth(3),
       fixed: 'right',
       render: (_, r) => {
@@ -357,11 +351,12 @@ const QuotationList: React.FC = () => {
               {
                 key: 'text',
                 label: '文字报价',
-                icon: <MessageSquareText size={18} />,
+                icon: <ClipboardCopy size={18} />,
                 onClick: () => setTextId(r.id),
               },
             ]}
             more={[
+              // 只有草稿能删除；「更多」在最后一位，非草稿行不显示也不让前面的图标挪位
               draft && {
                 key: 'delete',
                 label: '删除',
@@ -382,16 +377,7 @@ const QuotationList: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('quotation', columns, {
-    hidden: [
-      '发送时间',
-      '型号',
-      '总数量',
-      '品牌',
-      '品类',
-      '毛利率',
-      '来源单号',
-      '业务员',
-    ],
+    hidden: ['发送时间', '型号', '总数量', '品牌', '品类', '毛利率', '业务员'],
   });
 
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */
@@ -425,7 +411,31 @@ const QuotationList: React.FC = () => {
 
   return (
     <div>
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」 */}
       <PageHeader
+        summary={[
+          {
+            key: 'won',
+            label: '本月成交',
+            help: HELP.monthWon,
+            value: stats?.monthWonCount,
+            sub:
+              stats &&
+              `成交金额 ${formatAmount(stats.monthWonAmountCny, 'CNY')} · 净利润 ${formatAmount(stats.monthWonNetProfitCny, 'CNY')}`,
+          },
+          {
+            key: 'margin',
+            label: '本月平均毛利率',
+            help: HELP.monthMargin,
+            value: stats && formatMargin(stats.monthAvgMargin),
+          },
+          {
+            key: 'floor',
+            label: '本月低于红线',
+            help: HELP.belowFloor,
+            value: stats?.monthBelowFloorCount,
+          },
+        ]}
         extra={
           <>
             <Button
@@ -446,32 +456,6 @@ const QuotationList: React.FC = () => {
           </>
         }
       />
-
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'won',
-              label: '本月成交',
-              help: HELP.monthWon,
-              value: stats.monthWonCount,
-              sub: `成交金额 ${formatAmount(stats.monthWonAmountCny, 'CNY')} · 净利润 ${formatAmount(stats.monthWonNetProfitCny, 'CNY')}`,
-            },
-            {
-              key: 'margin',
-              label: '本月平均毛利率',
-              help: HELP.monthMargin,
-              value: formatMargin(stats.monthAvgMargin),
-            },
-            {
-              key: 'floor',
-              label: '本月低于红线',
-              help: HELP.belowFloor,
-              value: stats.monthBelowFloorCount,
-            },
-          ]}
-        />
-      )}
 
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
@@ -551,6 +535,7 @@ const QuotationList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
         >
           <Table<QuotationListItem>

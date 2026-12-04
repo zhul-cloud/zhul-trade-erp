@@ -14,6 +14,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { UnitPrice } from '@/components/UnitPrice';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime, formatMoney } from '@/utils/format';
@@ -82,24 +83,25 @@ const BatchRows: React.FC<{
   const canOut = !!access['inventory:other-outbound:edit'];
   const canReturn =
     !!access['inventory:return-to-supplier'] && row.warehouseType === WH_OWN;
+  // 展开的批次子表在 1366 下不横向滚动，操作列看得到（UI-139 C10）：入库日期并到批次号下、单价并到金额下，
+  // 操作列固定在右
   const columns: TableColumnsType<StockBatch> = [
     {
-      title: '批次号',
+      title: '批次号 · 入库日期',
       dataIndex: 'batchNo',
       width: 180,
       render: (_, b) => (
-        <BatchLink
-          batchNo={b.batchNo}
-          sourceType={b.sourceType}
-          sourceId={b.sourceId}
-        />
+        <div>
+          <BatchLink
+            batchNo={b.batchNo}
+            sourceType={b.sourceType}
+            sourceId={b.sourceId}
+          />
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {b.inDate ?? '—'}
+          </div>
+        </div>
       ),
-    },
-    {
-      title: '入库日期',
-      dataIndex: 'inDate',
-      width: 110,
-      render: (v?: string) => v ?? '—',
     },
     {
       title: '成色',
@@ -140,23 +142,24 @@ const BatchRows: React.FC<{
       ),
     },
     {
-      title: '单价（CNY）',
-      align: 'right' as const,
-      dataIndex: 'unitPriceCny',
-      width: 110,
-      render: (v: number) => Number(v).toFixed(6),
-    },
-    {
-      title: '金额（CNY）',
+      title: '金额 · 单价（CNY）',
       align: 'right',
       dataIndex: 'amountCny',
-      width: 110,
-      render: (v: number) => formatMoney(v),
+      width: 140,
+      render: (v: number, b) => (
+        <div>
+          {formatMoney(v)}
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            单价 <UnitPrice value={b.unitPriceCny} />
+          </div>
+        </div>
+      ),
     },
     {
       title: '操作',
       key: 'op',
       width: rowActionsWidth(2),
+      fixed: 'right',
       render: (_, b) =>
         b.free > 0 ? (
           <RowActions
@@ -304,20 +307,31 @@ const StocksPage: React.FC = () => {
       render: (v: number) => num(v),
     },
     {
-      title: '退货待寄出',
-      align: 'right' as const,
-      dataIndex: 'returnReserved',
-      width: 100,
-      render: (v: number) => num(v, palette.orange),
-    },
-    {
       title: (
         <HeadHelp title="可用" help="没有预占给订单，可以报废、转样品或退回" />
       ),
       align: 'right' as const,
       dataIndex: 'available',
-      width: 90,
-      render: (v: number) => num(v, palette.green),
+      // 「退货待寄出」解释「可用」为什么变少，有值时并到第二行、不单占一列，1366 下不横向滚动（UI-139 C11）；
+      // 110 放得下一行「退货待寄出 999」
+      width: 110,
+      render: (v: number, r) => (
+        <div>
+          {num(v, palette.green)}
+          {r.returnReserved > 0 && (
+            <div
+              style={{
+                fontSize: 12,
+                lineHeight: '18px',
+                color: palette.mute,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              退货待寄出 {r.returnReserved}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '在途',
@@ -364,7 +378,7 @@ const StocksPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('warehouse-stocks', columns, {
-    hidden: ['退货待寄出', '最近变动'],
+    hidden: ['最近变动'],
   });
 
   const apply = (f: Filters) => {

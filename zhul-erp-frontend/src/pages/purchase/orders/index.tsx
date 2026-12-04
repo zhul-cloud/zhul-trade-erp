@@ -1,13 +1,14 @@
-import { history } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType, TableProps } from 'antd';
 import { DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Eye, Pencil, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
-import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
+import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -15,11 +16,15 @@ import {
   MainCard,
   PageHeader,
   QuickFilters,
-  SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { PayStatusPill } from '@/pages/finance/payables/components';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
+import { fillWidth, personColumn } from '@/components/TableColumns';
+import { PayStatusText } from '@/pages/finance/payables/components';
 import { PAY_STATUS } from '@/pages/finance/payables/service';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -50,6 +55,7 @@ import {
   poApi,
   readBizError,
 } from '../service';
+import ShipmentDrawer from '../shipments/ShipmentDrawer';
 
 interface Filters {
   keyword?: string;
@@ -99,6 +105,12 @@ const PurchaseOrderList: React.FC = () => {
   const [stats, setStats] = useState<PoStats>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const access = useAccess();
+  const canShip = !!access['purchase:shipment:create'];
+  /** 正在登记发货的采购订单 */
+  const [shipping, setShipping] = useState<number>();
+  // 抽屉按 onClose 变化重新取数，回调要稳定
+  const closeShipping = useCallback(() => setShipping(undefined), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -202,7 +214,7 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '采购对象',
       dataIndex: 'supplierName',
-      width: 200,
+      ...fillWidth(140),
       render: (v: string | undefined, r) =>
         r.shop ? (
           <SourceCell shopName={r.shopName} channelName={v?.split(' · ')[0]} />
@@ -236,51 +248,54 @@ const PurchaseOrderList: React.FC = () => {
         </div>
       ),
     },
+    // 合计与付款并成一列：金额第一行、付款状态第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
+    // lint-ui-ignore num-align: 金额下面一行是进度条或付款状态，整格左对齐
     {
-      title: '合计',
+      title: '合计 · 付款',
       dataIndex: 'totalAmount',
-      width: 150,
-      align: 'right',
+      width: 160,
       sorter: true,
       sortOrder: sortOf('totalAmount'),
-      render: (v: number, r) =>
-        r.missingPriceCount > 0 ? (
-          <span style={{ color: palette.orange, fontSize: 12 }}>
-            {r.missingPriceCount} 行未填单价
-          </span>
-        ) : (
-          <b style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {formatAmount(v, r.currencyCode)}
-          </b>
-        ),
-    },
-    {
-      title: '付款',
-      key: 'pay',
-      width: 170,
-      render: (_, r) =>
-        r.payStatus === undefined ? (
-          <span style={{ color: palette.mute }}>—</span>
-        ) : (
-          <div>
-            <PayStatusPill status={r.payStatus} />
-            {r.payStatus === PAY_STATUS.PARTIAL && (
-              <div style={{ fontSize: 12, color: palette.sub }}>
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  {formatAmount(r.paidAmount, r.currencyCode)} /
-                </span>{' '}
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  {formatAmount(r.payableAmount, r.currencyCode)}
-                </span>
-              </div>
-            )}
-            {!!r.creditAmount && r.creditAmount > 0 && (
-              <div style={{ fontSize: 12, color: palette.orange }}>
-                欠款 {formatAmount(r.creditAmount, r.currencyCode)}
-              </div>
-            )}
-          </div>
-        ),
+      render: (v: number, r) => (
+        <div>
+          {r.missingPriceCount > 0 ? (
+            <span style={{ color: palette.orange, fontSize: 12 }}>
+              {r.missingPriceCount} 行未填单价
+            </span>
+          ) : (
+            <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {formatAmount(v, r.currencyCode)}
+            </b>
+          )}
+          {r.payStatus !== undefined && (
+            // 第二行：付款状态文字，部分付款的金额放悬停；有欠款时后面跟单元格提醒（D21 两行、D75）
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <PayStatusText
+                status={r.payStatus}
+                title={
+                  r.payStatus === PAY_STATUS.PARTIAL
+                    ? `已付 ${formatAmount(r.paidAmount, r.currencyCode)} / 应付 ${formatAmount(r.payableAmount, r.currencyCode)}`
+                    : undefined
+                }
+              />
+              {!!r.creditAmount && r.creditAmount > 0 && (
+                <CellAlert
+                  title={`欠款 ${formatAmount(r.creditAmount, r.currencyCode)}`}
+                >
+                  有欠款
+                </CellAlert>
+              )}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '预计发货日期',
@@ -389,7 +404,7 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '来源单号',
       key: 'orders',
-      width: 180,
+      width: 160,
       render: (_, r) => (
         <div>
           <SourceNos
@@ -402,33 +417,30 @@ const PurchaseOrderList: React.FC = () => {
         </div>
       ),
     },
-    {
-      title: '采购员',
-      dataIndex: 'purchaserName',
-      width: 90,
-      render: ellipsisRender,
-    },
+    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<PoListItem>(),
     {
+      // 单号已能进详情，操作列不再放「查看」；放工作队列的主动作「登记发货」（用户决定 4，UI-139 C9）。
+      // 只有已下单、还有未发的行有；没有登记发货权限时不显示操作列
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(1),
+      width: rowActionsWidth(0, '登记发货'),
       fixed: 'right',
-      render: (_, r) => {
-        const draft = r.status === PO_STATUS.DRAFT;
-        return (
-          <RowActions
-            inline={[
-              {
-                key: 'view',
-                label: draft ? '编辑' : '查看',
-                icon: draft ? <Pencil size={18} /> : <Eye size={18} />,
-                onClick: () => history.push(PATHS.order(r.id)),
-              },
-            ]}
-          />
-        );
-      },
+      ...actionsColumnHidden(canShip),
+      render: (_, r) => (
+        <RowActions
+          primary={
+            r.status === PO_STATUS.ORDERED &&
+            !r.migrated &&
+            (r.shipProgress === 'UNSHIPPED' ||
+              r.shipProgress === 'PARTIAL') && {
+              key: 'ship',
+              label: '登记发货',
+              onClick: () => setShipping(r.id),
+            }
+          }
+        />
+      ),
     },
   ];
   const columnsSet = useColumnSettings('purchase-orders', columns, {
@@ -440,7 +452,6 @@ const PurchaseOrderList: React.FC = () => {
       '砍价',
       '开票',
       '付款条件',
-      '来源单号',
       '采购员',
     ],
   });
@@ -487,6 +498,8 @@ const PurchaseOrderList: React.FC = () => {
   );
   const search = () => applyFilters(form.getFieldsValue());
   const moreCount = [
+    // 「逾期未发」是快捷筛选写进来的，选中状态在快捷按钮上，不算更多筛选
+    filters.shipProgress === 'OVERDUE' ? undefined : filters.shipProgress,
     filters.payStatus,
     filters.invoiceStatus,
     filters.supplierId,
@@ -496,49 +509,48 @@ const PurchaseOrderList: React.FC = () => {
 
   return (
     <div>
-      <PageHeader help={HELP.page} />
-      {stats && (
-        <SummaryBar
-          items={[
-            {
-              key: 'ordered',
-              label: '本月已下单',
-              value: stats.monthOrderedCny,
-              currency: 'CNY',
-              sub: `${stats.monthOrderedCount} 张`,
-            },
-            {
-              key: 'bargain',
-              label: '本月砍价合计',
-              help: HELP.bargain,
-              value: stats.monthBargain,
-              currency: 'CNY',
-              sub:
-                stats.monthBargainRate == null
-                  ? undefined
-                  : `砍价率 ${stats.monthBargainRate.toFixed(2)}%`,
-            },
-            {
-              key: 'pending',
-              label: '待发货',
-              help: HELP.pendingShip,
-              value: `${stats.pendingShip} 张`,
-            },
-            {
-              key: 'stale',
-              label: '久放草稿',
-              help: HELP.staleDrafts,
-              value: stats.staleDrafts,
-            },
-            {
-              key: 'cancelled',
-              label: '来源订单已取消',
-              help: HELP.orderCancelled,
-              value: stats.orderCancelled,
-            },
-          ]}
-        />
-      )}
+      {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」；本月指标不随下单日期筛选变，标题写明「本月」 */}
+      <PageHeader
+        help={HELP.page}
+        summary={[
+          {
+            key: 'ordered',
+            label: '本月已下单',
+            value: stats?.monthOrderedCny,
+            currency: 'CNY',
+            sub: stats && `${stats.monthOrderedCount} 张`,
+          },
+          {
+            key: 'bargain',
+            label: '本月砍价合计',
+            help: HELP.bargain,
+            value: stats?.monthBargain,
+            currency: 'CNY',
+            sub:
+              stats?.monthBargainRate == null
+                ? undefined
+                : `砍价率 ${stats.monthBargainRate.toFixed(2)}%`,
+          },
+          {
+            key: 'pending',
+            label: '待发货',
+            help: HELP.pendingShip,
+            value: stats && `${stats.pendingShip} 张`,
+          },
+          {
+            key: 'stale',
+            label: '久放草稿',
+            help: HELP.staleDrafts,
+            value: stats?.staleDrafts,
+          },
+          {
+            key: 'cancelled',
+            label: '来源订单已取消',
+            help: HELP.orderCancelled,
+            value: stats?.orderCancelled,
+          },
+        ]}
+      />
 
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
@@ -551,6 +563,8 @@ const PurchaseOrderList: React.FC = () => {
           moreCount={moreCount}
           more={
             <>
+              {/* 1366 下第一行只放得下 5 格，发货进度收进更多筛选（UI-139 第 3 批用户决定） */}
+              {select('shipProgress', '发货进度', SHIP_PROGRESS)}
               {select('payStatus', '付款', [
                 { value: 'UNPAID', label: '未付' },
                 { value: 'PARTIAL', label: '部分付款' },
@@ -587,7 +601,7 @@ const PurchaseOrderList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="采购订单编号、供应商或店铺、型号"
+                placeholder="单号、供应商、型号"
                 aria-label="关键词"
                 onPressEnter={search}
               />
@@ -620,7 +634,6 @@ const PurchaseOrderList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select('shipProgress', '发货进度', SHIP_PROGRESS)}
         </FilterCard>
       </Form>
 
@@ -639,6 +652,7 @@ const PurchaseOrderList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          unit="张"
           loading={loading}
           quick={
             <QuickFilters
@@ -701,6 +715,15 @@ const PurchaseOrderList: React.FC = () => {
           />
         </MainCard>
       )}
+      <ShipmentDrawer
+        open={shipping !== undefined}
+        poId={shipping}
+        onClose={closeShipping}
+        onSaved={() => {
+          setShipping(undefined);
+          load();
+        }}
+      />
     </div>
   );
 };

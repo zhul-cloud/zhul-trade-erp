@@ -57,6 +57,7 @@ import {
   needsEnglish,
   useDescriptionTranslation,
 } from '@/components/BilingualDescription';
+import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import {
   DictTextInput,
@@ -86,7 +87,7 @@ import type { LineResult } from '@/pages/quotation/calc';
 import { formatMargin } from '@/pages/quotation/calc';
 import { LostReasonModal } from '@/pages/quotation/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
-import { useDeltaColor } from '@/theme/delta';
+import { useProfitColor } from '@/theme/delta';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import {
   DICT_PI_DELIVERY_TIME,
@@ -94,7 +95,12 @@ import {
   DICT_PORT_OF_SHIPMENT,
   DICT_WARRANTY,
 } from '@/utils/dict';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { useBusy } from '@/utils/useBusy';
 import {
@@ -393,7 +399,7 @@ const PiDetail: React.FC = () => {
   const { message, modal } = App.useApp();
   const confirmDanger = useConfirmDanger();
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const profitOf = useProfitColor();
   const access = useAccess();
   const wide = useWide();
   const filePreview = useFilePreview();
@@ -696,7 +702,7 @@ const PiDetail: React.FC = () => {
     if (rateDiffers) {
       modal.confirm({
         title: '测算汇率与 PI 不同',
-        content: `PI 仍按 ${Number(pi.exchangeRate).toFixed(6)} 计算，生成后毛利以 PI 为准。`,
+        content: `PI 仍按 ${formatRate(pi.exchangeRate)} 计算，生成后毛利以 PI 为准。`,
         okText: '继续生成',
         onOk: run,
       });
@@ -1210,7 +1216,7 @@ const PiDetail: React.FC = () => {
           <Input
             readOnly
             prefix={<Lock size="1em" />}
-            value={`${cur} · ${Number(rate).toFixed(6)}`}
+            value={`${cur} · ${formatRate(rate)}`}
             suffix={
               <span style={{ fontSize: 12, color: palette.mute }}>
                 开 PI 时的系统汇率
@@ -1304,7 +1310,7 @@ const PiDetail: React.FC = () => {
           {infoItem(
             '汇率',
             <span className="num">
-              {cur} {Number(rate).toFixed(6)}
+              {cur} {formatRate(rate)}
             </span>,
           )}
           {v.remark && infoItem('备注', v.remark)}
@@ -1519,11 +1525,11 @@ const PiDetail: React.FC = () => {
         const r = results.get(d.id);
         const below = belowFloor(src, r);
         return (
-          <div style={{ ...num, color: below ? palette.red : palette.green }}>
+          <div style={{ ...num, color: profitOf(r?.marginRate, { below }) }}>
             {formatMargin(r?.marginRate)}
             {below && (
-              <div style={{ fontSize: 12 }}>
-                低于红线 {formatMargin(src?.floorMargin)}
+              <div>
+                <CellAlert>低于红线 {formatMargin(src?.floorMargin)}</CellAlert>
               </div>
             )}
           </div>
@@ -1540,7 +1546,7 @@ const PiDetail: React.FC = () => {
         return p == null ? (
           <span style={{ color: palette.mute }}>—</span>
         ) : (
-          <span style={{ ...num, color: deltaOf(p) }}>{formatMoney(p)}</span>
+          <span style={{ ...num, color: profitOf(p) }}>{formatMoney(p)}</span>
         );
       },
     },
@@ -1607,7 +1613,11 @@ const PiDetail: React.FC = () => {
       align: 'right',
       render: (_, r) => (
         <span
-          style={{ ...num, color: r.belowFloor ? palette.red : palette.sub }}
+          style={{
+            ...num,
+            color:
+              profitOf(r.marginRate, { below: r.belowFloor }) ?? palette.sub,
+          }}
         >
           {formatMargin(r.marginRate)}
         </span>
@@ -1622,7 +1632,9 @@ const PiDetail: React.FC = () => {
         r.netProfit == null ? (
           '—'
         ) : (
-          <span style={num}>{formatMoney(r.netProfit)}</span>
+          <span style={{ ...num, color: profitOf(r.netProfit) }}>
+            {formatMoney(r.netProfit)}
+          </span>
         ),
     },
     {
@@ -1781,7 +1793,7 @@ const PiDetail: React.FC = () => {
           // 长单据：表头贴在吸顶页头下面，横向滚动条贴视口底部（S15、R24 方案 B）
           sticky={STICKY_TABLE}
           scroll={{ x: tableScrollX(viewColumns) }}
-          onRow={(r) => (r.belowFloor ? rowAlert('error') : {})}
+          onRow={(r) => (r.belowFloor ? rowAlert('warning') : {})}
         />
       )}
     </Panel>
@@ -2115,8 +2127,7 @@ const PiDetail: React.FC = () => {
             color: palette.mute,
           }}
         >
-          ≈ {formatAmount(t.totalAmountCny, 'CNY')}（汇率{' '}
-          {Number(rate).toFixed(6)}）
+          ≈ {formatAmount(t.totalAmountCny, 'CNY')}（汇率 {formatRate(rate)}）
         </div>
       )}
       {shownCollection > 0 && (
@@ -2159,16 +2170,16 @@ const PiDetail: React.FC = () => {
             ? '—'
             : `${formatAmount(t.netProfit, cur)}${cur !== 'CNY' ? ` / ${formatAmount(t.netProfitCny, 'CNY')}` : ''}`
         }
-        color={deltaOf(t.netProfit)}
+        color={profitOf(t.netProfit)}
       />
       <Row
         label="合计毛利率（折扣后）"
         value={formatMargin(t.marginRate)}
-        color={deltaOf(t.marginRate)}
+        color={profitOf(t.marginRate)}
       />
       {belowCount > 0 && (
-        <div style={{ fontSize: 12, color: palette.orange, marginTop: 8 }}>
-          {belowCount} 行低于红线（只提示，不影响发送）
+        <div style={{ marginTop: 8 }}>
+          <CellAlert>{belowCount} 行低于红线（只提示，不影响发送）</CellAlert>
         </div>
       )}
     </Card>
@@ -2443,7 +2454,7 @@ const PiDetail: React.FC = () => {
                       ? `客户实付 ${formatAmount(r.receivedAmount, 'CNY')}`
                       : '',
                     !slip && r.rateSource === 6
-                      ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny ?? 0, 'CNY')}（折合 ${Number(r.exchangeRate).toFixed(6)}）`
+                      ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny ?? 0, 'CNY')}（折合 ${formatRate(r.exchangeRate)}）`
                       : !slip
                         ? `实收 ${formatAmount(r.netAmountCny ?? r.amountCny, 'CNY')}${r.settleStatus === 1 || r.settleStatus === 2 ? '（未结汇 · 估算）' : r.settleStatus === 3 ? '（已结汇）' : ''}`
                         : '',
@@ -2640,7 +2651,7 @@ const PiDetail: React.FC = () => {
       </div>
       <div style={{ fontSize: 12, color: palette.mute, marginBottom: 12 }}>
         停止输入 1
-        秒后自动刷新；不显示采购成本、毛利率与净利润；公章、签名来自模版
+        秒后自动刷新；不显示采购成本、毛利率与净利润；公章、签名来自模板
       </div>
       {!draft.buyer ? (
         <Alert type="info" showIcon title="填写买方后显示预览" />

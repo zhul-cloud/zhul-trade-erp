@@ -29,6 +29,9 @@ public class BankAccountDO extends BaseEntity {
     private String bankCode;
     private String branchCode;
     private String remark;
+    /** T+ 科目编码与名称（业务凭证导出用），空表示未设置 */
+    private String tplusCode;
+    private String tplusName;
     private Integer isDefault;
     /** 状态（0-停用、1-启用） */
     private Integer status;
