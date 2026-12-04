@@ -1,4 +1,4 @@
-// 长表单分区导航（R43 三个方案对比、R44 推荐方案落地；UI-139 第 4 批）
+// 长表单分区导航（R44 三个方案对比、R45 推荐方案落地；UI-139 第 4 批）
 // 客户新建 / 编辑、供应商新建 / 编辑、站点配置三页：分区锚点、每个分区的必填缺项数、编辑时顶部 Callout 列出缺项可点跳转。
 // 画 Windows 1366×768 整屏（侧栏 244、外边距 16、内容区 1074 × 656），令牌取自 src/theme/palette.ts（琥珀主题），数据为示意，
 // 字段名、必填项、占位文字取自 customer/form.tsx、supplier/form.tsx、operations/websites/detail.tsx 与后端 WebsiteSiteService 校验。
@@ -196,8 +196,8 @@ const cusAddr = (p, w, o = {}) => {
   return s;
 };
 
-// ---------- R43 ----------
-const R43 = I(null, { type: 'frame', name: 'R43 长表单分区导航对比', layout: 'vertical', gap: 40, padding: [32, 40], width: 'fit_content', fill: S('#FFFFFF') });
+// ---------- R44 ----------
+const R44 = I(null, { type: 'frame', name: 'R44 长表单分区导航对比', layout: 'vertical', gap: 40, padding: [32, 40], width: 'fit_content', fill: S('#FFFFFF') });
 const intro = (root, title, para) => { tx(root, title, { s: 20, w: 600, c: '#212B36' }); tx(root, para, { s: 13, c: '#3E4750', width: 1366, lh: 1.7 }); };
 const variant = (root, title, good, note, build) => {
   const col = V(root, 10, { width: 1366 });
@@ -206,14 +206,14 @@ const variant = (root, title, good, note, build) => {
   tx(col, note, { s: 13, c: '#3E4750', width: 1366, lh: 1.7 });
   build(col);
 };
-intro(R43, '长表单的分区导航怎么做（R43，UI-139 第 4 批）',
+intro(R44, '长表单的分区导航怎么做（R44，UI-139 第 4 批）',
   '客户新建 / 编辑（5 个分区、约 35 个字段）、供应商新建 / 编辑（6 个分区）、站点配置（左栏 7 个分区 + 右栏 4 张状态卡）在 1366×768 下都要翻 3–5 屏，现在没有分区导航：必填缺在第 4 屏时，只能提交失败后看红字汇总再找。要求：分区锚点、每个分区的必填缺项数、编辑时顶部 Callout 列出缺项、点一下跳到字段。' +
   '下面三个方案用同一份数据：一个从阿里询盘快速新建的客户，缺客户角色、国家/地区、术语地点（选了贸易术语 FOB 后术语地点必填）。整屏按 Windows 1366×768 画（侧栏 244，内容区 1074 宽），超出第一屏的部分裁掉。' +
   '参考：GitHub 设置页、Stripe Dashboard 设置、Ant Design Anchor（默认竖向）都用左侧竖向目录做页内定位；SAP Fiori 对象页（Object Page）和 Ant Design Anchor 横向模式用吸顶横向锚点条；GOV.UK 设计系统的 Error summary、Shopify Polaris 表单校验、Salesforce Lightning 记录编辑页都在顶部列出所有问题、每条链到字段。');
 
-variant(R43, 'A 左侧竖向分区目录（推荐）',
+variant(R44, 'A 左侧竖向分区目录（推荐）',
   true,
-  '目录宽 160，吸在内容区左侧，滚动时跟着高亮当前分区；缺项数写在分区名右侧（编辑时缺必填用警告浅底，新建时用中性灰，见 R44）。Callout 在主栏顶部，点缺项名滚到字段并聚焦。' +
+  '目录宽 160，吸在内容区左侧，滚动时跟着高亮当前分区；缺项数写在分区名右侧（编辑时缺必填用警告浅底，新建时用中性灰，见 R45）。Callout 在主栏顶部，点缺项名滚到字段并聚焦。' +
   '理由：① 1366 下真正紧的是高度：A 不占竖向空间，吸底保存条之外整屏都是表单；B 的吸顶分区条再占 48。② 主栏 898 宽时字段仍是两栏（每栏 413），表单输入框本来就不宜过宽（Atlassian、Polaris 的表单宽度上限约 600–800），A 占的是原来输入框被拉宽的那部分。' +
   '③ 横向下划线条在本项目已经表示「切换视图」（ViewTabs），B 会让人以为点了只显示那一个分区；竖向目录在 GitHub、Stripe、antd 文档里都是页内定位。④ 7 个分区也放得下，缺项数始终看得见；B 放不下时要收进「更多」，缺项会被藏起来。',
   (col) => {
@@ -226,7 +226,7 @@ variant(R43, 'A 左侧竖向分区目录（推荐）',
     cusBasic(main, 898);
   });
 
-variant(R43, 'B 吸顶横向分区条',
+variant(R44, 'B 吸顶横向分区条',
   false,
   '页头下方一条 48 高的白卡，分区名带缺项数，滚动时吸在顶栏下面（同 SAP Fiori 对象页的锚点条）。好处是不占宽度，站点配置这种已经有右栏的页面也不用改布局。' +
   '代价：吸顶后再占 48 高，加上吸底保存条，768 高的屏幕留给表单的只有约 460；和视图页签 ViewTabs 长得一样，用户会以为是切换；分区多于 6 个（站点配置 7 个）时 1074 宽勉强放下，再加分区就要收进「更多」。',
@@ -238,7 +238,7 @@ variant(R43, 'B 吸顶横向分区条',
     cusBasic(sc, 1074);
   });
 
-variant(R43, 'C 不加目录，只在分区标题写缺项',
+variant(R44, 'C 不加目录，只在分区标题写缺项',
   false,
   '顶部 Callout 列出缺项（GOV.UK Error summary 的做法），每个分区标题旁写「缺 N 项」。改动最小、不占任何空间。' +
   '代价：没有分区目录，要去第 4 个分区改普通字段（如目的港）仍要一屏屏往下翻；Callout 滚出屏幕后就看不到还差什么，只能回到顶部；分区标题上的提醒只有滚到那里才看得到。只满足「点缺项跳转」，不满足「分区锚点」。',
@@ -249,14 +249,14 @@ variant(R43, 'C 不加目录，只在分区标题写缺项',
     cusBasic(sc, 1074, { countText: '缺 1 项必填' });
   });
 
-// ---------- R44 推荐方案 A 落地 ----------
-const R44 = I(null, { type: 'frame', name: 'R44 分区目录落地', layout: 'vertical', gap: 40, padding: [32, 40], width: 'fit_content', fill: S('#FFFFFF') });
-intro(R44, '方案 A 在三个页面上的样子（R44）',
+// ---------- R45 推荐方案 A 落地 ----------
+const R45 = I(null, { type: 'frame', name: 'R45 分区目录落地', layout: 'vertical', gap: 40, padding: [32, 40], width: 'fit_content', fill: S('#FFFFFF') });
+intro(R45, '方案 A 在三个页面上的样子（R45）',
   '做成公共组件 FormSections（目录 + 缺项统计 + Callout），三页共用：分区按页面里的 Section 自动登记，缺项数由 antd Form 的必填规则算（含随其他字段变化的条件必填：选了贸易术语才要术语地点、付款方式是定金时要定金比例、自动发布才要仓库与部署、需要人工清缓存才要说明），不在各页手写。' +
   '缺项数的颜色：新建时还没填的必填是正常进度，用中性灰；编辑已有记录时缺必填（快速新建、迁移来的数据）需要处理，用警告浅底并在顶部 Callout 列出；点「保存」校验失败后仍用现有的错误汇总（antd Form 自带），目录里的数字跟着改成错误色。都填齐后 Callout 消失，目录不显示数字，不加绿色对勾（颜色只表达「能点」和「要注意」）。' +
   '点 Callout 或目录里的项：平滑滚到分区或字段，字段获得焦点（输入框主题色边框 + 光晕），目录高亮跟着切换。窄于 1200 时目录收起，Callout 和分区标题旁的缺项数保留。');
 
-variant(R44, '1 供应商新建：缺项用中性灰，不出 Callout', false,
+variant(R45, '1 供应商新建：缺项用中性灰，不出 Callout', false,
   '新建时 6 个分区，必填只在基本信息（供应商名称、供应商类型、状态，状态默认启用）。已填名称后基本信息显示 1；结算信息里的收款账户不是必填，不计数。',
   (col) => {
     const sc = formPage(screen(col, MENU_SUP, [{ label: '首页', home: true }, { label: '供应商', close: true }, { label: '新建供应商', on: true, close: true }]));
@@ -273,7 +273,7 @@ variant(R44, '1 供应商新建：缺项用中性灰，不出 Callout', false,
     row(g, [['统一社会信用代码', '', { ph: '请输入18位统一社会信用代码' }], ['法人代表', '', { ph: '请输入法人代表姓名' }]]);
   });
 
-variant(R44, '2 站点配置：三栏，右栏改为 340', false,
+variant(R45, '2 站点配置：三栏，右栏改为 340', false,
   '站点配置左栏 7 个分区、右栏是检测连接、收录、接管、品类对照四张状态卡（不是表单，不进目录）。1366 下目录 160 + 主栏 542 + 右栏 340（右栏由 380 收到单据详情统一的 340），主栏字段排一列。' +
   '自动发布的站点缺访问令牌、部署私钥（后端 WebsiteSiteService 校验），勾了「需要人工清缓存」又没写说明。技术配置折叠时，目录里「发布方式」照样显示缺项数，点 Callout 里的「访问令牌」会自动展开折叠区再聚焦。',
   (col) => {
@@ -299,7 +299,7 @@ variant(R44, '2 站点配置：三栏，右栏改为 340', false,
   });
 
 T = THEMES.dark;
-variant(R44, '3 客户编辑（深色）：点了 Callout 里的「术语地点」之后', false,
+variant(R45, '3 客户编辑（深色）：点了 Callout 里的「术语地点」之后', false,
   '滚到「默认交易条件」，术语地点聚焦；目录高亮切到当前分区，其他分区的缺项数还在，顶部 Callout 已滚出屏幕也知道还差什么。深色下缺项胶囊用警告色 16% 浅底，和选中态的主题色浅底分得开。',
   (col) => {
     const sc = formPage(screen(col, MENU_CUS, TABS_CUS));
