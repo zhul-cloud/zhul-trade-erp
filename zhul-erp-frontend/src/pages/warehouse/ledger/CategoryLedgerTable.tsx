@@ -50,15 +50,23 @@ export const CategoryLedgerTable: React.FC<{
       dataIndex: 'categoryName',
       ...fillWidth(150),
       fixed: 'left',
+      // 品类名做成按钮：键盘能进明细账，悬停主题色加下划线，看得出能点（UI-139）；整行点击照旧
       render: (v: string, r) => (
-        <span
+        <button
+          type="button"
+          className="zhul-link"
+          title={`查看「${v}」的明细账`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPick(r.categoryId ?? 0);
+          }}
           style={{
             fontWeight: 600,
-            color: r.categoryId === 0 ? palette.sub : palette.ink,
+            color: r.categoryId === 0 ? palette.sub : undefined,
           }}
         >
           {v}
-        </span>
+        </button>
       ),
     },
     {

@@ -67,8 +67,9 @@ import {
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
+import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
   CardTitle,
   HelpTip,
@@ -78,6 +79,7 @@ import {
   STUCK_HEADER_BOTTOM,
 } from '@/components/ListLayout';
 import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { rowAlert } from '@/components/RowAlert';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
 import { useQuoteDicts, useWide } from '@/pages/inquiry/shared/components';
@@ -117,6 +119,7 @@ import {
   partyAddress,
   RECEIPT_STATUS,
   ReceiptStatusPill,
+  SlipStatusPill,
 } from '../components';
 import { ConvertOrderModal } from '../orders/dialogs';
 import {
@@ -753,19 +756,20 @@ const PiDetail: React.FC = () => {
       },
     });
 
-  const previewToggle = wide && (
-    <Button
-      type="text"
-      style={{ color: palette.link }}
-      icon={previewOpen ? <EyeOff size={16} /> : <Eye size={16} />}
-      onClick={() => {
-        setPreviewOpen(!previewOpen);
-        savePref(!previewOpen);
-      }}
-    >
-      {previewOpen ? '收起预览' : '显示预览'}
-    </Button>
-  );
+  // 预览开关收进「更多」（UI-139 C8：页头只留一个主按钮 + 1–2 个文字按钮）
+  const previewItem = wide
+    ? [
+        {
+          key: 'preview',
+          label: previewOpen ? '收起预览' : '显示预览',
+          icon: previewOpen ? <EyeOff size={16} /> : <Eye size={16} />,
+          onClick: () => {
+            setPreviewOpen(!previewOpen);
+            savePref(!previewOpen);
+          },
+        },
+      ]
+    : [];
 
   // 页头操作（照销售订单详情 B1）：每个页头一个主按钮；常用的次要操作为文字按钮；删除、放弃、作废、关闭收进「更多」
   const textBtn = (
@@ -813,6 +817,17 @@ const PiDetail: React.FC = () => {
   const bargainBtn =
     hasCost &&
     textBtn('议价测算', <Calculator size={16} />, () => setBargainOpen(true));
+  // 已发送、编辑中页头文字按钮已有两个，议价测算放进「更多」
+  const bargainItem = hasCost
+    ? [
+        {
+          key: 'bargain',
+          label: '议价测算',
+          icon: <Calculator size={16} />,
+          onClick: () => setBargainOpen(true),
+        },
+      ]
+    : [];
 
   const actions = historical ? (
     <>
@@ -826,8 +841,6 @@ const PiDetail: React.FC = () => {
     </>
   ) : editable ? (
     <>
-      {previewToggle}
-      {bargainBtn}
       {textBtn('导出', <Download size={16} />, async () => {
         if (await ensureSaved()) setExportOpen(true);
       })}
@@ -838,8 +851,10 @@ const PiDetail: React.FC = () => {
       >
         {dirty ? '保存' : '已保存'}
       </Button>
-      {moreMenu(
-        revising
+      {moreMenu([
+        ...previewItem,
+        ...bargainItem,
+        ...(revising
           ? [
               {
                 key: 'abandon',
@@ -864,8 +879,8 @@ const PiDetail: React.FC = () => {
                 danger: true,
                 onClick: removeDraft,
               },
-            ],
-      )}
+            ]),
+      ])}
       <Dropdown menu={sentMenu} trigger={['click']}>
         <Button type="primary" icon={<Send size={16} />}>
           {revising ? `发送 Rev.${pi.editingVersionNo}` : '标为已发送'}{' '}
@@ -875,7 +890,7 @@ const PiDetail: React.FC = () => {
     </>
   ) : (
     <>
-      {bargainBtn}
+      {pi.status !== PI_STATUS.SENT && bargainBtn}
       {textBtn('导出', <Download size={16} />, () => setExportOpen(true))}
       {pi.status === PI_STATUS.SENT && (
         <>
@@ -889,6 +904,7 @@ const PiDetail: React.FC = () => {
                 act(() => piApi.revise(pi.id), '已生成新版本草稿'),
               )}
           {moreMenu([
+            ...bargainItem,
             ...(pi.receiptStatus === RECEIPT_STATUS.NONE
               ? [
                   {
@@ -910,22 +926,31 @@ const PiDetail: React.FC = () => {
               onClick: voidPi,
             },
           ])}
-          <Tooltip
-            title={
-              canConvert && pi.receiptStatus === RECEIPT_STATUS.NONE
-                ? '客户还没付款也能转：勾选「先采购后收款」并写原因'
-                : ''
-            }
-          >
-            <Button
+          {canConvert ? (
+            <Tooltip
+              title={
+                pi.receiptStatus === RECEIPT_STATUS.NONE
+                  ? '客户还没付款也能转：勾选「先采购后收款」并写原因'
+                  : ''
+              }
+            >
+              <Button
+                type="primary"
+                icon={<FileCheck size={16} />}
+                onClick={convert}
+              >
+                转成订单
+              </Button>
+            </Tooltip>
+          ) : (
+            <ReasonButton
               type="primary"
               icon={<FileCheck size={16} />}
-              disabled={!canConvert}
-              onClick={convert}
+              disabledReason={`Rev.${pi.editingVersionNo} 还在修改，发送或放弃这个版本后才能转订单`}
             >
               转成订单
-            </Button>
-          </Tooltip>
+            </ReasonButton>
+          )}
         </>
       )}
       {pi.status === PI_STATUS.CLOSED && (
@@ -1395,6 +1420,7 @@ const PiDetail: React.FC = () => {
     r?.marginRate != null &&
     r.marginRate < src.floorMargin;
 
+  // lint-ui-ignore detail-width: 型号明细在 DocColumns 下方通栏或编辑时单栏，不在主栏（宽明细单据，1366 下可用约 980）
   const editColumns: TableColumnsType<SavePi['items'][number]> = [
     {
       title: '#',
@@ -1577,6 +1603,7 @@ const PiDetail: React.FC = () => {
     },
   ];
 
+  // lint-ui-ignore detail-width: 型号明细在 DocColumns 下方通栏或编辑时单栏，不在主栏（宽明细单据，1366 下可用约 980）
   const viewColumns: TableColumnsType<PiItem> = [
     {
       title: '#',
@@ -2316,9 +2343,9 @@ const PiDetail: React.FC = () => {
               登记平台收款
             </Button>
           )}
+          {/* 卡内按钮用次按钮，页头的「转成订单」才是这一页的主操作（UI-139 C8） */}
           {canConfirm && (
             <Button
-              type="primary"
               icon={<Landmark size="1em" />}
               onClick={() => setReceiptOpen(true)}
             >
@@ -2398,9 +2425,10 @@ const PiDetail: React.FC = () => {
                     </button>
                   )}
                   {slip ? (
-                    <Pill tone={r.matched ? 'green' : 'orange'}>
-                      {r.matched ? '已到账' : '待到账'}
-                    </Pill>
+                    <SlipStatusPill
+                      matched={r.matched}
+                      paid={pi.receiptStatus === RECEIPT_STATUS.PAID}
+                    />
                   ) : voided ? (
                     <Pill tone="mute">已作废</Pill>
                   ) : null}
@@ -2709,6 +2737,11 @@ const PiDetail: React.FC = () => {
     </div>
   );
 
+  const quotationRefs = pi.quotations.map((q) => ({
+    no: q.quotationNo,
+    href: PATHS.quotation(q.id),
+  }));
+
   return (
     <div>
       <PageHeader
@@ -2743,15 +2776,13 @@ const PiDetail: React.FC = () => {
         sub={
           <>
             {pi.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={pi.quotations.map((q) => ({
-                no: q.quotationNo,
-                href: PATHS.quotation(q.id),
-              }))}
-            />{' '}
-            · {pi.ownerName ?? '—'} ·{' '}
-            {formatDateTime(pi.createTime).slice(0, 16)} 创建
+            {hasSourceNo(quotationRefs) && (
+              <>
+                <SourceNos mode="inline" refs={quotationRefs} /> ·{' '}
+              </>
+            )}
+            {pi.ownerName ?? '—'} · {formatDateTime(pi.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         extra={actions}
@@ -2761,6 +2792,7 @@ const PiDetail: React.FC = () => {
         <div
           style={{
             display: 'grid',
+            // lint-ui-ignore doc-columns: 编辑时的明细 + 预览面板，不是详情两栏，只在宽屏打开
             gridTemplateColumns: 'minmax(0, 2.3fr) minmax(340px, 1fr)',
             gap: 16,
             alignItems: 'start',
@@ -2772,20 +2804,9 @@ const PiDetail: React.FC = () => {
       ) : pi.status !== PI_STATUS.DRAFT && !editable ? (
         // 照销售订单：上半两栏（右栏收款），明细等宽内容放下方通栏，1366 宽下明细不被挤出（复审 P18）
         <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: wide
-                ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-                : '1fr',
-              gap: 16,
-              alignItems: 'start',
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ minWidth: 0 }}>{top}</div>
-            {receiptsCard}
-          </div>
+          <DocColumns side={receiptsCard} style={{ marginBottom: 16 }}>
+            {top}
+          </DocColumns>
           {bottom}
         </>
       ) : (

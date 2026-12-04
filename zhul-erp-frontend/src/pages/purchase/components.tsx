@@ -2,10 +2,11 @@ import { Button, Input, InputNumber, Segmented, Select, Space } from 'antd';
 import { CircleAlert, Plus, ShoppingBag, Store, Trash2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import EllipsisText from '@/components/EllipsisText';
-import { ChoiceChips } from '@/components/ListLayout';
+import { type ChipText, ChoiceChips } from '@/components/ListLayout';
 import { Card, MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import type { Tone } from '@/pages/inquiry/shared/constants';
 import { forwarderApi } from '@/pages/logistics/service';
+import { supplierApi } from '@/pages/supplier/service';
 import { searchSuppliers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
@@ -63,6 +64,24 @@ export const ShipProgressPill: React.FC<{ code?: string; name?: string }> = ({
   name,
 }) => (code ? <Pill tone={SHIP_TONE[code] ?? 'gray'}>{name}</Pill> : null);
 
+/** 后端 ShipProgress.NAMES 的发货进度名称 → 进度代码（关联单据里只有名称） */
+const SHIP_CODE_BY_NAME: Record<string, string> = {
+  未发货: 'UNSHIPPED',
+  部分发货: 'PARTIAL',
+  已发货: 'SHIPPED',
+  已入库: 'RECEIVED',
+};
+
+/**
+ * 关联单据卡里采购订单的状态色，和采购订单详情页头一致（UI-139 C14）：
+ * 已下单的后端写发货进度名称，按 ShipProgressPill 取色；草稿、已取消按 PoStatusPill 取色。
+ */
+export const poRefTone = (status?: number, statusName?: string): Tone => {
+  const code = statusName ? SHIP_CODE_BY_NAME[statusName] : undefined;
+  if (code) return SHIP_TONE[code];
+  return (status != null ? PO_META[status]?.tone : undefined) ?? 'gray';
+};
+
 const REQ_TONE: Record<RequirementStatus, Tone> = {
   pending: 'gray',
   draft: 'orange',
@@ -95,6 +114,42 @@ export const BargainText: React.FC<{
       {rate != null && <div style={{ fontSize: 12 }}>{rate.toFixed(2)}%</div>}
     </div>
   );
+};
+
+/**
+ * 选过、搜到过的供应商名称（按 ID）：「更多筛选」收起后的条件胶囊据此写「供应商：名称」（FilterCard 的 chipText）。
+ * 只是显示用的缓存，找不到时不出胶囊
+ */
+const supplierNames = new Map<number, string>();
+const rememberNames = (list: { value: number; label: string }[]) => {
+  for (const o of list) supplierNames.set(o.value, o.label);
+};
+
+/**
+ * 地址栏带来的供应商 ID 对应的名称（从供应商详情「在列表中打开」跳来时，筛选区显示名称而不是 ID）。
+ * 供应商详情接口不要求菜单权限；取不到（已删除、网络错误）时为空，筛选照常按 ID 生效
+ */
+export const useSupplierName = (id?: number) => {
+  const [name, setName] = useState<string>();
+  useEffect(() => {
+    if (id == null) {
+      setName(undefined);
+      return undefined;
+    }
+    let alive = true;
+    supplierApi
+      .get(id)
+      .then((s) => {
+        if (!alive || !s) return;
+        supplierNames.set(id, s.name);
+        setName(s.name);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return name;
 };
 
 /** 供应商搜索选择（主数据中启用的供应商）；forwarder 时只列启用的货代（货代不在供应商搜索里） */
@@ -132,21 +187,21 @@ export const SupplierPicker: React.FC<{
         const kw = keyword.trim();
         if (forwarder) {
           const list = await forwarderApi.list();
-          setOptions(
-            list
-              .filter(
-                (f) => !kw || f.name.toLowerCase().includes(kw.toLowerCase()),
-              )
-              .map((f) => ({ value: f.id, label: f.name })),
-          );
+          const opts = list
+            .filter(
+              (f) => !kw || f.name.toLowerCase().includes(kw.toLowerCase()),
+            )
+            .map((f) => ({ value: f.id, label: f.name }));
+          rememberNames(opts);
+          setOptions(opts);
           return;
         }
         const list = await searchSuppliers(kw || undefined);
-        setOptions(
-          list
-            .filter((s) => s.status == null || s.status === 1)
-            .map((s) => ({ value: s.id, label: s.name })),
-        );
+        const opts = list
+          .filter((s) => s.status == null || s.status === 1)
+          .map((s) => ({ value: s.id, label: s.name }));
+        rememberNames(opts);
+        setOptions(opts);
       } catch {
         setOptions([]);
       } finally {
@@ -162,9 +217,12 @@ export const SupplierPicker: React.FC<{
     };
   }, []);
 
+  // 当前值不在搜索结果里时（编辑回显、地址栏带来）用传入的名称或缓存的名称补一项，不显示成 ID
+  if (value != null && label) supplierNames.set(value, label);
+  const known = value != null ? supplierNames.get(value) : undefined;
   const merged =
-    value != null && label && !options.some((o) => o.value === value)
-      ? [{ value, label }, ...options]
+    value != null && known && !options.some((o) => o.value === value)
+      ? [{ value, label: known }, ...options]
       : options;
 
   return (
@@ -191,8 +249,12 @@ export const SupplierPicker: React.FC<{
     />
   );
 };
-/** 放进搜索条件区时，名称和其他下拉一样放在框内（ListLayout 的 FilterField 识别） */
-Object.assign(SupplierPicker, { filterPrefix: true });
+/**
+ * 放进搜索条件区时，名称和其他下拉一样放在框内（ListLayout 的 FilterField 识别）；
+ * 放在「更多筛选」里时，收起后按缓存的名称出条件胶囊（ChipText）
+ */
+const supplierChip: ChipText = (v) => supplierNames.get(Number(v)) ?? '';
+Object.assign(SupplierPicker, { filterPrefix: true, chipText: supplierChip });
 
 type Preset = 'prepay' | 'cod' | 'credit' | 'custom';
 

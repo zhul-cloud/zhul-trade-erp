@@ -43,6 +43,8 @@ public class SeriesServiceImpl implements SeriesService {
 
     private static final int NAME_MAX = 64;
     private static final int DESCRIPTION_MAX = 500;
+    private static final String ORDER_BY_BRAND_THEN_NAME = "ORDER BY (SELECT b.brand_name FROM product_brand b"
+            + " WHERE b.id = product_series.brand_id), series_name, id";
 
     private final ProductSeriesMapper seriesMapper;
     private final ProductBrandMapper brandMapper;
@@ -56,10 +58,7 @@ public class SeriesServiceImpl implements SeriesService {
                 .eq(ProductSeriesDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
                 .isNull(ProductSeriesDO::getDeletedAt)
                 .eq(query.getBrandId() != null, ProductSeriesDO::getBrandId, query.getBrandId())
-                .eq(query.getStatus() != null, ProductSeriesDO::getStatus, query.getStatus())
-                .orderByAsc(ProductSeriesDO::getBrandId)
-                .orderByAsc(ProductSeriesDO::getSeriesName)
-                .orderByAsc(ProductSeriesDO::getId);
+                .eq(query.getStatus() != null, ProductSeriesDO::getStatus, query.getStatus());
         if (StringUtils.hasText(query.getKeyword())) {
             wrapper.like(ProductSeriesDO::getSeriesName, LikeUtils.escape(query.getKeyword().trim()));
         }
@@ -71,6 +70,9 @@ public class SeriesServiceImpl implements SeriesService {
             }
             wrapper.in(ProductSeriesDO::getBrandId, visibleBrands);
         }
+        // 按品牌名、再按系列名的字母序（规范：品牌、系列按字母序）。品牌表与系列表都不经租户拦截器（TenantTables 排除），
+        // 子查询不带租户条件也只会取到这条系列自己的品牌；品牌已删除时名称照样参与排序
+        wrapper.last(ORDER_BY_BRAND_THEN_NAME);
         Page<ProductSeriesDO> page = seriesMapper.selectPage(
                 new Page<>(query.pageOrDefault(), query.pageSizeOrDefault()), wrapper);
         List<ProductSeriesDO> rows = page.getRecords();

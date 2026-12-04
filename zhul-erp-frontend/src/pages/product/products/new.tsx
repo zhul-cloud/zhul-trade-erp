@@ -1277,7 +1277,7 @@ const WizardInner: React.FC = () => {
                     style={{
                       fontSize: 20,
                       fontWeight: 600,
-                      wordBreak: 'break-all',
+                      overflowWrap: 'anywhere',
                     }}
                   >
                     {draft.mpn.trim() || '型号'}

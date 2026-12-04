@@ -134,7 +134,7 @@ class ClaudeStreamProtocolTest(unittest.TestCase):
 
     def test_business_errors_still_fail_with_real_sdk(self):
         cases = [("{}", "end_turn", "业务 Schema"), ("not-json", "end_turn", None),
-                 ("{}", "refusal", "拒绝"), ("{}", "max_tokens", "长度上限")]
+                 ("{}", "refusal", "拒绝"), ("{}", "max_tokens", "长度上限，内容可能过多，请拆分询盘后重试")]
         for text, reason, message in cases:
             with self.subTest(reason=reason, text=text), self.sdk(text, stop_reason=reason), \
                     mock.patch.object(self.server, "send_callback") as callback, mock.patch("builtins.print"):

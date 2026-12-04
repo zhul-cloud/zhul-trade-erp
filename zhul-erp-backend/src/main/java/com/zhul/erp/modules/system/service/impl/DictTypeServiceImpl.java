@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.system.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.system.dto.DictTypeDeleteCheckVO;
@@ -18,7 +19,9 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -31,10 +34,33 @@ public class DictTypeServiceImpl implements DictTypeService {
     public List<DictTypeVO> listAll(String name) {
         LambdaQueryWrapper<DictTypeDO> wrapper = activeWrapper();
         if (StringUtils.hasText(name)) {
-            wrapper.like(DictTypeDO::getDictName, name);
+            // 名称或编码都能搜：同名的类型（如两个「付款方式」）靠编码区分
+            String kw = name.trim();
+            wrapper.and(w -> w.like(DictTypeDO::getDictName, kw).or().like(DictTypeDO::getDictType, kw));
         }
         wrapper.orderByDesc(DictTypeDO::getIsBuiltin).orderByAsc(DictTypeDO::getCreateTime);
-        return toVoList(dictTypeMapper.selectList(wrapper));
+        List<DictTypeVO> list = toVoList(dictTypeMapper.selectList(wrapper));
+        Map<Integer, Integer> counts = itemCounts(list.stream().map(DictTypeVO::getId).toList());
+        for (DictTypeVO vo : list) {
+            vo.setItemCount(counts.getOrDefault(vo.getId(), 0));
+        }
+        return list;
+    }
+
+    /** 各类型未删除的字典项数；dict_item 按共享可写由租户拦截器追加 tenant_id IN (0, 当前租户) */
+    private Map<Integer, Integer> itemCounts(List<Integer> typeIds) {
+        if (typeIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, Integer> out = new HashMap<>(typeIds.size() * 2);
+        for (Map<String, Object> m : dictItemMapper.selectMaps(new QueryWrapper<DictItemDO>()
+                .select("dict_type_id AS typeId", "COUNT(*) AS cnt")
+                .in("dict_type_id", typeIds).isNull("deleted_at").groupBy("dict_type_id"))) {
+            if (m.get("typeId") instanceof Number id && m.get("cnt") instanceof Number n) {
+                out.put(id.intValue(), n.intValue());
+            }
+        }
+        return out;
     }
 
     private LambdaQueryWrapper<DictTypeDO> activeWrapper() {

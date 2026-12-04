@@ -15,12 +15,12 @@ import { classifyError, tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
+import { UnitPill, unitName, useBusinessUnits } from '@/utils/businessUnit';
 import {
   formatAmount,
   formatDateTime,
@@ -41,7 +41,6 @@ const FxSettlementDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [bu] = useBusinessUnits();
   const [s, setS] = useState<FxSettlement>();
   const [error, setError] = useState<string>();
@@ -169,7 +168,7 @@ const FxSettlementDetail: React.FC = () => {
           { label: '结汇日期', value: s.settleDate },
           {
             label: '所属事业部',
-            value: <UnitPill info={bu} id={s.businessUnitId} />,
+            value: unitName(bu, s.businessUnitId),
             hidden: !bu.enabled,
           },
           { label: '币种', value: cur },
@@ -287,7 +286,6 @@ const FxSettlementDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(s.related)} />

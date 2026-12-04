@@ -375,6 +375,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> adj = new HashMap<>();
         adj.put("customerId", customer);
         adj.put("currencyCode", "USD");
+        adj.put("direction", 1);
         adj.put("amount", "300");
         adj.put("amountCny", "2130");
         adj.put("reason", "旧 ERP 余额迁移");
@@ -416,6 +417,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> b = new HashMap<>();
         b.put("customerId", customer);
         b.put("currencyCode", "USD");
+        b.put("direction", 1);
         b.put("amount", "500");
         b.put("amountCny", "3550");
         b.put("reason", "");
@@ -423,9 +425,16 @@ class CustomerCreditContractTest extends SalesContractSupport {
         b.put("reason", "旧 ERP 余额迁移");
         JsonNode flows = ok(call(json(post(CREDIT + "/adjust"), write(b)), admin));
         assertEquals("手工调整", flows.get(0).path("typeName").asText());
-        b.put("amount", "-600");
-        assertEquals("最多能减少 USD 500.00", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        // 减少：选方向、金额只录正数（UI-139）；负数金额与不选方向都拒绝
         b.put("amount", "-100");
+        assertEquals("调整金额须大于 0", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        b.put("direction", 2);
+        b.put("amount", "600");
+        assertEquals("最多能减少 USD 500.00", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        b.remove("direction");
+        b.put("amount", "100");
+        assertEquals("请选择增加或减少", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        b.put("direction", 2);
         ok(call(json(post(CREDIT + "/adjust"), write(b)), admin));
         money("400", balances().get(0).path("available"));
         money("2840.00", balances().get(0).path("availableCny"));
@@ -447,7 +456,10 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> b = new HashMap<>();
         b.put("customerId", c);
         b.put("currencyCode", currency);
-        b.put("amount", amount);
+        // 负数写法表示减少：方向 2、金额取绝对值
+        boolean decrease = amount.startsWith("-");
+        b.put("direction", decrease ? 2 : 1);
+        b.put("amount", decrease ? amount.substring(1) : amount);
         b.put("amountCny", cny);
         b.put("reason", "旧 ERP 余额迁移");
         ok(call(json(post(CREDIT + "/adjust"), write(b)), admin));
@@ -536,9 +548,10 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> b = new HashMap<>();
         b.put("customerId", customer);
         b.put("currencyCode", "USD");
+        b.put("direction", 1);
         b.put("amount", "0");
         b.put("reason", "x");
-        assertEquals("调整金额不能为 0", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        assertEquals("调整金额须大于 0", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
         b.put("amount", "10");
         assertEquals("请填写人民币价值", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
         adjust(customer, "USD", "100", "710");
@@ -767,6 +780,65 @@ class CustomerCreditContractTest extends SalesContractSupport {
         assertTrue(v.path("logs").toString().contains("作废"));
         assertEquals("退款单已作废", fail(call(json(post(REFUND + "/" + id + "/remark"), "{\"remark\":\"x\"}"), admin))
                 .path("message").asText());
+    }
+
+    // ---------------------------------------------------------------- 登记退款选订单（UI-139 第 5 批）
+
+    /** keyword 搜到的可退订单，按订单 ID 取一行；没搜到返回 null */
+    private JsonNode refundableRow(String keyword, long so) throws Exception {
+        JsonNode page = ok(call(get(REFUND + "/refundable-orders").param("keyword", keyword), admin));
+        for (JsonNode r : page.path("records")) {
+            if (r.path("soId").asLong() == so) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void refundableOrders_searchByOrderPiCustomer_matchesRefundable_paidOnly_requiresEditAndMenu() throws Exception {
+        jdbc.update("update customer set short_name = 'ACRB' where id = ?", customer);
+        // PI 转成的订单：看 PI 的收款状态；已退 200，还能退 800
+        long pi1 = pi(null, null);
+        confirmReceipt(pi1, "1000", null, false, admin);
+        long fromPi = convert(pi1);
+        ok(call(json(post(REFUND), write(refund(fromPi, "200", 3))), admin));
+        String soNo = jdbc.queryForObject("select so_no from sales_order where id = ?", String.class, fromPi);
+        // 订单号与 PI 编号流水相同，改个 PI 编号，才能验证按 PI 编号（不带前缀）搜索这一路
+        jdbc.update("update proforma_invoice set pi_no = 'FWPI2611990' where id = ?", pi1);
+        String piDigits = "2611990";
+        assertFalse(soNo.contains(piDigits));
+        JsonNode expected = ok(call(get(REFUND + "/refundable/" + fromPi), admin));
+        for (String kw : new String[] {soNo, piDigits, "ACRB"}) {
+            JsonNode row = refundableRow(kw, fromPi);
+            assertTrue(row != null, "按 " + kw + " 应搜到 PI 订单");
+            money(expected.path("refundable").asText(), row.path("refundable"));
+            money(expected.path("received").asText(), row.path("received"));
+            money("800", row.path("refundable"));
+        }
+        // 手动订单：看订单自己的收款状态，有到账才出现
+        long unpaid = manualOrder("100");
+        long paid = manualOrder("250");
+        orderReceipt(paid, "250");
+        assertTrue(refundableRow("ACRB", unpaid) == null, "没有到账的订单不出现");
+        JsonNode manual = refundableRow("ACRB", paid);
+        assertTrue(manual != null, "手动订单有到账时出现");
+        money("250", manual.path("refundable"));
+        // 迁移订单只有收款状态、没有到账记录：会列出，但货款为 0（前端写「没有可退的货款」）
+        jdbc.update("update sales_order set receipt_status = ? where id = ?",
+                com.zhul.erp.modules.sales.constants.SalesConstants.RECEIPT_PAID, unpaid);
+        JsonNode migrated = refundableRow("ACRB", unpaid);
+        assertTrue(migrated != null);
+        money("0", migrated.path("received"));
+        money("0", migrated.path("refundable"));
+
+        // 权限：没有退款编辑权限的 403；只勾按钮没勾退款管理菜单的也 403（列的是全租户订单）
+        String lin = token("it_lin");
+        assertEquals(403, perform(get(REFUND + "/refundable-orders"), lin).getStatus());
+        jdbc.update("insert into role_resource (role_code, resource_id, resource_code) values (?, ?, '')", BUYER_ROLE, 110209);
+        assertEquals(403, perform(get(REFUND + "/refundable-orders"), lin).getStatus());
+        jdbc.update("insert into role_resource (role_code, resource_id, resource_code) values (?, ?, '')", BUYER_ROLE, 100110);
+        assertEquals(200, perform(get(REFUND + "/refundable-orders"), lin).getStatus());
     }
 
     @Test

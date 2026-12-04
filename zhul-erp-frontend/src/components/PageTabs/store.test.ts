@@ -1,10 +1,13 @@
+import { act, renderHook } from '@testing-library/react';
 import { top } from './model';
 import {
+  emitTabs,
   getTabsState,
   initTabs,
   resetTabs,
   setLeaveConfirm,
   tabsActions,
+  useTabsState,
 } from './store';
 
 const mockLoc = { pathname: '/customer/list', search: '', hash: '' };
@@ -125,5 +128,21 @@ describe('浏览器后退离开未保存的页面', () => {
     expect(ask).not.toHaveBeenCalled();
     expect(stack().map((e) => e.url)).toEqual([LIST]);
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+/** PageTabs 在渲染期间初始化：不得通知已挂载的标签条（否则 React 报渲染中更新别的组件），挂载后再补发 */
+describe('initTabs silent', () => {
+  it('silent 时只改状态不通知，emitTabs 后订阅者拿到新状态', () => {
+    resetTabs();
+    const { result } = renderHook(() => useTabsState());
+    const before = result.current;
+    mockLoc.pathname = LIST;
+    initTabs({ userKey: 'u2', menuOf: () => LIST, canOpen: () => true }, true);
+    expect(getTabsState()).not.toBe(before);
+    expect(result.current).toBe(before);
+    act(() => emitTabs());
+    expect(result.current).toBe(getTabsState());
+    expect(result.current.tabs.map((t) => t.menuPath)).toContain(LIST);
   });
 });

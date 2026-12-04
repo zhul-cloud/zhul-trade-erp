@@ -192,10 +192,13 @@ export const ItemRemarkLine: React.FC<{
           {text}
         </span>
         {editable && (
-          <Pencil
-            size="1em"
+          // 真按钮：键盘能聚焦，点击区 24×24；上边负边距和左侧图标对齐（lint:ui icon-click）
+          <Button
+            type="text"
+            size="small"
             aria-label="修改型号备注"
-            style={{ color: palette.faint, cursor: 'pointer', marginTop: 3 }}
+            icon={<Pencil size={12} />}
+            style={{ color: palette.faint, marginTop: -3, marginBottom: -6 }}
             onClick={open}
           />
         )}

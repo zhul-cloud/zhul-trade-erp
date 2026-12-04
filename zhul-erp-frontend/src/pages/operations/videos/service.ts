@@ -244,6 +244,45 @@ export const captionSeconds = (caption?: string) => {
   return Math.round((words / LIMITS.wordsPerSecond) * 10) / 10;
 };
 
+/**
+ * 加入队列前的检查，顺序和说法照后端 VideoTaskService.queueChecked（先选用张数、再脚本生成状态）
+ * 和 ScriptRules.problem（脚本、标题、镜头数，再逐个镜头查图片、字幕、字幕长度，最后时长）。
+ * 返回第一处不满足的原因，都满足时返回 undefined。total 为估算总时长（秒，保留 1 位）
+ */
+export const queueProblem = (
+  script: VideoScript,
+  used: number[],
+  scriptStatus: number | undefined,
+  total: number,
+): string | undefined => {
+  const n = script.shots.length;
+  const usable = new Set(used);
+  if (used.length < LIMITS.minShots)
+    return `选用 ${used.length} 张，至少要 ${LIMITS.minShots} 张`;
+  if (used.length > LIMITS.maxShots)
+    return `选用 ${used.length} 张，最多 ${LIMITS.maxShots} 张`;
+  if (scriptStatus === 1) return '脚本正在生成，请稍后再加入队列';
+  if (n === 0) return '还没有脚本';
+  const title = script.title.trim();
+  if (!title) return '请填写视频标题';
+  if (title.length > LIMITS.maxTitle)
+    return `标题不能超过 ${LIMITS.maxTitle} 个字符`;
+  if (n < LIMITS.minShots || n > LIMITS.maxShots)
+    return `镜头 ${n} 个，需要 ${LIMITS.minShots}–${LIMITS.maxShots} 个`;
+  for (let i = 0; i < n; i++) {
+    const sh = script.shots[i];
+    if (sh.attachmentId == null || !usable.has(sh.attachmentId))
+      return `镜头 ${i + 1} 的图片不在选用的图片里`;
+    const caption = sh.caption?.trim();
+    if (!caption) return `镜头 ${i + 1} 没有字幕`;
+    if (caption.length > LIMITS.maxCaption)
+      return `镜头 ${i + 1} 的字幕超过 ${LIMITS.maxCaption} 个字符`;
+  }
+  if (total < LIMITS.minSeconds || total > LIMITS.maxSeconds)
+    return `估算时长 ${total} 秒，需要 ${LIMITS.minSeconds}–${LIMITS.maxSeconds} 秒，请${total > LIMITS.maxSeconds ? '精简字幕' : '补充字幕'}`;
+  return undefined;
+};
+
 export const extOf = (name: string) =>
   name.includes('.') ? (name.split('.').pop() ?? '').toLowerCase() : '';
 

@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import {
@@ -8,9 +8,9 @@ import {
   FileText,
   Pencil,
   Ship,
-  TriangleAlert,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { BlockerCallout } from '@/components/Callout';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -21,12 +21,13 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { fillWidth } from '@/components/TableColumns';
-import { Card, MigratedPill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, MigratedPill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   DOC_PATHS,
@@ -87,7 +88,6 @@ const ShipmentDetail: React.FC = () => {
   const { palette } = useAppTheme();
   const { message, modal } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const canEdit = !!access['logistics:shipment:edit'];
   const [sh, setSh] = useState<Logistics>();
   usePageTitle(sh ? `出运单 ${sh.shNo}` : undefined, sh?.shNo);
@@ -508,40 +508,6 @@ const ShipmentDetail: React.FC = () => {
             `${docCount} 张单据 · ${rows.reduce((n, r) => n + r.quantity, 0)} 件`,
           )}
         </SectionTitle>
-        {waiting.length > 0 &&
-          waiting.map((d) => (
-            <div
-              key={d.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                flexWrap: 'wrap',
-                padding: '10px 14px',
-                borderRadius: 10,
-                marginBottom: 12,
-                background: palette.orangeSoft,
-                color: palette.orange,
-                fontSize: 13,
-              }}
-            >
-              <TriangleAlert size="1em" />
-              <span style={{ flex: 1 }}>
-                直发货 {d.sdNo}
-                {d.supplierName ? `（${d.supplierName}）` : ''}{' '}
-                待确认实收，确认后才能登记出运
-              </span>
-              {canEdit && pending && !sh.migrated && (
-                <Button
-                  type="primary"
-                  size="small"
-                  onClick={() => setConfirming(d)}
-                >
-                  确认实收
-                </Button>
-              )}
-            </div>
-          ))}
         <Table<ItemRow>
           rowKey="key"
           size="middle"
@@ -588,6 +554,11 @@ const ShipmentDetail: React.FC = () => {
     </>
   );
 
+  const outboundRefs = (sh.outbounds ?? []).map((o) => ({
+    no: o.obNo,
+    href: DOC_PATHS.outbound(o.id),
+  }));
+
   return (
     <div>
       <PageHeader
@@ -606,15 +577,13 @@ const ShipmentDetail: React.FC = () => {
               ? `客户指定货代 · ${sh.pickupLabel ?? '上门取件'} · `
               : sh.customerForwarder && '客户指定货代 · '}
             {sh.customerName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={(sh.outbounds ?? []).map((o) => ({
-                no: o.obNo,
-                href: DOC_PATHS.outbound(o.id),
-              }))}
-            />{' '}
-            · {sh.ownerName ?? '—'} ·{' '}
-            {formatDateTime(sh.createTime).slice(0, 16)} 创建
+            {hasSourceNo(outboundRefs) && (
+              <>
+                <SourceNos mode="inline" refs={outboundRefs} /> ·{' '}
+              </>
+            )}
+            {sh.ownerName ?? '—'} · {formatDateTime(sh.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         // 页头操作（照销售订单详情）：登记出运为主按钮，其余为文字按钮，作废收进「更多」
@@ -676,22 +645,38 @@ const ShipmentDetail: React.FC = () => {
                 </Dropdown>
               )}
               {pending && (
-                <Button
+                <ReasonButton
                   type="primary"
                   icon={<Ship size={16} />}
-                  disabled={waiting.length > 0}
-                  title={waiting.length ? '直发货确认实收后才能登记出运' : ''}
+                  disabledReason={
+                    waiting.length
+                      ? `先办完下面 ${waiting.length} 张单据才能登记出运`
+                      : undefined
+                  }
                   onClick={() => setDialog('ship')}
                 >
                   登记出运
-                </Button>
+                </ReasonButton>
               )}
             </>
           )
         }
       />
+      {/* 直发货没确认实收时挡住「登记出运」：列在页头下方，在这里点「确认实收」（规范「单据页统一规范 · 页头」）；
+          只给看得到「登记出运」的人显示（有编辑权限、不是迁移来的单据） */}
+      {pending && canEdit && !sh.migrated && (
+        <BlockerCallout
+          step="登记出运"
+          blockers={waiting.map((d) => ({
+            key: `sd-${d.id}`,
+            doc: `直发货 ${d.sdNo}`,
+            state: [d.supplierName, '待确认实收'].filter(Boolean).join(' · '),
+            onOpen: () => history.push(DOC_PATHS.shipment(d.id)),
+            action: { label: '确认实收', onClick: () => setConfirming(d) },
+          }))}
+        />
+      )}
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(sh.related)} />

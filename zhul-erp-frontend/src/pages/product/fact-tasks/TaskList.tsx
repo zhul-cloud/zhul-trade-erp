@@ -26,6 +26,7 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
@@ -697,10 +698,9 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
             selected.length > 0 && (
               <>
                 {canAi && (
-                  <Button
+                  <ReasonButton
                     icon={<Zap size="1em" />}
-                    disabled={selected.length > AI_MAX_BATCH}
-                    title={
+                    disabledReason={
                       selected.length > AI_MAX_BATCH
                         ? `一次最多 AI 生成 ${AI_MAX_BATCH} 个商品`
                         : undefined
@@ -708,7 +708,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                     onClick={() => setAiStart(selectedRows)}
                   >
                     AI 生成
-                  </Button>
+                  </ReasonButton>
                 )}
                 {facts ? (
                   <Button
@@ -735,10 +735,9 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                   </Button>
                 )}
                 {canAi && (
-                  <Button
+                  <ReasonButton
                     icon={<SquareCheck size="1em" />}
-                    disabled={selectedPending === 0}
-                    title={
+                    disabledReason={
                       !selectedPending
                         ? '勾选的商品没有待确认的 AI 结果'
                         : undefined
@@ -746,7 +745,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                     onClick={() => setBatchConfirm(selectedRows)}
                   >
                     确认 AI 结果{selectedPending ? ` · ${selectedPending}` : ''}
-                  </Button>
+                  </ReasonButton>
                 )}
               </>
             )

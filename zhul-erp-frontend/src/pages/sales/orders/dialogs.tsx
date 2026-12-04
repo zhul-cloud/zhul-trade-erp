@@ -15,9 +15,10 @@ import {
   Table,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Plus, Trash2 } from 'lucide-react';
+import { FileText, PencilLine, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { MethodCards, RadioDot, WizardSteps } from '@/components/CreateMethod';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
@@ -1279,25 +1280,6 @@ export const PaymentDueDateModal: React.FC<{
 type NewMode = 'pi' | 'manual';
 
 /** 单选圆点（只做显示，点击由外层按钮处理） */
-const RadioDot: React.FC<{ on: boolean }> = ({ on }) => {
-  const { palette } = useAppTheme();
-  return (
-    <span
-      aria-hidden
-      style={{
-        marginLeft: 'auto',
-        width: 16,
-        height: 16,
-        borderRadius: 8,
-        flex: 'none',
-        boxSizing: 'border-box',
-        border: `${on ? 5 : 1.5}px solid ${on ? palette.link : palette.mute}`,
-        background: palette.card,
-      }}
-    />
-  );
-};
-
 /**
  * 新建销售订单（参照新建报价单）：先选创建方式；按 PI 创建时从可以转订单的 PI 里选一张，
  * 再走与 PI 页「转成订单」相同的确认（填销售日期）；手动创建交给手动建单抽屉。
@@ -1378,58 +1360,6 @@ export const NewOrderDrawer: React.FC<{
   };
 
   const steps = ['选择创建方式', '选择 PI 或填写型号', '确认销售日期并创建'];
-  const option = (
-    key: NewMode,
-    title: string,
-    desc: string,
-    bullets: string[],
-    disabled: boolean,
-  ) => {
-    const on = mode === key;
-    return (
-      <button
-        type="button"
-        disabled={disabled}
-        aria-pressed={on}
-        onClick={() => setMode(key)}
-        style={{
-          all: 'unset',
-          display: 'block',
-          padding: '16px 18px',
-          borderRadius: 14,
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          opacity: disabled ? 0.5 : 1,
-          ...choiceCard(palette, on, { bg: palette.inset }),
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <b style={{ fontSize: 16, color: palette.ink }}>{title}</b>
-          {disabled && <Pill tone="mute">没有权限</Pill>}
-          <RadioDot on={on} />
-        </div>
-        <div style={{ fontSize: 12, color: palette.sub, margin: '4px 0 8px' }}>
-          {desc}
-        </div>
-        {bullets.map((b) => (
-          <div
-            key={b}
-            style={{ fontSize: 12, color: palette.sub, lineHeight: '22px' }}
-          >
-            <span
-              style={{
-                color: on ? palette.green : palette.mute,
-                marginRight: 6,
-              }}
-            >
-              ✓
-            </span>
-            {b}
-          </div>
-        ))}
-      </button>
-    );
-  };
-
   const lastText = (p: OrderCandidatePi) => {
     if (!p.lastKind || p.lastAmount == null) return '';
     const what =
@@ -1465,23 +1395,7 @@ export const NewOrderDrawer: React.FC<{
           </div>
         }
       >
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            marginBottom: 16,
-          }}
-        >
-          {steps.map((s, n) => (
-            <React.Fragment key={s}>
-              {n > 0 && <span style={{ color: palette.mute }}>›</span>}
-              <Pill tone={n + 1 === step ? 'selected' : 'gray'}>
-                {n + 1} {s}
-              </Pill>
-            </React.Fragment>
-          ))}
-        </div>
+        <WizardSteps steps={steps} current={step} />
         {step === 1 ? (
           <div style={{ display: 'grid', gap: 12 }}>
             {canFromPi && count != null && (
@@ -1491,28 +1405,38 @@ export const NewOrderDrawer: React.FC<{
                   : '现在没有可以转订单的 PI（需要已发送、有水单或到账）'}
               </b>
             )}
-            {option(
-              'pi',
-              '按 PI 创建',
-              '从已发送、已有水单或到账的 PI 里选一张，带入买方、型号、费用、币种与汇率。客户走过报价单和 PI 的订单用这个。',
-              [
-                '只列可以转订单的 PI（已发送、有水单或到账、没有未发送的新版本）',
-                '型号带出现货 / 期货与采购员',
-                '与在 PI 上点「转成订单」完全相同',
-              ],
-              !canFromPi,
-            )}
-            {option(
-              'manual',
-              '手动创建',
-              '没有走报价单和 PI 的订单：只填客户、币种、销售日期与型号 / 数量 / 单价，收款直接在订单上登记。',
-              [
-                '默认美元、默认今天',
-                '采购成本价、采购员选填',
-                '建好后成交内容不能改，可取消重建',
-              ],
-              !canManual,
-            )}
+            <MethodCards<NewMode>
+              value={mode}
+              onChange={setMode}
+              options={[
+                {
+                  key: 'pi',
+                  icon: <FileText size="1em" />,
+                  title: '按 PI 创建',
+                  description:
+                    '从已发送、已有水单或到账的 PI 里选一张，带入买方、型号、费用、币种与汇率。客户走过报价单和 PI 的订单用这个。',
+                  points: [
+                    '只列可以转订单的 PI（已发送、有水单或到账、没有未发送的新版本）',
+                    '型号带出现货 / 期货与采购员',
+                    '与在 PI 上点「转成订单」完全相同',
+                  ],
+                  disabledReason: canFromPi ? undefined : '没有权限',
+                },
+                {
+                  key: 'manual',
+                  icon: <PencilLine size="1em" />,
+                  title: '手动创建',
+                  description:
+                    '没有走报价单和 PI 的订单：只填客户、币种、销售日期与型号 / 数量 / 单价，收款直接在订单上登记。',
+                  points: [
+                    '默认美元、默认今天',
+                    '采购成本价、采购员选填',
+                    '建好后成交内容不能改，可取消重建',
+                  ],
+                  disabledReason: canManual ? undefined : '没有权限',
+                },
+              ]}
+            />
             <div style={{ fontSize: 12, color: palette.mute }}>
               也可以在 PI 详情页直接点「转成订单」
             </div>

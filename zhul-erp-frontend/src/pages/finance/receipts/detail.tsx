@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Skeleton, Table } from 'antd';
 import { CircleX, Paperclip, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import CellAlert from '@/components/CellAlert';
 import { CopyText } from '@/components/CopyText';
 import {
   DocColumns,
@@ -16,7 +17,7 @@ import { DocFilesCard } from '@/components/DocFiles';
 import { tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { PATHS } from '@/pages/sales/components';
@@ -27,7 +28,7 @@ import {
   relatedRows,
 } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
+import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import {
   formatAmount,
   formatDateTime,
@@ -57,7 +58,6 @@ const ReceiptDocDetail: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [bu] = useBusinessUnits();
   const [d, setD] = useState<ReceiptDoc>();
   const [error, setError] = useState<string>();
@@ -216,9 +216,11 @@ const ReceiptDocDetail: React.FC = () => {
           {
             label: '所属事业部',
             value: (
-              <span style={{ display: 'inline-flex', gap: 6 }}>
-                <UnitPill info={bu} id={r.businessUnitId} />
-                {r.buMismatch && <Pill tone="orange">账户与订单不一致</Pill>}
+              <span
+                style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}
+              >
+                {unitName(bu, r.businessUnitId)}
+                {r.buMismatch && <CellAlert>账户与订单不一致</CellAlert>}
               </span>
             ),
             hidden: !bu.enabled,
@@ -356,8 +358,13 @@ const ReceiptDocDetail: React.FC = () => {
         }
         sub={
           <>
+            {/* 未认领的到账还没有来源单据，不写空的「来源单号 —」 */}
             {claimed ? (r.customerName ?? '—') : (r.payer ?? '—')} ·{' '}
-            {sourceRef ? <SourceNos mode="inline" refs={[sourceRef]} /> : '—'} ·{' '}
+            {sourceRef && (
+              <>
+                <SourceNos mode="inline" refs={[sourceRef]} /> ·{' '}
+              </>
+            )}
             {r.operatorName ?? '—'} ·{' '}
             {formatDateTime(r.createTime).slice(0, 16)} 创建
           </>
@@ -391,7 +398,6 @@ const ReceiptDocDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(d.related)} />

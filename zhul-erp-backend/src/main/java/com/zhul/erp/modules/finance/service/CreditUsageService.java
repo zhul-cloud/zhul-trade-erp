@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.entity.CustomerCreditConsumptionDO;
@@ -225,7 +226,7 @@ public class CreditUsageService {
         r.setCreditEntryId(occupation.getId());
         receiptDocs.number(r);
         receiptMapper.insert(r);
-        receiptDocs.log(r, "登记", r.getNote() + "：" + r.getCurrencyCode() + " " + amount.toPlainString());
+        receiptDocs.log(r, "登记", r.getNote() + "：" + MoneyText.of(r.getCurrencyCode(), amount));
     }
 
     private void voidReceipt(PaymentReceiptDO r, String reason) {

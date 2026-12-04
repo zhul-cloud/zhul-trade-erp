@@ -55,6 +55,8 @@ public class WidgetData {
         private Boolean compared;
         /** 上月的数，原始精度；没有数据为空 */
         private BigDecimal previous;
+        /** 比较的基准期，如「上月同期」「上月全月」；为空时前端写「上月」（UI-139） */
+        private String period;
         /** 变大是好事（收入）还是坏事（费用） */
         private Boolean higherIsBetter = true;
         private String link;

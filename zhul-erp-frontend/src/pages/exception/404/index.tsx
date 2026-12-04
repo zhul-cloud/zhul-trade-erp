@@ -1,4 +1,4 @@
-import { Link, useIntl } from '@umijs/max';
+import { history, useIntl } from '@umijs/max';
 import { Button, Card, Result } from 'antd';
 import React from 'react';
 import { usePageTitle } from '@/components/PageTabs/hooks';
@@ -14,11 +14,9 @@ const Exception404: React.FC = () => {
         title="404"
         subTitle={intl.formatMessage({ id: 'pages.404.subTitle' })}
         extra={
-          <Link to="/" prefetch>
-            <Button type="primary">
-              {intl.formatMessage({ id: 'pages.404.buttonText' })}
-            </Button>
-          </Link>
+          <Button type="primary" onClick={() => history.push('/')}>
+            {intl.formatMessage({ id: 'pages.404.buttonText' })}
+          </Button>
         }
       />
     </Card>

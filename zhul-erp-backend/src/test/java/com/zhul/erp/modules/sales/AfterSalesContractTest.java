@@ -413,6 +413,14 @@ class AfterSalesContractTest extends SalesContractSupport {
         JsonNode cancelled = ok(call(json(post(AS + "/" + noOrder.path("id").asLong() + "/cancel"), "{\"reason\":\"重复登记\"}"), admin));
         assertEquals("已撤销", cancelled.path("statusName").asText());
         assertEquals(1, ok(call(json(post(AS + "/page"), write(Map.of("status", 4))), admin)).path("total").asInt());
+        // 「未结案」多状态查询（UI-139 第 4 批）：等于处理中与待客户确认之和，不含已撤销
+        int open = ok(call(json(post(AS + "/page"), write(Map.of("status", 1))), admin)).path("total").asInt();
+        int waiting = ok(call(json(post(AS + "/page"), write(Map.of("status", 2))), admin)).path("total").asInt();
+        int unclosed = ok(call(json(post(AS + "/page"), write(Map.of("statuses", List.of(1, 2)))), admin)).path("total").asInt();
+        assertTrue(open > 0, "前面登记的售后单还在处理中");
+        assertEquals(open + waiting, unclosed);
+        assertEquals(unclosed + 1, ok(call(json(post(AS + "/page"), write(Map.of("statuses", List.of(1, 2, 4)))), admin))
+                .path("total").asInt());
         assertEquals("订单不属于这个客户", fail(call(json(post(AS), write(Map.of("customerId", customer("Other", "US"), "soId", so,
                 "symptom", "x"))), admin)).path("message").asText());
     }
@@ -448,6 +456,14 @@ class AfterSalesContractTest extends SalesContractSupport {
         // 采购退货单没完成不能结案
         assertEquals("采购退货单 " + pr.path("returnNo").asText() + " 还没完成", fail(call(json(post(AS + "/" + asId + "/close"),
                 write(Map.of("reasonCode", "QUALITY", "result", "退回店铺"))), admin)).path("message").asText());
+        // 详情给出同一张挡住结案的单据，前端据此置灰「结案」并列出（UI-139 第 4 批）
+        JsonNode blockers = ok(call(get(AS + "/" + asId), admin)).path("closeBlockers");
+        assertEquals(1, blockers.size());
+        assertEquals("PURCHASE_RETURN", blockers.get(0).path("type").asText());
+        assertEquals(pr.path("id").asLong(), blockers.get(0).path("id").asLong());
+        assertEquals(pr.path("returnNo").asText(), blockers.get(0).path("no").asText());
+        assertEquals("待寄出", blockers.get(0).path("state").asText());
+        assertEquals("采购退货单 " + pr.path("returnNo").asText() + " 还没完成", blockers.get(0).path("text").asText());
         // 退款申请分项合计要等于申请金额
         Map<String, Object> b = new HashMap<>(Map.of("soId", so, "afterSalesId", asId, "amount", 10, "reason", "QUALITY", "method", 2,
                 "lines", List.of(Map.of("itemName", "补偿", "amount", 6), Map.of("itemName", "运费", "amount", 3))));
@@ -483,8 +499,17 @@ class AfterSalesContractTest extends SalesContractSupport {
         Map<String, Object> exe = new HashMap<>(Map.of("refundDate", LocalDate.now().toString(), "amount", "100"));
         assertEquals("退款申请待验收，不能这样操作", fail(call(json(post(RQ + "/" + rqId + "/execute"), write(exe)), admin))
                 .path("message").asText());
-        assertEquals("销售退货单 " + th.path("returnNo").asText() + " 待入库", fail(call(json(post(AS + "/" + asId + "/close"),
-                write(Map.of("reasonCode", "QUALITY", "result", "退款"))), admin)).path("message").asText());
+        // 挡住结案的单据一次列全，用「；」隔开（UI-139 第 4 批）
+        assertEquals("销售退货单 " + th.path("returnNo").asText() + " 待入库；退款申请 "
+                        + rq.path("requestNo").asText() + " 还没处理完",
+                fail(call(json(post(AS + "/" + asId + "/close"),
+                        write(Map.of("reasonCode", "QUALITY", "result", "退款"))), admin)).path("message").asText());
+        JsonNode blockers = ok(call(get(AS + "/" + asId), admin)).path("closeBlockers");
+        assertEquals(2, blockers.size());
+        assertEquals("SALES_RETURN", blockers.get(0).path("type").asText());
+        assertEquals(thId, blockers.get(0).path("id").asLong());
+        assertEquals("REFUND_REQUEST", blockers.get(1).path("type").asText());
+        assertEquals("待验收", blockers.get(1).path("state").asText());
 
         // 验收（实收少于退货数量）后进入待财务处理并提示；撤回入库回到待验收
         long rid = confirmed.path("receipt").path("id").asLong();

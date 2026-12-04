@@ -20,7 +20,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { RelatedDocsCard } from '@/components/DocFields/DocPage';
+import { BlockerCallout } from '@/components/Callout';
+import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import {
@@ -28,6 +29,7 @@ import {
   usePageTitle,
   useUnsavedGuard,
 } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import ExpenseQuickModal from '@/pages/finance/expenses/AfterSalesExpense';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -52,9 +54,11 @@ import {
   AS_STATUS,
   AS_STATUS_TONE,
   afterSalesApi,
+  type CloseBlocker,
   HANDLING,
   LEVEL_TONE,
   levelShort,
+  levelTag,
   PR_STATUS_TONE,
   RQ_STATUS_TONE,
   RT_STATUS_TONE,
@@ -85,6 +89,24 @@ type Dialog =
   | 'replacement';
 
 /** 售后单详情（spec sales/after-sales） */
+
+/** 挡住结案的单据名与去处 */
+const BLOCKER_LABEL: Record<CloseBlocker['type'], string> = {
+  SALES_RETURN: '销售退货单',
+  RETURN_RECEIPT: '退货入库单',
+  PURCHASE_RETURN: '采购退货单',
+  REFUND_REQUEST: '退款申请',
+  REPLACEMENT: '补发订单',
+};
+const blockerPath = (b: CloseBlocker) =>
+  ({
+    SALES_RETURN: PATHS.salesReturn,
+    RETURN_RECEIPT: PATHS.returnReceipt,
+    PURCHASE_RETURN: PATHS.purchaseReturn,
+    REFUND_REQUEST: PATHS.refundRequest,
+    REPLACEMENT: PATHS.order,
+  })[b.type](b.id);
+
 const AfterSalesDetail: React.FC = () => {
   const { id: idParam } = useParams<{ id: string }>();
   const id = Number(idParam);
@@ -126,6 +148,8 @@ const AfterSalesDetail: React.FC = () => {
   if (!a) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const active = a.status === AS_STATUS.OPEN || a.status === AS_STATUS.WAITING;
+  /** 挡住结案的单据：「结案」置灰，页头下列出并可点进去办（UI-139 第 4 批） */
+  const blockers = active ? (a.closeBlockers ?? []) : [];
   const done = (next: AfterSales) => {
     setA(next);
     setDialog(undefined);
@@ -239,12 +263,9 @@ const AfterSalesDetail: React.FC = () => {
           </div>
           <div style={{ fontSize: 12, color: palette.sub }}>{desc}</div>
         </div>
+        {/* 提醒条里的按钮用次按钮，页头「结案」是这一页唯一的主按钮（UI-139 C8） */}
         {action && (
-          <Button
-            type="primary"
-            icon={<MessageSquare size="1em" />}
-            onClick={writeNote}
-          >
+          <Button icon={<MessageSquare size="1em" />} onClick={writeNote}>
             写跟进并告知客户
           </Button>
         )}
@@ -252,7 +273,7 @@ const AfterSalesDetail: React.FC = () => {
     );
   };
   const dueTime = a.dueAt ? dayjs(a.dueAt).format('MM-DD HH:mm') : '';
-  const levelText = levelShort(a.levelCode, a.levelName);
+  const levelText = levelShort(a.levelCode);
   const slaBar = (() => {
     if (a.status === AS_STATUS.CLOSED) {
       return bar(
@@ -388,7 +409,7 @@ const AfterSalesDetail: React.FC = () => {
                 已告知客户
               </Checkbox>
             )}
-            <Button type="primary" loading={saving} onClick={saveNote}>
+            <Button loading={saving} onClick={saveNote}>
               保存跟进
             </Button>
           </div>
@@ -549,7 +570,7 @@ const AfterSalesDetail: React.FC = () => {
           }}
         >
           <b style={{ color: palette.ink, fontSize: 13 }}>
-            处理时限 · {levelShort(a.levelCode, a.levelName)}
+            处理时限 · {levelShort(a.levelCode)}
           </b>
           <div style={{ marginTop: 8 }}>
             {kv('收到反馈', formatDateTime(a.receivedAt).slice(0, 16))}
@@ -849,7 +870,7 @@ const AfterSalesDetail: React.FC = () => {
         tags={
           <>
             <Pill tone={LEVEL_TONE[a.levelCode] ?? 'gray'}>
-              {levelShort(a.levelCode, a.levelName)}
+              {levelTag(a.levelCode)}
             </Pill>
             <Pill tone={AS_STATUS_TONE[a.status] ?? 'gray'}>
               {a.statusName}
@@ -912,38 +933,48 @@ const AfterSalesDetail: React.FC = () => {
                   aria-label="更多操作"
                 />
               </Dropdown>
-              <Button
+              {/* 有阻塞单据时置灰写原因，阻塞单据列在页头下方（规范「单据页统一规范 · 页头」） */}
+              <ReasonButton
                 type="primary"
                 icon={<CircleCheck size={18} />}
+                disabledReason={
+                  blockers.length > 0
+                    ? `先办完下面 ${blockers.length} 张单据才能结案`
+                    : undefined
+                }
                 onClick={() => setDialog('close')}
               >
                 结案
-              </Button>
+              </ReasonButton>
             </>
           )
         }
       />
       {slaBar}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      <BlockerCallout
+        step="结案"
+        blockers={blockers.map((b) => ({
+          key: `${b.type}-${b.id}`,
+          doc: `${BLOCKER_LABEL[b.type]} ${b.no}`,
+          state: b.state,
+          onOpen: () => history.push(blockerPath(b)),
+        }))}
+      />
+      {/* 两栏，版面窄于 1000 改单栏（DocColumns，用户决定 7；原来没有断点，828 宽下仍挤成两栏） */}
+      <DocColumns
+        side={
+          <>
+            {plan}
+            {cost}
+          </>
+        }
       >
-        <div style={{ minWidth: 0 }}>
-          {handlingCard}
-          {docsCard}
-          {problem}
-          {replacements}
-          {timeline}
-        </div>
-        <div style={{ minWidth: 0 }}>
-          {plan}
-          {cost}
-        </div>
-      </div>
+        {handlingCard}
+        {docsCard}
+        {problem}
+        {replacements}
+        {timeline}
+      </DocColumns>
       <PlanModal
         open={dialog === 'plan'}
         data={a}

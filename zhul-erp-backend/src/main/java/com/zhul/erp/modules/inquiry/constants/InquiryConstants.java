@@ -20,6 +20,10 @@ public final class InquiryConstants {
     public static final int STATUS_WON = 8;
     public static final int STATUS_LOST = 9;
     public static final int STATUS_CANCELLED = 10;
+    /** 状态名（与前端 inquiry/shared/constants 的 STATUS_META 一致），用于拦截提示里写清当前状态 */
+    public static final Map<Integer, String> STATUS_NAMES = Map.of(STATUS_PENDING_PARSE, "待解析", STATUS_PARSING, "解析中",
+            STATUS_PENDING_CONFIRM, "待确认", STATUS_PARSE_FAILED, "解析失败", STATUS_SOURCING, "询价中", STATUS_READY_TO_QUOTE, "可报价",
+            STATUS_QUOTED, "已报价", STATUS_WON, "已成交", STATUS_LOST, "未成交", STATUS_CANCELLED, "已取消");
 
     /** 询盘等级：码值见字典 inquiry_level（1-S、2-A、3-B、4-C），越小越优先 */
     public static final int LEVEL_DEFAULT = 3;

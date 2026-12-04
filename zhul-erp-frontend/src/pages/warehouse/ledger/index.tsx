@@ -184,6 +184,8 @@ const LedgerPage: React.FC = () => {
     return (
       <Link
         to={`/warehouse/moves?productId=${r.productId}&model=${encodeURIComponent(r.model)}&${range}${wh}`}
+        // 表格里的链接平时墨色（D23），悬停写明去处（UI-139）
+        title="查看对应的库存流水"
       >
         {v}
       </Link>
@@ -276,7 +278,7 @@ const LedgerPage: React.FC = () => {
         help={
           view === 'category'
             ? '按单据的业务日期归月；点品类查看它的明细账'
-            : `按单据的业务日期归月；期末金额 = 期初 + 入库 − 出库 + 成本调整${filters.warehouseId ? '' : '（全部仓库不含仓库之间的调拨）'}；点数量查看对应流水`
+            : `按单据的业务日期归月。\n期末金额 = 期初 + 入库 − 出库 + 成本调整${filters.warehouseId ? '' : '（全部仓库不含仓库之间的调拨）'}\n点数量查看对应流水`
         }
       />
       <ViewTabs

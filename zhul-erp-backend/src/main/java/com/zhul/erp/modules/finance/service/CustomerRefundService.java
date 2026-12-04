@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -11,6 +12,8 @@ import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.dto.RefundQuery;
 import com.zhul.erp.modules.finance.dto.RefundTotalsVO;
 import com.zhul.erp.modules.finance.dto.RefundVO;
+import com.zhul.erp.modules.finance.dto.RefundableOrderQuery;
+import com.zhul.erp.modules.finance.dto.RefundableOrderVO;
 import com.zhul.erp.modules.finance.dto.RefundableVO;
 import com.zhul.erp.modules.finance.dto.SaveRefundRequest;
 import com.zhul.erp.modules.finance.entity.CustomerCreditEntryDO;
@@ -93,6 +96,55 @@ public class CustomerRefundService {
         return refundableOf(o, receiptPosition.ofOrder(o));
     }
 
+    /**
+     * 登记退款时选订单（UI-139）：有效订单里已有到账的（PI 转成的看 PI 的收款状态，手动、费用订单看订单自己的），
+     * 按订单号、PI 编号、客户名称或简称搜索，销售日期倒序分页。每张带出最多还能退（口径同 refundable），已退完的为 0。
+     * 接口要求退款编辑权限且能进退款管理菜单（见 CustomerRefundController），按财务授权查看本租户全部订单，
+     * 不按销售数据范围过滤；与 requireSalesScope 能进退款管理菜单即放开数据范围一致。
+     */
+    public PageResult<RefundableOrderVO> refundableOrders(RefundableOrderQuery q) {
+        int tenant = PiStore.tenantId();
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 50);
+        LambdaQueryWrapper<SalesOrderDO> w = new LambdaQueryWrapper<SalesOrderDO>()
+                .eq(SalesOrderDO::getTenantId, tenant)
+                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
+                .isNull(SalesOrderDO::getDeletedAt)
+                .and(x -> x.and(m -> m.ne(SalesOrderDO::getSource, SalesConstants.SO_FROM_PI)
+                                .in(SalesOrderDO::getReceiptStatus, SalesConstants.RECEIPT_PARTIAL, SalesConstants.RECEIPT_PAID))
+                        // 子查询的租户条件显式写上，全部参数绑定
+                        .or().apply("pi_id IN (SELECT id FROM proforma_invoice WHERE tenant_id = {0}"
+                                + " AND receipt_status IN ({1}, {2}))",
+                                tenant, SalesConstants.RECEIPT_PARTIAL, SalesConstants.RECEIPT_PAID));
+        if (StringUtils.hasText(q.getKeyword())) {
+            String k = q.getKeyword().trim();
+            w.and(x -> x.like(SalesOrderDO::getSoNo, k)
+                    .or().apply("customer_id IN (SELECT c.id FROM customer c WHERE c.tenant_id = {0} AND c.deleted_at IS NULL"
+                            + " AND (c.name LIKE CONCAT('%', {1}, '%') OR c.short_name LIKE CONCAT('%', {1}, '%')))", tenant, k)
+                    .or().apply("pi_id IN (SELECT p.id FROM proforma_invoice p WHERE p.tenant_id = {0}"
+                            + " AND p.pi_no LIKE CONCAT('%', {1}, '%'))", tenant, k));
+        }
+        w.orderByDesc(SalesOrderDO::getSalesDate).orderByDesc(SalesOrderDO::getId);
+        Page<SalesOrderDO> page = orderMapper.selectPage(new Page<>(Math.max(1, q.getPage() == null ? 1 : q.getPage()), size), w);
+        List<SalesOrderDO> rows = page.getRecords();
+        Map<Long, CustomerDO> customers = lookups.customers(rows.stream().map(SalesOrderDO::getCustomerId)
+                .filter(Objects::nonNull).distinct().toList());
+        List<RefundableOrderVO> out = new ArrayList<>(rows.size());
+        for (SalesOrderDO o : rows) {
+            RefundableVO r = refundableOf(o, receiptPosition.ofOrder(o));
+            RefundableOrderVO vo = new RefundableOrderVO();
+            vo.setSoId(o.getId());
+            vo.setSoNo(o.getSoNo());
+            vo.setCustomerId(o.getCustomerId());
+            vo.setCustomerName(InquiryLookups.customerName(customers.get(o.getCustomerId())));
+            vo.setCurrencyCode(o.getCurrencyCode());
+            vo.setTotalAmount(o.getTotalAmount());
+            vo.setReceived(r.getReceived());
+            vo.setRefundable(r.getRefundable());
+            out.add(vo);
+        }
+        return PageResult.of(page.getTotal(), out);
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public RefundVO create(SaveRefundRequest req) {
         return create(req, null);
@@ -153,7 +205,7 @@ public class CustomerRefundService {
         periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);
         afterSalesLogs.add(f.getAfterSalesId(), com.zhul.erp.modules.aftersales.constants.AfterSalesConstants.LOG_REFUND,
-                "退款单 " + f.getRefundNo() + "：" + o.getCurrencyCode() + " " + amount + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method),
+                "退款单 " + f.getRefundNo() + "：" + MoneyText.of(o.getCurrencyCode(), amount) + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method),
                 null);
         if (toCredit) {
             CustomerCreditEntryDO in = ledger.credit(new Account(o.getCustomerId(), o.getCurrencyCode(), o.getBusinessUnitId()),
@@ -164,7 +216,7 @@ public class CustomerRefundService {
         }
         attachments.attach(AttachmentService.REFUND, f.getId(), req.getAttachmentIds());
         String from = refundRequestId == null ? "登记售后退款" : "执行退款申请 " + requestMapper.selectById(refundRequestId).getRequestNo();
-        docLogs.add(DocumentType.TK, f.getId(), "登记", from + "：" + o.getCurrencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.TK, f.getId(), "登记", from + "：" + MoneyText.of(o.getCurrencyCode(), amount)
                 + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method));
         logService.recordOperateLog(MENU, "登记退款", null, Map.of("refundNo", f.getRefundNo(), "soNo", o.getSoNo(),
                 "amount", o.getCurrencyCode() + " " + amount, "amountCny", cny.toPlainString(),
@@ -184,7 +236,7 @@ public class CustomerRefundService {
         f.setBankAccountId(refundAccount(method, bankAccountId, null));
         periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);
-        docLogs.add(DocumentType.TK, f.getId(), "登记", "余额提现：" + a.currencyCode() + " " + amount.toPlainString()
+        docLogs.add(DocumentType.TK, f.getId(), "登记", "余额提现：" + MoneyText.of(a.currencyCode(), amount)
                 + "，" + (StringUtils.hasText(methodName) ? methodName : FinanceConstants.REFUND_METHOD_NAMES.get(method)));
         return f;
     }

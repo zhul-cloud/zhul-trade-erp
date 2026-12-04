@@ -90,6 +90,7 @@ public class ReceiptService {
     private final DiscrepancyService discrepancies;
     private final ReceivingSupport support;
     private final ReceivingQty receivingQty;
+    private final com.zhul.erp.modules.warehouse.support.ShipProgress shipProgress;
     private final AttachmentService attachments;
     private final MediaIndexer media;
     private final DocumentNumberService documentNumberService;
@@ -109,6 +110,23 @@ public class ReceiptService {
     // ---------------------------------------------------------------- 列表与详情
 
     public PageResult<ReceiptListVO> page(ReceiptPageQuery q) {
+        LambdaQueryWrapper<PurchaseReceiptDO> w = pageWrapper(q);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = receiptMapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toListVos(receiptMapper.selectList(w)));
+    }
+
+    /** 符合列表条件的张数，口径同 page */
+    public long count(ReceiptPageQuery q) {
+        return receiptMapper.selectCount(pageWrapper(q));
+    }
+
+    private LambdaQueryWrapper<PurchaseReceiptDO> pageWrapper(ReceiptPageQuery q) {
         LambdaQueryWrapper<PurchaseReceiptDO> w = new LambdaQueryWrapper<PurchaseReceiptDO>()
                 .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
                 .isNull(PurchaseReceiptDO::getDeletedAt);
@@ -120,6 +138,9 @@ public class ReceiptService {
         }
         if (q.getReceivedTo() != null) {
             w.le(PurchaseReceiptDO::getReceivedDate, q.getReceivedTo());
+        }
+        if (q.getSupplierId() != null) {
+            w.apply(ReceivingSupport.PO_OF_SUPPLIER_SQL, q.getSupplierId(), PiStore.tenantId());
         }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
@@ -140,14 +161,7 @@ public class ReceiptService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = receiptMapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toListVos(receiptMapper.selectList(w)));
+        return w;
     }
 
     private List<ReceiptListVO> toListVos(List<PurchaseReceiptDO> rows) {
@@ -247,8 +261,8 @@ public class ReceiptService {
                     WarehouseConstants.SHIP_STATUS_NAMES.get(s.getStatus())));
         }
         PurchaseOrderDO p = support.po(r.getPoId(), false);
-        out.add(new DocRefVO(DocumentType.PO.name(), p.getId(), head.getPoNo(), p.getStatus(),
-                com.zhul.erp.modules.purchase.constants.PurchaseConstants.PO_STATUS_NAMES.get(p.getStatus())));
+        // 采购订单写综合状态（发货进度），和采购订单详情页头一致（UI-139 C14）
+        out.add(shipProgress.poRef(p, head.getPoNo()));
         shootTaskMapper.selectList(new LambdaQueryWrapper<ShootTaskDO>()
                         .eq(ShootTaskDO::getReceiptId, r.getId())
                         .isNull(ShootTaskDO::getDeletedAt)

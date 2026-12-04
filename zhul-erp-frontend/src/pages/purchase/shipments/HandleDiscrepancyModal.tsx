@@ -1,5 +1,5 @@
 import { App, Checkbox, Input, InputNumber, Modal, Radio } from 'antd';
-import { ClipboardCheck, FileCheck, Info } from 'lucide-react';
+import { ClipboardCheck, FileCheck } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import FieldLabel from '@/components/FieldLabel';
@@ -253,19 +253,9 @@ const HandleDiscrepancyModal: React.FC<{
           />
         </div>
       </div>
-      <div
-        style={{
-          marginTop: 14,
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: palette.inset,
-          fontSize: 12,
-          color: palette.mute,
-        }}
-      >
-        <Info size="1em" />{' '}
+      <Callout style={{ marginTop: 14 }}>
         处理后采购订单与订单进度随之更新；处理后不能直接改，需要更正时点「重新打开」。
-      </div>
+      </Callout>
     </Modal>
   );
 };

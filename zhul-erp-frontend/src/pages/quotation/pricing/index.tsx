@@ -202,7 +202,12 @@ const PricingStrategyPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader help="依据《工控自动化产品定价策略 SOP》V6 第十章：按品相给建议毛利率与红线，售价 = 采购成本价 ÷ (1 − 毛利率)；报价时也可以按加价定价" />
+      {/* 依据、公式、补充各占一行，公式不被折断（2026-12-04 用户指出） */}
+      <PageHeader
+        help={
+          '依据《工控自动化产品定价策略 SOP》V6 第十章，按品相给建议毛利率与红线。\n售价 = 采购成本价 ÷（1 − 毛利率）\n报价时也可以按加价定价。'
+        }
+      />
       {!canEdit && (
         <Alert
           type="info"

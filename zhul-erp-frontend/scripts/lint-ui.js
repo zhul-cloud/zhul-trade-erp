@@ -89,6 +89,19 @@ const RULE_NAMES = new Set([
   'view-only-actions',
   'filter-placeholder',
   'count-left',
+  'help-line',
+  'one-primary',
+  'disabled-reason',
+  'link-button',
+  'form-sections',
+  'doc-columns',
+  'empty-source',
+  'info-unit-pill',
+  'tab-label',
+  'coming-soon',
+  'protable-pager',
+  'icon-click',
+  'break-all',
 ]);
 
 /**
@@ -376,6 +389,37 @@ const LINE_RULES = [
     re: /\b(deltaOf|\.of)\([^)]*(profit|Profit|margin|Margin)/,
   },
   {
+    id: 'doc-columns',
+    level: 'error',
+    pages: true,
+    message:
+      '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 栅格配 useWide（UI-139 第 4 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
+    re: /minmax\(0,\s*2\.\d+fr\)\s+minmax\(340px,\s*1fr\)/,
+  },
+  {
+    id: 'empty-source',
+    level: 'error',
+    message:
+      '没有来源单据的单据（兼职结算、余额提现、未认领到账、库存来源的采购退货、从型号新建的报价）页头说明行不写空的「来源单号 —」，整段不输出（UI-139 C14）。运行时为空由 SourceNos inline 保证（不传 empty 时返回空），说明行的「 · 」用 hasSourceNo 判断后拼接；本规则只兜底源码里手写的字面量',
+    re: /来源单号\s*—/,
+  },
+  {
+    id: 'info-unit-pill',
+    level: 'error',
+    pages: true,
+    message:
+      '详情页基本信息（InfoGrid）里的所属事业部写纯文字 unitName(bu, id)：信息格里的彩色标签会被当成状态；UnitPill 只用在列表的属性列（UI-139 C14）',
+    re: /value:\s*<UnitPill\b/,
+  },
+  {
+    id: 'coming-soon',
+    level: 'error',
+    message:
+      '未上线的功能不预置入口：不放「即将上线」「即将推出」的按钮、卡片、页签，上线时再加（规范「命名」末条，UI-139）',
+    text: true,
+    re: /即将(上线|推出)/,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -386,6 +430,8 @@ const LINE_RULES = [
 
 const FONT_SCALE = new Set([12, 13, 14, 16, 20, 24, 28]);
 const MSG = {
+  helpLine:
+    '帮助说明有一行太长，会在句子中间折行：在语义处换行（字符串里写 \\n，公式单独一行），说明卡按「；」「。」和换行分行、最宽 600',
   listRace:
     '列表取数用 useLatestRequest（utils/liveRequests）只认最后一次请求：加载中又切筛选、翻页或连点「重试」时，先发的请求后到会冲掉当前结果、提前关掉加载状态（UI-139 harden）。写结果、写错误、关加载前先判断 current()；取数写在 effect 里的，用 liveRequests 在依赖变化时作废上一次',
   rowBg:
@@ -400,6 +446,20 @@ const MSG = {
     '用了「创建」「更新」列（auditColumns）的列表要接列设置 useColumnSettings：这两列默认收起，用户可从「列」按钮打开（ui-redesign D55）',
   tableSwitch:
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
+  onePrimary:
+    '页头最多一个主按钮（UI-139 C8）：当前这一步该做的事用主按钮，按单据状态切换，做不了时置灰写原因（ReasonButton 的 disabledReason）；其余常用操作用文字按钮（1–2 个），低频与危险操作收进 MoreActions。互斥的条件分支只算一个；确需例外写 lint-ui-ignore one-primary 说明',
+  disabledReason:
+    '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
+  iconClick:
+    '图标不直接当按钮：lucide 图标上写 onClick 时键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 Button 的 icon（type="text"，点击区不小于 24×24）并写 aria-label；确需例外写 lint-ui-ignore icon-click 说明',
+  breakAll:
+    '长文字不用 wordBreak 的 break-all：它在任意字符处断开，域名、单词、单号被拆成两半。网址用公共 UrlText（只在 / ? # & 后换行），其余用 overflowWrap 的 anywhere（放不下时才断）；确需例外写 lint-ui-ignore break-all 说明',
+  linkButton:
+    '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
+  formSections:
+    '长表单（一个 Form 里 4 张及以上分区卡）用公共 FormSections（src/components/FormSections）：左侧分区目录、每个分区的缺项数、编辑时顶部列出缺项（UI-139 第 4 批，R44 方案 A）；分区卡里调 useFormSection。确需例外写 lint-ui-ignore form-sections 说明',
+  calloutPrimary:
+    '提醒条（Callout）里的按钮用次按钮（默认或文字按钮），主按钮留给页头当前这一步（UI-139 C8）；确需例外写 lint-ui-ignore one-primary 说明',
   viewOnlyActions:
     '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
@@ -424,8 +484,12 @@ const MSG = {
     '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
   antdTagColor:
     '状态、属性标签只用公共 Pill（语义色浅底 + 文字，属性按 D75 用属性色或 gray），不用 antd Tag 的 color；可关闭的筛选胶囊（closable）、勾选标签 Tag.CheckableTag 不受限（UI-139）',
+  protablePager:
+    'ProTable 的分页用 usePagination()（utils/pageSize）：ProTable 在 setState 的更新函数里同步调 pagination.onChange，页面在回调里 setState 会在 ProTable 渲染期间更新页面组件，控制台报「Cannot update a component while rendering ProTable」。usePagination 只在条数变化时记、并推到微任务里；确要自写回调的用 queueMicrotask 推迟并写 lint-ui-ignore protable-pager 说明',
   cancelText:
     '弹窗页脚的「取消」用默认按钮（描边），与 antd Modal 自带页脚一致，不写 type="text"（UI-139）',
+  tabLabel:
+    '页签短名只写型号或月份时，同型号、同月份的几个页面标签同名（视频任务与发品任务、库存月结与业务凭证）：写成「模块前缀 + 标识」，如完整标题「视频任务 型号」、标签「视频 型号」（UI-139）',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
   header:
     '旧页头与面包屑：改用 ListLayout 的 PageHeader（不带说明文字），不显示面包屑',
@@ -798,6 +862,343 @@ function checkSource(src, rel) {
       );
   });
 
+  // 页头与提醒条的主按钮（UI-139 C8）：PageHeader 的 extra 里最多一个主按钮，Callout 的 extra 里不放主按钮。
+  // 互斥的条件分支（a ? <主> : <主>）、组件里不同的 return 只算较多的一支；extra 写成同文件的变量或组件时顺着找；
+  // 弹窗、抽屉、下拉里的按钮不算页头按钮。只认写死的 type="primary"
+  {
+    // 变量、组件按所在作用域（最近的函数体或文件）登记：同一文件几个组件都声明 actions 时，
+    // 从引用处向外逐层找，取最近的那个，不会顺着别的组件里的同名变量找错
+    const scopeOf = (n) => {
+      let p = n.parent;
+      while (p && !ts.isFunctionLike(p) && !ts.isSourceFile(p)) p = p.parent;
+      return p;
+    };
+    const decls = new Map();
+    const declare = (name, node, at) => {
+      if (!decls.has(name)) decls.set(name, []);
+      decls.get(name).push({ node, scope: scopeOf(at) });
+    };
+    walk(sf, (n) => {
+      if (
+        ts.isVariableDeclaration(n) &&
+        ts.isIdentifier(n.name) &&
+        n.initializer
+      )
+        declare(n.name.text, n.initializer, n);
+      else if (ts.isFunctionDeclaration(n) && n.name && n.body)
+        declare(n.name.text, n, n);
+    });
+    const lookup = (name, from) => {
+      const list = decls.get(name);
+      if (!list) return undefined;
+      for (let p = from; p; p = p.parent) {
+        if (!ts.isFunctionLike(p) && !ts.isSourceFile(p)) continue;
+        const hit = list.find((d) => d.scope === p);
+        if (hit) return hit.node;
+      }
+      return undefined;
+    };
+    const OVERLAY = /^(Modal|Drawer|ModalForm|DrawerForm|Dropdown|Popover)$/;
+    const isPrimary = (el) =>
+      /Button$/.test(tagName(el)) &&
+      attrs(el).some(
+        (a) => attrName(a) === 'type' && stringOf(a.initializer) === 'primary',
+      );
+    const fnCount = (fn, seenNames) => {
+      if (fn.body && !ts.isBlock(fn.body)) return count(fn.body, seenNames);
+      let best = 0;
+      const visit = (x) => {
+        if (ts.isFunctionLike(x) && x !== fn) return;
+        if (ts.isReturnStatement(x))
+          best = Math.max(best, count(x.expression, seenNames));
+        else ts.forEachChild(x, visit);
+      };
+      if (fn.body) ts.forEachChild(fn.body, visit);
+      return best;
+    };
+    const resolve = (name, from, seenNames) => {
+      const d = lookup(name, from);
+      if (!d || seenNames.has(name)) return 0;
+      const next = new Set(seenNames).add(name);
+      if (
+        ts.isArrowFunction(d) ||
+        ts.isFunctionExpression(d) ||
+        ts.isFunctionDeclaration(d)
+      )
+        return fnCount(d, next);
+      return count(d, next);
+    };
+    const count = (node, seenNames = new Set()) => {
+      if (!node) return 0;
+      if (ts.isConditionalExpression(node))
+        return Math.max(
+          count(node.whenTrue, seenNames),
+          count(node.whenFalse, seenNames),
+        );
+      if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const el = ts.isJsxElement(node) ? node.openingElement : node;
+        const name = tagName(el);
+        if (OVERLAY.test(name)) return 0;
+        let c = isPrimary(el) ? 1 : 0;
+        if (/^[A-Z]\w*$/.test(name) && !/Button$/.test(name))
+          c += resolve(name, el, seenNames);
+        if (ts.isJsxElement(node)) c += siblings(node.children, seenNames);
+        for (const a of attrs(el))
+          if (ts.isJsxAttribute(a) && a.initializer)
+            c += count(a.initializer, seenNames);
+        return c;
+      }
+      if (ts.isIdentifier(node)) {
+        const d = lookup(node.text, node);
+        // 只顺着找写成 JSX 的变量，不进事件处理函数
+        return d && !ts.isFunctionLike(d)
+          ? resolve(node.text, node, seenNames)
+          : 0;
+      }
+      if (ts.isJsxFragment(node)) return siblings(node.children, seenNames);
+      if (ts.isFunctionLike(node)) return 0;
+      let c = 0;
+      ts.forEachChild(node, (ch) => {
+        c += count(ch, seenNames);
+      });
+      return c;
+    };
+    // 条件的合取项：a && b && <X/> 取 [a, b]，每项记成 { eq: [左, 右, 是否相等] } 或 { is: 文本, neg }
+    const unparen = (x) =>
+      ts.isParenthesizedExpression(x) ? unparen(x.expression) : x;
+    const atoms = (cond) => {
+      const out = [];
+      const add = (x) => {
+        x = unparen(x);
+        if (ts.isBinaryExpression(x)) {
+          const k = x.operatorToken.kind;
+          if (k === ts.SyntaxKind.AmpersandAmpersandToken) {
+            add(x.left);
+            add(x.right);
+            return;
+          }
+          const eq = k === ts.SyntaxKind.EqualsEqualsEqualsToken;
+          if (eq || k === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
+            out.push({ eq: [x.left.getText(sf), [x.right.getText(sf)], eq] });
+            return;
+          }
+          // a === X || a === Y：同一个值取几个常量之一
+          if (k === ts.SyntaxKind.BarBarToken) {
+            const ors = [];
+            const flat = (y) => {
+              y = unparen(y);
+              if (
+                ts.isBinaryExpression(y) &&
+                y.operatorToken.kind === ts.SyntaxKind.BarBarToken
+              ) {
+                flat(y.left);
+                flat(y.right);
+              } else ors.push(y);
+            };
+            flat(x);
+            const lhs = ors.map((y) =>
+              ts.isBinaryExpression(y) &&
+              y.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+                ? y.left.getText(sf)
+                : null,
+            );
+            if (lhs.every((l) => l && l === lhs[0])) {
+              out.push({
+                eq: [lhs[0], ors.map((y) => y.right.getText(sf)), true],
+              });
+              return;
+            }
+          }
+        }
+        if (
+          ts.isPrefixUnaryExpression(x) &&
+          x.operator === ts.SyntaxKind.ExclamationToken
+        )
+          out.push({ is: unparen(x.operand).getText(sf), neg: true });
+        else out.push({ is: x.getText(sf), neg: false });
+      };
+      add(cond);
+      return out;
+    };
+    // 两个条件不会同时成立：同一个值等于不同常量、一个等于一个不等于同一常量、一个是 x 一个是 !x
+    const exclusive = (a, b) =>
+      a.some((x) =>
+        b.some((y) => {
+          if (x.eq && y.eq && x.eq[0] === y.eq[0]) {
+            const overlap = x.eq[1].some((v) => y.eq[1].includes(v));
+            if (x.eq[2] && y.eq[2]) return !overlap;
+            // 一个等于、一个不等于：只有单个常量且相同时互斥
+            return (
+              x.eq[2] !== y.eq[2] &&
+              x.eq[1].length === 1 &&
+              y.eq[1].length === 1 &&
+              overlap
+            );
+          }
+          return !!(x.is && y.is && x.is === y.is && x.neg !== y.neg);
+        }),
+      );
+    // 并列的子节点：写成 {条件 && …} 且条件两两互斥的只算最多的一支，其余相加
+    const siblings = (children, seenNames) => {
+      let sum = 0;
+      const guarded = [];
+      for (const ch of children) {
+        const e =
+          ts.isJsxExpression(ch) && ch.expression
+            ? unparen(ch.expression)
+            : null;
+        const c = count(ch, seenNames);
+        if (
+          c > 0 &&
+          e &&
+          ts.isBinaryExpression(e) &&
+          e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+        )
+          guarded.push({ c, conds: atoms(e.left) });
+        else sum += c;
+      }
+      const allExclusive = guarded.every((g, i) =>
+        guarded.every((h, j) => i >= j || exclusive(g.conds, h.conds)),
+      );
+      return (
+        sum +
+        (allExclusive
+          ? Math.max(0, ...guarded.map((g) => g.c))
+          : guarded.reduce((t, g) => t + g.c, 0))
+      );
+    };
+    walk(sf, (n) => {
+      const el =
+        ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+      if (!el) return;
+      const name = tagName(el);
+      if (name !== 'PageHeader' && name !== 'Callout') return;
+      const extra = attrs(el).find((a) => attrName(a) === 'extra');
+      if (!extra?.initializer) return;
+      const c = count(extra.initializer);
+      if (name === 'PageHeader' && c > 1)
+        push(
+          'one-primary',
+          'error',
+          `${MSG.onePrimary}（当前 ${c} 个）`,
+          lineOf(el.getStart(sf)),
+        );
+      else if (name === 'Callout' && c > 0)
+        push(
+          'one-primary',
+          'error',
+          MSG.calloutPrimary,
+          lineOf(el.getStart(sf)),
+        );
+    });
+  }
+
+  // 图标不直接当按钮（UI-139 第 5 批）：从 lucide-react 导入的图标上写 onClick
+  const lucideIcons = new Set();
+  for (const st of sf.statements) {
+    if (
+      ts.isImportDeclaration(st) &&
+      st.moduleSpecifier.getText() === "'lucide-react'" &&
+      st.importClause?.namedBindings &&
+      ts.isNamedImports(st.importClause.namedBindings)
+    )
+      for (const e of st.importClause.namedBindings.elements)
+        lucideIcons.add(e.name.getText());
+  }
+  if (lucideIcons.size > 0)
+    walk(sf, (n) => {
+      const el =
+        ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+      if (
+        el &&
+        lucideIcons.has(tagName(el)) &&
+        attrs(el).some((a) => attrName(a) === 'onClick')
+      )
+        push('icon-click', 'error', MSG.iconClick, lineOf(el.getStart(sf)));
+    });
+
+  // 长文字断行（UI-139 第 4 批实测：站点配置的上线链接把域名从中间拆开）
+  const literalText = (e) => {
+    let x = e;
+    while (ts.isAsExpression(x) || ts.isParenthesizedExpression(x))
+      x = x.expression;
+    return ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)
+      ? x.text
+      : undefined;
+  };
+  walk(sf, (n) => {
+    if (
+      ts.isPropertyAssignment(n) &&
+      ['wordBreak', 'word-break'].includes(
+        n.name.getText(sf).replace(/^['"`]|['"`]$/g, ''),
+      ) &&
+      literalText(n.initializer) === 'break-all'
+    )
+      push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
+    // Tailwind 的 break-all 类名
+    if (
+      ts.isJsxAttribute(n) &&
+      attrName(n) === 'className' &&
+      n.initializer &&
+      /(^|\s)break-all(\s|$)/.test(
+        n.initializer.getText(sf).replace(/^['"{`]+|['"}`]+$/g, ''),
+      )
+    )
+      push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
+  });
+
+  // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
+  const isButtonWith = (el, prop) =>
+    tagName(el) === 'Button' && attrs(el).some((a) => attrName(a) === prop);
+  walk(sf, (n) => {
+    const el =
+      ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+    if (el && isButtonWith(el, 'disabled') && isButtonWith(el, 'title'))
+      push(
+        'disabled-reason',
+        'error',
+        MSG.disabledReason,
+        lineOf(el.getStart(sf)),
+      );
+    if (!ts.isJsxElement(n)) return;
+    const outer = tagName(n.openingElement);
+    if (outer === 'Link') {
+      const inner = n.children.find(
+        (c) =>
+          (ts.isJsxElement(c) && tagName(c.openingElement) === 'Button') ||
+          (ts.isJsxSelfClosingElement(c) && tagName(c) === 'Button'),
+      );
+      if (inner)
+        push('link-button', 'error', MSG.linkButton, lineOf(n.getStart(sf)));
+      return;
+    }
+    if (outer !== 'Tooltip') return;
+    // 直接包着，或隔一层 span / div 包着（售后详情原来的「结案」就是 Tooltip > span > 置灰 Button，躲过了只查直接子节点的写法）
+    const disabledButtonIn = (children, depth) =>
+      children.some((c) => {
+        const child = ts.isJsxElement(c)
+          ? c.openingElement
+          : ts.isJsxSelfClosingElement(c)
+            ? c
+            : null;
+        if (!child) return false;
+        if (isButtonWith(child, 'disabled')) return true;
+        return (
+          depth > 0 &&
+          ts.isJsxElement(c) &&
+          ['span', 'div'].includes(tagName(child)) &&
+          disabledButtonIn(c.children, depth - 1)
+        );
+      });
+    if (disabledButtonIn(n.children, 1))
+      push(
+        'disabled-reason',
+        'error',
+        MSG.disabledReason,
+        lineOf(n.getStart(sf)),
+      );
+  });
+
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align
   const NUM_INDEX =
     /(qty|Qty|quantity|Quantity|amount|Amount|Cny|Count|total|Total|price|Price|cost|Cost|fee|Fee)$/;
@@ -961,7 +1362,56 @@ function checkSource(src, rel) {
       push('required-star', 'error', MSG.requiredStar, lineOf(n.getStart(sf)));
   });
 
-  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮
+  // 页签短名（usePageTitle 第二个参数，没有时用第一个）只写型号或月份：要带模块前缀
+  const bareLabel = (e) => {
+    if (!e) return false;
+    if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e))
+      return bareLabel(e.expression);
+    if (ts.isConditionalExpression(e))
+      return bareLabel(e.whenTrue) || bareLabel(e.whenFalse);
+    if (
+      ts.isBinaryExpression(e) &&
+      [
+        ts.SyntaxKind.QuestionQuestionToken,
+        ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.AmpersandAmpersandToken,
+      ].includes(e.operatorToken.kind)
+    )
+      return (
+        bareLabel(e.right) ||
+        (e.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
+          bareLabel(e.left))
+      );
+    // 只有占位、没有文字的模板：`${model}`
+    if (ts.isTemplateExpression(e))
+      return (
+        !e.head.text.trim() &&
+        e.templateSpans.every((sp) => !sp.literal.text.trim()) &&
+        e.templateSpans.some((sp) => bareLabel(sp.expression))
+      );
+    if (ts.isCallExpression(e))
+      return /^modelName$/.test(e.expression.getText(sf));
+    const name = ts.isIdentifier(e)
+      ? e.text
+      : ts.isPropertyAccessExpression(e)
+        ? e.name.text
+        : '';
+    return /^(model|month|mpn|mpnDisplay|mpnRaw|period)$/.test(name);
+  };
+  walk(sf, (n) => {
+    if (
+      !ts.isCallExpression(n) ||
+      !ts.isIdentifier(n.expression) ||
+      n.expression.text !== 'usePageTitle'
+    )
+      return;
+    const label = n.arguments[1] ?? n.arguments[0];
+    if (bareLabel(label))
+      push('tab-label', 'error', MSG.tabLabel, lineOf(n.getStart(sf)));
+  });
+
+  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮；
+  // ProTable 分页自写 onChange：在 ProTable 渲染期间更新页面组件（用 usePagination）
   walk(sf, (n) => {
     const el = ts.isJsxElement(n)
       ? n.openingElement
@@ -977,6 +1427,28 @@ function checkSource(src, rel) {
         MSG.antdTagColor,
         lineOf(el.getStart(sf)),
       );
+    if (name === 'ProTable') {
+      const pg = attrs(el).find((a) => attrName(a) === 'pagination');
+      const obj =
+        pg?.initializer && ts.isJsxExpression(pg.initializer)
+          ? pg.initializer.expression
+          : null;
+      if (
+        obj &&
+        ts.isObjectLiteralExpression(obj) &&
+        obj.properties.some(
+          (x) =>
+            !ts.isSpreadAssignment(x) &&
+            /^(onChange|onShowSizeChange)$/.test(x.name?.getText() ?? ''),
+        )
+      )
+        push(
+          'protable-pager',
+          'error',
+          MSG.protablePager,
+          lineOf(pg.getStart(sf)),
+        );
+    }
     if (name === 'Button' && ts.isJsxElement(n)) {
       const type = attrs(el).find((a) => attrName(a) === 'type');
       const text = n.children
@@ -987,6 +1459,33 @@ function checkSource(src, rel) {
         push('cancel-text', 'error', MSG.cancelText, lineOf(el.getStart(sf)));
     }
   });
+
+  // 长表单：一个 antd Form 里有 4 张及以上分区卡（SectionCard、Section）却没用 FormSections
+  if (isPage) {
+    walk(sf, (n) => {
+      if (!ts.isJsxElement(n) || tagName(n.openingElement) !== 'Form') return;
+      let cards = 0;
+      let wrapped = false;
+      walk(n, (c) => {
+        const el = ts.isJsxElement(c)
+          ? c.openingElement
+          : ts.isJsxSelfClosingElement(c)
+            ? c
+            : null;
+        if (!el) return;
+        const name = tagName(el);
+        if (name === 'SectionCard' || name === 'Section') cards++;
+        if (name === 'FormSections') wrapped = true;
+      });
+      if (cards >= 4 && !wrapped)
+        push(
+          'form-sections',
+          'error',
+          MSG.formSections,
+          lineOf(n.openingElement.getStart(sf)),
+        );
+    });
+  }
 
   // 表格列里直接写 antd Switch：改用 StatusSwitch（列对象 = 有 render，且有 title、dataIndex 或 key）
   walk(sf, (n) => {
@@ -1242,6 +1741,69 @@ function checkSource(src, rel) {
         `输入框提示 ${text.length} 个字，单行输入框里可能显示不全`,
         line,
       );
+  });
+
+  // 帮助说明的单行过长（2026-12-04 用户指出定价策略的公式被折断）：说明卡最宽 600，按「；」「。」和 \n 分行后，
+  // 任何一行超过 600（中文 13px、其他约 7.4px）就会在句子中间折行。在语义处写 \n 分行，公式单独一行。
+  // 查 help 属性、HelpTip 的 title、名字带 HELP 的常量对象里的值；模板字符串的插值按 4 个字符估算
+  const helpStrings = (n) => {
+    if (!n) return [];
+    if (ts.isJsxExpression(n)) return helpStrings(n.expression);
+    if (ts.isParenthesizedExpression(n)) return helpStrings(n.expression);
+    if (ts.isConditionalExpression(n))
+      return [...helpStrings(n.whenTrue), ...helpStrings(n.whenFalse)];
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n))
+      return [n.text];
+    if (ts.isTemplateExpression(n))
+      return [
+        n.head.text +
+          n.templateSpans.map((sp) => `XXXX${sp.literal.text}`).join(''),
+      ];
+    return [];
+  };
+  const helpWidth = (t) =>
+    [...t].reduce((w, ch) => w + (ch.codePointAt(0) > 0x2e80 ? 13 : 7.4), 0);
+  const checkHelp = (node, texts) => {
+    if (inExempt(node.getStart(sf))) return;
+    for (const t of texts) {
+      const long = t
+        .split(/\n|(?<=[；。])/)
+        .map((l) => l.trim())
+        .find((l) => helpWidth(l) > 600);
+      if (long)
+        push(
+          'help-line',
+          'error',
+          `${MSG.helpLine}（「${long.slice(0, 16)}…」约 ${Math.round(helpWidth(long))}px）`,
+          lineOf(node.getStart(sf)),
+        );
+    }
+  };
+  walk(sf, (n) => {
+    if (ts.isJsxAttribute(n)) {
+      const name = n.name.getText();
+      const tag = tagName(n.parent.parent);
+      if (name === 'help' || (name === 'title' && tag === 'HelpTip'))
+        checkHelp(n, helpStrings(n.initializer));
+    } else if (ts.isPropertyAssignment(n)) {
+      const key = n.name.getText();
+      let inHelpObject = false;
+      const obj = n.parent;
+      if (ts.isObjectLiteralExpression(obj)) {
+        const decl = obj.parent;
+        inHelpObject =
+          ts.isAsExpression(decl) || ts.isVariableDeclaration(decl)
+            ? /HELP/.test(
+                (ts.isAsExpression(decl)
+                  ? decl.parent
+                  : decl
+                ).name?.getText?.() ?? '',
+              )
+            : false;
+      }
+      if (key === 'help' || inHelpObject)
+        checkHelp(n, helpStrings(n.initializer));
+    }
   });
 
   // 搜索条件区的提示放不下（UI-139 C12）：一格至少 148 宽（FILTER_CELL），关键词两格至少 308 宽，

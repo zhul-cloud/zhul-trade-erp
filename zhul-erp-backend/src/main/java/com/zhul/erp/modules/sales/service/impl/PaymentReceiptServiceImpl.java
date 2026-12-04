@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -636,8 +637,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setClaimedBy(currentUserId());
         r.setClaimedAt(LocalDateTime.now());
         receiptMapper.updateById(r);
-        receiptDocs.log(r, "认领", "认领到 " + o.no() + (rmb ? "，" + before + " 按人民币收款抵扣 " + o.currency() + " "
-                + r.getAmount().toPlainString() + "，折合汇率 " + r.getExchangeRate().toPlainString() : ""));
+        receiptDocs.log(r, "认领", "认领到 " + o.no() + (rmb ? "，" + before + " 按人民币收款抵扣 "
+                + MoneyText.of(o.currency(), r.getAmount()) + "，折合汇率 " + r.getExchangeRate().toPlainString() : ""));
         refresh(o);
         notifyReceived(o, r);
         logService.recordOperateLog(o.menu(), "认领到账", null, Map.of(o.noKey(), o.no(),

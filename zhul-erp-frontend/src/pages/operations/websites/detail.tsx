@@ -22,17 +22,34 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { FoldSection } from '@/components/FoldSection';
-import { HelpTip, PageHeader } from '@/components/ListLayout';
+import {
+  FormSections,
+  type FormSectionsHandle,
+  type SectionItem,
+  useFormSection,
+} from '@/components/FormSections';
+import {
+  HelpTip,
+  PageHeader,
+  STUCK_HEADER_BOTTOM,
+} from '@/components/ListLayout';
 import {
   usePageTitle,
   useTabActive,
   useUnsavedGuard,
 } from '@/components/PageTabs/hooks';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import {
   type IndexSetting,
   indexApi,
@@ -142,24 +159,43 @@ const HELP = {
 
 const Section: React.FC<{
   title: React.ReactNode;
+  /** 分区目录里的名称：标题不是纯文字时传 */
+  nav?: string;
   extra?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ title, extra, children }) => (
-  <Card style={{ padding: 20, marginBottom: 16 }}>
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: 14,
-      }}
-    >
-      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{title}</h3>
-      {extra}
+}> = ({ title, nav, extra, children }) => {
+  // 左栏的分区登记进 FormSections 的目录；右栏的状态卡不在目录里，不登记
+  const anchor = useFormSection<HTMLDivElement>(
+    nav ?? (typeof title === 'string' ? title : ''),
+  );
+  return (
+    <div ref={anchor.ref} {...anchor.props}>
+      <Card style={{ padding: 20, marginBottom: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+              {title}
+            </h3>
+            {anchor.badge}
+          </div>
+          {extra}
+        </div>
+        {children}
+      </Card>
     </div>
-    {children}
-  </Card>
-);
+  );
+};
+
+/** 字段最多两栏，主栏窄（1366 下三栏时约 500）时排一列 */
+const TWO_UP = 'repeat(auto-fit, minmax(max(280px, calc(50% - 7px)), 1fr))';
 
 const Field: React.FC<{
   label: React.ReactNode;
@@ -222,13 +258,28 @@ const SecretInput: React.FC<{
   disabled?: boolean;
   cleared?: boolean;
   label: string;
-}> = ({ secret, value, onChange, multiline, disabled, cleared, label }) => {
+  /** 控件 id：FormSections 据此定位缺项 */
+  id?: string;
+  status?: 'error';
+}> = ({
+  secret,
+  value,
+  onChange,
+  multiline,
+  disabled,
+  cleared,
+  label,
+  id,
+  status,
+}) => {
   const placeholder = secret?.configured ? '留空表示不改' : '填写后加密保存';
   const tag = <SecretTag secret={secret} cleared={cleared} />;
   if (multiline) {
     return (
       <div style={{ position: 'relative' }}>
         <Input.TextArea
+          id={id}
+          status={status}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -245,6 +296,8 @@ const SecretInput: React.FC<{
   }
   return (
     <Input.Password
+      id={id}
+      status={status}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
@@ -298,30 +351,40 @@ const CheckCard: React.FC<{ site: Site; canEdit: boolean }> = ({
         只检查，不改站点和线上内容；保存后的配置才会被检测
       </div>
       {items ? (
-        <div style={{ display: 'grid', gap: 10 }}>
-          {items.map((i) => (
+        // 每项是「图标 + 小标题 + 结果」，项与项之间一条分隔线；卡里不再套描边小卡（规范「层级与表面」）
+        <div>
+          {items.map((i, n) => (
             <div
               key={i.key}
               style={{
                 display: 'flex',
                 gap: 10,
-                padding: '10px 12px',
-                borderRadius: 10,
-                border: `1px solid ${palette.hairline}`,
+                padding: '10px 0',
+                borderTop: n > 0 ? `1px solid ${palette.hairline}` : undefined,
               }}
             >
-              {i.ok ? (
-                <CircleCheck size="1em" style={{ color: palette.green }} />
-              ) : (
-                <CircleX size="1em" style={{ color: palette.red }} />
-              )}
+              <span
+                style={{
+                  display: 'inline-flex',
+                  flex: 'none',
+                  marginTop: '0.3em',
+                }}
+              >
+                {i.ok ? (
+                  <CircleCheck size="1em" style={{ color: palette.green }} />
+                ) : (
+                  <CircleX size="1em" style={{ color: palette.red }} />
+                )}
+              </span>
               <div style={{ minWidth: 0 }}>
-                <b>{i.name}</b>
+                <div style={{ fontWeight: 600, color: palette.ink }}>
+                  {i.name}
+                </div>
                 <div
                   style={{
                     fontSize: 12,
                     color: i.ok ? palette.sub : palette.red,
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {i.ok ? '通过' : ''}
@@ -331,7 +394,9 @@ const CheckCard: React.FC<{ site: Site; canEdit: boolean }> = ({
               </div>
             </div>
           ))}
-          <div style={{ fontSize: 12, color: palette.mute }}>{at}</div>
+          <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+            {at}
+          </div>
         </div>
       ) : (
         <div
@@ -497,7 +562,8 @@ const TakeoverCard: React.FC<{
               >
                 一致性比对
               </Button>
-              <Button type="primary" disabled={running} onClick={takeover}>
+              {/* 卡内按钮用次按钮，页面底部的「保存」才是主按钮（UI-139 C8） */}
+              <Button disabled={running} onClick={takeover}>
                 开始以 ERP 为准
               </Button>
             </div>
@@ -585,7 +651,6 @@ const WebsiteDetailPage: React.FC = () => {
   const { message } = App.useApp();
   const confirmDanger = useConfirmDanger();
   const { palette } = useAppTheme();
-  const wide = useWide();
 
   const [site, setSite] = useState<Site>();
   const [form, setForm] = useState<SiteForm>(emptyForm);
@@ -601,6 +666,62 @@ const WebsiteDetailPage: React.FC = () => {
   const [idxForm, setIdxForm] = useState<IndexForm>();
   const [idxBase, setIdxBase] = useState<IndexForm>();
   const canIndexTasks = !!access.operationsIndexTasks;
+  // 技术配置折叠区：点缺项里收起的字段时从外面展开；undefined 时按是否配置完自己决定
+  const [techOpen, setTechOpen] = useState<boolean>();
+  // 点保存时还有缺项：目录数字改错误色、顶部列出、缺的字段标红，直到补齐
+  const [failed, setFailed] = useState(false);
+  const sectionsRef = useRef<FormSectionsHandle>(null);
+
+  /**
+   * 还差的必填项，与后端 WebsiteSiteService 的校验一致：名称、网址、商品页地址模板；
+   * 自动发布时仓库地址、访问令牌、部署主机、用户、目标目录、私钥（令牌、私钥已保存过的留空表示沿用）；
+   * 勾了「需要人工清缓存」时要写操作说明。格式类校验仍由保存时后端提示
+   */
+  const items = useMemo<SectionItem[]>(() => {
+    if (!canEdit) return [];
+    const list: SectionItem[] = [];
+    const need = (
+      ok: boolean,
+      key: string,
+      label: string,
+      section: string,
+      reveal?: () => void,
+    ) => {
+      if (!ok)
+        list.push({ key, label, fieldId: `site-${key}`, section, reveal });
+    };
+    const has = (v: string) => !!v.trim();
+    const openTech = () => setTechOpen(true);
+    need(has(form.name), 'name', '名称', '基本信息');
+    need(!/^(https?:\/\/)?$/i.test(form.url.trim()), 'url', '网址', '基本信息');
+    need(has(form.pathTemplate), 'path', '商品页地址模板', '语言与链接');
+    if (form.publishMode === MODE_AUTO) {
+      need(has(form.repoUrl), 'repo', '仓库地址', '发布方式', openTech);
+      need(
+        has(form.repoToken) || !!site?.repoToken.configured,
+        'token',
+        '访问令牌',
+        '发布方式',
+        openTech,
+      );
+      need(has(form.deployHost), 'host', '部署主机', '发布方式', openTech);
+      need(has(form.deployUser), 'user', '部署用户', '发布方式', openTech);
+      need(has(form.deployPath), 'dir', '目标目录', '发布方式', openTech);
+      need(
+        has(form.deployKey) || !!site?.deployKey.configured,
+        'key',
+        '部署私钥',
+        '发布方式',
+        openTech,
+      );
+    }
+    if (form.needPurge)
+      need(has(form.purgeNote), 'purge', '清缓存的操作说明', '发布后清缓存');
+    return list;
+  }, [canEdit, form, site]);
+  if (failed && !items.length) setFailed(false);
+  const bad = (key: string) =>
+    failed && items.some((x) => x.key === key) ? ('error' as const) : undefined;
 
   usePageTitle(isNew ? '新建站点' : site?.name);
   const idxDirty =
@@ -693,6 +814,11 @@ const WebsiteDetailPage: React.FC = () => {
   );
 
   const save = async () => {
+    if (items.length) {
+      setFailed(true);
+      sectionsRef.current?.focus(items[0]);
+      return;
+    }
     setSaving(true);
     try {
       if (isNew) {
@@ -767,9 +893,11 @@ const WebsiteDetailPage: React.FC = () => {
   const left = (
     <div style={{ minWidth: 0 }}>
       <Section title="基本信息">
-        <Row cols={isNew ? '1fr 1fr' : '1fr 1fr 140px'}>
+        <Row cols={TWO_UP}>
           <Field label="名称">
             <Input
+              id="site-name"
+              status={bad('name')}
               value={form.name}
               onChange={(e) => set('name', e.target.value)}
               maxLength={64}
@@ -780,6 +908,8 @@ const WebsiteDetailPage: React.FC = () => {
           </Field>
           <Field label="网址">
             <Input
+              id="site-url"
+              status={bad('url')}
               value={form.url}
               onChange={(e) => set('url', e.target.value)}
               disabled={readOnly}
@@ -810,7 +940,8 @@ const WebsiteDetailPage: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: '110px 140px 1fr 32px',
+            // 前缀只填 de、/de 这类短值，两列收窄，宽度让给上线链接示例（1366 三栏时域名能在一行放下）
+            gridTemplateColumns: '96px 96px 1fr 32px',
             gap: '10px 14px',
             alignItems: 'center',
           }}
@@ -847,12 +978,16 @@ const WebsiteDetailPage: React.FC = () => {
                   fontFamily: MONO,
                   fontSize: 12,
                   color: palette.sub,
-                  wordBreak: 'break-all',
+                  minWidth: 0,
                 }}
               >
-                {/^https?:\/\/[^/\s]+/.test(form.url)
-                  ? liveUrl(form.url, l.prefix, form.pathTemplate)
-                  : '填好网址后显示'}
+                {/^https?:\/\/[^/\s]+/.test(form.url) ? (
+                  <UrlText>
+                    {liveUrl(form.url, l.prefix, form.pathTemplate)}
+                  </UrlText>
+                ) : (
+                  '填好网址后显示'
+                )}
               </span>
               {i > 0 && !readOnly ? (
                 <Button
@@ -902,6 +1037,8 @@ const WebsiteDetailPage: React.FC = () => {
             hint="完整链接 = 网址 + 语言前缀 + 模板；{slug} 为商品的链接别名，发布后锁定"
           >
             <Input
+              id="site-path"
+              status={bad('path')}
               value={form.pathTemplate}
               onChange={(e) => set('pathTemplate', e.target.value)}
               disabled={readOnly}
@@ -932,6 +1069,8 @@ const WebsiteDetailPage: React.FC = () => {
                 : '代码仓库、部署还没配置完，自动发布前要填'
             }
             defaultOpen={!techReady}
+            open={techOpen}
+            onOpenChange={setTechOpen}
           >
             <div
               style={{
@@ -948,6 +1087,8 @@ const WebsiteDetailPage: React.FC = () => {
             <Row cols="1fr 140px">
               <Field label="仓库地址">
                 <Input
+                  id="site-repo"
+                  status={bad('repo')}
                   value={form.repoUrl}
                   onChange={(e) => set('repoUrl', e.target.value)}
                   disabled={readOnly}
@@ -969,6 +1110,8 @@ const WebsiteDetailPage: React.FC = () => {
             <Row cols="1fr">
               <Field label="访问令牌">
                 <SecretInput
+                  id="site-token"
+                  status={bad('token')}
                   label="访问令牌"
                   secret={site?.repoToken}
                   value={form.repoToken}
@@ -989,9 +1132,11 @@ const WebsiteDetailPage: React.FC = () => {
               部署（SSH 同步）
               <HelpTip title={HELP.deploy} />
             </div>
-            <Row cols="1fr 110px 200px">
+            <Row cols="1fr 110px">
               <Field label="主机">
                 <Input
+                  id="site-host"
+                  status={bad('host')}
                   value={form.deployHost}
                   onChange={(e) => set('deployHost', e.target.value)}
                   disabled={readOnly}
@@ -1011,8 +1156,12 @@ const WebsiteDetailPage: React.FC = () => {
                   aria-label="端口"
                 />
               </Field>
+            </Row>
+            <Row cols="160px 1fr">
               <Field label="用户">
                 <Input
+                  id="site-user"
+                  status={bad('user')}
                   value={form.deployUser}
                   onChange={(e) => set('deployUser', e.target.value)}
                   disabled={readOnly}
@@ -1020,10 +1169,10 @@ const WebsiteDetailPage: React.FC = () => {
                   aria-label="用户"
                 />
               </Field>
-            </Row>
-            <Row cols="1fr 1fr">
               <Field label="目标目录">
                 <Input
+                  id="site-dir"
+                  status={bad('dir')}
                   value={form.deployPath}
                   onChange={(e) => set('deployPath', e.target.value)}
                   disabled={readOnly}
@@ -1032,8 +1181,12 @@ const WebsiteDetailPage: React.FC = () => {
                   aria-label="目标目录"
                 />
               </Field>
+            </Row>
+            <Row cols="1fr">
               <Field label="私钥">
                 <SecretInput
+                  id="site-key"
+                  status={bad('key')}
                   label="私钥"
                   multiline
                   secret={site?.deployKey}
@@ -1094,7 +1247,7 @@ const WebsiteDetailPage: React.FC = () => {
       </Section>
 
       <Section title="商品范围与品牌">
-        <Row cols="1fr 1fr">
+        <Row cols={TWO_UP}>
           <Field
             label="品牌"
             hint={`空表示本公司全部商品${
@@ -1152,15 +1305,16 @@ const WebsiteDetailPage: React.FC = () => {
       </Section>
 
       <Section title="售价规则">
+        {/* 主栏窄时说明换到下一行，不挤成五六行 */}
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: '140px 140px 1fr',
+            display: 'flex',
+            flexWrap: 'wrap',
             gap: 14,
-            alignItems: 'end',
+            alignItems: 'flex-end',
           }}
         >
-          <Field label="系数">
+          <Field label="系数" style={{ width: 140 }}>
             <InputNumber
               value={form.priceFactor}
               onChange={(v) => set('priceFactor', v)}
@@ -1173,10 +1327,17 @@ const WebsiteDetailPage: React.FC = () => {
               aria-label="系数"
             />
           </Field>
-          <Field label="币种">
+          <Field label="币种" style={{ width: 140 }}>
             <Input value="美元 USD" disabled aria-label="币种" />
           </Field>
-          <div style={{ fontSize: 12, color: palette.mute, paddingBottom: 6 }}>
+          <div
+            style={{
+              flex: '1 1 240px',
+              fontSize: 12,
+              color: palette.mute,
+              paddingBottom: 6,
+            }}
+          >
             售价 = 近 180 天询价最低价 × 系数 ÷ 美元汇率，四舍五入保留 2
             位；手工填的站点售价优先，没有询价时用平台参考价，都没有显示为询价
           </div>
@@ -1203,6 +1364,8 @@ const WebsiteDetailPage: React.FC = () => {
         {form.needPurge && (
           <Field label="清缓存的操作说明（确认上线时显示）">
             <Input.TextArea
+              id="site-purge"
+              status={bad('purge')}
               value={form.purgeNote}
               onChange={(e) => set('purgeNote', e.target.value)}
               autoSize={{ minRows: 2, maxRows: 6 }}
@@ -1217,6 +1380,7 @@ const WebsiteDetailPage: React.FC = () => {
 
       {idx && idxForm && (
         <Section
+          nav="收录跟踪"
           title={
             <span
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
@@ -1233,42 +1397,6 @@ const WebsiteDetailPage: React.FC = () => {
             readOnly={readOnly}
           />
         </Section>
-      )}
-
-      {canEdit && (
-        <div
-          style={{
-            position: 'sticky',
-            bottom: 0,
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: 12,
-            padding: '12px 0',
-            background: palette.canvas,
-          }}
-        >
-          <Button
-            disabled={!dirty || saving}
-            onClick={() => {
-              if (isNew) {
-                history.push('/operations/websites');
-                return;
-              }
-              setForm(base);
-              setIdxForm(idxBase);
-            }}
-          >
-            {isNew ? '取消' : '撤销修改'}
-          </Button>
-          <Button
-            type="primary"
-            loading={saving}
-            disabled={!dirty}
-            onClick={save}
-          >
-            {isNew ? '新建站点' : '保存'}
-          </Button>
-        </div>
       )}
     </div>
   );
@@ -1327,17 +1455,57 @@ const WebsiteDetailPage: React.FC = () => {
           )
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide && right ? 'minmax(0, 1fr) 380px' : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      {/* 三栏（R45）：分区目录 160、主栏、右栏 340（状态卡不进目录）；版面窄时单栏 */}
+      <FormSections
+        ref={sectionsRef}
+        items={items}
+        tone={failed ? 'error' : isNew ? 'neutral' : 'warn'}
+        callout={!isNew || failed}
+        side={right}
+        // 页头有说明行（已有站点）才会吸顶；新建时目录停在顶栏下
+        stickyTop={site ? STUCK_HEADER_BOTTOM + 16 : undefined}
       >
         {left}
-        {right}
-      </div>
+      </FormSections>
+      {canEdit && (
+        <div
+          style={{
+            position: 'sticky',
+            bottom: 0,
+            zIndex: 10,
+            display: 'flex',
+            justifyContent: 'flex-end',
+            gap: 12,
+            marginTop: 4,
+            padding: '14px 24px',
+            borderRadius: 16,
+            background: palette.sidebar,
+            border: `1px solid ${palette.hairline}`,
+          }}
+        >
+          <Button
+            disabled={!dirty || saving}
+            onClick={() => {
+              if (isNew) {
+                history.push('/operations/websites');
+                return;
+              }
+              setForm(base);
+              setIdxForm(idxBase);
+            }}
+          >
+            {isNew ? '取消' : '撤销修改'}
+          </Button>
+          <Button
+            type="primary"
+            loading={saving}
+            disabled={!dirty}
+            onClick={save}
+          >
+            {isNew ? '新建站点' : '保存'}
+          </Button>
+        </div>
+      )}
       {site && (
         <CategoryMapModal
           siteId={site.id}

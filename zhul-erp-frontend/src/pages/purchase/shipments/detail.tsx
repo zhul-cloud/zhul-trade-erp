@@ -1,4 +1,4 @@
-import { history, Link, useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis, PackageCheck, Pencil } from 'lucide-react';
@@ -13,11 +13,10 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   ArrivalCell,
@@ -47,7 +46,6 @@ const ShipmentDetailPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [d, setD] = useState<Detail>();
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<'edit' | 'void' | 'accept'>();
@@ -122,11 +120,16 @@ const ShipmentDetailPage: React.FC = () => {
         sub={
           <>
             {s.supplierName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[{ no: s.poNo, href: WAREHOUSE_PATHS.order(s.poId) }]}
-            />{' '}
-            · {s.purchaserName ?? '—'} ·{' '}
+            {hasSourceNo([{ no: s.poNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[{ no: s.poNo, href: WAREHOUSE_PATHS.order(s.poId) }]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {s.purchaserName ?? '—'} ·{' '}
             {formatDateTime(s.createTime).slice(0, 16)} 创建
           </>
         }
@@ -182,7 +185,6 @@ const ShipmentDetailPage: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(d.related)} />
@@ -190,19 +192,9 @@ const ShipmentDetailPage: React.FC = () => {
           </>
         }
       >
+        {/* 采购订单在页头「来源单号」和关联单据卡，基本信息不再写第三遍（UI-139 C14） */}
         <InfoGrid
           items={[
-            {
-              label: '采购订单',
-              value: (
-                <Link
-                  to={WAREHOUSE_PATHS.order(s.poId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {s.poNo}
-                </Link>
-              ),
-            },
             {
               label: '快递 · 单号',
               value: trackingText(s.carrier, s.trackingNo),
@@ -255,6 +247,12 @@ const ShipmentDetailPage: React.FC = () => {
           remark={s.note}
           editable={!voided && !!access.purchaseShipments}
           filesEditable={inTransit && canShip}
+          // 后端只允许在途时改附件：入库后把原因写在上传入口的位置，不让人找不到入口（UI-139 C14）
+          filesLockedReason={
+            !voided && !inTransit && canShip
+              ? '已入库，附件不能再改'
+              : undefined
+          }
           onAttach={(ids) => shipmentApi.attach(s.id, ids)}
           onRemove={(fid) => shipmentApi.removeAttachment(s.id, fid)}
           onRemark={(text) => shipmentApi.remark(s.id, text)}

@@ -1,18 +1,10 @@
 import { useSearchParams } from '@umijs/max';
-import {
-  Alert,
-  App,
-  Button,
-  Drawer,
-  Segmented,
-  Space,
-  Table,
-  Upload,
-} from 'antd';
+import { Alert, App, Button, Drawer, Segmented, Space, Table } from 'antd';
 import dayjs from 'dayjs';
-import { Eye, Inbox, Undo2 } from 'lucide-react';
+import { Eye, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { Dropzone } from '@/components/Dropzone';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import {
@@ -211,10 +203,8 @@ const HistoryMigrationPage: React.FC = () => {
       />
 
       <Card title="迁移包" style={{ marginBottom: 16 }}>
-        <Upload.Dragger
+        <Dropzone
           accept=".zip"
-          showUploadList={false}
-          disabled={uploading}
           beforeUpload={(file) => {
             setUploading(true);
             uploadBundle(file)
@@ -225,17 +215,10 @@ const HistoryMigrationPage: React.FC = () => {
               .finally(() => setUploading(false));
             return false;
           }}
-        >
-          <p className="ant-upload-drag-icon">
-            <Inbox size="1em" />
-          </p>
-          <p className="ant-upload-text">
-            {uploading ? '正在上传…' : '点击或拖入迁移包（pack.js 打出的 zip）'}
-          </p>
-          <p className="ant-upload-hint">
-            同一个包重复上传不会重复保存；页面刷新后重新上传即可
-          </p>
-        </Upload.Dragger>
+          busyText={uploading ? '正在上传…' : undefined}
+          title="点击或拖入迁移包（pack.js 打出的 zip）"
+          hint="同一个包重复上传不会重复保存；页面刷新后重新上传即可"
+        />
 
         {bundle && (
           <div style={{ marginTop: 16 }}>

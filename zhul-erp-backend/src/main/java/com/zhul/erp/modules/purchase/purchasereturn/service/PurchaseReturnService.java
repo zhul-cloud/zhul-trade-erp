@@ -673,6 +673,23 @@ public class PurchaseReturnService {
     // ---------------------------------------------------------------- 查看
 
     public PageResult<PurchaseReturnVO> page(PurchaseReturnQuery q) {
+        LambdaQueryWrapper<PurchaseReturnDO> w = pageWrapper(q);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = mapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toVos(mapper.selectList(w), false));
+    }
+
+    /** 符合列表条件的张数（含数据权限），口径同 page */
+    public long count(PurchaseReturnQuery q) {
+        return mapper.selectCount(pageWrapper(q));
+    }
+
+    private LambdaQueryWrapper<PurchaseReturnDO> pageWrapper(PurchaseReturnQuery q) {
         LambdaQueryWrapper<PurchaseReturnDO> w = scoped();
         if (q.getStatus() != null) {
             w.eq(PurchaseReturnDO::getStatus, q.getStatus());
@@ -717,14 +734,7 @@ public class PurchaseReturnService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = mapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(mapper.selectList(w), false));
+        return w;
     }
 
     /** 页签数量（待寄出、已寄出）；菜单显示待寄出数量 */
@@ -808,6 +818,12 @@ public class PurchaseReturnService {
                 .collect(Collectors.toMap(ReceivingDiscrepancyDO::getId, d -> d));
         Map<Long, String> users = lookups.userNames(rows.stream().flatMap(p -> Stream.of(p.getOwnerId(), p.getPayerId()))
                 .filter(Objects::nonNull).distinct().toList());
+        // 详情：按采购订单行取单价，算退货金额（列表不需要，不多查）
+        Map<Long, BigDecimal> poItemPrices = new HashMap<>();
+        if (full) {
+            pos.keySet().forEach(poId -> support.poItems(poId).stream().filter(i -> i.getUnitPrice() != null)
+                    .forEach(i -> poItemPrices.put(i.getId(), i.getUnitPrice())));
+        }
         List<PurchaseReturnVO> out = new ArrayList<>(rows.size());
         for (PurchaseReturnDO p : rows) {
             PurchaseReturnVO v = new PurchaseReturnVO();
@@ -876,6 +892,11 @@ public class PurchaseReturnService {
                 x.setStockStatusName(i.getStockStatus() == null ? null : i.getStockStatus() == InvConstants.DEFECTIVE ? "不良" : "合格");
                 x.setDiscrepancyId(i.getDiscrepancyId());
                 x.setDiscrepancyName(d == null ? null : WarehouseConstants.DIFF_TYPE_NAMES.get(d.getType()) + " " + d.getQuantity());
+                BigDecimal price = i.getPoItemId() == null ? null : poItemPrices.get(i.getPoItemId());
+                if (price != null) {
+                    x.setUnitPrice(price);
+                    x.setAmount(lineAmount(price, i.getQuantity()));
+                }
                 return x;
             }).toList();
             v.setItems(lines);
@@ -893,6 +914,14 @@ public class PurchaseReturnService {
             out.add(v);
         }
         return out;
+    }
+
+    /** 退货金额 = 采购单价 × 数量，HALF_UP 保留 2 位（财务规则：只在最终结果舍入） */
+    static BigDecimal lineAmount(BigDecimal unitPrice, Integer quantity) {
+        if (unitPrice == null || quantity == null) {
+            return null;
+        }
+        return unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private static <T> Map<Long, String> byIds(List<Long> ids, java.util.function.Function<List<Long>, List<T>> loader,

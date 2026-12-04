@@ -339,17 +339,32 @@ class SourcingContractTest extends InquiryContractSupport {
         assertEquals(2, history.path("records").get(0).path("recordCount").asInt());
         assertEquals("通用变频器", history.path("records").get(0).path("category").asText(), "品类取自型号明细：「变频器」关联到的品类名");
         assertTrue(history.path("records").get(0).path("records").findValuesAsText("shopName").contains("明和电气"), "管理员可以看到店铺");
-        assertEquals(1, ok(call(json(post(HISTORY + "/page"), "{\"model\":\"e84 dgdv\",\"noStock\":false}"), admin)).path("total").asInt(),
-                "只看有价");
-        JsonNode noStock = ok(call(json(post(HISTORY + "/page"), "{\"noStock\":true}"), admin));
-        assertEquals(1, noStock.path("total").asInt(), "只看无货：" + noStock);
-        assertTrue(noStock.path("records").get(0).path("minPriceCny").asText("").isEmpty()
-                || noStock.path("records").get(0).path("minPriceCny").isNull(), "无货的分组没有价格：" + noStock);
-        JsonNode masked = ok(call(json(post(HISTORY + "/page"), "{\"model\":\"e84 dgdv\"}"), lin)).path("records").get(0).path("records");
-        assertEquals(2, masked.size());
-        assertTrue(masked.findValues("channel").isEmpty(), "没有「查看货源信息」看不到平台：" + masked);
-        assertTrue(masked.findValues("shopName").isEmpty(), "没有「查看货源信息」看不到店铺：" + masked);
-        assertEquals(403, perform(json(post(HISTORY + "/page"), "{}"), token("it_wang")).getStatus(), "兼职采购看不到询价记录");
+        // 品牌显示品牌档案的正式名，不用录入时的写法（UI-139 第 4 批）
+        // 测试库是持久的，先清掉上次留下的同名品牌，用例结束再删，保证可重复执行
+        jdbc.update("delete from product_brand where tenant_id = 0 and brand_name = 'Zhul History Brand'");
+        jdbc.update("insert into product_brand (tenant_id, brand_name) values (0, 'Zhul History Brand')");
+        long brandId = jdbc.queryForObject(
+                "select id from product_brand where tenant_id = 0 and brand_name = 'Zhul History Brand'", Long.class);
+        try {
+            String modelKey = history.path("records").get(0).path("modelKey").asText();
+            jdbc.update("update sourcing_quote set brand_key = ?, brand = '历史写法' where model_key = ?", "#" + brandId, modelKey);
+            JsonNode renamed = ok(call(json(post(HISTORY + "/page"), "{\"model\":\"e84 dgdv\"}"), admin)).path("records").get(0);
+            assertEquals("Zhul History Brand", renamed.path("brand").asText());
+            assertTrue(renamed.path("records").findValuesAsText("brand").stream().allMatch("Zhul History Brand"::equals), "明细也用正式名");
+            assertEquals(1, ok(call(json(post(HISTORY + "/page"), "{\"model\":\"e84 dgdv\",\"noStock\":false}"), admin)).path("total").asInt(),
+                    "只看有价");
+            JsonNode noStock = ok(call(json(post(HISTORY + "/page"), "{\"noStock\":true}"), admin));
+            assertEquals(1, noStock.path("total").asInt(), "只看无货：" + noStock);
+            assertTrue(noStock.path("records").get(0).path("minPriceCny").asText("").isEmpty()
+                    || noStock.path("records").get(0).path("minPriceCny").isNull(), "无货的分组没有价格：" + noStock);
+            JsonNode masked = ok(call(json(post(HISTORY + "/page"), "{\"model\":\"e84 dgdv\"}"), lin)).path("records").get(0).path("records");
+            assertEquals(2, masked.size());
+            assertTrue(masked.findValues("channel").isEmpty(), "没有「查看货源信息」看不到平台：" + masked);
+            assertTrue(masked.findValues("shopName").isEmpty(), "没有「查看货源信息」看不到店铺：" + masked);
+            assertEquals(403, perform(json(post(HISTORY + "/page"), "{}"), token("it_wang")).getStatus(), "兼职采购看不到询价记录");
+        } finally {
+            jdbc.update("delete from product_brand where id = ?", brandId);
+        }
     }
 
     private long recommendedCost(long inq) throws Exception {

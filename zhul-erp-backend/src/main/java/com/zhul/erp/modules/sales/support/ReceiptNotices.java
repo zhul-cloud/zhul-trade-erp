@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.sales.support;
 
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
 import com.zhul.erp.modules.system.notification.constants.NotificationNode;
 import com.zhul.erp.modules.system.notification.support.Notice;
@@ -8,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
 import java.util.List;
 
 /** 收款相关的通知（spec system/notification「收款通知」） */
@@ -34,6 +34,6 @@ public class ReceiptNotices {
     }
 
     static String money(String currency, BigDecimal amount) {
-        return currency + " " + (amount == null ? "0.00" : new DecimalFormat("#,##0.00").format(amount));
+        return MoneyText.of(currency, amount);
     }
 }
