@@ -63,9 +63,8 @@ it('没勾选时不显示提交，勾选后顶部出现已选、合计与提交�
     (screen.getByRole('button', { name: /提交报销单/ }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  expect(
-    screen.getAllByText('1 项还没截图，补传后才能提交').length,
-  ).toBeGreaterThan(0);
+  expect(screen.getAllByText('1 项还没截图，补传后才能提交')).toHaveLength(1);
+  expect(screen.getByText('有项目缺截图')).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByText('取消选择'));
   });

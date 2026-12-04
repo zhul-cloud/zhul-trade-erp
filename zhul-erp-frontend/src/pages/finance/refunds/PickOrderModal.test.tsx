@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
 import PickOrderModal from './PickOrderModal';
@@ -15,13 +21,13 @@ jest.mock('./service', () => ({
 
 const refundableOrders = refundApi.refundableOrders as jest.Mock;
 
-const order = (soId: number, refundable: number) => ({
+const order = (soId: number, refundable: number, received = 100) => ({
   soId,
   soNo: `SO2026110100${soId}`,
   customerName: 'ACME',
   currencyCode: 'USD',
   totalAmount: 100,
-  received: 100,
+  received,
   refundable,
 });
 
@@ -70,19 +76,39 @@ it('打开时取第 1 页可退订单，已退完的置灰写明', async () => {
   expect(done.closest('.ant-select-item-option-disabled')).not.toBeNull();
 });
 
+/** 复审：可退为 0 不一定是退完了，迁移订单只有收款状态、到账全是代收的，货款为 0，不能写「已全部退款」 */
+it('已到账货款为 0 的写没有可退的货款并置灰，不写已全部退款', async () => {
+  refundableOrders.mockResolvedValue({
+    total: 1,
+    records: [order(3, 0, 0)],
+  });
+  await renderModal();
+  await openSelect();
+  const none = screen.getByText(/SO20261101003 · ACME · 没有可退的货款/);
+  expect(none.closest('.ant-select-item-option-disabled')).not.toBeNull();
+  expect(screen.queryByText(/已全部退款/)).toBeNull();
+});
+
 it('输入关键词按后端搜索，选中后下一步带出订单', async () => {
   refundableOrders.mockResolvedValue({ total: 1, records: [order(1, 70)] });
   const onPick = await renderModal();
   await act(async () => {
     fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'AC' },
+    });
+    fireEvent.change(screen.getByRole('combobox'), {
       target: { value: 'ACME' },
     });
   });
-  expect(refundableOrders).toHaveBeenLastCalledWith({
-    keyword: 'ACME',
-    page: 1,
-    pageSize: 20,
-  });
+  // 输入停下后才搜，连续输入只请求最后一次
+  await waitFor(() =>
+    expect(refundableOrders).toHaveBeenLastCalledWith({
+      keyword: 'ACME',
+      page: 1,
+      pageSize: 20,
+    }),
+  );
+  expect(refundableOrders).toHaveBeenCalledTimes(2);
   await openSelect();
   await act(async () => {
     fireEvent.click(screen.getByText(/SO20261101001 · ACME/));

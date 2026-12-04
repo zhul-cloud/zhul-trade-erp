@@ -575,8 +575,9 @@ const PendingTab: React.FC<{
               <ReasonButton
                 loading={saving}
                 disabledReason={
+                  // 左侧已写明几项缺截图，按钮原因只写一句，不重复
                   missing > 0
-                    ? `${missing} 项还没截图，补传后才能提交`
+                    ? '有项目缺截图'
                     : total <= 0
                       ? '合计须大于 0 才能提交'
                       : undefined

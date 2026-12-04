@@ -146,12 +146,12 @@ export interface WithdrawBody {
   remark?: string;
 }
 
-/** 转出方式：银行汇款或其他（支付宝、微信等） */
 /** 手工调整余额的方向（后端 FinanceConstants.ADJUST_INCREASE / ADJUST_DECREASE） */
 export const ADJUST_DIRECTION = { INCREASE: 1, DECREASE: 2 } as const;
 export type AdjustDirection =
   (typeof ADJUST_DIRECTION)[keyof typeof ADJUST_DIRECTION];
 
+/** 转出方式：银行汇款或其他（支付宝、微信等） */
 export const WITHDRAW_METHODS = [
   { value: '银行汇款', method: 2 },
   { value: '支付宝', method: 4 },

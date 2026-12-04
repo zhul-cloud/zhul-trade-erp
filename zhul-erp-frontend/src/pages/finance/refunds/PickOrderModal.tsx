@@ -1,5 +1,5 @@
 import { Modal, Select } from 'antd';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FieldLabel from '@/components/FieldLabel';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -10,13 +10,16 @@ import { type RefundableOrder, refundApi } from './service';
 const PAGE_SIZE = 20;
 /** 下拉滚到离底部不到这么多像素时加载下一页 */
 const LOAD_MORE_GAP = 40;
+/** 输入停下这么久再搜，避免每敲一个字请求一次 */
+const SEARCH_DELAY = 300;
 
 export const PICK_HELP = '只列已有到账的有效订单；可退金额不含多收和代收';
 
 /**
  * 登记退款第一步：选订单。后端按「有效 + 已有到账」过滤、按订单号 / PI 编号 / 客户搜索并分页，
  * 下拉滚到底加载下一页（UI-139 第 5 批：原来只取订单列表前 20 张再在前端过滤，可退订单不在前 20 张时选不到）。
- * 已全部退完的订单置灰并写明。
+ * 不能退的置灰并写明：已到账的货款为 0（如迁移订单只有收款状态、到账全是代收）写「没有可退的货款」，
+ * 有货款但已退完写「已全部退款」。
  */
 const PickOrderModal: React.FC<{
   open: boolean;
@@ -32,6 +35,7 @@ const PickOrderModal: React.FC<{
   const [error, setError] = useState<string>();
   const [soId, setSoId] = useState<number>();
   const latest = useLatestRequest();
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   /** 取第 p 页：第 1 页替换，之后追加；只认最后一次请求 */
   const load = useCallback(
@@ -68,18 +72,22 @@ const PickOrderModal: React.FC<{
     setSoId(undefined);
     setKeyword('');
     load('', 1);
+    return () => clearTimeout(searchTimer.current);
   }, [open, load]);
 
   const more = rows.length < total;
   const options = rows.map((o) => {
-    const done = Number(o.refundable) <= 0;
+    const noGoods = Number(o.received) <= 0;
+    const done = noGoods || Number(o.refundable) <= 0;
     return {
       value: o.soId,
       disabled: done,
       label: `${o.soNo} · ${o.customerName || '—'} · ${
-        done
-          ? '已全部退款'
-          : `可退 ${formatAmount(o.refundable, o.currencyCode)}`
+        noGoods
+          ? '没有可退的货款'
+          : done
+            ? '已全部退款'
+            : `可退 ${formatAmount(o.refundable, o.currencyCode)}`
       }`,
     };
   });
@@ -109,8 +117,12 @@ const PickOrderModal: React.FC<{
         showSearch={{
           filterOption: false,
           onSearch: (v) => {
-            setKeyword(v);
-            load(v, 1);
+            clearTimeout(searchTimer.current);
+            // 关键词与列表一起换，滚动加载下一页时不会把新关键词的第 2 页接到旧结果后面
+            searchTimer.current = setTimeout(() => {
+              setKeyword(v);
+              load(v, 1);
+            }, SEARCH_DELAY);
           },
         }}
         notFoundContent={

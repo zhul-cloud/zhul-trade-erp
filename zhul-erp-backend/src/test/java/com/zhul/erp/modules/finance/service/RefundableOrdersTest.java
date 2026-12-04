@@ -109,16 +109,17 @@ class RefundableOrdersTest {
     }
 
     @Test
-    void onlyActiveOrdersWithReceipts_tenantWrittenIntoSubquery() {
+    void onlyActiveOrdersWithReceipts_tenantBoundInSubquery() {
         ArgumentCaptor<LambdaQueryWrapper<SalesOrderDO>> w = stubPage(List.of());
         service.refundableOrders(new RefundableOrderQuery());
         verify(orderMapper).selectPage(any(), w.capture());
         String sql = w.getValue().getCustomSqlSegment();
         assertThat(sql).contains("status").contains("deleted_at IS NULL").contains("receipt_status IN")
-                .contains("SELECT id FROM proforma_invoice WHERE tenant_id = 7 AND receipt_status IN ("
-                        + SalesConstants.RECEIPT_PARTIAL + ", " + SalesConstants.RECEIPT_PAID + ")")
+                .contains("pi_id IN (SELECT id FROM proforma_invoice WHERE tenant_id =")
+                .doesNotContain("tenant_id = 7")
                 .contains("ORDER BY sales_date DESC,id DESC");
-        assertThat(w.getValue().getParamNameValuePairs()).containsValues(7, SalesConstants.SO_ACTIVE, SalesConstants.SO_FROM_PI);
+        assertThat(w.getValue().getParamNameValuePairs()).containsValues(7, SalesConstants.SO_ACTIVE, SalesConstants.SO_FROM_PI,
+                SalesConstants.RECEIPT_PARTIAL, SalesConstants.RECEIPT_PAID);
     }
 
     @Test

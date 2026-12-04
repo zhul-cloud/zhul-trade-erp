@@ -95,21 +95,22 @@ public class CustomerRefundService {
     /**
      * 登记退款时选订单（UI-139）：有效订单里已有到账的（PI 转成的看 PI 的收款状态，手动、费用订单看订单自己的），
      * 按订单号、PI 编号、客户名称或简称搜索，销售日期倒序分页。每张带出最多还能退（口径同 refundable），已退完的为 0。
-     * 退款管理按财务授权查看本租户全部订单，不按销售数据范围过滤（同 requireSalesScope）。
+     * 接口要求退款编辑权限且能进退款管理菜单（见 CustomerRefundController），按财务授权查看本租户全部订单，
+     * 不按销售数据范围过滤；与 requireSalesScope 能进退款管理菜单即放开数据范围一致。
      */
     public PageResult<RefundableOrderVO> refundableOrders(RefundableOrderQuery q) {
         int tenant = PiStore.tenantId();
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 50);
-        // 子查询只拼整数常量，租户条件显式写上
-        String paidPis = "SELECT id FROM proforma_invoice WHERE tenant_id = " + tenant + " AND receipt_status IN ("
-                + SalesConstants.RECEIPT_PARTIAL + ", " + SalesConstants.RECEIPT_PAID + ")";
         LambdaQueryWrapper<SalesOrderDO> w = new LambdaQueryWrapper<SalesOrderDO>()
                 .eq(SalesOrderDO::getTenantId, tenant)
                 .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
                 .isNull(SalesOrderDO::getDeletedAt)
                 .and(x -> x.and(m -> m.ne(SalesOrderDO::getSource, SalesConstants.SO_FROM_PI)
                                 .in(SalesOrderDO::getReceiptStatus, SalesConstants.RECEIPT_PARTIAL, SalesConstants.RECEIPT_PAID))
-                        .or().inSql(SalesOrderDO::getPiId, paidPis));
+                        // 子查询的租户条件显式写上，全部参数绑定
+                        .or().apply("pi_id IN (SELECT id FROM proforma_invoice WHERE tenant_id = {0}"
+                                + " AND receipt_status IN ({1}, {2}))",
+                                tenant, SalesConstants.RECEIPT_PARTIAL, SalesConstants.RECEIPT_PAID));
         if (StringUtils.hasText(q.getKeyword())) {
             String k = q.getKeyword().trim();
             w.and(x -> x.like(SalesOrderDO::getSoNo, k)

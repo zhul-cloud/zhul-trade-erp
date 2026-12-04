@@ -1162,8 +1162,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
           type="warning"
           showIcon
           icon={<TriangleAlert size="1em" />}
-          title="已收齐，这张水单可能是重复上传"
-          description={`重复的请业务员在 ${pi.no} 的收款记录里删除这张水单；客户确实多付的，登记后多出部分记为预收`}
+          title="已收齐，待确认水单可能是重复上传"
+          description={`重复的请业务员在 ${pi.no} 的收款记录里删除重复的水单；客户确实多付的，登记后多出部分记为预收`}
           style={{ marginBottom: 16 }}
         />
       )}

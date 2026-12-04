@@ -175,12 +175,12 @@ it('已收齐还有待确认水单：标题为核对水单，提醒可能重复'
     review: true,
   });
   expect(screen.getByText('核对水单')).toBeTruthy();
-  expect(screen.getByText('已收齐，这张水单可能是重复上传')).toBeTruthy();
+  expect(screen.getByText('已收齐，待确认水单可能是重复上传')).toBeTruthy();
   expect(screen.getByText(/PI20261118001 的收款记录里删除/)).toBeTruthy();
 });
 
 it('没收齐时不提醒重复', async () => {
   await renderModal(jest.fn());
   expect(screen.getByText('登记到账')).toBeTruthy();
-  expect(screen.queryByText('已收齐，这张水单可能是重复上传')).toBeNull();
+  expect(screen.queryByText('已收齐，待确认水单可能是重复上传')).toBeNull();
 });
