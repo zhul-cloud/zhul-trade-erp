@@ -100,3 +100,42 @@ it('改型号后与已建档商品重复：确认并入后带 confirmMerge 再�
     confirmMerge: true,
   });
 });
+
+/** 品牌没认出、后端给了相近的已有品牌（如 Siemen → Siemens）的待审核候选 */
+const unresolved = (similarBrandId: number) => ({
+  ...candidate,
+  brandId: null,
+  brandName: null,
+  brandText: 'Siemen',
+  usedByOrders: false,
+  references: {},
+  similarBrandId,
+  similarBrandName: 'Siemens',
+  similarBrandText: '相近：Siemens（拼写接近）',
+});
+
+it('相近品牌在可选品牌里：默认设为它的别名并说明', async () => {
+  (candidateApi.detail as jest.Mock).mockResolvedValue(unresolved(8));
+  (candidateApi.approve as jest.Mock).mockResolvedValue({});
+  renderDrawer();
+  expect(await screen.findByText(/已默认设为它的别名/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: /通过建档/ }));
+  await waitFor(() => expect(candidateApi.approve).toHaveBeenCalled());
+  expect((candidateApi.approve as jest.Mock).mock.calls[0][1]).toMatchObject({
+    brandMode: 'ALIAS',
+    brandId: 8,
+  });
+});
+
+it('相近品牌不在可选品牌里：仍默认新建品牌', async () => {
+  (candidateApi.detail as jest.Mock).mockResolvedValue(unresolved(99));
+  (candidateApi.approve as jest.Mock).mockResolvedValue({});
+  renderDrawer();
+  fireEvent.click(await screen.findByRole('button', { name: /通过建档/ }));
+  await waitFor(() => expect(candidateApi.approve).toHaveBeenCalled());
+  expect((candidateApi.approve as jest.Mock).mock.calls[0][1]).toMatchObject({
+    brandMode: 'NEW',
+    brandName: 'Siemen',
+  });
+  expect(screen.queryByText(/已默认/)).toBeNull();
+});

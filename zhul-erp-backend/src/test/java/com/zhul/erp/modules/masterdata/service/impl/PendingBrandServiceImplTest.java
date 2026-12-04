@@ -257,4 +257,27 @@ class PendingBrandServiceImplTest {
         assertThat(saved.getValue().getText()).isEqualTo("N/A");
         verify(docTexts, never()).normalize(any(), any());
     }
+
+    private static ProductBrandDO brandOf(long id, String name) {
+        ProductBrandDO b = new ProductBrandDO();
+        b.setId(id);
+        b.setBrandName(name);
+        return b;
+    }
+
+    @Test
+    void similarBrand_preselectsOnlyClearSuggestion() {
+        when(brandMapper.selectList(any())).thenReturn(List.of(brandOf(1L, "Schneider Electric"),
+                brandOf(2L, "Mitsubishi Electric"), brandOf(3L, "Phoenix Contact"), brandOf(4L, "Beckhoff")));
+
+        // 原文是品牌名的首个完整单词、拼写只差一两个字母、写法只差符号：建议明确，可默认选中
+        assertThat(service.similarBrand("Schneider")).extracting("brandId", "preselect").containsExactly(1L, true);
+        assertThat(service.similarBrand("Beckhof")).extracting("brandId", "preselect").containsExactly(4L, true);
+        assertThat(service.similarBrand("Phoenix-Contact")).extracting("brandId", "preselect").containsExactly(3L, true);
+        // 通用词只被一个品牌包含、但不是首词：只提示
+        assertThat(service.similarBrand("Contact")).extracting("brandId", "preselect").containsExactly(3L, false);
+        // 同时与多个品牌相近：不给建议
+        assertThat(service.similarBrand("Electric")).isNull();
+        assertThat(service.similarBrand("Zxqwv")).isNull();
+    }
 }
