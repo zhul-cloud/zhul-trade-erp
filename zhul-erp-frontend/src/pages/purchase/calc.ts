@@ -67,3 +67,13 @@ export const termsText = (terms: PaymentTerm[]) => {
 
 export const termsTotal = (terms: PaymentTerm[]) =>
   round2(terms.reduce((s, t) => s + (Number(t.percent) || 0), 0));
+
+/**
+ * 型号行像不像运费、快递费这类费用（UI-139 第 4 批：采购订单把「DHL运费」录成型号行，计入了货款、登记发货时还要发 1 件）。
+ * 只认费用词，不认快递公司名：工控产品里 UPS 是不间断电源，「DHL」「UPS」单独出现不算。
+ * 费用应录在「其他费用与优惠」里；这里只做前端提示和下单前拦截，后端校验另做。
+ */
+const FEE_LIKE =
+  /运费|快递费|物流费|邮费|运输费|freight|shipping\s*(cost|fee|charge)/i;
+export const isFeeLikeModel = (model?: string | null) =>
+  !!model && FEE_LIKE.test(model);

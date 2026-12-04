@@ -2,6 +2,7 @@ import {
   bargainOf,
   defaultPrice,
   invoiceCostOf,
+  isFeeLikeModel,
   netPrice,
   rateOf,
   termsText,
@@ -65,5 +66,22 @@ describe('purchase calc', () => {
     expect(defaultPrice(700, 7.1)).toBe(98.59);
     expect(defaultPrice(null, 1)).toBeNull();
     expect(bargainOf(500, defaultPrice(500, 1), 3, 1)).toBe(0);
+  });
+});
+
+/** UI-139 第 4 批：采购订单把「DHL运费」录成型号行 */
+describe('isFeeLikeModel', () => {
+  it('费用词算运费类', () => {
+    expect(isFeeLikeModel('DHL运费')).toBe(true);
+    expect(isFeeLikeModel('顺丰快递费')).toBe(true);
+    expect(isFeeLikeModel('Freight charge')).toBe(true);
+    expect(isFeeLikeModel('Shipping Cost')).toBe(true);
+  });
+  it('只有快递公司名或普通型号不算（UPS 是不间断电源）', () => {
+    expect(isFeeLikeModel('UPS-1000VA')).toBe(false);
+    expect(isFeeLikeModel('DHL')).toBe(false);
+    expect(isFeeLikeModel('6ES7214-1AG40-0XB0')).toBe(false);
+    expect(isFeeLikeModel('')).toBe(false);
+    expect(isFeeLikeModel(undefined)).toBe(false);
   });
 });

@@ -20,7 +20,7 @@ import EllipsisText from '@/components/EllipsisText';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { fillWidth } from '@/components/TableColumns';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   PR_STATUS_TONE,
@@ -48,7 +48,6 @@ const ReturnReceiptDetail: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [r, setR] = useState<ReturnReceipt>();
   const [th, setTh] = useState<SalesReturn>();
   const [error, setError] = useState<string>();
@@ -361,7 +360,7 @@ const ReturnReceiptDetail: React.FC = () => {
           </>
         }
       />
-      <DocColumns wide={wide} side={<>{side}</>}>
+      <DocColumns side={side}>
         {info}
         {wideSections}
       </DocColumns>

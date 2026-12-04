@@ -33,6 +33,7 @@ import DocModelCell, {
   DocDescription,
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
+import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
 import SourceNos from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
@@ -2058,17 +2059,20 @@ const OrderDetail: React.FC = () => {
         extra={headerActions}
       />
       {notices}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide
-            ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-            : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      {/* 上半两栏、明细等宽内容在下方通栏（单据页统一规范「明细很宽的单据」）；断点在 DocColumns 里（用户决定 7） */}
+      <DocColumns
+        side={
+          replacement ? (
+            replacementCards
+          ) : (
+            <>
+              {receipts}
+              {!fee && marginCard}
+            </>
+          )
+        }
       >
-        <div style={{ minWidth: 0, display: 'grid', gap: 16 }}>
+        <div style={{ display: 'grid', gap: 16 }}>
           {info}
           {!fee && stepper}
           <ChainCard
@@ -2078,17 +2082,7 @@ const OrderDetail: React.FC = () => {
             style={{ marginBottom: 0 }}
           />
         </div>
-        <div style={{ minWidth: 0 }}>
-          {replacement ? (
-            replacementCards
-          ) : (
-            <>
-              {receipts}
-              {!fee && marginCard}
-            </>
-          )}
-        </div>
-      </div>
+      </DocColumns>
       {itemsSection}
       {(afterSales.length > 0 ||
         (!fee && (o.partialCancels?.length ?? 0) > 0)) && (

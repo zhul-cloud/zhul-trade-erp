@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
 import { PaneContext } from '@/components/PageTabs/hooks';
@@ -11,6 +17,20 @@ jest.mock('@umijs/max', () => ({
 jest.mock('@/components/PageTabs/store', () => ({
   tabsActions: { setDirty: jest.fn() },
 }));
+// FileName 用自动 JSX 运行时（不引入 React），测试环境按经典运行时编译会报错，这里换成纯文字
+jest.mock('@/components/FileName', () => ({
+  __esModule: true,
+  default: (p: { name: string }) =>
+    require('react').createElement('span', null, p.name),
+}));
+jest.mock('@/pages/warehouse/service', () => ({
+  ...jest.requireActual('@/pages/warehouse/service'),
+  attachmentApi: { blobUrl: jest.fn(), upload: jest.fn() },
+}));
+
+const { attachmentApi } = jest.requireMock('@/pages/warehouse/service') as {
+  attachmentApi: { blobUrl: jest.Mock };
+};
 
 const { tabsActions } = jest.requireMock('@/components/PageTabs/store') as {
   tabsActions: { setDirty: jest.Mock };
@@ -76,4 +96,115 @@ it('保存失败时仍保持未保存，取消编辑后撤销', async () => {
   expect(last()).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
   expect(last()).toBe(false);
+});
+
+// ---------------------------------------------------------------- UI-139 C14：附件卡统一写法
+
+const file = (id: number, kind: number, fileName: string) => ({
+  id,
+  kind,
+  fileName,
+  fileSize: 1,
+  contentType: '',
+});
+
+const mountFiles = (props: Record<string, unknown>) =>
+  render(
+    h(
+      App,
+      null,
+      h(
+        PaneContext.Provider,
+        { value: { entryKey: 'e2', active: true } },
+        h(DocFilesCard, {
+          editable: true,
+          onRemark: jest.fn(),
+          onChanged: () => {},
+          ...props,
+        }),
+      ),
+    ),
+  );
+
+it('支持的格式不常显，删除是悬停出现的图标按钮，不是常显的红字', () => {
+  mountFiles({
+    ownerType: 'PAYMENT',
+    files: [file(1, 3, '水单.pdf')],
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+  });
+  expect(screen.queryByText(/可以上传图片/)).toBeNull();
+  expect(screen.getByText('上传')).toBeTruthy();
+  const del = screen.getByRole('button', { name: '删除 水单.pdf' });
+  expect(del.className).toContain('zhul-file-del');
+  expect(screen.queryByText('删除')).toBeNull();
+});
+
+it('附件不能改时在上传入口的位置写原因', () => {
+  mountFiles({
+    ownerType: 'SHIPMENT',
+    files: [],
+    filesEditable: false,
+    filesLockedReason: '已入库，附件不能再改',
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+  });
+  expect(screen.getByText('已入库，附件不能再改')).toBeTruthy();
+  expect(screen.queryByText('上传')).toBeNull();
+});
+
+it('分组：上传在卡片右上角，没有附件的组不占位、不写「暂无」', () => {
+  const group = (label: string, files: ReturnType<typeof file>[]) => ({
+    label,
+    ownerType: 'RECEIPT' as const,
+    files,
+    editable: true,
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+  });
+  const { unmount } = mountFiles({
+    groups: [group('验收照片', [file(2, 3, '验收.pdf')])],
+  });
+  // 只有一组能上传：直接写「上传验收照片」
+  expect(screen.getByText(/上传验收照片/)).toBeTruthy();
+  expect(screen.getByText('验收.pdf')).toBeTruthy();
+  unmount();
+  mountFiles({
+    groups: [group('验收照片', []), group('不良照片', [])],
+  });
+  expect(screen.queryByText('暂无')).toBeNull();
+  expect(screen.queryByText('验收照片')).toBeNull();
+  // 两组都能上传：一个「上传」入口，下拉选组
+  expect(screen.getByText('上传')).toBeTruthy();
+});
+
+it('图片缩略图取不到时显示「无法预览」', async () => {
+  attachmentApi.blobUrl.mockRejectedValueOnce(new Error('404'));
+  mountFiles({
+    ownerType: 'REFUND',
+    files: [file(3, 1, 'refund-slip.png')],
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+  });
+  expect(await screen.findByText('无法预览')).toBeTruthy();
+});
+
+it('取到的文件显示不出来（文件缺失、格式坏了）也显示「无法预览」', async () => {
+  // jsdom 没有 revokeObjectURL；卸载时 MediaTile 会释放取到的地址
+  Object.assign(URL, { revokeObjectURL: jest.fn() });
+  attachmentApi.blobUrl.mockResolvedValueOnce('blob:broken');
+  const view = mountFiles({
+    ownerType: 'PAYMENT',
+    files: [file(4, 1, 'proof.png')],
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+  });
+  await waitFor(() =>
+    expect(view.container.querySelector('img')).not.toBeNull(),
+  );
+  expect(screen.queryByText('无法预览')).toBeNull();
+  act(() => {
+    fireEvent.error(view.container.querySelector('img') as HTMLImageElement);
+  });
+  expect(screen.getByText('无法预览')).toBeTruthy();
 });

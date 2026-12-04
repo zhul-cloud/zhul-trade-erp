@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import CellAlert from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { CountryText } from '@/components/CountryText';
@@ -49,8 +50,9 @@ import {
   CandidateTag,
   DocDescription,
 } from '@/components/DocFields/DocModelCell';
-import { RelatedDocsCard } from '@/components/DocFields/DocPage';
+import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
+import SourceNos from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -71,7 +73,6 @@ import {
   PAY_METHOD_NAMES,
 } from '@/pages/finance/payables/payMethod';
 import { SOURCE } from '@/pages/finance/payables/service';
-import { useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { PR_STATUS_TONE } from '@/pages/sales/after-sales/service';
@@ -95,6 +96,7 @@ import {
   bargainOf,
   defaultPrice,
   invoiceCostOf,
+  isFeeLikeModel,
   netPrice,
   rateOf,
   round2,
@@ -224,7 +226,6 @@ const PurchaseOrderDetail: React.FC = () => {
   const { message, modal } = App.useApp();
   const confirmDanger = useConfirmDanger();
   const access = useAccess();
-  const wide = useWide();
   const [po, setPo] = useState<PurchaseOrder>();
   // 草稿还没编号：页签写「草稿采购订单 · 供应商」，几张草稿同时打开时分得清
   usePageTitle(
@@ -431,6 +432,7 @@ const PurchaseOrderDetail: React.FC = () => {
       },
     });
 
+  // lint-ui-ignore detail-width: 型号明细在 DocColumns 下方通栏（宽明细单据，1366 下表格可用约 980），不在主栏；到来源单号为止合计 950
   const columns: TableColumnsType<PoItem> = [
     {
       title: '型号 · 品牌',
@@ -467,6 +469,13 @@ const PurchaseOrderDetail: React.FC = () => {
             </div>
           )}
           <ItemRemarkText text={r.itemRemark} alert={r.remarkAlert} />
+          {isFeeLikeModel(r.model) && (
+            <div>
+              <CellAlert title="运费、快递费不是型号：计入货款会算错砍价，登记发货时还要发货。请移除这一行，在下面「其他费用与优惠」里录费用">
+                像运费，应录在「其他费用」
+              </CellAlert>
+            </div>
+          )}
           {r.orderCancelled && <Pill tone="red">来源订单已取消</Pill>}
           {(r.soReducedQuantity ?? 0) > 0 && !r.orderCancelled && (
             <Pill tone="orange">来源订单减少 {r.soReducedQuantity} 个</Pill>
@@ -504,78 +513,83 @@ const PurchaseOrderDetail: React.FC = () => {
         ),
     },
     {
+      // 外币计价时人民币单价并到单价下面一行（单据页统一规范「人民币并到外币下」）；人民币计价时与单价相同，不显示（复审 P18）
       title: `单价（${draft.currencyCode}）`,
       dataIndex: 'unitPrice',
       width: 160,
       align: editable ? undefined : 'right',
-      render: (v: number | null | undefined, r) =>
-        editable ? (
-          <InputNumber
-            min={0}
-            precision={2}
-            value={draft.items[r.id]?.unitPrice}
-            placeholder="填单价"
-            status={
-              draft.items[r.id]?.unitPrice == null ? 'warning' : undefined
-            }
-            onChange={(n) => setItem(r.id, { unitPrice: n })}
-            style={{ width: 130 }}
-            aria-label={`${r.model} 单价`}
-          />
+      render: (v: number | null | undefined, r) => {
+        const net = preview.lines.get(r.id)?.net;
+        const rmb = draft.currencyCode !== 'CNY' && net != null && (
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {formatAmount(net, 'CNY')}
+          </div>
+        );
+        return editable ? (
+          <div>
+            <InputNumber
+              min={0}
+              precision={2}
+              value={draft.items[r.id]?.unitPrice}
+              placeholder="填单价"
+              status={
+                draft.items[r.id]?.unitPrice == null ? 'warning' : undefined
+              }
+              onChange={(n) => setItem(r.id, { unitPrice: n })}
+              style={{ width: 130 }}
+              aria-label={`${r.model} 单价`}
+            />
+            {rmb}
+          </div>
         ) : v == null ? (
           <span style={{ color: palette.orange }}>未填</span>
         ) : (
-          <b>{formatAmount(v, po.currencyCode)}</b>
-        ),
-    },
-    // 人民币计价时与单价相同，不显示（复审 P18）
-    ...(draft.currencyCode === 'CNY'
-      ? []
-      : [
-          {
-            title: '人民币单价',
-            key: 'net',
-            width: 120,
-            align: 'right' as const,
-            render: (_: unknown, r: PoItem) => {
-              const n = preview.lines.get(r.id)?.net;
-              return n == null ? '—' : formatAmount(n, 'CNY');
-            },
-          },
-        ]),
-    {
-      title: '目标价',
-      dataIndex: 'targetPrice',
-      width: 130,
-      align: 'right',
-      render: (v?: number | null) =>
-        v == null ? (
-          <span style={{ fontSize: 12, color: palette.mute }}>没有目标价</span>
-        ) : (
-          formatAmount(v, 'CNY')
-        ),
+          <div>
+            <b>{formatAmount(v, po.currencyCode)}</b>
+            {rmb}
+          </div>
+        );
+      },
     },
     {
-      title: '砍价',
+      // 目标价并到砍价下面一行：砍价由目标价算出，两项是一组（UI-139 第 4 批：明细原来约 1500 宽，来源单号在屏幕外）
+      title: '砍价 · 目标价',
       key: 'bargain',
-      width: 130,
+      width: 140,
       align: 'right',
       render: (_, r) => {
         const b = preview.lines.get(r.id)?.bargain;
         const qty = draft.items[r.id]?.quantity ?? r.quantity;
+        const target = (
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {r.targetPrice == null
+              ? '没有目标价'
+              : `目标 ${formatAmount(r.targetPrice, 'CNY')}`}
+          </div>
+        );
         if (r.targetPrice != null && draft.items[r.id]?.unitPrice == null) {
           return (
-            <span style={{ fontSize: 12, color: palette.orange }}>
-              待填单价
-            </span>
+            <div>
+              <span style={{ fontSize: 12, color: palette.orange }}>
+                待填单价
+              </span>
+              {target}
+            </div>
           );
         }
         return (
-          <BargainText
-            amount={b}
-            rate={r.targetPrice == null ? null : rateOf(b, r.targetPrice * qty)}
-            empty={draft.items[r.id]?.unitPrice === 0 ? '单价为 0' : undefined}
-          />
+          <div>
+            <BargainText
+              amount={b}
+              rate={
+                r.targetPrice == null ? null : rateOf(b, r.targetPrice * qty)
+              }
+              empty={
+                draft.items[r.id]?.unitPrice === 0 ? '单价为 0' : undefined
+              }
+            />
+            {target}
+          </div>
         );
       },
     },
@@ -583,31 +597,30 @@ const PurchaseOrderDetail: React.FC = () => {
       ? []
       : [
           {
-            title: '已发',
+            // 已发、已入库（合格）合成一列两行（同上，1366 下来源单号要在一屏内）
+            title: '已发 · 入库',
             dataIndex: 'shippedQty',
-            width: 80,
+            width: 110,
             align: 'right' as const,
             render: (v: number, r: PoItem) => (
-              <span
-                style={{ color: v >= r.quantity ? palette.ink : palette.sub }}
-              >
-                {v}
-              </span>
-            ),
-          },
-          {
-            title: '已入库（合格）',
-            dataIndex: 'receivedQty',
-            width: 120,
-            align: 'right' as const,
-            render: (v: number, r: PoItem) => (
-              <span
-                style={{
-                  color: v >= r.quantity && v > 0 ? palette.green : palette.sub,
-                }}
-              >
-                {v}
-              </span>
+              <div>
+                <span
+                  style={{ color: v >= r.quantity ? palette.ink : palette.sub }}
+                >
+                  已发 {v}
+                </span>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color:
+                      r.receivedQty >= r.quantity && r.receivedQty > 0
+                        ? palette.green
+                        : palette.mute,
+                  }}
+                >
+                  合格入库 {r.receivedQty}
+                </div>
+              </div>
             ),
           },
         ]),
@@ -687,6 +700,16 @@ const PurchaseOrderDetail: React.FC = () => {
   ];
 
   const title = po.poNo ?? `草稿采购订单 · ${po.supplierName ?? ''}`;
+  // 型号行里像运费的条目：行内提醒，下单前拦截（后端校验见 backendFollowups）
+  const feeLines = po.items.filter((i) => isFeeLikeModel(i.model));
+  // 来源单号：明细来自哪些销售订单，页头说明行全部列出（单据页统一规范；原来只在明细最右一列，1366 下在屏幕外）
+  const sourceRefs = [
+    ...new Map(
+      po.items
+        .filter((i) => i.soNo)
+        .map((i) => [i.soNo, { no: i.soNo, href: PATHS.salesOrder(i.soId) }]),
+    ).values(),
+  ];
   const canConvert = po.shop && canEdit && po.status !== PO_STATUS.CANCELLED;
   const convertShop = () =>
     modal.confirm({
@@ -754,7 +777,14 @@ const PurchaseOrderDetail: React.FC = () => {
         sub={
           <>
             {po.shop && '线上店铺 · '}
-            {po.supplierName} · {po.purchaserName}
+            {po.supplierName}
+            {sourceRefs.length > 0 && (
+              <>
+                {' · '}
+                <SourceNos mode="inline" refs={sourceRefs} />
+              </>
+            )}{' '}
+            · {po.purchaserName}
             {po.payMethod != null && ` · ${PAY_METHOD_NAMES[po.payMethod]}付款`}
             {po.orderDate
               ? ` · ${po.orderDate} 下单${po.expectedShipDate ? ` · 预计 ${po.expectedShipDate} 发货` : ''}`
@@ -854,7 +884,15 @@ const PurchaseOrderDetail: React.FC = () => {
                 type="primary"
                 icon={<Check size={16} />}
                 disabled={termsBad}
-                onClick={() => setConfirmOpen(true)}
+                onClick={() =>
+                  feeLines.length > 0
+                    ? modal.warning({
+                        title: `${feeLines.length} 行像运费，不能当型号下单`,
+                        content: `${feeLines.map((i) => i.model).join('、')}：运费、快递费计入货款会算错砍价，登记发货时还要发货。请移除这些行（数量回到需求池），在「其他费用与优惠」里录费用后再下单。`,
+                        okText: '知道了',
+                      })
+                    : setConfirmOpen(true)
+                }
               >
                 下单
               </Button>
@@ -863,401 +901,382 @@ const PurchaseOrderDetail: React.FC = () => {
         }
       />
 
-      {/* 照销售订单：上半左栏放订单信息，右栏 340 放付款与合同；型号、发货与入库等宽表放下方通栏（复审 P9、R25 方案 B） */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns:
-            wide && hasSide ? 'minmax(0, 2.6fr) minmax(340px, 1fr)' : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      {/* 照销售订单：上半左栏放订单信息，右栏 340 放付款与合同；型号、发货与入库等宽表放下方通栏（复审 P9、R25 方案 B）。
+          两栏的断点在 DocColumns 里（版面窄于 1000 改单栏，用户决定 7） */}
+      <DocColumns
+        side={
+          hasSide && (
+            <PayablePanel
+              key={`${po.id}-${po.status}-${po.totalAmount}-${po.expectedShipDate ?? ''}-${JSON.stringify(po.paymentTerms ?? [])}`}
+              sourceType={SOURCE.PO}
+              sourceId={po.id}
+              allowAdvance
+              compact
+            />
+          )
+        }
       >
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              display: 'grid',
-              // 两栏时左栏 2×2；单栏（草稿、窄屏）时照原样一行排开
-              gridTemplateColumns:
-                wide && hasSide
-                  ? 'repeat(2, minmax(0, 1fr))'
-                  : 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: 16,
-              marginBottom: 16,
-            }}
-          >
-            {/* 公共数字卡（C3）：金额卡按含义着色——合计归支出（洋红）、砍价归利润（紫）；付款条件、发货进度、采购对象、合同不是金额，用中性（D67）；要处理的情况改告警标签 */}
+        <div
+          style={{
+            display: 'grid',
+            // 按主栏宽度自动排：1366 两栏时主栏 664 排成 2×2，单栏（草稿、窄屏）时一行排开
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 16,
+            marginBottom: 16,
+          }}
+        >
+          {/* 公共数字卡（C3）：金额卡按含义着色——合计归支出（洋红）、砍价归利润（紫）；付款条件、发货进度、采购对象、合同不是金额，用中性（D67）；要处理的情况改告警标签 */}
+          <MetricCard
+            icon={<Wallet size={20} />}
+            family="gray"
+            label="合计"
+            currency={draft.currencyCode}
+            value={amountText(preview.total, draft.currencyCode)}
+            alert={
+              preview.missing > 0
+                ? { tone: 'warning', text: `${preview.missing} 行未填单价` }
+                : undefined
+            }
+            hint={`货款 ${formatAmount(preview.goods, draft.currencyCode)} ${preview.fees < 0 ? '− 优惠净额 ' : '+ 费用 '}${formatAmount(Math.abs(preview.fees), draft.currencyCode)}${preview.invoiceCost ? ` + 开票成本 ${formatAmount(preview.invoiceCost, draft.currencyCode)}` : ''}`}
+          />
+          <MetricCard
+            icon={<TrendingDown size={20} />}
+            family="purple"
+            label="砍价合计"
+            currency="CNY"
+            value={amountText(preview.bargain, 'CNY')}
+            // 砍价金额按涨跌色，与列表、砍价统计一致（design.md 第 8 节）
+            toneBy={preview.bargain}
+            hint={
+              preview.bargainRate == null
+                ? '填好单价后计算'
+                : `整体砍价率 ${preview.bargainRate.toFixed(2)}% · 目标金额 ${formatAmount(preview.target, 'CNY')}`
+            }
+          />
+          <MetricCard
+            icon={<Calendar size={20} />}
+            family="neutral"
+            label="付款条件"
+            value={
+              draft.paymentTerms.length === 0
+                ? '未填'
+                : draft.paymentTerms.length === 1
+                  ? '一次付清'
+                  : draft.paymentTerms
+                      .map((t) => `${Number(t.percent)}%`)
+                      .join(' + ')
+            }
+            hint={po.paymentTermsText || '确认下单前须填写'}
+          />
+          {po.shipProgress ? (
             <MetricCard
-              icon={<Wallet size={20} />}
-              family="gray"
-              label="合计"
-              currency={draft.currencyCode}
-              value={amountText(preview.total, draft.currencyCode)}
+              icon={<Car size={20} />}
+              family="neutral"
+              label="发货进度"
+              value={`已发 ${po.shippedQty ?? 0} / ${po.totalQty ?? 0}`}
+              // 逾期归错误色（status-colors.md「逾期 错误」，ui-redesign S5）
               alert={
-                preview.missing > 0
-                  ? { tone: 'warning', text: `${preview.missing} 行未填单价` }
+                po.overdueDays
+                  ? {
+                      tone: 'error',
+                      text: `逾期 ${po.overdueDays} 天 · 还有 ${(po.totalQty ?? 0) - (po.shippedQty ?? 0)} 件没发`,
+                    }
                   : undefined
               }
-              hint={`货款 ${formatAmount(preview.goods, draft.currencyCode)} ${preview.fees < 0 ? '− 优惠净额 ' : '+ 费用 '}${formatAmount(Math.abs(preview.fees), draft.currencyCode)}${preview.invoiceCost ? ` + 开票成本 ${formatAmount(preview.invoiceCost, draft.currencyCode)}` : ''}`}
+              hint={shipHint(po)}
+              bar={po.totalQty ? (po.shippedQty ?? 0) / po.totalQty : undefined}
             />
+          ) : po.shop ? (
             <MetricCard
-              icon={<TrendingDown size={20} />}
-              family="purple"
-              label="砍价合计"
-              currency="CNY"
-              value={amountText(preview.bargain, 'CNY')}
-              // 砍价金额按涨跌色，与列表、砍价统计一致（design.md 第 8 节）
-              toneBy={preview.bargain}
-              hint={
-                preview.bargainRate == null
-                  ? '填好单价后计算'
-                  : `整体砍价率 ${preview.bargainRate.toFixed(2)}% · 目标金额 ${formatAmount(preview.target, 'CNY')}`
-              }
-            />
-            <MetricCard
-              icon={<Calendar size={20} />}
+              icon={<ShoppingBag size={20} />}
               family="neutral"
-              label="付款条件"
-              value={
-                draft.paymentTerms.length === 0
-                  ? '未填'
-                  : draft.paymentTerms.length === 1
-                    ? '一次付清'
-                    : draft.paymentTerms
-                        .map((t) => `${Number(t.percent)}%`)
-                        .join(' + ')
-              }
-              hint={po.paymentTermsText || '确认下单前须填写'}
+              label="采购对象"
+              value="线上店铺"
+              hint="不需要供应商档案；买得多了可以转为供应商"
             />
-            {po.shipProgress ? (
-              <MetricCard
-                icon={<Car size={20} />}
-                family="neutral"
-                label="发货进度"
-                value={`已发 ${po.shippedQty ?? 0} / ${po.totalQty ?? 0}`}
-                // 逾期归错误色（status-colors.md「逾期 错误」，ui-redesign S5）
-                alert={
-                  po.overdueDays
-                    ? {
-                        tone: 'error',
-                        text: `逾期 ${po.overdueDays} 天 · 还有 ${(po.totalQty ?? 0) - (po.shippedQty ?? 0)} 件没发`,
-                      }
-                    : undefined
-                }
-                hint={shipHint(po)}
-                bar={
-                  po.totalQty ? (po.shippedQty ?? 0) / po.totalQty : undefined
-                }
-              />
-            ) : po.shop ? (
-              <MetricCard
-                icon={<ShoppingBag size={20} />}
-                family="neutral"
-                label="采购对象"
-                value="线上店铺"
-                hint="不需要供应商档案；买得多了可以转为供应商"
-              />
-            ) : (
-              <MetricCard
-                icon={<FileLock size={20} />}
-                family="neutral"
-                label="供应商合同"
-                value={
-                  po.attachments.length
-                    ? `${po.attachments.length} 个文件`
-                    : '未上传'
-                }
-                alert={
-                  contractDiff
-                    ? {
-                        tone: 'warning',
-                        text: `与合计相差 ${formatAmount(Math.abs(contractDiff), draft.currencyCode)}`,
-                      }
-                    : undefined
-                }
-                hint={
-                  po.contractNo
-                    ? `合同编号 ${po.contractNo}`
-                    : '选填，货值低的可以不传'
-                }
-              />
-            )}
-          </div>
-
-          {editable && (
-            <Card style={{ marginBottom: 16, padding: 20 }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
-                  gap: 16,
-                  alignItems: 'end',
-                }}
-              >
-                <div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: palette.sub,
-                      marginBottom: 6,
-                    }}
-                  >
-                    采购对象
-                  </div>
-                  <div style={{ color: palette.ink, lineHeight: '32px' }}>
-                    {po.supplierName}
-                    {po.shop && (
-                      <span style={{ color: palette.mute }}> · 线上店铺</span>
-                    )}
-                  </div>
-                  {sub(
-                    palette.mute,
-                    isDraft
-                      ? '要换采购对象：在下面勾选型号点「改到其他供应商」，全选就是整单换'
-                      : '已下单的不能换采购对象，可以取消后重新下单',
-                  )}
-                </div>
-                <div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: palette.sub,
-                      marginBottom: 6,
-                    }}
-                  >
-                    币种
-                  </div>
-                  <Select
-                    style={{ width: '100%' }}
-                    value={draft.currencyCode}
-                    options={[
-                      'CNY',
-                      ...CURRENCIES.filter((c) => c !== 'CNY'),
-                    ].map((c) => ({
-                      value: c,
-                      label: c,
-                    }))}
-                    onChange={(v) =>
-                      setDraft((d) => (d ? { ...d, currencyCode: v } : d))
-                    }
-                    aria-label="币种"
-                  />
-                </div>
-                <div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: palette.sub,
-                      marginBottom: 6,
-                    }}
-                  >
-                    开票
-                  </div>
-                  <Segmented<string>
-                    value={draft.invoiceRequired ? 'yes' : 'no'}
-                    disabled={po.invoiceStatus === 2}
-                    options={[
-                      { label: '不开票', value: 'no' },
-                      { label: '开票', value: 'yes' },
-                    ]}
-                    onChange={(v) =>
-                      setInvoice({ invoiceRequired: v === 'yes' })
-                    }
-                  />
-                </div>
-                <div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: palette.sub,
-                      marginBottom: 6,
-                    }}
-                  >
-                    付款方式{' '}
-                    <HelpTip title="开票默认对公、不开票默认对私，可以改" />
-                  </div>
-                  <Segmented<number>
-                    value={draft.payMethod}
-                    options={[
-                      { label: '对公', value: PAY_METHOD.PUBLIC },
-                      { label: '对私', value: PAY_METHOD.PRIVATE },
-                    ]}
-                    onChange={(v) =>
-                      setDraft((d) =>
-                        d ? { ...d, payMethod: v, payMethodTouched: true } : d,
-                      )
-                    }
-                  />
-                </div>
-                {draft.invoiceRequired && (
-                  <>
-                    <div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: palette.sub,
-                          marginBottom: 6,
-                        }}
-                      >
-                        税点
-                      </div>
-                      <InputNumber
-                        min={0}
-                        max={100}
-                        precision={2}
-                        value={draft.taxPoint}
-                        suffix="%"
-                        style={{ width: '100%' }}
-                        onChange={(v) => setInvoice({ taxPoint: v ?? 0 })}
-                        aria-label="税点"
-                      />
-                    </div>
-                    <div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: palette.sub,
-                          marginBottom: 6,
-                        }}
-                      >
-                        开票金额
-                      </div>
-                      <InputNumber
-                        min={0}
-                        precision={2}
-                        value={draft.invoiceAmount}
-                        placeholder={`按货款 ${preview.goods.toFixed(2)}`}
-                        prefix={draft.currencyCode}
-                        style={{ width: '100%' }}
-                        onChange={(v) => setInvoice({ invoiceAmount: v })}
-                        aria-label="开票金额"
-                      />
-                    </div>
-                    <div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: palette.sub,
-                          marginBottom: 6,
-                        }}
-                      >
-                        预计开票日期
-                      </div>
-                      <DatePicker
-                        style={{ width: '100%' }}
-                        value={
-                          draft.expectedInvoiceDate
-                            ? dayjs(draft.expectedInvoiceDate)
-                            : null
-                        }
-                        onChange={(d) =>
-                          setInvoice({
-                            expectedInvoiceDate: d
-                              ? d.format('YYYY-MM-DD')
-                              : null,
-                          })
-                        }
-                        aria-label="预计开票日期"
-                      />
-                    </div>
-                  </>
-                )}
-                <div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: palette.sub,
-                      marginBottom: 6,
-                    }}
-                  >
-                    预计发货日期
-                  </div>
-                  <DatePicker
-                    style={{ width: '100%' }}
-                    value={
-                      draft.expectedShipDate
-                        ? dayjs(draft.expectedShipDate)
-                        : null
-                    }
-                    allowClear={isDraft}
-                    disabledDate={(d) =>
-                      !!po.orderDate && d.isBefore(dayjs(po.orderDate), 'day')
-                    }
-                    onChange={(d) =>
-                      setDraft((x) =>
-                        x
-                          ? {
-                              ...x,
-                              expectedShipDate: d
-                                ? d.format('YYYY-MM-DD')
-                                : null,
-                            }
-                          : x,
-                      )
-                    }
-                    placeholder={isDraft ? '下单时必填' : undefined}
-                    aria-label="预计发货日期"
-                  />
-                </div>
-              </div>
-              {preview.rateUnknown && (
-                <Callout
-                  style={{ marginTop: 12 }}
-                >{`${draft.currencyCode} 保存后按系统汇率换算人民币，砍价随之重算`}</Callout>
-              )}
-            </Card>
-          )}
-
-          {editable && (
-            <Card style={{ padding: 20, marginBottom: 16 }}>
-              <b
-                style={{
-                  color: palette.ink,
-                  display: 'block',
-                  marginBottom: 12,
-                }}
-              >
-                <Calendar size="1em" /> 付款条件{' '}
-                <HelpTip title="默认取供应商的默认付款条件；确认下单后按它生成应付的付款计划，下单后修改会重新分期" />
-              </b>
-              <PaymentTermsEditor
-                value={draft.paymentTerms}
-                onChange={(terms) =>
-                  setDraft((d) => (d ? { ...d, paymentTerms: terms } : d))
-                }
-              />
-            </Card>
-          )}
-          {!po.shop && (
-            <ContractCard
-              po={po}
-              draft={draft}
-              editable={
-                editable || (canEdit && po.status !== PO_STATUS.CANCELLED)
+          ) : (
+            <MetricCard
+              icon={<FileLock size={20} />}
+              family="neutral"
+              label="供应商合同"
+              value={
+                po.attachments.length
+                  ? `${po.attachments.length} 个文件`
+                  : '未上传'
               }
-              fieldsEditable={editable}
-              contractDiff={contractDiff}
-              onDraft={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
-              onChanged={(p) => {
-                setPo(p);
-              }}
+              alert={
+                contractDiff
+                  ? {
+                      tone: 'warning',
+                      text: `与合计相差 ${formatAmount(Math.abs(contractDiff), draft.currencyCode)}`,
+                    }
+                  : undefined
+              }
+              hint={
+                po.contractNo
+                  ? `合同编号 ${po.contractNo}`
+                  : '选填，货值低的可以不传'
+              }
             />
           )}
         </div>
-        {hasSide && (
-          <div style={{ minWidth: 0 }}>
-            {po.status !== PO_STATUS.DRAFT && (
-              <PayablePanel
-                key={`${po.id}-${po.status}-${po.totalAmount}-${po.expectedShipDate ?? ''}-${JSON.stringify(po.paymentTerms ?? [])}`}
-                sourceType={SOURCE.PO}
-                sourceId={po.id}
-                allowAdvance
-                compact
-              />
+
+        {editable && (
+          <Card style={{ marginBottom: 16, padding: 20 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
+                gap: 16,
+                alignItems: 'end',
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: palette.sub,
+                    marginBottom: 6,
+                  }}
+                >
+                  采购对象
+                </div>
+                <div style={{ color: palette.ink, lineHeight: '32px' }}>
+                  {po.supplierName}
+                  {po.shop && (
+                    <span style={{ color: palette.mute }}> · 线上店铺</span>
+                  )}
+                </div>
+                {sub(
+                  palette.mute,
+                  isDraft
+                    ? '要换采购对象：在下面勾选型号点「改到其他供应商」，全选就是整单换'
+                    : '已下单的不能换采购对象，可以取消后重新下单',
+                )}
+              </div>
+              <div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: palette.sub,
+                    marginBottom: 6,
+                  }}
+                >
+                  币种
+                </div>
+                <Select
+                  style={{ width: '100%' }}
+                  value={draft.currencyCode}
+                  options={[
+                    'CNY',
+                    ...CURRENCIES.filter((c) => c !== 'CNY'),
+                  ].map((c) => ({
+                    value: c,
+                    label: c,
+                  }))}
+                  onChange={(v) =>
+                    setDraft((d) => (d ? { ...d, currencyCode: v } : d))
+                  }
+                  aria-label="币种"
+                />
+              </div>
+              <div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: palette.sub,
+                    marginBottom: 6,
+                  }}
+                >
+                  开票
+                </div>
+                <Segmented<string>
+                  value={draft.invoiceRequired ? 'yes' : 'no'}
+                  disabled={po.invoiceStatus === 2}
+                  options={[
+                    { label: '不开票', value: 'no' },
+                    { label: '开票', value: 'yes' },
+                  ]}
+                  onChange={(v) => setInvoice({ invoiceRequired: v === 'yes' })}
+                />
+              </div>
+              <div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: palette.sub,
+                    marginBottom: 6,
+                  }}
+                >
+                  付款方式{' '}
+                  <HelpTip title="开票默认对公、不开票默认对私，可以改" />
+                </div>
+                <Segmented<number>
+                  value={draft.payMethod}
+                  options={[
+                    { label: '对公', value: PAY_METHOD.PUBLIC },
+                    { label: '对私', value: PAY_METHOD.PRIVATE },
+                  ]}
+                  onChange={(v) =>
+                    setDraft((d) =>
+                      d ? { ...d, payMethod: v, payMethodTouched: true } : d,
+                    )
+                  }
+                />
+              </div>
+              {draft.invoiceRequired && (
+                <>
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: palette.sub,
+                        marginBottom: 6,
+                      }}
+                    >
+                      税点
+                    </div>
+                    <InputNumber
+                      min={0}
+                      max={100}
+                      precision={2}
+                      value={draft.taxPoint}
+                      suffix="%"
+                      style={{ width: '100%' }}
+                      onChange={(v) => setInvoice({ taxPoint: v ?? 0 })}
+                      aria-label="税点"
+                    />
+                  </div>
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: palette.sub,
+                        marginBottom: 6,
+                      }}
+                    >
+                      开票金额
+                    </div>
+                    <InputNumber
+                      min={0}
+                      precision={2}
+                      value={draft.invoiceAmount}
+                      placeholder={`按货款 ${preview.goods.toFixed(2)}`}
+                      prefix={draft.currencyCode}
+                      style={{ width: '100%' }}
+                      onChange={(v) => setInvoice({ invoiceAmount: v })}
+                      aria-label="开票金额"
+                    />
+                  </div>
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: palette.sub,
+                        marginBottom: 6,
+                      }}
+                    >
+                      预计开票日期
+                    </div>
+                    <DatePicker
+                      style={{ width: '100%' }}
+                      value={
+                        draft.expectedInvoiceDate
+                          ? dayjs(draft.expectedInvoiceDate)
+                          : null
+                      }
+                      onChange={(d) =>
+                        setInvoice({
+                          expectedInvoiceDate: d
+                            ? d.format('YYYY-MM-DD')
+                            : null,
+                        })
+                      }
+                      aria-label="预计开票日期"
+                    />
+                  </div>
+                </>
+              )}
+              <div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: palette.sub,
+                    marginBottom: 6,
+                  }}
+                >
+                  预计发货日期
+                </div>
+                <DatePicker
+                  style={{ width: '100%' }}
+                  value={
+                    draft.expectedShipDate
+                      ? dayjs(draft.expectedShipDate)
+                      : null
+                  }
+                  allowClear={isDraft}
+                  disabledDate={(d) =>
+                    !!po.orderDate && d.isBefore(dayjs(po.orderDate), 'day')
+                  }
+                  onChange={(d) =>
+                    setDraft((x) =>
+                      x
+                        ? {
+                            ...x,
+                            expectedShipDate: d ? d.format('YYYY-MM-DD') : null,
+                          }
+                        : x,
+                    )
+                  }
+                  placeholder={isDraft ? '下单时必填' : undefined}
+                  aria-label="预计发货日期"
+                />
+              </div>
+            </div>
+            {preview.rateUnknown && (
+              <Callout
+                style={{ marginTop: 12 }}
+              >{`${draft.currencyCode} 保存后按系统汇率换算人民币，砍价随之重算`}</Callout>
             )}
-          </div>
+          </Card>
         )}
-      </div>
+
+        {editable && (
+          <Card style={{ padding: 20, marginBottom: 16 }}>
+            <b
+              style={{
+                color: palette.ink,
+                display: 'block',
+                marginBottom: 12,
+              }}
+            >
+              <Calendar size="1em" /> 付款条件{' '}
+              <HelpTip title="默认取供应商的默认付款条件；确认下单后按它生成应付的付款计划，下单后修改会重新分期" />
+            </b>
+            <PaymentTermsEditor
+              value={draft.paymentTerms}
+              onChange={(terms) =>
+                setDraft((d) => (d ? { ...d, paymentTerms: terms } : d))
+              }
+            />
+          </Card>
+        )}
+        {!po.shop && (
+          <ContractCard
+            po={po}
+            draft={draft}
+            editable={
+              editable || (canEdit && po.status !== PO_STATUS.CANCELLED)
+            }
+            fieldsEditable={editable}
+            contractDiff={contractDiff}
+            onDraft={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
+            onChanged={(p) => {
+              setPo(p);
+            }}
+          />
+        )}
+      </DocColumns>
 
       <Card style={{ marginBottom: 16, padding: 20 }}>
         <div
@@ -1343,7 +1362,11 @@ const PurchaseOrderDetail: React.FC = () => {
           dataSource={po.items}
           pagination={false}
           onRow={(r) =>
-            r.modelUpdatedTo || r.remarkAlert ? rowAlert('error') : {}
+            r.modelUpdatedTo || r.remarkAlert
+              ? rowAlert('error')
+              : isFeeLikeModel(r.model)
+                ? rowAlert('warning')
+                : {}
           }
           // 长单据：表头贴在吸顶页头下面，横向滚动条贴视口底部（S15、R24 方案 B）
           sticky={STICKY_TABLE}
@@ -1904,6 +1927,7 @@ const ShipmentsCard: React.FC<{
     return (db ?? '').localeCompare(da ?? '') || b.key.localeCompare(a.key);
   });
   // 列宽按内容收窄，1366 宽下操作列不被挤出（合计 1016，复审 P18）
+  // lint-ui-ignore detail-width: 发货与入库记录在 DocColumns 下方通栏（宽明细单据，1366 下表格可用约 980）
   const columns: TableColumnsType<FlowRow> = [
     {
       title: '单据',

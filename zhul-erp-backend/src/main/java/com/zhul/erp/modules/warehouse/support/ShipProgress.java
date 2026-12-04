@@ -1,7 +1,12 @@
 package com.zhul.erp.modules.warehouse.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.modules.purchase.constants.PurchaseConstants;
+import com.zhul.erp.modules.purchase.entity.PurchaseOrderDO;
 import com.zhul.erp.modules.purchase.entity.PurchaseOrderItemDO;
+import com.zhul.erp.modules.purchase.repository.PurchaseOrderItemMapper;
+import com.zhul.erp.modules.system.constants.DocumentType;
+import com.zhul.erp.modules.system.doclog.DocRefVO;
 import com.zhul.erp.modules.warehouse.constants.WarehouseConstants;
 import com.zhul.erp.modules.warehouse.entity.SupplierShipmentDO;
 import com.zhul.erp.modules.warehouse.repository.SupplierShipmentMapper;
@@ -55,6 +60,7 @@ public class ShipProgress {
 
     private final ReceivingQty receivingQty;
     private final SupplierShipmentMapper shipmentMapper;
+    private final PurchaseOrderItemMapper itemMapper;
 
     /** shipped：已发件数（每行不超过订购数）；earliestArrival：在途发货单最早的预计到货日期 */
     public record Result(String code, String name, int shipped, int total, LocalDate earliestArrival) {
@@ -86,6 +92,24 @@ public class ShipProgress {
             out.put(poId, new Result(code, NAMES.get(code), sent, total, arrivals.get(poId)));
         });
         return out;
+    }
+
+    /**
+     * 关联单据卡里的采购订单（UI-139 C14）：状态写综合状态，和采购订单详情页头一致——已下单的写发货进度
+     * （未发货 / 部分发货 / 已发货 / 已入库），草稿、已取消写单据状态。原来一律写「已下单」，和详情页的「部分发货」对不上。
+     */
+    public DocRefVO poRef(PurchaseOrderDO p, String no) {
+        String name = PurchaseConstants.PO_STATUS_NAMES.get(p.getStatus());
+        if (p.getStatus() != null && p.getStatus() == PurchaseConstants.PO_ORDERED) {
+            List<PurchaseOrderItemDO> lines = itemMapper.selectList(new LambdaQueryWrapper<PurchaseOrderItemDO>()
+                    .eq(PurchaseOrderItemDO::getPoId, p.getId())
+                    .isNull(PurchaseOrderItemDO::getDeletedAt));
+            Result r = lines.isEmpty() ? null : of(Map.of(p.getId(), lines)).get(p.getId());
+            if (r != null) {
+                name = r.name();
+            }
+        }
+        return new DocRefVO(DocumentType.PO.name(), p.getId(), no, p.getStatus(), name);
     }
 
     /** 筛选条件（拼在 purchase_order 的查询上，只含固定 SQL）；未知值返回 null */

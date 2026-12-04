@@ -32,6 +32,12 @@ export function useAppTheme(): {
 /** 日期、下拉的清除按钮图标：读屏读作「清除」 */
 const CLEAR_ICON = <CircleX size="1em" aria-label="清除" />;
 
+/**
+ * 单据详情两栏（DocColumns）改单栏的宽度：按版面自身宽度判断（CSS 容器查询），不按窗口宽度。
+ * 用户决定 7（UI-139）：双栏详情页窄于约 1000 改单栏；1366 侧栏展开时版面宽 1020，仍是两栏、主栏 664。
+ */
+export const DOC_COLUMNS_MIN_WIDTH = 1000;
+
 /** 焦点框外圈：浅色下主题色本身对白底不够 3:1（琥珀只有 1.93），外侧再加一圈 #637381 */
 const FOCUS_OUTER = '#637381';
 
@@ -166,6 +172,16 @@ const globalCss = (
   .zhul-copy-btn:hover { color: ${p.ink}; background: ${p.neutralSoft}; }
   .zhul-copy-btn:focus-visible { outline: 2px solid ${p.link}; outline-offset: 1px; }
   @media (hover: none) { .zhul-copy-btn { opacity: 1; } }
+  /* 附件格子的删除（DocFilesCard，UI-139 C14）：平时隐藏，悬停格子或键盘聚焦时出现；确认框开着时保持显示。
+     原来缩略图下面常显红字「删除」，扫一眼最显眼的是删除（危险操作不常显，同「更多」菜单） */
+  .zhul-file-tile { position: relative; }
+  .zhul-file-del { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px;
+    padding: 0; border: 0; border-radius: 6px; cursor: pointer; background: ${p.card}; color: ${p.sub};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18); opacity: 0; transition: opacity .15s, color .15s; }
+  .zhul-file-tile:hover .zhul-file-del, .zhul-file-tile:focus-within .zhul-file-del, .zhul-file-del.ant-popover-open { opacity: 1; }
+  .zhul-file-del:hover { color: ${p.red}; }
+  .zhul-file-del:focus-visible { outline: 2px solid ${p.link}; outline-offset: 1px; opacity: 1; }
+  @media (hover: none) { .zhul-file-del { opacity: 1; } }
   /* 卡片：浅色为阴影、不加边框，深色为边框、不用阴影；卡片里再套的卡片不重复加阴影 */
   ${
     light
@@ -234,6 +250,12 @@ const globalCss = (
   /* 表格外的单号（分组头、卡片标题）同样墨色 600，悬停主题色加下划线 */
   .zhul-link.zhul-link-doc { color: ${p.ink}; font-weight: 600; }
   .zhul-link.zhul-link-doc:hover { color: ${link.hover}; text-decoration: underline; text-underline-offset: 3px; }
+  /* 单据详情两栏（DocColumns，D80）：版面自身宽度不到 ${DOC_COLUMNS_MIN_WIDTH} 时单栏，侧栏排到主栏后面（用户决定 7） */
+  .zhul-doc-cols { container-type: inline-size; }
+  .zhul-doc-cols-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  @container (min-width: ${DOC_COLUMNS_MIN_WIDTH}px) {
+    .zhul-doc-cols-grid { grid-template-columns: minmax(0, 2.6fr) minmax(340px, 1fr); }
+  }
   /* 关联单据卡的行（RelatedDocsCard）：单号同样墨色，悬停整行加深一档、单号变链接色加下划线 */
   .zhul-related-row > div { transition: background .15s; }
   .zhul-related-row:hover > div { background: ${p.neutralSoft} !important; }

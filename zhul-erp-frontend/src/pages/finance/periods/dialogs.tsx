@@ -2,6 +2,7 @@ import { App, Modal, Skeleton } from 'antd';
 import dayjs from 'dayjs';
 import { Info, Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import CellAlert from '@/components/CellAlert';
 import { ReasonModal } from '@/pages/warehouse/components';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -41,11 +42,19 @@ export const PeriodTiles: React.FC<{ p: Period }> = ({ p }) => {
   ];
   // lint-ui-ignore minus-sign: 算式卡片之间的运算符，不是数值的负号
   const ops = ['+', '−', '+', '='];
+  // 括号里的分项和「成本调整单合计」同一来源（调整单三部分），加起来等于合计；原来「在库」取的是台账数，
+  // 和调整单的在库部分不一致时括号加不上（UI-139 第 4 批）
+  const docStock = p.adjustStockAmount ?? p.stockAdjustAmount;
   const parts = [
-    ['在库', p.stockAdjustAmount],
+    ['在库', docStock],
     ['销售成本', p.adjustCogsAmount],
     ['其他出库', p.adjustOtherAmount],
   ].filter(([, v]) => Number(v ?? 0) !== 0);
+  // 算式里的「在库成本调整」取台账成本调整流水（按业务日期），调整单的在库部分按所属月份：两者不等时说明，不让人以为算错
+  const stockGap =
+    p.adjustStockAmount != null &&
+    Number(p.adjustStockAmount).toFixed(2) !==
+      Number(p.stockAdjustAmount ?? 0).toFixed(2);
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -107,6 +116,12 @@ export const PeriodTiles: React.FC<{ p: Period }> = ({ p }) => {
           {parts.length > 0 &&
             `（${parts.map(([l, v]) => `${l} ${signedCny(v as number).replace('CNY ', '')}`).join('、')}）`}
         </span>
+        {stockGap && (
+          <CellAlert title="算式里的「在库成本调整」是台账里本月的成本调整流水（按业务日期）；调整单的在库部分按调整单的所属月份。两者应相等，不等时请核对这个月的成本调整单和库存流水">
+            调整单在库部分 {signedCny(p.adjustStockAmount)}，台账{' '}
+            {signedCny(p.stockAdjustAmount)}，不一致
+          </CellAlert>
+        )}
       </div>
     </div>
   );

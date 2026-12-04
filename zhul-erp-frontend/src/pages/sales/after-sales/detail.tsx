@@ -20,7 +20,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { RelatedDocsCard } from '@/components/DocFields/DocPage';
+import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import {
@@ -924,26 +924,21 @@ const AfterSalesDetail: React.FC = () => {
         }
       />
       {slaBar}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      {/* 两栏，版面窄于 1000 改单栏（DocColumns，用户决定 7；原来没有断点，828 宽下仍挤成两栏） */}
+      <DocColumns
+        side={
+          <>
+            {plan}
+            {cost}
+          </>
+        }
       >
-        <div style={{ minWidth: 0 }}>
-          {handlingCard}
-          {docsCard}
-          {problem}
-          {replacements}
-          {timeline}
-        </div>
-        <div style={{ minWidth: 0 }}>
-          {plan}
-          {cost}
-        </div>
-      </div>
+        {handlingCard}
+        {docsCard}
+        {problem}
+        {replacements}
+        {timeline}
+      </DocColumns>
       <PlanModal
         open={dialog === 'plan'}
         data={a}

@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import {
@@ -25,20 +25,21 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { UnitPrice } from '@/components/UnitPrice';
 import {
   PAY_STATUS,
   type Payable,
   payableApi,
   SOURCE,
 } from '@/pages/finance/payables/service';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { PR_STATUS_TONE } from '@/pages/sales/after-sales/service';
 import { PATHS as SALES_PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { AttachmentWall, ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PATHS } from '../components';
 import { CompleteModal, QuantityModal, ShipModal } from './dialogs';
@@ -67,7 +68,6 @@ const PurchaseReturnDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [p, setP] = useState<PurchaseReturn>();
   const [payable, setPayable] = useState<Payable | null>();
   const [error, setError] = useState<string>();
@@ -128,16 +128,44 @@ const PurchaseReturnDetail: React.FC = () => {
       dataIndex: 'quantity',
       width: 80,
     },
+    // 寄出前看得到这次退货值多少（UI-139 第 4 批）：金额 = 采购单价 × 数量，单价并到金额下面一行
+    {
+      title: `金额（${cur}）`,
+      align: 'right' as const,
+      dataIndex: 'amount',
+      width: 130,
+      render: (v: number | undefined, x: PurchaseReturnItem) =>
+        v == null ? (
+          <span style={{ color: palette.mute }}>—</span>
+        ) : (
+          <div>
+            <b>{formatMoney(v)}</b>
+            <div style={{ fontSize: 12, color: palette.mute }}>
+              单价 <UnitPrice value={x.unitPrice} />
+            </div>
+          </div>
+        ),
+    },
     ...(fromStock
       ? [
           {
+            // 库存状态并到批次下面一行，加上金额列后主栏表格仍在 624 以内（D77）
             title: '批次',
             dataIndex: 'batchNo',
-            width: 180,
+            width: 150,
             render: (v: string | undefined, x: PurchaseReturnItem) =>
-              v
-                ? `${v}${x.stockStatusName ? ` · ${x.stockStatusName}` : ''}`
-                : '—',
+              v ? (
+                <div>
+                  {v}
+                  {x.stockStatusName && (
+                    <div style={{ fontSize: 12, color: palette.mute }}>
+                      {x.stockStatusName}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                '—'
+              ),
           },
         ]
       : afterSales
@@ -152,6 +180,11 @@ const PurchaseReturnDetail: React.FC = () => {
           ]),
   ];
 
+  // 明细合计：只在每行都有采购单价时给出，缺了不算半个数
+  const itemsTotal = p.items.every((i) => i.amount != null)
+    ? p.items.reduce((n, i) => n + Number(i.amount ?? 0), 0)
+    : undefined;
+
   const payer = p.payerName
     ? `${p.payerName}（进待报销）`
     : Number(p.freightCny) > 0
@@ -160,47 +193,9 @@ const PurchaseReturnDetail: React.FC = () => {
 
   const info = (
     <>
+      {/* 采购订单、销售订单、售后单放关联单据卡，来源类型在页头说明行，基本信息只放本单事实（UI-139 C14） */}
       <InfoGrid
         items={[
-          {
-            label: '采购订单',
-            value:
-              p.poNo && p.poId ? (
-                <Link
-                  to={PATHS.order(p.poId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {p.poNo}
-                </Link>
-              ) : undefined,
-          },
-          {
-            label: '销售订单',
-            value:
-              p.soNo && p.soId ? (
-                <Link
-                  to={SALES_PATHS.order(p.soId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {p.soNo}
-                </Link>
-              ) : undefined,
-            hidden: !afterSales,
-          },
-          {
-            label: '售后单',
-            value:
-              p.asNo && p.afterSalesId ? (
-                <Link
-                  className="zhul-link zhul-link-doc"
-                  to={SALES_PATHS.afterSales(p.afterSalesId)}
-                >
-                  {p.asNo}
-                </Link>
-              ) : undefined,
-            hidden: !afterSales,
-          },
-          { label: '来源类型', value: p.sourceTypeName },
           { label: '寄出日期', value: p.shipDate },
           {
             label: '快递',
@@ -250,7 +245,17 @@ const PurchaseReturnDetail: React.FC = () => {
         </Card>
       )}
       <Card style={{ padding: 20, marginBottom: 16 }}>
-        <SectionTitle>明细</SectionTitle>
+        <SectionTitle
+          extra={
+            itemsTotal != null && (
+              <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+                合计 {formatAmount(itemsTotal, cur)}
+              </b>
+            )
+          }
+        >
+          明细
+        </SectionTitle>
         <Table<PurchaseReturnItem>
           rowKey="id"
           size="middle"
@@ -274,12 +279,34 @@ const PurchaseReturnDetail: React.FC = () => {
   );
 
   const src = prSourceRef(p);
+  // 上下游都放关联单据（UI-139 C14：原来缺采购订单，而发货单详情的关联单据有）
   const related: RelatedDoc[] = [
     {
       label: afterSales ? '退货入库单' : fromStock ? '退回批次' : '采购入库单',
       no: src.no,
       href: src.href,
     },
+    {
+      label: '采购订单',
+      no: p.poNo,
+      href: p.poId ? PATHS.order(p.poId) : undefined,
+    },
+    ...(afterSales
+      ? [
+          {
+            label: '售后单',
+            no: p.asNo,
+            href: p.afterSalesId
+              ? SALES_PATHS.afterSales(p.afterSalesId)
+              : undefined,
+          },
+          {
+            label: '销售订单',
+            no: p.soNo,
+            href: p.soId ? SALES_PATHS.order(p.soId) : undefined,
+          },
+        ]
+      : []),
     ...(payable
       ? [
           {
@@ -386,7 +413,6 @@ const PurchaseReturnDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={related} />

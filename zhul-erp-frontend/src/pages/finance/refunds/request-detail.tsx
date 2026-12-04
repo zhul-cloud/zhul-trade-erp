@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Skeleton, Table, Tooltip } from 'antd';
 import { TriangleAlert, Undo2 } from 'lucide-react';
@@ -20,7 +20,7 @@ import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   RQ_STATUS_TONE,
@@ -51,7 +51,6 @@ const RefundRequestDetail: React.FC = () => {
   const confirmDanger = useConfirmDanger();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [q, setQ] = useState<RefundRequest>();
   const [th, setTh] = useState<SalesReturn>();
   const [error, setError] = useState<string>();
@@ -97,6 +96,10 @@ const RefundRequestDetail: React.FC = () => {
     load();
   };
 
+  // 只有一行非型号的明细（仅退款）时，那一行就是原因和金额，和基本信息重复：不显示明细卡（UI-139 C14）
+  const items = q.items ?? [];
+  const hasModels = items.some((x) => x.lineType === 1);
+  const showItems = hasModels || items.length > 1;
   const columns: TableColumnsType<RefundRequestItem> = [
     {
       title: '#',
@@ -106,27 +109,32 @@ const RefundRequestDetail: React.FC = () => {
       render: (_, __, i) => i + 1,
     },
     docModelColumn<RefundRequestItem>((x) => x, {
-      title: '型号',
+      title: hasModels ? '型号' : '项目',
       dataIndex: 'itemName',
       width: 200,
       render: (v: string, x) =>
         x.lineType === 1 ? <DocModelCell model={v} brand={x.brand} /> : v,
     }),
-    {
-      // 「项目」列去掉（型号格已能区分退货型号与其他费用），单价并到数量后，主栏 664 宽不横向滚动（UI-119）
-      title: `数量 × 单价（${cur}）`,
-      align: 'right',
-      dataIndex: 'quantity',
-      width: 140,
-      render: (v: number | undefined, x) =>
-        v == null ? (
-          '—'
-        ) : (
-          <span className="num">
-            {v} × {x.unitPrice == null ? '—' : formatMoney(x.unitPrice)}
-          </span>
-        ),
-    },
+    // 「项目」列去掉（型号格已能区分退货型号与其他费用），单价并到数量后，主栏 664 宽不横向滚动（UI-119）；
+    // 全是非型号的行时没有数量、单价，整列不显示
+    ...(hasModels
+      ? [
+          {
+            title: `数量 × 单价（${cur}）`,
+            align: 'right' as const,
+            dataIndex: 'quantity',
+            width: 140,
+            render: (v: number | undefined, x: RefundRequestItem) =>
+              v == null ? (
+                '—'
+              ) : (
+                <span className="num">
+                  {v} × {x.unitPrice == null ? '—' : formatMoney(x.unitPrice)}
+                </span>
+              ),
+          },
+        ]
+      : []),
     {
       title: `金额（${cur}）`,
       align: 'right',
@@ -142,7 +150,14 @@ const RefundRequestDetail: React.FC = () => {
     },
   ];
 
+  // 上游的售后单、销售订单也放进关联单据（原来只放在基本信息，关联单据写「暂无」，UI-139 C14）
   const related: RelatedDoc[] = [
+    {
+      label: '售后单',
+      no: q.asNo,
+      href: q.afterSalesId ? PATHS.afterSales(q.afterSalesId) : undefined,
+    },
+    { label: '销售订单', no: q.soNo, href: PATHS.order(q.soId) },
     ...(th
       ? [
           {
@@ -211,29 +226,6 @@ const RefundRequestDetail: React.FC = () => {
       )}
       <InfoGrid
         items={[
-          {
-            label: '售后单',
-            value:
-              q.afterSalesId && q.asNo ? (
-                <Link
-                  to={PATHS.afterSales(q.afterSalesId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {q.asNo}
-                </Link>
-              ) : undefined,
-          },
-          {
-            label: '销售订单',
-            value: (
-              <Link
-                to={PATHS.order(q.soId)}
-                className="zhul-link zhul-link-doc"
-              >
-                {q.soNo}
-              </Link>
-            ),
-          },
           { label: '金额合计', value: formatAmount(q.amount, cur) },
           { label: '原因', value: q.reasonName },
           { label: '建议去向', value: q.methodName },
@@ -243,7 +235,6 @@ const RefundRequestDetail: React.FC = () => {
             hidden: !q.salesReturnId,
           },
           { label: '客户收款信息', value: q.payeeInfo },
-          { label: '申请人', value: q.applicantName },
           {
             label: '审批',
             value: q.approverName
@@ -270,19 +261,21 @@ const RefundRequestDetail: React.FC = () => {
   // 明细等宽内容放两栏下方通栏，1366 宽下不被挤出（照销售订单，复审 P18）
   const wideSections = (
     <>
-      <Card style={{ padding: 20, marginBottom: 16 }}>
-        <SectionTitle extra={<b>合计 {formatAmount(q.amount, cur)}</b>}>
-          明细
-        </SectionTitle>
-        <Table<RefundRequestItem>
-          rowKey="id"
-          size="middle"
-          pagination={false}
-          columns={columns}
-          dataSource={q.items ?? []}
-          scroll={{ x: tableScrollX(columns) }}
-        />
-      </Card>
+      {showItems && (
+        <Card style={{ padding: 20, marginBottom: 16 }}>
+          <SectionTitle extra={<b>合计 {formatAmount(q.amount, cur)}</b>}>
+            明细
+          </SectionTitle>
+          <Table<RefundRequestItem>
+            rowKey="id"
+            size="middle"
+            pagination={false}
+            columns={columns}
+            dataSource={items}
+            scroll={{ x: tableScrollX(columns) }}
+          />
+        </Card>
+      )}
       <DocFilesCard
         ownerType="REFUND_REQUEST"
         files={q.attachments ?? []}
@@ -398,7 +391,6 @@ const RefundRequestDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={related} />

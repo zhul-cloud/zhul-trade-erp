@@ -152,6 +152,8 @@ export interface Period {
   /** 参考，不进算式：本月销售成本、本月成本调整单合计及分项 */
   cogsAmount: number;
   adjustAmount: number;
+  /** 成本调整单里的在库部分（按调整单所属月份）；和 stockAdjustAmount（台账流水，按业务日期）正常相等 */
+  adjustStockAmount?: number;
   adjustCogsAmount?: number;
   adjustOtherAmount?: number;
   closedByName?: string;

@@ -14,12 +14,13 @@ import { tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
+import { MenuLink } from '@/utils/menuName';
 import { pieceColumns } from './components';
 import { type PtPiece, type PtSettlement, ptApi } from './service';
 
@@ -29,7 +30,6 @@ const PartTimeSettlementDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [s, setS] = useState<PtSettlement>();
   const [error, setError] = useState<string>();
   const [voiding, setVoiding] = useState(false);
@@ -67,7 +67,8 @@ const PartTimeSettlementDetail: React.FC = () => {
         }
         sub={
           <>
-            {s.userName} · 来源单号 — · <UserName value={s.createBy} /> ·{' '}
+            {/* 兼职结算没有来源单据，不写空的「来源单号 —」（UI-139 C14） */}
+            {s.userName} · <UserName value={s.createBy} /> ·{' '}
             {formatDateTime(s.createTime).slice(0, 16)} 创建
           </>
         }
@@ -92,7 +93,6 @@ const PartTimeSettlementDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(s.related)} />
@@ -135,18 +135,30 @@ const PartTimeSettlementDetail: React.FC = () => {
               </span>
             }
           >
-            {valid ? '计件明细' : '计件明细（作废前）'}
+            计件明细
           </SectionTitle>
-          <Table<PtPiece>
-            rowKey="id"
-            size="middle"
-            columns={cols}
-            dataSource={pieces}
-            pagination={
-              pieces.length > 20 ? { pageSize: 20, size: 'small' } : false
-            }
-            locale={{ emptyText: tableEmpty('没有计件', false, true) }}
-          />
+          {/* 作废时计件退回待结算、和本单脱钩（后端不留快照），作废单拿不到原来的明细：
+              写清这些件去了哪里，不再显示「作废前明细」的空表（UI-139，和基本信息的 N 件矛盾） */}
+          {!valid && pieces.length === 0 ? (
+            <div style={{ color: palette.sub, fontSize: 13 }}>
+              作废后这 {s.pieceCount} 件已退回待结算，可在{' '}
+              <MenuLink to="/finance/part-time-settlements">
+                「待结算」
+              </MenuLink>{' '}
+              里重新结算。
+            </div>
+          ) : (
+            <Table<PtPiece>
+              rowKey="id"
+              size="middle"
+              columns={cols}
+              dataSource={pieces}
+              pagination={
+                pieces.length > 20 ? { pageSize: 20, size: 'small' } : false
+              }
+              locale={{ emptyText: tableEmpty('没有计件', false, true) }}
+            />
+          )}
         </Card>
         <DocFilesCard
           ownerType="PART_TIME"

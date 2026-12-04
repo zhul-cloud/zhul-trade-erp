@@ -90,6 +90,7 @@ public class ReceiptService {
     private final DiscrepancyService discrepancies;
     private final ReceivingSupport support;
     private final ReceivingQty receivingQty;
+    private final com.zhul.erp.modules.warehouse.support.ShipProgress shipProgress;
     private final AttachmentService attachments;
     private final MediaIndexer media;
     private final DocumentNumberService documentNumberService;
@@ -247,8 +248,8 @@ public class ReceiptService {
                     WarehouseConstants.SHIP_STATUS_NAMES.get(s.getStatus())));
         }
         PurchaseOrderDO p = support.po(r.getPoId(), false);
-        out.add(new DocRefVO(DocumentType.PO.name(), p.getId(), head.getPoNo(), p.getStatus(),
-                com.zhul.erp.modules.purchase.constants.PurchaseConstants.PO_STATUS_NAMES.get(p.getStatus())));
+        // 采购订单写综合状态（发货进度），和采购订单详情页头一致（UI-139 C14）
+        out.add(shipProgress.poRef(p, head.getPoNo()));
         shootTaskMapper.selectList(new LambdaQueryWrapper<ShootTaskDO>()
                         .eq(ShootTaskDO::getReceiptId, r.getId())
                         .isNull(ShootTaskDO::getDeletedAt)

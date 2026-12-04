@@ -67,6 +67,13 @@ export const useBusinessUnits = (): [BusinessUnitInfo, () => void] => {
   return [info, () => load(true)];
 };
 
+/**
+ * 所属事业部名称；id 为空写「公共」。详情页基本信息（InfoGrid）里用纯文字——信息格里的彩色标签会被当成状态
+ * （UI-139 C14，收款单详情）；标签只在列表的属性列里用 {@link UnitPill}。
+ */
+export const unitName = (info: BusinessUnitInfo, id?: number | null) =>
+  id == null ? '公共' : (info.units.find((u) => u.id === id)?.name ?? '—');
+
 /** 所属事业部标签；id 为空显示「公共」 */
 export const UnitPill: React.FC<{
   info: BusinessUnitInfo;

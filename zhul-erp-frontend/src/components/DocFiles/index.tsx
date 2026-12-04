@@ -1,4 +1,14 @@
-import { App, Button, Input, Modal, Popconfirm, Spin, Upload } from 'antd';
+import {
+  App,
+  Button,
+  Dropdown,
+  Input,
+  Modal,
+  Popconfirm,
+  Spin,
+  Tooltip,
+  Upload,
+} from 'antd';
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,6 +17,7 @@ import {
   FileText,
   Image,
   Pencil,
+  Trash2,
   UploadIcon,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -333,51 +344,62 @@ const FileIcon: React.FC<{ file: Attachment; size?: number }> = ({
 
 // ---------------------------------------------------------------- 卡片
 
-/** 一个附件格子：图片显示缩略图，其他文件显示图标；下方是文件名 */
+/**
+ * 一个附件格子：图片显示缩略图（取不到时显示类型图标加「无法预览」，见 MediaTile），其他文件显示图标；下方是文件名。
+ * 删除是格子右上角的图标按钮，悬停或键盘聚焦时才出现，点后仍要确认（UI-139 C14：原来常显红字「删除」）。
+ */
 const FileTile: React.FC<{
   file: Attachment;
   onOpen: () => void;
   onRemove?: () => void;
 }> = ({ file, onOpen, onRemove }) => {
   const { palette } = useAppTheme();
-  const remove = onRemove && (
-    <Popconfirm
-      title={`删除「${file.fileName}」？`}
-      okText="删除"
-      okButtonProps={{ danger: true }}
-      onConfirm={onRemove}
-    >
-      <a style={{ color: palette.red, fontSize: 12 }}>删除</a>
-    </Popconfirm>
-  );
   return (
     <div style={{ width: 92, display: 'grid', gap: 4 }}>
-      {file.kind === 1 || file.kind === 2 ? (
-        <MediaTile attachment={file} size={92} onOpen={onOpen} />
-      ) : (
-        <button
-          type="button"
-          onClick={onOpen}
-          title={file.fileName}
-          aria-label={`预览 ${file.fileName}`}
-          style={{
-            width: 92,
-            height: 92,
-            borderRadius: 10,
-            border: `1px solid ${palette.hairline}`,
-            background: palette.inset,
-            color: isExcel(file.fileName) ? palette.green : palette.red,
-            cursor: 'pointer',
-            display: 'grid',
-            placeItems: 'center',
-          }}
-        >
-          <FileIcon file={file} size={26} />
-        </button>
-      )}
-      {/* 文件名单独占满格子宽度，最多两行；「删除」放在下一行，不再挤掉文件名 */}
+      <div className="zhul-file-tile" style={{ width: 92, height: 92 }}>
+        {file.kind === 1 || file.kind === 2 ? (
+          <MediaTile attachment={file} size={92} onOpen={onOpen} />
+        ) : (
+          <button
+            type="button"
+            onClick={onOpen}
+            title={file.fileName}
+            aria-label={`预览 ${file.fileName}`}
+            style={{
+              width: 92,
+              height: 92,
+              borderRadius: 10,
+              border: `1px solid ${palette.hairline}`,
+              background: palette.inset,
+              color: isExcel(file.fileName) ? palette.green : palette.red,
+              cursor: 'pointer',
+              display: 'grid',
+              placeItems: 'center',
+            }}
+          >
+            <FileIcon file={file} size={26} />
+          </button>
+        )}
+        {onRemove && (
+          <Popconfirm
+            title={`删除「${file.fileName}」？`}
+            okText="删除"
+            okButtonProps={{ danger: true }}
+            onConfirm={onRemove}
+          >
+            <button
+              type="button"
+              className="zhul-file-del"
+              aria-label={`删除 ${file.fileName}`}
+              title="删除"
+            >
+              <Trash2 size={14} />
+            </button>
+          </Popconfirm>
+        )}
+      </div>
+      {/* 文件名单独占满格子宽度，最多两行 */}
       <FileName name={file.fileName} style={{ color: palette.sub }} />
-      {remove && <div style={{ lineHeight: '16px' }}>{remove}</div>}
     </div>
   );
 };
@@ -394,9 +416,11 @@ export interface DocFileGroup {
 }
 
 /**
- * 单据详情的「备注与附件」卡片（单据页统一规范）：备注随时可改，附件可上传、预览、删除；
- * editable 为假（已作废或没有权限）时只读。filesEditable 单独控制附件（如发货单入库后只能改备注）。
- * 传 groups 时附件按组显示，每组各自上传。
+ * 单据详情的「备注与附件」卡片（单据页统一规范）：固定放在主栏底部；备注随时可改，附件可上传、预览、删除；
+ * editable 为假（已作废或没有权限）时只读。filesEditable 单独控制附件（如发货单入库后只能改备注），
+ * 这时用 filesLockedReason 把原因写在上传入口的位置（如「已入库，附件不能再改」），不让人以为找不到入口。
+ * 传 groups 时附件按组显示（如采购入库单的验收照片、不良照片）：上传入口同样在卡片右上角，多组时下拉选组；
+ * 没有附件的组不占位。支持的格式写在上传入口的悬停提示里，不常显（UI-139 C14）。
  */
 export const DocFilesCard: React.FC<{
   ownerType?: OwnerType;
@@ -409,6 +433,7 @@ export const DocFilesCard: React.FC<{
   onRemark: (remark: string) => Promise<unknown>;
   onChanged: () => void;
   groups?: DocFileGroup[];
+  filesLockedReason?: string;
   style?: React.CSSProperties;
 }> = ({
   ownerType,
@@ -421,6 +446,7 @@ export const DocFilesCard: React.FC<{
   onRemark,
   onChanged,
   groups,
+  filesLockedReason,
   style,
 }) => {
   const { palette } = useAppTheme();
@@ -474,30 +500,73 @@ export const DocFilesCard: React.FC<{
       .finally(() => bump(g.label, -1));
     return Upload.LIST_IGNORE;
   };
-  const uploadLink = (g: DocFileGroup) =>
-    g.editable &&
-    g.files.length < DOC_FILE_MAX && (
-      <Upload
-        multiple
-        accept={g.accept ?? DOC_FILE_ACCEPT}
-        showUploadList={false}
-        beforeUpload={beforeUpload(g)}
-      >
-        <a>
-          <UploadIcon size="1em" />{' '}
-          {(uploading[g.label] ?? 0) > 0
-            ? `正在上传 ${uploading[g.label]} 个…`
-            : '上传'}
-        </a>
-      </Upload>
-    );
+  const uploadHint = (g: DocFileGroup) =>
+    g.accept
+      ? `每张单据最多 ${DOC_FILE_MAX} 个`
+      : `可以上传图片、视频、PDF、Excel，每张单据最多 ${DOC_FILE_MAX} 个`;
+  const uploadOf = (g: DocFileGroup, children: React.ReactNode) => (
+    <Upload
+      multiple
+      accept={g.accept ?? DOC_FILE_ACCEPT}
+      showUploadList={false}
+      beforeUpload={beforeUpload(g)}
+    >
+      {children}
+    </Upload>
+  );
+  const busy = Object.values(uploading).reduce((n, v) => n + v, 0);
+  /** 上传入口的文字：上传中写进度；只有一组能上传时带上组名（「上传验收照片」） */
+  const uploadText = (label = '') => (
+    <>
+      <UploadIcon size="1em" />{' '}
+      {busy > 0 ? `正在上传 ${busy} 个…` : `上传${label}`}
+    </>
+  );
+  const canUpload = (g: DocFileGroup) =>
+    g.editable && g.files.length < DOC_FILE_MAX;
   const saveRemark = async () => {
     setSaving(true);
     if (await run(() => onRemark((editing ?? '').trim()), '备注已保存'))
       setEditing(undefined);
     setSaving(false);
   };
-  const single = !groups && list.length === 1 ? list[0] : undefined;
+  // 卡片右上角的上传入口：一组时直接上传；多组时下拉选「上传到哪一组」
+  const uploadable = list.filter(canUpload);
+  const uploadEntry =
+    uploadable.length === 1 ? (
+      <Tooltip title={uploadHint(uploadable[0])}>
+        <span>
+          {uploadOf(
+            uploadable[0],
+            <a>{uploadText(groups ? uploadable[0].label : '')}</a>,
+          )}
+        </span>
+      </Tooltip>
+    ) : uploadable.length > 1 ? (
+      <Dropdown
+        trigger={['click']}
+        placement="bottomRight"
+        menu={{
+          items: uploadable.map((g) => ({
+            key: g.label,
+            label: uploadOf(
+              g,
+              <span title={uploadHint(g)} style={{ display: 'block' }}>
+                {g.label}
+              </span>,
+            ),
+          })),
+        }}
+      >
+        <a>{uploadText()}</a>
+      </Dropdown>
+    ) : (
+      filesLockedReason && (
+        <span style={{ color: palette.mute, fontSize: 12 }}>
+          {filesLockedReason}
+        </span>
+      )
+    );
   return (
     <Card style={{ padding: 20, marginBottom: 16, ...style }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
@@ -506,7 +575,7 @@ export const DocFilesCard: React.FC<{
           <span style={{ color: palette.mute, marginLeft: 8 }}>{total}</span>
         )}
         <span style={{ flex: 1 }} />
-        {single && uploadLink(single)}
+        {uploadEntry}
       </div>
       {editing === undefined ? (
         <div
@@ -560,23 +629,24 @@ export const DocFilesCard: React.FC<{
           </div>
         </div>
       )}
-      {list.map((g) => (
-        <div key={g.label || 'files'}>
-          {groups && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                margin: '16px 0 0',
-                fontSize: 13,
-              }}
-            >
-              <span style={{ color: palette.sub }}>{g.label}</span>
-              <span style={{ flex: 1 }} />
-              {uploadLink(g)}
-            </div>
-          )}
-          {g.files.length > 0 ? (
+      {list
+        .filter((g) => g.files.length > 0)
+        .map((g) => (
+          <div key={g.label || 'files'}>
+            {groups && (
+              <div
+                style={{
+                  margin: '16px 0 0',
+                  fontSize: 13,
+                  color: palette.sub,
+                }}
+              >
+                {g.label}
+                <span style={{ color: palette.mute, marginLeft: 6 }}>
+                  {g.files.length}
+                </span>
+              </div>
+            )}
             <div
               style={{
                 display: 'flex',
@@ -600,19 +670,8 @@ export const DocFilesCard: React.FC<{
                 />
               ))}
             </div>
-          ) : groups ? (
-            <div style={{ color: palette.mute, fontSize: 12, marginTop: 8 }}>
-              暂无
-            </div>
-          ) : (
-            g.editable && (
-              <div style={{ color: palette.mute, fontSize: 12, marginTop: 10 }}>
-                可以上传图片、视频、PDF、Excel，每张单据最多 {DOC_FILE_MAX} 个
-              </div>
-            )
-          )}
-        </div>
-      ))}
+          </div>
+        ))}
       {preview.node}
     </Card>
   );

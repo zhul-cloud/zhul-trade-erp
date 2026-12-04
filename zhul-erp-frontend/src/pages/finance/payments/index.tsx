@@ -24,7 +24,7 @@ import { readBizError } from '@/pages/sales/service';
 import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -206,16 +206,20 @@ const PaymentRecords: React.FC = () => {
       dataIndex: 'amountCny',
       width: 130,
       align: 'right',
-      render: (v: number, r) => (
-        <span style={num}>
-          {formatAmount(v, 'CNY')}
-          {r.currencyCode !== 'CNY' && (
+      // 人民币付款的实付人民币就是金额，写「—」不再重复（UI-139 C14）；外币付款下面一行写汇率（6 位）
+      render: (v: number, r) =>
+        r.currencyCode === 'CNY' ? (
+          <span style={{ color: palette.mute }} title="人民币付款，同金额">
+            —
+          </span>
+        ) : (
+          <span style={num}>
+            {formatAmount(v, 'CNY')}
             <div style={{ fontSize: 12, color: palette.mute }}>
-              汇率 {r.actualRate}
+              汇率 {formatRate(r.actualRate)}
             </div>
-          )}
-        </span>
-      ),
+          </span>
+        ),
     },
     dateColumn<Payment>({ title: '付款日期', dataIndex: 'payDate' }),
     {

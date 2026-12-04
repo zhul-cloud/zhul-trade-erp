@@ -3,6 +3,7 @@ import { App, Button, Skeleton } from 'antd';
 import { CircleX, Pencil } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  DocColumns,
   DocLogCard,
   InfoGrid,
   RelatedDocsCard,
@@ -11,12 +12,12 @@ import { DocFilesCard } from '@/components/DocFiles';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import { MigratedPill, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
+import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { IncomeModal } from './index';
 import { incomeApi, type OtherIncome } from './service';
@@ -27,7 +28,6 @@ const OtherIncomeDetail: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [bu] = useBusinessUnits();
   const [x, setX] = useState<OtherIncome>();
   const [error, setError] = useState<string>();
@@ -103,51 +103,42 @@ const OtherIncomeDetail: React.FC = () => {
           )
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide
-            ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-            : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      <DocColumns
+        side={
+          <>
+            <RelatedDocsCard docs={relatedRows(x.related)} />
+            <DocLogCard logs={x.logs} />
+          </>
+        }
       >
-        <div style={{ minWidth: 0 }}>
-          <InfoGrid
-            items={[
-              { label: '日期', value: x.incomeDate },
-              { label: '类别', value: x.categoryName ?? x.category },
-              {
-                label: '所属事业部',
-                value: <UnitPill info={bu} id={x.businessUnitId} />,
-                hidden: !bu.enabled,
-              },
-              { label: '金额', value: <b>{formatAmount(x.amount, 'CNY')}</b> },
-              {
-                label: '来源',
-                value: '余额提现自动生成，作废来源退款单时一起作废',
-                hidden: manual,
-              },
-              { label: '作废原因', value: x.voidReason, hidden: valid },
-            ]}
-          />
-          <DocFilesCard
-            ownerType="OTHER_INCOME"
-            files={x.files ?? []}
-            remark={x.remark}
-            editable={!!x.editable && manual}
-            onAttach={(ids) => incomeApi.attach(x.id, ids)}
-            onRemove={(fid) => incomeApi.removeAttachment(x.id, fid)}
-            onRemark={(text) => incomeApi.remark(x.id, text)}
-            onChanged={load}
-          />
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <RelatedDocsCard docs={relatedRows(x.related)} />
-          <DocLogCard logs={x.logs} />
-        </div>
-      </div>
+        <InfoGrid
+          items={[
+            { label: '日期', value: x.incomeDate },
+            {
+              label: '所属事业部',
+              value: unitName(bu, x.businessUnitId),
+              hidden: !bu.enabled,
+            },
+            { label: '金额', value: <b>{formatAmount(x.amount, 'CNY')}</b> },
+            {
+              label: '来源',
+              value: '余额提现自动生成，作废来源退款单时一起作废',
+              hidden: manual,
+            },
+            { label: '作废原因', value: x.voidReason, hidden: valid },
+          ]}
+        />
+        <DocFilesCard
+          ownerType="OTHER_INCOME"
+          files={x.files ?? []}
+          remark={x.remark}
+          editable={!!x.editable && manual}
+          onAttach={(ids) => incomeApi.attach(x.id, ids)}
+          onRemove={(fid) => incomeApi.removeAttachment(x.id, fid)}
+          onRemark={(text) => incomeApi.remark(x.id, text)}
+          onChanged={load}
+        />
+      </DocColumns>
       <IncomeModal
         open={editing}
         editing={x}

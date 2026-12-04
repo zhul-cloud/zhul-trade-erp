@@ -26,7 +26,7 @@ import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { fillWidth } from '@/components/TableColumns';
-import { Card, MigratedPill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, MigratedPill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   DOC_PATHS,
@@ -87,7 +87,6 @@ const ShipmentDetail: React.FC = () => {
   const { palette } = useAppTheme();
   const { message, modal } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const canEdit = !!access['logistics:shipment:edit'];
   const [sh, setSh] = useState<Logistics>();
   usePageTitle(sh ? `出运单 ${sh.shNo}` : undefined, sh?.shNo);
@@ -691,7 +690,6 @@ const ShipmentDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(sh.related)} />

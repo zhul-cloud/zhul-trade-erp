@@ -14,16 +14,17 @@ import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import {
+  DocColumns,
   DocLogCard,
   InfoGrid,
   RelatedDocsCard,
   SectionTitle,
+  StageNote,
 } from '@/components/DocFields/DocPage';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { useWide } from '@/pages/inquiry/shared/components';
 import {
   kg,
   LOGISTICS_PATHS,
@@ -59,7 +60,6 @@ const OutboundDetailPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [ob, setOb] = useState<Outbound>();
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<Dialog>();
@@ -96,6 +96,16 @@ const OutboundDetailPage: React.FC = () => {
   const grossWeight = ob.boxes.reduce((n, b) => n + Number(b.grossWeight), 0);
   const related = relatedRows(ob.related);
   const sameTicket = (ob.related ?? []).filter((r) => r.type === 'OB');
+  // 交货代以后，货卡在出运单上：页头状态后面写出运到哪一步（UI-139 C14，原来要看右栏关联单据才知道货已经走了）
+  const sh = (ob.related ?? []).find((r) => r.type === 'SH');
+  const stage =
+    ob.status !== 3
+      ? undefined
+      : !sh
+        ? '等货代出运'
+        : sh.status === 2
+          ? `已随 ${sh.no} 出运`
+          : `出运单 ${sh.no} ${sh.statusName ?? '待出运'}`;
   /** 合并打包的同组单（箱子、箱数、计费重按整组） */
   const mates = ob.packMates ?? [];
   const merged = mates.length > 0;
@@ -214,6 +224,7 @@ const OutboundDetailPage: React.FC = () => {
           <>
             {/* 页头只放一个流程状态；属性写在说明行（ui-redesign S14） */}
             <ObStatusPill value={ob.status}>{ob.statusName}</ObStatusPill>
+            {stage && <StageNote>{stage}</StageNote>}
           </>
         }
         sub={
@@ -295,99 +306,115 @@ const OutboundDetailPage: React.FC = () => {
           </>
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide
-            ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-            : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      <DocColumns
+        side={
+          <>
+            <RelatedDocsCard docs={related} />
+            <DocLogCard logs={ob.logs} />
+          </>
+        }
       >
-        <div style={{ minWidth: 0 }}>
-          {merged && (
-            <div
+        {merged && (
+          <div
+            style={{
+              marginBottom: 16,
+              padding: '12px 16px',
+              borderRadius: 12,
+              background: palette.orangeSoft,
+            }}
+          >
+            <b style={{ color: palette.orange }}>
+              合并打包：与{' '}
+              {mates.map((m, i) => (
+                <React.Fragment key={m.id}>
+                  {i > 0 && '、'}
+                  <Link
+                    to={DOC_PATHS.outbound(m.id)}
+                    className="zhul-link zhul-link-doc"
+                  >
+                    {m.obNo}
+                  </Link>
+                  {m.soNo && `（${m.soNo}）`}
+                </React.Fragment>
+              ))}{' '}
+              共用 {ob.boxCount} 箱
+            </b>
+            <div style={{ marginTop: 4, fontSize: 13, color: palette.sub }}>
+              {mates.length + 1}{' '}
+              张单要一起交货代、一起放进出运单；业务员要修改或撤回发货通知时，先在这里「拆开」。
+            </div>
+          </div>
+        )}
+        {/* 销售订单在页头「来源单号」和关联单据卡，通知时间就是创建时间，基本信息不再重复（UI-139 C14） */}
+        <InfoGrid
+          items={[
+            {
+              label: '货代',
+              value: ob.pickupLabel ? (
+                <div>
+                  {ob.forwarderName}
+                  <div style={{ fontSize: 12, color: palette.mute }}>
+                    {ob.pickupLabel}
+                  </div>
+                </div>
+              ) : (
+                ob.forwarderName
+              ),
+            },
+            { label: '发货来源', value: ob.sourceName },
+            {
+              label: '箱数',
+              value: ob.boxCount
+                ? `${merged ? '整组 ' : ''}${ob.boxCount} 箱`
+                : undefined,
+            },
+            {
+              label: '计费重',
+              value: ob.boxCount ? kg(ob.chargeableWeight) : undefined,
+            },
+            {
+              label: '撤回原因',
+              value: ob.withdrawReason,
+              hidden: !withdrawn,
+            },
+          ]}
+        />
+        <Card style={{ padding: 20, marginBottom: 16 }}>
+          <SectionTitle>
+            明细
+            <span
               style={{
-                marginBottom: 16,
-                padding: '12px 16px',
-                borderRadius: 12,
-                background: palette.orangeSoft,
+                color: palette.mute,
+                fontSize: 13,
+                fontWeight: 400,
+                marginLeft: 8,
               }}
             >
-              <b style={{ color: palette.orange }}>
-                合并打包：与{' '}
-                {mates.map((m, i) => (
-                  <React.Fragment key={m.id}>
-                    {i > 0 && '、'}
-                    <Link
-                      to={DOC_PATHS.outbound(m.id)}
-                      className="zhul-link zhul-link-doc"
-                    >
-                      {m.obNo}
-                    </Link>
-                    {m.soNo && `（${m.soNo}）`}
-                  </React.Fragment>
-                ))}{' '}
-                共用 {ob.boxCount} 箱
-              </b>
-              <div style={{ marginTop: 4, fontSize: 13, color: palette.sub }}>
-                {mates.length + 1}{' '}
-                张单要一起交货代、一起放进出运单；业务员要修改或撤回发货通知时，先在这里「拆开」。
-              </div>
-            </div>
-          )}
-          <InfoGrid
-            items={[
-              {
-                label: '销售订单',
-                value: (
-                  <Link
-                    className="zhul-link zhul-link-doc"
-                    to={LOGISTICS_PATHS.salesOrder(ob.soId)}
-                  >
-                    {ob.soNo}
-                  </Link>
-                ),
-              },
-              {
-                label: '货代',
-                value: ob.pickupLabel ? (
-                  <div>
-                    {ob.forwarderName}
-                    <div style={{ fontSize: 12, color: palette.mute }}>
-                      {ob.pickupLabel}
-                    </div>
-                  </div>
-                ) : (
-                  ob.forwarderName
-                ),
-              },
-              {
-                label: '通知时间',
-                value: formatDateTime(ob.createTime).slice(0, 16),
-              },
-              { label: '发货来源', value: ob.sourceName },
-              {
-                label: '箱数',
-                value: ob.boxCount
-                  ? `${merged ? '整组 ' : ''}${ob.boxCount} 箱`
-                  : undefined,
-              },
-              {
-                label: '计费重',
-                value: ob.boxCount ? kg(ob.chargeableWeight) : undefined,
-              },
-              {
-                label: '撤回原因',
-                value: ob.withdrawReason,
-                hidden: !withdrawn,
-              },
-            ]}
+              {ob.items.length} 个型号 · {totalQty} 件
+            </span>
+          </SectionTitle>
+          <Table<Item>
+            rowKey="id"
+            size="middle"
+            pagination={false}
+            columns={columns}
+            dataSource={ob.items}
+            scroll={{ x: tableScrollX(columns) }}
           />
+        </Card>
+        {ob.boxes.length > 0 && (
           <Card style={{ padding: 20, marginBottom: 16 }}>
-            <SectionTitle>
-              明细
+            <SectionTitle
+              extra={
+                ob.packedByName && (
+                  <span style={{ color: palette.mute, fontSize: 12 }}>
+                    {ob.packedByName} ·{' '}
+                    {formatDateTime(ob.packedAt).slice(5, 16)} 打包
+                  </span>
+                )
+              }
+            >
+              装箱
               <span
                 style={{
                   color: palette.mute,
@@ -396,117 +423,79 @@ const OutboundDetailPage: React.FC = () => {
                   marginLeft: 8,
                 }}
               >
-                {ob.items.length} 个型号 · {totalQty} 件
+                {ob.boxes.length} 箱 · 毛重 {kg(grossWeight)}
               </span>
             </SectionTitle>
-            <Table<Item>
+            <Table<OutboundBox>
               rowKey="id"
               size="middle"
               pagination={false}
-              columns={columns}
-              dataSource={ob.items}
-              scroll={{ x: tableScrollX(columns) }}
+              columns={boxColumns}
+              dataSource={ob.boxes}
+              scroll={{ x: tableScrollX(boxColumns) }}
             />
-          </Card>
-          {ob.boxes.length > 0 && (
-            <Card style={{ padding: 20, marginBottom: 16 }}>
-              <SectionTitle
-                extra={
-                  ob.packedByName && (
-                    <span style={{ color: palette.mute, fontSize: 12 }}>
-                      {ob.packedByName} ·{' '}
-                      {formatDateTime(ob.packedAt).slice(5, 16)} 打包
-                    </span>
-                  )
-                }
-              >
-                装箱
-                <span
+            {(ob.packingAttachments?.length ?? 0) > 0 && (
+              <div style={{ marginTop: 16 }}>
+                <div
                   style={{
-                    color: palette.mute,
+                    color: palette.sub,
                     fontSize: 13,
-                    fontWeight: 400,
-                    marginLeft: 8,
+                    marginBottom: 8,
                   }}
                 >
-                  {ob.boxes.length} 箱 · 毛重 {kg(grossWeight)}
-                </span>
-              </SectionTitle>
-              <Table<OutboundBox>
-                rowKey="id"
-                size="middle"
-                pagination={false}
-                columns={boxColumns}
-                dataSource={ob.boxes}
-                scroll={{ x: tableScrollX(boxColumns) }}
-              />
-              {(ob.packingAttachments?.length ?? 0) > 0 && (
-                <div style={{ marginTop: 16 }}>
-                  <div
-                    style={{
-                      color: palette.sub,
-                      fontSize: 13,
-                      marginBottom: 8,
-                    }}
-                  >
-                    打包照片
-                  </div>
-                  <AttachmentWall
-                    ownerType="PACKING"
-                    value={ob.packingAttachments ?? []}
-                  />
+                  打包照片
                 </div>
-              )}
-            </Card>
-          )}
-          {ob.courier && (
-            <InfoGrid
-              title="国内快递"
-              items={[
-                {
-                  label: '快递 · 单号',
-                  value: [ob.courier.carrier, ob.courier.trackingNo]
-                    .filter(Boolean)
-                    .join(' '),
-                },
-                {
-                  label: '运费',
-                  value:
-                    ob.courier.outboundCount > 1
-                      ? `${formatAmount(ob.courier.freight, 'CNY')}（本单 ${formatAmount(ob.courier.share, 'CNY')}）`
-                      : formatAmount(ob.courier.freight, 'CNY'),
-                },
-                { label: '垫付人', value: ob.courier.payerName },
-                { label: '寄出日期', value: ob.courier.sentDate },
-                {
-                  label: '同一票',
-                  hidden: sameTicket.length === 0,
-                  value: sameTicket.map((r, i) => (
-                    <React.Fragment key={r.id}>
-                      {i > 0 && '、'}
-                      <Link to={DOC_PATHS.outbound(r.id)}>{r.no}</Link>
-                    </React.Fragment>
-                  )),
-                },
-              ]}
-            />
-          )}
-          <DocFilesCard
-            ownerType="OUTBOUND"
-            files={ob.attachments ?? []}
-            remark={ob.note}
-            editable={!withdrawn}
-            onAttach={(ids) => outboundApi.attach(ob.id, ids)}
-            onRemove={(fid) => outboundApi.removeAttachment(ob.id, fid)}
-            onRemark={(text) => outboundApi.remark(ob.id, text)}
-            onChanged={load}
+                <AttachmentWall
+                  ownerType="PACKING"
+                  value={ob.packingAttachments ?? []}
+                />
+              </div>
+            )}
+          </Card>
+        )}
+        {ob.courier && (
+          <InfoGrid
+            title="国内快递"
+            items={[
+              {
+                label: '快递 · 单号',
+                value: [ob.courier.carrier, ob.courier.trackingNo]
+                  .filter(Boolean)
+                  .join(' '),
+              },
+              {
+                label: '运费',
+                value:
+                  ob.courier.outboundCount > 1
+                    ? `${formatAmount(ob.courier.freight, 'CNY')}（本单 ${formatAmount(ob.courier.share, 'CNY')}）`
+                    : formatAmount(ob.courier.freight, 'CNY'),
+              },
+              { label: '垫付人', value: ob.courier.payerName },
+              { label: '寄出日期', value: ob.courier.sentDate },
+              {
+                label: '同一票',
+                hidden: sameTicket.length === 0,
+                value: sameTicket.map((r, i) => (
+                  <React.Fragment key={r.id}>
+                    {i > 0 && '、'}
+                    <Link to={DOC_PATHS.outbound(r.id)}>{r.no}</Link>
+                  </React.Fragment>
+                )),
+              },
+            ]}
           />
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <RelatedDocsCard docs={related} />
-          <DocLogCard logs={ob.logs} />
-        </div>
-      </div>
+        )}
+        <DocFilesCard
+          ownerType="OUTBOUND"
+          files={ob.attachments ?? []}
+          remark={ob.note}
+          editable={!withdrawn}
+          onAttach={(ids) => outboundApi.attach(ob.id, ids)}
+          onRemove={(fid) => outboundApi.removeAttachment(ob.id, fid)}
+          onRemark={(text) => outboundApi.remark(ob.id, text)}
+          onChanged={load}
+        />
+      </DocColumns>
       <ShipNoticeModal
         open={dialog === 'notice'}
         soId={ob.soId}

@@ -1,17 +1,19 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import { Button, Skeleton } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  DocColumns,
   DocLogCard,
   InfoGrid,
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
+import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import { Card, useWide } from '@/pages/inquiry/shared/components';
+import { Card } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { relatedRows } from '@/pages/warehouse/components';
@@ -33,7 +35,6 @@ const PayableDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [p, setP] = useState<Payable>();
   const [error, setError] = useState<string>();
   const [paying, setPaying] = useState(false);
@@ -61,10 +62,9 @@ const PayableDetail: React.FC = () => {
   const canRegister = !!access['finance:payment:register'];
   const open =
     p.status === PAY_STATUS.UNPAID || p.status === PAY_STATUS.PARTIAL;
+  // 来源单号只在页头说明行和关联单据卡出现，基本信息不再重复（UI-139 C14）
   const source = (
-    <Link to={sourcePath(p)} className="zhul-link zhul-link-doc">
-      {p.sourceNo}
-    </Link>
+    <SourceNos mode="inline" refs={[{ no: p.sourceNo, href: sourcePath(p) }]} />
   );
   const voidedCount = p.payments.filter((l) => l.voided).length;
 
@@ -80,7 +80,6 @@ const PayableDetail: React.FC = () => {
               </span>
             ),
           },
-          { label: '来源单号', value: source },
           {
             label: '付款条件',
             value: p.paymentTerms,
@@ -210,22 +209,16 @@ const PayableDetail: React.FC = () => {
           )
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide
-            ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-            : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      <DocColumns
+        side={
+          <>
+            <RelatedDocsCard docs={relatedRows(p.related)} />
+            <DocLogCard logs={p.logs} />
+          </>
+        }
       >
-        <div style={{ minWidth: 0 }}>{main}</div>
-        <div style={{ minWidth: 0 }}>
-          <RelatedDocsCard docs={relatedRows(p.related)} />
-          <DocLogCard logs={p.logs} />
-        </div>
-      </div>
+        {main}
+      </DocColumns>
       <RegisterPaymentDrawer
         open={paying}
         anchorId={p.id}

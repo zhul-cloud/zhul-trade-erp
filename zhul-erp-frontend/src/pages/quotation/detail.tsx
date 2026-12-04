@@ -2445,6 +2445,7 @@ const QuotationDetail: React.FC = () => {
         <div
           style={{
             display: 'grid',
+            // lint-ui-ignore doc-columns: 编辑时的明细 + 预览面板，不是详情两栏，只在宽屏打开
             gridTemplateColumns: 'minmax(0, 2.3fr) minmax(340px, 1fr)',
             gap: 16,
             alignItems: 'start',

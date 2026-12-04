@@ -72,6 +72,7 @@ public class ShipmentService {
     private final com.zhul.erp.modules.sales.repository.SalesOrderItemMapper soItemMapper;
     private final ReceivingSupport support;
     private final ReceivingQty receivingQty;
+    private final com.zhul.erp.modules.warehouse.support.ShipProgress shipProgress;
     private final AttachmentService attachments;
     private final MediaIndexer media;
     private final DocumentNumberService documentNumberService;
@@ -280,7 +281,8 @@ public class ShipmentService {
         });
         List<DocRefVO> out = new ArrayList<>(8);
         PurchaseOrderDO p = support.po(s.getPoId(), false);
-        out.add(new DocRefVO(DocumentType.PO.name(), p.getId(), p.getPoNo(), p.getStatus(), PurchaseConstants.PO_STATUS_NAMES.get(p.getStatus())));
+        // 采购订单写综合状态（发货进度），和采购订单详情页头一致（UI-139 C14）
+        out.add(shipProgress.poRef(p, p.getPoNo()));
         receipts.forEach(r -> out.add(new DocRefVO(DocumentType.GR.name(), r.getId(), r.getGrNo(), r.getStatus(),
                 WarehouseConstants.GR_STATUS_NAMES.get(r.getStatus()))));
         LogisticsShipmentDO sh = s.getLogisticsId() == null ? null : logisticsShipmentMapper.selectById(s.getLogisticsId());
