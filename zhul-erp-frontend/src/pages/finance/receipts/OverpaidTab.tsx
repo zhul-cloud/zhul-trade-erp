@@ -235,6 +235,12 @@ const ProcessModal: React.FC<{
       actualCny:
         mode === 'REFUND' && !payout.actualCny && '请填写实际转出人民币',
       files: mode === 'REFUND' && payout.files.length === 0 && '请上传凭证',
+      // 原路退回平台时后端默认取平台到账的收款账户
+      bank:
+        mode === 'REFUND' &&
+        !target?.row.platformReceipts?.length &&
+        !payout.bankAccountId &&
+        '请选择退款账户',
     },
     target,
   );

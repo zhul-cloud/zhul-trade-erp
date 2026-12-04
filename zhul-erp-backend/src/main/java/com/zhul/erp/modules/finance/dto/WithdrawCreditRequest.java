@@ -26,6 +26,8 @@ public class WithdrawCreditRequest {
     /** 2-银行汇款、4-其他（名称见 methodName，如支付宝、微信） */
     @NotNull(message = "请选择转出方式")
     private Integer method;
+    /** 退款账户（钱从哪个公司账户退出，用于生成客户退款凭证）；转客户余额不填；原路退回平台不填时默认最近一笔平台到账的收款账户 */
+    private Integer bankAccountId;
     @Size(max = 32, message = "转出方式不能超过 32 个字符")
     private String methodName;
     @Size(max = 128, message = "收款账户不能超过 128 个字符")
