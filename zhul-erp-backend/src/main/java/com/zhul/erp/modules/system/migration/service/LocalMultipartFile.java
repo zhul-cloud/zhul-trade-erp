@@ -10,13 +10,13 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
 /** 把迁移时本地缓存的附件包装成上传文件，复用附件与文件存储的上传逻辑（校验、压缩、存储键） */
-class LocalMultipartFile implements MultipartFile {
+public class LocalMultipartFile implements MultipartFile {
 
     private final Path path;
     private final String fileName;
     private final String contentType;
 
-    LocalMultipartFile(Path path, String fileName, String contentType) {
+    public LocalMultipartFile(Path path, String fileName, String contentType) {
         this.path = path;
         this.fileName = fileName;
         this.contentType = contentType;

@@ -45,6 +45,8 @@ public class MediaIndexer {
 
     /** 视频任务的图片附件归属类型（与 VideoConstants.OWNER_TASK 一致；素材模块不依赖视频模块） */
     public static final String VIDEO_TASK = "VIDEO_TASK";
+    /** 导入老站点时从站点下载的图片、视频（归属为站点商品 website_product.id，BUS-117） */
+    public static final String SITE_IMPORT = "SITE_IMPORT";
 
     /** 需要型号标注的单据附件 → 素材类别 */
     private static final Map<String, MediaCategory> DOCUMENT_CATEGORIES = Map.of(
@@ -190,6 +192,19 @@ public class MediaIndexer {
                         .map(a -> new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.IMAGE_ASSET, 1)).toList());
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, outputAttachments,
                 approvedVideos.stream().map(id -> new Desired(id, k, brand.trim(), model.trim(), MediaCategory.VIDEO_ASSET, 2)).toList());
+        events.publishEvent(SiteContentChanged.assets(k));
+    }
+
+    /** 老站点导入的图片、视频：归「图片素材」「视频素材」，默认用于发品（BUS-117） */
+    public void indexSiteImport(Long siteProductId, int tenantId, String brand, String model) {
+        String k = key(brand, model);
+        List<BizAttachmentDO> all = ownerAttachments(SITE_IMPORT, siteProductId, tenantId);
+        List<Desired> desired = all.stream().filter(a -> a.getDeletedAt() == null)
+                .map(a -> Objects.equals(a.getKind(), 2)
+                        ? new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.VIDEO_ASSET, 2)
+                        : new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.IMAGE_ASSET, 1))
+                .toList();
+        sync(tenantId, MediaCategory.BIZ_ATTACHMENT, all.stream().map(BizAttachmentDO::getId).toList(), desired);
         events.publishEvent(SiteContentChanged.assets(k));
     }
 
