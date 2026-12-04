@@ -25,13 +25,28 @@ public final class VoucherRules {
     public static final int CAT_COGS = 2;
     public static final int CAT_OTHER_OUT = 3;
     public static final int CAT_ADJUST = 4;
+    public static final int CAT_RECEIPT = 5;
+    public static final int CAT_PAYMENT = 6;
+    public static final int CAT_FX = 7;
+    public static final int CAT_REFUND = 8;
     public static final Map<Integer, String> CATEGORY_NAMES = Map.of(CAT_PURCHASE, "采购入库", CAT_COGS, "销售成本结转",
-            CAT_OTHER_OUT, "其他出库", CAT_ADJUST, "成本调整");
+            CAT_OTHER_OUT, "其他出库", CAT_ADJUST, "成本调整", CAT_RECEIPT, "收款", CAT_PAYMENT, "付款", CAT_FX, "结汇",
+            CAT_REFUND, "客户退款");
+    /** 收付款类（第二期）：上线前结账的月份可以单独补生成 */
+    public static final List<Integer> CASH_CATEGORIES = List.of(CAT_RECEIPT, CAT_PAYMENT, CAT_FX, CAT_REFUND);
+
+    public static boolean isCash(int category) {
+        return category >= CAT_RECEIPT;
+    }
 
     public static final int DR = 1;
     public static final int CR = 2;
     public static final int PARTNER_NONE = 0;
     public static final int PARTNER_SUPPLIER = 1;
+    public static final int PARTNER_CUSTOMER = 2;
+    public static final int PARTNER_SHOP = 3;
+    public static final int PARTNER_EMPLOYEE = 4;
+    public static final int PARTNER_ACCOUNT = 5;
 
     // ---------------------------------------------------------------- 业务项与默认科目
 
@@ -41,6 +56,12 @@ public final class VoucherRules {
     public static final String RETURN_IN = "RETURN_IN";
     public static final String OTHER_OUT = "OTHER_OUT:";
     public static final String ADJ_OFFSET = "ADJ_OFFSET:";
+    public static final String AR = "AR";
+    public static final String EMP_PAYABLE = "EMP_PAYABLE";
+    public static final String FIN_FEE = "FIN_FEE";
+    public static final String FX_GAIN = "FX_GAIN";
+    /** 银行存款：按公司账户分行，科目在公司账户上设置（tenant_bank_account.tplus_code），不在业务项里 */
+    public static final String BANK = "BANK";
 
     /** 业务项：键、分组、名称、默认科目编码与名称 */
     public record Item(String key, String group, String name, String defaultCode, String defaultName) {
@@ -63,6 +84,10 @@ public final class VoucherRules {
         for (int reason = InvConstants.CA_PAYMENT; reason <= InvConstants.CA_UPGRADE; reason++) {
             items.add(new Item(adjOffset(reason), "成本调整对方科目", InvConstants.CA_REASON_NAMES.get(reason), "2202", "应付账款"));
         }
+        items.add(new Item(AR, "收付款", "应收账款", "1122", "应收账款"));
+        items.add(new Item(EMP_PAYABLE, "收付款", "其他应付款 · 员工", "2241", "其他应付款"));
+        items.add(new Item(FIN_FEE, "收付款", "财务费用 · 手续费", "6603", "财务费用"));
+        items.add(new Item(FX_GAIN, "收付款", "财务费用 · 汇兑损益", "6603", "财务费用"));
         ITEMS = List.copyOf(items);
         ITEMS.forEach(i -> BY_KEY.put(i.key(), i));
     }
@@ -81,6 +106,9 @@ public final class VoucherRules {
 
     /** 分录上显示的业务项名称，如「其他出库 · 报废」「成本调整对方 · 外币付款」 */
     public static String itemLabel(String key) {
+        if (BANK.equals(key)) {
+            return "银行存款";
+        }
         Item i = BY_KEY.get(key);
         if (i == null) {
             return key;

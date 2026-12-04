@@ -108,7 +108,9 @@ const ReceiptDocDetail: React.FC = () => {
           ),
         },
         {
-          label: r.piNo ? '抵扣金额（计入 PI 已到账）' : '抵扣金额（计入订单已到账）',
+          label: r.piNo
+            ? '抵扣金额（计入 PI 已到账）'
+            : '抵扣金额（计入订单已到账）',
           value: <b>{formatAmount(r.amount, cur)}</b>,
         },
         ...(r.feeDiff > 0

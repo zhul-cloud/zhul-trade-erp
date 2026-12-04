@@ -117,6 +117,11 @@ const RefundDetail: React.FC = () => {
           { label: '原因', value: f.reasonName },
           { label: '去向', value: f.methodName },
           {
+            label: '退款账户',
+            value: f.bankAccountLabel,
+            hidden: !f.bankAccountLabel,
+          },
+          {
             label: '收款账户',
             value: f.payeeAccount,
             hidden: !f.payeeAccount,

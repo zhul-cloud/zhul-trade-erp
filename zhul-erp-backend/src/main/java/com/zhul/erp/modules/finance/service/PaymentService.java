@@ -73,6 +73,7 @@ public class PaymentService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final PaymentMapper paymentMapper;
+    private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
     private final PaymentAllocationMapper allocationMapper;
     private final PayableMapper payableMapper;
     private final PayableSyncService sync;
@@ -190,6 +191,7 @@ public class PaymentService {
         pay.setReimburseStatus(method == FinanceConstants.METHOD_ADVANCE ? FinanceConstants.REIMBURSE_PENDING
                 : FinanceConstants.REIMBURSE_NA);
         pay.setIdempotencyKey(req.getIdempotencyKey());
+        periods.requireMoneyOpen(pay.getPayDate(), "登记");
         paymentMapper.insert(pay);
         allocate(pay, targets, credits);
         attachments.attach(OWNER_TYPE, pay.getId(), req.getAttachmentIds());
@@ -430,6 +432,7 @@ public class PaymentService {
         pay.setRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         pay.setReimburseStatus(FinanceConstants.REIMBURSE_NA);
         pay.setIdempotencyKey(req.getIdempotencyKey());
+        periods.requireMoneyOpen(pay.getPayDate(), "登记");
         paymentMapper.insert(pay);
         PaymentAllocationDO a = new PaymentAllocationDO();
         a.setTenantId(pay.getTenantId());
@@ -512,6 +515,7 @@ public class PaymentService {
         pay.setRemark(remark == null ? "" : remark.trim());
         pay.setReimburseStatus(FinanceConstants.REIMBURSE_PENDING);
         pay.setIdempotencyKey(idempotencyKey);
+        periods.requireMoneyOpen(pay.getPayDate(), "登记");
         paymentMapper.insert(pay);
         PaymentAllocationDO a = new PaymentAllocationDO();
         a.setTenantId(pay.getTenantId());
@@ -584,6 +588,7 @@ public class PaymentService {
         }
         requireCreditUnused(id, allocs);
         LocalDateTime now = LocalDateTime.now();
+        periods.requireMoneyOpen(pay.getPayDate(), "作废");
         pay.setVoidAt(now);
         pay.setVoidBy(SecurityUtils.getCurrentUsername());
         pay.setVoidReason(reason.trim());

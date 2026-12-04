@@ -89,6 +89,17 @@ public class InventoryPeriods {
         }
     }
 
+    /**
+     * 收付款单据（到账、付款与供应商退款、结汇、客户退款）按业务日期锁定（openspec finance-vouchers-cash design 决策 6）：
+     * 业务日期所在月份已结账时报 PERIOD_CLOSED。verb 为提示里的动作，如「登记」「作废」。
+     */
+    public void requireMoneyOpen(LocalDate date, String verb) {
+        String m = month(date == null ? LocalDate.now() : date);
+        if (closed(m)) {
+            throw closedError(m, verb);
+        }
+    }
+
     public static BizException closedError(String month, String verb) {
         return BizException.of(ERROR_CODE, month + " 已结账，不能" + verb + "业务日期在 " + month + " 的单据", Map.of("month", month));
     }

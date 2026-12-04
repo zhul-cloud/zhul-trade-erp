@@ -43,7 +43,16 @@ class VoucherRulesTest {
             assertTrue(keys.add(i.key()), "重复的业务项 " + i.key());
             assertTrue(!i.defaultCode().isEmpty() && !i.defaultName().isEmpty(), i.key());
         }
-        assertEquals(4 + 4 + 8, VoucherRules.ITEMS.size());
+        assertEquals(4 + 4 + 8 + 4, VoucherRules.ITEMS.size());
+        assertEquals("1122", VoucherRules.item(VoucherRules.AR).defaultCode());
+        assertEquals("2241", VoucherRules.item(VoucherRules.EMP_PAYABLE).defaultCode());
+        assertEquals("6603", VoucherRules.item(VoucherRules.FIN_FEE).defaultCode());
+        assertEquals("财务费用 · 汇兑损益", VoucherRules.itemLabel(VoucherRules.FX_GAIN));
+        assertEquals("银行存款", VoucherRules.itemLabel(VoucherRules.BANK));
+        for (int cat : VoucherRules.CASH_CATEGORIES) {
+            assertNotNull(VoucherRules.CATEGORY_NAMES.get(cat));
+            assertTrue(VoucherRules.isCash(cat));
+        }
         assertEquals("1405", VoucherRules.item(VoucherRules.STOCK).defaultCode());
         assertEquals("6711", VoucherRules.item(VoucherRules.otherOut(InvConstants.OO_SCRAP)).defaultCode());
         assertEquals("6601", VoucherRules.item(VoucherRules.otherOut(InvConstants.OO_SAMPLE)).defaultCode());

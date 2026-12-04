@@ -1,6 +1,7 @@
 import { App, Button, Drawer, Input, Skeleton, Table, Tabs } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BankAccountLabel } from '@/components/BankAccountLabel';
 import { tableEmpty } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/warehouse/service';
@@ -8,6 +9,8 @@ import { useAppTheme } from '@/theme/AppTheme';
 import {
   CATEGORIES,
   type VoucherAccount,
+  type VoucherBankAccount,
+  type VoucherCustomer,
   type VoucherSupplier,
   voucherApi,
 } from './service';
@@ -47,7 +50,12 @@ export const useVoucherExport = (
         } catch (e) {
           const err = readBizError(e);
           if (err.errorCode === 'VOUCHER_ACCOUNT_MISSING') {
-            const items = (err.detail?.items as string[] | undefined) ?? [];
+            const items = [
+              ...((err.detail?.items as string[] | undefined) ?? []),
+              ...(
+                (err.detail?.accounts as { label: string }[] | undefined) ?? []
+              ).map((x) => `公司账户「${x.label}」`),
+            ];
             modal.confirm({
               title: `还不能导出 ${month}`,
               content: (
@@ -91,7 +99,93 @@ export const useVoucherExport = (
 
 type AccountForm = Record<string, { code: string; name: string }>;
 
-/** 科目设置（原型 V3、V3b）：业务项的 T+ 科目；凭证里出现过的供应商的 T+ 往来单位编码 */
+/** 往来单位（供应商、客户）的 T+ 编码表：搜索 + 一行一个编码输入框 */
+interface Partner {
+  id: number;
+  name: string;
+  code: string;
+}
+const PartnerTable: React.FC<{
+  kind: string;
+  rows: Partner[];
+  codes: Record<number, string>;
+  canEdit: boolean;
+  onChange: (id: number, code: string) => void;
+}> = ({ kind, rows, codes, canEdit, onChange }) => {
+  const { palette } = useAppTheme();
+  const [keyword, setKeyword] = useState('');
+  const k = keyword.trim().toLowerCase();
+  const shown = rows.filter(
+    (r) =>
+      !k ||
+      r.name.toLowerCase().includes(k) ||
+      (r.code ?? '').toLowerCase().includes(k),
+  );
+  return (
+    <div>
+      <Input
+        allowClear
+        prefix={<Search size="1em" />}
+        placeholder={`搜索${kind}`}
+        value={keyword}
+        onChange={(e) => setKeyword(e.target.value)}
+        style={{ marginBottom: 12 }}
+      />
+      <Table<Partner>
+        rowKey="id"
+        size="small"
+        pagination={false}
+        dataSource={shown}
+        locale={{
+          emptyText: tableEmpty(`凭证里还没有${kind}`, undefined, true),
+        }}
+        columns={[
+          {
+            title: kind,
+            dataIndex: 'name',
+            render: (v: string) => <b>{v}</b>,
+          },
+          {
+            title: 'ERP 编码',
+            dataIndex: 'code',
+            width: 120,
+            render: (v: string) => (
+              <span style={{ color: palette.sub }}>{v}</span>
+            ),
+          },
+          {
+            title: 'T+ 往来单位编码',
+            key: 'tplus',
+            width: 180,
+            render: (_, r) => (
+              <Input
+                aria-label={`${r.name}往来单位编码`}
+                value={codes[r.id] ?? ''}
+                placeholder="不填则用 ERP 编码"
+                disabled={!canEdit}
+                maxLength={32}
+                onChange={(e) => onChange(r.id, e.target.value)}
+              />
+            ),
+          },
+        ]}
+      />
+      <div style={{ color: palette.mute, fontSize: 12, marginTop: 12 }}>
+        只列出在凭证里出现过的{kind}
+      </div>
+    </div>
+  );
+};
+
+const ACCOUNT_TYPE_GROUPS = [
+  { type: 1, name: '对公账户' },
+  { type: 2, name: '对私账户与钱包' },
+];
+
+/**
+ * 科目设置（原型 V3、V3b、V10）：业务项的 T+ 科目；公司账户的 T+ 科目（对公、对私、钱包都列）；
+ * 凭证里出现过的供应商、客户的 T+ 往来单位编码。
+ */
 export const AccountDrawer: React.FC<{
   open: boolean;
   canEdit: boolean;
@@ -105,17 +199,41 @@ export const AccountDrawer: React.FC<{
   const [form, setForm] = useState<AccountForm>({});
   const [suppliers, setSuppliers] = useState<VoucherSupplier[]>();
   const [codes, setCodes] = useState<Record<number, string>>({});
-  const [keyword, setKeyword] = useState('');
+  const [banks, setBanks] = useState<VoucherBankAccount[]>();
+  const [bankForm, setBankForm] = useState<AccountForm>({});
+  const [customers, setCustomers] = useState<VoucherCustomer[]>();
+  const [customerCodes, setCustomerCodes] = useState<Record<number, string>>(
+    {},
+  );
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setTab('accounts');
-    setKeyword('');
     setAccounts(undefined);
     setSuppliers(undefined);
-    Promise.all([voucherApi.accounts(), voucherApi.suppliers()])
-      .then(([a, s]) => {
+    setBanks(undefined);
+    setCustomers(undefined);
+    Promise.all([
+      voucherApi.accounts(),
+      voucherApi.suppliers(),
+      voucherApi.bankAccounts(),
+      voucherApi.customers(),
+    ])
+      .then(([a, s, b, c]) => {
+        setBanks(b);
+        setBankForm(
+          Object.fromEntries(
+            b.map((x) => [
+              String(x.bankAccountId),
+              { code: x.accountCode ?? '', name: x.accountTitle ?? '' },
+            ]),
+          ),
+        );
+        setCustomers(c);
+        setCustomerCodes(
+          Object.fromEntries(c.map((x) => [x.customerId, x.partnerCode ?? ''])),
+        );
         setAccounts(a);
         setForm(
           Object.fromEntries(
@@ -143,14 +261,9 @@ export const AccountDrawer: React.FC<{
     return out;
   }, [accounts]);
 
-  const shownSuppliers = (suppliers ?? []).filter((s) => {
-    const k = keyword.trim().toLowerCase();
-    return (
-      !k ||
-      s.supplierName.toLowerCase().includes(k) ||
-      (s.supplierCode ?? '').toLowerCase().includes(k)
-    );
-  });
+  const missingBanks = (banks ?? []).filter(
+    (b) => !bankForm[String(b.bankAccountId)]?.code.trim(),
+  ).length;
 
   const save = async () => {
     const changedAccounts = (accounts ?? [])
@@ -167,7 +280,29 @@ export const AccountDrawer: React.FC<{
     const changedSuppliers = (suppliers ?? []).filter(
       (s) => (codes[s.supplierId] ?? '').trim() !== (s.partnerCode ?? ''),
     );
-    if (changedAccounts.length === 0 && changedSuppliers.length === 0) {
+    const changedBanks = (banks ?? [])
+      .filter((b) => {
+        const v = bankForm[String(b.bankAccountId)];
+        return (
+          v.code.trim() !== (b.accountCode ?? '') ||
+          v.name.trim() !== (b.accountTitle ?? '')
+        );
+      })
+      .map((b) => ({
+        bankAccountId: b.bankAccountId,
+        accountCode: bankForm[String(b.bankAccountId)].code.trim(),
+        accountTitle: bankForm[String(b.bankAccountId)].name.trim(),
+      }));
+    const changedCustomers = (customers ?? []).filter(
+      (c) =>
+        (customerCodes[c.customerId] ?? '').trim() !== (c.partnerCode ?? ''),
+    );
+    if (
+      changedAccounts.length === 0 &&
+      changedSuppliers.length === 0 &&
+      changedBanks.length === 0 &&
+      changedCustomers.length === 0
+    ) {
       onClose();
       return;
     }
@@ -176,10 +311,19 @@ export const AccountDrawer: React.FC<{
       if (changedAccounts.length > 0) {
         await voucherApi.saveAccounts(changedAccounts);
       }
+      if (changedBanks.length > 0) {
+        await voucherApi.saveBankAccounts(changedBanks);
+      }
       for (const s of changedSuppliers) {
         await voucherApi.saveSupplier(
           s.supplierId,
           (codes[s.supplierId] ?? '').trim(),
+        );
+      }
+      for (const c of changedCustomers) {
+        await voucherApi.saveCustomer(
+          c.customerId,
+          (customerCodes[c.customerId] ?? '').trim(),
         );
       }
       message.success('科目设置已保存');
@@ -191,14 +335,14 @@ export const AccountDrawer: React.FC<{
     }
   };
 
-  const loading = !accounts || !suppliers;
+  const loading = !accounts || !suppliers || !banks || !customers;
 
   return (
     <Drawer
       mask={{ closable: false }}
       open={open}
       title="科目设置"
-      size={560}
+      size={640}
       onClose={onClose}
       destroyOnHidden
       footer={
@@ -311,72 +455,152 @@ export const AccountDrawer: React.FC<{
               ),
             },
             {
+              key: 'banks',
+              label: (
+                <span>
+                  公司账户
+                  {missingBanks > 0 && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        padding: '0 6px',
+                        borderRadius: 9,
+                        fontSize: 12,
+                        color: palette.orange,
+                        background: palette.orangeSoft,
+                      }}
+                    >
+                      {missingBanks}
+                    </span>
+                  )}
+                </span>
+              ),
+              children: (
+                <div>
+                  <div
+                    style={{
+                      color: palette.sub,
+                      fontSize: 13,
+                      marginBottom: 12,
+                    }}
+                  >
+                    收付款凭证里的「银行存款」按公司账户取科目；没填科目的账户不能导出
+                  </div>
+                  {ACCOUNT_TYPE_GROUPS.map((g) => {
+                    const rows = (banks ?? []).filter((b) =>
+                      g.type === 1 ? b.accountType !== 2 : b.accountType === 2,
+                    );
+                    if (rows.length === 0) return null;
+                    return (
+                      <div
+                        key={g.type}
+                        style={{
+                          border: `1px solid ${palette.hairline}`,
+                          borderRadius: 12,
+                          padding: '12px 16px',
+                          marginBottom: 12,
+                        }}
+                      >
+                        <div style={{ fontWeight: 600, marginBottom: 8 }}>
+                          {g.name}
+                        </div>
+                        {rows.map((b) => {
+                          const key = String(b.bankAccountId);
+                          const v = bankForm[key];
+                          const empty = !v.code.trim();
+                          return (
+                            <div
+                              key={key}
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 120px 160px',
+                                gap: 8,
+                                alignItems: 'center',
+                                marginBottom: 8,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  color: empty ? palette.orange : palette.ink,
+                                  minWidth: 0,
+                                }}
+                              >
+                                <BankAccountLabel account={b} currency name />
+                              </span>
+                              <Input
+                                aria-label={`${b.label}科目编码`}
+                                value={v.code}
+                                placeholder="科目编码"
+                                status={empty ? 'warning' : undefined}
+                                disabled={!canEdit}
+                                maxLength={32}
+                                onChange={(e) =>
+                                  setBankForm((f) => ({
+                                    ...f,
+                                    [key]: { ...v, code: e.target.value },
+                                  }))
+                                }
+                              />
+                              <Input
+                                aria-label={`${b.label}科目名称`}
+                                value={v.name}
+                                placeholder="科目名称"
+                                disabled={!canEdit}
+                                maxLength={64}
+                                onChange={(e) =>
+                                  setBankForm((f) => ({
+                                    ...f,
+                                    [key]: { ...v, name: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                  {(banks ?? []).length === 0 &&
+                    tableEmpty('还没有启用的公司账户', undefined, true)}
+                </div>
+              ),
+            },
+            {
               key: 'suppliers',
               label: '供应商往来单位',
               children: (
-                <div>
-                  <Input
-                    allowClear
-                    prefix={<Search size="1em" />}
-                    placeholder="搜索供应商"
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    style={{ marginBottom: 12 }}
-                  />
-                  <Table<VoucherSupplier>
-                    rowKey="supplierId"
-                    size="small"
-                    pagination={false}
-                    dataSource={shownSuppliers}
-                    locale={{
-                      emptyText: tableEmpty(
-                        '凭证里还没有供应商',
-                        undefined,
-                        true,
-                      ),
-                    }}
-                    columns={[
-                      {
-                        title: '供应商',
-                        dataIndex: 'supplierName',
-                        render: (v: string) => <b>{v}</b>,
-                      },
-                      {
-                        title: 'ERP 编码',
-                        dataIndex: 'supplierCode',
-                        width: 120,
-                        render: (v: string) => (
-                          <span style={{ color: palette.sub }}>{v}</span>
-                        ),
-                      },
-                      {
-                        title: 'T+ 往来单位编码',
-                        key: 'code',
-                        width: 180,
-                        render: (_, s) => (
-                          <Input
-                            aria-label={`${s.supplierName}往来单位编码`}
-                            value={codes[s.supplierId] ?? ''}
-                            placeholder="不填则用 ERP 编码"
-                            disabled={!canEdit}
-                            maxLength={32}
-                            onChange={(e) =>
-                              setCodes((c) => ({
-                                ...c,
-                                [s.supplierId]: e.target.value,
-                              }))
-                            }
-                          />
-                        ),
-                      },
-                    ]}
-                  />
-                  <div
-                    style={{ color: palette.mute, fontSize: 12, marginTop: 12 }}
-                  >
-                    只列出在凭证里出现过的供应商
-                  </div>
-                </div>
+                <PartnerTable
+                  kind="供应商"
+                  rows={(suppliers ?? []).map((x) => ({
+                    id: x.supplierId,
+                    name: x.supplierName,
+                    code: x.supplierCode,
+                  }))}
+                  codes={codes}
+                  canEdit={canEdit}
+                  onChange={(id, code) =>
+                    setCodes((c) => ({ ...c, [id]: code }))
+                  }
+                />
+              ),
+            },
+            {
+              key: 'customers',
+              label: '客户往来单位',
+              children: (
+                <PartnerTable
+                  kind="客户"
+                  rows={(customers ?? []).map((x) => ({
+                    id: x.customerId,
+                    name: x.customerName,
+                    code: x.customerCode,
+                  }))}
+                  codes={customerCodes}
+                  canEdit={canEdit}
+                  onChange={(id, code) =>
+                    setCustomerCodes((c) => ({ ...c, [id]: code }))
+                  }
+                />
               ),
             },
           ]}

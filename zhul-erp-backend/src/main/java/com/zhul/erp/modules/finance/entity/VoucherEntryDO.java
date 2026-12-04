@@ -20,13 +20,23 @@ public class VoucherEntryDO {
     private Long voucherId;
     private Integer lineNo;
     private String itemKey;
-    /** 0-无、1-供应商 */
+    /** 0-无、1-供应商（含货代）、2-客户、3-线上店铺、4-员工、5-公司账户 */
     private Integer partnerType;
     private Long partnerId;
+    /** 往来单位名称快照（线上店铺、员工按名称记） */
+    private String partnerName;
     /** 1-借、2-贷 */
     private Integer direction;
     private String currencyCode;
+    /** 原币金额（人民币分录等于 amount） */
+    private BigDecimal origAmount;
+    private BigDecimal exchangeRate;
+    /** 人民币金额（红字为负） */
     private BigDecimal amount;
+    /** 分析维度：事业部、业务员、销售订单，取不到为空 */
+    private Integer businessUnitId;
+    private Long salespersonId;
+    private Long soId;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

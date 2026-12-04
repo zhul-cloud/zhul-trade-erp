@@ -50,11 +50,17 @@ const VouchersPage: React.FC = () => {
     load,
   );
 
-  const generate = async (month: string) => {
+  /** cash：上线前结账、已有库存类凭证的月份，只补生成收付款凭证 */
+  const generate = async (month: string, cash = false) => {
     setGenerating(month);
     try {
-      const d = await voucherApi.generate(month);
-      message.success(`${month} 已生成 ${d.vouchers.length} 张凭证`);
+      const d = await (cash
+        ? voucherApi.generateCash(month)
+        : voucherApi.generate(month));
+      const n = cash
+        ? d.vouchers.filter((v) => v.category >= 5).length
+        : d.vouchers.length;
+      message.success(`${month} 已生成 ${n} 张${cash ? '收付款' : ''}凭证`);
       load();
     } catch (e) {
       message.error(readBizError(e).message);
@@ -100,24 +106,43 @@ const VouchersPage: React.FC = () => {
         r.generated ? formatAmount(v, r.currencyCode) : dash,
     },
     {
-      title: '核对',
+      title: '库存核对',
       dataIndex: 'reconDiff',
       width: 110,
       render: (v: number, r) => (r.generated ? <ReconPill diff={v} /> : dash),
     },
-    // lint-ui-ignore num-align: 格子里是导出状态标签，不是数字
     {
-      title: '导出状态',
-      dataIndex: 'exportCount',
-      width: 110,
+      title: '收付款核对',
+      dataIndex: 'cashReconDiff',
+      width: 120,
       render: (v: number, r) =>
         !r.generated ? (
           dash
-        ) : v > 0 ? (
-          <Pill tone="green">{v > 1 ? `已导出 ${v} 次` : '已导出'}</Pill>
+        ) : r.cashGenerated ? (
+          <ReconPill diff={v} />
         ) : (
-          <Pill tone="orange">未导出</Pill>
+          <span style={{ color: palette.mute }}>未生成</span>
         ),
+    },
+    // lint-ui-ignore num-align: 格子里是导出状态标签，不是数字
+    {
+      title: '导出状态',
+      dataIndex: 'exportedVoucherCount',
+      width: 110,
+      render: (v: number | undefined, r) => {
+        if (!r.generated) {
+          return dash;
+        }
+        const done = v ?? 0;
+        if (done === 0) {
+          return <Pill tone="orange">未导出</Pill>;
+        }
+        return done < (r.voucherCount ?? 0) ? (
+          <Pill tone="info">部分导出</Pill>
+        ) : (
+          <Pill tone="green">已导出</Pill>
+        );
+      },
     },
     {
       title: '导出人',
@@ -135,7 +160,7 @@ const VouchersPage: React.FC = () => {
       // lint-ui-ignore row-actions: 生成凭证要显示进度，保留按钮
       title: '操作',
       key: 'op',
-      width: 140,
+      width: 200,
       fixed: 'right',
       render: (_, r) =>
         !r.generated ? (
@@ -152,6 +177,16 @@ const VouchersPage: React.FC = () => {
         ) : (
           <Space size={4}>
             <Link to={voucherPath(r.month)}>查看</Link>
+            {canExport && !r.cashGenerated && (
+              <Button
+                type="link"
+                size="small"
+                loading={generating === r.month}
+                onClick={() => generate(r.month, true)}
+              >
+                生成收付款凭证
+              </Button>
+            )}
             {canExport && (
               <Button
                 type="link"
