@@ -46467,78 +46467,34 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "n6111",
+                      "id": "n11417",
+                      "name": "文字按钮-AI 背调",
                       "width": "fit_content",
                       "height": "fit_content",
                       "layout": "horizontal",
+                      "gap": 6.0,
                       "padding": [
                         7.0,
-                        16.0
+                        10.0
                       ],
-                      "fill": [
-                        {
-                          "type": "solid",
-                          "color": "#FFFFFF"
-                        }
-                      ],
-                      "stroke": {
-                        "thickness": 1.0,
-                        "fill": [
-                          {
-                            "type": "solid",
-                            "color": "#E5E7EB"
-                          }
-                        ]
-                      },
+                      "alignItems": "center",
                       "children": [
                         {
-                          "type": "text",
-                          "id": "n6112",
-                          "width": "fit_content",
-                          "height": "fit_content",
-                          "content": "上传报告",
-                          "fontFamily": "Noto Sans SC",
-                          "fontSize": 13.0,
-                          "fontWeight": 400,
-                          "lineHeight": 1.5,
+                          "type": "icon_font",
+                          "id": "n11418",
+                          "iconFontName": "sparkles",
+                          "width": 14.0,
+                          "height": 14.0,
                           "fill": [
                             {
                               "type": "solid",
-                              "color": "#111827"
+                              "color": "#4F46E5"
                             }
                           ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "n6113",
-                      "width": "fit_content",
-                      "height": "fit_content",
-                      "layout": "horizontal",
-                      "padding": [
-                        7.0,
-                        16.0
-                      ],
-                      "fill": [
-                        {
-                          "type": "solid",
-                          "color": "#FFFFFF"
-                        }
-                      ],
-                      "stroke": {
-                        "thickness": 1.0,
-                        "fill": [
-                          {
-                            "type": "solid",
-                            "color": "#E5E7EB"
-                          }
-                        ]
-                      },
-                      "children": [
+                        },
                         {
                           "type": "text",
-                          "id": "n6114",
+                          "id": "n11419",
                           "width": "fit_content",
                           "height": "fit_content",
                           "content": "AI 背调",
@@ -46549,7 +46505,7 @@
                           "fill": [
                             {
                               "type": "solid",
-                              "color": "#111827"
+                              "color": "#4F46E5"
                             }
                           ]
                         }
@@ -46557,36 +46513,37 @@
                     },
                     {
                       "type": "frame",
-                      "id": "n6115",
+                      "id": "n11420",
+                      "name": "文字按钮-编辑",
                       "width": "fit_content",
                       "height": "fit_content",
                       "layout": "horizontal",
+                      "gap": 6.0,
                       "padding": [
                         7.0,
-                        16.0
+                        10.0
                       ],
-                      "fill": [
-                        {
-                          "type": "solid",
-                          "color": "#FFFFFF"
-                        }
-                      ],
-                      "stroke": {
-                        "thickness": 1.0,
-                        "fill": [
-                          {
-                            "type": "solid",
-                            "color": "#E5E7EB"
-                          }
-                        ]
-                      },
+                      "alignItems": "center",
                       "children": [
                         {
+                          "type": "icon_font",
+                          "id": "n11421",
+                          "iconFontName": "pencil",
+                          "width": 14.0,
+                          "height": 14.0,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#4F46E5"
+                            }
+                          ]
+                        },
+                        {
                           "type": "text",
-                          "id": "n6116",
+                          "id": "n11422",
                           "width": "fit_content",
                           "height": "fit_content",
-                          "content": "编辑档案",
+                          "content": "编辑",
                           "fontFamily": "Noto Sans SC",
                           "fontSize": 13.0,
                           "fontWeight": 400,
@@ -46594,7 +46551,85 @@
                           "fill": [
                             {
                               "type": "solid",
-                              "color": "#111827"
+                              "color": "#4F46E5"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n11423",
+                      "name": "更多",
+                      "width": 32.0,
+                      "height": 32.0,
+                      "layout": "horizontal",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "cornerRadius": 16.0,
+                      "children": [
+                        {
+                          "type": "icon_font",
+                          "id": "n11424",
+                          "iconFontName": "ellipsis",
+                          "width": 18.0,
+                          "height": 18.0,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#4B5563"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n11425",
+                      "name": "主按钮-记一次跟进",
+                      "width": "fit_content",
+                      "height": "fit_content",
+                      "layout": "horizontal",
+                      "gap": 6.0,
+                      "padding": [
+                        7.0,
+                        10.0
+                      ],
+                      "alignItems": "center",
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#4F46E5"
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "icon_font",
+                          "id": "n11426",
+                          "iconFontName": "pencil",
+                          "width": 14.0,
+                          "height": 14.0,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#FFFFFF"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "n11427",
+                          "width": "fit_content",
+                          "height": "fit_content",
+                          "content": "记一次跟进",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13.0,
+                          "fontWeight": 600,
+                          "lineHeight": 1.5,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#FFFFFF"
                             }
                           ]
                         }
@@ -46859,7 +46894,7 @@
                                   "fill": [
                                     {
                                       "type": "solid",
-                                      "color": "#4F46E5"
+                                      "color": "#FFFFFF"
                                     }
                                   ],
                                   "children": [
@@ -46871,12 +46906,12 @@
                                       "content": "记一次跟进",
                                       "fontFamily": "Noto Sans SC",
                                       "fontSize": 13.0,
-                                      "fontWeight": 600,
+                                      "fontWeight": 400,
                                       "lineHeight": 1.5,
                                       "fill": [
                                         {
                                           "type": "solid",
-                                          "color": "#FFFFFF"
+                                          "color": "#111827"
                                         }
                                       ]
                                     }
@@ -49712,7 +49747,7 @@
                                       "fill": [
                                         {
                                           "type": "solid",
-                                          "color": "#4F46E5"
+                                          "color": "#FFFFFF"
                                         }
                                       ],
                                       "children": [
@@ -49724,12 +49759,12 @@
                                           "content": "记一次跟进",
                                           "fontFamily": "Noto Sans SC",
                                           "fontSize": 13.0,
-                                          "fontWeight": 600,
+                                          "fontWeight": 400,
                                           "lineHeight": 1.5,
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#FFFFFF"
+                                              "color": "#111827"
                                             }
                                           ]
                                         }
@@ -53770,7 +53805,7 @@
               "id": "n6579",
               "width": 1640.0,
               "height": "fit_content",
-              "content": "· 「记一次跟进」在客户详情、商机详情都有，打开 K4 弹窗，客户和商机自动带入。",
+              "content": "· 「记一次跟进」在客户详情、商机详情都有，打开 K4 弹窗，客户和商机自动带入。客户详情（2026-12-04 更正）：页头主按钮是「记一次跟进」，跟进卡里的「记一次跟进」「加入主动开发」用次按钮，和页头打开同一个弹窗；「AI 背调」降为页头文字按钮，「上传报告」收进「更多」。",
               "fontFamily": "Noto Sans SC",
               "fontSize": 12.5,
               "lineHeight": 1.5,

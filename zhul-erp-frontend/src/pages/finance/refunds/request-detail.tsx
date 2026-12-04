@@ -56,6 +56,8 @@ const RefundRequestDetail: React.FC = () => {
   const access = useAccess() as Record<string, boolean>;
   const [q, setQ] = useState<RefundRequest>();
   const [th, setTh] = useState<SalesReturn>();
+  // 销售退货单取回来（或确定取不到）之前不显示阻塞提醒，免得先出现兜底文字再变成单号
+  const [thReady, setThReady] = useState(false);
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<
     'execute' | 'reject' | 'rejectApproval'
@@ -72,7 +74,9 @@ const RefundRequestDetail: React.FC = () => {
           .detail(x.salesReturnId)
           .then(setTh)
           // 没有销售退货的查看权限时不显示退货入库单
-          .catch(() => setTh(undefined));
+          .catch(() => setTh(undefined))
+          .finally(() => setThReady(true));
+      else setThReady(true);
     } catch (e) {
       setError(readBizError(e).message);
     }
@@ -198,10 +202,11 @@ const RefundRequestDetail: React.FC = () => {
 
   /**
    * 挡住「执行」的单据：仓库还没验收退货（规范「单据页统一规范 · 页头」）。
-   * 有退货入库单时指向它，还没入库时指向销售退货单；没有销售退货的查看权限时只写文字
+   * 有退货入库单时指向它，还没入库时指向销售退货单；没有销售退货的查看权限时只写文字。
+   * 只给看得到「执行」的人（有退款执行权限）显示
    */
   const receiptBlockers: DocBlocker[] =
-    q.status !== RQ_STATUS.PENDING_RECEIPT
+    q.status !== RQ_STATUS.PENDING_RECEIPT || !canEdit || !thReady
       ? []
       : th?.receipt
         ? [
@@ -396,7 +401,7 @@ const RefundRequestDetail: React.FC = () => {
                   type="primary"
                   disabledReason={
                     q.status === RQ_STATUS.PENDING_RECEIPT
-                      ? '仓库验收后才能执行'
+                      ? '先办完下面 1 张单据才能执行'
                       : undefined
                   }
                   onClick={() => setDialog('execute')}

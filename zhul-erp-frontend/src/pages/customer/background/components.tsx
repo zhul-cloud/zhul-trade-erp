@@ -509,8 +509,10 @@ export const BackgroundActions: React.FC<{
     <Button
       type={buttonType}
       icon={<Sparkles size={primary ? 18 : 16} />}
-      // 文字按钮用链接色，和页头其他文字按钮一致
-      style={buttonType === 'text' ? { color: palette.link } : undefined}
+      // 文字按钮用链接色，和页头其他文字按钮一致；背调中置灰，不加链接色（否则盖掉 antd 的置灰色，看着像能点）
+      style={
+        buttonType === 'text' && !running ? { color: palette.link } : undefined
+      }
       loading={running || checking || (starting && !checkOpen)}
       disabled={running}
       onClick={check}

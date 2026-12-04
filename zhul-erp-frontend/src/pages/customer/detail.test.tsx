@@ -282,6 +282,19 @@ it('没有记跟进权限时主按钮退到「AI 背调」', async () => {
   );
 });
 
+it('既不能记跟进也不能背调时主按钮退到「编辑」', async () => {
+  mockAccess = { ...BASE_ACCESS, 'partner:customer:edit': true };
+  render(h(Page, { active: true }));
+  await flush();
+  expect(screen.queryByRole('button', { name: /记一次跟进/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /AI 背调/ })).toBeNull();
+  const primaries = document.querySelectorAll('.ant-btn-primary');
+  expect(primaries).toHaveLength(1);
+  expect(primaries[0].textContent).toMatch(/编\s*辑/);
+  fireEvent.click(primaries[0]);
+  expect(history.push).toHaveBeenCalledWith('/customer/list/7/edit');
+});
+
 it('文字按钮最多两个：有缺项时「编辑」收进「更多」', async () => {
   mockAccess = {
     ...BASE_ACCESS,

@@ -649,7 +649,9 @@ const ShipmentDetail: React.FC = () => {
                   type="primary"
                   icon={<Ship size={16} />}
                   disabledReason={
-                    waiting.length ? '直发货确认实收后才能登记出运' : undefined
+                    waiting.length
+                      ? `先办完下面 ${waiting.length} 张单据才能登记出运`
+                      : undefined
                   }
                   onClick={() => setDialog('ship')}
                 >
@@ -660,8 +662,9 @@ const ShipmentDetail: React.FC = () => {
           )
         }
       />
-      {/* 直发货没确认实收时挡住「登记出运」：列在页头下方，能确认的在这里点「确认实收」（规范「单据页统一规范 · 页头」） */}
-      {pending && (
+      {/* 直发货没确认实收时挡住「登记出运」：列在页头下方，在这里点「确认实收」（规范「单据页统一规范 · 页头」）；
+          只给看得到「登记出运」的人显示（有编辑权限、不是迁移来的单据） */}
+      {pending && canEdit && !sh.migrated && (
         <BlockerCallout
           step="登记出运"
           blockers={waiting.map((d) => ({
@@ -669,10 +672,7 @@ const ShipmentDetail: React.FC = () => {
             doc: `直发货 ${d.sdNo}`,
             state: [d.supplierName, '待确认实收'].filter(Boolean).join(' · '),
             onOpen: () => history.push(DOC_PATHS.shipment(d.id)),
-            action:
-              canEdit && !sh.migrated
-                ? { label: '确认实收', onClick: () => setConfirming(d) }
-                : undefined,
+            action: { label: '确认实收', onClick: () => setConfirming(d) },
           }))}
         />
       )}
