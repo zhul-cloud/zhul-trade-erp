@@ -1129,4 +1129,26 @@ describe('lint:ui 复审补充', () => {
       'profit-color:error',
     );
   });
+
+  it('帮助说明的单行不超过 600 宽（用户指出公式被折断）', () => {
+    const long =
+      '依据《工控自动化产品定价策略 SOP》V6 第十章：按品相给建议毛利率与红线，售价 = 采购成本价 ÷ (1 − 毛利率)，报价时也可以按加价定价';
+    expect(rules(`<PageHeader help="${long}" />`)).toContain('help-line:error');
+    // 在语义处写 \n 分行就不报
+    expect(
+      rules(
+        "<PageHeader help={'依据定价策略 SOP 第十章，按品相给建议毛利率与红线。\n售价 = 采购成本价 ÷（1 − 毛利率）'} />",
+      ),
+    ).not.toContain('help-line:error');
+    // HelpTip 的 title、HELP 常量对象同样检查
+    expect(rules(`<HelpTip title="${long}" />`)).toContain('help-line:error');
+    expect(
+      rules(`export const HELP = { page: '${long}' } as const;`),
+    ).toContain('help-line:error');
+    // 三元表达式两边都查；普通 title 不查
+    expect(rules(`<PageHeader help={ok ? '短' : '${long}'} />`)).toContain(
+      'help-line:error',
+    );
+    expect(rules(`<Modal title="${long}" />`)).not.toContain('help-line:error');
+  });
 });

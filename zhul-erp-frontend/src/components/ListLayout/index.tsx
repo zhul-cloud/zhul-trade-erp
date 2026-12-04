@@ -86,6 +86,38 @@ const hasBlock = (node: React.ReactNode): boolean => {
   return hasBlock((node.props as { children?: React.ReactNode }).children);
 };
 
+/** 公式（含「=」的算式）：从等号左边的名称到右边的表达式，整体不折断 */
+const FORMULA = /[^，；。：、\s][^，；。：、]*?\s=\s[^，；。]+/g;
+
+/**
+ * 纯文字的长说明按句分行（2026-12-04 用户指出定价策略的公式被折断）：
+ * 在「；」「。」后换行，每个分句一行；公式整体不折断，放不下时整段换到下一行。
+ * 作者写的换行（\n）照样保留。
+ */
+export const helpLines = (text: string): React.ReactNode => {
+  const lines = text
+    .split(/\n|(?<=[；。])/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines.map((line, i) => {
+    const parts: React.ReactNode[] = [];
+    let last = 0;
+    for (const m of line.matchAll(FORMULA)) {
+      const at = m.index ?? 0;
+      if (at > last) parts.push(line.slice(last, at));
+      parts.push(
+        <span key={at} style={{ whiteSpace: 'nowrap' }}>
+          {m[0]}
+        </span>,
+      );
+      last = at + m[0].length;
+    }
+    if (last < line.length) parts.push(line.slice(last));
+    // biome-ignore lint/suspicious/noArrayIndexKey: 分句顺序固定
+    return <div key={i}>{parts}</div>;
+  });
+};
+
 /** 超过这个字数的帮助改用白底说明卡（R43 方案 C） */
 export const HELP_CARD_CHARS = 40;
 
@@ -157,7 +189,7 @@ export const HelpTip: React.FC<{
               {heading}
             </div>
           )}
-          {title}
+          {typeof title === 'string' ? helpLines(title) : title}
         </div>
       }
     >

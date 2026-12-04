@@ -89,6 +89,7 @@ const RULE_NAMES = new Set([
   'view-only-actions',
   'filter-placeholder',
   'count-left',
+  'help-line',
 ]);
 
 /**
@@ -386,6 +387,8 @@ const LINE_RULES = [
 
 const FONT_SCALE = new Set([12, 13, 14, 16, 20, 24, 28]);
 const MSG = {
+  helpLine:
+    '帮助说明有一行太长，会在句子中间折行：在语义处换行（字符串里写 \\n，公式单独一行），说明卡按「；」「。」和换行分行、最宽 600',
   listRace:
     '列表取数用 useLatestRequest（utils/liveRequests）只认最后一次请求：加载中又切筛选、翻页或连点「重试」时，先发的请求后到会冲掉当前结果、提前关掉加载状态（UI-139 harden）。写结果、写错误、关加载前先判断 current()；取数写在 effect 里的，用 liveRequests 在依赖变化时作废上一次',
   rowBg:
@@ -1242,6 +1245,69 @@ function checkSource(src, rel) {
         `输入框提示 ${text.length} 个字，单行输入框里可能显示不全`,
         line,
       );
+  });
+
+  // 帮助说明的单行过长（2026-12-04 用户指出定价策略的公式被折断）：说明卡最宽 600，按「；」「。」和 \n 分行后，
+  // 任何一行超过 600（中文 13px、其他约 7.4px）就会在句子中间折行。在语义处写 \n 分行，公式单独一行。
+  // 查 help 属性、HelpTip 的 title、名字带 HELP 的常量对象里的值；模板字符串的插值按 4 个字符估算
+  const helpStrings = (n) => {
+    if (!n) return [];
+    if (ts.isJsxExpression(n)) return helpStrings(n.expression);
+    if (ts.isParenthesizedExpression(n)) return helpStrings(n.expression);
+    if (ts.isConditionalExpression(n))
+      return [...helpStrings(n.whenTrue), ...helpStrings(n.whenFalse)];
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n))
+      return [n.text];
+    if (ts.isTemplateExpression(n))
+      return [
+        n.head.text +
+          n.templateSpans.map((sp) => `XXXX${sp.literal.text}`).join(''),
+      ];
+    return [];
+  };
+  const helpWidth = (t) =>
+    [...t].reduce((w, ch) => w + (ch.codePointAt(0) > 0x2e80 ? 13 : 7.4), 0);
+  const checkHelp = (node, texts) => {
+    if (inExempt(node.getStart(sf))) return;
+    for (const t of texts) {
+      const long = t
+        .split(/\n|(?<=[；。])/)
+        .map((l) => l.trim())
+        .find((l) => helpWidth(l) > 600);
+      if (long)
+        push(
+          'help-line',
+          'error',
+          `${MSG.helpLine}（「${long.slice(0, 16)}…」约 ${Math.round(helpWidth(long))}px）`,
+          lineOf(node.getStart(sf)),
+        );
+    }
+  };
+  walk(sf, (n) => {
+    if (ts.isJsxAttribute(n)) {
+      const name = n.name.getText();
+      const tag = tagName(n.parent.parent);
+      if (name === 'help' || (name === 'title' && tag === 'HelpTip'))
+        checkHelp(n, helpStrings(n.initializer));
+    } else if (ts.isPropertyAssignment(n)) {
+      const key = n.name.getText();
+      let inHelpObject = false;
+      const obj = n.parent;
+      if (ts.isObjectLiteralExpression(obj)) {
+        const decl = obj.parent;
+        inHelpObject =
+          ts.isAsExpression(decl) || ts.isVariableDeclaration(decl)
+            ? /HELP/.test(
+                (ts.isAsExpression(decl)
+                  ? decl.parent
+                  : decl
+                ).name?.getText?.() ?? '',
+              )
+            : false;
+      }
+      if (key === 'help' || inHelpObject)
+        checkHelp(n, helpStrings(n.initializer));
+    }
   });
 
   // 搜索条件区的提示放不下（UI-139 C12）：一格至少 148 宽（FILTER_CELL），关键词两格至少 308 宽，

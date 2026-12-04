@@ -58,7 +58,14 @@ const Amount: React.FC<{
   return (
     <Popover
       content={
-        <div style={{ display: 'grid', gap: 6, maxWidth: 360 }}>
+        // 宽度跟着内容走，最宽 600 或屏幕宽（同帮助说明卡，2026-12-04 用户要求）
+        <div
+          style={{
+            display: 'grid',
+            gap: 6,
+            maxWidth: 'min(600px, calc(100vw - 48px))',
+          }}
+        >
           {sources.map((s) => {
             const path = SOURCE_PATH[s.type]?.(s.id);
             return (

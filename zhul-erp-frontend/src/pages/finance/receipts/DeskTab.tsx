@@ -48,7 +48,7 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 /** 帮助文字：help-texts.md「收款管理」，关键词范围以 search-scope.md 为准 */
 export const DESK_HELP = {
   keyword:
-    '可搜：PI 编号（不带前缀也能搜到）、订单编号（只限收款记在订单上的手动订单和费用订单）、客户名称或简称',
+    '可搜：\nPI 编号（不带前缀也能搜到）\n订单编号（只限收款记在订单上的手动订单和费用订单）\n客户名称或简称',
   todo: '只列有待确认水单、或已有到账但没收齐的 PI；收齐后取消「只看待处理」仍可查到。登记规则与 PI 页的登记到账相同',
 } as const;
 
