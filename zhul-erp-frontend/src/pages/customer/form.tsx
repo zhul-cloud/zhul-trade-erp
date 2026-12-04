@@ -24,7 +24,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { useMissingOnLoad } from '@/components/FieldErrors/missingOnLoad';
+import { FormSections, useFormMissing } from '@/components/FormSections';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
@@ -247,8 +247,8 @@ const CustomerFormPage: React.FC = () => {
   const [drawer, setDrawer] = useState<{ open: boolean; index?: number }>({
     open: false,
   });
-  // 编辑时一加载就检查必填缺项，顶部列出（UI-139）
-  const missing = useMissingOnLoad(form, FIELD_LABELS);
+  // 分区目录与缺项（UI-139 第 4 批，R44 方案 A）：编辑时一加载就列出必填缺项
+  const fs = useFormMissing(form, FIELD_LABELS, editing);
   const [errorSummary, setErrorSummary] = useState<
     { name: string; text: string }[]
   >([]);
@@ -295,7 +295,6 @@ const CustomerFormPage: React.FC = () => {
       setRecord(data);
       setParties(data.parties ?? []);
       form.setFieldsValue(toFormState(data));
-      missing.check();
     } catch (e) {
       const err = readBizError(e);
       if (err.message.includes('不存在')) setRecord(null);
@@ -482,6 +481,7 @@ const CustomerFormPage: React.FC = () => {
   }: {
     errorFields: { name: (string | number)[]; errors: string[] }[];
   }) => {
+    fs.markFailed();
     const list = errorFields.map((f) => ({
       name: String(f.name[0]),
       text: `${FIELD_LABELS[String(f.name[0])] ?? f.name[0]}：${f.errors[0]}`,
@@ -584,7 +584,7 @@ const CustomerFormPage: React.FC = () => {
           initialValues={{ status: 1, currency: 'USD' }}
           onFinish={submit}
           onFinishFailed={onFinishFailed}
-          onFieldsChange={missing.onFieldsChange}
+          onFieldsChange={fs.onFieldsChange}
           onValuesChange={(changed) => {
             setTouched(true);
             // 服务端返回的撞单 / 编码重复提示挂在字段上，用户改了相关字段就清掉，交给前端校验重新判断
@@ -595,541 +595,560 @@ const CustomerFormPage: React.FC = () => {
               form.setFields(stale.map((name) => ({ name, errors: [] })));
           }}
         >
-          {missing.callout(errorSummary.length > 0)}
-          {errorSummary.length > 0 && (
-            <Alert
-              type="error"
-              showIcon
-              role="alert"
-              style={{ marginBottom: 20, borderRadius: 12 }}
-              title={`有 ${errorSummary.length} 处需要修改`}
-              description={
-                <ul style={{ margin: 0, paddingLeft: 18 }}>
-                  {errorSummary.map((e) => (
-                    <li key={e.name}>
-                      <button
-                        type="button"
-                        className="zhul-link"
-                        onClick={() =>
-                          form.scrollToField(e.name, { focus: true })
-                        }
-                      >
-                        {e.text}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          )}
+          <FormSections
+            {...fs.sections}
+            callout={editing && errorSummary.length === 0}
+          >
+            {errorSummary.length > 0 && (
+              <Alert
+                type="error"
+                showIcon
+                role="alert"
+                style={{ marginBottom: 20, borderRadius: 12 }}
+                title={`有 ${errorSummary.length} 处需要修改`}
+                description={
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {errorSummary.map((e) => (
+                      <li key={e.name}>
+                        <button
+                          type="button"
+                          className="zhul-link"
+                          onClick={() =>
+                            form.scrollToField(e.name, { focus: true })
+                          }
+                        >
+                          {e.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            )}
 
-          <SectionCard icon={<Info size="1em" />} title="基本信息">
-            <div style={grid}>
-              <Form.Item
-                name="customerCode"
-                label="客户编码"
-                extra={
-                  editing
-                    ? '创建后不可修改'
-                    : '仅字母和数字，最多 20 位；留空则自动生成'
-                }
-                rules={
-                  editing
-                    ? []
-                    : [
-                        {
-                          pattern: CUSTOMER_CODE_PATTERN,
-                          message: '客户编码只能包含字母和数字，最多20位',
-                        },
-                      ]
-                }
-              >
-                <Input
-                  placeholder="留空则自动生成，如 CUS00012"
-                  maxLength={20}
-                  readOnly={editing}
-                  suffix={
-                    editing ? (
-                      <Lock
-                        size="1em"
-                        aria-label="只读"
-                        style={{ color: palette.mute }}
-                      />
-                    ) : undefined
-                  }
-                />
-              </Form.Item>
-              <Form.Item
-                name="name"
-                label="客户名称（英文）"
-                extra="单据上使用，请填写英文法定全称"
-                rules={[
-                  {
-                    required: true,
-                    whitespace: true,
-                    message: '请输入客户名称',
-                  },
-                  { max: 200 },
-                  englishOnly,
-                ]}
-              >
-                <Input placeholder="如 ABC Automation GmbH" maxLength={200} />
-              </Form.Item>
-              <Form.Item
-                name="nameCn"
-                label="中文名称"
-                rules={[{ max: 100 }]}
-                extra={nameCnHint}
-              >
-                <Input
-                  placeholder="内部称呼或中文译名"
-                  maxLength={100}
-                  suffix={
-                    <TranslateButton
-                      loading={translating}
-                      onClick={onTranslateName}
-                    />
-                  }
-                />
-              </Form.Item>
-              <Form.Item
-                name="shortName"
-                label="客户简称"
-                rules={[{ max: 50 }]}
-              >
-                <Input placeholder="列表中缩略展示" maxLength={50} />
-              </Form.Item>
-              <Form.Item
-                name="customerRole"
-                label="客户角色"
-                rules={[{ required: true, message: '请选择客户角色' }]}
-              >
-                <Select placeholder="请选择客户角色" options={ROLE_OPTIONS} />
-              </Form.Item>
-              <Form.Item name="industry" label="应用行业">
-                <Select
-                  placeholder="请选择应用行业"
-                  options={INDUSTRY_OPTIONS}
-                  allowClear
-                />
-              </Form.Item>
-              <Form.Item
-                name="website"
-                label="官网"
-                rules={[
-                  {
-                    pattern: /^https?:\/\/\S+$/,
-                    message: '官网需以 http:// 或 https:// 开头',
-                  },
-                ]}
-              >
-                <Input placeholder="https://" maxLength={200} />
-              </Form.Item>
-              <Form.Item name="sourceChannel" label="客户来源">
-                <Select
-                  placeholder="请选择客户来源"
-                  options={sourceOptions}
-                  allowClear
-                />
-              </Form.Item>
-              <Form.Item noStyle dependencies={['sourceChannel']}>
-                {({ getFieldValue }) =>
-                  getFieldValue('sourceChannel') === CHANNEL_ALIBABA ? (
-                    <Form.Item name="aliLevel" label="阿里等级">
-                      <Select
-                        allowClear
-                        placeholder="选填"
-                        options={ALI_LEVEL_OPTIONS}
-                      />
-                    </Form.Item>
-                  ) : null
-                }
-              </Form.Item>
-              {editing ? (
+            <SectionCard icon={<Info size="1em" />} title="基本信息">
+              <div style={grid}>
                 <Form.Item
-                  label="负责业务员"
-                  extra="修改负责人请使用列表或详情页的「转移」，会留下转移记录"
+                  name="customerCode"
+                  label="客户编码"
+                  extra={
+                    editing
+                      ? '创建后不可修改'
+                      : '仅字母和数字，最多 20 位；留空则自动生成'
+                  }
+                  rules={
+                    editing
+                      ? []
+                      : [
+                          {
+                            pattern: CUSTOMER_CODE_PATTERN,
+                            message: '客户编码只能包含字母和数字，最多20位',
+                          },
+                        ]
+                  }
                 >
                   <Input
-                    value={record?.ownerName || '未分配'}
-                    readOnly
+                    placeholder="留空则自动生成，如 CUS00012"
+                    maxLength={20}
+                    readOnly={editing}
                     suffix={
-                      <Lock
-                        size="1em"
-                        aria-label="只读"
-                        style={{ color: palette.mute }}
+                      editing ? (
+                        <Lock
+                          size="1em"
+                          aria-label="只读"
+                          style={{ color: palette.mute }}
+                        />
+                      ) : undefined
+                    }
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="name"
+                  label="客户名称（英文）"
+                  extra="单据上使用，请填写英文法定全称"
+                  rules={[
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: '请输入客户名称',
+                    },
+                    { max: 200 },
+                    englishOnly,
+                  ]}
+                >
+                  <Input placeholder="如 ABC Automation GmbH" maxLength={200} />
+                </Form.Item>
+                <Form.Item
+                  name="nameCn"
+                  label="中文名称"
+                  rules={[{ max: 100 }]}
+                  extra={nameCnHint}
+                >
+                  <Input
+                    placeholder="内部称呼或中文译名"
+                    maxLength={100}
+                    suffix={
+                      <TranslateButton
+                        loading={translating}
+                        onClick={onTranslateName}
                       />
                     }
                   />
                 </Form.Item>
-              ) : (
                 <Form.Item
-                  name="ownerId"
-                  label="负责业务员"
-                  extra={
-                    showOwnerSelect
-                      ? '默认是你自己，可指定为数据范围内的其他业务员'
-                      : undefined
-                  }
+                  name="shortName"
+                  label="客户简称"
+                  rules={[{ max: 50 }]}
                 >
+                  <Input placeholder="列表中缩略展示" maxLength={50} />
+                </Form.Item>
+                <Form.Item
+                  name="customerRole"
+                  label="客户角色"
+                  rules={[{ required: true, message: '请选择客户角色' }]}
+                >
+                  <Select placeholder="请选择客户角色" options={ROLE_OPTIONS} />
+                </Form.Item>
+                <Form.Item name="industry" label="应用行业">
                   <Select
-                    placeholder="我自己"
+                    placeholder="请选择应用行业"
+                    options={INDUSTRY_OPTIONS}
                     allowClear
-                    disabled={!showOwnerSelect}
-                    showSearch={{ optionFilterProp: 'label' }}
-                    options={owners?.owners.map((o) => ({
-                      value: o.id,
-                      label: o.deptName ? `${o.name} · ${o.deptName}` : o.name,
-                    }))}
                   />
                 </Form.Item>
-              )}
-              {!editing &&
-                bu.enabled &&
-                bu.myUnitId == null &&
-                bu.units.length > 1 && (
-                  <Form.Item
-                    name="businessUnitId"
-                    label="所属事业部"
-                    extra="负责人属于事业部时按负责人的事业部；负责人在共享中台或总经办时按这里的选择"
-                    rules={[{ required: true, message: '请选择所属事业部' }]}
-                  >
-                    <UnitSelect info={bu} />
-                  </Form.Item>
-                )}
-              <Form.Item
-                name="externalRef"
-                label="小满客户编号"
-                rules={[{ max: 50 }]}
-              >
-                <Input placeholder="客户在小满中的编号" maxLength={50} />
-              </Form.Item>
-              {/* 新建默认启用，不显示状态；编辑时才能改（UI-139，与供应商一致） */}
-              <Form.Item
-                name="status"
-                label="状态"
-                hidden={!editing}
-                rules={[{ required: true, message: '请选择状态' }]}
-              >
-                <Radio.Group
-                  options={[
-                    { value: 1, label: '启用' },
-                    { value: 0, label: '禁用' },
+                <Form.Item
+                  name="website"
+                  label="官网"
+                  rules={[
+                    {
+                      pattern: /^https?:\/\/\S+$/,
+                      message: '官网需以 http:// 或 https:// 开头',
+                    },
                   ]}
-                />
-              </Form.Item>
-              <Form.Item
-                name="remark"
-                label="备注"
-                style={full}
-                rules={[{ max: 500 }]}
-              >
-                <Input.TextArea
-                  rows={3}
-                  maxLength={500}
-                  showCount
-                  placeholder="请输入备注信息"
-                />
-              </Form.Item>
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            icon={<MapPin size="1em" />}
-            title="注册地址与税务"
-            description="客户公司的注册信息，作为报价单、PI 上买方的默认地址。单据字段请使用英文。"
-          >
-            <div style={grid}>
-              <Form.Item
-                name="country"
-                label="国家/地区"
-                rules={[{ required: true, message: '请选择国家/地区' }]}
-              >
-                <Select
-                  placeholder="请选择国家/地区"
-                  showSearch={{ optionFilterProp: 'label' }}
-                  options={countryOptions}
-                  onChange={onCountryChange}
-                />
-              </Form.Item>
-              <Form.Item name="state" label="州/省" rules={[{ max: 100 }]}>
-                <Input placeholder="State / Province" maxLength={100} />
-              </Form.Item>
-              <Form.Item name="city" label="城市" rules={[{ max: 100 }]}>
-                <Input placeholder="City" maxLength={100} />
-              </Form.Item>
-              <Form.Item name="postcode" label="邮编" rules={[{ max: 20 }]}>
-                <Input placeholder="Postcode" maxLength={20} />
-              </Form.Item>
-              <Form.Item
-                name="address"
-                label="详细地址（英文）"
-                style={full}
-                rules={[{ max: 300 }, englishOnly]}
-              >
-                <Input placeholder="Street, building, floor" maxLength={300} />
-              </Form.Item>
-              <Form.Item name="taxId" label="税号" rules={[{ max: 50 }]}>
-                <Input placeholder="VAT / EIN / GST / CNPJ 等" maxLength={50} />
-              </Form.Item>
-              <Form.Item
-                name="timezone"
-                label="时区"
-                extra="选择国家后自动带出；跨时区国家需手工选择"
-              >
-                <Select
-                  placeholder="请选择时区"
-                  showSearch={{ optionFilterProp: 'label' }}
-                  allowClear
-                  options={zoneOptions}
-                />
-              </Form.Item>
-            </div>
-          </SectionCard>
-
-          <SectionCard icon={<User size="1em" />} title="主联系人">
-            <div style={grid}>
-              <Form.Item
-                name="contactName"
-                label="联系人姓名"
-                rules={[{ max: 100 }]}
-              >
-                <Input placeholder="Full name" maxLength={100} />
-              </Form.Item>
-              <Form.Item
-                name="contactNameCn"
-                label="中文名"
-                rules={[{ max: 100 }]}
-                extra="可点「AI 翻译」当场翻译；留空保存后也会自动翻译，只在系统内显示"
-              >
-                <Input
-                  placeholder="留空自动翻译"
-                  maxLength={100}
-                  suffix={
-                    <TranslateButton
-                      loading={contactTranslate.running}
-                      onClick={contactTranslate.run}
-                    />
+                >
+                  <Input placeholder="https://" maxLength={200} />
+                </Form.Item>
+                <Form.Item name="sourceChannel" label="客户来源">
+                  <Select
+                    placeholder="请选择客户来源"
+                    options={sourceOptions}
+                    allowClear
+                  />
+                </Form.Item>
+                <Form.Item noStyle dependencies={['sourceChannel']}>
+                  {({ getFieldValue }) =>
+                    getFieldValue('sourceChannel') === CHANNEL_ALIBABA ? (
+                      <Form.Item name="aliLevel" label="阿里等级">
+                        <Select
+                          allowClear
+                          placeholder="选填"
+                          options={ALI_LEVEL_OPTIONS}
+                        />
+                      </Form.Item>
+                    ) : null
                   }
-                />
-              </Form.Item>
-              <Form.Item name="contactTitle" label="职位" rules={[{ max: 50 }]}>
-                <Input placeholder="如 Purchasing Manager" maxLength={50} />
-              </Form.Item>
-              <Form.Item
-                name="contactEmail"
-                label="邮箱"
-                rules={[
-                  { type: 'email', message: '请输入正确的邮箱格式' },
-                  { max: 100 },
-                ]}
-              >
-                <Input placeholder="name@company.com" maxLength={100} />
-              </Form.Item>
-              <Form.Item name="contactPhone" label="电话" rules={[phoneRule]}>
-                <Input placeholder="+49 89 1234 5678" maxLength={30} />
-              </Form.Item>
-              <Form.Item name="whatsapp" label="WhatsApp" rules={[phoneRule]}>
-                <Input placeholder="+49 151 2345 6789" maxLength={30} />
-              </Form.Item>
-              <Form.Item
-                name="otherIm"
-                label="其他联系方式"
-                rules={[{ max: 100 }]}
-              >
-                <Input placeholder="微信 / Skype / LinkedIn" maxLength={100} />
-              </Form.Item>
-            </div>
-          </SectionCard>
-
-          <SectionCard icon={<Wallet size="1em" />} title="默认交易条件">
-            <div style={grid}>
-              <Form.Item
-                name="currency"
-                label="默认币种"
-                rules={[{ required: true, message: '请选择默认币种' }]}
-              >
-                <Select
-                  options={CURRENCY_OPTIONS}
-                  onChange={onCurrencyChange}
-                />
-              </Form.Item>
-              <Form.Item name="shippingMethod" label="运输方式">
-                <Select
-                  placeholder="请选择运输方式"
-                  options={SHIPPING_OPTIONS}
-                  allowClear
-                />
-              </Form.Item>
-              <Form.Item name="incoterm" label="贸易术语">
-                <Select
-                  placeholder="请选择贸易术语"
-                  allowClear
-                  options={INCOTERMS.map((t) => ({ value: t, label: t }))}
-                />
-              </Form.Item>
-              <Form.Item
-                name="incotermPlace"
-                label="术语地点"
-                extra="FOB 填装运港；CIF、DAP 等填目的港或目的地"
-                rules={[
-                  {
-                    required: !!incoterm,
-                    whitespace: true,
-                    message: '请填写术语地点，如 FOB 的装运港',
-                  },
-                  { max: 100 },
-                ]}
-              >
-                <Input
-                  placeholder="如 Shanghai"
-                  maxLength={100}
-                  disabled={!incoterm}
-                />
-              </Form.Item>
-              <Form.Item name="paymentMethod" label="付款方式">
-                <Select
-                  placeholder="请选择付款方式"
-                  options={PAYMENT_OPTIONS}
-                  allowClear
-                />
-              </Form.Item>
-              {PAYMENT_WITH_DEPOSIT.includes(paymentMethod ?? 0) && (
-                <Form.Item
-                  name="depositRatio"
-                  label="定金比例（%）"
-                  rules={[{ required: true, message: '请填写定金比例' }]}
-                >
-                  <InputNumber
-                    min={0}
-                    max={100}
-                    precision={0}
-                    style={{ width: '100%' }}
-                    placeholder="如 30"
-                  />
                 </Form.Item>
-              )}
-              {PAYMENT_WITH_DAYS.includes(paymentMethod ?? 0) && (
-                <Form.Item
-                  name="paymentDays"
-                  label="账期（天）"
-                  rules={[{ required: true, message: '请填写账期（天）' }]}
-                >
-                  <InputNumber
-                    min={0}
-                    max={365}
-                    precision={0}
-                    style={{ width: '100%' }}
-                    placeholder="如 60"
-                  />
-                </Form.Item>
-              )}
-              <Form.Item
-                label="信用额度"
-                extra="金额和币种需同时填写；当前只做记录，不做超限管控"
-              >
-                <Space.Compact block>
-                  <Form.Item name="creditLimit" noStyle>
-                    <InputNumber<string>
-                      stringMode
-                      min="0"
-                      precision={2}
-                      style={{ width: '100%' }}
-                      placeholder="0.00"
+                {editing ? (
+                  <Form.Item
+                    label="负责业务员"
+                    extra="修改负责人请使用列表或详情页的「转移」，会留下转移记录"
+                  >
+                    <Input
+                      value={record?.ownerName || '未分配'}
+                      readOnly
+                      suffix={
+                        <Lock
+                          size="1em"
+                          aria-label="只读"
+                          style={{ color: palette.mute }}
+                        />
+                      }
                     />
                   </Form.Item>
+                ) : (
                   <Form.Item
-                    name="creditCurrency"
-                    noStyle
-                    rules={[
-                      {
-                        required: !!creditLimit,
-                        message: '信用额度需要同时填写金额和币种',
-                      },
-                    ]}
+                    name="ownerId"
+                    label="负责业务员"
+                    extra={
+                      showOwnerSelect
+                        ? '默认是你自己，可指定为数据范围内的其他业务员'
+                        : undefined
+                    }
                   >
                     <Select
-                      style={{ width: 120 }}
-                      placeholder={currency ?? '币种'}
-                      options={CURRENCY_OPTIONS.map((c) => ({
-                        value: c.value,
-                        label: c.value,
+                      placeholder="我自己"
+                      allowClear
+                      disabled={!showOwnerSelect}
+                      showSearch={{ optionFilterProp: 'label' }}
+                      options={owners?.owners.map((o) => ({
+                        value: o.id,
+                        label: o.deptName
+                          ? `${o.name} · ${o.deptName}`
+                          : o.name,
                       }))}
                     />
                   </Form.Item>
-                </Space.Compact>
-              </Form.Item>
-              <Form.Item
-                name="destinationPort"
-                label="目的港"
-                rules={[{ max: 100 }]}
-              >
-                <Input placeholder="如 Hamburg" maxLength={100} />
-              </Form.Item>
-            </div>
-            <Callout>
-              以上为默认值，创建报价单、PI、合同时自动带出，可在单据上修改；修改这里不影响已生成的单据。
-            </Callout>
-          </SectionCard>
+                )}
+                {!editing &&
+                  bu.enabled &&
+                  bu.myUnitId == null &&
+                  bu.units.length > 1 && (
+                    <Form.Item
+                      name="businessUnitId"
+                      label="所属事业部"
+                      extra="负责人属于事业部时按负责人的事业部；负责人在共享中台或总经办时按这里的选择"
+                      rules={[{ required: true, message: '请选择所属事业部' }]}
+                    >
+                      <UnitSelect info={bu} />
+                    </Form.Item>
+                  )}
+                <Form.Item
+                  name="externalRef"
+                  label="小满客户编号"
+                  rules={[{ max: 50 }]}
+                >
+                  <Input placeholder="客户在小满中的编号" maxLength={50} />
+                </Form.Item>
+                {/* 新建默认启用，不显示状态；编辑时才能改（UI-139，与供应商一致） */}
+                <Form.Item
+                  name="status"
+                  label="状态"
+                  hidden={!editing}
+                  rules={[{ required: true, message: '请选择状态' }]}
+                >
+                  <Radio.Group
+                    options={[
+                      { value: 1, label: '启用' },
+                      { value: 0, label: '禁用' },
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="remark"
+                  label="备注"
+                  style={full}
+                  rules={[{ max: 500 }]}
+                >
+                  <Input.TextArea
+                    rows={3}
+                    maxLength={500}
+                    showCount
+                    placeholder="请输入备注信息"
+                  />
+                </Form.Item>
+              </div>
+            </SectionCard>
 
-          <SectionCard
-            icon={<FileText size="1em" />}
-            title="收货与单证信息"
-            extra={partyActions}
-          >
-            {parties.length ? (
-              <PartyGroups
-                parties={parties}
-                countryLabel={countryLabel}
-                onEdit={(i) => setDrawer({ open: true, index: i })}
-                onDelete={removeParty}
-                onSetDefault={setDefault}
-              />
-            ) : (
-              <EmptyHint
-                title="还没有收货与单证信息"
-                description="PI、CI 和提单上的收货人、通知方、发票抬头从这里带出。收货人就是客户本身时，点「从注册信息复制」即可。"
-              />
-            )}
-          </SectionCard>
-
-          {editing && record && (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: 12,
-                padding: '0 24px',
-                fontSize: 13,
-                color: palette.mute,
-              }}
+            <SectionCard
+              icon={<MapPin size="1em" />}
+              title="注册地址与税务"
+              description="客户公司的注册信息，作为报价单、PI 上买方的默认地址。单据字段请使用英文。"
             >
-              <span>
-                创建人{' '}
-                <span style={{ color: palette.ink }}>
-                  <UserName value={record.createBy} />
+              <div style={grid}>
+                <Form.Item
+                  name="country"
+                  label="国家/地区"
+                  rules={[{ required: true, message: '请选择国家/地区' }]}
+                >
+                  <Select
+                    placeholder="请选择国家/地区"
+                    showSearch={{ optionFilterProp: 'label' }}
+                    options={countryOptions}
+                    onChange={onCountryChange}
+                  />
+                </Form.Item>
+                <Form.Item name="state" label="州/省" rules={[{ max: 100 }]}>
+                  <Input placeholder="State / Province" maxLength={100} />
+                </Form.Item>
+                <Form.Item name="city" label="城市" rules={[{ max: 100 }]}>
+                  <Input placeholder="City" maxLength={100} />
+                </Form.Item>
+                <Form.Item name="postcode" label="邮编" rules={[{ max: 20 }]}>
+                  <Input placeholder="Postcode" maxLength={20} />
+                </Form.Item>
+                <Form.Item
+                  name="address"
+                  label="详细地址（英文）"
+                  style={full}
+                  rules={[{ max: 300 }, englishOnly]}
+                >
+                  <Input
+                    placeholder="Street, building, floor"
+                    maxLength={300}
+                  />
+                </Form.Item>
+                <Form.Item name="taxId" label="税号" rules={[{ max: 50 }]}>
+                  <Input
+                    placeholder="VAT / EIN / GST / CNPJ 等"
+                    maxLength={50}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="timezone"
+                  label="时区"
+                  extra="选择国家后自动带出；跨时区国家需手工选择"
+                >
+                  <Select
+                    placeholder="请选择时区"
+                    showSearch={{ optionFilterProp: 'label' }}
+                    allowClear
+                    options={zoneOptions}
+                  />
+                </Form.Item>
+              </div>
+            </SectionCard>
+
+            <SectionCard icon={<User size="1em" />} title="主联系人">
+              <div style={grid}>
+                <Form.Item
+                  name="contactName"
+                  label="联系人姓名"
+                  rules={[{ max: 100 }]}
+                >
+                  <Input placeholder="Full name" maxLength={100} />
+                </Form.Item>
+                <Form.Item
+                  name="contactNameCn"
+                  label="中文名"
+                  rules={[{ max: 100 }]}
+                  extra="可点「AI 翻译」当场翻译；留空保存后也会自动翻译，只在系统内显示"
+                >
+                  <Input
+                    placeholder="留空自动翻译"
+                    maxLength={100}
+                    suffix={
+                      <TranslateButton
+                        loading={contactTranslate.running}
+                        onClick={contactTranslate.run}
+                      />
+                    }
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="contactTitle"
+                  label="职位"
+                  rules={[{ max: 50 }]}
+                >
+                  <Input placeholder="如 Purchasing Manager" maxLength={50} />
+                </Form.Item>
+                <Form.Item
+                  name="contactEmail"
+                  label="邮箱"
+                  rules={[
+                    { type: 'email', message: '请输入正确的邮箱格式' },
+                    { max: 100 },
+                  ]}
+                >
+                  <Input placeholder="name@company.com" maxLength={100} />
+                </Form.Item>
+                <Form.Item name="contactPhone" label="电话" rules={[phoneRule]}>
+                  <Input placeholder="+49 89 1234 5678" maxLength={30} />
+                </Form.Item>
+                <Form.Item name="whatsapp" label="WhatsApp" rules={[phoneRule]}>
+                  <Input placeholder="+49 151 2345 6789" maxLength={30} />
+                </Form.Item>
+                <Form.Item
+                  name="otherIm"
+                  label="其他联系方式"
+                  rules={[{ max: 100 }]}
+                >
+                  <Input
+                    placeholder="微信 / Skype / LinkedIn"
+                    maxLength={100}
+                  />
+                </Form.Item>
+              </div>
+            </SectionCard>
+
+            <SectionCard icon={<Wallet size="1em" />} title="默认交易条件">
+              <div style={grid}>
+                <Form.Item
+                  name="currency"
+                  label="默认币种"
+                  rules={[{ required: true, message: '请选择默认币种' }]}
+                >
+                  <Select
+                    options={CURRENCY_OPTIONS}
+                    onChange={onCurrencyChange}
+                  />
+                </Form.Item>
+                <Form.Item name="shippingMethod" label="运输方式">
+                  <Select
+                    placeholder="请选择运输方式"
+                    options={SHIPPING_OPTIONS}
+                    allowClear
+                  />
+                </Form.Item>
+                <Form.Item name="incoterm" label="贸易术语">
+                  <Select
+                    placeholder="请选择贸易术语"
+                    allowClear
+                    options={INCOTERMS.map((t) => ({ value: t, label: t }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="incotermPlace"
+                  label="术语地点"
+                  extra="FOB 填装运港；CIF、DAP 等填目的港或目的地"
+                  rules={[
+                    {
+                      required: !!incoterm,
+                      whitespace: true,
+                      message: '请填写术语地点，如 FOB 的装运港',
+                    },
+                    { max: 100 },
+                  ]}
+                >
+                  <Input
+                    placeholder="如 Shanghai"
+                    maxLength={100}
+                    disabled={!incoterm}
+                  />
+                </Form.Item>
+                <Form.Item name="paymentMethod" label="付款方式">
+                  <Select
+                    placeholder="请选择付款方式"
+                    options={PAYMENT_OPTIONS}
+                    allowClear
+                  />
+                </Form.Item>
+                {PAYMENT_WITH_DEPOSIT.includes(paymentMethod ?? 0) && (
+                  <Form.Item
+                    name="depositRatio"
+                    label="定金比例（%）"
+                    rules={[{ required: true, message: '请填写定金比例' }]}
+                  >
+                    <InputNumber
+                      min={0}
+                      max={100}
+                      precision={0}
+                      style={{ width: '100%' }}
+                      placeholder="如 30"
+                    />
+                  </Form.Item>
+                )}
+                {PAYMENT_WITH_DAYS.includes(paymentMethod ?? 0) && (
+                  <Form.Item
+                    name="paymentDays"
+                    label="账期（天）"
+                    rules={[{ required: true, message: '请填写账期（天）' }]}
+                  >
+                    <InputNumber
+                      min={0}
+                      max={365}
+                      precision={0}
+                      style={{ width: '100%' }}
+                      placeholder="如 60"
+                    />
+                  </Form.Item>
+                )}
+                <Form.Item
+                  label="信用额度"
+                  extra="金额和币种需同时填写；当前只做记录，不做超限管控"
+                >
+                  <Space.Compact block>
+                    <Form.Item name="creditLimit" noStyle>
+                      <InputNumber<string>
+                        stringMode
+                        min="0"
+                        precision={2}
+                        style={{ width: '100%' }}
+                        placeholder="0.00"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="creditCurrency"
+                      noStyle
+                      rules={[
+                        {
+                          required: !!creditLimit,
+                          message: '信用额度需要同时填写金额和币种',
+                        },
+                      ]}
+                    >
+                      <Select
+                        style={{ width: 120 }}
+                        placeholder={currency ?? '币种'}
+                        options={CURRENCY_OPTIONS.map((c) => ({
+                          value: c.value,
+                          label: c.value,
+                        }))}
+                      />
+                    </Form.Item>
+                  </Space.Compact>
+                </Form.Item>
+                <Form.Item
+                  name="destinationPort"
+                  label="目的港"
+                  rules={[{ max: 100 }]}
+                >
+                  <Input placeholder="如 Hamburg" maxLength={100} />
+                </Form.Item>
+              </div>
+              <Callout>
+                以上为默认值，创建报价单、PI、合同时自动带出，可在单据上修改；修改这里不影响已生成的单据。
+              </Callout>
+            </SectionCard>
+
+            <SectionCard
+              icon={<FileText size="1em" />}
+              title="收货与单证信息"
+              extra={partyActions}
+            >
+              {parties.length ? (
+                <PartyGroups
+                  parties={parties}
+                  countryLabel={countryLabel}
+                  onEdit={(i) => setDrawer({ open: true, index: i })}
+                  onDelete={removeParty}
+                  onSetDefault={setDefault}
+                />
+              ) : (
+                <EmptyHint
+                  title="还没有收货与单证信息"
+                  description="PI、CI 和提单上的收货人、通知方、发票抬头从这里带出。收货人就是客户本身时，点「从注册信息复制」即可。"
+                />
+              )}
+            </SectionCard>
+
+            {editing && record && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: 12,
+                  padding: '0 24px',
+                  fontSize: 13,
+                  color: palette.mute,
+                }}
+              >
+                <span>
+                  创建人{' '}
+                  <span style={{ color: palette.ink }}>
+                    <UserName value={record.createBy} />
+                  </span>
                 </span>
-              </span>
-              <span>
-                创建时间{' '}
-                <span className="num" style={{ color: palette.ink }}>
-                  {formatDateTime(record.createTime)}
+                <span>
+                  创建时间{' '}
+                  <span className="num" style={{ color: palette.ink }}>
+                    {formatDateTime(record.createTime)}
+                  </span>
                 </span>
-              </span>
-              <span>
-                更新人{' '}
-                <span style={{ color: palette.ink }}>
-                  <UserName value={record.updateBy} />
+                <span>
+                  更新人{' '}
+                  <span style={{ color: palette.ink }}>
+                    <UserName value={record.updateBy} />
+                  </span>
                 </span>
-              </span>
-              <span>
-                更新时间{' '}
-                <span className="num" style={{ color: palette.ink }}>
-                  {formatDateTime(record.updateTime)}
+                <span>
+                  更新时间{' '}
+                  <span className="num" style={{ color: palette.ink }}>
+                    {formatDateTime(record.updateTime)}
+                  </span>
                 </span>
-              </span>
-            </div>
-          )}
+              </div>
+            )}
+          </FormSections>
 
           <div
             style={{
