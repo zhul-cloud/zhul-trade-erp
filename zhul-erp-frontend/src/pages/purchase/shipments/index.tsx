@@ -20,7 +20,12 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
-import { auditColumns, COUNTERPARTY_LABEL } from '@/pages/purchase/components';
+import {
+  auditColumns,
+  COUNTERPARTY_LABEL,
+  SupplierPicker,
+  useSupplierName,
+} from '@/pages/purchase/components';
 import { PATHS as SALES_PATHS } from '@/pages/sales/components';
 import {
   ArrivalCell,
@@ -30,6 +35,7 @@ import {
   distinctOf,
   ShipStatusPill,
   sub,
+  TrackingCell,
   WAREHOUSE_PATHS,
 } from '@/pages/warehouse/components';
 import {
@@ -98,9 +104,17 @@ const ShipmentsTab: React.FC = () => {
   const url = useUrlFilter();
   const [keyword, setKeyword] = useState(url.keyword);
   const [status, setStatus] = useState<number>();
-  const [query, setQuery] = useState<{ keyword?: string; status?: number }>(
-    url.keyword ? { keyword: url.keyword } : {},
-  );
+  // 从供应商详情「在列表中打开」带供应商来时按供应商筛好，筛选区显示该供应商、可清掉
+  const [supplierId, setSupplierId] = useState(url.supplierId);
+  useSupplierName(url.supplierId);
+  const [query, setQuery] = useState<{
+    keyword?: string;
+    status?: number;
+    supplierId?: number;
+  }>(() => ({
+    keyword: url.keyword || undefined,
+    supplierId: url.supplierId,
+  }));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Shipment[]>([]);
@@ -178,10 +192,7 @@ const ShipmentsTab: React.FC = () => {
       key: 'tracking',
       width: 140,
       render: (_, r) => (
-        <div>
-          <b style={{ color: palette.ink }}>{r.carrier || '—'}</b>
-          {r.trackingNo && sub(palette.mute, r.trackingNo)}
-        </div>
+        <TrackingCell carrier={r.carrier} trackingNo={r.trackingNo} />
       ),
     },
     {
@@ -247,7 +258,7 @@ const ShipmentsTab: React.FC = () => {
   });
 
   const searchShipments = () => {
-    setQuery({ keyword: keyword.trim() || undefined, status });
+    setQuery({ keyword: keyword.trim() || undefined, status, supplierId });
     setPage(1);
   };
 
@@ -258,6 +269,7 @@ const ShipmentsTab: React.FC = () => {
         onReset={() => {
           setKeyword('');
           setStatus(undefined);
+          setSupplierId(undefined);
           setQuery({});
           setPage(1);
         }}
@@ -282,7 +294,11 @@ const ShipmentsTab: React.FC = () => {
             onChange={(v) => {
               // 切换状态立即查询（doc-list-unify 状态下拉的写法）
               setStatus(v);
-              setQuery({ keyword: keyword.trim() || undefined, status: v });
+              setQuery({
+                keyword: keyword.trim() || undefined,
+                status: v,
+                supplierId,
+              });
               setPage(1);
             }}
             options={[
@@ -291,6 +307,14 @@ const ShipmentsTab: React.FC = () => {
               { value: 3, label: '已作废' },
             ]}
             aria-label="状态"
+          />
+        </FilterField>
+        <FilterField label="供应商">
+          <SupplierPicker
+            aria-label="供应商"
+            placeholder="全部"
+            value={supplierId}
+            onChange={(id) => setSupplierId(id)}
           />
         </FilterField>
       </FilterCard>

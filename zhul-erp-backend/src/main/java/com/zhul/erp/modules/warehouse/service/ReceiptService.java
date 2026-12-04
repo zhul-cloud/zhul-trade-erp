@@ -110,6 +110,23 @@ public class ReceiptService {
     // ---------------------------------------------------------------- 列表与详情
 
     public PageResult<ReceiptListVO> page(ReceiptPageQuery q) {
+        LambdaQueryWrapper<PurchaseReceiptDO> w = pageWrapper(q);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = receiptMapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toListVos(receiptMapper.selectList(w)));
+    }
+
+    /** 符合列表条件的张数，口径同 page */
+    public long count(ReceiptPageQuery q) {
+        return receiptMapper.selectCount(pageWrapper(q));
+    }
+
+    private LambdaQueryWrapper<PurchaseReceiptDO> pageWrapper(ReceiptPageQuery q) {
         LambdaQueryWrapper<PurchaseReceiptDO> w = new LambdaQueryWrapper<PurchaseReceiptDO>()
                 .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
                 .isNull(PurchaseReceiptDO::getDeletedAt);
@@ -121,6 +138,9 @@ public class ReceiptService {
         }
         if (q.getReceivedTo() != null) {
             w.le(PurchaseReceiptDO::getReceivedDate, q.getReceivedTo());
+        }
+        if (q.getSupplierId() != null) {
+            w.apply(ReceivingSupport.PO_OF_SUPPLIER_SQL, q.getSupplierId(), PiStore.tenantId());
         }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
@@ -141,14 +161,7 @@ public class ReceiptService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = receiptMapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toListVos(receiptMapper.selectList(w)));
+        return w;
     }
 
     private List<ReceiptListVO> toListVos(List<PurchaseReceiptDO> rows) {

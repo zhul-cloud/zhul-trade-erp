@@ -88,9 +88,30 @@ export const hasSourceNo = (refs: SourceRef[]) => refs.some((r) => !!r.no);
 export const listHref = (path: string, no: string, tab?: string) =>
   `${path}?${new URLSearchParams(tab ? { keyword: no, tab } : { keyword: no })}`;
 
+/**
+ * 从供应商详情「在列表中打开」：打开列表并按供应商筛好（UI-139 第 4 批，原型 R46 方案 B）。
+ * 列表页用 useUrlFilter 读出 supplierId，作为初始筛选显示在筛选区、可清掉；带供应商来时看全部日期。
+ */
+export const supplierListHref = (
+  path: string,
+  supplierId: number,
+  tab?: string,
+) =>
+  `${path}?${new URLSearchParams(
+    tab
+      ? { supplierId: String(supplierId), tab }
+      : { supplierId: String(supplierId) },
+  )}`;
+
 export const useUrlFilter = () => {
   const params = new URLSearchParams(useLocation().search);
-  return { keyword: params.get('keyword') ?? '', tab: params.get('tab') };
+  const supplierId = Number(params.get('supplierId'));
+  return {
+    keyword: params.get('keyword') ?? '',
+    tab: params.get('tab'),
+    supplierId:
+      Number.isInteger(supplierId) && supplierId > 0 ? supplierId : undefined,
+  };
 };
 
 export default SourceNos;

@@ -12,10 +12,12 @@ import com.zhul.erp.modules.masterdata.dto.SavePayQrRequest;
 import com.zhul.erp.modules.masterdata.dto.SupplierBatchDeleteRequest;
 import com.zhul.erp.modules.masterdata.dto.SupplierBatchDeleteResultVO;
 import com.zhul.erp.modules.masterdata.dto.SupplierCreateResultVO;
+import com.zhul.erp.modules.masterdata.dto.SupplierDealingsSummaryVO;
 import com.zhul.erp.modules.masterdata.dto.SupplierFormVO;
 import com.zhul.erp.modules.masterdata.dto.SupplierPageQuery;
 import com.zhul.erp.modules.masterdata.dto.SupplierVO;
 import com.zhul.erp.modules.masterdata.dto.UpdateSupplierRequest;
+import com.zhul.erp.modules.masterdata.service.SupplierDealingsService;
 import com.zhul.erp.modules.masterdata.service.SupplierService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -56,6 +58,7 @@ import com.zhul.erp.framework.storage.FileStorageService.FileLink;
 public class SupplierController {
 
     private final SupplierService supplierService;
+    private final SupplierDealingsService dealingsService;
 
     /** 货代（服务商）在「物流管理 → 货代管理」维护，不经供应商管理新增或修改（openspec feedback-1116-batch2） */
     private static void rejectForwarderType(Integer supplierType) {
@@ -131,6 +134,16 @@ public class SupplierController {
     @PreAuthorize("@perm.has('partner:supplier:edit')")
     public Result<List<SupplierAttachmentVO>> removePayQr(@PathVariable Long id, @PathVariable int payChannel) {
         return Result.ok(supplierService.removePayQr(id, payChannel));
+    }
+
+    /**
+     * 详情页的往来单据汇总（UI-139 第 4 批）：未付、在途订单与各类单据张数。需要能访问供应商管理菜单；
+     * 每类单据再按各自列表菜单的权限统计，没有权限的为 null
+     */
+    @GetMapping("/{id}/dealings-summary")
+    @PreAuthorize("@perm.canAccessMenu('/supplier/list')")
+    public Result<SupplierDealingsSummaryVO> dealingsSummary(@PathVariable Long id) {
+        return Result.ok(dealingsService.summary(id));
     }
 
     /** 编辑页取数：收款账号、手机号为明文，所以要求编辑权限 */

@@ -20,9 +20,11 @@ export const usePageSize = (
   fallback: number,
   /** 同一页面有多个分页表格时区分 */
   scope = '',
+  /** 地址里带 ID 的页面（如供应商详情的往来页签）传路由模板，各条数据共用一个设置 */
+  path?: string,
 ): [number, (size: number) => void] => {
   const { pathname } = useLocation();
-  const key = KEY_PREFIX + pathname + (scope ? `#${scope}` : '');
+  const key = KEY_PREFIX + (path ?? pathname) + (scope ? `#${scope}` : '');
   const [size, setSize] = useState(() => read(key, fallback));
   const update = useCallback(
     (n: number) => {

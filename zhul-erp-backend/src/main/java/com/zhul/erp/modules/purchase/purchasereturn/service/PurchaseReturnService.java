@@ -673,6 +673,23 @@ public class PurchaseReturnService {
     // ---------------------------------------------------------------- 查看
 
     public PageResult<PurchaseReturnVO> page(PurchaseReturnQuery q) {
+        LambdaQueryWrapper<PurchaseReturnDO> w = pageWrapper(q);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = mapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toVos(mapper.selectList(w), false));
+    }
+
+    /** 符合列表条件的张数（含数据权限），口径同 page */
+    public long count(PurchaseReturnQuery q) {
+        return mapper.selectCount(pageWrapper(q));
+    }
+
+    private LambdaQueryWrapper<PurchaseReturnDO> pageWrapper(PurchaseReturnQuery q) {
         LambdaQueryWrapper<PurchaseReturnDO> w = scoped();
         if (q.getStatus() != null) {
             w.eq(PurchaseReturnDO::getStatus, q.getStatus());
@@ -717,14 +734,7 @@ public class PurchaseReturnService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = mapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(mapper.selectList(w), false));
+        return w;
     }
 
     /** 页签数量（待寄出、已寄出）；菜单显示待寄出数量 */

@@ -651,9 +651,11 @@ const SummaryLabel: React.FC<{ it: SummaryItem; size: number }> = ({
 
 /**
  * 1–2 个指标：写在页头标题同一行右侧，不另占一行（D69，对比图 R29 方案 B）。
- * 名称次要色 13、数字 15 加粗；副文字跟在数字后面。
+ * 名称次要色 13、数字 16 加粗；副文字跟在数字后面。
+ * 列表页经 PageHeader 的 summary 使用；主数据详情页（供应商）的 1–2 个往来汇总放在页头 extra 里、主按钮之前，
+ * 吸顶时仍看得到（UI-139 第 4 批，原型 R46 方案 B）。
  */
-const SummaryInline: React.FC<{
+export const SummaryInline: React.FC<{
   items: SummaryItem[];
   style?: React.CSSProperties;
 }> = ({ items, style }) => {
@@ -1447,7 +1449,11 @@ interface MoreField {
   control: React.ReactElement;
 }
 
-/** 能显示成胶囊的控件；自定义控件（供应商选择、数量区间等）拿不到显示名称，不出胶囊 */
+/**
+ * 能显示成胶囊的控件。自定义控件（数量区间等）拿不到显示名称，不出胶囊；
+ * 自定义选择器能按值查到名称的，在组件上挂 `chipText`（如 SupplierPicker），返回空串时不出胶囊。
+ */
+export type ChipText = (value: unknown) => string;
 const CHIP_CONTROLS = new Set<unknown>([
   Select,
   DatePicker,
@@ -1487,8 +1493,10 @@ const collectFields = (node: React.ReactNode, out: MoreField[] = []) => {
 
 /** 条件值的显示文字：下拉取选项名称，日期按天，其余转文字；自定义控件、选项里找不到的值不显示胶囊 */
 const displayOf = (control: React.ReactElement, value: unknown): string => {
-  if (!CHIP_CONTROLS.has(control.type)) return '';
   if (value === undefined || value === null || value === '') return '';
+  const custom = (control.type as { chipText?: ChipText }).chipText;
+  if (custom) return custom(value);
+  if (!CHIP_CONTROLS.has(control.type)) return '';
   if (Array.isArray(value) && value.length === 0) return '';
   const props = control.props as {
     options?: { value?: unknown; label?: React.ReactNode }[];

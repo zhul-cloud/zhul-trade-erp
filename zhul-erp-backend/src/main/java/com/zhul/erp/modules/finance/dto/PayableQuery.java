@@ -20,6 +20,8 @@ public class PayableQuery {
     private Boolean refundExpected;
     private String currencyCode;
     private Boolean showClosed;
+    /** 收款方为该供应商的应付 */
+    private Long supplierId;
     /** UPDATE（默认，更新时间倒序）、DUE（到期日正序） */
     private String sort;
 }

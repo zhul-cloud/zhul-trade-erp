@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { usePagination } from './pageSize';
+import { usePageSize, usePagination } from './pageSize';
 
 jest.mock('@umijs/max', () => ({
   useLocation: () => ({ pathname: '/product/brands' }),
@@ -37,6 +37,16 @@ describe('usePagination', () => {
     expect(window.localStorage.getItem('zhul:pageSize:/product/brands')).toBe(
       '50',
     );
+  });
+
+  it('传路由模板时按模板记，不按地址里的 ID', () => {
+    const { result } = renderHook(() =>
+      usePageSize(20, 'orders', '/supplier/list/:id'),
+    );
+    act(() => result.current[1](50));
+    expect(
+      window.localStorage.getItem('zhul:pageSize:/supplier/list/:id#orders'),
+    ).toBe('50');
   });
 
   it('只有一页时隐藏分页', () => {
