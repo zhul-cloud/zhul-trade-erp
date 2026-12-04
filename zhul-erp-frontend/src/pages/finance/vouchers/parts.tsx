@@ -199,10 +199,15 @@ export const AccountDrawer: React.FC<{
   canEdit: boolean;
   onClose: () => void;
   onSaved: () => void;
-}> = ({ open, canEdit, onClose, onSaved }) => {
+  /** 打开时定位的页签：accounts 业务科目、banks 公司账户（预览问题的「去设置」） */
+  initialTab?: string;
+}> = ({ open, canEdit, onClose, onSaved, initialTab }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [tab, setTab] = useState('accounts');
+  useEffect(() => {
+    if (open) setTab(initialTab ?? 'accounts');
+  }, [open, initialTab]);
   const [accounts, setAccounts] = useState<VoucherAccount[]>();
   const [form, setForm] = useState<AccountForm>({});
   const [suppliers, setSuppliers] = useState<VoucherSupplier[]>();

@@ -21,7 +21,7 @@ import {
 } from './parts';
 import { type VoucherMonth, voucherApi, voucherPath } from './service';
 
-/** 财务管理 → 业务凭证（spec finance/business-voucher，原型 V1）：已结账月份的凭证、核对与导出 */
+/** 财务管理 → 业务凭证（spec finance/business-voucher，原型 V1、V11）：未结账月份的预览，已结账月份的凭证、核对与导出 */
 const VouchersPage: React.FC = () => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
@@ -79,13 +79,16 @@ const VouchersPage: React.FC = () => {
     {
       title: '月份',
       dataIndex: 'month',
-      width: 110,
+      width: 150,
       fixed: 'left',
       render: (v: string, r) =>
-        r.generated ? (
-          <Link to={voucherPath(v)}>
-            <b>{v}</b>
-          </Link>
+        r.generated || r.preview ? (
+          <Space size={6}>
+            <Link to={voucherPath(v)}>
+              <b>{v}</b>
+            </Link>
+            {r.preview && <Pill tone="gray">未结账</Pill>}
+          </Space>
         ) : (
           <b>{v}</b>
         ),
@@ -96,7 +99,13 @@ const VouchersPage: React.FC = () => {
       width: 80,
       align: 'right',
       render: (v: number, r) =>
-        r.generated ? (
+        r.preview ? (
+          r.previewError ? (
+            dash
+          ) : (
+            `${v} 张`
+          )
+        ) : r.generated ? (
           `${v} 张`
         ) : (
           <span style={{ color: palette.mute }}>还没有凭证</span>
@@ -108,7 +117,9 @@ const VouchersPage: React.FC = () => {
       width: 150,
       align: 'right',
       render: (v: number, r) =>
-        r.generated ? formatAmount(v, r.currencyCode) : dash,
+        r.generated || (r.preview && !r.previewError)
+          ? formatAmount(v, r.currencyCode)
+          : dash,
     },
     {
       title: '库存核对',
@@ -129,13 +140,24 @@ const VouchersPage: React.FC = () => {
           <Pill tone="gray">未生成</Pill>
         ),
     },
-    // lint-ui-ignore num-align: 格子里是导出状态标签，不是数字
+    // lint-ui-ignore num-align: 格子里是状态标签，不是数字
     {
-      title: '导出状态',
+      // 已结账月份为导出状态，未结账月份为结账前要处理的问题数
+      title: '状态',
       dataIndex: 'exportedVoucherCount',
       width: 110,
       render: (v: number | undefined, r) =>
-        r.generated && r.exportableVoucherCount ? (
+        r.preview ? (
+          r.previewError ? (
+            <Pill tone="red" title={r.previewError}>
+              预览失败
+            </Pill>
+          ) : r.issueCount ? (
+            <Pill tone="orange">{r.issueCount} 个问题</Pill>
+          ) : (
+            <Pill tone="green">没有问题</Pill>
+          )
+        ) : r.generated && r.exportableVoucherCount ? (
           <ExportPill exportable={r.exportableVoucherCount} exported={v} />
         ) : (
           dash
@@ -164,7 +186,9 @@ const VouchersPage: React.FC = () => {
           : 120,
       fixed: 'right',
       render: (_, r) =>
-        !r.generated ? (
+        r.preview ? (
+          <Link to={voucherPath(r.month)}>预览</Link>
+        ) : !r.generated ? (
           canExport && (
             <Button
               size="small"

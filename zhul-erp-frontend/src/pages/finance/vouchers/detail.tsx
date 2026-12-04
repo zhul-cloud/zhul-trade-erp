@@ -1,7 +1,14 @@
 import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Alert, App, Button, Segmented, Skeleton, Table, Tooltip } from 'antd';
-import { CircleAlert, Download, FilePlus, Info, Settings } from 'lucide-react';
+import {
+  CircleAlert,
+  Download,
+  FilePlus,
+  Info,
+  RefreshCw,
+  Settings,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
@@ -121,7 +128,7 @@ const CashRecon: React.FC<{
   const cols: TableColumnsType<CashReconRow> = [
     { title: '类别', dataIndex: 'categoryName', width: 140 },
     {
-      title: '已生成凭证',
+      title: d.preview ? '凭证' : '已生成凭证',
       dataIndex: 'voucherAmount',
       align: 'right',
       render: (n: number) => plain(n),
@@ -341,7 +348,146 @@ const Entries: React.FC<{ v: Voucher }> = ({ v }) => {
   );
 };
 
-/** 业务凭证月份详情（原型 V2）：核对、凭证列表（按类别筛选、展开分录），点单号打开来源单据 */
+const DOC_NAME: Record<string, string> = {
+  SK: '到账',
+  PY: '付款单',
+  JH: '结汇单',
+  TK: '退款单',
+};
+
+/**
+ * 预览：结账前要处理的问题（spec「结账前要处理的问题」，原型 V12 / V12b）。
+ * 缺科目的公司账户、业务项去科目设置；缺账户的单据点单号去补；没有问题时提示没有要处理的问题。
+ */
+const PreviewIssues: React.FC<{
+  d: VoucherMonthDetail;
+  onSetup: (tab: string) => void;
+}> = ({ d, onSetup }) => {
+  const { palette } = useAppTheme();
+  const access = useAccess() as Record<string, boolean>;
+  if (!d.issueCount)
+    return (
+      <Alert
+        type="success"
+        showIcon
+        style={{ marginBottom: 16 }}
+        // 前面还有没结的月份时这个月仍不能结账，所以不说「可以结账」（独立审核）
+        title="没有要处理的问题，结账时会按这些凭证生成"
+        action={
+          access.financePeriods && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => history.push(`/finance/periods/${d.month}`)}
+            >
+              去库存月结
+            </Button>
+          )
+        }
+      />
+    );
+  const rows: {
+    key: string;
+    title: React.ReactNode;
+    sub: React.ReactNode;
+    action: React.ReactNode;
+  }[] = [
+    ...(d.missingAccounts ?? []).map((a) => ({
+      key: `bank-${a.bankAccountId}`,
+      title: `公司账户「${a.label}」没有设置 T+ 科目`,
+      sub: `涉及 ${a.voucherCount} 张凭证`,
+      action: (
+        <Button type="link" size="small" onClick={() => onSetup('banks')}>
+          去设置
+        </Button>
+      ),
+    })),
+    ...d.missingItems.map((i) => ({
+      key: `item-${i}`,
+      title: `业务项「${i}」没有设置 T+ 科目`,
+      sub: `涉及 ${d.missingItemVoucherCounts?.[i] ?? 0} 张凭证`,
+      action: (
+        <Button type="link" size="small" onClick={() => onSetup('accounts')}>
+          去设置
+        </Button>
+      ),
+    })),
+    ...(d.cashRecon?.noVoucherDocs ?? [])
+      .filter((n) => n.issue)
+      .map((n) => {
+        const href = CASH_DOC_PATH[n.docType]?.(n.docId);
+        return {
+          key: `doc-${n.docType}-${n.docId}`,
+          title: (
+            <>
+              {n.categoryName}{' '}
+              {href ? (
+                <Link className="zhul-link zhul-link-doc" to={href}>
+                  {n.docNo}
+                </Link>
+              ) : (
+                n.docNo
+              )}{' '}
+              {n.reason}，结账时不会生成凭证
+            </>
+          ),
+          sub: (
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {n.date.slice(5)} ·{' '}
+              {n.currencyCode !== 'CNY'
+                ? `${n.currencyCode} ${plain(n.origAmount)} · `
+                : ''}
+              CNY {plain(n.amountCny)}
+            </span>
+          ),
+          action: href && (
+            <Button type="link" size="small" onClick={() => history.push(href)}>
+              打开{DOC_NAME[n.docType] ?? '单据'}
+            </Button>
+          ),
+        };
+      }),
+  ];
+  return (
+    <Card style={{ padding: '18px 24px', marginBottom: 16 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          marginBottom: 4,
+        }}
+      >
+        <b style={{ fontSize: 16 }}>结账前要处理的问题</b>
+        <Pill tone="orange">{d.issueCount}</Pill>
+      </div>
+      {rows.map((r, i) => (
+        <div
+          key={r.key}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '10px 0',
+            borderTop: i ? `1px solid ${palette.hairline}` : undefined,
+          }}
+        >
+          <CircleAlert
+            size={16}
+            style={{ color: palette.orange, flex: 'none' }}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div>{r.title}</div>
+            <div style={{ fontSize: 12, color: palette.sub }}>{r.sub}</div>
+          </div>
+          {r.action}
+        </div>
+      ))}
+    </Card>
+  );
+};
+
+/** 业务凭证月份详情（原型 V2、V12）：核对、凭证列表（按类别筛选、展开分录），点单号打开来源单据；未结账月份为预览 */
 const VoucherMonthPage: React.FC = () => {
   const month = useParams<{ month: string }>().month ?? '';
   const { palette } = useAppTheme();
@@ -351,6 +497,8 @@ const VoucherMonthPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [category, setCategory] = useState<number>(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
+  const [accountsTab, setAccountsTab] = useState<string>();
+  const [refreshing, setRefreshing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generatingCash, setGeneratingCash] = useState(false);
   usePageTitle(month ? `${month} 业务凭证` : undefined, month);
@@ -474,6 +622,7 @@ const VoucherMonthPage: React.FC = () => {
     },
     {
       title: '导出',
+      hidden: !!d.preview,
       dataIndex: 'exportedAt',
       width: 90,
       render: (t: string | undefined, v) =>
@@ -496,24 +645,30 @@ const VoucherMonthPage: React.FC = () => {
       <PageHeader
         title={`${month} 业务凭证`}
         tags={
-          d.generated && (
-            <ExportPill exportable={exportable} exported={exportedCount} />
+          d.preview ? (
+            <Pill tone="gray">未结账 · 预览</Pill>
+          ) : (
+            d.generated && (
+              <ExportPill exportable={exportable} exported={exportedCount} />
+            )
           )
         }
         sub={
-          d.generated
-            ? [
-                `${formatDateTime(d.generatedAt).slice(5, 10)} 结账时生成${cashLater ? '库存凭证' : '凭证'}`,
-                cashLater
-                  ? `${formatDateTime(d.cashGeneratedAt).slice(5, 10)} 补生成收付款凭证`
-                  : '',
-                d.cashGenerated ? '' : '还没有收付款凭证',
-                `${d.vouchers.length} 张凭证${unexported > 0 && exportedCount > 0 ? `，${unexported} 张未导出` : ''}`,
-                `借贷合计 ${yuan(d.debitTotal)}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : '上线前结账的月份，还没有凭证'
+          d.preview
+            ? `按当前单据实时计算，结账时正式生成 · ${d.vouchers.length} 张凭证 · ${formatDateTime(d.previewAt).slice(5, 16)} 更新`
+            : d.generated
+              ? [
+                  `${formatDateTime(d.generatedAt).slice(5, 10)} 结账时生成${cashLater ? '库存凭证' : '凭证'}`,
+                  cashLater
+                    ? `${formatDateTime(d.cashGeneratedAt).slice(5, 10)} 补生成收付款凭证`
+                    : '',
+                  d.cashGenerated ? '' : '还没有收付款凭证',
+                  `${d.vouchers.length} 张凭证${unexported > 0 && exportedCount > 0 ? `，${unexported} 张未导出` : ''}`,
+                  `借贷合计 ${yuan(d.debitTotal)}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : '上线前结账的月份，还没有凭证'
         }
         extra={
           <>
@@ -525,6 +680,19 @@ const VoucherMonthPage: React.FC = () => {
             >
               科目设置
             </Button>
+            {d.preview && (
+              <Button
+                icon={<RefreshCw size="1em" />}
+                loading={refreshing}
+                onClick={async () => {
+                  setRefreshing(true);
+                  await load();
+                  setRefreshing(false);
+                }}
+              >
+                刷新
+              </Button>
+            )}
             {canExport && d.generated && !d.cashGenerated && (
               <Button
                 icon={<FilePlus size="1em" />}
@@ -534,7 +702,7 @@ const VoucherMonthPage: React.FC = () => {
                 生成收付款凭证
               </Button>
             )}
-            {canExport && d.generated && exportable > 0 && (
+            {canExport && !d.preview && d.generated && exportable > 0 && (
               <Button
                 type="primary"
                 icon={<Download size="1em" />}
@@ -567,7 +735,16 @@ const VoucherMonthPage: React.FC = () => {
           </>
         }
       />
-      {missingAccounts.length > 0 && (
+      {d.preview && (
+        <PreviewIssues
+          d={d}
+          onSetup={(tab) => {
+            setAccountsTab(tab);
+            setAccountsOpen(true);
+          }}
+        />
+      )}
+      {!d.preview && missingAccounts.length > 0 && (
         <Alert
           type="warning"
           showIcon
@@ -584,7 +761,7 @@ const VoucherMonthPage: React.FC = () => {
           }
         />
       )}
-      {d.missingItems.length > 0 && (
+      {!d.preview && d.missingItems.length > 0 && (
         <Alert
           type="warning"
           showIcon
@@ -658,10 +835,15 @@ const VoucherMonthPage: React.FC = () => {
       )}
       <AccountDrawer
         open={accountsOpen}
+        initialTab={accountsTab}
         canEdit={!!access['finance:voucher:account']}
-        onClose={() => setAccountsOpen(false)}
+        onClose={() => {
+          setAccountsOpen(false);
+          setAccountsTab(undefined);
+        }}
         onSaved={() => {
           setAccountsOpen(false);
+          setAccountsTab(undefined);
           load();
         }}
       />
