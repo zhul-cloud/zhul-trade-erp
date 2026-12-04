@@ -560,7 +560,8 @@ const ConfigPage: React.FC = () => {
                 label="来源"
                 value={editingConfig.isBuiltin === 1 ? '内置' : '自定义'}
               />
-              {editingConfig.remark && (
+              {/* 经营等级参数的说明由输入框下方的填写说明给出，不重复（R50） */}
+              {editingConfig.remark && !isGradeKey(editingConfig.configKey) && (
                 <div style={{ fontSize: 12, color: p.mute, marginTop: 8 }}>
                   {editingConfig.remark}
                 </div>

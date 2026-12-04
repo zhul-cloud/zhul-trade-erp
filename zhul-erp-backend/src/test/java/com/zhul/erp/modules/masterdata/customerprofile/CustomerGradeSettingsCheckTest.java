@@ -66,9 +66,21 @@ class CustomerGradeSettingsCheckTest {
     void rangeAndIntegerEnforced() {
         assertThat(CustomerGradeSettings.check(R, "0,90,180,365")).contains("1 以上");
         assertThat(CustomerGradeSettings.check(R, "30.5,90,180,365")).contains("整数");
-        assertThat(CustomerGradeSettings.check(F, "13,6,3,-1")).contains("0 以上");
+        assertThat(CustomerGradeSettings.check(F, "13,6,3,-1")).contains("1 以上");
+        // F 最后一档填 0 时 0 单也得 2 分，与规格「0 张 1 分」冲突
+        assertThat(CustomerGradeSettings.check(F, "13,6,3,0")).contains("1 以上");
+        assertThat(CustomerGradeSettings.check(M, "9000,4700,4000,0")).contains("0.01 以上");
         assertThat(CustomerGradeSettings.check(CUT, "5.5,3.5,2.5")).contains("1–5");
         assertThat(CustomerGradeSettings.check(M, "9000.50,4700,4000,1800")).isNull();
+    }
+
+    /** 整数与读取时的 Integer.parseInt 同口径：能通过校验的值，params() 一定读得出来 */
+    @Test
+    void integerMatchesParseInt() {
+        assertThat(CustomerGradeSettings.check(R, "30.0,90,180,365")).contains("整数");
+        assertThat(CustomerGradeSettings.check(R, "1e2,200,300,400")).contains("整数");
+        assertThat(CustomerGradeSettings.check(R, "30,90,180,3000000000")).contains("整数");
+        assertThat(CustomerGradeSettings.check(FOLLOW, "7,14,30,2147483647")).isNull();
     }
 
     @Test

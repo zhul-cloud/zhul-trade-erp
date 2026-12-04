@@ -29,7 +29,17 @@ class OperateLogDocsTest {
 
     @Test
     void atMostThree() throws Exception {
-        assertThat(of("{\"after\":{\"aNo\":\"1\",\"bNo\":\"2\",\"cNo\":\"3\",\"dNo\":\"4\"}}")).hasSize(3);
+        assertThat(of("{\"after\":{\"soNo\":\"1\",\"piNo\":\"2\",\"poNo\":\"3\",\"shNo\":\"4\"}}"))
+                .containsExactly("1", "2", "3");
+    }
+
+    /** 只认白名单：收款账户的脱敏账号、品类的上级编码、HS 编码、运单号都不是单据 */
+    @Test
+    void onlyWhitelistedKeys() throws Exception {
+        assertThat(of("{\"after\":{\"accountNo\":\"****1234\",\"bankName\":\"招商银行\"}}")).isEmpty();
+        assertThat(of("{\"before\":{\"parentCode\":\"IC\",\"code\":\"IC-MCU\"}}")).isEmpty();
+        assertThat(of("{\"after\":{\"hsCode\":\"8542\",\"waybillNo\":\"SF1\",\"lineNo\":\"3\","
+                + "\"inquiryCode\":\"XP1\"}}")).containsExactly("XP1");
     }
 
     @Test

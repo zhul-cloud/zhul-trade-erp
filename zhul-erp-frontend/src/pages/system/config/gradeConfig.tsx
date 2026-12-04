@@ -19,6 +19,8 @@ interface GradeRule {
   order: Order;
   integer: boolean;
   unit?: string;
+  /** 框内前缀：≤ 表示上限，≥ 表示下限（R50 推荐方案，「5 分 ≤ 30 天」直接读得懂） */
+  cmp?: '≤' | '≥';
   /** 输入框下方的填写说明 */
   hint: string;
 }
@@ -31,24 +33,29 @@ export const GRADE_RULES: Record<string, GradeRule> = {
     order: 'asc',
     integer: true,
     unit: '天',
+    cmp: '≤',
     hint: '距最近订单不超过这个天数得对应分数，超过最后一个得 1 分；从小到大填',
   },
   'customer.grade.frequency-orders': {
     label: 'F 分界（单）',
     parts: ['5 分', '4 分', '3 分', '2 分'],
-    min: 0,
+    // 最后一档至少 1 单，0 单才是 1 分（与后端 CustomerGradeSettings 一致）
+    min: 1,
     order: 'desc',
     integer: true,
     unit: '单',
+    cmp: '≥',
     hint: '近 12 个月订单数达到这个数得对应分数，都达不到得 1 分；从大到小填',
   },
   'customer.grade.monetary-usd': {
     label: 'M 分界（美元）',
     parts: ['5 分', '4 分', '3 分', '2 分'],
-    min: 0,
+    // 最后一档要大于 0，没有销售额才是 1 分
+    min: 0.01,
     order: 'desc',
     integer: false,
     unit: '美元',
+    cmp: '≥',
     hint: '近 12 个月销售额（美元）达到这个数得对应分数，都达不到得 1 分；从大到小填',
   },
   'customer.grade.weights': {
@@ -67,6 +74,7 @@ export const GRADE_RULES: Record<string, GradeRule> = {
     max: 5,
     order: 'desc',
     integer: false,
+    cmp: '≥',
     hint: '综合分数不低于分界即为该等级，其余为 C；在 1–5 分之间从大到小填',
   },
   'customer.grade.follow-days': {
@@ -81,6 +89,8 @@ export const GRADE_RULES: Record<string, GradeRule> = {
 };
 
 export const isGradeKey = (key?: string) => !!key && key in GRADE_RULES;
+
+const INT_MAX = 2147483647;
 
 const splitCsv = (csv?: string): string[] =>
   csv == null || csv === '' ? [] : csv.split(',');
@@ -100,7 +110,9 @@ export const checkGrade = (key: string, csv?: string): string | undefined => {
     if (t === '' || !Number.isFinite(n)) {
       return `${rule.label}第 ${i + 1} 个不是数字`;
     }
-    if (rule.integer && !Number.isInteger(n)) return `${rule.label}要填整数`;
+    // 与后端读取时的 Integer.parseInt 同口径：30.0、1e2、超出 int 范围的都不算整数
+    if (rule.integer && !(/^[+-]?\d+$/.test(t) && Math.abs(n) <= INT_MAX))
+      return `${rule.label}要填整数`;
     if (n < rule.min || (rule.max !== undefined && n > rule.max)) {
       return `${rule.label}每个数要在 ${rule.min}${
         rule.max === undefined ? ' 以上' : `–${rule.max} 之间`
@@ -174,6 +186,7 @@ const SegmentsInput: React.FC<{
             min={rule.min}
             max={rule.max}
             precision={rule.integer ? 0 : undefined}
+            prefix={rule.cmp}
             suffix={rule.unit}
             value={
               parts[i] === '' || !Number.isFinite(Number(parts[i]))

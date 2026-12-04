@@ -84,8 +84,9 @@ public class CustomerGradeSettings {
 
     private static final Map<String, Rule> RULES = Map.of(
             RECENCY, new Rule(4, BigDecimal.ONE, null, Order.ASC, true, "R 分界（天）"),
-            FREQUENCY, new Rule(4, BigDecimal.ZERO, null, Order.DESC, true, "F 分界（单）"),
-            MONETARY, new Rule(4, BigDecimal.ZERO, null, Order.DESC, false, "M 分界（美元）"),
+            // F、M 是下限：最后一档填 0 时没有订单、没有销售额也得 2 分，规格里「0 张 1 分」「其余 1 分」就没了
+            FREQUENCY, new Rule(4, BigDecimal.ONE, null, Order.DESC, true, "F 分界（单）"),
+            MONETARY, new Rule(4, new BigDecimal("0.01"), null, Order.DESC, false, "M 分界（美元）"),
             WEIGHTS, new Rule(3, BigDecimal.ZERO, BigDecimal.ONE, Order.ANY, false, "权重 R,F,M"),
             CUTOFFS, new Rule(3, BigDecimal.ONE, new BigDecimal("5"), Order.DESC, false, "等级分界 S,A,B"),
             FOLLOW, new Rule(4, BigDecimal.ONE, null, Order.ASC_OR_EQUAL, true, "建议跟进间隔（天）"));
@@ -113,7 +114,8 @@ public class CustomerGradeSettings {
             } catch (NumberFormatException e) {
                 return rule.label() + "第 " + (i + 1) + " 个不是数字";
             }
-            if (rule.integer() && nums[i].stripTrailingZeros().scale() > 0) {
+            // 整数与 params() 读取时同用 Integer.parseInt，否则 30.0、1e2、超出 int 范围的数能保存、读取时又悄悄退回默认值
+            if (rule.integer() && !isInt(parts[i].trim())) {
                 return rule.label() + "要填整数";
             }
             if (nums[i].compareTo(rule.min()) < 0 || (rule.max() != null && nums[i].compareTo(rule.max()) > 0)) {
@@ -141,6 +143,15 @@ public class CustomerGradeSettings {
             }
         }
         return null;
+    }
+
+    private static boolean isInt(String s) {
+        try {
+            Integer.parseInt(s);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private String value(int tenantId, String key) {

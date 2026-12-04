@@ -38,6 +38,12 @@ describe('经营等级参数校验（与后端 CustomerGradeSettings.check 一�
   it('范围与整数', () => {
     expect(checkGrade(R, '0,90,180,365')).toContain('1 以上');
     expect(checkGrade(R, '30.5,90,180,365')).toContain('整数');
+    expect(checkGrade(R, '30.0,90,180,365')).toContain('整数');
+    expect(checkGrade(R, '30,90,180,3000000000')).toContain('整数');
+    expect(checkGrade(F, '13,6,3,0')).toContain('1 以上');
+    expect(
+      checkGrade('customer.grade.monetary-usd', '9000,4700,4000,0'),
+    ).toContain('0.01 以上');
     expect(checkGrade(CUT, '5.5,3.5,2.5')).toContain('1–5');
   });
 

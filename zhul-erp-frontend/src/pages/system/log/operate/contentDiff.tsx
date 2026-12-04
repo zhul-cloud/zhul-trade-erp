@@ -7,7 +7,12 @@ import { useAppTheme } from '@/theme/AppTheme';
  * 这里把常见的键翻成中文名，值转成可读文字，改动过的行加粗；没收录的键原样显示。原始 JSON 由页面的「查看原始数据」展开。
  * 中文名按各业务写日志时的含义（LogService.recordOperateLog 的调用处），新增常用键时在这里补。
  */
-export const FIELD_LABEL: Record<string, string> = {
+/**
+ * 单据号的键：与后端 OperateLogDocs 的 NO_KEYS、CODE_KEYS 是同一份清单（列表「单据」列只取这些键），
+ * 契约测试 operateLogDocKeys.test.ts 比对两边。中文名按目前写日志的业务：receiptNo 只有售后退货入库
+ * （ReturnReceiptService）、requestNo 只有退款申请（RefundRequestService）在用，别的模块用同名键时要改名或另起键。
+ */
+export const DOC_FIELD_LABEL: Record<string, string> = {
   soNo: '销售订单',
   originalSoNo: '原销售订单',
   quotationNo: '报价单',
@@ -27,11 +32,16 @@ export const FIELD_LABEL: Record<string, string> = {
   reimburseNo: '报销单',
   expenseNo: '费用单',
   incomeNo: '其他收入',
-  reportNo: '报告编号',
+  docNo: '单据号',
   customerCode: '客户编码',
   inquiryCode: '询盘编号',
   opportunityCode: '商机编号',
   taskCode: '任务编号',
+};
+
+export const FIELD_LABEL: Record<string, string> = {
+  ...DOC_FIELD_LABEL,
+  reportNo: '报告编号',
   customer: '客户',
   supplier: '供应商',
   forwarder: '货代',
@@ -106,7 +116,7 @@ export const ContentDiff: React.FC<{ before: unknown; after: unknown }> = ({
 }) => {
   const { palette: p } = useAppTheme();
   const rows = diffRows(before, after) ?? [];
-  // 新增或删除时只有一边，不算「改动」，不加粗
+  // 新增或删除时只有一边，不算「改动」，不加粗；也不画一整列「—」，只留有值的那一列（R49）
   const both = before != null && after != null;
   const cell = (text: string, r: Row) => {
     const changed = both && r.before !== r.after;
@@ -141,16 +151,27 @@ export const ContentDiff: React.FC<{ before: unknown; after: unknown }> = ({
             </span>
           ),
         },
-        {
-          title: '操作前',
-          dataIndex: 'before',
-          render: (v: string, r) => cell(v, r),
-        },
-        {
-          title: '操作后',
-          dataIndex: 'after',
-          render: (v: string, r) => cell(v, r),
-        },
+        ...(both
+          ? [
+              {
+                title: '操作前',
+                dataIndex: 'before',
+                render: (v: string, r: Row) => cell(v, r),
+              },
+              {
+                title: '操作后',
+                dataIndex: 'after',
+                render: (v: string, r: Row) => cell(v, r),
+              },
+            ]
+          : [
+              {
+                // 只有操作后的不一定是新建（登记退款、调整余额等），列名照旧写操作前 / 操作后
+                title: after != null ? '操作后' : '操作前',
+                dataIndex: after != null ? 'after' : 'before',
+                render: (v: string, r: Row) => cell(v, r),
+              },
+            ]),
       ]}
     />
   );

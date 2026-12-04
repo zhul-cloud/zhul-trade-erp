@@ -146,6 +146,11 @@ public class ConfigServiceImpl implements ConfigService {
             throw new BizException("配置键已存在");
         }
         validateValueByType(req.getConfigType(), req.getConfigValue());
+        // 新建同名的经营等级参数会被优先读取（租户行优先），同样要校验
+        String gradeError = CustomerGradeSettings.check(req.getConfigKey(), req.getConfigValue());
+        if (gradeError != null) {
+            throw new BizException(gradeError);
+        }
 
         SysConfigDO config = new SysConfigDO();
         config.setTenantId(tenantId);

@@ -22,6 +22,9 @@ import { ATTR_TONE, type Palette, type ThemeMode } from '@/theme/palette';
 
 type User = { id: number; name: string };
 
+/** 保存成功与「已移除 X 撤销」共用一个提示 key，后者覆盖前者 */
+const SAVE_MSG_KEY = 'receiver-save';
+
 const postStyle = (post: string, p: Palette, mode: ThemeMode) => {
   if (post === 'RECEIVER') {
     return { icon: <Box size="1em" />, color: p.green, bg: p.greenSoft };
@@ -88,10 +91,11 @@ const PostCard: React.FC<{
     }
     onSave(false, rest).then((ok) => {
       if (!ok) return;
-      const key = `receiver-del-${data.post}-${u.id}`;
+      // 用保存提示的同一个 key 覆盖「已保存」，不叠两条；撤销按移除当时的名单恢复，期间另做的改动会被覆盖
       message.open({
-        key,
+        key: SAVE_MSG_KEY,
         type: 'success',
+        duration: 6,
         content: (
           <span>
             已移除{u.name}{' '}
@@ -99,7 +103,7 @@ const PostCard: React.FC<{
               type="button"
               className="zhul-link"
               onClick={() => {
-                message.destroy(key);
+                message.destroy(SAVE_MSG_KEY);
                 onSave(false, ids);
               }}
             >
@@ -327,7 +331,7 @@ const NotificationReceivers: React.FC = () => {
   ): Promise<boolean> => {
     try {
       setPosts(await receiverApi.save(post, { poBuyer, userIds }));
-      message.success('已保存');
+      message.success({ content: '已保存', key: SAVE_MSG_KEY });
       return true;
     } catch (e) {
       message.error(readBizError(e).message);
