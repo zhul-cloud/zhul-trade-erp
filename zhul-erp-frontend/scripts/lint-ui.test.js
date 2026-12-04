@@ -1335,6 +1335,23 @@ function B() { const actions = <Button type="primary">c</Button>; return <div />
     ])
       expect(rules(ok)).not.toContain('disabled-reason:error');
   });
+  it('图标不直接当按钮（lucide 图标上写 onClick）', () => {
+    expect(
+      rules(
+        `import { X } from 'lucide-react';
+const x = <X size="1em" onClick={() => remove(u)} />;`,
+      ),
+    ).toContain('icon-click:error');
+    for (const ok of [
+      `import { X } from 'lucide-react';
+const x = <Button type="text" aria-label="移除" icon={<X size={14} />} onClick={remove} />;`,
+      `import { X } from 'lucide-react';
+const x = <X size="1em" />;`,
+      // 不是 lucide 的同名组件不管
+      `const x = <X onClick={remove} />;`,
+    ])
+      expect(rules(ok)).not.toContain('icon-click:error');
+  });
   it('不用 Link 包 Button（嵌套的可交互元素）', () => {
     expect(
       rules(

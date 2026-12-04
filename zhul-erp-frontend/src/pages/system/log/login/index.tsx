@@ -21,6 +21,7 @@ import {
   RowActions,
   rowActionsWidth,
 } from '@/components/RowActions';
+import { UserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -92,9 +93,16 @@ const LoginLogPage: React.FC = () => {
     // 行内单条用单数措辞（UI-139 C9 复审）
     const batch = rows === selectedRows;
     confirmDanger({
-      title: batch
-        ? `强制下线选中的 ${count} 个会话？`
-        : `强制下线「${rows[0]?.operatorName ?? ''}」的这个会话？`,
+      title: batch ? (
+        `强制下线选中的 ${count} 个会话？`
+      ) : (
+        // 和列表一样显示姓名，不露账号
+        <>
+          强制下线「
+          <UserName value={rows[0]?.operatorName} />
+          」的这个会话？
+        </>
+      ),
       content: batch
         ? '这些会话会立即退出登录，用户需要重新登录才能继续使用。'
         : '这个会话会立即退出登录，用户需要重新登录才能继续使用。',
@@ -137,23 +145,29 @@ const LoginLogPage: React.FC = () => {
 
   const columns: ProColumns<LoginLogItem>[] = [
     {
-      title: '用户名',
+      // 日志里记的是登录账号：和操作日志一样显示姓名（UI-139 第 5 批），查不到姓名时显示账号
+      title: '用户',
       dataIndex: 'operatorName',
       width: 150,
       search: false,
-      render: ellipsisRender,
+      render: (_, r) => ellipsisRender(<UserName value={r.operatorName} />),
     },
     {
       title: '登录结果',
       dataIndex: 'result',
-      width: 104,
-      align: 'center',
+      // 失败时在标签后写原因（密码错误、账号已锁定等），排查异常登录不用再去别处查
+      width: 136,
       search: false,
       render: (_, r) => (
-        <span>
+        <span style={{ whiteSpace: 'nowrap' }}>
           <Pill tone={r.result === 1 ? 'green' : 'red'}>
             {r.result === 1 ? '成功' : '失败'}
           </Pill>
+          {r.result !== 1 && r.failReason && (
+            <span style={{ color: p.sub, fontSize: 12, marginLeft: 6 }}>
+              {r.failReason}
+            </span>
+          )}
           {r.online && (
             <span style={{ color: p.link, fontSize: 12, marginLeft: 4 }}>
               ● 在线
@@ -165,7 +179,7 @@ const LoginLogPage: React.FC = () => {
     {
       title: '登录IP',
       dataIndex: 'ip',
-      width: 140,
+      width: 124,
       search: false,
       render: ellipsisRender,
     },
@@ -185,7 +199,7 @@ const LoginLogPage: React.FC = () => {
     {
       title: '浏览器',
       dataIndex: 'browser',
-      width: 146,
+      width: 130,
       ellipsis: true,
       search: false,
     },
@@ -260,12 +274,12 @@ const LoginLogPage: React.FC = () => {
           </FilterField>
         }
       >
-        <FilterField label="用户名" span={2}>
+        <FilterField label="用户" span={2}>
           <Input
             allowClear
             prefix={<Search size={16} />}
-            placeholder="用户名"
-            aria-label="用户名"
+            placeholder="姓名或账号"
+            aria-label="用户"
             maxLength={50}
             value={draft.operatorName}
             onChange={(e) =>

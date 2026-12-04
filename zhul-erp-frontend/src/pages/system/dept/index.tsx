@@ -20,7 +20,14 @@ import {
   Tree,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { CircleMinus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  CircleMinus,
+  Pencil,
+  Plus,
+  Search,
+  Settings,
+  Trash2,
+} from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { EmptyState } from '@/components/EmptyState';
@@ -158,6 +165,8 @@ const DeptPage: React.FC = () => {
   const [markOpen, setMarkOpen] = useState(false);
   const [markMonth, setMarkMonth] = useState<Dayjs | null>(null);
   const [minShare, setMinShare] = useState<number | null>(null);
+  /** 核算设置是全公司的，不跟随选中的部门：放在页头按钮打开的弹窗里 */
+  const [shareOpen, setShareOpen] = useState(false);
 
   const canAdd = !!(access as Record<string, unknown>)['system:dept:add'];
   const canEdit = !!(access as Record<string, unknown>)['system:dept:edit'];
@@ -410,12 +419,17 @@ const DeptPage: React.FC = () => {
     });
   };
 
+  const [savingShare, runSaveShare] = useBusy();
   const saveMinShare = async () => {
-    if (minShare == null) return;
+    if (minShare == null || minShare === bu.minSharePercent) {
+      setShareOpen(false);
+      return;
+    }
     try {
       await setMinSharePercent(minShare);
       message.success('已保存');
       setMinShare(null);
+      setShareOpen(false);
       reloadBu();
     } catch (e) {
       message.error(readBizError(e).message);
@@ -424,7 +438,23 @@ const DeptPage: React.FC = () => {
 
   return (
     <>
-      <PageHeader />
+      <PageHeader
+        extra={
+          bu.enabled && (
+            <Button
+              type="text"
+              icon={<Settings size="1em" />}
+              style={{ color: p.link }}
+              onClick={() => {
+                setMinShare(null);
+                setShareOpen(true);
+              }}
+            >
+              核算设置
+            </Button>
+          )
+        }
+      />
       <div
         className="zhul-card"
         style={{
@@ -642,73 +672,40 @@ const DeptPage: React.FC = () => {
           ) : (
             <EmptyState title="请选择左侧部门查看详情" />
           )}
-          {bu.enabled && (
-            // 卡内分区：上方一条分隔线，不再套描边子卡（UI-117）
-            <div
-              style={{
-                marginTop: 24,
-                borderTop: `1px solid ${p.hairline}`,
-                paddingTop: 20,
-              }}
-            >
-              <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>
-                核算设置
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 16,
-                  alignItems: 'flex-end',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 12, color: p.mute, marginBottom: 6 }}>
-                    最低分摊比例
-                  </div>
-                  <Space.Compact>
-                    <InputNumber
-                      min={0}
-                      max={100}
-                      precision={0}
-                      suffix="%"
-                      disabled={!canEdit}
-                      value={minShare ?? bu.minSharePercent}
-                      onChange={(v) =>
-                        setMinShare(v == null ? null : Number(v))
-                      }
-                      style={{ width: 120 }}
-                    />
-                    {canEdit && (
-                      <Button
-                        disabled={
-                          minShare == null || minShare === bu.minSharePercent
-                        }
-                        onClick={saveMinShare}
-                      >
-                        保存
-                      </Button>
-                    )}
-                  </Space.Compact>
-                </div>
-                <div
-                  style={{
-                    flex: 1,
-                    minWidth: 260,
-                    fontSize: 12,
-                    color: p.mute,
-                  }}
-                >
-                  公共费用每月按销售额比例分给各事业部，每个事业部至少承担这个比例；当月都没有销售额时平分。
-                  最低比例 × 事业部数不能超过 100%（当前 {bu.units.length}{' '}
-                  个事业部，最多{' '}
-                  {Math.floor(100 / Math.max(bu.units.length, 1))}%）。
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </div>
+
+      <Modal
+        title="核算设置"
+        open={shareOpen}
+        onCancel={() => setShareOpen(false)}
+        confirmLoading={savingShare}
+        onOk={runSaveShare(saveMinShare)}
+        okText="保存"
+        cancelText={canEdit ? '取消' : '关闭'}
+        // 没有编辑权限只能查看：页脚只留「关闭」
+        footer={canEdit ? undefined : (_, { CancelBtn }) => <CancelBtn />}
+        destroyOnHidden
+      >
+        <div style={{ fontSize: 12, color: p.mute, marginBottom: 6 }}>
+          最低分摊比例
+        </div>
+        <InputNumber
+          min={0}
+          max={100}
+          precision={0}
+          suffix="%"
+          disabled={!canEdit}
+          value={minShare ?? bu.minSharePercent}
+          onChange={(v) => setMinShare(v == null ? null : Number(v))}
+          style={{ width: 160 }}
+        />
+        <div style={{ fontSize: 12, color: p.mute, marginTop: 8 }}>
+          全公司统一设置，对所有事业部生效。公共费用每月按销售额比例分给各事业部，每个事业部至少承担这个比例；当月都没有销售额时平分。
+          最低比例 × 事业部数不能超过 100%（当前 {bu.units.length}{' '}
+          个事业部，最多 {Math.floor(100 / Math.max(bu.units.length, 1))}%）。
+        </div>
+      </Modal>
 
       <Modal
         title={
