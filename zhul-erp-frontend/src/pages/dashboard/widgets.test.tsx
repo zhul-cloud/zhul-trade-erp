@@ -318,10 +318,11 @@ const risk = (counts: number[]) => ({
   ],
 });
 
-/** ui-redesign D20：全为 0 时四格保留，标题旁「全部正常」；有风险时写需要处理的项数 */
-it('风险提醒：全为 0 显示全部正常，有风险时写项数，四格都在', async () => {
+/** ui-redesign D20：全为 0 时四格保留，标题旁写明「4 项正常」（2026-12-04 改，不写「全部正常」）；有风险时写需要处理的项数 */
+it('风险提醒：全为 0 写「4 项正常」，有风险时写项数，四格都在', async () => {
   await renderWidget('risk-alerts', risk([0, 0, 0, 0]));
-  expect(screen.getByText(/全部正常 · 截至/)).toBeTruthy();
+  expect(screen.getByText(/^4 项正常 · 截至/)).toBeTruthy();
+  expect(screen.queryByText(/全部正常/)).toBeNull();
   expect(screen.getAllByRole('button')).toHaveLength(4);
 });
 

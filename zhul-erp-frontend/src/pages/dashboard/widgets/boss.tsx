@@ -130,7 +130,8 @@ const RISK_ICONS: Record<string, React.ElementType> = {
 
 /**
  * 风险提醒（工作台原型 H1b、ui-redesign D20）：固定 2×2 四格，位置不随数量变化。全为 0 时中性四格、灰色 0，
- * 标题旁绿点「全部正常」；有风险的格子为状态浅底、左侧 3px 色条、彩色数量与箭头。
+ * 标题旁绿点「N 项正常」（N 是看得到的格数）；有风险的格子为状态浅底、左侧 3px 色条、彩色数量与箭头。
+ * 2026-12-04 用户决定（UI-139 第 5 批）：原写「全部正常」，同屏资金卡却有逾期应付，读起来像整个公司都没问题，改写明范围。
  */
 export const RiskAlertsWidget: React.FC = () => {
   const { palette, mode } = useAppTheme();
@@ -145,7 +146,9 @@ export const RiskAlertsWidget: React.FC = () => {
       title="风险提醒"
       note={
         data &&
-        (open > 0 ? `${open} 项需要处理 · 截至 ${at}` : `全部正常 · 截至 ${at}`)
+        (open > 0
+          ? `${open} 项需要处理 · 截至 ${at}`
+          : `${todos.length} 项正常 · 截至 ${at}`)
       }
       dot={data ? (open > 0 ? palette.red : palette.greenMain) : undefined}
       loading={!data}
