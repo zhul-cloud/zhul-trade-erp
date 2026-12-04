@@ -46,52 +46,68 @@ export const StageNote: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
-/** 基本信息：标签在上、值在下，自动换行成多列；full 的项占整行（内容长的，如出运详情的 CI / PL） */
-export const InfoGrid: React.FC<{
-  title?: string;
-  items: {
-    label: string;
-    value?: React.ReactNode;
-    hidden?: boolean;
-    full?: boolean;
-  }[];
-}> = ({ title = '基本信息', items }) => {
+export interface InfoItem {
+  label: string;
+  value?: React.ReactNode;
+  hidden?: boolean;
+  full?: boolean;
+}
+
+/**
+ * 字段网格：标签在上、值在下且左对齐，空值显示「—」；full 的项占整行。
+ * 不带卡片和标题，给已有卡片里的一组字段用（如需求详情「负责人与下一步」）；
+ * 默认自动换行成多列，columns 固定列数（窄卡片里用）。
+ */
+export const InfoFields: React.FC<{ items: InfoItem[]; columns?: number }> = ({
+  items,
+  columns,
+}) => {
   const { palette } = useAppTheme();
   return (
-    <Card style={{ padding: 20, marginBottom: 16 }}>
-      <SectionTitle>{title}</SectionTitle>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
-          gap: '16px 24px',
-        }}
-      >
-        {items
-          .filter((i) => !i.hidden)
-          .map((i) => (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: columns
+          ? `repeat(${columns}, minmax(0, 1fr))`
+          : 'repeat(auto-fill, minmax(170px, 1fr))',
+        gap: '16px 24px',
+      }}
+    >
+      {items
+        .filter((i) => !i.hidden)
+        .map((i) => (
+          <div
+            key={i.label}
+            style={{ minWidth: 0, gridColumn: i.full ? '1 / -1' : undefined }}
+          >
+            <div style={{ color: palette.mute, fontSize: 12 }}>{i.label}</div>
             <div
-              key={i.label}
-              style={{ minWidth: 0, gridColumn: i.full ? '1 / -1' : undefined }}
+              style={{
+                color: palette.ink,
+                marginTop: 4,
+                overflowWrap: 'anywhere',
+              }}
             >
-              <div style={{ color: palette.mute, fontSize: 12 }}>{i.label}</div>
-              <div
-                style={{
-                  color: palette.ink,
-                  marginTop: 4,
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {i.value === undefined || i.value === null || i.value === ''
-                  ? '—'
-                  : i.value}
-              </div>
+              {i.value === undefined || i.value === null || i.value === ''
+                ? '—'
+                : i.value}
             </div>
-          ))}
-      </div>
-    </Card>
+          </div>
+        ))}
+    </div>
   );
 };
+
+/** 基本信息：带卡片和标题的字段网格，自动换行成多列；full 的项占整行（内容长的，如出运详情的 CI / PL） */
+export const InfoGrid: React.FC<{
+  title?: string;
+  items: InfoItem[];
+}> = ({ title = '基本信息', items }) => (
+  <Card style={{ padding: 20, marginBottom: 16 }}>
+    <SectionTitle>{title}</SectionTitle>
+    <InfoFields items={items} />
+  </Card>
+);
 
 export interface RelatedDoc {
   label: string;

@@ -65,6 +65,7 @@ import {
   HANDLING,
   LEVEL_TONE,
   levelShort,
+  levelTag,
   PR_STATUS_TONE,
   RQ_STATUS_TONE,
   RT_STATUS_TONE,
@@ -876,7 +877,7 @@ const AfterSalesDetail: React.FC = () => {
         tags={
           <>
             <Pill tone={LEVEL_TONE[a.levelCode] ?? 'gray'}>
-              {levelShort(a.levelCode)}
+              {levelTag(a.levelCode)}
             </Pill>
             <Pill tone={AS_STATUS_TONE[a.status] ?? 'gray'}>
               {a.statusName}

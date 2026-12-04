@@ -119,6 +119,7 @@ import {
   partyAddress,
   RECEIPT_STATUS,
   ReceiptStatusPill,
+  SlipStatusPill,
 } from '../components';
 import { ConvertOrderModal } from '../orders/dialogs';
 import {
@@ -2424,9 +2425,10 @@ const PiDetail: React.FC = () => {
                     </button>
                   )}
                   {slip ? (
-                    <Pill tone={r.matched ? 'green' : 'orange'}>
-                      {r.matched ? '已到账' : '待到账'}
-                    </Pill>
+                    <SlipStatusPill
+                      matched={r.matched}
+                      paid={pi.receiptStatus === RECEIPT_STATUS.PAID}
+                    />
                   ) : voided ? (
                     <Pill tone="mute">已作废</Pill>
                   ) : null}

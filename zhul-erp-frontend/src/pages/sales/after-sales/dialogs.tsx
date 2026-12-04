@@ -11,7 +11,7 @@ import {
   Space,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -55,18 +55,39 @@ export const useOwnerOptions = () => {
   return users;
 };
 
-/** 等级按钮组 */
+/**
+ * 等级按钮组（新建、处理方案两个弹窗共用）。
+ * S1 的处理提醒只在选中 S1 时出现（UI-139：原来放在新建弹窗底部一直显示，改等级时又没有）
+ */
 const LevelPicker: React.FC<{
   value?: string;
   onChange: (v: string) => void;
 }> = ({ value, onChange }) => {
+  const { palette } = useAppTheme();
   const levels = useDictTexts(DICT_LEVEL);
   return (
-    <Segmented
-      value={value}
-      onChange={(v) => onChange(String(v))}
-      options={levels.map((l) => ({ value: l.code, label: l.name }))}
-    />
+    <>
+      <Segmented
+        value={value}
+        onChange={(v) => onChange(String(v))}
+        options={levels.map((l) => ({ value: l.code, label: l.name }))}
+      />
+      {value === 'S1' && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            marginTop: 6,
+            fontSize: 12,
+            color: palette.orange,
+          }}
+        >
+          <TriangleAlert size={14} aria-hidden />
+          安全或重大风险：先提醒客户停机断电，不等资料齐全
+        </div>
+      )}
+    </>
   );
 };
 
@@ -473,7 +494,9 @@ export const CreateAfterSalesModal: React.FC<{
           )}
         </div>
         <div>
-          <FieldLabel>问题等级</FieldLabel>
+          <FieldLabel hint="等级与责任分开记录，之后可以调整并留痕">
+            问题等级
+          </FieldLabel>
           <LevelPicker value={level} onChange={setLevel} />
         </div>
         <div>
@@ -547,16 +570,16 @@ export const CreateAfterSalesModal: React.FC<{
             />
           </div>
         </div>
-        <Input
-          maxLength={300}
-          value={nextAction}
-          onChange={(e) => setNextAction(e.target.value)}
-          placeholder="下一步行动（选填），如 等供应商检测报告"
-          aria-label="下一步行动"
-        />
-        <div style={{ fontSize: 12, color: palette.mute }}>
-          S1
-          安全或重大风险：先提醒客户停机断电，不等资料齐全。等级与责任分开记录，之后可以调整并留痕。
+        {/* 和其他字段一样标签在上（UI-139：原来只有占位符） */}
+        <div>
+          <FieldLabel>下一步行动</FieldLabel>
+          <Input
+            maxLength={300}
+            value={nextAction}
+            onChange={(e) => setNextAction(e.target.value)}
+            placeholder="选填，如 等供应商检测报告"
+            aria-label="下一步行动"
+          />
         </div>
       </Space>
     </Modal>

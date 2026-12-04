@@ -58,18 +58,28 @@ public class BossWidgets {
     public WorkbenchWidget bizOverviewWidget(OperatingReportService report, SalesOrderService orders) {
         return W.unitWidget("biz-overview", List.of(OPERATING, PROFIT), unit -> {
             LocalDate today = LocalDate.now();
-            OperatingReportVO.Row cur = month(report, today, unit);
-            OperatingReportVO.Row prev = month(report, today.minusMonths(1), unit);
+            // 本月与上月全月（只为取费用）在同一年时共用一份年报，不重复整年计算；1 月才另算上一年
+            OperatingReportVO thisYear = report.year(today.getYear(), unit);
+            LocalDate lastMonth = today.minusMonths(1);
+            OperatingReportVO.Row cur = month(thisYear, today);
+            OperatingReportVO.Row prevMonth = month(lastMonth.getYear() == today.getYear()
+                    ? thisYear : report.year(lastMonth.getYear(), unit), lastMonth);
+            // 月初的累计数和上月整月比会显示 −100%（UI-139）：成交额、毛利、实收和上月同期比
+            OperatingReportVO.Row prev = report.orders(W.lastMonthStart(), W.lastMonthSameDay(), unit);
             BigDecimal received = orders.receivedNetCny(W.monthStart(), today, unit);
-            BigDecimal receivedPrev = orders.receivedNetCny(W.lastMonthStart(), W.lastMonthEnd(), unit);
+            BigDecimal receivedPrev = orders.receivedNetCny(W.lastMonthStart(), W.lastMonthSameDay(), unit);
             return W.of(W.metrics(
-                    W.look(W.link(W.compare("成交额", revenue(cur), revenue(prev), "money", true), OPERATING), "handshake", "blue"),
-                    W.look(W.link(W.compare("毛利", profit(cur), profit(prev), "money", true), PROFIT), "coins", "purple"),
-                    W.look(W.compare("毛利率", cur == null ? null : cur.getProfitRate(), prev == null ? null : prev.getProfitRate(),
-                            "percent", true), "percent", "purple"),
-                    W.look(W.compare("实收回款", received, receivedPrev, "money", true), "hand-coins", "cyan"),
-                    W.look(W.compare("费用", cur == null ? BigDecimal.ZERO : W.num(cur.getOpexTotal()),
-                            prev == null ? BigDecimal.ZERO : W.num(prev.getOpexTotal()), "money", false), "receipt-text", "gray")));
+                    W.look(W.link(W.samePeriod(W.compare("成交额", revenue(cur), revenue(prev), "money", true), today), OPERATING),
+                            "handshake", "blue"),
+                    W.look(W.link(W.samePeriod(W.compare("毛利", profit(cur), profit(prev), "money", true), today), PROFIT),
+                            "coins", "purple"),
+                    W.look(W.samePeriod(W.compare("毛利率", cur == null ? null : cur.getProfitRate(), prev.getProfitRate(),
+                            "percent", true), today), "percent", "purple"),
+                    W.look(W.samePeriod(W.compare("实收回款", received, receivedPrev, "money", true), today), "hand-coins", "cyan"),
+                    // 运营成本按月分摊，没有按天的口径，仍和上月全月比
+                    W.look(W.wholeMonth(W.compare("费用", cur == null ? BigDecimal.ZERO : W.num(cur.getOpexTotal()),
+                            prevMonth == null ? BigDecimal.ZERO : W.num(prevMonth.getOpexTotal()), "money", false), today),
+                            "receipt-text", "gray")));
         });
     }
 
@@ -102,8 +112,9 @@ public class BossWidgets {
                 boolean overdue = s.getOverdueCount() > 0;
                 // 已逾期统一用错误色（ui-redesign S5）
                 // 应付单没有事业部归属，切到事业部时仍按全公司（openspec feedback-1202-insights）
+                // 已逾期是所有过了到期日还没付的（含往月），不是本月到期的一部分，不能写「其中」（UI-139：曾出现「其中」比总额还大）
                 items.add(W.companyWide(W.look(W.link(W.tone(W.metric("本月到期应付", s.getMonthDue(), "money",
-                        overdue ? "其中已逾期 CNY " + money(s.getOverdue()) : "没有逾期"),
+                        overdue ? "累计已逾期 CNY " + money(s.getOverdue()) : "没有逾期"),
                         overdue ? "red" : null), PurchaseLeadWidgets.PAYABLES), "calendar-clock", "gray"), unit));
             }
             WidgetData.Block tags = null;
@@ -191,11 +202,12 @@ public class BossWidgets {
             // 主角卡（ui-redesign D28）：本月成交额与较上月，柱图下一句结论
             OperatingReportVO.Row last = rows.get(11);
             BigDecimal cur = revenue(last);
+            BigDecimal prev = revenue(report.orders(W.lastMonthStart(), W.lastMonthSameDay(), unit));
             BigDecimal sum = bars.getValues().stream().map(W::num).reduce(BigDecimal.ZERO, BigDecimal::add);
             boolean highest = cur.signum() > 0
                     && bars.getValues().stream().map(W::num).allMatch(v -> v.compareTo(cur) <= 0);
             String text = (highest ? "本月是近 12 个月最高 · " : "") + "近 12 个月合计 CNY " + money(sum);
-            return W.of(W.metrics(W.look(W.link(W.compare("成交额", cur, revenue(rows.get(10)), "money", true), OPERATING),
+            return W.of(W.metrics(W.look(W.link(W.samePeriod(W.compare("成交额", cur, prev, "money", true), today), OPERATING),
                             "handshake", "blue")),
                     W.bars(bars, text));
         });
@@ -276,8 +288,8 @@ public class BossWidgets {
     // ---------------------------------------------------------------- 工具
 
     /** 经营统计里某个月的一行；没有（如未来月份）为空 */
-    private static OperatingReportVO.Row month(OperatingReportService report, LocalDate d, Integer unit) {
-        return report.year(d.getYear(), unit).getRows().stream()
+    private static OperatingReportVO.Row month(OperatingReportVO year, LocalDate d) {
+        return year.getRows().stream()
                 .filter(r -> r.getMonth() != null && r.getMonth() == d.getMonthValue())
                 .findFirst().orElse(null);
     }

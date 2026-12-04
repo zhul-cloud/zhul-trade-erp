@@ -71,7 +71,7 @@ import {
   AS_STATUS_TONE,
   afterSalesApi,
   LEVEL_TONE,
-  levelShort,
+  levelTag,
 } from '../after-sales/service';
 import {
   Card,
@@ -84,11 +84,13 @@ import {
   Pill,
   RECEIPT_STATUS,
   ReceiptStatusPill,
+  SlipStatusPill,
 } from '../components';
 import CreditInfo from '../pi/CreditInfo';
 import { ConfirmReceiptModal, ReasonModal, SlipModal } from '../pi/dialogs';
 import { ClaimReceiptModal, PlatformReceiptModal } from '../pi/receiptDialogs';
 import {
+  FEE_COLLECTION,
   type Order,
   type OrderItem,
   orderApi,
@@ -1067,14 +1069,22 @@ const OrderDetail: React.FC = () => {
         fontSize: 13,
       }}
     >
-      <span style={{ width: 72, flex: 'none', color: palette.mute }}>
+      {/* 金额行两端对齐，标签不限 72 宽：费用名是录入的英文（如 Shipping Cost），限宽会折成两行；
+          费用名最长 64 字，标签可收缩折行，金额一侧不折行，长名不会把金额挤出卡片 */}
+      <span
+        style={{
+          ...(opts?.amount
+            ? { flex: '0 1 auto', minWidth: 0, overflowWrap: 'anywhere' }
+            : { width: 72, flex: 'none' }),
+          color: palette.mute,
+        }}
+      >
         {label}
       </span>
       <span
         style={{
-          ...(opts?.amount ? num : {}),
+          ...(opts?.amount ? { ...num, flex: 'none' } : { minWidth: 0 }),
           color: opts?.color ?? palette.ink,
-          minWidth: 0,
         }}
       >
         {value}
@@ -1206,8 +1216,16 @@ const OrderDetail: React.FC = () => {
         >
           {!fee &&
             termRow('小计', formatAmount(o.itemAmount, cur), { amount: true })}
+          {/* 代收款和 PI 详情一样标出来、金额用信息色（计入合计，收到后转回给客户） */}
           {o.fees.map((f) =>
-            termRow(f.feeName, formatAmount(f.amount, cur), { amount: true }),
+            termRow(
+              f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName,
+              formatAmount(f.amount, cur),
+              {
+                amount: true,
+                color: f.feeType === FEE_COLLECTION ? palette.info : undefined,
+              },
+            ),
           )}
           {o.discountAmount > 0 &&
             termRow('折扣', formatAmount(-o.discountAmount, cur), {
@@ -1506,9 +1524,10 @@ const OrderDetail: React.FC = () => {
                     </button>
                   )}
                   {slip ? (
-                    <Pill tone={r.matched ? 'green' : 'orange'}>
-                      {r.matched ? '已到账' : '待到账'}
-                    </Pill>
+                    <SlipStatusPill
+                      matched={r.matched}
+                      paid={o.receiptStatus === RECEIPT_STATUS.PAID}
+                    />
                   ) : voided ? (
                     <Pill tone="mute">已作废</Pill>
                   ) : null}
@@ -1870,7 +1889,7 @@ const OrderDetail: React.FC = () => {
               {x.asNo}
             </button>
             <Pill tone={LEVEL_TONE[x.levelCode] ?? 'gray'}>
-              {levelShort(x.levelCode)}
+              {levelTag(x.levelCode)}
             </Pill>
             <span
               style={{

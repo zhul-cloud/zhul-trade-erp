@@ -91,6 +91,13 @@ export const RT_STATUS_TONE: Record<number, Tone> = {
 export const levelShort = (code?: string | null) =>
   code && code !== 'PENDING' ? code : '等级待定';
 
+/**
+ * 等级标签的文字：带「等级」前缀（「等级 S1」「等级待定」），和旁边的状态标签（「待客户确认」等）一眼分得开（UI-139）。
+ * 用在和状态标签并排的地方：售后详情页头、销售订单的售后卡。列表已有「等级」表头，单元格和正文句子（处理时限）仍用 levelShort
+ */
+export const levelTag = (code?: string | null) =>
+  code && code !== 'PENDING' ? `等级 ${code}` : '等级待定';
+
 export interface AfterSalesItem {
   id: number;
   soItemId?: number | null;

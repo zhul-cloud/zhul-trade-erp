@@ -253,12 +253,13 @@ public class SalesWidgets {
 
     // ---------------------------------------------------------------- 工具
 
-    /** 本月与上月：成交额、毛利（率）、实收、订单数；负责人另看询盘与报价 */
+    /** 本月与上月同期（UI-139）：成交额、毛利（率）、实收、订单数；负责人另看询盘与报价 */
     private static WidgetData performance(SalesStatsService stats, SalesOrderService orders, boolean team) {
-        SalesStatsVO.Row cur = stats.stats(query(W.monthStart(), LocalDate.now(), "MONTH")).getTotal();
-        SalesStatsVO.Row prev = stats.stats(query(W.lastMonthStart(), W.lastMonthEnd(), "MONTH")).getTotal();
-        BigDecimal received = orders.receivedNetCny(W.monthStart(), LocalDate.now());
-        BigDecimal receivedPrev = orders.receivedNetCny(W.lastMonthStart(), W.lastMonthEnd());
+        LocalDate today = LocalDate.now();
+        SalesStatsVO.Row cur = stats.stats(query(W.monthStart(), today, "MONTH")).getTotal();
+        SalesStatsVO.Row prev = stats.stats(query(W.lastMonthStart(), W.lastMonthSameDay(), "MONTH")).getTotal();
+        BigDecimal received = orders.receivedNetCny(W.monthStart(), today);
+        BigDecimal receivedPrev = orders.receivedNetCny(W.lastMonthStart(), W.lastMonthSameDay());
         List<WidgetData.Metric> items = new ArrayList<>();
         if (team) {
             items.add(W.look(W.compare("新增询盘", cur.getInquiries().getAll(), prev.getInquiries().getAll(), "count", true),
@@ -277,6 +278,7 @@ public class SalesWidgets {
             items.add(W.look(W.compare("成交订单", cur.getOrders().getAll(), prev.getOrders().getAll(), "count", true),
                     "shopping-bag", "blue"));
         }
+        items.forEach(m -> W.samePeriod(m, today));
         return W.of(W.metrics(items));
     }
 

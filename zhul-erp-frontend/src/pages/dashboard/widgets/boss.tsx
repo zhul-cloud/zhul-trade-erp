@@ -18,7 +18,7 @@ import { seriesFor, textOn } from '@/theme/palette';
 import { formatAmount } from '@/utils/format';
 import { MenuName } from '@/utils/menuName';
 import type { Block } from './BlockWidget';
-import { CompanyScopeTag, fmt } from './BlockWidget';
+import { CompanyScopeTag, fmt, periodOf, previousHint } from './BlockWidget';
 import TrendBars from './TrendBars';
 import { MoreLink, useWidgetData, WidgetCard } from './WidgetCard';
 
@@ -53,7 +53,7 @@ export const RevenueHeroWidget: React.FC = () => {
     <WidgetCard
       title="本月成交额"
       period="人民币"
-      help="口径同经营统计"
+      help={'口径同经营统计\n和上月同期比，月初前 5 天只写上月同期的数'}
       extra={
         <MoreLink onClick={() => go('/finance/operating-report')}>
           <MenuName path="/finance/operating-report" />
@@ -79,10 +79,25 @@ export const RevenueHeroWidget: React.FC = () => {
           {cnyValue}
         </span>
       </div>
-      {metric?.delta !== null && metric?.delta !== undefined && (
+      {metric?.delta !== null && metric?.delta !== undefined ? (
         <div style={{ marginTop: 4 }}>
-          <DeltaPill value={metric.delta} text={`${Math.abs(metric.delta)}%`} />
+          <DeltaPill
+            value={metric.delta}
+            text={`${Math.abs(metric.delta)}%`}
+            suffix={`较${periodOf(metric)}`}
+          />
         </div>
+      ) : (
+        // 月初前几天或上月同期为 0 时没有百分比，写上月同期的数（UI-139）
+        metric &&
+        previousHint(metric) && (
+          <div
+            className="num"
+            style={{ marginTop: 4, fontSize: 12, color: palette.mute }}
+          >
+            {previousHint(metric)}
+          </div>
+        )
       )}
       <div style={{ flex: 1, display: 'flex', marginTop: 16 }}>
         <TrendBars
