@@ -330,10 +330,16 @@ public class CustomerCreditService {
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public List<CreditEntryVO> adjust(AdjustCreditRequest req) {
-        BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
-        if (amount.signum() == 0) {
-            throw new BizException("调整金额不能为 0");
+        // 方向由「增加 / 减少」决定，金额只收正数（UI-139）；HALF_UP 两位后为 0 的也拒绝
+        Integer direction = req.getDirection();
+        if (direction == null || (direction != FinanceConstants.ADJUST_INCREASE && direction != FinanceConstants.ADJUST_DECREASE)) {
+            throw new BizException("请选择增加或减少");
         }
+        BigDecimal positive = req.getAmount() == null ? BigDecimal.ZERO : req.getAmount().setScale(2, RoundingMode.HALF_UP);
+        if (positive.signum() <= 0) {
+            throw new BizException("调整金额须大于 0");
+        }
+        BigDecimal amount = direction == FinanceConstants.ADJUST_DECREASE ? positive.negate() : positive;
         Account a = new Account(req.getCustomerId(), req.getCurrencyCode(), businessUnitService.forOptional(req.getBusinessUnitId()));
         Source s = new Source(FinanceConstants.SRC_MANUAL, null, "");
         CustomerCreditEntryDO e;

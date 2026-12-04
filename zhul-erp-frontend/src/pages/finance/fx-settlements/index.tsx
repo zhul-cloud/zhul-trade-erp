@@ -65,13 +65,21 @@ const newKey = () =>
 const unsettled = (r: ReceiptRow) =>
   round2(Number(r.netAmount) - Number(r.settledAmount ?? 0));
 
+/** 从「待结汇」某一组打开时带入的事业部与币种 */
+interface FxPreset {
+  businessUnitId?: number;
+  currencyCode: string;
+}
+
 /** 登记结汇单：照银行结汇流水填写，按先进先出预览分摊 */
 const RegisterModal: React.FC<{
   open: boolean;
   pending: FxPending[];
+  /** 从待结汇的某一组打开：事业部、币种按这一组带入（UI-139） */
+  preset?: FxPreset;
   onClose: () => void;
   onDone: () => void;
-}> = ({ open, pending, onClose, onDone }) => {
+}> = ({ open, pending, preset, onClose, onDone }) => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [date, setDate] = useState<Dayjs>(dayjs());
@@ -123,11 +131,15 @@ const RegisterModal: React.FC<{
     live(bankOptionsApi.options())
       .then((list) => {
         setAllAccounts(list);
-        pickUnit(pending[0]?.businessUnitId, list);
+        pickUnit(
+          preset ? preset.businessUnitId : pending[0]?.businessUnitId,
+          list,
+        );
+        if (preset) setCurrency(preset.currencyCode);
       })
       .catch(() => setAccounts([]));
     return cancel;
-  }, [open, pending]);
+  }, [open, pending, preset]);
 
   const pool = pools.find((p) => p.currencyCode === currency);
   /** 改金额、手续费或汇率时按「(金额 − 手续费) × 汇率」重算人民币 */
@@ -269,7 +281,7 @@ const RegisterModal: React.FC<{
                 max={amount ?? undefined}
                 precision={2}
                 value={fee}
-                placeholder="银行从结汇金额里扣的"
+                placeholder="从结汇金额里扣"
                 onChange={(v) => {
                   setFee(v);
                   recalc(amount, rate, v);
@@ -374,7 +386,7 @@ const RegisterModal: React.FC<{
               {currency} 待结汇余额{' '}
               {formatAmount(pool?.balance ?? 0, currency ?? 'USD')}
               {amount
-                ? ` → 结后 ${formatAmount(round2((pool?.balance ?? 0) - amount), currency ?? 'USD')}`
+                ? ` → 结汇后剩 ${formatAmount(round2((pool?.balance ?? 0) - amount), currency ?? 'USD')}`
                 : ''}
             </span>
           </div>
@@ -421,7 +433,7 @@ const RegisterModal: React.FC<{
                   ),
               },
               {
-                title: '结后',
+                title: '结汇后',
                 key: 'after',
                 width: 100,
                 render: (_, x) => <SettlePill status={x.after} />,
@@ -467,7 +479,8 @@ const FxSettlementPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有…」（UI-139 C6） */
   const [error, setError] = useState<string>();
-  const [registering, setRegistering] = useState(false);
+  /** 登记结汇单弹窗：页头打开不带参数；从待结汇某一组打开带入事业部与币种 */
+  const [registering, setRegistering] = useState<{ preset?: FxPreset }>();
 
   const latest = useLatestRequest();
   const load = useCallback(async () => {
@@ -679,7 +692,7 @@ const FxSettlementPage: React.FC = () => {
             <Button
               type="primary"
               icon={<Plus size="1em" />}
-              onClick={() => setRegistering(true)}
+              onClick={() => setRegistering({})}
             >
               登记结汇单
             </Button>
@@ -865,6 +878,24 @@ const FxSettlementPage: React.FC = () => {
                             <HelpTip title={HELP.pending} />
                           </>
                         }
+                        // 每组都能直接结汇，事业部与币种按这一组带入，不用回页头重选（UI-139）
+                        right={
+                          canSettle && (
+                            <Button
+                              icon={<Plus size="1em" />}
+                              onClick={() =>
+                                setRegistering({
+                                  preset: {
+                                    businessUnitId: p.businessUnitId,
+                                    currencyCode: p.currencyCode,
+                                  },
+                                })
+                              }
+                            >
+                              登记结汇单
+                            </Button>
+                          )
+                        }
                       >
                         <Table<ReceiptRow>
                           rowKey="id"
@@ -883,9 +914,10 @@ const FxSettlementPage: React.FC = () => {
         ]}
       />
       <RegisterModal
-        open={registering}
+        open={!!registering}
         pending={pending}
-        onClose={() => setRegistering(false)}
+        preset={registering?.preset}
+        onClose={() => setRegistering(undefined)}
         onDone={load}
       />
     </div>
