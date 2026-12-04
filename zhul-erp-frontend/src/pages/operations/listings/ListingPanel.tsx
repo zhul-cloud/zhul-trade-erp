@@ -14,6 +14,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { ReasonButton } from '@/components/ReasonButton';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -794,9 +795,8 @@ const ListingPanel: React.FC<{
                   href={t.listingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ wordBreak: 'break-all' }}
                 >
-                  <ExternalLink size="1em" /> {t.listingUrl}
+                  <ExternalLink size="1em" /> <UrlText>{t.listingUrl}</UrlText>
                 </a>
               )}
               <div style={{ color: palette.sub }}>

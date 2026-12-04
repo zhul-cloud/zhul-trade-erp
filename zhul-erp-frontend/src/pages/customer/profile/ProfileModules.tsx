@@ -1,5 +1,6 @@
 import { history } from '@umijs/max';
 import React from 'react';
+import UrlText from '@/components/UrlText';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDictOptions } from '@/utils/dict';
@@ -147,7 +148,7 @@ const ProfileModules: React.FC<{
         target="_blank"
         rel="noreferrer"
       >
-        {text}
+        {text === url ? <UrlText>{text}</UrlText> : text}
       </a>
     ) : null;
 

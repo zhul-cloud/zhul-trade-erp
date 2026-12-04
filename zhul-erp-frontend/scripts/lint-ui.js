@@ -101,6 +101,7 @@ const RULE_NAMES = new Set([
   'coming-soon',
   'protable-pager',
   'icon-click',
+  'break-all',
 ]);
 
 /**
@@ -451,6 +452,8 @@ const MSG = {
     '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
   iconClick:
     '图标不直接当按钮：lucide 图标上写 onClick 时键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 Button 的 icon（type="text"，点击区不小于 24×24）并写 aria-label；确需例外写 lint-ui-ignore icon-click 说明',
+  breakAll:
+    '长文字不用 wordBreak 的 break-all：它在任意字符处断开，域名、单词、单号被拆成两半。网址用公共 UrlText（只在 / ? # & 后换行），其余用 overflowWrap 的 anywhere（放不下时才断）；确需例外写 lint-ui-ignore break-all 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -1113,6 +1116,17 @@ function checkSource(src, rel) {
       )
         push('icon-click', 'error', MSG.iconClick, lineOf(el.getStart(sf)));
     });
+
+  // 长文字断行（UI-139 第 4 批实测：站点配置的上线链接把域名从中间拆开）
+  walk(sf, (n) => {
+    if (
+      ts.isPropertyAssignment(n) &&
+      n.name.getText(sf) === 'wordBreak' &&
+      ts.isStringLiteral(n.initializer) &&
+      n.initializer.text === 'break-all'
+    )
+      push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
+  });
 
   // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
   const isButtonWith = (el, prop) =>

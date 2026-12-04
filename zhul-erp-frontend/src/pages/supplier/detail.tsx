@@ -114,7 +114,7 @@ const Field: React.FC<{
           fontSize: 14,
           fontWeight: 600,
           color: empty ? palette.mute : palette.ink,
-          wordBreak: 'break-all',
+          overflowWrap: 'anywhere',
         }}
       >
         {empty ? EMPTY : children}

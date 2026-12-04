@@ -540,6 +540,7 @@ import {
 | `form-sections` | 错误 | 页面里一个 antd `Form` 有 4 张及以上分区卡（`SectionCard`、`Section`）却没包 `FormSections`：长表单要有分区目录和缺项数（UI-139 第 4 批）；确需例外写 lint-ui-ignore form-sections 说明 |
 | `link-button` | 错误 | `Link` 直接包着 `Button`：a 里套 button 是嵌套的可交互元素，Tab 停两次、读屏念两遍。按钮样式的跳转写 `Button` 加 `onClick={() => history.push(…)}`（要新窗口用 `window.open`），链接样式直接写 `Link`（UI-139） |
 | `icon-click` | 错误 | 从 `lucide-react` 导入的图标上直接写 `onClick`：键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 `Button` 的 `icon`（`type="text"`，点击区不小于 24×24）并写 `aria-label`（UI-139 第 5 批） |
+| `break-all` | 错误 | 样式里写 `wordBreak: 'break-all'`：它在任意字符处断开，域名、单词、单号被拆成两半（站点配置的上线链接把 example-parts 拆成两行）。网址用公共 `UrlText`（`src/components/UrlText.tsx`，协议和域名不拆，只在 `/ ? # &` 后换行），文件名、报错、原始数据用 `overflowWrap: 'anywhere'`（放得下就按词换行，放不下才断）（UI-139 第 4 批实测） |
 | `one-primary` | 错误 | `PageHeader` 的 `extra` 里主按钮（写死 `type="primary"` 的 `…Button`）超过 1 个；`extra` 写成同文件的变量或组件时顺着找，组件里不同的 `return`、`a ? <主> : <主>`、条件互斥的 `{s === 1 && …}{s === 2 && …}`（同一个值等于不同常量、`x` 与 `!x`）只算一个；弹窗、抽屉、下拉里的不算。`Callout` 的 `extra` 里放主按钮也报错。用 `>=` 等算不出互斥的条件改写成条件链（UI-139 C8） |
 | `list-race` | 错误 | 页面里 `listEmpty` 传了 `onRetry`（列表有错误态加重试），但没用 `useLatestRequest`：取数只认最后一次请求，先发后到的结果不覆盖当前结果；取数写在 effect 里、依赖变化时 `cancel` 的 `liveRequests` 同样算数（UI-139 harden） |
 | `doc-columns` | 错误 | 页面里手写单据详情两栏栅格（`minmax(0, 2.6fr) minmax(340px, 1fr)` 这类主栏 + 340 侧栏）：用公共 `DocColumns`，断点统一在组件里（用户决定 7）；编辑器 + 预览这类不是详情两栏的写例外 |

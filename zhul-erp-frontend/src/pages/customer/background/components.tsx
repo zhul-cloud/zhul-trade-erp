@@ -753,7 +753,7 @@ const UploadModal: React.FC<{
                   style={{
                     fontWeight: 600,
                     color: palette.ink,
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {file.name}

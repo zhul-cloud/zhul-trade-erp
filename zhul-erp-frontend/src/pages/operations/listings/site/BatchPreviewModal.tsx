@@ -3,6 +3,7 @@ import { App, Button, Checkbox, Modal, Skeleton } from 'antd';
 import { CircleAlert, CircleCheck, CircleX, Rocket } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import UrlText from '@/components/UrlText';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { SpecSummaryBatch } from '@/pages/product/components/SpecSummary';
@@ -299,9 +300,9 @@ export const BatchPreviewModal: React.FC<{
                     {p.siteCategory || '—'}
                   </span>
                   <span style={{ color: palette.sub }}>链接</span>
-                  <span style={{ fontFamily: MONO, wordBreak: 'break-all' }}>
+                  <UrlText style={{ fontFamily: MONO }}>
                     {p.liveUrls[lang] ?? Object.values(p.liveUrls)[0]}
-                  </span>
+                  </UrlText>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Pill tone={p.firstPublish ? 'accent' : 'gray'}>

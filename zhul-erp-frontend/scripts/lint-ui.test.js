@@ -1359,6 +1359,17 @@ const x = <X size="1em" />;`,
     ])
       expect(rules(ok)).not.toContain('icon-click:error');
   });
+  it('长文字不用 break-all（网址用 UrlText，其余 overflowWrap）', () => {
+    expect(
+      rules(`const x = <span style={{ wordBreak: 'break-all' }}>{url}</span>;`),
+    ).toContain('break-all:error');
+    for (const ok of [
+      `const x = <span style={{ overflowWrap: 'anywhere' }}>{name}</span>;`,
+      `const x = <UrlText>{url}</UrlText>;`,
+      `const x = <span style={{ wordBreak: 'keep-all' }}>{name}</span>;`,
+    ])
+      expect(rules(ok)).not.toContain('break-all:error');
+  });
   it('不用 Link 包 Button（嵌套的可交互元素）', () => {
     expect(
       rules(

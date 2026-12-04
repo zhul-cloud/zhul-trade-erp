@@ -305,7 +305,7 @@ export const ReleaseDrawer: React.FC<{
                     fontSize: 12,
                     color: palette.sub,
                     marginTop: 4,
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {r.error}
@@ -388,7 +388,7 @@ export const ReleaseDrawer: React.FC<{
                         fontSize: 12,
                         color: failed ? palette.red : palette.mute,
                         marginTop: 2,
-                        wordBreak: 'break-all',
+                        overflowWrap: 'anywhere',
                       }}
                     >
                       {s?.message || (notRun ? '没有执行' : d.hint)}
@@ -443,7 +443,7 @@ export const ReleaseDrawer: React.FC<{
                   lineHeight: 1.6,
                   color: palette.sub,
                   whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-all',
+                  overflowWrap: 'anywhere',
                   maxHeight: 320,
                   overflow: 'auto',
                 }}

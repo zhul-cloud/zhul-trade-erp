@@ -47,6 +47,7 @@ import {
   useTabActive,
   useUnsavedGuard,
 } from '@/components/PageTabs/hooks';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -383,7 +384,7 @@ const CheckCard: React.FC<{ site: Site; canEdit: boolean }> = ({
                   style={{
                     fontSize: 12,
                     color: i.ok ? palette.sub : palette.red,
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {i.ok ? '通过' : ''}
@@ -939,7 +940,8 @@ const WebsiteDetailPage: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: '110px 140px 1fr 32px',
+            // 前缀只填 de、/de 这类短值，两列收窄，宽度让给上线链接示例（1366 三栏时域名能在一行放下）
+            gridTemplateColumns: '96px 96px 1fr 32px',
             gap: '10px 14px',
             alignItems: 'center',
           }}
@@ -976,12 +978,16 @@ const WebsiteDetailPage: React.FC = () => {
                   fontFamily: MONO,
                   fontSize: 12,
                   color: palette.sub,
-                  wordBreak: 'break-all',
+                  minWidth: 0,
                 }}
               >
-                {/^https?:\/\/[^/\s]+/.test(form.url)
-                  ? liveUrl(form.url, l.prefix, form.pathTemplate)
-                  : '填好网址后显示'}
+                {/^https?:\/\/[^/\s]+/.test(form.url) ? (
+                  <UrlText>
+                    {liveUrl(form.url, l.prefix, form.pathTemplate)}
+                  </UrlText>
+                ) : (
+                  '填好网址后显示'
+                )}
               </span>
               {i > 0 && !readOnly ? (
                 <Button

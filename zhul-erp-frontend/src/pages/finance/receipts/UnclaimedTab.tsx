@@ -409,7 +409,7 @@ const FilesModal: React.FC<{ row?: ReceiptRow; onClose: () => void }> = ({
                   style={{ fontSize: 26, color: palette.sub }}
                 />
               )}
-              <span style={{ wordBreak: 'break-all' }}>{name}</span>
+              <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
             </button>
           ))}
         </div>

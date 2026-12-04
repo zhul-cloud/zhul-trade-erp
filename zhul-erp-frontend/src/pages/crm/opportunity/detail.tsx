@@ -19,6 +19,7 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CountryText } from '@/components/CountryText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { usePageTitle } from '@/components/PageTabs/hooks';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
 import { StatusPill } from '@/pages/inquiry/shared/components';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -264,7 +265,7 @@ const OpportunityDetailPage: React.FC = () => {
         style={{
           color: mute || !value ? palette.mute : palette.ink,
           fontWeight: 600,
-          wordBreak: 'break-all',
+          overflowWrap: 'anywhere',
         }}
       >
         {value || EMPTY}
@@ -511,7 +512,7 @@ const OpportunityDetailPage: React.FC = () => {
               {kv('WhatsApp', d.whatsapp)}
               {kv('邮箱', d.email)}
               {kv('联系电话', d.phone)}
-              {kv('官网', d.website)}
+              {kv('官网', d.website && <UrlText>{d.website}</UrlText>)}
               {kv('客户编码', d.customerCode)}
             </div>
           </Card>

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ReasonButton } from '@/components/ReasonButton';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -521,10 +522,10 @@ const SitePanel: React.FC<{
                         flex: 1,
                         fontFamily: MONO,
                         fontSize: 12,
-                        wordBreak: 'break-all',
+                        minWidth: 0,
                       }}
                     >
-                      {u}
+                      <UrlText>{u}</UrlText>
                     </span>
                     <a
                       href={u}

@@ -496,7 +496,7 @@ const OperateLogPage: React.FC = () => {
                     fontFamily: MONO_FONT,
                     fontSize: 12,
                     whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {detail.rawContent}
