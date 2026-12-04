@@ -152,10 +152,16 @@ export const CustomerCell: React.FC<{
   return (
     <div style={{ minWidth: 0 }}>
       {href ? (
+        // 只有客户名本身可点（inline-block，右侧空白不算）；双击不冒泡到整行，免得先进客户再进整行的详情
         <Link
           to={href}
           className="zhul-link"
-          style={{ display: 'block', minWidth: 0 }}
+          style={{
+            display: 'inline-block',
+            maxWidth: '100%',
+            verticalAlign: 'top',
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
         >
           {text}
         </Link>

@@ -1,4 +1,5 @@
 import { Upload } from 'antd';
+import type { MessageInstance } from 'antd/es/message/interface';
 import type { DraggerProps } from 'antd/es/upload';
 import { CloudUpload, LoaderCircle } from 'lucide-react';
 import React from 'react';
@@ -77,6 +78,26 @@ export const Dropzone: React.FC<DropzoneProps> = ({
       </div>
     </Upload.Dragger>
   );
+};
+
+/**
+ * 受控文件列表的数量上限：只留前 max 个，超出时提示忽略了几个（不静默丢掉，UI-139）。
+ * antd 一次选多个文件时（beforeUpload 返回 false），每个文件都会触发一次 onChange、带同一份完整列表，
+ * 所以提示用固定 key：重复调用只更新同一条，一次选 8 个只出现一条提示。
+ * 用法：onChange={({ fileList }) => setFiles(limitFiles(fileList, 5, '附件', message))}
+ */
+export const limitFiles = <T,>(
+  fileList: T[],
+  max: number,
+  noun: string,
+  message: Pick<MessageInstance, 'warning'>,
+): T[] => {
+  if (fileList.length <= max) return fileList;
+  message.warning({
+    key: 'dropzone-limit',
+    content: `最多 ${max} 个${noun}，已忽略后选的 ${fileList.length - max} 个`,
+  });
+  return fileList.slice(0, max);
 };
 
 export default Dropzone;

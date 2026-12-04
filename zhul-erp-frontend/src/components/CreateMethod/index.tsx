@@ -13,13 +13,18 @@ import { choiceCard } from '@/theme/selection';
  * 页脚「下一步」用文字按钮，不加箭头图标；「上一步」在页脚左侧。
  */
 
-/** 单选圈：选中时主题色粗边（与 antd Radio 同形），未选中灰边 */
+/**
+ * 单选圈：选中时主题色粗边（与 antd Radio 同形），未选中灰边。
+ * 不自带外边距，由所在位置决定对齐：卡片右侧（MethodCards）或列表行首列靠左（与 antd Radio 在行首一致）。
+ * display:block：放在普通 span 里（MethodCards）时宽高也生效，不缩成一条竖线。
+ */
 export const RadioDot: React.FC<{ on: boolean }> = ({ on }) => {
   const { palette } = useAppTheme();
   return (
     <span
       aria-hidden
       style={{
+        display: 'block',
         width: 16,
         height: 16,
         borderRadius: 8,

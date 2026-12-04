@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
-import { Dropzone } from '@/components/Dropzone';
+import { Dropzone, limitFiles } from '@/components/Dropzone';
 import { EmptyState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -699,14 +699,9 @@ export const SlipModal = <T extends ReceiptResult>({
           }
           return false;
         }}
-        onChange={({ fileList }) => {
-          // 超过 5 个不静默丢掉：写明忽略了几个（UI-139）
-          if (fileList.length > 5)
-            message.warning(
-              `最多 5 个水单，已忽略后选的 ${fileList.length - 5} 个`,
-            );
-          setFiles(fileList.slice(0, 5));
-        }}
+        onChange={({ fileList }) =>
+          setFiles(limitFiles(fileList, 5, '水单', message))
+        }
         title="点击或拖入客户发来的水单截图或 PDF"
         hint="JPG、PNG、PDF，单个不超过 10MB，最多 5 个"
       />

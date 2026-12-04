@@ -85,7 +85,9 @@ const newKey = () =>
 const SectionLabel: React.FC<{
   children: React.ReactNode;
   required?: boolean;
-}> = ({ children, required }) => {
+  /** 弹窗内容第一行：上边距取 0，不在标题下多出一截空白 */
+  first?: boolean;
+}> = ({ children, required, first }) => {
   const { palette } = useAppTheme();
   return (
     <div
@@ -93,7 +95,7 @@ const SectionLabel: React.FC<{
         fontSize: 13,
         fontWeight: 600,
         color: palette.ink,
-        margin: '14px 0 6px',
+        margin: first ? '0 0 6px' : '14px 0 6px',
       }}
     >
       {required && <span style={{ color: palette.red }}>* </span>}
@@ -389,6 +391,9 @@ const RecordFollowupModal: React.FC<{
     setSummary(res.summary ?? '');
     if (res.situation) setSituation(res.situation);
     if (res.blockerCode) setBlocker(res.blockerCode);
+    // 和快捷词、勾选同一条联动：整理出「没回复」又没给卡点时，卡点带上「无回复」
+    else if (res.situation && res.situation & SITUATION.NO_REPLY)
+      setBlocker((b) => b ?? noReplyBlocker);
     setNextOptions(res.nextActions ?? []);
     setSuggestions(res.profileSuggestions ?? []);
     setTruncated(!!res.truncated);
@@ -685,7 +690,9 @@ const RecordFollowupModal: React.FC<{
       >
         {/* 客户与单据：要选客户时加「客户」标签和必填星号（UI-139） */}
         {!target?.customerId && !target?.item && (
-          <SectionLabel required>客户</SectionLabel>
+          <SectionLabel required first>
+            客户
+          </SectionLabel>
         )}
         <div
           style={{

@@ -265,11 +265,12 @@ const BrandPage: React.FC = () => {
       dataIndex: 'productCount',
       align: 'right',
       width: 80,
-      // 商品数可点到商品档案并按这个品牌筛好；为 0 时没有去处，按普通数字写（UI-139）
+      // 商品数可点到商品档案并按这个品牌筛好；为 0 时没有去处，按普通数字写（UI-139）。
+      // 带上品牌名：停用的品牌不在商品档案的下拉选项里，靠名称补一个临时选项，不显示数字 id
       render: (_, r) =>
         r.productCount > 0 ? (
           <Link
-            to={`/product/products?brandId=${r.id}`}
+            to={`/product/products?${new URLSearchParams({ brandId: String(r.id), brandName: r.brandName })}`}
             className="zhul-link num"
           >
             {r.productCount}

@@ -1,6 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { App } from 'antd';
+import type { UploadFile } from 'antd/es/upload';
 import React from 'react';
-import { Dropzone } from './index';
+import { Dropzone, limitFiles } from './index';
 
 const h = React.createElement;
 
@@ -48,5 +56,49 @@ describe('拖放区（UI-139 C18）', () => {
     expect(container.querySelector('[style*="grid"]')?.children).toHaveLength(
       2,
     );
+  });
+
+  it('超过上限：一次选 8 个只留前 5 个，提示只出现一条', async () => {
+    let kept: UploadFile[] = [];
+    const Host: React.FC = () => {
+      const { message } = App.useApp();
+      const [files, setFiles] = React.useState<UploadFile[]>([]);
+      kept = files;
+      return h(Dropzone, {
+        title: '点击或拖入银行回单',
+        multiple: true,
+        fileList: files,
+        beforeUpload: () => false,
+        onChange: ({ fileList }) =>
+          setFiles(limitFiles(fileList, 5, '附件', message)),
+      });
+    };
+    const { container } = render(h(App, null, h(Host)));
+    const input = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const picked = Array.from(
+      { length: 8 },
+      (_, i) => new File(['x'], `slip-${i}.png`, { type: 'image/png' }),
+    );
+    await act(async () => {
+      fireEvent.change(input, { target: { files: picked } });
+    });
+    await waitFor(() => expect(kept).toHaveLength(5));
+    expect(kept.map((f) => f.name)).toEqual(
+      picked.slice(0, 5).map((f) => f.name),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getAllByText('最多 5 个附件，已忽略后选的 3 个'),
+      ).toHaveLength(1),
+    );
+  });
+
+  it('未超上限时原样返回，不提示', () => {
+    const warning = jest.fn();
+    const list = [1, 2, 3];
+    expect(limitFiles(list, 5, '附件', { warning } as never)).toBe(list);
+    expect(warning).not.toHaveBeenCalled();
   });
 });

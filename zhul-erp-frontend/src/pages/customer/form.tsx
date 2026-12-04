@@ -90,6 +90,20 @@ const FIELD_LABELS: Record<string, string> = {
   paymentDays: '账期',
   creditLimit: '信用额度',
   creditCurrency: '信用额度币种',
+  // 以下字段有长度、英文等校验，缺项提示和错误汇总里要显示中文名（UI-139）
+  nameCn: '客户名称（中文）',
+  shortName: '客户简称',
+  externalRef: '小满客户编号',
+  remark: '备注',
+  state: '州/省',
+  city: '城市',
+  postcode: '邮编',
+  taxId: '税号',
+  contactName: '联系人姓名',
+  contactNameCn: '联系人中文名',
+  contactTitle: '联系人职位',
+  otherIm: '其他联系方式',
+  destinationPort: '目的港',
 };
 
 const englishOnly = {
@@ -790,9 +804,11 @@ const CustomerFormPage: React.FC = () => {
               >
                 <Input placeholder="客户在小满中的编号" maxLength={50} />
               </Form.Item>
+              {/* 新建默认启用，不显示状态；编辑时才能改（UI-139，与供应商一致） */}
               <Form.Item
                 name="status"
                 label="状态"
+                hidden={!editing}
                 rules={[{ required: true, message: '请选择状态' }]}
               >
                 <Radio.Group

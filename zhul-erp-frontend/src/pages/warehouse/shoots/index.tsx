@@ -40,6 +40,7 @@ import {
   sub,
   UploadTile,
   usePreview,
+  WAREHOUSE_PATHS,
 } from '../components';
 import {
   readBizError,
@@ -211,17 +212,26 @@ const Shoots: React.FC = () => {
       title: '来源单号',
       key: 'source',
       width: 180,
-      // 入库单、销售订单都用公共 SourceNos，两个单号都能点（UI-139：销售订单号原来是灰色纯文字）
+      // 第一行入库单号（上一张单据，公共 SourceNos）；第二行是这批货要供给的销售订单，单独一行、也能点（UI-139：原来是灰色纯文字）
       render: (_, r) => (
-        <SourceNos
-          refs={[
-            { no: r.grNo, href: DOC_PATHS.receipt(r.receiptId) },
-            {
-              no: r.soNo,
-              href: r.soId ? `/sales/orders/${r.soId}` : undefined,
-            },
-          ]}
-        />
+        <div>
+          <SourceNos
+            refs={[{ no: r.grNo, href: DOC_PATHS.receipt(r.receiptId) }]}
+          />
+          {r.soNo &&
+            (r.soId ? (
+              <div style={{ fontSize: 12 }}>
+                <Link
+                  to={WAREHOUSE_PATHS.salesOrder(r.soId)}
+                  className="zhul-link zhul-link-doc"
+                >
+                  {r.soNo}
+                </Link>
+              </div>
+            ) : (
+              sub(palette.mute, r.soNo)
+            ))}
+        </div>
       ),
     },
     {

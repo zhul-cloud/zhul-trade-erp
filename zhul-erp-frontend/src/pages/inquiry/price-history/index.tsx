@@ -232,10 +232,9 @@ const PriceHistoryPage: React.FC = () => {
             {q.noStock ? q.note : <LeadTimeText value={q.leadTime} />}
           </span>
           <span style={{ color: palette.sub }}>{q.quotedByName ?? '—'}</span>
+          {/* 没有日期时和外层「最近询价」一样写「—」，子表已有列标题，不另写说明 */}
           {q.daysAgo == null ? (
-            <span style={{ fontSize: 12, color: palette.mute }}>
-              日期未记录
-            </span>
+            <span style={{ color: palette.mute }}>—</span>
           ) : (
             <AgeText days={q.daysAgo} date={q.quotedAt} />
           )}
