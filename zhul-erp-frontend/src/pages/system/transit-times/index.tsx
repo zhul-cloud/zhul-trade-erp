@@ -8,6 +8,7 @@ import {
   InputNumber,
   Modal,
   Select,
+  Space,
   Table,
 } from 'antd';
 import { Clock, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -203,33 +204,38 @@ const TransitTimes: React.FC = () => {
             <Clock size="1em" style={{ color: palette.link }} />
             <b style={{ color: palette.ink }}>默认运输天数</b>
             <span style={{ flex: 1 }} />
-            <InputNumber
-              min={1}
-              max={30}
-              precision={0}
-              value={defaultDays}
-              disabled={!canEdit}
-              onChange={setDefaultDays}
-              suffix="天"
-              style={{ width: 110 }}
-              aria-label="默认运输天数"
-            />
-            {canEdit && (
-              <Button
-                disabled={!defaultDays || defaultDays === savedDays}
-                onClick={async () => {
-                  if (!defaultDays) return;
-                  try {
-                    setSavedDays(await transitApi.setDefaultDays(defaultDays));
-                    message.success('已保存');
-                  } catch (e) {
-                    message.error(readBizError(e).message);
-                  }
-                }}
-              >
-                保存
-              </Button>
-            )}
+            {/* 单个值 + 保存：拼成一组，和编号规则的「前缀 + 保存」写法一致，按钮跟输入框同高 */}
+            <Space.Compact>
+              <InputNumber
+                min={1}
+                max={30}
+                precision={0}
+                value={defaultDays}
+                disabled={!canEdit}
+                onChange={setDefaultDays}
+                suffix="天"
+                style={{ width: 110 }}
+                aria-label="默认运输天数"
+              />
+              {canEdit && (
+                <Button
+                  disabled={!defaultDays || defaultDays === savedDays}
+                  onClick={async () => {
+                    if (!defaultDays) return;
+                    try {
+                      setSavedDays(
+                        await transitApi.setDefaultDays(defaultDays),
+                      );
+                      message.success('已保存');
+                    } catch (e) {
+                      message.error(readBizError(e).message);
+                    }
+                  }}
+                >
+                  保存
+                </Button>
+              )}
+            </Space.Compact>
           </div>
           <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
             快递公司没有任何规则、或发货单没填快递公司时使用

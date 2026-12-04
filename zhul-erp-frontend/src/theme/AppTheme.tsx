@@ -84,6 +84,10 @@ const globalCss = (
   }
   .ant-table-thead th[tabindex]:focus-visible { ${focusImportant} }
   .ant-input-clear-icon { padding: 6px; margin: -6px; box-sizing: content-box; }
+  /* 输入框和按钮拼在一起（Space.Compact）：按钮全局 36 高、输入类控件 40 高，拼起来按钮矮一截。
+     组合里有输入类控件时，默认尺寸的按钮跟输入框同高（编号规则「前缀 + 保存」等，UI-139 用户指出） */
+  .ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-picker, .ant-input-number, .ant-cascader)
+    > .ant-btn:not(.ant-btn-sm):not(.ant-btn-lg) { height: 40px; }
   /* 下拉的清除按钮：antd 按 12px 方框用 top 50% 加负半高 margin 定位，悬停时整个方框铺底色画圆；
      加内边距会让图标偏右下、露出下拉箭头，悬停圆也变成 24px（深色下是黑圆），所以不改盒子，
      用 antd 没用到的 ::after 向外扩 6px 当点击区 */

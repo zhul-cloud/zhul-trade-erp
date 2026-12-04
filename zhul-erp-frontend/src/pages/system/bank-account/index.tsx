@@ -368,7 +368,8 @@ const BankAccountPage: React.FC = () => {
     {
       title: '类型',
       dataIndex: 'accountType',
-      width: 90,
+      // 放得下「对私 · 支付宝」标签（76 + 左右内边距）
+      width: 116,
       render: (v: number, r: BankAccount) =>
         v === ACCOUNT_TYPE.PRIVATE ? (
           // 账户类型是属性：对公蓝、对私紫，和应付、付款记录同色（D75）

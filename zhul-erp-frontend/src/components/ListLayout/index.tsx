@@ -1524,16 +1524,21 @@ export const FilterCard: React.FC<{
             aria-controls={moreId}
             icon={<SlidersHorizontal size={16} />}
             onClick={() => setOpen((v) => !v)}
-            style={{ color: palette.link, paddingInline: 6 }}
+            style={{ color: palette.link, paddingInline: 6, height: 40 }}
           >
             <span className="zhul-more-text">更多筛选</span>
             {moreCount > 0 && <span className="num"> · {moreCount}</span>}
           </Button>
         </Tooltip>
       )}
-      {reset && <Button onClick={reset}>重置</Button>}
+      {/* 和条件输入框同高 40（按钮全局 36，同一行会矮一截，2026-12-04 用户指出同类问题） */}
+      {reset && (
+        <Button onClick={reset} style={{ height: 40 }}>
+          重置
+        </Button>
+      )}
       {search && (
-        <Button type="primary" onClick={search}>
+        <Button type="primary" onClick={search} style={{ height: 40 }}>
           查询
         </Button>
       )}
