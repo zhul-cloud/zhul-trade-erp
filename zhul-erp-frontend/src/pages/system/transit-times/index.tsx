@@ -21,6 +21,8 @@ import { DEFAULT_PROVINCE, ProvinceSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
+  HelpSection,
+  HelpSteps,
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
@@ -178,10 +180,14 @@ const TransitTimes: React.FC = () => {
         help={
           <>
             货从供应商所在省份发到福州仓库要几天；登记发货时按这里估算预计到货日期。
-            <div style={{ marginTop: 4 }}>
-              估算顺序：① 快递公司 + 发货省份 → ② 快递公司默认 → ③
-              默认运输天数。发货省份取供应商资料的「地区」；线上店铺没有地址，按快递公司默认。
-            </div>
+            <HelpSection title="估算顺序">
+              <HelpSteps
+                items={['快递公司 + 发货省份', '快递公司默认', '默认运输天数']}
+              />
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+                发货省份取供应商资料的「地区」；线上店铺没有地址，按快递公司默认。
+              </div>
+            </HelpSection>
           </>
         }
         extra={

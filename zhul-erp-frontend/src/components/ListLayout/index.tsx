@@ -67,28 +67,150 @@ export const Panel: React.FC<{
   );
 };
 
-/** 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求） */
+/** 帮助内容里的纯文字（算长短用） */
+const nodeText = (node: React.ReactNode): string => {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (React.isValidElement(node))
+    return nodeText((node.props as { children?: React.ReactNode }).children);
+  return '';
+};
+
+/** 内容里有分段（div、p、列表）也算长说明 */
+const hasBlock = (node: React.ReactNode): boolean => {
+  if (Array.isArray(node)) return node.some(hasBlock);
+  if (!React.isValidElement(node)) return false;
+  if (typeof node.type === 'string' && /^(div|p|ul|ol|li|br)$/.test(node.type))
+    return true;
+  return hasBlock((node.props as { children?: React.ReactNode }).children);
+};
+
+/** 超过这个字数的帮助改用白底说明卡（R43 方案 C） */
+export const HELP_CARD_CHARS = 40;
+
+/**
+ * 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求）。
+ * 按长短分（2026-12-04 用户选定 R43 方案 C，参照 Primer、Polaris、Carbon Toggletip）：
+ * - 一句话的短说明：深色气泡，最宽 320；
+ * - 超过约 40 字或分段的长说明：白底说明卡，宽 360、13 号、行高 1.7，鼠标可以移进卡里选中复制；
+ *   传 heading 时卡片顶部显示小标题（页头、指标、表头、搜索条件的帮助自动带上名称）。
+ */
 export const HelpTip: React.FC<{
   title: React.ReactNode;
   /** 读屏用的文字：title 不是纯文字时写上，否则读屏只能读到「说明」 */
   label?: string;
-}> = ({ title, label }) => {
+  /** 说明卡的小标题，一般是被解释的名称（只在长说明时显示） */
+  heading?: React.ReactNode;
+}> = ({ title, label, heading }) => {
+  const { palette } = useAppTheme();
+  const long = nodeText(title).length > HELP_CARD_CHARS || hasBlock(title);
+  const icon = (
+    <span
+      role="img"
+      aria-label={label ?? (typeof title === 'string' ? title : '说明')}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        color: palette.mute,
+        cursor: 'help',
+      }}
+    >
+      <Info size={14} />
+    </span>
+  );
+  if (!long)
+    return (
+      <Tooltip title={title} styles={{ root: { maxWidth: 320 } }}>
+        {icon}
+      </Tooltip>
+    );
+  return (
+    <Popover
+      placement="bottomLeft"
+      // 挂在 body 上：表头格子会裁掉溢出内容；悬停才出现、移开就关，不会留到别的标签页
+      content={
+        <div
+          className="zhul-help-card"
+          style={{
+            width: 360,
+            maxWidth: 'calc(100vw - 48px)',
+            fontSize: 13,
+            lineHeight: 1.7,
+            color: palette.sub,
+            fontWeight: 400,
+            whiteSpace: 'normal',
+          }}
+        >
+          {heading && (
+            <div
+              style={{
+                fontSize: 14,
+                fontWeight: 600,
+                color: palette.ink,
+                marginBottom: 6,
+              }}
+            >
+              {heading}
+            </div>
+          )}
+          {title}
+        </div>
+      }
+    >
+      {icon}
+    </Popover>
+  );
+};
+
+/** 说明卡里的一段：小标题 + 内容（长说明分段写，R43 方案 C） */
+export const HelpSection: React.FC<{
+  title: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, children }) => {
   const { palette } = useAppTheme();
   return (
-    <Tooltip title={title}>
-      <span
-        role="img"
-        aria-label={label ?? (typeof title === 'string' ? title : '说明')}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          color: palette.mute,
-          cursor: 'help',
-        }}
-      >
-        <Info size={14} />
-      </span>
-    </Tooltip>
+    <div style={{ marginTop: 8 }}>
+      <div style={{ fontWeight: 600, color: palette.ink }}>{title}</div>
+      {children}
+    </div>
+  );
+};
+
+/** 说明卡里的步骤或先后顺序：带序号的列表 */
+export const HelpSteps: React.FC<{ items: React.ReactNode[] }> = ({
+  items,
+}) => {
+  const { palette } = useAppTheme();
+  return (
+    <ol style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+      {items.map((it, i) => (
+        <li
+          // biome-ignore lint/suspicious/noArrayIndexKey: 步骤顺序固定，不会增删重排
+          key={i}
+          style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}
+        >
+          <span
+            aria-hidden
+            style={{
+              flex: 'none',
+              width: 18,
+              height: 18,
+              borderRadius: 9,
+              background: palette.inset,
+              color: palette.sub,
+              fontSize: 11,
+              fontWeight: 600,
+              lineHeight: '18px',
+              textAlign: 'center',
+            }}
+          >
+            {i + 1}
+          </span>
+          <span>{it}</span>
+        </li>
+      ))}
+    </ol>
   );
 };
 
@@ -126,7 +248,7 @@ export const HeadHelp: React.FC<{ title: string; help: React.ReactNode }> = ({
     {title}
     {/* 只拦截冒泡：点帮助图标不排序；图标本身靠悬停 */}
     <span onClick={(e) => e.stopPropagation()}>
-      <HelpTip title={help} />
+      <HelpTip title={help} heading={title} />
     </span>
   </span>
 );
@@ -291,7 +413,7 @@ export const PageHeader: React.FC<{
               >
                 {title ?? menu?.name}
               </h1>
-              {help && <HelpTip title={help} />}
+              {help && <HelpTip title={help} heading={title ?? menu?.name} />}
               {tags}
               {!on && summary && summary.length > 0 && summary.length <= 2 && (
                 <SummaryInline items={summary} style={{ marginLeft: 12 }} />
@@ -486,7 +608,7 @@ const SummaryLabel: React.FC<{ it: SummaryItem; size: number }> = ({
       }}
     >
       {it.label}
-      {it.help && <HelpTip title={it.help} />}
+      {it.help && <HelpTip title={it.help} heading={it.label} />}
     </span>
   );
 };
@@ -621,6 +743,7 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
                 {tip && (
                   <HelpTip
                     title={tip}
+                    heading={it.label}
                     // 口径和副文字合在一起时，读屏也能读到两段
                     label={
                       [it.help, sub]
@@ -872,7 +995,7 @@ export const FilterField: React.FC<{
       }}
     >
       {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}
-      {help && <HelpTip title={help} />}
+      {help && <HelpTip title={help} heading={label} />}
     </span>
   );
   if (layout === 'line') {
@@ -938,7 +1061,9 @@ export const FilterField: React.FC<{
         >
           {prefixed ?? withHelp ?? children}
         </div>
-        {own && help && withHelp === undefined && <HelpTip title={help} />}
+        {own && help && withHelp === undefined && (
+          <HelpTip title={help} heading={label} />
+        )}
       </div>
     );
   }
@@ -1896,7 +2021,7 @@ export const Section: React.FC<{
         >
           {title}
         </h2>
-        {help && <HelpTip title={help} />}
+        {help && <HelpTip title={help} heading={title} />}
         {meta && (
           <span style={{ fontSize: 13, color: palette.mute }}>{meta}</span>
         )}

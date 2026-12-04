@@ -716,3 +716,39 @@ describe('搜索条件区的栅格（UI-139 C12）', () => {
     expect(wrapper?.querySelector('[aria-label]')).toBeTruthy();
   });
 });
+
+describe('HelpTip 按长短选气泡或说明卡（R43 方案 C）', () => {
+  const hover = async () => {
+    await act(async () => {
+      fireEvent.mouseEnter(screen.getByRole('img'));
+      await new Promise((r) => setTimeout(r, 300));
+    });
+  };
+
+  it('一句话的短说明用深色气泡，不出说明卡', async () => {
+    render(h(HelpTip, { title: '没有规则时使用', heading: '默认运输天数' }));
+    await hover();
+    expect(document.querySelector('.zhul-help-card')).toBeNull();
+    expect(screen.getByText('没有规则时使用')).toBeTruthy();
+  });
+
+  it('长说明用白底说明卡，带小标题', async () => {
+    const long =
+      '货从供应商所在省份发到福州仓库要几天；登记发货时按这里估算预计到货日期，线上店铺没有地址时按快递公司默认。';
+    render(h(HelpTip, { title: long, heading: '快递时效' }));
+    await hover();
+    const card = document.querySelector('.zhul-help-card');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('快递时效');
+  });
+
+  it('分段的说明即使字少也用说明卡', async () => {
+    render(
+      h(HelpTip, {
+        title: h(React.Fragment, null, '一句话', h('div', null, '第二段')),
+      }),
+    );
+    await hover();
+    expect(document.querySelector('.zhul-help-card')).not.toBeNull();
+  });
+});
