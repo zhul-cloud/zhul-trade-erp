@@ -147,6 +147,7 @@ const ProfileModules: React.FC<{
         href={/^https?:\/\//.test(url) ? url : `https://${url}`}
         target="_blank"
         rel="noreferrer"
+        aria-label={text === url ? url : undefined}
       >
         {text === url ? <UrlText>{text}</UrlText> : text}
       </a>

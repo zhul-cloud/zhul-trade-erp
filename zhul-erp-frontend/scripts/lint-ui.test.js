@@ -1363,8 +1363,16 @@ const x = <X size="1em" />;`,
     expect(
       rules(`const x = <span style={{ wordBreak: 'break-all' }}>{url}</span>;`),
     ).toContain('break-all:error');
+    for (const bad of [
+      `const s = { 'word-break': 'break-all' };`,
+      `const s = { wordBreak: 'break-all' as const };`,
+      'const s = { wordBreak: `break-all` };',
+      `const x = <span className="text-xs break-all">{url}</span>;`,
+    ])
+      expect(rules(bad)).toContain('break-all:error');
     for (const ok of [
       `const x = <span style={{ overflowWrap: 'anywhere' }}>{name}</span>;`,
+      `const x = <span className="break-words">{name}</span>;`,
       `const x = <UrlText>{url}</UrlText>;`,
       `const x = <span style={{ wordBreak: 'keep-all' }}>{name}</span>;`,
     ])

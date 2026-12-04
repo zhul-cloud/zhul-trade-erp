@@ -41,8 +41,6 @@ import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { RegisterPaymentDrawer } from '../payables/components';
-import { PAY_WAY_TONE } from '../payables/payMethod';
-import { PAY_CHANNEL_NAMES } from '../payables/payQr';
 import {
   METHOD,
   type Payment,

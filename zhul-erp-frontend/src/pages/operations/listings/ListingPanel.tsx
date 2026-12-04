@@ -793,6 +793,7 @@ const ListingPanel: React.FC<{
               {t.listingUrl && (
                 <a
                   href={t.listingUrl}
+                  aria-label={t.listingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

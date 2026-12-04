@@ -22,4 +22,9 @@ describe('urlParts', () => {
     expect(urlParts('https://example.com')).toEqual(['https://example.com']);
     expect(urlParts('')).toEqual([]);
   });
+
+  it('去掉首尾空格；省略协议的 // 开头不拆开两个斜杠', () => {
+    expect(urlParts('  https://a.com/x ')).toEqual(['https://a.com/', 'x']);
+    expect(urlParts('//cdn.x.com/a')).toEqual(['//cdn.x.com/', 'a']);
+  });
 });

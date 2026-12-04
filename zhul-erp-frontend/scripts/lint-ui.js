@@ -1118,12 +1118,31 @@ function checkSource(src, rel) {
     });
 
   // 长文字断行（UI-139 第 4 批实测：站点配置的上线链接把域名从中间拆开）
+  const literalText = (e) => {
+    let x = e;
+    while (ts.isAsExpression(x) || ts.isParenthesizedExpression(x))
+      x = x.expression;
+    return ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)
+      ? x.text
+      : undefined;
+  };
   walk(sf, (n) => {
     if (
       ts.isPropertyAssignment(n) &&
-      n.name.getText(sf) === 'wordBreak' &&
-      ts.isStringLiteral(n.initializer) &&
-      n.initializer.text === 'break-all'
+      ['wordBreak', 'word-break'].includes(
+        n.name.getText(sf).replace(/^['"`]|['"`]$/g, ''),
+      ) &&
+      literalText(n.initializer) === 'break-all'
+    )
+      push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
+    // Tailwind 的 break-all 类名
+    if (
+      ts.isJsxAttribute(n) &&
+      attrName(n) === 'className' &&
+      n.initializer &&
+      /(^|\s)break-all(\s|$)/.test(
+        n.initializer.getText(sf).replace(/^['"{`]+|['"}`]+$/g, ''),
+      )
     )
       push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
   });
