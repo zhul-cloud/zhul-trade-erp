@@ -1115,6 +1115,45 @@ describe('lint:ui 复审补充', () => {
     expect(rules('n.toFixed(6)', COMP)).not.toContain('unit-digits:error');
   });
 
+  it('详情两栏用 DocColumns，不手写 340 侧栏栅格（用户决定 7）', () => {
+    expect(
+      rules(
+        "gridTemplateColumns: wide ? 'minmax(0, 2.6fr) minmax(340px, 1fr)' : '1fr',",
+      ),
+    ).toContain('doc-columns:error');
+    expect(
+      rules("gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',"),
+    ).toContain('doc-columns:error');
+    expect(rules('<DocColumns side={side}>{main}</DocColumns>')).not.toContain(
+      'doc-columns:error',
+    );
+    // 公共组件、主题里定义的不管
+    expect(rules("'minmax(0, 2.6fr) minmax(340px, 1fr)'", COMP)).not.toContain(
+      'doc-columns:error',
+    );
+  });
+
+  it('没有来源单据时不写「来源单号 —」（UI-139 C14）', () => {
+    expect(rules('{s.userName} · 来源单号 — · 创建')).toContain(
+      'empty-source:error',
+    );
+    expect(rules('<SourceNos mode="inline" refs={refs} />')).not.toContain(
+      'empty-source:error',
+    );
+  });
+
+  it('基本信息里的事业部写纯文字（UI-139 C14）', () => {
+    expect(
+      rules('value: <UnitPill info={bu} id={x.businessUnitId} />,'),
+    ).toContain('info-unit-pill:error');
+    expect(rules('value: unitName(bu, x.businessUnitId),')).not.toContain(
+      'info-unit-pill:error',
+    );
+    expect(
+      rules('render: (v) => <UnitPill info={bu} id={v} />,'),
+    ).not.toContain('info-unit-pill:error');
+  });
+
   it('利润类数字不用涨跌色（用户决定 5）', () => {
     expect(rules('color: deltaOf(r.netProfit)')).toContain(
       'profit-color:error',

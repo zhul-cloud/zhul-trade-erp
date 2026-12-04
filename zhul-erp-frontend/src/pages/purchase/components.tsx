@@ -63,6 +63,24 @@ export const ShipProgressPill: React.FC<{ code?: string; name?: string }> = ({
   name,
 }) => (code ? <Pill tone={SHIP_TONE[code] ?? 'gray'}>{name}</Pill> : null);
 
+/** 后端 ShipProgress.NAMES 的发货进度名称 → 进度代码（关联单据里只有名称） */
+const SHIP_CODE_BY_NAME: Record<string, string> = {
+  未发货: 'UNSHIPPED',
+  部分发货: 'PARTIAL',
+  已发货: 'SHIPPED',
+  已入库: 'RECEIVED',
+};
+
+/**
+ * 关联单据卡里采购订单的状态色，和采购订单详情页头一致（UI-139 C14）：
+ * 已下单的后端写发货进度名称，按 ShipProgressPill 取色；草稿、已取消按 PoStatusPill 取色。
+ */
+export const poRefTone = (status?: number, statusName?: string): Tone => {
+  const code = statusName ? SHIP_CODE_BY_NAME[statusName] : undefined;
+  if (code) return SHIP_TONE[code];
+  return (status != null ? PO_META[status]?.tone : undefined) ?? 'gray';
+};
+
 const REQ_TONE: Record<RequirementStatus, Tone> = {
   pending: 'gray',
   draft: 'orange',

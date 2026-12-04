@@ -30,6 +30,22 @@ export const SectionTitle: React.FC<{
   );
 };
 
+/**
+ * 页头状态后面的「当前卡在哪一步」（单据页统一规范「详情页信息分工」，UI-139 C14）：
+ * 单据自己的状态已经走完、但整件事还在下游单据上等着时，跟在状态标签后面写一句，如「已随 SH… 出运」「等仓库处理不良品」。
+ * 13 号次要色文字，不再加第二个标签（页头只放一个流程状态，S14）。
+ */
+export const StageNote: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const { palette } = useAppTheme();
+  return (
+    <span style={{ fontSize: 13, color: palette.sub, whiteSpace: 'nowrap' }}>
+      {children}
+    </span>
+  );
+};
+
 /** 基本信息：标签在上、值在下，自动换行成多列；full 的项占整行（内容长的，如出运详情的 CI / PL） */
 export const InfoGrid: React.FC<{
   title?: string;
@@ -87,71 +103,72 @@ export interface RelatedDoc {
   extra?: React.ReactNode;
 }
 
-/** 关联单据：每行「类型 单号 状态 >」，点击打开单据详情 */
+/**
+ * 关联单据：每行「类型 单号 状态 >」，点击打开单据详情（单据页统一规范「详情页信息分工」，UI-139 C14）。
+ * - 上下游单据都放这里，单号不再在基本信息里重复；状态写对方单据的综合状态（和对方详情页页头一致）。
+ * - 没有关联单据时整张卡不显示，不写「暂无」占位。
+ */
 export const RelatedDocsCard: React.FC<{
   docs: RelatedDoc[];
   title?: React.ReactNode;
 }> = ({ docs, title = '关联单据' }) => {
   const { palette } = useAppTheme();
   const list = docs.filter((d) => d.no);
+  if (list.length === 0) return null;
   return (
     <Card style={{ padding: 20, marginBottom: 16 }}>
       <SectionTitle>{title}</SectionTitle>
-      {list.length === 0 ? (
-        <div style={{ color: palette.mute, fontSize: 13 }}>暂无</div>
-      ) : (
-        <div style={{ display: 'grid', gap: 8 }}>
-          {list.map((d) => {
-            const key = `${d.label}-${d.no}`;
-            const row = (
-              <div
-                key={key}
+      <div style={{ display: 'grid', gap: 8 }}>
+        {list.map((d) => {
+          const key = `${d.label}-${d.no}`;
+          const row = (
+            <div
+              key={key}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: palette.inset,
+                fontSize: 13,
+              }}
+            >
+              <span style={{ color: palette.sub, width: 72, flexShrink: 0 }}>
+                {d.label}
+              </span>
+              <span
+                className="zhul-related-no"
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  background: palette.inset,
-                  fontSize: 13,
+                  color: palette.ink,
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span style={{ color: palette.sub, width: 72, flexShrink: 0 }}>
-                  {d.label}
-                </span>
-                <span
-                  className="zhul-related-no"
-                  style={{
-                    color: palette.ink,
-                    fontWeight: 600,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {d.no}
-                </span>
-                <span style={{ flex: 1 }} />
-                {d.extra}
-                {d.statusName && (
-                  <Pill tone={d.tone ?? 'gray'}>{d.statusName}</Pill>
-                )}
-                {d.href && (
-                  <ChevronRight
-                    size="1em"
-                    style={{ color: palette.mute, fontSize: 11 }}
-                  />
-                )}
-              </div>
-            );
-            return d.href ? (
-              <Link key={key} to={d.href} className="zhul-related-row">
-                {row}
-              </Link>
-            ) : (
-              row
-            );
-          })}
-        </div>
-      )}
+                {d.no}
+              </span>
+              <span style={{ flex: 1 }} />
+              {d.extra}
+              {d.statusName && (
+                <Pill tone={d.tone ?? 'gray'}>{d.statusName}</Pill>
+              )}
+              {d.href && (
+                <ChevronRight
+                  size="1em"
+                  style={{ color: palette.mute, fontSize: 11 }}
+                />
+              )}
+            </div>
+          );
+          return d.href ? (
+            <Link key={key} to={d.href} className="zhul-related-row">
+              {row}
+            </Link>
+          ) : (
+            row
+          );
+        })}
+      </div>
     </Card>
   );
 };
@@ -371,24 +388,23 @@ export const ModelQtyCell: React.FC<{
 };
 
 /**
- * 单据详情的两栏（D80，对比图 R39 方案 B）：主栏依次放基本信息、明细、备注与附件，侧栏放关联单据和操作日志，
- * 两栏各自往下排，不再出现「上半两栏不等高、明细通栏在下」留下的空白。窄屏（不到 xl）单栏，侧栏排在主栏后面。
- * 明细很宽的单据（销售订单、PI、报价、采购订单）仍是上半两栏 + 明细通栏，不用这个组件。
+ * 单据详情的两栏（D80，对比图 R39 方案 B）：主栏放基本信息、明细、备注与附件，侧栏（340）放关联单据和操作日志，
+ * 两栏各自往下排。明细很宽的单据（销售订单、PI、报价、采购订单）只把上半部分放进来，明细等宽内容放在它下面通栏。
+ *
+ * 断点（用户决定 7，UI-139）：按这块版面自己的宽度判断，不按窗口宽度——侧栏展开、收起时内容区宽度差 180。
+ * 宽度不到 DOC_COLUMNS_MIN_WIDTH（1000）时改单栏，侧栏排到主栏后面；1366 侧栏展开时实测版面宽 1067（主栏 711），
+ * 主栏表格宽度仍按保守的 664 估算。容器查询带布局隔离：容器里不要放 position: fixed 的元素（会相对容器定位），sticky 不受影响。
+ * 样式写在 AppTheme 的全局样式（`.zhul-doc-cols`，CSS 容器查询），首屏不闪。没有 side 时只排主栏。
  */
 export const DocColumns: React.FC<{
-  wide: boolean;
-  side: React.ReactNode;
+  side?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ wide, side, children }) => (
-  <div
-    style={{
-      display: 'grid',
-      gridTemplateColumns: wide ? 'minmax(0, 2.6fr) minmax(340px, 1fr)' : '1fr',
-      gap: 16,
-      alignItems: 'start',
-    }}
-  >
-    <div style={{ minWidth: 0 }}>{children}</div>
-    <div style={{ minWidth: 0 }}>{side}</div>
+  style?: React.CSSProperties;
+}> = ({ side, children, style }) => (
+  <div className="zhul-doc-cols" style={style}>
+    <div className={side ? 'zhul-doc-cols-grid' : undefined}>
+      <div style={{ minWidth: 0 }}>{children}</div>
+      {side && <div style={{ minWidth: 0 }}>{side}</div>}
+    </div>
   </div>
 );

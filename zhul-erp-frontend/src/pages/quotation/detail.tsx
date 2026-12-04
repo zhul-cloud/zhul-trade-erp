@@ -65,7 +65,7 @@ import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
 import {
   CardTitle,
@@ -2403,6 +2403,11 @@ const QuotationDetail: React.FC = () => {
     </div>
   );
 
+  const inquiryRefs = q.inquiries.map((x) => ({
+    no: x.no,
+    href: `/inquiry/customer-inquiries/${x.id}`,
+  }));
+
   return (
     <div>
       <PageHeader
@@ -2436,14 +2441,13 @@ const QuotationDetail: React.FC = () => {
         sub={
           <>
             {q.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={q.inquiries.map((x) => ({
-                no: x.no,
-                href: `/inquiry/customer-inquiries/${x.id}`,
-              }))}
-            />{' '}
-            · {q.ownerName ?? '—'} · {formatDateTime(q.createTime).slice(0, 16)}{' '}
+            {/* 从型号直接新建的报价没有询盘，不写空的「来源单号 —」 */}
+            {hasSourceNo(inquiryRefs) && (
+              <>
+                <SourceNos mode="inline" refs={inquiryRefs} /> ·{' '}
+              </>
+            )}
+            {q.ownerName ?? '—'} · {formatDateTime(q.createTime).slice(0, 16)}{' '}
             创建
             {q.copiedFromNo && (
               <>
@@ -2476,6 +2480,7 @@ const QuotationDetail: React.FC = () => {
         <div
           style={{
             display: 'grid',
+            // lint-ui-ignore doc-columns: 编辑时的明细 + 预览面板，不是详情两栏，只在宽屏打开
             gridTemplateColumns: 'minmax(0, 2.3fr) minmax(340px, 1fr)',
             gap: 16,
             alignItems: 'start',

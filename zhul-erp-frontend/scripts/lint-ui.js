@@ -93,6 +93,9 @@ const RULE_NAMES = new Set([
   'one-primary',
   'disabled-reason',
   'link-button',
+  'doc-columns',
+  'empty-source',
+  'info-unit-pill',
 ]);
 
 /**
@@ -378,6 +381,29 @@ const LINE_RULES = [
     message:
       '毛利、净利润、毛利率、盈亏用 profitColor / useProfitColor（正常不着色，低于红线警告色，负数错误色），不用涨跌色（用户决定 5，UI-139）',
     re: /\b(deltaOf|\.of)\([^)]*(profit|Profit|margin|Margin)/,
+  },
+  {
+    id: 'doc-columns',
+    level: 'error',
+    pages: true,
+    message:
+      '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 栅格配 useWide（UI-139 第 4 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
+    re: /minmax\(0,\s*2\.\d+fr\)\s+minmax\(340px,\s*1fr\)/,
+  },
+  {
+    id: 'empty-source',
+    level: 'error',
+    message:
+      '没有来源单据的单据（兼职结算、余额提现、未认领到账、库存来源的采购退货、从型号新建的报价）页头说明行不写空的「来源单号 —」，整段不输出（UI-139 C14）。运行时为空由 SourceNos inline 保证（不传 empty 时返回空），说明行的「 · 」用 hasSourceNo 判断后拼接；本规则只兜底源码里手写的字面量',
+    re: /来源单号\s*—/,
+  },
+  {
+    id: 'info-unit-pill',
+    level: 'error',
+    pages: true,
+    message:
+      '详情页基本信息（InfoGrid）里的所属事业部写纯文字 unitName(bu, id)：信息格里的彩色标签会被当成状态；UnitPill 只用在列表的属性列（UI-139 C14）',
+    re: /value:\s*<UnitPill\b/,
   },
   {
     id: 'filler-maybe',

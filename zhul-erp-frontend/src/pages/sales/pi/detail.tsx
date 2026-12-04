@@ -67,8 +67,9 @@ import {
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
+import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
   CardTitle,
   HelpTip,
@@ -1418,6 +1419,7 @@ const PiDetail: React.FC = () => {
     r?.marginRate != null &&
     r.marginRate < src.floorMargin;
 
+  // lint-ui-ignore detail-width: 型号明细在 DocColumns 下方通栏或编辑时单栏，不在主栏（宽明细单据，1366 下可用约 980）
   const editColumns: TableColumnsType<SavePi['items'][number]> = [
     {
       title: '#',
@@ -1600,6 +1602,7 @@ const PiDetail: React.FC = () => {
     },
   ];
 
+  // lint-ui-ignore detail-width: 型号明细在 DocColumns 下方通栏或编辑时单栏，不在主栏（宽明细单据，1366 下可用约 980）
   const viewColumns: TableColumnsType<PiItem> = [
     {
       title: '#',
@@ -2732,6 +2735,11 @@ const PiDetail: React.FC = () => {
     </div>
   );
 
+  const quotationRefs = pi.quotations.map((q) => ({
+    no: q.quotationNo,
+    href: PATHS.quotation(q.id),
+  }));
+
   return (
     <div>
       <PageHeader
@@ -2766,15 +2774,13 @@ const PiDetail: React.FC = () => {
         sub={
           <>
             {pi.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={pi.quotations.map((q) => ({
-                no: q.quotationNo,
-                href: PATHS.quotation(q.id),
-              }))}
-            />{' '}
-            · {pi.ownerName ?? '—'} ·{' '}
-            {formatDateTime(pi.createTime).slice(0, 16)} 创建
+            {hasSourceNo(quotationRefs) && (
+              <>
+                <SourceNos mode="inline" refs={quotationRefs} /> ·{' '}
+              </>
+            )}
+            {pi.ownerName ?? '—'} · {formatDateTime(pi.createTime).slice(0, 16)}{' '}
+            创建
           </>
         }
         extra={actions}
@@ -2784,6 +2790,7 @@ const PiDetail: React.FC = () => {
         <div
           style={{
             display: 'grid',
+            // lint-ui-ignore doc-columns: 编辑时的明细 + 预览面板，不是详情两栏，只在宽屏打开
             gridTemplateColumns: 'minmax(0, 2.3fr) minmax(340px, 1fr)',
             gap: 16,
             alignItems: 'start',
@@ -2795,20 +2802,9 @@ const PiDetail: React.FC = () => {
       ) : pi.status !== PI_STATUS.DRAFT && !editable ? (
         // 照销售订单：上半两栏（右栏收款），明细等宽内容放下方通栏，1366 宽下明细不被挤出（复审 P18）
         <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: wide
-                ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-                : '1fr',
-              gap: 16,
-              alignItems: 'start',
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ minWidth: 0 }}>{top}</div>
-            {receiptsCard}
-          </div>
+          <DocColumns side={receiptsCard} style={{ marginBottom: 16 }}>
+            {top}
+          </DocColumns>
           {bottom}
         </>
       ) : (

@@ -251,19 +251,22 @@ const RecordsTab: React.FC = () => {
           >
             {formatAmount(r.amount, r.currencyCode)}
           </span>
-          {/* 人民币收款：到账金额按单据币种（抵扣金额），下面标实收人民币（openspec rmb-wallet-receipt） */}
-          {r.rateSource === 6 && r.receivedAmount != null && (
-            <div
-              style={{
-                ...num,
-                fontSize: 12,
-                color: palette.mute,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              人民币收款 {formatAmount(r.receivedAmount, 'CNY')}
-            </div>
-          )}
+          {/* 人民币收款：到账金额按单据币种（抵扣金额），下面标收到的人民币（openspec rmb-wallet-receipt）；
+              和右边「实收人民币」相同时不再重复写（UI-139 C14），那一列已标「人民币收款」 */}
+          {r.rateSource === 6 &&
+            r.receivedAmount != null &&
+            Number(r.receivedAmount) !== Number(r.netAmountCny) && (
+              <div
+                style={{
+                  ...num,
+                  fontSize: 12,
+                  color: palette.mute,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                人民币收款 {formatAmount(r.receivedAmount, 'CNY')}
+              </div>
+            )}
         </>
       ),
     },

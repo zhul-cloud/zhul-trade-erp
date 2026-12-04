@@ -18,12 +18,12 @@ import { DocFilesCard } from '@/components/DocFiles';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
-import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
+import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import {
   formatAmount,
   formatDateTime,
@@ -37,13 +37,13 @@ import {
   type RefundRequestItem,
   refundApi,
 } from './service';
+import { showRefundItems } from './showItems';
 
 /** 退款单详情（change finance-cash-docs）：生效后只改备注与附件，录错作废重开 */
 const RefundDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [bu] = useBusinessUnits();
   const [f, setF] = useState<Refund>();
   const [error, setError] = useState<string>();
@@ -76,6 +76,10 @@ const RefundDetail: React.FC = () => {
       ? { no: f.soNo ?? '', href: PATHS.order(f.soId) }
       : undefined;
 
+  // 只有一行后端占位行（仅退款、余额提现）时，那一行就是退款原因和金额，和基本信息重复：不显示明细卡；手填分项照常显示（UI-139 C14）
+  const items = f.items ?? [];
+  const hasModels = items.some((x) => x.lineType === 1);
+  const showItems = showRefundItems(items, f.reasonName);
   const columns: TableColumnsType<RefundRequestItem> = [
     {
       title: '#',
@@ -84,26 +88,30 @@ const RefundDetail: React.FC = () => {
       render: (_, __, i) => i + 1,
     },
     docModelColumn<RefundRequestItem>((x) => x, {
-      title: '型号 / 项目',
+      title: hasModels ? '型号 / 项目' : '项目',
       dataIndex: 'itemName',
       width: 220,
       render: (v: string, x) =>
         x.lineType === 1 ? <DocModelCell model={v} brand={x.brand} /> : v,
     }),
-    {
-      title: '数量',
-      align: 'right' as const,
-      dataIndex: 'quantity',
-      width: 70,
-      render: (v?: number) => v ?? '—',
-    },
-    {
-      title: `单价（${cur}）`,
-      align: 'right',
-      dataIndex: 'unitPrice',
-      width: 120,
-      render: (v?: number) => (v == null ? '—' : formatMoney(v)),
-    },
+    ...(hasModels
+      ? [
+          {
+            title: '数量',
+            align: 'right' as const,
+            dataIndex: 'quantity',
+            width: 70,
+            render: (v?: number) => v ?? '—',
+          },
+          {
+            title: `单价（${cur}）`,
+            align: 'right' as const,
+            dataIndex: 'unitPrice',
+            width: 120,
+            render: (v?: number) => (v == null ? '—' : formatMoney(v)),
+          },
+        ]
+      : []),
     {
       title: `金额（${cur}）`,
       align: 'right',
@@ -130,13 +138,15 @@ const RefundDetail: React.FC = () => {
             label: '金额',
             value: formatAmount(f.amount, cur),
           },
+          // 原币是人民币时和「金额」相同，不再显示（UI-139 C14）
           {
             label: '人民币',
-            value: `${formatAmount(f.amountCny, 'CNY')}${cur === 'CNY' ? '' : ` · 汇率 ${formatRate(f.exchangeRate)}`}`,
+            value: `${formatAmount(f.amountCny, 'CNY')} · 汇率 ${formatRate(f.exchangeRate)}`,
+            hidden: cur === 'CNY',
           },
           {
             label: '所属事业部',
-            value: <UnitPill info={bu} id={f.businessUnitId} />,
+            value: unitName(bu, f.businessUnitId),
             hidden: !bu.enabled,
           },
           { label: '作废原因', value: f.voidReason, hidden: valid },
@@ -147,19 +157,21 @@ const RefundDetail: React.FC = () => {
   // 明细等宽内容放两栏下方通栏，1366 宽下不被挤出（照销售订单，复审 P18）
   const wideSections = (
     <>
-      <Card style={{ padding: 20, marginBottom: 16 }}>
-        <SectionTitle extra={<b>合计 {formatAmount(f.amount, cur)}</b>}>
-          明细
-        </SectionTitle>
-        <Table<RefundRequestItem>
-          rowKey={(x) => `${x.id}`}
-          size="middle"
-          pagination={false}
-          columns={columns}
-          dataSource={f.items ?? []}
-          scroll={{ x: tableScrollX(columns) }}
-        />
-      </Card>
+      {showItems && (
+        <Card style={{ padding: 20, marginBottom: 16 }}>
+          <SectionTitle extra={<b>合计 {formatAmount(f.amount, cur)}</b>}>
+            明细
+          </SectionTitle>
+          <Table<RefundRequestItem>
+            rowKey={(x) => `${x.id}`}
+            size="middle"
+            pagination={false}
+            columns={columns}
+            dataSource={items}
+            scroll={{ x: tableScrollX(columns) }}
+          />
+        </Card>
+      )}
       <DocFilesCard
         ownerType="REFUND"
         files={f.files ?? []}
@@ -184,8 +196,13 @@ const RefundDetail: React.FC = () => {
         }
         sub={
           <>
+            {/* 余额提现没有来源单据，不写空的「来源单号 —」 */}
             {f.customerName ?? '—'} ·{' '}
-            {source ? <SourceNos mode="inline" refs={[source]} /> : '—'} ·{' '}
+            {source && (
+              <>
+                <SourceNos mode="inline" refs={[source]} /> ·{' '}
+              </>
+            )}
             <UserName value={f.createBy} /> ·{' '}
             {formatDateTime(f.createTime).slice(0, 16)} 创建
           </>
@@ -212,7 +229,6 @@ const RefundDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(f.related)} />

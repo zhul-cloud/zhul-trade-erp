@@ -131,27 +131,12 @@ const SupplierDetailPage: React.FC = () => {
         : Number(record.registeredCapital).toFixed(2);
     body = (
       <>
-        <SectionCard title="基本信息">
+        {/* 名称、编码、简称、类型、状态都在页头，不再单列「基本信息」重复一遍（UI-139 C14）；所属行业并到工商信息 */}
+        <SectionCard title="工商信息">
           <Grid>
-            <Field label="供应商编码" mono>
-              {record.supplierCode}
-            </Field>
-            <Field label="供应商名称">{record.name}</Field>
-            <Field label="供应商简称">{record.shortName}</Field>
-            <Field label="供应商类型">
-              <SupplierTypePill value={record.supplierType} />
-            </Field>
             <Field label="所属行业">
               {labelOf(INDUSTRY_OPTIONS, record.industry)}
             </Field>
-            <Field label="状态">
-              <StatusPill status={record.status} />
-            </Field>
-          </Grid>
-        </SectionCard>
-
-        <SectionCard title="工商信息">
-          <Grid>
             <Field label="统一社会信用代码" mono>
               {record.creditCode}
             </Field>

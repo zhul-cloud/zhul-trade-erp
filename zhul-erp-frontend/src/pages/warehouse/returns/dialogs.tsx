@@ -25,6 +25,14 @@ import { formatAmount } from '@/utils/format';
 import { AttachmentWall } from '../components';
 import type { Attachment } from '../service';
 
+/** 处理去向每行的列：去向、数量、供应商、关联采购订单、说明、删除（弹窗 880 宽，内容区约 808） */
+const DISPOSE_GRID: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: '120px 96px 190px 140px minmax(120px, 1fr) 32px',
+  gap: 8,
+  alignItems: 'center',
+};
+
 export const DISP_OPTIONS = [
   { value: DISP.SUPPLIER, label: '退回供应商' },
   { value: DISP.HOLD, label: '转可用库存' },
@@ -303,6 +311,8 @@ export const DisposeModal: React.FC<{
               {i.unitCost != null &&
                 ` · 原采购成本 ${formatAmount(i.unitCost, 'CNY')} / 个`}
             </div>
+            {/* 每行同一套列：去向、数量、供应商、关联采购订单、说明。上方一行列名（UI-139：原来每行都没有字段名，
+                数量框里一个「1」看不出是件数）；供应商下拉占满自己的格子，不再盖住后面的采购订单号 */}
             <div
               style={{
                 border: `1px solid ${palette.hairline}`,
@@ -310,18 +320,27 @@ export const DisposeModal: React.FC<{
                 padding: '4px 12px',
               }}
             >
+              <div
+                style={{
+                  ...DISPOSE_GRID,
+                  padding: '8px 0 2px',
+                  fontSize: 12,
+                  color: palette.mute,
+                }}
+              >
+                <span>去向</span>
+                <span>数量</span>
+                <span>供应商</span>
+                <span>关联采购订单</span>
+                <span>说明</span>
+                <span />
+              </div>
               {rows
                 .filter((r) => r.itemId === i.id)
                 .map((r) => (
                   <div
                     key={r.key}
-                    style={{
-                      display: 'flex',
-                      gap: 8,
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      padding: '8px 0',
-                    }}
+                    style={{ ...DISPOSE_GRID, padding: '6px 0' }}
                   >
                     <Select
                       value={r.disposition}
@@ -339,7 +358,7 @@ export const DisposeModal: React.FC<{
                         })
                       }
                       options={DISP_OPTIONS}
-                      style={{ width: 130 }}
+                      style={{ width: '100%' }}
                       aria-label="去向"
                     />
                     <InputNumber<number>
@@ -347,39 +366,48 @@ export const DisposeModal: React.FC<{
                       precision={0}
                       value={r.quantity}
                       onChange={(v) => set(r.key, { quantity: v ?? 0 })}
-                      style={{ width: 80 }}
+                      suffix="件"
+                      style={{ width: '100%' }}
                       aria-label="数量"
                     />
-                    {r.disposition === DISP.SUPPLIER && (
+                    {r.disposition === DISP.SUPPLIER ? (
                       <>
-                        <div style={{ width: 190 }}>
-                          <SupplierPicker
-                            value={r.supplierId}
-                            label={r.supplierName}
-                            onChange={(id, name) =>
-                              set(r.key, {
-                                supplierId: id,
-                                supplierName: name,
-                                // 换了供应商就不再关联原采购订单
-                                poId:
-                                  id === i.supplierId
-                                    ? (i.poId ?? undefined)
-                                    : undefined,
-                                poNo: id === i.supplierId ? i.poNo : undefined,
-                              })
-                            }
-                          />
-                        </div>
+                        <SupplierPicker
+                          value={r.supplierId}
+                          label={r.supplierName}
+                          style={{ width: '100%', minWidth: 0 }}
+                          aria-label="供应商"
+                          onChange={(id, name) =>
+                            set(r.key, {
+                              supplierId: id,
+                              supplierName: name,
+                              // 换了供应商就不再关联原采购订单
+                              poId:
+                                id === i.supplierId
+                                  ? (i.poId ?? undefined)
+                                  : undefined,
+                              poNo: id === i.supplierId ? i.poNo : undefined,
+                            })
+                          }
+                        />
                         <span
                           style={{
-                            width: 150,
                             fontSize: 13,
+                            minWidth: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
                             color: r.poNo ? palette.ink : palette.mute,
                           }}
                           title="关联的采购订单（原订单型号的采购订单）"
                         >
-                          {r.poNo ?? '不关联采购订单'}
+                          {r.poNo ?? '不关联'}
                         </span>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ color: palette.mute }}>—</span>
+                        <span style={{ color: palette.mute }}>—</span>
                       </>
                     )}
                     <Input
@@ -387,9 +415,8 @@ export const DisposeModal: React.FC<{
                       maxLength={300}
                       onChange={(e) => set(r.key, { remark: e.target.value })}
                       placeholder={
-                        r.disposition === DISP.SCRAP ? '报废原因' : '说明'
+                        r.disposition === DISP.SCRAP ? '报废原因' : '选填'
                       }
-                      style={{ flex: 1, minWidth: 140 }}
                       aria-label="说明"
                     />
                     <Button

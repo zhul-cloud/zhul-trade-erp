@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import SourceNos, { listHref } from './SourceNos';
+import SourceNos, { hasSourceNo, listHref } from './SourceNos';
 
 jest.mock('@umijs/max', () => {
   const R = jest.requireActual('react');
@@ -53,6 +53,25 @@ it('没有来源时显示占位，如手动创建', () => {
   expect(
     mount({ refs: [{ no: undefined }], empty: '手动创建' }).textContent,
   ).toBe('手动创建');
+});
+
+it('表头没有来源且没传 empty 时不渲染，不写「来源单号 —」（UI-139 C14）', () => {
+  expect(mount({ mode: 'inline', refs: [{ no: undefined }] }).textContent).toBe(
+    '',
+  );
+  expect(mount({ mode: 'inline', refs: [] }).textContent).toBe('');
+  expect(hasSourceNo([{ no: undefined }, {}])).toBe(false);
+  expect(hasSourceNo([{ no: 'PR1' }])).toBe(true);
+});
+
+it('表头没有来源但传了 empty 时写明，如销售订单的手动创建', () => {
+  expect(
+    mount({ mode: 'inline', refs: [], empty: '手动创建' }).textContent,
+  ).toBe('来源单号 手动创建');
+});
+
+it('列表里没有来源默认显示「—」', () => {
+  expect(mount({ refs: [] }).textContent).toBe('—');
 });
 
 it('没有详情页的单据链到列表并按单号筛选', () => {

@@ -77,5 +77,11 @@ public class PurchaseReturnVO {
         private String stockStatusName;
         private Long discrepancyId;
         private String discrepancyName;
+        /**
+         * 采购单价（原币，同单据 currencyCode，取对应采购订单行的单价）与退货金额 = 单价 × 数量，HALF_UP 保留 2 位；
+         * 只在详情返回，没有采购订单行时为空（UI-139 第 4 批：寄出前看得到这次退货值多少）
+         */
+        private BigDecimal unitPrice;
+        private BigDecimal amount;
     }
 }

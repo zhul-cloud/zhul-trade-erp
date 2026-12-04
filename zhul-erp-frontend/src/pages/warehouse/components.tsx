@@ -10,12 +10,14 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import type { Tone } from '@/pages/inquiry/shared/constants';
+import { poRefTone } from '@/pages/purchase/components';
 import {
   AS_STATUS_TONE,
   RQ_STATUS_TONE,
   TH_STATUS_TONE,
 } from '@/pages/sales/after-sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { docHref } from './inventoryService';
 import {
   type Attachment,
   attachmentApi,
@@ -79,7 +81,7 @@ const DOC_META: Record<
   string,
   {
     label: string;
-    href?: (id: number, no: string) => string;
+    href?: (id: number, no: string) => string | undefined;
     tones?: Record<number, Tone>;
   }
 > = {
@@ -177,6 +179,12 @@ const DOC_META: Record<
     href: (id) => DOC_PATHS.otherIncome(id),
     tones: { 1: 'green', 2: 'mute' },
   },
+  // 成本调整单、其他出库单等的来源单据（UI-139 C14：来源单据放进关联单据卡）
+  // 地址复用库存流水的 docHref，不两处维护
+  RR: { label: '退货入库单', href: (id) => docHref('RR', id) },
+  PR: { label: '采购退货单', href: (id) => docHref('PR', id) },
+  OO: { label: '其他出库单', href: (id) => docHref('OO', id) },
+  CA: { label: '成本调整单', href: (id) => docHref('CA', id) },
 };
 
 /** 后端返回的关联单据转为关联单据卡片的行 */
@@ -196,7 +204,12 @@ export const relatedRows = (
       no: r.no,
       href: m?.href?.(r.id, r.no),
       statusName: r.statusName,
-      tone: r.status != null ? (m?.tones?.[r.status] ?? 'accent') : undefined,
+      tone:
+        r.status == null
+          ? undefined
+          : r.type === 'PO'
+            ? poRefTone(r.status, r.statusName)
+            : (m?.tones?.[r.status] ?? 'accent'),
     };
   });
 
@@ -333,9 +346,14 @@ export const MediaTile: React.FC<{
 }> = ({ attachment, label, size = 76, onOpen, onRemove }) => {
   const { palette } = useAppTheme();
   const [thumb, setThumb] = useState<string>();
+  // 缩略图取不到（请求失败）或取到的不是能显示的图片（文件缺失、格式坏了）时统一回退：
+  // 文件类型图标加「无法预览」（UI-139 C14：原来一处是空白方块、一处只有图标，看不出是加载失败）
+  const [failed, setFailed] = useState(false);
   const video = attachment.kind === 2;
   const file = attachment.kind === 3;
   useEffect(() => {
+    setFailed(false);
+    setThumb(undefined);
     if (video || file) return undefined;
     let url: string | undefined;
     let alive = true;
@@ -346,12 +364,13 @@ export const MediaTile: React.FC<{
         if (alive) setThumb(u);
         else URL.revokeObjectURL(u);
       })
-      .catch(() => setThumb(undefined));
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
   }, [attachment.id, video, file]);
+  const showThumb = !!thumb && !failed;
   return (
     <div style={{ position: 'relative', width: size, height: size }}>
       <button
@@ -364,9 +383,7 @@ export const MediaTile: React.FC<{
           height: '100%',
           borderRadius: 10,
           border: `1px solid ${palette.hairline}`,
-          background: thumb
-            ? `center / cover no-repeat url("${thumb}")`
-            : palette.inset,
+          background: palette.inset,
           color: palette.sub,
           cursor: 'pointer',
           display: 'grid',
@@ -375,7 +392,14 @@ export const MediaTile: React.FC<{
           overflow: 'hidden',
         }}
       >
-        {!thumb && (
+        {showThumb ? (
+          <img
+            src={thumb}
+            alt=""
+            onError={() => setFailed(true)}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        ) : (
           <span style={{ display: 'grid', placeItems: 'center', gap: 2 }}>
             {video ? (
               <CirclePlay size="1em" style={{ fontSize: 22 }} />
@@ -384,7 +408,13 @@ export const MediaTile: React.FC<{
             ) : (
               <Image size="1em" style={{ fontSize: 20 }} />
             )}
-            {label && <span style={{ fontSize: 12 }}>{label}</span>}
+            {failed ? (
+              <span style={{ fontSize: 12, color: palette.mute }}>
+                无法预览
+              </span>
+            ) : (
+              label && <span style={{ fontSize: 12 }}>{label}</span>
+            )}
           </span>
         )}
       </button>

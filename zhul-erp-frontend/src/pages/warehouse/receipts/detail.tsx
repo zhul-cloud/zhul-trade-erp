@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis } from 'lucide-react';
@@ -14,11 +14,10 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
@@ -44,7 +43,6 @@ const ReceiptDetailPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [d, setD] = useState<Detail>();
   const [error, setError] = useState<string>();
   const [reversing, setReversing] = useState(false);
@@ -176,11 +174,18 @@ const ReceiptDetailPage: React.FC = () => {
         sub={
           <>
             {r.supplierName ?? '—'} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[{ no: r.sdNo, href: DOC_PATHS.shipment(r.shipmentId) }]}
-            />{' '}
-            · {r.receivedByName ?? '—'} ·{' '}
+            {hasSourceNo([{ no: r.sdNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    { no: r.sdNo, href: DOC_PATHS.shipment(r.shipmentId) },
+                  ]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {r.receivedByName ?? '—'} ·{' '}
             {formatDateTime(r.createTime).slice(0, 16)} 创建
           </>
         }
@@ -214,7 +219,6 @@ const ReceiptDetailPage: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={related} />
@@ -222,30 +226,9 @@ const ReceiptDetailPage: React.FC = () => {
           </>
         }
       >
+        {/* 采购订单、发货单在页头「来源单号」和关联单据卡，基本信息只放本单事实（UI-139 C14） */}
         <InfoGrid
           items={[
-            {
-              label: '采购订单',
-              value: (
-                <Link
-                  to={WAREHOUSE_PATHS.order(r.poId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {r.poNo}
-                </Link>
-              ),
-            },
-            {
-              label: '发货单',
-              value: (
-                <Link
-                  to={DOC_PATHS.shipment(r.shipmentId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {r.sdNo}
-                </Link>
-              ),
-            },
             { label: '收货日期', value: r.receivedDate },
             { label: '收货人', value: r.receivedByName },
             { label: '冲销原因', value: r.reverseReason, hidden: valid },

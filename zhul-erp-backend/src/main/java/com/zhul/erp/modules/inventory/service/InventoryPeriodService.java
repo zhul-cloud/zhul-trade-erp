@@ -140,6 +140,7 @@ public class InventoryPeriodService {
         v.setStockAdjustAmount(sum(ledger, LedgerRowVO::getAdjustAmount));
         v.setClosingAmount(sum(ledger, LedgerRowVO::getClosingAmount));
         BigDecimal[] split = adjustSplit(m);
+        v.setAdjustStockAmount(split[0]);
         v.setAdjustCogsAmount(split[1]);
         v.setAdjustOtherAmount(split[2]);
         if (closed) {
