@@ -1080,6 +1080,51 @@ describe('lint:ui 复审补充', () => {
     ).not.toContain('cancel-text:error');
   });
 
+  it('页签短名不只写型号或月份（UI-139）', () => {
+    // 拆开写，免得测试本身被当成模板占位符
+    const tpl = (a) => '`' + a + '`';
+    expect(rules('usePageTitle(data?.model);')).toContain('tab-label:error');
+    expect(
+      rules(
+        'usePageTitle(month ? ' +
+          tpl('$' + '{month} 库存月结') +
+          ' : undefined, month);',
+      ),
+    ).toContain('tab-label:error');
+    expect(
+      rules(
+        'usePageTitle(data ? ' +
+          tpl('视频任务 $' + '{data.model}') +
+          ' : undefined, data?.model ?? undefined);',
+      ),
+    ).toContain('tab-label:error');
+    expect(rules('usePageTitle(d ? modelName(d) : undefined);')).toContain(
+      'tab-label:error',
+    );
+    expect(rules('usePageTitle(' + tpl('$' + '{p.model}') + ');')).toContain(
+      'tab-label:error',
+    );
+    // 带模块前缀、单号、名称都不报
+    expect(
+      rules(
+        'usePageTitle(month ? ' +
+          tpl('$' + '{month} 库存月结') +
+          ' : undefined, month ? ' +
+          tpl('月结 $' + '{month}') +
+          ' : undefined);',
+      ),
+    ).not.toContain('tab-label:error');
+    expect(
+      rules(
+        'usePageTitle(o ? ' +
+          tpl('销售订单 $' + '{o.soNo}') +
+          ' : undefined, o?.soNo);',
+      ),
+    ).not.toContain('tab-label:error');
+    expect(rules("usePageTitle('分配规则');")).not.toContain('tab-label:error');
+    expect(rules('usePageTitle(p?.name);')).not.toContain('tab-label:error');
+  });
+
   it('数值负号用半角，算式运算符不管（UI-139）', () => {
     expect(rules("{v > 0 ? '+' : '−'}")).toContain('minus-sign:error');
     // 拆开写，免得测试本身被当成模板占位符

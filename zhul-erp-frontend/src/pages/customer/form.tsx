@@ -472,8 +472,11 @@ const CustomerFormPage: React.FC = () => {
 
   // ---------------- 渲染
   const title = editing ? '编辑客户' : '新增客户';
-  // 标签与返回条显示页面自己的标题（audit UI-059）
-  usePageTitle(title);
+  // 标签与返回条显示页面自己的标题（audit UI-059）；编辑时带上客户名，几张编辑页同时打开分得清（UI-139）
+  usePageTitle(
+    editing && record ? `编辑客户 · ${record.displayName}` : title,
+    editing && record ? `编辑 ${record.displayName}` : undefined,
+  );
   const grid: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns:

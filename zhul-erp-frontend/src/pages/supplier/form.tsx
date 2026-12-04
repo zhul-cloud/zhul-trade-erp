@@ -307,8 +307,11 @@ const SupplierFormPage: React.FC = () => {
   };
 
   const title = editing ? '编辑供应商' : '新增供应商';
-  // 标签与返回条显示页面自己的标题（audit UI-059）
-  usePageTitle(title);
+  // 标签与返回条显示页面自己的标题（audit UI-059）；编辑时带上供应商名，几张编辑页同时打开分得清（UI-139）
+  usePageTitle(
+    editing && record ? `编辑供应商 · ${record.name}` : title,
+    editing && record ? `编辑 ${record.name}` : undefined,
+  );
   const grid: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns:

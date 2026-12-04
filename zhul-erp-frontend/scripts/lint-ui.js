@@ -89,6 +89,7 @@ const RULE_NAMES = new Set([
   'view-only-actions',
   'filter-placeholder',
   'count-left',
+  'tab-label',
 ]);
 
 /**
@@ -426,6 +427,8 @@ const MSG = {
     '状态、属性标签只用公共 Pill（语义色浅底 + 文字，属性按 D75 用属性色或 gray），不用 antd Tag 的 color；可关闭的筛选胶囊（closable）、勾选标签 Tag.CheckableTag 不受限（UI-139）',
   cancelText:
     '弹窗页脚的「取消」用默认按钮（描边），与 antd Modal 自带页脚一致，不写 type="text"（UI-139）',
+  tabLabel:
+    '页签短名只写型号或月份时，同型号、同月份的几个页面标签同名（视频任务与发品任务、库存月结与业务凭证）：写成「模块前缀 + 标识」，如完整标题「视频任务 型号」、标签「视频 型号」（UI-139）',
   color: '页面里不写死颜色，用 useAppTheme().palette 的令牌',
   header:
     '旧页头与面包屑：改用 ListLayout 的 PageHeader（不带说明文字），不显示面包屑',
@@ -959,6 +962,54 @@ function checkSource(src, rel) {
     );
     if (before)
       push('required-star', 'error', MSG.requiredStar, lineOf(n.getStart(sf)));
+  });
+
+  // 页签短名（usePageTitle 第二个参数，没有时用第一个）只写型号或月份：要带模块前缀
+  const bareLabel = (e) => {
+    if (!e) return false;
+    if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e))
+      return bareLabel(e.expression);
+    if (ts.isConditionalExpression(e))
+      return bareLabel(e.whenTrue) || bareLabel(e.whenFalse);
+    if (
+      ts.isBinaryExpression(e) &&
+      [
+        ts.SyntaxKind.QuestionQuestionToken,
+        ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.AmpersandAmpersandToken,
+      ].includes(e.operatorToken.kind)
+    )
+      return (
+        bareLabel(e.right) ||
+        (e.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
+          bareLabel(e.left))
+      );
+    // 只有占位、没有文字的模板：`${model}`
+    if (ts.isTemplateExpression(e))
+      return (
+        !e.head.text.trim() &&
+        e.templateSpans.every((sp) => !sp.literal.text.trim()) &&
+        e.templateSpans.some((sp) => bareLabel(sp.expression))
+      );
+    if (ts.isCallExpression(e))
+      return /^modelName$/.test(e.expression.getText(sf));
+    const name = ts.isIdentifier(e)
+      ? e.text
+      : ts.isPropertyAccessExpression(e)
+        ? e.name.text
+        : '';
+    return /^(model|month|mpn|mpnDisplay|mpnRaw|period)$/.test(name);
+  };
+  walk(sf, (n) => {
+    if (
+      !ts.isCallExpression(n) ||
+      !ts.isIdentifier(n.expression) ||
+      n.expression.text !== 'usePageTitle'
+    )
+      return;
+    const label = n.arguments[1] ?? n.arguments[0];
+    if (bareLabel(label))
+      push('tab-label', 'error', MSG.tabLabel, lineOf(n.getStart(sf)));
   });
 
   // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮

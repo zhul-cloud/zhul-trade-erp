@@ -4,8 +4,6 @@ import {
   CalendarCheck,
   ClipboardCheck,
   Compass,
-  FileText,
-  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -234,18 +232,19 @@ export const EvidenceText: React.FC<{ d: Demand }> = ({ d }) => {
 
 // ---------------------------------------------------------------- 顶部链路
 
-/** 五个板块（与作战地图一致），第 4–5 步未上线 */
+/**
+ * 作战地图的板块，只列已上线的前三步；第 4 步「报价与订单」、第 5 步「复盘补全」上线后再加回来
+ * （规范「未上线功能不预置入口」，UI-139）
+ */
 const BOARDS = [
   { key: 'intel', name: '需求情报', icon: <Compass size="1em" /> },
   { key: 'cover', name: '供应覆盖', icon: <ShieldCheck size="1em" /> },
   { key: 'dev', name: '供应商开发', icon: <ClipboardCheck size="1em" /> },
-  { key: 'order', name: '报价与订单', icon: <FileText size="1em" /> },
-  { key: 'review', name: '复盘补全', icon: <RefreshCw size="1em" /> },
 ];
 
 export type FlowView = 'today' | 'intel' | 'cover' | 'dev';
 
-/** 顶部链路：今日待办 + 作战地图五个板块，已开放需求情报、供应覆盖、供应商开发；与客户跟进同一个 FlowStrip */
+/** 顶部链路：今日待办 + 作战地图已开放的需求情报、供应覆盖、供应商开发；与客户跟进同一个 FlowStrip */
 export const SupplyFlow: React.FC<{
   overview?: Overview;
   /** 概览取数失败的原因，有值时显示失败与重试（audit UI-091） */
@@ -298,7 +297,7 @@ export const SupplyFlow: React.FC<{
   return (
     <FlowStrip
       title="跟进板块"
-      loop="复盘回到第 1 步"
+      // 回环「复盘回到第 1 步」等第 5 步复盘上线后再写
       active={active}
       onSelect={(k) => onSelect(k as FlowView)}
       lead={{

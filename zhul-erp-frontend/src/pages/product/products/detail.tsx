@@ -278,7 +278,8 @@ const DetailInner: React.FC = () => {
   const [product, setProduct] = useState<Product>();
   // 展示型号为空时退回原始型号，标题、标签名都不留空（ui-redesign R8-4）
   const model = product ? product.mpnDisplay || product.mpnRaw : undefined;
-  usePageTitle(model ? `商品 ${model}` : undefined, model);
+  // 标签也写「商品 型号」：只写型号时和同型号的视频、发品详情同名（UI-139）
+  usePageTitle(model ? `商品 ${model}` : undefined);
   // 维护方：平台账号，或商品属于本租户（后端按归属算出 editable）；修改还需「编辑商品」按钮权限
   const maintainer = !!product?.editable;
   const canEdit = maintainer && !!access['product:product:edit'];

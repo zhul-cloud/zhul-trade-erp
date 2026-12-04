@@ -25,6 +25,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
+import { Dropzone } from '@/components/Dropzone';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -316,8 +317,10 @@ const RegisterModal: React.FC<{
       </div>
       <div style={{ marginTop: 12 }}>
         <FieldLabel hint="最多 5 个">附件</FieldLabel>
-        <Upload.Dragger
+        <Dropzone
+          compact
           multiple
+          showUploadList
           fileList={files}
           accept=".jpg,.jpeg,.png,.pdf"
           beforeUpload={(f) => {
@@ -331,13 +334,18 @@ const RegisterModal: React.FC<{
             }
             return false;
           }}
-          onChange={({ fileList }) => setFiles(fileList.slice(0, 5))}
-          style={{ padding: '4px 0' }}
-        >
-          <span style={{ color: palette.sub }}>
-            <UploadIcon size="1em" /> 拖入或点击上传银行回单
-          </span>
-        </Upload.Dragger>
+          onChange={({ fileList }) => {
+            // 超过 5 个不静默丢掉：写明忽略了几个（UI-139）
+            if (fileList.length > 5)
+              message.warning(
+                `最多 5 个附件，已忽略后选的 ${fileList.length - 5} 个`,
+              );
+            setFiles(fileList.slice(0, 5));
+          }}
+          icon={<UploadIcon size="1em" />}
+          title="点击或拖入银行回单"
+          hint="JPG、PNG、PDF，单个不超过 10MB"
+        />
       </div>
     </Modal>
   );

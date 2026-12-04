@@ -16,7 +16,11 @@ const ListingProductDetail: React.FC = () => {
   const productId = Number(params.productId);
   const [search, setSearch] = useSearchParams();
   const [data, setData] = useState<ListingProduct>();
-  usePageTitle(data?.model);
+  // 标签短名带模块前缀：只写型号时和同型号的视频任务同名（UI-139）
+  usePageTitle(
+    data ? `发品任务 ${data.model}` : undefined,
+    data ? `发品 ${data.model}` : undefined,
+  );
   const [error, setError] = useState<string>();
 
   const load = useCallback(async () => {
