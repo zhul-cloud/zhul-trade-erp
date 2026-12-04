@@ -480,12 +480,9 @@ export const FollowupSection: React.FC<{
           在客户跟进中查看
         </Button>
       )}
+      {/* 卡内按钮用次按钮，页头只有一个主按钮（UI-139 C8） */}
       {canRecord && (
-        <Button
-          type="primary"
-          icon={<Pencil size="1em" />}
-          onClick={() => setRecording(true)}
-        >
+        <Button icon={<Pencil size="1em" />} onClick={() => setRecording(true)}>
           记一次跟进
         </Button>
       )}

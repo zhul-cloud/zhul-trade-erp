@@ -511,6 +511,8 @@ export const LogisticsCustomsCard: React.FC<{
               }
               actionText={readOnly ? undefined : '填写 HS 编码'}
               onAction={() => setEditC(true)}
+              // 按品类默认编码查到了关税参考时，卡里还有真实内容，不能折成「暂未提供」
+              collapse={!customs?.tariff}
             />
             <TariffBlock customs={customs} />
           </>

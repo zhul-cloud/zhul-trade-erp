@@ -1,6 +1,6 @@
 import { history, Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Alert, App, Button, Dropdown, Skeleton, Table, Tooltip } from 'antd';
+import { Alert, App, Button, Dropdown, Skeleton, Table } from 'antd';
 import dayjs from 'dayjs';
 import {
   ArrowLeftRight,
@@ -47,6 +47,7 @@ import {
 import { MetricGrid } from '@/components/MetricCard';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
+import { ReasonButton } from '@/components/ReasonButton';
 import RefundModal from '@/pages/finance/refunds/RefundModal';
 import { useWide } from '@/pages/inquiry/shared/components';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
@@ -502,6 +503,11 @@ const OrderDetail: React.FC = () => {
     return i < 0 ? o.steps.length : i;
   };
   const slowest = completed ? o.steps.length : rank(o.progressCode);
+  // 步骤条按型号数写「已到这一步 / 共几个型号」，下面的格子按件数，单位都写出来（UI-139：原来步骤条写「—」、
+  // 格子写「已出运 2 件」、状态写「待采购」，三种说法对不上）
+  const modelRanks = o.items
+    .filter((x) => x.quantity > 0)
+    .map((x) => rank(x.progressCode));
   const visibleSteps = [
     ...o.steps.filter((s) => s.enabled || counts.has(s.code)),
     { code: 'COMPLETED', name: '已完成', enabled: true },
@@ -510,7 +516,10 @@ const OrderDetail: React.FC = () => {
   // 之前的步骤主题色实底加对勾；当前步实底加外圈；已有部分型号先走到的后续步骤只描边、写型号数，不算当前；未到的浅灰
   // 多个型号分散在几步时，原来每一步都实底高亮，看不出订单停在哪一步
   const stepper = active && (
-    <Section title="订单进度" help="订单状态取进度最慢的型号">
+    <Section
+      title="订单进度"
+      help="步骤条按型号数：每一步写已走到这一步的型号数 / 型号总数，订单状态取进度最慢的型号；下面的格子按件数，部分出运的型号也算进件数"
+    >
       <ol
         style={{
           display: 'flex',
@@ -528,18 +537,16 @@ const OrderDetail: React.FC = () => {
           // 部分型号已走到这一步（订单整体还没到）
           const ahead = !completed && r > slowest && count > 0;
           const on = reached || current;
+          // 已走到这一步及以后的型号数：可见文字和读屏共用同一个数，口径一致
+          const arrived = completed
+            ? modelRanks.length
+            : modelRanks.filter((x) => x >= r).length;
           return (
             <li
               key={s.code}
               aria-current={current ? 'step' : undefined}
-              aria-label={`${s.name}：${
-                reached
-                  ? '已完成'
-                  : current
-                    ? `当前${count ? `，${count} 个型号` : ''}`
-                    : ahead
-                      ? `${count} 个型号已到这一步`
-                      : '未开始'
+              aria-label={`${s.name}：${arrived}/${modelRanks.length} 个型号已到这一步${
+                current ? '，当前步' : reached ? '，已完成' : ''
               }`}
               style={{
                 flex: 1,
@@ -613,7 +620,7 @@ const OrderDetail: React.FC = () => {
                   color: current || ahead ? palette.link : palette.mute,
                 }}
               >
-                {(current || ahead) && count > 0 ? `${count} 个型号` : '—'}
+                {`${arrived}/${modelRanks.length} 个型号`}
               </span>
             </li>
           );
@@ -1007,9 +1014,7 @@ const OrderDetail: React.FC = () => {
         </Button>
       </Dropdown>
       {canProgress && (
-        <Button type="primary" onClick={() => setDialog('progress')}>
-          更新进度
-        </Button>
+        <Button onClick={() => setDialog('progress')}>更新进度</Button>
       )}
     </div>
   );
@@ -1377,9 +1382,9 @@ const OrderDetail: React.FC = () => {
               登记平台收款
             </Button>
           )}
+          {/* 卡内按钮用次按钮，页头「发货通知」是这一页的主操作（UI-139 C8） */}
           {canConfirm && (
             <Button
-              type="primary"
               icon={<Landmark size="1em" />}
               onClick={() => setDialog('confirm')}
             >
@@ -1864,7 +1869,7 @@ const OrderDetail: React.FC = () => {
               {x.asNo}
             </button>
             <Pill tone={LEVEL_TONE[x.levelCode] ?? 'gray'}>
-              {levelShort(x.levelCode, x.levelName)}
+              {levelShort(x.levelCode)}
             </Pill>
             <span
               style={{
@@ -1956,6 +1961,31 @@ const OrderDetail: React.FC = () => {
     else if (key === 'delete') setDeleteOpen(true);
   };
 
+  // 发货通知只能发已入库的货：每个型号都有采购跟踪、在仓件数都是 0 时置灰写原因，
+  // 不让人点进弹窗才看到「可出库 0」（UI-139 C8）。系统外采购的型号不知道到货情况，照常可点。
+  // 在仓件数照弹窗的可出库数（OutboundService.noticeForm）按 min(已收货, 型号数量) 算，不用 goodsInWarehouse：
+  // 后者按需采购数量封顶，部分型号不需采购又多收了货时会是 0，而弹窗里其实还有可出库的货
+  const noStock = o.items.every(
+    (i) =>
+      i.purchaseTracked &&
+      Math.min(i.purchaseReceivedQty ?? 0, i.quantity) -
+        (i.goodsHanded ?? 0) -
+        (i.goodsShipped ?? 0) <=
+        0,
+  );
+  const allOut =
+    noStock &&
+    o.items.every(
+      (i) =>
+        (i.goodsShipped ?? 0) + (i.goodsHanded ?? 0) >=
+        i.quantity - (i.notNeededQty ?? 0),
+    );
+  const noticeReason = noStock
+    ? allOut
+      ? '货都已出库'
+      : '还没有入库的货，到货入库后才能发货通知'
+    : undefined;
+
   const headerActions = (
     <>
       {tracking && access.salesAfterSales && (
@@ -1969,22 +1999,17 @@ const OrderDetail: React.FC = () => {
         </Button>
       )}
       {tracking && o.trackable && (
-        <Tooltip
-          title={o.completable ? undefined : '所有型号都出运后才能确认收货'}
+        <ReasonButton
+          type="text"
+          icon={<Check size={16} />}
+          disabledReason={
+            o.completable ? undefined : '所有型号都出运后才能确认收货'
+          }
+          style={o.completable ? { color: palette.link } : undefined}
+          onClick={complete}
         >
-          {/* 置灰按钮收不到悬停和焦点，外包一层可聚焦的元素挂提示 */}
-          <span tabIndex={o.completable ? undefined : 0}>
-            <Button
-              type="text"
-              icon={<Check size={16} />}
-              disabled={!o.completable}
-              style={o.completable ? { color: palette.link } : undefined}
-              onClick={complete}
-            >
-              客户已收货
-            </Button>
-          </span>
-        </Tooltip>
+          客户已收货
+        </ReasonButton>
       )}
       {menuItems.length > 0 && (
         <Dropdown
@@ -2001,13 +2026,14 @@ const OrderDetail: React.FC = () => {
         </Dropdown>
       )}
       {tracking && o.trackable && access['sales:order:ship-notice'] && (
-        <Button
+        <ReasonButton
           type="primary"
           icon={<Send size={16} />}
+          disabledReason={noticeReason}
           onClick={() => setDialog('notice')}
         >
           发货通知
-        </Button>
+        </ReasonButton>
       )}
     </>
   );

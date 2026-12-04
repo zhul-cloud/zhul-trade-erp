@@ -28,6 +28,7 @@ import { MONO_FONT } from '@/theme/fonts';
 import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import React, { useEffect, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
+import { ReasonButton } from '@/components/ReasonButton';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
@@ -459,8 +460,11 @@ export const UploadDrawer: React.FC<{
             )}
             <span style={{ flex: 1 }} />
             <Button onClick={close}>取消</Button>
-            <Tooltip
-              title={
+            <ReasonButton
+              type="primary"
+              loading={loading}
+              disabled={confirmable === 0}
+              disabledReason={
                 canConfirm
                   ? undefined
                   : ai
@@ -469,17 +473,11 @@ export const UploadDrawer: React.FC<{
                       ? '需要「商品内容维护」和「营销内容维护」两个权限'
                       : `没有「${entry === 'facts' ? '商品内容维护' : '营销内容维护'}」权限`
               }
+              onClick={confirm}
             >
-              <Button
-                type="primary"
-                loading={loading}
-                disabled={!canConfirm || confirmable === 0}
-                onClick={confirm}
-              >
-                {combined ? '写入并自动审核' : '写入'} {confirmable}{' '}
-                {previews.length > files.length ? '项' : '个文件'}
-              </Button>
-            </Tooltip>
+              {combined ? '写入并自动审核' : '写入'} {confirmable}{' '}
+              {previews.length > files.length ? '项' : '个文件'}
+            </ReasonButton>
           </div>
         ) : null
       }

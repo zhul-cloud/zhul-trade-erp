@@ -90,6 +90,9 @@ const RULE_NAMES = new Set([
   'filter-placeholder',
   'count-left',
   'help-line',
+  'one-primary',
+  'disabled-reason',
+  'link-button',
 ]);
 
 /**
@@ -403,6 +406,14 @@ const MSG = {
     '用了「创建」「更新」列（auditColumns）的列表要接列设置 useColumnSettings：这两列默认收起，用户可从「列」按钮打开（ui-redesign D55）',
   tableSwitch:
     '列表行里的启用 / 停用开关用公共 StatusSwitch（小号、跟主题色、读屏文字、不触发整行点击、值没变不回调，D48）',
+  onePrimary:
+    '页头最多一个主按钮（UI-139 C8）：当前这一步该做的事用主按钮，按单据状态切换，做不了时置灰写原因（ReasonButton 的 disabledReason）；其余常用操作用文字按钮（1–2 个），低频与危险操作收进 MoreActions。互斥的条件分支只算一个；确需例外写 lint-ui-ignore one-primary 说明',
+  disabledReason:
+    '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
+  linkButton:
+    '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
+  calloutPrimary:
+    '提醒条（Callout）里的按钮用次按钮（默认或文字按钮），主按钮留给页头当前这一步（UI-139 C8）；确需例外写 lint-ui-ignore one-primary 说明',
   viewOnlyActions:
     '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
@@ -799,6 +810,279 @@ function checkSource(src, rel) {
         MSG.viewOnlyActions,
         lineOf(n.getStart(sf)),
       );
+  });
+
+  // 页头与提醒条的主按钮（UI-139 C8）：PageHeader 的 extra 里最多一个主按钮，Callout 的 extra 里不放主按钮。
+  // 互斥的条件分支（a ? <主> : <主>）、组件里不同的 return 只算较多的一支；extra 写成同文件的变量或组件时顺着找；
+  // 弹窗、抽屉、下拉里的按钮不算页头按钮。只认写死的 type="primary"
+  {
+    // 变量、组件按所在作用域（最近的函数体或文件）登记：同一文件几个组件都声明 actions 时，
+    // 从引用处向外逐层找，取最近的那个，不会顺着别的组件里的同名变量找错
+    const scopeOf = (n) => {
+      let p = n.parent;
+      while (p && !ts.isFunctionLike(p) && !ts.isSourceFile(p)) p = p.parent;
+      return p;
+    };
+    const decls = new Map();
+    const declare = (name, node, at) => {
+      if (!decls.has(name)) decls.set(name, []);
+      decls.get(name).push({ node, scope: scopeOf(at) });
+    };
+    walk(sf, (n) => {
+      if (
+        ts.isVariableDeclaration(n) &&
+        ts.isIdentifier(n.name) &&
+        n.initializer
+      )
+        declare(n.name.text, n.initializer, n);
+      else if (ts.isFunctionDeclaration(n) && n.name && n.body)
+        declare(n.name.text, n, n);
+    });
+    const lookup = (name, from) => {
+      const list = decls.get(name);
+      if (!list) return undefined;
+      for (let p = from; p; p = p.parent) {
+        if (!ts.isFunctionLike(p) && !ts.isSourceFile(p)) continue;
+        const hit = list.find((d) => d.scope === p);
+        if (hit) return hit.node;
+      }
+      return undefined;
+    };
+    const OVERLAY = /^(Modal|Drawer|ModalForm|DrawerForm|Dropdown|Popover)$/;
+    const isPrimary = (el) =>
+      /Button$/.test(tagName(el)) &&
+      attrs(el).some(
+        (a) => attrName(a) === 'type' && stringOf(a.initializer) === 'primary',
+      );
+    const fnCount = (fn, seenNames) => {
+      if (fn.body && !ts.isBlock(fn.body)) return count(fn.body, seenNames);
+      let best = 0;
+      const visit = (x) => {
+        if (ts.isFunctionLike(x) && x !== fn) return;
+        if (ts.isReturnStatement(x))
+          best = Math.max(best, count(x.expression, seenNames));
+        else ts.forEachChild(x, visit);
+      };
+      if (fn.body) ts.forEachChild(fn.body, visit);
+      return best;
+    };
+    const resolve = (name, from, seenNames) => {
+      const d = lookup(name, from);
+      if (!d || seenNames.has(name)) return 0;
+      const next = new Set(seenNames).add(name);
+      if (
+        ts.isArrowFunction(d) ||
+        ts.isFunctionExpression(d) ||
+        ts.isFunctionDeclaration(d)
+      )
+        return fnCount(d, next);
+      return count(d, next);
+    };
+    const count = (node, seenNames = new Set()) => {
+      if (!node) return 0;
+      if (ts.isConditionalExpression(node))
+        return Math.max(
+          count(node.whenTrue, seenNames),
+          count(node.whenFalse, seenNames),
+        );
+      if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const el = ts.isJsxElement(node) ? node.openingElement : node;
+        const name = tagName(el);
+        if (OVERLAY.test(name)) return 0;
+        let c = isPrimary(el) ? 1 : 0;
+        if (/^[A-Z]\w*$/.test(name) && !/Button$/.test(name))
+          c += resolve(name, el, seenNames);
+        if (ts.isJsxElement(node)) c += siblings(node.children, seenNames);
+        for (const a of attrs(el))
+          if (ts.isJsxAttribute(a) && a.initializer)
+            c += count(a.initializer, seenNames);
+        return c;
+      }
+      if (ts.isIdentifier(node)) {
+        const d = lookup(node.text, node);
+        // 只顺着找写成 JSX 的变量，不进事件处理函数
+        return d && !ts.isFunctionLike(d)
+          ? resolve(node.text, node, seenNames)
+          : 0;
+      }
+      if (ts.isJsxFragment(node)) return siblings(node.children, seenNames);
+      if (ts.isFunctionLike(node)) return 0;
+      let c = 0;
+      ts.forEachChild(node, (ch) => {
+        c += count(ch, seenNames);
+      });
+      return c;
+    };
+    // 条件的合取项：a && b && <X/> 取 [a, b]，每项记成 { eq: [左, 右, 是否相等] } 或 { is: 文本, neg }
+    const unparen = (x) =>
+      ts.isParenthesizedExpression(x) ? unparen(x.expression) : x;
+    const atoms = (cond) => {
+      const out = [];
+      const add = (x) => {
+        x = unparen(x);
+        if (ts.isBinaryExpression(x)) {
+          const k = x.operatorToken.kind;
+          if (k === ts.SyntaxKind.AmpersandAmpersandToken) {
+            add(x.left);
+            add(x.right);
+            return;
+          }
+          const eq = k === ts.SyntaxKind.EqualsEqualsEqualsToken;
+          if (eq || k === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
+            out.push({ eq: [x.left.getText(sf), [x.right.getText(sf)], eq] });
+            return;
+          }
+          // a === X || a === Y：同一个值取几个常量之一
+          if (k === ts.SyntaxKind.BarBarToken) {
+            const ors = [];
+            const flat = (y) => {
+              y = unparen(y);
+              if (
+                ts.isBinaryExpression(y) &&
+                y.operatorToken.kind === ts.SyntaxKind.BarBarToken
+              ) {
+                flat(y.left);
+                flat(y.right);
+              } else ors.push(y);
+            };
+            flat(x);
+            const lhs = ors.map((y) =>
+              ts.isBinaryExpression(y) &&
+              y.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+                ? y.left.getText(sf)
+                : null,
+            );
+            if (lhs.every((l) => l && l === lhs[0])) {
+              out.push({
+                eq: [lhs[0], ors.map((y) => y.right.getText(sf)), true],
+              });
+              return;
+            }
+          }
+        }
+        if (
+          ts.isPrefixUnaryExpression(x) &&
+          x.operator === ts.SyntaxKind.ExclamationToken
+        )
+          out.push({ is: unparen(x.operand).getText(sf), neg: true });
+        else out.push({ is: x.getText(sf), neg: false });
+      };
+      add(cond);
+      return out;
+    };
+    // 两个条件不会同时成立：同一个值等于不同常量、一个等于一个不等于同一常量、一个是 x 一个是 !x
+    const exclusive = (a, b) =>
+      a.some((x) =>
+        b.some((y) => {
+          if (x.eq && y.eq && x.eq[0] === y.eq[0]) {
+            const overlap = x.eq[1].some((v) => y.eq[1].includes(v));
+            if (x.eq[2] && y.eq[2]) return !overlap;
+            // 一个等于、一个不等于：只有单个常量且相同时互斥
+            return (
+              x.eq[2] !== y.eq[2] &&
+              x.eq[1].length === 1 &&
+              y.eq[1].length === 1 &&
+              overlap
+            );
+          }
+          return !!(x.is && y.is && x.is === y.is && x.neg !== y.neg);
+        }),
+      );
+    // 并列的子节点：写成 {条件 && …} 且条件两两互斥的只算最多的一支，其余相加
+    const siblings = (children, seenNames) => {
+      let sum = 0;
+      const guarded = [];
+      for (const ch of children) {
+        const e =
+          ts.isJsxExpression(ch) && ch.expression
+            ? unparen(ch.expression)
+            : null;
+        const c = count(ch, seenNames);
+        if (
+          c > 0 &&
+          e &&
+          ts.isBinaryExpression(e) &&
+          e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+        )
+          guarded.push({ c, conds: atoms(e.left) });
+        else sum += c;
+      }
+      const allExclusive = guarded.every((g, i) =>
+        guarded.every((h, j) => i >= j || exclusive(g.conds, h.conds)),
+      );
+      return (
+        sum +
+        (allExclusive
+          ? Math.max(0, ...guarded.map((g) => g.c))
+          : guarded.reduce((t, g) => t + g.c, 0))
+      );
+    };
+    walk(sf, (n) => {
+      const el =
+        ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+      if (!el) return;
+      const name = tagName(el);
+      if (name !== 'PageHeader' && name !== 'Callout') return;
+      const extra = attrs(el).find((a) => attrName(a) === 'extra');
+      if (!extra?.initializer) return;
+      const c = count(extra.initializer);
+      if (name === 'PageHeader' && c > 1)
+        push(
+          'one-primary',
+          'error',
+          `${MSG.onePrimary}（当前 ${c} 个）`,
+          lineOf(el.getStart(sf)),
+        );
+      else if (name === 'Callout' && c > 0)
+        push(
+          'one-primary',
+          'error',
+          MSG.calloutPrimary,
+          lineOf(el.getStart(sf)),
+        );
+    });
+  }
+
+  // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
+  const isButtonWith = (el, prop) =>
+    tagName(el) === 'Button' && attrs(el).some((a) => attrName(a) === prop);
+  walk(sf, (n) => {
+    const el =
+      ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+    if (el && isButtonWith(el, 'disabled') && isButtonWith(el, 'title'))
+      push(
+        'disabled-reason',
+        'error',
+        MSG.disabledReason,
+        lineOf(el.getStart(sf)),
+      );
+    if (!ts.isJsxElement(n)) return;
+    const outer = tagName(n.openingElement);
+    if (outer === 'Link') {
+      const inner = n.children.find(
+        (c) =>
+          (ts.isJsxElement(c) && tagName(c.openingElement) === 'Button') ||
+          (ts.isJsxSelfClosingElement(c) && tagName(c) === 'Button'),
+      );
+      if (inner)
+        push('link-button', 'error', MSG.linkButton, lineOf(n.getStart(sf)));
+      return;
+    }
+    if (outer !== 'Tooltip') return;
+    for (const c of n.children) {
+      const child = ts.isJsxElement(c)
+        ? c.openingElement
+        : ts.isJsxSelfClosingElement(c)
+          ? c
+          : null;
+      if (child && isButtonWith(child, 'disabled'))
+        push(
+          'disabled-reason',
+          'error',
+          MSG.disabledReason,
+          lineOf(n.getStart(sf)),
+        );
+    }
   });
 
   // 数字列右对齐：dataIndex 名是数量、金额、单价、笔数类（…Qty、…Amount、…Price、…Count、…Total 等）的列要写 align

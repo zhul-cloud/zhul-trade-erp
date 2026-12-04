@@ -25,6 +25,7 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { fillWidth } from '@/components/TableColumns';
 import { Card, MigratedPill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -532,11 +533,7 @@ const ShipmentDetail: React.FC = () => {
                 待确认实收，确认后才能登记出运
               </span>
               {canEdit && pending && !sh.migrated && (
-                <Button
-                  type="primary"
-                  size="small"
-                  onClick={() => setConfirming(d)}
-                >
+                <Button size="small" onClick={() => setConfirming(d)}>
                   确认实收
                 </Button>
               )}
@@ -676,15 +673,16 @@ const ShipmentDetail: React.FC = () => {
                 </Dropdown>
               )}
               {pending && (
-                <Button
+                <ReasonButton
                   type="primary"
                   icon={<Ship size={16} />}
-                  disabled={waiting.length > 0}
-                  title={waiting.length ? '直发货确认实收后才能登记出运' : ''}
+                  disabledReason={
+                    waiting.length ? '直发货确认实收后才能登记出运' : undefined
+                  }
                   onClick={() => setDialog('ship')}
                 >
                   登记出运
-                </Button>
+                </ReasonButton>
               )}
             </>
           )

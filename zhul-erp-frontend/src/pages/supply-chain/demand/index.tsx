@@ -513,7 +513,8 @@ const DemandDetailPage: React.FC = () => {
         ]
           .filter(Boolean)
           .join(' · ')}
-        // 页头操作（照销售订单详情）：记处理为主按钮，其余为文字按钮，合并重复收进「更多」
+        // 页头操作（照销售订单详情）：记处理为主按钮，改优先级、加入矩阵为文字按钮（最多两个），
+        // 暂不覆盖 / 恢复、合并重复收进「更多」（UI-139 C8：一行三处主题色抢注意力）
         extra={
           data.canEdit && (
             <>
@@ -524,23 +525,6 @@ const DemandDetailPage: React.FC = () => {
               >
                 改优先级
               </Button>
-              {d.status === DEMAND.PAUSED ? (
-                <Button
-                  type="text"
-                  style={{ color: palette.link }}
-                  onClick={() => act(() => supplyApi.resume(d.id), '已恢复')}
-                >
-                  恢复
-                </Button>
-              ) : (
-                <Button
-                  type="text"
-                  style={{ color: palette.link }}
-                  onClick={() => setModal('pause')}
-                >
-                  暂不覆盖
-                </Button>
-              )}
               {d.status === DEMAND.WATCHING && (
                 <Button
                   type="text"
@@ -556,8 +540,16 @@ const DemandDetailPage: React.FC = () => {
                 trigger={['click']}
                 placement="bottomRight"
                 menu={{
-                  items: [{ key: 'merge', label: '合并重复' }],
-                  onClick: () => setModal('merge'),
+                  items: [
+                    d.status === DEMAND.PAUSED
+                      ? { key: 'resume', label: '恢复覆盖' }
+                      : { key: 'pause', label: '暂不覆盖' },
+                    { key: 'merge', label: '合并重复' },
+                  ],
+                  onClick: ({ key }) =>
+                    key === 'resume'
+                      ? act(() => supplyApi.resume(d.id), '已恢复')
+                      : setModal(key as 'pause' | 'merge'),
                 }}
               >
                 <Button

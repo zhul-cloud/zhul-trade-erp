@@ -1,6 +1,6 @@
 import { Link, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Skeleton, Table, Tooltip } from 'antd';
+import { App, Button, Skeleton, Table } from 'antd';
 import { TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
@@ -20,6 +20,7 @@ import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -378,21 +379,17 @@ const RefundRequestDetail: React.FC = () => {
             {(q.status === RQ_STATUS.PENDING_FINANCE ||
               q.status === RQ_STATUS.PENDING_RECEIPT) &&
               canEdit && (
-                <Tooltip
-                  title={
+                <ReasonButton
+                  type="primary"
+                  disabledReason={
                     q.status === RQ_STATUS.PENDING_RECEIPT
                       ? '仓库验收后才能执行'
                       : undefined
                   }
+                  onClick={() => setDialog('execute')}
                 >
-                  <Button
-                    type="primary"
-                    disabled={q.status === RQ_STATUS.PENDING_RECEIPT}
-                    onClick={() => setDialog('execute')}
-                  >
-                    执行
-                  </Button>
-                </Tooltip>
+                  执行
+                </ReasonButton>
               )}
           </>
         }

@@ -497,7 +497,8 @@ const TakeoverCard: React.FC<{
               >
                 一致性比对
               </Button>
-              <Button type="primary" disabled={running} onClick={takeover}>
+              {/* 卡内按钮用次按钮，页面底部的「保存」才是主按钮（UI-139 C8） */}
+              <Button disabled={running} onClick={takeover}>
                 开始以 ERP 为准
               </Button>
             </div>

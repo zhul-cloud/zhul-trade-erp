@@ -191,6 +191,10 @@ const globalCss = (
   .ant-modal:not(.ant-modal-confirm) .ant-modal-header { flex: none; margin-bottom: 12px; }
   .ant-modal:not(.ant-modal-confirm) .ant-modal-body { flex: 0 1 auto; min-height: 0; overflow: auto; margin-inline: -24px; padding: 4px 24px; }
   .ant-modal:not(.ant-modal-confirm) .ant-modal-footer { flex: none; }
+  /* ReasonButton 置灰时外包一层 span，antd 页脚「.ant-btn + .ant-btn」的按钮间距失效，这里按同样的 8px 补上 */
+  .ant-modal-footer > .ant-btn + .zhul-reason-btn,
+  .ant-modal-footer > .zhul-reason-btn + .ant-btn,
+  .ant-modal-footer > .zhul-reason-btn + .zhul-reason-btn { margin-inline-start: 8px; }
   /* 字数提示（showCount）是绝对定位、伸出输入框 22px：表单项外的给它留位置，否则内容区平白出现滚动条 */
   .ant-modal-body .ant-input-textarea-show-count:not(.ant-form-item *) { margin-bottom: 22px; }
   .ant-modal-body .ant-checkbox-group { row-gap: 8px; }

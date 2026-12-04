@@ -729,6 +729,7 @@ const Wizard: React.FC<{
                   onStarted={bg.reload}
                   precheck={precheck}
                   onFix={fixPrecheck}
+                  secondary
                 />
               </div>
             )

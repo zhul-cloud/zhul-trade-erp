@@ -1151,4 +1151,84 @@ describe('lint:ui 复审补充', () => {
     );
     expect(rules(`<Modal title="${long}" />`)).not.toContain('help-line:error');
   });
+
+  it('页头最多一个主按钮，提醒条里不放主按钮（UI-139 C8）', () => {
+    const two = `const a = <PageHeader extra={<><Button type="primary">登记发货</Button><Button type="primary">登记付款</Button></>} />;`;
+    expect(rules(two)).toContain('one-primary:error');
+    // extra 写成同文件的变量、组件
+    expect(
+      rules(
+        `const actions = <><Button type="primary">a</Button><ReasonButton type="primary">b</ReasonButton></>;\nconst x = <PageHeader extra={actions} />;`,
+      ),
+    ).toContain('one-primary:error');
+    expect(
+      rules(
+        `const Acts = () => <><Button type="primary">a</Button><Button type="primary">b</Button></>;\nconst x = <PageHeader extra={<Acts />} />;`,
+      ),
+    ).toContain('one-primary:error');
+    // 条件不互斥的两个主按钮
+    expect(
+      rules(
+        `const x = <PageHeader extra={<>{canShip && <Button type="primary">a</Button>}{isDraft && <Button type="primary">b</Button>}</>} />;`,
+      ),
+    ).toContain('one-primary:error');
+    // 提醒条里的主按钮
+    expect(
+      rules(
+        `const x = <Callout extra={<Button type="primary">去处理</Button>}>说明</Callout>;`,
+      ),
+    ).toContain('one-primary:error');
+    for (const ok of [
+      // 互斥分支只算一个
+      `const x = <PageHeader extra={<>{a ? <Button type="primary">a</Button> : <Button type="primary">b</Button>}</>} />;`,
+      // 按同一个状态的不同取值互斥
+      `const x = <PageHeader extra={<>{s === 1 && <Button type="primary">a</Button>}{s === 2 && <Button type="primary">b</Button>}</>} />;`,
+      `const x = <PageHeader extra={<>{(s === 1 || s === 2) && <Button type="primary">a</Button>}{s === 3 && <Button type="primary">b</Button>}</>} />;`,
+      `const x = <PageHeader extra={<>{done && <Button type="primary">a</Button>}{!done && <Button type="primary">b</Button>}</>} />;`,
+      // 组件里不同的 return 只算一支
+      `function Acts() { if (a) return <Button type="primary">a</Button>; return <Button type="primary">b</Button>; }\nconst x = <PageHeader extra={<Acts />} />;`,
+      // 一个主按钮 + 文字按钮；弹窗里的主按钮不算
+      `const x = <PageHeader extra={<><Button type="text">导出</Button><Button type="primary">开 PI</Button><Modal footer={<Button type="primary">保存</Button>} /></>} />;`,
+      `const x = <Callout extra={<Button>去处理</Button>}>说明</Callout>;`,
+    ])
+      expect(rules(ok)).not.toContain('one-primary:error');
+  });
+  it('one-primary 顺着找变量时按作用域取最近的同名变量', () => {
+    // 两个组件都声明 actions：各自的页头各一个主按钮，不串到对方
+    const twoComps = `function A() { const actions = <Button type="primary">a</Button>; return <PageHeader extra={actions} />; }
+function B() { const actions = <><Button type="primary">b</Button><Button type="primary">c</Button></>; return <div />; }`;
+    expect(rules(twoComps)).not.toContain('one-primary:error');
+    const twoCompsBad = `function A() { const actions = <><Button type="primary">a</Button><Button type="primary">b</Button></>; return <PageHeader extra={actions} />; }
+function B() { const actions = <Button type="primary">c</Button>; return <div />; }`;
+    expect(rules(twoCompsBad)).toContain('one-primary:error');
+  });
+  it('置灰写原因用 ReasonButton，不写 disabled 加 title、不用 Tooltip 直接包置灰按钮（UI-139 C8）', () => {
+    expect(
+      rules(`const x = <Button disabled={!ok} title="先勾选">生成</Button>;`),
+    ).toContain('disabled-reason:error');
+    expect(
+      rules(
+        `const x = <Tooltip title="仓库验收后才能执行"><Button type="primary" disabled={wait}>执行</Button></Tooltip>;`,
+      ),
+    ).toContain('disabled-reason:error');
+    for (const ok of [
+      `const x = <ReasonButton disabledReason={ok ? undefined : '先勾选'}>生成</ReasonButton>;`,
+      `const x = <Button disabled={saving}>保存</Button>;`,
+      `const x = <Button title="复制">复制</Button>;`,
+      `const x = <Tooltip title="复制"><Button>复制</Button></Tooltip>;`,
+    ])
+      expect(rules(ok)).not.toContain('disabled-reason:error');
+  });
+  it('不用 Link 包 Button（嵌套的可交互元素）', () => {
+    expect(
+      rules(
+        `const x = <Link to="/a"><Button type="text">去商品资料</Button></Link>;`,
+      ),
+    ).toContain('link-button:error');
+    for (const ok of [
+      `const x = <Button onClick={() => history.push('/a')}>去商品资料</Button>;`,
+      `const x = <Link to="/a">查看</Link>;`,
+    ])
+      expect(rules(ok)).not.toContain('link-button:error');
+  });
 });

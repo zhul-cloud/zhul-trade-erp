@@ -242,9 +242,10 @@ const AfterSalesPage: React.FC = () => {
     {
       title: '等级',
       dataIndex: 'levelCode',
-      width: 80,
-      render: (v: string, r) => (
-        <Pill tone={LEVEL_TONE[v] ?? 'gray'}>{levelShort(v, r.levelName)}</Pill>
+      // 「等级待定」四个字的标签要 96 才放得下
+      width: 96,
+      render: (v: string) => (
+        <Pill tone={LEVEL_TONE[v] ?? 'gray'}>{levelShort(v)}</Pill>
       ),
     },
     {

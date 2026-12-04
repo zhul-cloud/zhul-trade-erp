@@ -239,12 +239,9 @@ const AfterSalesDetail: React.FC = () => {
           </div>
           <div style={{ fontSize: 12, color: palette.sub }}>{desc}</div>
         </div>
+        {/* 提醒条里的按钮用次按钮，页头「结案」是这一页唯一的主按钮（UI-139 C8） */}
         {action && (
-          <Button
-            type="primary"
-            icon={<MessageSquare size="1em" />}
-            onClick={writeNote}
-          >
+          <Button icon={<MessageSquare size="1em" />} onClick={writeNote}>
             写跟进并告知客户
           </Button>
         )}
@@ -252,7 +249,7 @@ const AfterSalesDetail: React.FC = () => {
     );
   };
   const dueTime = a.dueAt ? dayjs(a.dueAt).format('MM-DD HH:mm') : '';
-  const levelText = levelShort(a.levelCode, a.levelName);
+  const levelText = levelShort(a.levelCode);
   const slaBar = (() => {
     if (a.status === AS_STATUS.CLOSED) {
       return bar(
@@ -388,7 +385,7 @@ const AfterSalesDetail: React.FC = () => {
                 已告知客户
               </Checkbox>
             )}
-            <Button type="primary" loading={saving} onClick={saveNote}>
+            <Button loading={saving} onClick={saveNote}>
               保存跟进
             </Button>
           </div>
@@ -549,7 +546,7 @@ const AfterSalesDetail: React.FC = () => {
           }}
         >
           <b style={{ color: palette.ink, fontSize: 13 }}>
-            处理时限 · {levelShort(a.levelCode, a.levelName)}
+            处理时限 · {levelShort(a.levelCode)}
           </b>
           <div style={{ marginTop: 8 }}>
             {kv('收到反馈', formatDateTime(a.receivedAt).slice(0, 16))}
@@ -849,7 +846,7 @@ const AfterSalesDetail: React.FC = () => {
         tags={
           <>
             <Pill tone={LEVEL_TONE[a.levelCode] ?? 'gray'}>
-              {levelShort(a.levelCode, a.levelName)}
+              {levelShort(a.levelCode)}
             </Pill>
             <Pill tone={AS_STATUS_TONE[a.status] ?? 'gray'}>
               {a.statusName}

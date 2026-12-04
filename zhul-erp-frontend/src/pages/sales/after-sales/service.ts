@@ -78,9 +78,12 @@ export const RT_STATUS_TONE: Record<number, Tone> = {
   4: 'mute',
 };
 
-/** 等级短名：S1–S5 直接显示代码，待确认显示中文 */
-export const levelShort = (code?: string, name?: string) =>
-  code && code !== 'PENDING' ? code : (name ?? '待确认');
+/**
+ * 等级短名：S1–S5 直接显示代码；还没定（PENDING 或没有代码）写「等级待定」，
+ * 不写「待确认」，免得和状态「待客户确认」并排分不清（UI-139）。页头、处理时限卡、列表、销售订单售后卡共用
+ */
+export const levelShort = (code?: string | null) =>
+  code && code !== 'PENDING' ? code : '等级待定';
 
 export interface AfterSalesItem {
   id: number;

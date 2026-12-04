@@ -14,6 +14,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Flag, Repeat } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import FieldLabel from '@/components/FieldLabel';
+import { ReasonButton } from '@/components/ReasonButton';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -195,16 +196,16 @@ export const DevelopActions: React.FC<{
         商机（来源「主动开发」），需求摘要默认带上采购信号；开发记录结束，客户进入「商机成交」。
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <Button
+        <ReasonButton
           type="primary"
-          disabled={!canRecord || !card.canConvert}
-          title={
+          disabled={!canRecord}
+          disabledReason={
             card.canConvert ? undefined : '找到联系人、开始触达以后才能转商机'
           }
           onClick={onConvert}
         >
           转为商机
-        </Button>
+        </ReasonButton>
         <Button type="link" disabled={!canRecord} onClick={onStop}>
           停止开发
         </Button>

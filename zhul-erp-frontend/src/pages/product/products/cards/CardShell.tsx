@@ -1,5 +1,12 @@
 import { CircleCheck, Clock } from 'lucide-react';
-import React, { createContext, useContext, useEffect, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Pill } from '../../components/Pills';
 import { useProductTheme } from '../../theme';
 
@@ -61,7 +68,14 @@ export function useUnsaved(key: string, entry: UnsavedEntry | null) {
   }, [active, key, set]);
 }
 
-/** 档案页的一张卡片：图标 + 标题 + 状态徽章 + 操作；空卡片写明"填了有什么用"并给一个主操作 */
+/** 卡片里的只读空状态（CardEmpty 不带操作）通知外壳折成一行 */
+const EmptyContext = createContext<(empty: boolean) => void>(() => {});
+
+/**
+ * 档案页的一张卡片：图标 + 标题 + 状态徽章 + 操作；空卡片写明"填了有什么用"并给一个主操作。
+ * 只读又没有内容时（里面的 CardEmpty 没有操作），整张卡折成一行「标题 · 暂未提供」，
+ * 不再每个空模块各占一整卡（UI-139：只读商品 8 张空卡把页面拉到约 3500 高）。
+ */
 export const CardShell: React.FC<{
   id: string;
   title: string;
@@ -70,14 +84,16 @@ export const CardShell: React.FC<{
   actions?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ id, title, done, actions, children }) => {
+  const { palette } = useProductTheme();
+  const [empty, setEmpty] = useState(false);
   return (
     <section
       className="zhul-card"
       id={id}
       aria-labelledby={`${id}-title`}
       style={{
-        padding: 24,
-        marginBottom: 20,
+        padding: empty ? '14px 24px' : 24,
+        marginBottom: empty ? 12 : 20,
         scrollMarginTop: 24,
       }}
     >
@@ -86,7 +102,7 @@ export const CardShell: React.FC<{
           display: 'flex',
           alignItems: 'center',
           gap: 12,
-          marginBottom: 16,
+          marginBottom: empty ? 0 : 16,
           flexWrap: 'wrap',
         }}
       >
@@ -103,7 +119,10 @@ export const CardShell: React.FC<{
         >
           {title}
         </h2>
-        {done !== undefined &&
+        {empty ? (
+          <span style={{ fontSize: 13, color: palette.mute }}>暂未提供</span>
+        ) : (
+          done !== undefined &&
           (done ? (
             <Pill tone="green">
               <CircleCheck size="1em" style={{ marginRight: 4 }} />
@@ -114,10 +133,13 @@ export const CardShell: React.FC<{
               <Clock size="1em" style={{ marginRight: 4 }} />
               待补充
             </Pill>
-          ))}
+          ))
+        )}
         {actions}
       </header>
-      {children}
+      <EmptyContext.Provider value={setEmpty}>
+        <div hidden={empty}>{children}</div>
+      </EmptyContext.Provider>
     </section>
   );
 };
@@ -127,8 +149,19 @@ export const CardEmpty: React.FC<{
   benefit: string;
   actionText?: string;
   onAction?: () => void;
-}> = ({ benefit, actionText, onAction }) => {
+  /** 只读时是否把整张卡折成一行；空状态之外卡里还有别的内容（如关税参考）时传 false，免得内容被一起藏掉 */
+  collapse?: boolean;
+}> = ({ benefit, actionText, onAction, collapse = true }) => {
   const { palette } = useProductTheme();
+  const setEmpty = useContext(EmptyContext);
+  const fold = !actionText && collapse;
+  // 只读的空状态让外壳折成一行，卸载（有了内容）时展开。用 layout effect 在绘制前折叠，
+  // 加载完是空的时不会先闪一下整卡再收起
+  useLayoutEffect(() => {
+    if (!fold) return undefined;
+    setEmpty(true);
+    return () => setEmpty(false);
+  }, [fold, setEmpty]);
   return (
     <div
       style={{

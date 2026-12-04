@@ -1,4 +1,4 @@
-import { Link } from '@umijs/max';
+import { history } from '@umijs/max';
 import { Button, Card, Result } from 'antd';
 
 export default () => (
@@ -8,9 +8,9 @@ export default () => (
       title="403"
       subTitle="Sorry, you are not authorized to access this page."
       extra={
-        <Link to="/" prefetch>
-          <Button type="primary">Back to home</Button>
-        </Link>
+        <Button type="primary" onClick={() => history.push('/')}>
+          Back to home
+        </Button>
       }
     />
   </Card>

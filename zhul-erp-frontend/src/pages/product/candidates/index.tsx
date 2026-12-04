@@ -29,6 +29,7 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { groupedCategoryOptions } from '@/pages/product/components/categoryOptions';
@@ -539,14 +540,15 @@ export const ReviewDrawer: React.FC<{
         ) : (
           editable && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Button
+              <ReasonButton
                 icon={<X size="1em" />}
-                disabled={!!c?.usedByOrders}
-                title={c?.usedByOrders ? '已成交，不能驳回' : undefined}
+                disabledReason={
+                  c?.usedByOrders ? '已成交，不能驳回' : undefined
+                }
                 onClick={() => setRejecting(true)}
               >
                 驳回
-              </Button>
+              </ReasonButton>
               <Button
                 icon={<Merge size="1em" />}
                 onClick={() => setMerging(true)}
@@ -1871,22 +1873,27 @@ const Candidates: React.FC = () => {
               <>
                 {(selected.length > 0 || aiJob) &&
                   (['category', 'brand'] as AiFillMode[]).map((mode) => (
-                    <Button
+                    <ReasonButton
                       key={mode}
                       icon={<Bot size="1em" />}
-                      disabled={!aiJob && selected.length === 0}
                       loading={aiJob?.mode === mode}
+                      // 正在跑的那个按钮显示加载中；另一个置灰写原因（原来不置灰、点了没反应）
+                      disabledReason={
+                        aiJob && aiJob.mode !== mode
+                          ? '上一次 AI 解析跑完后才能再提交'
+                          : undefined
+                      }
                       onClick={() => (aiJob ? undefined : aiFill(mode))}
                       title={
                         aiJob
-                          ? '上一次 AI 解析跑完后才能再提交'
+                          ? undefined
                           : `勾选候选后由 AI 补全${AI_MODE_NAME[mode]}，每次最多 ${AI_FILL_MAX} 条`
                       }
                     >
                       {aiJob?.mode === mode
                         ? `AI 解析${AI_MODE_NAME[mode]}中…`
                         : `AI 解析${AI_MODE_NAME[mode]}`}
-                    </Button>
+                    </ReasonButton>
                   ))}
                 {selected.length > 0 && (
                   <>

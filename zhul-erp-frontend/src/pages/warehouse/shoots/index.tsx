@@ -1,4 +1,4 @@
-import { Link, useAccess } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Drawer, Input, Select, Skeleton, Table } from 'antd';
 import {
@@ -119,11 +119,13 @@ const Destinations: React.FC<{
               ? `已加入 ${video.count} 张；补拍的已加入，提示运营重新生成`
               : `已加入 ${video.count} 张，由运营生成视频`,
         video && canOpenVideo && (
-          <Link to={`/operations/videos/${video.id}`}>
-            <Button type="link" icon={<ArrowUpRight size="1em" />}>
-              去视频任务
-            </Button>
-          </Link>
+          <Button
+            type="link"
+            icon={<ArrowUpRight size="1em" />}
+            onClick={() => history.push(`/operations/videos/${video.id}`)}
+          >
+            去视频任务
+          </Button>
         ),
       )}
     </div>

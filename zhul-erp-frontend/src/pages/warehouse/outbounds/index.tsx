@@ -26,6 +26,7 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
@@ -441,17 +442,16 @@ const Outbounds: React.FC = () => {
                   </span>
                 )}
                 {tab === 'pending' ? (
-                  <Button
+                  <ReasonButton
                     type="primary"
                     icon={<Inbox size="1em" />}
-                    disabled={selected.length < 2}
-                    title={
+                    disabledReason={
                       selected.length < 2 ? '再选一张才能合并打包' : undefined
                     }
                     onClick={() => setMerging(selected.map((r) => r.id))}
                   >
                     合并打包
-                  </Button>
+                  </ReasonButton>
                 ) : (
                   <Button
                     type="primary"

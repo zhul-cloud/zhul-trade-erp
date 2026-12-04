@@ -78,6 +78,7 @@ import {
   STUCK_HEADER_BOTTOM,
 } from '@/components/ListLayout';
 import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { rowAlert } from '@/components/RowAlert';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
 import { useQuoteDicts, useWide } from '@/pages/inquiry/shared/components';
@@ -753,19 +754,20 @@ const PiDetail: React.FC = () => {
       },
     });
 
-  const previewToggle = wide && (
-    <Button
-      type="text"
-      style={{ color: palette.link }}
-      icon={previewOpen ? <EyeOff size={16} /> : <Eye size={16} />}
-      onClick={() => {
-        setPreviewOpen(!previewOpen);
-        savePref(!previewOpen);
-      }}
-    >
-      {previewOpen ? '收起预览' : '显示预览'}
-    </Button>
-  );
+  // 预览开关收进「更多」（UI-139 C8：页头只留一个主按钮 + 1–2 个文字按钮）
+  const previewItem = wide
+    ? [
+        {
+          key: 'preview',
+          label: previewOpen ? '收起预览' : '显示预览',
+          icon: previewOpen ? <EyeOff size={16} /> : <Eye size={16} />,
+          onClick: () => {
+            setPreviewOpen(!previewOpen);
+            savePref(!previewOpen);
+          },
+        },
+      ]
+    : [];
 
   // 页头操作（照销售订单详情 B1）：每个页头一个主按钮；常用的次要操作为文字按钮；删除、放弃、作废、关闭收进「更多」
   const textBtn = (
@@ -813,6 +815,17 @@ const PiDetail: React.FC = () => {
   const bargainBtn =
     hasCost &&
     textBtn('议价测算', <Calculator size={16} />, () => setBargainOpen(true));
+  // 已发送、编辑中页头文字按钮已有两个，议价测算放进「更多」
+  const bargainItem = hasCost
+    ? [
+        {
+          key: 'bargain',
+          label: '议价测算',
+          icon: <Calculator size={16} />,
+          onClick: () => setBargainOpen(true),
+        },
+      ]
+    : [];
 
   const actions = historical ? (
     <>
@@ -826,8 +839,6 @@ const PiDetail: React.FC = () => {
     </>
   ) : editable ? (
     <>
-      {previewToggle}
-      {bargainBtn}
       {textBtn('导出', <Download size={16} />, async () => {
         if (await ensureSaved()) setExportOpen(true);
       })}
@@ -838,8 +849,10 @@ const PiDetail: React.FC = () => {
       >
         {dirty ? '保存' : '已保存'}
       </Button>
-      {moreMenu(
-        revising
+      {moreMenu([
+        ...previewItem,
+        ...bargainItem,
+        ...(revising
           ? [
               {
                 key: 'abandon',
@@ -864,8 +877,8 @@ const PiDetail: React.FC = () => {
                 danger: true,
                 onClick: removeDraft,
               },
-            ],
-      )}
+            ]),
+      ])}
       <Dropdown menu={sentMenu} trigger={['click']}>
         <Button type="primary" icon={<Send size={16} />}>
           {revising ? `发送 Rev.${pi.editingVersionNo}` : '标为已发送'}{' '}
@@ -875,7 +888,7 @@ const PiDetail: React.FC = () => {
     </>
   ) : (
     <>
-      {bargainBtn}
+      {pi.status !== PI_STATUS.SENT && bargainBtn}
       {textBtn('导出', <Download size={16} />, () => setExportOpen(true))}
       {pi.status === PI_STATUS.SENT && (
         <>
@@ -889,6 +902,7 @@ const PiDetail: React.FC = () => {
                 act(() => piApi.revise(pi.id), '已生成新版本草稿'),
               )}
           {moreMenu([
+            ...bargainItem,
             ...(pi.receiptStatus === RECEIPT_STATUS.NONE
               ? [
                   {
@@ -910,22 +924,31 @@ const PiDetail: React.FC = () => {
               onClick: voidPi,
             },
           ])}
-          <Tooltip
-            title={
-              canConvert && pi.receiptStatus === RECEIPT_STATUS.NONE
-                ? '客户还没付款也能转：勾选「先采购后收款」并写原因'
-                : ''
-            }
-          >
-            <Button
+          {canConvert ? (
+            <Tooltip
+              title={
+                pi.receiptStatus === RECEIPT_STATUS.NONE
+                  ? '客户还没付款也能转：勾选「先采购后收款」并写原因'
+                  : ''
+              }
+            >
+              <Button
+                type="primary"
+                icon={<FileCheck size={16} />}
+                onClick={convert}
+              >
+                转成订单
+              </Button>
+            </Tooltip>
+          ) : (
+            <ReasonButton
               type="primary"
               icon={<FileCheck size={16} />}
-              disabled={!canConvert}
-              onClick={convert}
+              disabledReason={`Rev.${pi.editingVersionNo} 还在修改，发送或放弃这个版本后才能转订单`}
             >
               转成订单
-            </Button>
-          </Tooltip>
+            </ReasonButton>
+          )}
         </>
       )}
       {pi.status === PI_STATUS.CLOSED && (
@@ -2316,9 +2339,9 @@ const PiDetail: React.FC = () => {
               登记平台收款
             </Button>
           )}
+          {/* 卡内按钮用次按钮，页头的「转成订单」才是这一页的主操作（UI-139 C8） */}
           {canConfirm && (
             <Button
-              type="primary"
               icon={<Landmark size="1em" />}
               onClick={() => setReceiptOpen(true)}
             >
