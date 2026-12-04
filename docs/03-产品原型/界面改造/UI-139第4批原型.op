@@ -42414,7 +42414,7 @@
     {
       "type": "frame",
       "id": "n4607",
-      "name": "R48 阻塞单据提醒落地",
+      "name": "R52 阻塞单据提醒落地",
       "width": "fit_content",
       "height": 2867.0,
       "layout": "vertical",
@@ -42430,7 +42430,7 @@
           "name": "fill=#212B36",
           "width": "fit_content",
           "height": "fit_content",
-          "content": "主按钮被下游单据挡住时怎么写（R48，UI-139 第 4 批，2026-12-04 用户决定）",
+          "content": "主按钮被下游单据挡住时怎么写（R52，UI-139 第 4 批，2026-12-04 用户决定）",
           "fontFamily": "Noto Sans SC",
           "fontSize": 20.0,
           "fontWeight": 600,

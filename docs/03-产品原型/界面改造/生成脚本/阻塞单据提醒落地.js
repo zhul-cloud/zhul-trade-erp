@@ -1,4 +1,4 @@
-// 主按钮被下游单据挡住时的写法（R48 落地；UI-139 第 4 批，2026-12-04 用户决定）
+// 主按钮被下游单据挡住时的写法（R52 落地；UI-139 第 4 批，2026-12-04 用户决定）
 // 售后单「结案」、出运单「登记出运」、退款申请「执行」：主按钮仍在页头、用 ReasonButton 置灰写一句原因，页头下方一条 BlockerCallout 列出阻塞单据。
 // 画 Windows 1366×768 整屏（侧栏 244、外边距 16、内容区 1074 × 656），令牌取自 src/theme/palette.ts（琥珀主题），数据为示意，
 // 单据名、状态与提示文字取自 sales/after-sales/detail.tsx、logistics/shipments/detail.tsx、finance/refunds/request-detail.tsx、components/Callout 与后端 AfterSalesService.closeBlockers。
@@ -153,8 +153,8 @@ const MENU_FIN = [{ icon: 'layout-dashboard', label: '工作台' }, { icon: 'use
   { icon: 'settings', label: '系统设置' }];
 const SOFT = { warn: [T.orangeSoft, T.orange], neutral: [T.neutralSoft, T.neutral], blue: [T.blueSoft, T.blue], green: [T.greenSoft, '#118D57'] };
 
-// ---------- R48 ----------
-const R48 = I(null, { type: 'frame', name: 'R48 阻塞单据提醒落地', layout: 'vertical', gap: 40, padding: [32, 40], width: 'fit_content', fill: S('#FFFFFF') });
+// ---------- R52 ----------
+const R52 = I(null, { type: 'frame', name: 'R52 阻塞单据提醒落地', layout: 'vertical', gap: 40, padding: [32, 40], width: 'fit_content', fill: S('#FFFFFF') });
 const intro = (root, title, para) => { tx(root, title, { s: 20, w: 600, c: '#212B36' }); tx(root, para, { s: 13, c: '#3E4750', width: 1366, lh: 1.7 }); };
 const variant = (root, title, note, build) => {
   const col = V(root, 10, { width: 1366 });
@@ -162,12 +162,12 @@ const variant = (root, title, note, build) => {
   tx(col, note, { s: 13, c: '#3E4750', width: 1366, lh: 1.7 });
   build(col);
 };
-intro(R48, '主按钮被下游单据挡住时怎么写（R48，UI-139 第 4 批，2026-12-04 用户决定）',
+intro(R52, '主按钮被下游单据挡住时怎么写（R52，UI-139 第 4 批，2026-12-04 用户决定）',
   '主按钮做不了是因为下游单据没办完时：主按钮仍在页头，用 ReasonButton 置灰，悬停或键盘聚焦看到一句原因「先办完下面 N 张单据才能{这一步}」；页头下方、两栏上面放一条公共 BlockerCallout（tone=action、白卡底），' +
   '写「{这一步}前先办完：单据名 单号（卡在哪）、…」，单据名可点进它的详情去办，能在本页办的在单据后面给链接。阻塞单据只列在这一处，主栏卡片里不再各写一条橙色警告；「卡在哪」用对方单据的状态或还要做的事，和后端拒绝时的提示同一口径。' +
   '这条提醒只给看得到这个主按钮的人看（没有执行权限、迁移来的单据不显示）。被挡住的原因不是具体单据时（销售订单「确认收货」要所有型号都出运）只写置灰原因，不加这条提醒。');
 
-variant(R48, '1 售后单详情：「结案」被 2 张单据挡住（悬停「结案」）',
+variant(R52, '1 售后单详情：「结案」被 2 张单据挡住（悬停「结案」）',
   '规则照后端 AfterSalesService.closeBlockers：未完成的销售退货单、没处理去向的退货入库单、未完成的采购退货单、没处理完的退款申请、还没出运的补发订单。「售后单据」卡里只列单据和状态，不再重复写警告。',
   (col) => {
     const wrap = frameShot(col);
@@ -196,7 +196,7 @@ variant(R48, '1 售后单详情：「结案」被 2 张单据挡住（悬停「�
     const cr = H(ct, 0, { width: 'fill_container' }); tx(cr, '合计', { s: 13, c: T.mute }); fill(cr); tx(cr, '¥ 1,286.00', { s: 16, w: 600, c: T.ink, num: true });
   });
 
-variant(R48, '2 出运单：直发货待确认实收，能在本页确认',
+variant(R52, '2 出运单：直发货待确认实收，能在本页确认',
   '直发货（供应商直接送到货代仓）要先确认实收才能登记出运。单据号点进直发货详情；有出运单编辑权限、不是迁移来的单据时，后面给「确认实收」链接，打开原来的确认实收弹窗。两张以上时用分号分开，免得动作和下一张单据挤在一起。',
   (col) => {
     const wrap = frameShot(col);
@@ -217,7 +217,7 @@ variant(R48, '2 出运单：直发货待确认实收，能在本页确认',
     kv(f, '目的港', 'Hamburg');
   });
 
-variant(R48, '3 退款申请：退货还没验收，「执行」置灰',
+variant(R52, '3 退款申请：退货还没验收，「执行」置灰',
   '退货退款的申请要等仓库验收退货后才能执行。有退货入库单时列入库单，还没入库时列销售退货单；没有销售退货查看权限时只写「退货入库（仓库还没验收）」，不给链接。退货单据取回来之前不显示这条提醒，免得先出现兜底文字再变成单号。',
   (col) => {
     const wrap = frameShot(col);
