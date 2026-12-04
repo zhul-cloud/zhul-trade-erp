@@ -467,12 +467,12 @@ import {
 | 弹窗初始焦点 | `installModalFocus`（`src/components/ModalFocus`） | 由 `AppThemeSync` 全站安装，页面不用写：antd Modal 打开时焦点不落在右上角关闭按钮，改给内容区第一个字段；第一个是日期选择或没有字段时给弹窗本身（不画焦点框）。按 Tab 走到关闭按钮不干预。抽屉（antd Drawer）打开时 rc-drawer 默认把焦点给抽屉本身（`autoFocus`），不落在关闭按钮上，不另外处理 |
 | 拖放区 | `Dropzone`（`src/components/Dropzone`） | `<Dropzone accept multiple beforeUpload title="点击或拖入追踪表" hint="Markdown，含收录状态" />`：图标 28 次要色 + 主文字 14 正文色 + 说明 12 次要色，居中；虚线框、悬停与拖入时的主题色边框用 antd Dragger 的。主文字写「点击或拖入 + 对象」；`busyText`（「正在解析…」）处理中替换主文字、图标转圈、不能再点；`icon` 可换（选文件夹用 `FolderOpen`，配 `directory` 也能拖入文件夹）；放在已有内容旁的小拖放区传 `compact`。默认不显示 antd 自带文件列表（要显示传 `showUploadList`）。超过数量上限时不静默丢弃，写明「最多 N 个，已忽略后选的 M 个」（UI-139：视频上传两种、收录导入一种，全站 14 处各写各的） |
 | 新建向导 | `WizardSteps`、`MethodCards`、`RadioDot`（`src/components/CreateMethod`） | 「先选创建方式、再填内容」的抽屉（新建报价单、新建销售订单）：顶部 `<WizardSteps steps current />`（编号圆点 20 + 步骤名，当前步主题色实底、已完成主题色实底加对勾、未到中性，步骤之间短连线），每一步都显示；创建方式用 `<MethodCards options value onChange />`（整张卡片点选，`choiceCard` 边框选中，左侧图标块、标题 16/600、一句话说明、要点带对勾，右侧单选圈；不能选的写 `disabledReason`，读屏按单选组念，方向键切换）；列表里整行点选也用 `RadioDot`。页脚右侧「取消」+「下一步」，「下一步」不带箭头图标；「上一步」放左侧（UI-139：两处原来一个有步骤条、一个是三个灰底标签，箭头、对勾、单选圈都不同） |
-| 编辑页缺项 | `useMissingOnLoad(form, labels)`（`src/components/FieldErrors/missingOnLoad`） | 编辑页加载完 `missing.check()`：必填缺项、格式不对的字段直接标红，表单顶部用 `Callout tone="action"` 列出「保存前要先补全或改正：客户角色、国家/地区」，点名称跳到字段，补上一项去掉一项；`Form` 传 `onFieldsChange={missing.onFieldsChange}`，提交后的错误汇总（`Alert`）出现时 `missing.callout(true)` 不再显示。客户、供应商编辑页已接（UI-139：询盘快速创建的客户缺「客户角色」，用户只改一个字段，点保存才被卡住） |
+| 长表单分区目录 | `FormSections`、`useFormSection(标题)`、`useFormMissing(form, labels, editing)`（`src/components/FormSections`） | 要翻几屏的表单（客户、供应商新建 / 编辑，站点配置）：左侧 160 宽的分区目录、每个分区还差几项、编辑时顶部 `Callout` 列出缺项，规则见「长表单」一节。antd `Form` 的页面：`const fs = useFormMissing(form, FIELD_LABELS, editing)`，`Form` 传 `onFieldsChange={fs.onFieldsChange}`，`onFinishFailed` 里调 `fs.markFailed()`，分区卡外包 `<FormSections {...fs.sections} callout={editing && 没有错误汇总}>`，吸底保存条放在它外面；各页自己的分区卡里调 `useFormSection(标题)`，`ref`、`props` 挂到卡片根节点、`badge` 放在标题后。不用 `Form` 的页面（站点配置）按后端校验自己算 `items`（`fieldId` 写控件 id、收在折叠区里的写 `section` 和 `reveal`），点保存有缺项时用 `ref` 的 `focus(items[0])`。取代原来的 `useMissingOnLoad`（UI-139 第 4 批，R44 方案 A、R45；lint:ui `form-sections`） |
 | 数字卡 | `MetricCard`、`MetricGroup` | 随工作台（第 3 批）实现，见「组件标准 · 数字卡」 |
 | 紧凑数字块 | `MetricTile`（`src/components/MetricCard`） | `label`、`value`、`sub`，可选 `icon`、`family`：一组较多的统计数（如跟进页「团队」视图十几项）用它，比数字卡矮；数值统一墨色 24/600，不按指标写死彩色，0 也不显示成告警色。团队视图每张卡带 32 的图标块，颜色按位置依次取 `TILE_FAMILIES`（蓝、青、紫、粉、灰，D73，对比图 R32 方案 C）。放进 `MetricGrid` |
 | 悬停复制 | `CopyText`、`useCopy`（`src/components/CopyText`） | `<CopyText text={r.soNo}>{单号链接}</CopyText>`：单号、编号悬停或键盘聚焦时右侧出现复制图标，点击复制并提示，不触发整行点击；触屏一直显示。不用 antd `Typography` 的 `copyable`（常显图标）（D27）。要贴到别的系统的内容（营销标题、关键词、属性值）同样用它；整组复制（「复制全部」关键词）用 `useCopy()(原文, 提示说法)`，提示写概括（「已复制 12 个关键词」）（UI-139） |
 | 置灰写原因的按钮 | `ReasonButton`（`src/components/ReasonButton`） | antd `Button` 的全部属性加 `disabledReason`：有值时置灰，外包可聚焦的 span 挂悬停提示，读屏念出原因；为空时就是普通按钮（提交中这类不用解释的仍用 `disabled`）。页头主按钮、表单提交「做不了」都用它，不再手写 `Tooltip` 包 `span` 或写 `title`（UI-139 C8）。外层 span 带类名 `zhul-reason-btn`，放进弹窗页脚时与相邻按钮的 8px 间距由 AppTheme 补上 |
-| 折叠区 | `FoldSection`（`src/components/FoldSection`） | `title`、`summary`（收起时标题后的状态说明）、`defaultOpen`：表单里业务人员平时不用碰的技术字段（仓库、SSH、密钥）收在「技术配置」下，标题行是主题色文字按钮加箭头；必填却还没填完时默认展开；每个技术字段旁用 `HelpTip` 写去哪里拿、填什么格式（只取自代码，先补 `help-texts.md`）。首用于站点配置的发布方式（UI-139 C17） |
+| 折叠区 | `FoldSection`（`src/components/FoldSection`） | `title`、`summary`（收起时标题后的状态说明）、`defaultOpen`：表单里业务人员平时不用碰的技术字段（仓库、SSH、密钥）收在「技术配置」下，标题行是主题色文字按钮加箭头；必填却还没填完时默认展开；每个技术字段旁用 `HelpTip` 写去哪里拿、填什么格式（只取自代码，先补 `help-texts.md`）。要从外面展开（`FormSections` 的缺项点到收起的字段）时传 `open`、`onOpenChange`。首用于站点配置的发布方式（UI-139 C17） |
 | 数字块网格 | `MetricGrid`（`src/components/MetricCard`） | `cols` 每排最多张数、`min` 每张最小宽（默认 150）、`gap`。放不下时按行均分（6 张排成 3+3、7 张排成 4+3），不剩单张一行。固定数量的数字块、阶段块、凹格都用它；数量不定的列表（图片、附件、地址卡）才用 `repeat(auto-fill, …)` |
 
 ---
@@ -537,6 +537,7 @@ import {
 | `count-left` | 错误 | `MainCard` 的 `left` 里自己拼「共 N …」：结果数传 `count`，单位传 `unit`（UI-139 C15） |
 | `help-line` | 错误 | 帮助说明（`help` 属性、`HelpTip` 的 `title`、名字带 HELP 的常量）按「；」「。」和换行分行后，有一行超过 600 宽（约 46 个中文）：会在句子中间折行、把公式拆开，在语义处写 `\n` 分行（2026-12-04 用户指出定价策略） |
 | `disabled-reason` | 错误 | `Button` 同时写了 `disabled` 和 `title`，或 `Tooltip` 直接包着带 `disabled` 的 `Button`：置灰的按钮收不到悬停和焦点，原因看不到，改用 `ReasonButton` 的 `disabledReason`；提交中这类不用解释的只写 `disabled`（UI-139 C8） |
+| `form-sections` | 错误 | 页面里一个 antd `Form` 有 4 张及以上分区卡（`SectionCard`、`Section`）却没包 `FormSections`：长表单要有分区目录和缺项数（UI-139 第 4 批）；确需例外写 lint-ui-ignore form-sections 说明 |
 | `link-button` | 错误 | `Link` 直接包着 `Button`：a 里套 button 是嵌套的可交互元素，Tab 停两次、读屏念两遍。按钮样式的跳转写 `Button` 加 `onClick={() => history.push(…)}`（要新窗口用 `window.open`），链接样式直接写 `Link`（UI-139） |
 | `one-primary` | 错误 | `PageHeader` 的 `extra` 里主按钮（写死 `type="primary"` 的 `…Button`）超过 1 个；`extra` 写成同文件的变量或组件时顺着找，组件里不同的 `return`、`a ? <主> : <主>`、条件互斥的 `{s === 1 && …}{s === 2 && …}`（同一个值等于不同常量、`x` 与 `!x`）只算一个；弹窗、抽屉、下拉里的不算。`Callout` 的 `extra` 里放主按钮也报错。用 `>=` 等算不出互斥的条件改写成条件链（UI-139 C8） |
 | `list-race` | 错误 | 页面里 `listEmpty` 传了 `onRetry`（列表有错误态加重试），但没用 `useLatestRequest`：取数只认最后一次请求，先发后到的结果不覆盖当前结果；取数写在 effect 里、依赖变化时 `cancel` 的 `liveRequests` 同样算数（UI-139 harden） |
@@ -633,7 +634,7 @@ JSX 里写成 `{/* lint-ui-ignore gradient: 两端同色，只是背景图上的
   - 必填红星在标签前：antd `Form` 用 `rules` 的 `required`（不改 `requiredMark`、不在 `label` 里再写星号）；不用 `Form` 的用公共 `FieldLabel required`。
   - 必填没填时错误显示在字段下方、焦点移到第一个，不弹全局提示：antd `Form` 自带；不用 `Form` 的用公共 `useFieldErrors`（UI-129：约 60 处只弹「请填写 A、B、C」，用户要自己找是哪一项）。
   - 表格式录入（每行一组字段，如询盘确认页）提交时缺项：一次标红所有缺的格子，表格上方用 `Alert` 列出「N 行待补全」和每一行缺什么，点一行跳过去并定位第一处；不只提示第一处（UI-139）。
-  - 编辑已有记录时，一打开就检查必填缺项并在顶部列出（`useMissingOnLoad`），不等点保存才发现。
+  - 编辑已有记录时，一打开就检查必填缺项并在顶部列出（长表单用 `FormSections`，见「长表单」），不等点保存才发现。
   - 新建时不显示保存后才由系统生成的字段（如供应商编码），编辑时再显示只读值（UI-139：供应商新建页的编码提示和实际生成规则对不上）；允许新建时自己填的编码（如客户编码，留空才自动生成）照常显示。
   - 状态：客户、供应商这类建好就要用的业务档案，新建默认启用、不显示状态，编辑时才能改；系统设置（部门、字典、菜单、岗位、角色、用户）新建时保留状态，可以先建成禁用、配好再启用（如先配菜单再开放），不算冗余字段（UI-139 复审：原写成全站规则，和这些弹窗冲突，按用途收窄）。
   - 点遮罩不关闭要填写的弹窗、抽屉，避免误点丢内容：`Modal` 全站默认如此，只读弹窗（预览、明细、历史）写 `mask={{ closable: true }}`；要填写的 `Drawer` 写 `mask={{ closable: false }}`，只读抽屉照常（UI-129）。
@@ -645,6 +646,25 @@ JSX 里写成 `{/* lint-ui-ignore gradient: 两端同色，只是背景图上的
 - **分组**：字段多、分属不同主题时按业务属性分组，组标题 14/600。字段不多时不加组标题，按逻辑顺序排列。
 - **开关字段**：放在所属分组末尾，单独一行，标签在左、开关在右。
 - **复杂新建流程**：字段超过约 6 个、或分属不同主题时，用分步向导，不做长弹窗。
+
+---
+
+## 长表单
+
+要翻几屏的表单（客户新建 / 编辑 5 个分区、供应商 6 个、站点配置 7 个）用公共 `FormSections`（UI-139 第 4 批，2026-12-04 用户选 R44 方案 A，落地样子见 R45）。参考 GitHub 设置页、Stripe Dashboard 设置、Ant Design Anchor（默认竖向）的页内目录；缺项汇总参考 GOV.UK Error summary、Shopify Polaris、Salesforce Lightning 记录编辑页。
+
+- **分区目录**：宽 160，放在内容区左侧，吸在顶栏下（页头会吸顶的详情页吸在页头下，`stickyTop={STUCK_HEADER_BOTTOM + 16}`）。每项高 36，左侧 2px 轨道，当前分区一段主题色、文字墨色 600，其余次要色；滚动时跟着高亮，点了平滑滚到分区、焦点给分区标题。分区由各页的分区卡调 `useFormSection` 自动登记，按页面顺序排，不在页面里手写目录。不选横向吸顶分区条：吸顶后再占 48 高，又和视图页签 `ViewTabs` 长得一样，会被当成切换。
+- **右栏**：带状态卡的页面（站点配置的检测连接、收录、接管、品类对照）三栏：目录 160 + 主栏 + 右栏 340（和单据详情的侧栏同宽）。右栏不是表单，不进目录。主栏在 1366 下约 500 宽，字段最多两栏、放不下排一列（`repeat(auto-fit, minmax(max(280px, calc(50% - 7px)), 1fr))`）。
+- **断点**：按版面自身宽度（CSS 容器查询，AppTheme `FORM_TOC_MIN_WIDTH` 900、带右栏 `FORM_TOC_SIDE_MIN_WIDTH` 1040），不按窗口宽度。原型写的「窄于 1200 时收起」是窗口宽，侧栏展开时约等于版面 900；1366 侧栏展开（版面约 1067）目录和三栏照常。窄了目录收起、右栏排到主栏后面，缺项数回到分区标题旁，Callout 照常。
+- **缺项数**：写在分区名右侧（高 20 的胶囊，12/600 等宽数字），由 antd `Form` 的规则算（`validateOnly`，不在界面上标红），含随其他字段变化的条件必填：选了贸易术语才要术语地点，付款方式带定金、账期时要定金比例、账期，填了信用额度要币种；不用 `Form` 的页面按后端校验算（站点自动发布要仓库地址、访问令牌、部署主机、用户、目标目录、私钥，勾了「需要人工清缓存」要写说明）。不在各页手写数字。
+  - 新建时还没填的必填是正常进度：中性灰（`neutralSoft` 底），不出 Callout。
+  - 编辑已有记录时缺必填（快速新建、迁移来的数据）要处理：警告浅底（`orangeSoft` 底、`orange` 字）。
+  - 点保存校验失败：错误色（`redSoft` 底、`red` 字），错误仍由页面现有的错误汇总列出；全部改好后恢复。
+  - 都填齐后不显示数字，不加绿色对勾：颜色只表达「能点」和「要注意」。
+  - 正在输入、还没失焦的字段格式不对时先不计，免得数字跟着每个字跳；失焦标红后计入。
+- **顶部 Callout**：只在编辑已有记录时出现（站点配置新建时点保存还有缺项也出现），放在主栏顶部，`Callout tone="action" onPage`、警告圆圈图标：「还有 N 项必填没填，保存前要补上：客户角色、国家/地区、术语地点」；有格式不对的旧数据时写「还有 N 项要补全或改正，保存前要处理：」。每项是可点的字段名，点了平滑滚到字段并聚焦（输入框主题色边框加光晕），收在折叠区里的先展开（`FoldSection` 的 `open`）。补上一项去掉一项，都补齐后整条消失。提交后的错误汇总（`Alert`）出现时不再显示，避免两条列同样的内容。
+- **字段不预先标红**：一打开就把缺的字段全标红像报错，只在 Callout 和目录里列出；点保存后才按 antd 标红。
+- **吸底保存条**放在 `FormSections` 外面，通栏（跨过目录），三页同一写法：圆角 16、卡片底、1px 分隔线色描边，右侧「取消 / 撤销修改」与主按钮。
 
 ---
 

@@ -290,7 +290,7 @@ export const HeadHelp: React.FC<{ title: string; help: React.ReactNode }> = ({
 );
 
 /** 顶栏（吸顶，上边距 16 + 高 64）的下沿 */
-const TOP_BAR_BOTTOM = 80;
+export const TOP_BAR_BOTTOM = 80;
 /** 详情页头吸顶后的白卡高度，与顶栏之间留 8 */
 const STUCK_HEADER_HEIGHT = 56;
 /**

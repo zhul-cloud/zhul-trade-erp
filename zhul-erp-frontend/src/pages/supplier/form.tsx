@@ -16,7 +16,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { useMissingOnLoad } from '@/components/FieldErrors/missingOnLoad';
+import { FormSections, useFormMissing } from '@/components/FormSections';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
@@ -95,6 +95,7 @@ const FIELD_LABELS: Record<string, string> = {
   wechat: '微信',
   remark: '备注',
   paymentTerms: '默认付款条件',
+  productScopes: '主营产品',
 };
 
 const toFormState = (s: SupplierItem): FormState => ({
@@ -207,8 +208,8 @@ const SupplierFormPage: React.FC = () => {
   const [loadError, setLoadError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [regions, setRegions] = useState<RegionNode[]>([]);
-  // 编辑时一加载就检查必填缺项，顶部列出（UI-139）
-  const missing = useMissingOnLoad(form, FIELD_LABELS);
+  // 分区目录与缺项（UI-139 第 4 批，R44 方案 A）：编辑时一加载就列出必填缺项
+  const fs = useFormMissing(form, FIELD_LABELS, editing);
   const [errorSummary, setErrorSummary] = useState<
     { name: string; text: string }[]
   >([]);
@@ -231,7 +232,6 @@ const SupplierFormPage: React.FC = () => {
       const data = await supplierApi.getForm(Number(id));
       setRecord(data);
       form.setFieldsValue(toFormState(data));
-      missing.check();
     } catch (e) {
       const err = readBizError(e);
       if (err.message.includes('不存在')) {
@@ -301,6 +301,7 @@ const SupplierFormPage: React.FC = () => {
   }: {
     errorFields: { name: (string | number)[]; errors: string[] }[];
   }) => {
+    fs.markFailed();
     const list = errorFields.map((f) => ({
       name: String(f.name[0]),
       text: `${FIELD_LABELS[String(f.name[0])] ?? f.name[0]}：${f.errors[0]}`,
@@ -382,303 +383,309 @@ const SupplierFormPage: React.FC = () => {
           }}
           onFinish={submit}
           onFinishFailed={onFinishFailed}
-          onFieldsChange={missing.onFieldsChange}
+          onFieldsChange={fs.onFieldsChange}
           requiredMark
         >
-          {missing.callout(errorSummary.length > 0)}
-          {errorSummary.length > 0 && (
-            <Alert
-              type="error"
-              showIcon
-              role="alert"
-              style={{ marginBottom: 20, borderRadius: 12 }}
-              title={`有 ${errorSummary.length} 处需要修改`}
-              description={
-                <ul style={{ margin: 0, paddingLeft: 18 }}>
-                  {errorSummary.map((e) => (
-                    <li key={e.name}>
-                      <button
-                        type="button"
-                        className="zhul-link"
-                        onClick={() =>
-                          form.scrollToField(e.name, { focus: true })
-                        }
-                      >
-                        {e.text}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          )}
+          <FormSections
+            {...fs.sections}
+            callout={editing && errorSummary.length === 0}
+          >
+            {errorSummary.length > 0 && (
+              <Alert
+                type="error"
+                showIcon
+                role="alert"
+                style={{ marginBottom: 20, borderRadius: 12 }}
+                title={`有 ${errorSummary.length} 处需要修改`}
+                description={
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {errorSummary.map((e) => (
+                      <li key={e.name}>
+                        <button
+                          type="button"
+                          className="zhul-link"
+                          onClick={() =>
+                            form.scrollToField(e.name, { focus: true })
+                          }
+                        >
+                          {e.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            )}
 
-          <SectionCard title="基本信息">
-            <div style={grid}>
-              {/* 编码保存后由系统生成，新建时不显示（UI-139：原提示写「SUP + 5 位流水号」，和迁移来的 SUP1117A 这类编码对不上） */}
-              {editing && (
-                <Form.Item label="供应商编码" extra="创建后不可修改">
-                  <Input
-                    value={record?.supplierCode}
-                    readOnly
-                    className="num"
-                    suffix={
-                      <Lock
-                        size="1em"
-                        aria-label="只读"
-                        style={{ color: palette.mute }}
-                      />
-                    }
+            <SectionCard title="基本信息">
+              <div style={grid}>
+                {/* 编码保存后由系统生成，新建时不显示（UI-139：原提示写「SUP + 5 位流水号」，和迁移来的 SUP1117A 这类编码对不上） */}
+                {editing && (
+                  <Form.Item label="供应商编码" extra="创建后不可修改">
+                    <Input
+                      value={record?.supplierCode}
+                      readOnly
+                      className="num"
+                      suffix={
+                        <Lock
+                          size="1em"
+                          aria-label="只读"
+                          style={{ color: palette.mute }}
+                        />
+                      }
+                    />
+                  </Form.Item>
+                )}
+                <Form.Item
+                  name="name"
+                  label="供应商名称"
+                  rules={[
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: '请输入供应商名称',
+                    },
+                    { max: 100, message: '供应商名称不能超过100个字符' },
+                  ]}
+                >
+                  <Input placeholder="请输入供应商全称" maxLength={100} />
+                </Form.Item>
+                <Form.Item
+                  name="shortName"
+                  label="供应商简称"
+                  rules={[{ max: 50, message: '供应商简称不能超过50个字符' }]}
+                >
+                  <Input placeholder="请输入供应商简称" maxLength={50} />
+                </Form.Item>
+                <Form.Item
+                  name="supplierType"
+                  label="供应商类型"
+                  rules={[{ required: true, message: '请选择供应商类型' }]}
+                >
+                  <Select
+                    placeholder="请选择供应商类型"
+                    options={SUPPLIER_TYPE_SELECT_OPTIONS}
                   />
                 </Form.Item>
-              )}
-              <Form.Item
-                name="name"
-                label="供应商名称"
-                rules={[
-                  {
-                    required: true,
-                    whitespace: true,
-                    message: '请输入供应商名称',
-                  },
-                  { max: 100, message: '供应商名称不能超过100个字符' },
-                ]}
-              >
-                <Input placeholder="请输入供应商全称" maxLength={100} />
-              </Form.Item>
-              <Form.Item
-                name="shortName"
-                label="供应商简称"
-                rules={[{ max: 50, message: '供应商简称不能超过50个字符' }]}
-              >
-                <Input placeholder="请输入供应商简称" maxLength={50} />
-              </Form.Item>
-              <Form.Item
-                name="supplierType"
-                label="供应商类型"
-                rules={[{ required: true, message: '请选择供应商类型' }]}
-              >
-                <Select
-                  placeholder="请选择供应商类型"
-                  options={SUPPLIER_TYPE_SELECT_OPTIONS}
-                />
-              </Form.Item>
-              <Form.Item name="purchaserId" label="所属采购员">
-                <PurchaserSelect record={record} />
-              </Form.Item>
-              <Form.Item name="industry" label="所属行业">
-                <Select
-                  placeholder="请选择所属行业"
-                  options={INDUSTRY_OPTIONS}
-                  allowClear
-                />
-              </Form.Item>
-              {/* 新建默认启用，不显示状态；编辑时才能改（UI-139） */}
-              <Form.Item
-                name="status"
-                label="状态"
-                hidden={!editing}
-                rules={[{ required: true, message: '请选择状态' }]}
-              >
-                <Radio.Group
-                  options={[
-                    { value: 1, label: '启用' },
-                    { value: 0, label: '禁用' },
+                <Form.Item name="purchaserId" label="所属采购员">
+                  <PurchaserSelect record={record} />
+                </Form.Item>
+                <Form.Item name="industry" label="所属行业">
+                  <Select
+                    placeholder="请选择所属行业"
+                    options={INDUSTRY_OPTIONS}
+                    allowClear
+                  />
+                </Form.Item>
+                {/* 新建默认启用，不显示状态；编辑时才能改（UI-139） */}
+                <Form.Item
+                  name="status"
+                  label="状态"
+                  hidden={!editing}
+                  rules={[{ required: true, message: '请选择状态' }]}
+                >
+                  <Radio.Group
+                    options={[
+                      { value: 1, label: '启用' },
+                      { value: 0, label: '禁用' },
+                    ]}
+                  />
+                </Form.Item>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="工商信息">
+              <div style={grid}>
+                <Form.Item
+                  name="creditCode"
+                  label="统一社会信用代码"
+                  normalize={(v?: string) => v?.toUpperCase()}
+                  rules={[
+                    {
+                      pattern: CREDIT_CODE_PATTERN,
+                      message: '请输入正确格式的统一社会信用代码（18位）',
+                    },
                   ]}
-                />
-              </Form.Item>
-            </div>
-          </SectionCard>
+                >
+                  <Input
+                    placeholder="请输入18位统一社会信用代码"
+                    maxLength={18}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="legalRepresentative"
+                  label="法人代表"
+                  rules={[{ max: 50, message: '法人代表不能超过50个字符' }]}
+                >
+                  <Input placeholder="请输入法人代表姓名" maxLength={50} />
+                </Form.Item>
+                <Form.Item
+                  name="registeredCapital"
+                  label="注册资本（万元人民币）"
+                >
+                  <InputNumber<string>
+                    stringMode
+                    min="0"
+                    precision={2}
+                    placeholder="请输入注册资本"
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+                <Form.Item name="establishedDate" label="成立日期">
+                  <DatePicker
+                    placeholder="请选择成立日期"
+                    style={{ width: '100%' }}
+                    disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+                  />
+                </Form.Item>
+              </div>
+            </SectionCard>
 
-          <SectionCard title="工商信息">
-            <div style={grid}>
+            <SectionCard title="联系信息">
+              <div style={grid}>
+                <Form.Item
+                  name="contactName"
+                  label="联系人"
+                  rules={[{ max: 50, message: '联系人不能超过50个字符' }]}
+                >
+                  <Input placeholder="请输入联系人姓名" maxLength={50} />
+                </Form.Item>
+                <Form.Item
+                  name="contactPhone"
+                  label="联系电话"
+                  rules={[{ max: 20, message: '联系电话不能超过20个字符' }]}
+                >
+                  <Input placeholder="请输入联系电话" maxLength={20} />
+                </Form.Item>
+                <Form.Item
+                  name="contactEmail"
+                  label="联系邮箱"
+                  rules={[
+                    { type: 'email', message: '请输入正确的邮箱格式' },
+                    { max: 100, message: '联系邮箱不能超过100个字符' },
+                  ]}
+                >
+                  <Input placeholder="请输入联系邮箱" maxLength={100} />
+                </Form.Item>
+                <Form.Item
+                  name="wechat"
+                  label="微信"
+                  extra="微信号或绑定的手机号"
+                  rules={[{ max: 64, message: '微信不能超过64个字符' }]}
+                >
+                  <Input placeholder="请输入微信" maxLength={64} />
+                </Form.Item>
+                <Form.Item name="region" label="所在地区">
+                  <Cascader<RegionNode>
+                    placeholder="请选择所在地区"
+                    options={regions}
+                    fieldNames={{
+                      label: 'name',
+                      value: 'name',
+                      children: 'children',
+                    }}
+                    showSearch
+                    allowClear
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="address"
+                  label="详细地址"
+                  style={full}
+                  rules={[{ max: 200, message: '详细地址不能超过200个字符' }]}
+                >
+                  <Input placeholder="请输入详细地址" maxLength={200} />
+                </Form.Item>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="结算信息">
+              <Form.Item name="accounts" noStyle>
+                <AccountListEditor supplierName={supplierName ?? ''} />
+              </Form.Item>
               <Form.Item
-                name="creditCode"
-                label="统一社会信用代码"
-                normalize={(v?: string) => v?.toUpperCase()}
+                name="paymentTerms"
+                label="默认付款条件"
+                style={{ marginTop: 20, marginBottom: 0 }}
+                extra="选填；新建采购订单时带出，修改不影响已有采购订单"
                 rules={[
                   {
-                    pattern: CREDIT_CODE_PATTERN,
-                    message: '请输入正确格式的统一社会信用代码（18位）',
+                    validator: (_, v?: PaymentTerm[]) =>
+                      !v || v.length < 2 || termsTotal(v) === 100
+                        ? Promise.resolve()
+                        : Promise.reject(new Error('各期比例合计须为 100%')),
                   },
                 ]}
               >
-                <Input
-                  placeholder="请输入18位统一社会信用代码"
-                  maxLength={18}
+                <PaymentTermsEditor emptyText="" />
+              </Form.Item>
+              <div style={{ ...grid, marginTop: 20 }}>
+                <Form.Item
+                  name="remark"
+                  label="备注"
+                  style={full}
+                  rules={[{ max: 500, message: '备注不能超过500个字符' }]}
+                >
+                  <Input.TextArea
+                    placeholder="请输入备注信息"
+                    rows={3}
+                    maxLength={500}
+                    showCount
+                  />
+                </Form.Item>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="主营产品">
+              <ProductScopeEditor />
+            </SectionCard>
+
+            <SectionCard title="附件">
+              <Form.Item name="attachments" noStyle>
+                <AttachmentEditor
+                  supplierId={editing ? Number(id) : undefined}
                 />
               </Form.Item>
-              <Form.Item
-                name="legalRepresentative"
-                label="法人代表"
-                rules={[{ max: 50, message: '法人代表不能超过50个字符' }]}
-              >
-                <Input placeholder="请输入法人代表姓名" maxLength={50} />
-              </Form.Item>
-              <Form.Item
-                name="registeredCapital"
-                label="注册资本（万元人民币）"
-              >
-                <InputNumber<string>
-                  stringMode
-                  min="0"
-                  precision={2}
-                  placeholder="请输入注册资本"
-                  style={{ width: '100%' }}
-                />
-              </Form.Item>
-              <Form.Item name="establishedDate" label="成立日期">
-                <DatePicker
-                  placeholder="请选择成立日期"
-                  style={{ width: '100%' }}
-                  disabledDate={(d) => d.isAfter(dayjs(), 'day')}
-                />
-              </Form.Item>
-            </div>
-          </SectionCard>
+            </SectionCard>
 
-          <SectionCard title="联系信息">
-            <div style={grid}>
-              <Form.Item
-                name="contactName"
-                label="联系人"
-                rules={[{ max: 50, message: '联系人不能超过50个字符' }]}
+            {editing && record && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: 12,
+                  padding: '0 24px',
+                  fontSize: 13,
+                  color: palette.mute,
+                }}
               >
-                <Input placeholder="请输入联系人姓名" maxLength={50} />
-              </Form.Item>
-              <Form.Item
-                name="contactPhone"
-                label="联系电话"
-                rules={[{ max: 20, message: '联系电话不能超过20个字符' }]}
-              >
-                <Input placeholder="请输入联系电话" maxLength={20} />
-              </Form.Item>
-              <Form.Item
-                name="contactEmail"
-                label="联系邮箱"
-                rules={[
-                  { type: 'email', message: '请输入正确的邮箱格式' },
-                  { max: 100, message: '联系邮箱不能超过100个字符' },
-                ]}
-              >
-                <Input placeholder="请输入联系邮箱" maxLength={100} />
-              </Form.Item>
-              <Form.Item
-                name="wechat"
-                label="微信"
-                extra="微信号或绑定的手机号"
-                rules={[{ max: 64, message: '微信不能超过64个字符' }]}
-              >
-                <Input placeholder="请输入微信" maxLength={64} />
-              </Form.Item>
-              <Form.Item name="region" label="所在地区">
-                <Cascader<RegionNode>
-                  placeholder="请选择所在地区"
-                  options={regions}
-                  fieldNames={{
-                    label: 'name',
-                    value: 'name',
-                    children: 'children',
-                  }}
-                  showSearch
-                  allowClear
-                />
-              </Form.Item>
-              <Form.Item
-                name="address"
-                label="详细地址"
-                style={full}
-                rules={[{ max: 200, message: '详细地址不能超过200个字符' }]}
-              >
-                <Input placeholder="请输入详细地址" maxLength={200} />
-              </Form.Item>
-            </div>
-          </SectionCard>
-
-          <SectionCard title="结算信息">
-            <Form.Item name="accounts" noStyle>
-              <AccountListEditor supplierName={supplierName ?? ''} />
-            </Form.Item>
-            <Form.Item
-              name="paymentTerms"
-              label="默认付款条件"
-              style={{ marginTop: 20, marginBottom: 0 }}
-              extra="选填；新建采购订单时带出，修改不影响已有采购订单"
-              rules={[
-                {
-                  validator: (_, v?: PaymentTerm[]) =>
-                    !v || v.length < 2 || termsTotal(v) === 100
-                      ? Promise.resolve()
-                      : Promise.reject(new Error('各期比例合计须为 100%')),
-                },
-              ]}
-            >
-              <PaymentTermsEditor emptyText="" />
-            </Form.Item>
-            <div style={{ ...grid, marginTop: 20 }}>
-              <Form.Item
-                name="remark"
-                label="备注"
-                style={full}
-                rules={[{ max: 500, message: '备注不能超过500个字符' }]}
-              >
-                <Input.TextArea
-                  placeholder="请输入备注信息"
-                  rows={3}
-                  maxLength={500}
-                  showCount
-                />
-              </Form.Item>
-            </div>
-          </SectionCard>
-
-          <SectionCard title="主营产品">
-            <ProductScopeEditor />
-          </SectionCard>
-
-          <SectionCard title="附件">
-            <Form.Item name="attachments" noStyle>
-              <AttachmentEditor supplierId={editing ? Number(id) : undefined} />
-            </Form.Item>
-          </SectionCard>
-
-          {editing && record && (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: 12,
-                padding: '0 24px',
-                fontSize: 13,
-                color: palette.mute,
-              }}
-            >
-              <span>
-                创建人{' '}
-                <span style={{ color: palette.ink }}>
-                  <UserName value={record.createBy} />
+                <span>
+                  创建人{' '}
+                  <span style={{ color: palette.ink }}>
+                    <UserName value={record.createBy} />
+                  </span>
                 </span>
-              </span>
-              <span>
-                创建时间{' '}
-                <span className="num" style={{ color: palette.ink }}>
-                  {formatDateTime(record.createTime)}
+                <span>
+                  创建时间{' '}
+                  <span className="num" style={{ color: palette.ink }}>
+                    {formatDateTime(record.createTime)}
+                  </span>
                 </span>
-              </span>
-              <span>
-                更新人{' '}
-                <span style={{ color: palette.ink }}>
-                  <UserName value={record.updateBy} />
+                <span>
+                  更新人{' '}
+                  <span style={{ color: palette.ink }}>
+                    <UserName value={record.updateBy} />
+                  </span>
                 </span>
-              </span>
-              <span>
-                更新时间{' '}
-                <span className="num" style={{ color: palette.ink }}>
-                  {formatDateTime(record.updateTime)}
+                <span>
+                  更新时间{' '}
+                  <span className="num" style={{ color: palette.ink }}>
+                    {formatDateTime(record.updateTime)}
+                  </span>
                 </span>
-              </span>
-            </div>
-          )}
+              </div>
+            )}
+          </FormSections>
 
           <div
             style={{

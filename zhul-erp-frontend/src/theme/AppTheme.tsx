@@ -39,6 +39,14 @@ const CLEAR_ICON = <CircleX size="1em" aria-label="清除" />;
  */
 export const DOC_COLUMNS_MIN_WIDTH = 1000;
 
+/**
+ * 长表单分区目录（FormSections）显示的版面宽度，同样按版面自身宽度判断（CSS 容器查询）。
+ * 原型 R45 写「窄于 1200 时目录收起」指窗口宽：侧栏展开时窗口 1200 对应版面约 900；1366 侧栏展开时版面 1067，目录照常显示。
+ * 带右栏（站点配置）时三栏要 160 + 主栏 + 340：主栏不到约 500 时字段挤不下，版面窄于 1040 改单栏（目录收起、右栏排到主栏后面）。
+ */
+export const FORM_TOC_MIN_WIDTH = 900;
+export const FORM_TOC_SIDE_MIN_WIDTH = 1040;
+
 /** 焦点框外圈：浅色下主题色本身对白底不够 3:1（琥珀只有 1.93），外侧再加一圈 #637381 */
 const FOCUS_OUTER = '#637381';
 
@@ -271,6 +279,34 @@ const globalCss = (
   @container (min-width: ${DOC_COLUMNS_MIN_WIDTH}px) {
     .zhul-doc-cols-grid { grid-template-columns: minmax(0, 2.6fr) minmax(340px, 1fr); }
   }
+  /* 长表单分区目录（FormSections，R44 方案 A）：版面够宽时左侧 160 的目录吸顶，分区标题旁的缺项数藏起来（目录里有）；
+     版面窄时目录收起、缺项数回到分区标题旁。带右栏（站点配置）时三栏，右栏 340 */
+  .zhul-fs { container: zhul-fs / inline-size; }
+  .zhul-fs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .zhul-fs-toc { display: none; position: sticky; top: var(--zhul-fs-top); max-height: calc(100vh - var(--zhul-fs-top) - 16px); overflow-y: auto; }
+  @container zhul-fs (min-width: ${FORM_TOC_MIN_WIDTH}px) {
+    .zhul-fs-grid:not(.zhul-fs-side) { grid-template-columns: 160px minmax(0, 1fr); }
+    .zhul-fs-grid:not(.zhul-fs-side) > .zhul-fs-toc { display: block; }
+    .zhul-fs-grid:not(.zhul-fs-side) .zhul-fs-count { display: none; }
+  }
+  @container zhul-fs (min-width: ${FORM_TOC_SIDE_MIN_WIDTH}px) {
+    .zhul-fs-grid.zhul-fs-side { grid-template-columns: 160px minmax(0, 1fr) 340px; }
+    .zhul-fs-grid.zhul-fs-side > .zhul-fs-toc { display: block; }
+    .zhul-fs-grid.zhul-fs-side .zhul-fs-count { display: none; }
+  }
+  .zhul-fs [data-form-section] { scroll-margin-top: var(--zhul-fs-top); }
+  .zhul-fs-toc ul { list-style: none; margin: 0; padding: 0; }
+  .zhul-fs-item {
+    position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 36px;
+    padding: 0 8px 0 14px; border: 0; background: none; font: inherit; font-size: 14px; text-align: left;
+    color: ${p.mute}; cursor: pointer; transition: color 0.2s;
+  }
+  /* 左侧 2px 轨道，当前分区一段主题色（导航选中用实色指示条，「层级与表面」） */
+  .zhul-fs-item::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: ${p.hairline}; }
+  .zhul-fs-item[aria-current]::before { background: ${p.primary}; }
+  .zhul-fs-item:hover, .zhul-fs-item[aria-current] { color: ${p.ink}; }
+  .zhul-fs-item[aria-current] { font-weight: 600; }
+  .zhul-fs-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 关联单据卡的行（RelatedDocsCard）：单号同样墨色，悬停整行加深一档、单号变链接色加下划线 */
   .zhul-related-row > div { transition: background .15s; }
   .zhul-related-row:hover > div { background: ${p.neutralSoft} !important; }

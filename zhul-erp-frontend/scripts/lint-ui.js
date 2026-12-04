@@ -93,6 +93,7 @@ const RULE_NAMES = new Set([
   'one-primary',
   'disabled-reason',
   'link-button',
+  'form-sections',
   'doc-columns',
   'empty-source',
   'info-unit-pill',
@@ -449,6 +450,8 @@ const MSG = {
     '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
+  formSections:
+    '长表单（一个 Form 里 4 张及以上分区卡）用公共 FormSections（src/components/FormSections）：左侧分区目录、每个分区的缺项数、编辑时顶部列出缺项（UI-139 第 4 批，R44 方案 A）；分区卡里调 useFormSection。确需例外写 lint-ui-ignore form-sections 说明',
   calloutPrimary:
     '提醒条（Callout）里的按钮用次按钮（默认或文字按钮），主按钮留给页头当前这一步（UI-139 C8）；确需例外写 lint-ui-ignore one-primary 说明',
   viewOnlyActions:
@@ -1386,6 +1389,33 @@ function checkSource(src, rel) {
         push('cancel-text', 'error', MSG.cancelText, lineOf(el.getStart(sf)));
     }
   });
+
+  // 长表单：一个 antd Form 里有 4 张及以上分区卡（SectionCard、Section）却没用 FormSections
+  if (isPage) {
+    walk(sf, (n) => {
+      if (!ts.isJsxElement(n) || tagName(n.openingElement) !== 'Form') return;
+      let cards = 0;
+      let wrapped = false;
+      walk(n, (c) => {
+        const el = ts.isJsxElement(c)
+          ? c.openingElement
+          : ts.isJsxSelfClosingElement(c)
+            ? c
+            : null;
+        if (!el) return;
+        const name = tagName(el);
+        if (name === 'SectionCard' || name === 'Section') cards++;
+        if (name === 'FormSections') wrapped = true;
+      });
+      if (cards >= 4 && !wrapped)
+        push(
+          'form-sections',
+          'error',
+          MSG.formSections,
+          lineOf(n.openingElement.getStart(sf)),
+        );
+    });
+  }
 
   // 表格列里直接写 antd Switch：改用 StatusSwitch（列对象 = 有 render，且有 title、dataIndex 或 key）
   walk(sf, (n) => {

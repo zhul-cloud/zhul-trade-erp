@@ -46,4 +46,28 @@ describe('FoldSection', () => {
     expect(screen.queryByText('仓库地址')).toBeNull();
     expect(screen.getByText('未配置')).toBeTruthy();
   });
+
+  it('传 open 时由页面控制：从外面展开，点标题回调 onOpenChange', () => {
+    const onOpenChange = jest.fn();
+    const { rerender } = render(
+      h(FoldSection, {
+        title: '技术配置',
+        open: false,
+        onOpenChange,
+        children: body,
+      }),
+    );
+    expect(screen.queryByText('仓库地址')).toBeNull();
+    rerender(
+      h(FoldSection, {
+        title: '技术配置',
+        open: true,
+        onOpenChange,
+        children: body,
+      }),
+    );
+    expect(screen.getByText('仓库地址')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '技术配置' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

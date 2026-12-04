@@ -1347,4 +1347,24 @@ function B() { const actions = <Button type="primary">c</Button>; return <div />
     ])
       expect(rules(ok)).not.toContain('link-button:error');
   });
+  it('长表单用 FormSections（UI-139 第 4 批）', () => {
+    const cards = (n) =>
+      Array.from(
+        { length: n },
+        (_, i) => `<SectionCard title="分区${i}" />`,
+      ).join('');
+    expect(rules(`const x = <Form form={form}>${cards(4)}</Form>;`)).toContain(
+      'form-sections:error',
+    );
+    for (const ok of [
+      `const x = <Form form={form}><FormSections items={[]} tone="neutral">${cards(5)}</FormSections></Form>;`,
+      `const x = <Form form={form}>${cards(3)}</Form>;`,
+      `const x = <div>${cards(5)}</div>;`,
+    ])
+      expect(rules(ok)).not.toContain('form-sections:error');
+    // 组件目录不查
+    expect(
+      rules(`const x = <Form form={form}>${cards(4)}</Form>;`, COMP),
+    ).not.toContain('form-sections:error');
+  });
 });
