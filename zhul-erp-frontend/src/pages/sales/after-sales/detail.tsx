@@ -239,12 +239,9 @@ const AfterSalesDetail: React.FC = () => {
           </div>
           <div style={{ fontSize: 12, color: palette.sub }}>{desc}</div>
         </div>
+        {/* 提醒条里的按钮用次按钮，页头「结案」是这一页唯一的主按钮（UI-139 C8） */}
         {action && (
-          <Button
-            type="primary"
-            icon={<MessageSquare size="1em" />}
-            onClick={writeNote}
-          >
+          <Button icon={<MessageSquare size="1em" />} onClick={writeNote}>
             写跟进并告知客户
           </Button>
         )}
@@ -388,7 +385,7 @@ const AfterSalesDetail: React.FC = () => {
                 已告知客户
               </Checkbox>
             )}
-            <Button type="primary" loading={saving} onClick={saveNote}>
+            <Button loading={saving} onClick={saveNote}>
               保存跟进
             </Button>
           </div>
@@ -848,8 +845,11 @@ const AfterSalesDetail: React.FC = () => {
         title={a.asNo}
         tags={
           <>
+            {/* 等级没定时写「等级待定」，免得和状态「待客户确认」并排分不清（UI-139） */}
             <Pill tone={LEVEL_TONE[a.levelCode] ?? 'gray'}>
-              {levelShort(a.levelCode, a.levelName)}
+              {a.levelCode && a.levelCode !== 'PENDING'
+                ? levelShort(a.levelCode, a.levelName)
+                : '等级待定'}
             </Pill>
             <Pill tone={AS_STATUS_TONE[a.status] ?? 'gray'}>
               {a.statusName}

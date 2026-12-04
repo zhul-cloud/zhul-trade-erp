@@ -1540,22 +1540,10 @@ const QuotationDetail: React.FC = () => {
       </Dropdown>
     );
 
+  // 页头按 C8（UI-139）：一个主按钮 + 文字报价、导出两个文字按钮，其余收进「更多」。
+  // 报价策略挪到型号明细卡头（策略作用于明细，选中时只作用于选中行）；预览收起后从「更多」重新打开（展开时预览卡自带收起）
   const actions = editable ? (
     <>
-      {wide && (
-        <Button
-          type="text"
-          style={{ color: palette.link }}
-          icon={previewOpen ? <EyeOff size={16} /> : <Eye size={16} />}
-          onClick={() => {
-            setPreviewOpen(!previewOpen);
-            savePreviewPref(!previewOpen);
-          }}
-        >
-          {previewOpen ? '收起预览' : '显示预览'}
-        </Button>
-      )}
-      {textBtn('报价策略', <Zap size={16} />, () => setStrategyOpen(true))}
       {textBtn('文字报价', <ClipboardCopy size={16} />, async () => {
         if (await ensureSaved()) setTextOpen(true);
       })}
@@ -1569,23 +1557,39 @@ const QuotationDetail: React.FC = () => {
       >
         {dirty ? '保存' : '已保存'}
       </Button>
-      {revising &&
-        moreMenu([
-          {
-            key: 'abandon',
-            label: '放弃这个版本',
-            icon: <Undo2 size={16} />,
-            danger: true,
-            onClick: () =>
-              confirmDanger({
-                title: `放弃 Rev.${q.editingVersionNo}？`,
-                content: `放弃后回到 Rev.${q.currentVersionNo}，这次的修改不保留。`,
-                okText: '放弃',
-                onOk: () =>
-                  act(() => quotationApi.abandon(q.id), '已放弃这个版本'),
-              }),
-          },
-        ])}
+      {moreMenu([
+        ...(wide && !previewOpen
+          ? [
+              {
+                key: 'preview',
+                label: '显示预览',
+                icon: <Eye size={16} />,
+                onClick: () => {
+                  setPreviewOpen(true);
+                  savePreviewPref(true);
+                },
+              },
+            ]
+          : []),
+        ...(revising
+          ? [
+              {
+                key: 'abandon',
+                label: '放弃这个版本',
+                icon: <Undo2 size={16} />,
+                danger: true,
+                onClick: () =>
+                  confirmDanger({
+                    title: `放弃 Rev.${q.editingVersionNo}？`,
+                    content: `放弃后回到 Rev.${q.currentVersionNo}，这次的修改不保留。`,
+                    okText: '放弃',
+                    onOk: () =>
+                      act(() => quotationApi.abandon(q.id), '已放弃这个版本'),
+                  }),
+              },
+            ]
+          : []),
+      ])}
       <Dropdown menu={sentMenu} trigger={['click']}>
         <Button type="primary" icon={<Send size={16} />}>
           {revising ? `发送 Rev.${q.editingVersionNo}` : '标为已发送'}{' '}
@@ -1599,35 +1603,52 @@ const QuotationDetail: React.FC = () => {
         setTextOpen(true),
       )}
       {textBtn('导出', <Download size={16} />, () => setExportOpen(true))}
-      {textBtn('复制为新报价单', <Copy size={16} />, copyAsNew)}
-      {q.status === STATUS.SENT &&
-        !historical &&
-        textBtn('修改（出新版本）', <Pencil size={16} />, revise)}
-      {q.status === STATUS.SENT &&
-        !historical &&
-        moreMenu([
-          {
-            key: 'lost',
-            label: '标为未成交',
-            icon: <CircleX size={16} />,
-            onClick: () => setLostOpen(true),
-          },
-          {
-            key: 'void',
-            label: '作废',
-            icon: <Ban size={16} />,
-            danger: true,
-            onClick: () =>
-              confirmDanger({
-                title: '作废这张报价单？',
-                content:
-                  '作废后不能恢复；如果只是价格要调整，用「复制为新报价单」更合适。',
-                okText: '作废',
-                onOk: () =>
-                  act(() => quotationApi.voidQuotation(q.id), '报价单已作废'),
-              }),
-          },
-        ])}
+      {moreMenu([
+        ...(q.status === STATUS.SENT && !historical
+          ? [
+              {
+                key: 'revise',
+                label: '修改（出新版本）',
+                icon: <Pencil size={16} />,
+                onClick: revise,
+              },
+            ]
+          : []),
+        {
+          key: 'copy',
+          label: '复制为新报价单',
+          icon: <Copy size={16} />,
+          onClick: copyAsNew,
+        },
+        ...(q.status === STATUS.SENT && !historical
+          ? [
+              {
+                key: 'lost',
+                label: '标为未成交',
+                icon: <CircleX size={16} />,
+                onClick: () => setLostOpen(true),
+              },
+              {
+                key: 'void',
+                label: '作废',
+                icon: <Ban size={16} />,
+                danger: true,
+                onClick: () =>
+                  confirmDanger({
+                    title: '作废这张报价单？',
+                    content:
+                      '作废后不能恢复；如果只是价格要调整，用「复制为新报价单」更合适。',
+                    okText: '作废',
+                    onOk: () =>
+                      act(
+                        () => quotationApi.voidQuotation(q.id),
+                        '报价单已作废',
+                      ),
+                  }),
+              },
+            ]
+          : []),
+      ])}
       {historical && (
         <Button type="primary" onClick={() => showVersion()}>
           回到 Rev.{q.editingVersionNo ?? q.currentVersionNo}
@@ -1868,10 +1889,10 @@ const QuotationDetail: React.FC = () => {
       )}
       <div>
         {q.status === STATUS.SENT && !q.activePiNo
-          ? '需要改价？点「修改（出新版本）」，编号不变'
+          ? '需要改价？在「更多」里点「修改（出新版本）」，编号不变'
           : q.status === STATUS.SENT || q.status === STATUS.PARTIAL
             ? '客户付款后由 PI 转成订单，报价单会自动变为成交'
-            : '需要改价？点「复制为新报价单」生成新草稿'}
+            : '需要改价？在「更多」里点「复制为新报价单」生成新草稿'}
       </div>
     </div>
   );
@@ -1904,13 +1925,22 @@ const QuotationDetail: React.FC = () => {
           {editable ? draft.items.length : q.items.length} 个型号
         </span>
         {editable && (
-          <Button
-            style={{ marginLeft: 'auto' }}
-            icon={<Plus size="1em" />}
-            onClick={async () => (await ensureSaved()) && setAddOpen(true)}
-          >
-            从询盘添加型号
-          </Button>
+          <>
+            <Button
+              type="text"
+              style={{ marginLeft: 'auto', color: palette.link }}
+              icon={<Zap size="1em" />}
+              onClick={() => setStrategyOpen(true)}
+            >
+              报价策略
+            </Button>
+            <Button
+              icon={<Plus size="1em" />}
+              onClick={async () => (await ensureSaved()) && setAddOpen(true)}
+            >
+              从询盘添加型号
+            </Button>
+          </>
         )}
       </div>
       {editable && (
@@ -1954,13 +1984,14 @@ const QuotationDetail: React.FC = () => {
           </span>
           <span style={{ marginLeft: 'auto' }} />
           <Button
-            type="primary"
             icon={<Zap size="1em" />}
             onClick={() => setStrategyOpen(true)}
           >
             报价策略
           </Button>
-          <Button onClick={() => setSelected([])}>取消选择</Button>
+          <Button type="text" onClick={() => setSelected([])}>
+            取消选择
+          </Button>
         </div>
       )}
       {editable ? (

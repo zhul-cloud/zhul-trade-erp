@@ -532,11 +532,7 @@ const ShipmentDetail: React.FC = () => {
                 待确认实收，确认后才能登记出运
               </span>
               {canEdit && pending && !sh.migrated && (
-                <Button
-                  type="primary"
-                  size="small"
-                  onClick={() => setConfirming(d)}
-                >
+                <Button size="small" onClick={() => setConfirming(d)}>
                   确认实收
                 </Button>
               )}

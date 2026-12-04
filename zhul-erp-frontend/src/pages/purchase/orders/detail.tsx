@@ -58,6 +58,7 @@ import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, PageHeader, STICKY_TABLE } from '@/components/ListLayout';
 import { MetricCard } from '@/components/MetricCard';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
 import {
@@ -394,6 +395,10 @@ const PurchaseOrderDetail: React.FC = () => {
 
   const termsBad =
     draft.paymentTerms.length > 1 && termsTotal(draft.paymentTerms) !== 100;
+  // 置灰的「保存」「下单」写原因，和付款计划下方的提示同一句
+  const termsReason = termsBad
+    ? `各期比例合计须为 100%（现在 ${termsTotal(draft.paymentTerms)}%）`
+    : undefined;
 
   const removeItems = (ids: number[]) =>
     modal.confirm({
@@ -798,17 +803,17 @@ const PurchaseOrderDetail: React.FC = () => {
               </Button>
             )}
             {editable && (
-              <Button
+              <ReasonButton
                 type={isDraft ? 'default' : 'primary'}
                 loading={saving}
-                disabled={termsBad}
+                disabledReason={termsReason}
                 onClick={async () => {
                   const p = await save();
                   if (p && p.status === PO_STATUS.ORDERED) setEditing(false);
                 }}
               >
                 {isDraft ? '保存草稿' : '保存修改'}
-              </Button>
+              </ReasonButton>
             )}
             {moreItems.length > 0 && (
               <Dropdown
@@ -834,31 +839,34 @@ const PurchaseOrderDetail: React.FC = () => {
                 />
               </Dropdown>
             )}
-            {po.status === PO_STATUS.ORDERED && canShip && !editing && (
-              <Button
-                type="primary"
-                icon={<Truck size={16} />}
-                disabled={po.items.every((i) => i.unshippedQty <= 0)}
-                title={
-                  po.items.every((i) => i.unshippedQty <= 0)
-                    ? '所有型号都已发完'
-                    : undefined
-                }
-                onClick={() => setShipping(0)}
-              >
-                登记发货
-              </Button>
-            )}
-            {isDraft && canEdit && (
-              <Button
-                type="primary"
-                icon={<Check size={16} />}
-                disabled={termsBad}
-                onClick={() => setConfirmOpen(true)}
-              >
-                下单
-              </Button>
-            )}
+            {/* 主按钮按状态切换：草稿「下单」，已下单「登记发货」（发完置灰写原因） */}
+            {isDraft
+              ? canEdit && (
+                  <ReasonButton
+                    type="primary"
+                    icon={<Check size={16} />}
+                    disabledReason={termsReason}
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    下单
+                  </ReasonButton>
+                )
+              : po.status === PO_STATUS.ORDERED &&
+                canShip &&
+                !editing && (
+                  <ReasonButton
+                    type="primary"
+                    icon={<Truck size={16} />}
+                    disabledReason={
+                      po.items.every((i) => i.unshippedQty <= 0)
+                        ? '所有型号都已发完'
+                        : undefined
+                    }
+                    onClick={() => setShipping(0)}
+                  >
+                    登记发货
+                  </ReasonButton>
+                )}
           </>
         }
       />
@@ -1870,7 +1878,7 @@ const InvoicePanel: React.FC<{
               按实际发票调整金额或税点时，合计与应付随之重算
             </span>
             <span style={{ flex: 1 }} />
-            <Button type="primary" loading={busy} onClick={register}>
+            <Button loading={busy} onClick={register}>
               登记已开票
             </Button>
           </div>

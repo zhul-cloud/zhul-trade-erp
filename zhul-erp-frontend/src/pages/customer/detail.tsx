@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Ellipsis,
   FileText,
+  FileUp,
   Inbox,
   Info,
   MapPin,
@@ -464,23 +465,26 @@ const CustomerDetailPage: React.FC = () => {
           ]
         : []),
     ];
-    const moreBtn = more.length > 0 && (
-      <Dropdown
-        trigger={['click']}
-        placement="bottomRight"
-        menu={{
-          items: more.map(({ onClick: _, ...it }) => it),
-          onClick: ({ key }) => more.find((x) => x.key === key)?.onClick(),
-        }}
-      >
-        <Button
-          type="text"
-          shape="circle"
-          icon={<Ellipsis size={18} />}
-          aria-label="更多操作"
-        />
-      </Dropdown>
-    );
+    // 「上传报告」在背调组件里，页头时一起收进「更多」（UI-139 C8：文字按钮最多两个）
+    const moreBtnWith = (list: typeof more) =>
+      list.length > 0 && (
+        <Dropdown
+          trigger={['click']}
+          placement="bottomRight"
+          menu={{
+            items: list.map(({ onClick: _, ...it }) => it),
+            onClick: ({ key }) => list.find((x) => x.key === key)?.onClick(),
+          }}
+        >
+          <Button
+            type="text"
+            shape="circle"
+            icon={<Ellipsis size={18} />}
+            aria-label="更多操作"
+          />
+        </Dropdown>
+      );
+    const moreBtn = moreBtnWith(more);
     actions = inPool ? (
       <Button
         type="primary"
@@ -522,7 +526,17 @@ const CustomerDetailPage: React.FC = () => {
             onStarted={bg.reload}
             precheck={precheck}
             onFix={fixPrecheck}
-            beforePrimary={moreBtn}
+            more={(openUpload) =>
+              moreBtnWith([
+                {
+                  key: 'upload',
+                  label: '上传报告',
+                  icon: <FileUp size={16} />,
+                  onClick: openUpload,
+                },
+                ...more,
+              ])
+            }
           />
         )}
       </>

@@ -23,6 +23,7 @@ import {
   useTabActive,
   useUnsavedGuard,
 } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -39,6 +40,7 @@ import {
   QUEUEABLE,
   readBizError,
   resizeForUpload,
+  STATUS,
   type VideoOutput,
   type VideoScript,
   type VideoTaskDetail,
@@ -250,6 +252,30 @@ const VideoTaskDetailPage: React.FC = () => {
     total <= LIMITS.maxSeconds &&
     draft.shots.length >= LIMITS.minShots &&
     draft.shots.length <= LIMITS.maxShots;
+  // 加入队列前在前端按后端同样的顺序检查（VideoTaskService.queueChecked、ScriptRules.problem），
+  // 不满足时按钮置灰写第一处缺什么，不让人点了才知道（UI-139 C8）
+  const queueReason = (() => {
+    const n = draft.shots.length;
+    const usable = new Set(used.map((m) => m.attachmentId));
+    const noImage = draft.shots.findIndex(
+      (sh) => sh.attachmentId == null || !usable.has(sh.attachmentId),
+    );
+    const noCaption = draft.shots.findIndex((sh) => !sh.caption?.trim());
+    if (data.scriptStatus === 1) return '脚本正在生成，请稍后再加入队列';
+    if (used.length < LIMITS.minShots)
+      return `选用 ${used.length} 张，至少要 ${LIMITS.minShots} 张`;
+    if (used.length > LIMITS.maxShots)
+      return `选用 ${used.length} 张，最多 ${LIMITS.maxShots} 张`;
+    if (n === 0) return '还没有脚本';
+    if (!draft.title.trim()) return '请填写视频标题';
+    if (n < LIMITS.minShots || n > LIMITS.maxShots)
+      return `镜头 ${n} 个，需要 ${LIMITS.minShots}–${LIMITS.maxShots} 个`;
+    if (noImage >= 0) return `镜头 ${noImage + 1} 的图片不在选用的图片里`;
+    if (noCaption >= 0) return `镜头 ${noCaption + 1} 没有字幕`;
+    if (total < LIMITS.minSeconds || total > LIMITS.maxSeconds)
+      return `估算时长 ${total} 秒，需要 ${LIMITS.minSeconds}–${LIMITS.maxSeconds} 秒，请${total > LIMITS.maxSeconds ? '精简字幕' : '补充字幕'}`;
+    return undefined;
+  })();
   const current = data.outputs;
   const currentVersion = current[0]?.version;
   const approvedVersion = data.approvedOutputs[0]?.version;
@@ -389,7 +415,8 @@ const VideoTaskDetailPage: React.FC = () => {
                 在素材库查看
               </Button>
             </Link>
-            {canReview && (
+            {/* 只在待审核时有用（UI-139 C8：待生成时也显示，与当前要做的事无关） */}
+            {canReview && data.status === STATUS.REVIEW && (
               <Button icon={<ArrowRight size="1em" />} onClick={nextReview}>
                 下一个待审核
               </Button>
@@ -405,13 +432,14 @@ const VideoTaskDetailPage: React.FC = () => {
               </Button>
             )}
             {canUpload && QUEUEABLE.includes(data.status) && (
-              <Button
-                type={data.status === 4 ? 'default' : 'primary'}
+              <ReasonButton
+                type="primary"
                 loading={busy === 'queue'}
+                disabledReason={queueReason}
                 onClick={queue}
               >
                 {data.status === 5 ? '重新生成' : '加入队列'}
-              </Button>
+              </ReasonButton>
             )}
           </>
         }
@@ -883,7 +911,6 @@ const VideoTaskDetailPage: React.FC = () => {
                   撤销修改
                 </Button>
                 <Button
-                  type="primary"
                   disabled={!dirty}
                   loading={busy === 'script'}
                   onClick={() =>

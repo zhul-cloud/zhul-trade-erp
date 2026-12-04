@@ -1129,4 +1129,45 @@ describe('lint:ui 复审补充', () => {
       'profit-color:error',
     );
   });
+  it('页头最多一个主按钮，提醒条里不放主按钮（UI-139 C8）', () => {
+    const two = `const a = <PageHeader extra={<><Button type="primary">登记发货</Button><Button type="primary">登记付款</Button></>} />;`;
+    expect(rules(two)).toContain('one-primary:error');
+    // extra 写成同文件的变量、组件
+    expect(
+      rules(
+        `const actions = <><Button type="primary">a</Button><ReasonButton type="primary">b</ReasonButton></>;\nconst x = <PageHeader extra={actions} />;`,
+      ),
+    ).toContain('one-primary:error');
+    expect(
+      rules(
+        `const Acts = () => <><Button type="primary">a</Button><Button type="primary">b</Button></>;\nconst x = <PageHeader extra={<Acts />} />;`,
+      ),
+    ).toContain('one-primary:error');
+    // 条件不互斥的两个主按钮
+    expect(
+      rules(
+        `const x = <PageHeader extra={<>{canShip && <Button type="primary">a</Button>}{isDraft && <Button type="primary">b</Button>}</>} />;`,
+      ),
+    ).toContain('one-primary:error');
+    // 提醒条里的主按钮
+    expect(
+      rules(
+        `const x = <Callout extra={<Button type="primary">去处理</Button>}>说明</Callout>;`,
+      ),
+    ).toContain('one-primary:error');
+    for (const ok of [
+      // 互斥分支只算一个
+      `const x = <PageHeader extra={<>{a ? <Button type="primary">a</Button> : <Button type="primary">b</Button>}</>} />;`,
+      // 按同一个状态的不同取值互斥
+      `const x = <PageHeader extra={<>{s === 1 && <Button type="primary">a</Button>}{s === 2 && <Button type="primary">b</Button>}</>} />;`,
+      `const x = <PageHeader extra={<>{(s === 1 || s === 2) && <Button type="primary">a</Button>}{s === 3 && <Button type="primary">b</Button>}</>} />;`,
+      `const x = <PageHeader extra={<>{done && <Button type="primary">a</Button>}{!done && <Button type="primary">b</Button>}</>} />;`,
+      // 组件里不同的 return 只算一支
+      `function Acts() { if (a) return <Button type="primary">a</Button>; return <Button type="primary">b</Button>; }\nconst x = <PageHeader extra={<Acts />} />;`,
+      // 一个主按钮 + 文字按钮；弹窗里的主按钮不算
+      `const x = <PageHeader extra={<><Button type="text">导出</Button><Button type="primary">开 PI</Button><Modal footer={<Button type="primary">保存</Button>} /></>} />;`,
+      `const x = <Callout extra={<Button>去处理</Button>}>说明</Callout>;`,
+    ])
+      expect(rules(ok)).not.toContain('one-primary:error');
+  });
 });

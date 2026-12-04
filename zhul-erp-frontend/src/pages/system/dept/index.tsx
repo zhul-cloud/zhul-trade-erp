@@ -16,14 +16,15 @@ import {
   InputNumber,
   Modal,
   Space,
+  Tooltip,
   Tree,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { CircleMinus, Plus, Search } from 'lucide-react';
+import { CircleMinus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { EmptyState } from '@/components/EmptyState';
-import { PageHeader } from '@/components/ListLayout';
+import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { getUserOptions } from '@/services/zhul/users';
@@ -442,14 +443,25 @@ const DeptPage: React.FC = () => {
             borderRight: `1px solid ${p.hairline}`,
           }}
         >
-          <Input
-            placeholder="搜索部门名称"
-            prefix={<Search size="1em" />}
-            allowClear
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            style={{ marginBottom: 12 }}
-          />
+          {/* 新增顶级部门放在树上方（描边图标按钮），和字典管理的左栏一致（UI-139 C8） */}
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <Input
+              placeholder="搜索部门名称"
+              prefix={<Search size="1em" />}
+              allowClear
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+            {canAdd && (
+              <Tooltip title="新增顶级部门">
+                <Button
+                  aria-label="新增顶级部门"
+                  icon={<Plus size="1em" />}
+                  onClick={openCreateTop}
+                />
+              </Tooltip>
+            )}
+          </div>
           {!loading && treeData.length === 0 ? (
             <EmptyState title="暂无部门数据" />
           ) : !loading && displayTree.length === 0 ? (
@@ -480,38 +492,50 @@ const DeptPage: React.FC = () => {
             <span style={{ fontSize: 16, fontWeight: 600 }}>
               {selectedDept ? selectedDept.name : '部门详情'}
             </span>
-            <Space size={10}>
-              {canAdd && (
-                <Button icon={<Plus size="1em" />} onClick={openCreateTop}>
-                  新增顶级部门
-                </Button>
-              )}
-              {selectedDept && canAdd && (
-                <Button
-                  type="primary"
-                  icon={<Plus size="1em" />}
-                  onClick={openCreateChild}
-                >
-                  新增子部门
-                </Button>
-              )}
-              {selectedDept && canEdit && (
-                <Button onClick={openEdit}>编辑</Button>
-              )}
-              {selectedDept && canEdit && (
-                <Button
-                  icon={<CircleMinus size="1em" />}
-                  onClick={handleToggleStatus}
-                >
-                  {selectedDept.status === 1 ? '禁用' : '启用'}
-                </Button>
-              )}
-              {selectedDept && canDelete && (
-                <Button danger onClick={handleDeleteClick}>
-                  删除
-                </Button>
-              )}
-            </Space>
+            {/* 照详情页头：文字按钮 →「更多」（禁用、删除）→ 主按钮（UI-139 C8） */}
+            {selectedDept && (
+              <Space size={8}>
+                {canEdit && (
+                  <Button
+                    type="text"
+                    icon={<Pencil size={16} />}
+                    style={{ color: p.link }}
+                    onClick={openEdit}
+                  >
+                    编辑
+                  </Button>
+                )}
+                <MoreActions
+                  items={[
+                    canEdit && {
+                      key: 'status',
+                      label: selectedDept.status === 1 ? '禁用' : '启用',
+                      icon: <CircleMinus size={16} />,
+                    },
+                    canDelete && {
+                      key: 'delete',
+                      label: '删除',
+                      icon: <Trash2 size={16} />,
+                      danger: true,
+                    },
+                  ]}
+                  onClick={(key) =>
+                    key === 'delete'
+                      ? handleDeleteClick()
+                      : handleToggleStatus()
+                  }
+                />
+                {canAdd && (
+                  <Button
+                    type="primary"
+                    icon={<Plus size="1em" />}
+                    onClick={openCreateChild}
+                  >
+                    新增子部门
+                  </Button>
+                )}
+              </Space>
+            )}
           </div>
 
           {selectedDept ? (

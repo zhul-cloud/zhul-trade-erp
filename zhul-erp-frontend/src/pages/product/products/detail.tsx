@@ -521,7 +521,22 @@ const DetailInner: React.FC = () => {
                 </span>
               </div>
               <CompletenessBar value={c} size="full" />
-              {c.missing.length > 0 && (
+              {/* 只读时补不了：缺项写成一行文字，不放看起来能点的「补 xx」按钮（UI-139） */}
+              {readOnly && c.missing.length > 0 && (
+                <div
+                  style={{ marginTop: 12, fontSize: 13, color: palette.sub }}
+                >
+                  暂缺：
+                  {c.missing
+                    .map(
+                      (key) =>
+                        COMPLETENESS_MODULES.find((x) => x.key === key)?.label,
+                    )
+                    .filter(Boolean)
+                    .join('、')}
+                </div>
+              )}
+              {!readOnly && c.missing.length > 0 && (
                 <ul
                   style={{
                     listStyle: 'none',

@@ -429,8 +429,10 @@ const ReportRow: React.FC<{ report: BackgroundReport; onOpen: () => void }> = ({
 };
 
 /**
- * 页头的「上传报告」「AI 背调」两个按钮及其弹窗（原型 C9、C10）。
+ * 「上传报告」「AI 背调」两个按钮及其弹窗（原型 C9、C10）。
  * 24 小时内背调过只提醒不拦截；同一客户同时只能有一份「背调中」。
+ * 页头传 more：「上传报告」交给调用方收进「更多」，页头只留文字按钮 1–2 个（UI-139 C8）；
+ * 放在卡片里时传 secondary，「AI 背调」用次按钮（卡内按钮一律用次按钮）。
  */
 export const BackgroundActions: React.FC<{
   customerId: number;
@@ -441,8 +443,13 @@ export const BackgroundActions: React.FC<{
   precheck: PrecheckState;
   /** 能编辑客户时传入，检查窗口里显示「去补充」 */
   onFix?: (target: string) => void;
-  /** 放在「上传报告」和「AI 背调」之间，页头用来放「更多」（原型 B1：文字按钮 → 更多 → 主按钮） */
-  beforePrimary?: React.ReactNode;
+  /**
+   * 页头用：渲染放在「AI 背调」前面的「更多」（原型 B1：文字按钮 → 更多 → 主按钮），
+   * 参数是打开「上传报告」的函数，由调用方放进菜单；传了就不再单独显示「上传报告」按钮
+   */
+  more?: (openUpload: () => void) => React.ReactNode;
+  /** 放在卡片里时传：「AI 背调」用次按钮 */
+  secondary?: boolean;
 }> = ({
   customerId,
   customerName,
@@ -450,7 +457,8 @@ export const BackgroundActions: React.FC<{
   onStarted,
   precheck,
   onFix,
-  beforePrimary,
+  more,
+  secondary,
 }) => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
@@ -494,18 +502,21 @@ export const BackgroundActions: React.FC<{
 
   return (
     <>
+      {more ? (
+        more(() => setUploadOpen(true))
+      ) : (
+        <Button
+          type="text"
+          icon={<FileUp size={16} />}
+          style={{ color: palette.link }}
+          onClick={() => setUploadOpen(true)}
+        >
+          上传报告
+        </Button>
+      )}
       <Button
-        type="text"
-        icon={<FileUp size={16} />}
-        style={{ color: palette.link }}
-        onClick={() => setUploadOpen(true)}
-      >
-        上传报告
-      </Button>
-      {beforePrimary}
-      <Button
-        type="primary"
-        icon={<Sparkles size={18} />}
+        type={secondary ? 'default' : 'primary'}
+        icon={<Sparkles size={secondary ? 16 : 18} />}
         loading={running || checking || (starting && !checkOpen)}
         disabled={running}
         onClick={check}

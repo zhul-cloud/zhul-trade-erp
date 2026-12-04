@@ -10,7 +10,9 @@ import {
 } from 'antd';
 import { CircleCheck, Info, Search, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { EmptyState } from '@/components/EmptyState';
+import { ReasonButton } from '@/components/ReasonButton';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
@@ -101,6 +103,12 @@ const QuotationLines: React.FC<{
               </div>
               <div style={{ fontSize: 12, color: palette.mute }}>
                 {[i.brand, i.category].filter(Boolean).join(' · ')}
+                {checked && i.inPiNo && (
+                  <span style={{ color: palette.orange }}>
+                    {' '}
+                    · 会和 {i.inPiNo} 重复开票
+                  </span>
+                )}
               </div>
             </div>
             <InputNumber
@@ -165,11 +173,11 @@ const NewPiModal: React.FC<{
       live(piApi.candidateQuotation(quotationId))
         .then((q) => {
           setQuotations([q]);
-          // 默认带入全部未成交的型号
+          // 默认带入未成交、也不在别的 PI 里的型号：已在 PI 里的再勾就会重复开票（UI-139）
           setPicked(
             new Map(
               q.items
-                .filter((i) => !i.won)
+                .filter((i) => !i.won && !i.inPiNo)
                 .map((i) => [i.quotationItemId, i.quantity]),
             ),
           );
@@ -235,6 +243,9 @@ const NewPiModal: React.FC<{
 
   const mixed = currencies.length > 1;
   const single = quotationId ? quotations?.[0] : undefined;
+  // 按报价单开：未成交的型号都已在别的 PI 里
+  const unwon = single?.items.filter((i) => !i.won) ?? [];
+  const allInPi = unwon.length > 0 && unwon.every((i) => i.inPiNo);
   const shownCustomers = (customers ?? []).filter(
     (c) =>
       !keyword.trim() ||
@@ -307,15 +318,23 @@ const NewPiModal: React.FC<{
         <Button key="cancel" onClick={onClose}>
           取消
         </Button>,
-        <Button
+        <ReasonButton
           key="ok"
           type="primary"
           loading={busy}
-          disabled={picked.size === 0 || mixed}
+          disabledReason={
+            mixed
+              ? '选中的型号币种不同，一张 PI 只能用一种币种'
+              : picked.size === 0
+                ? allInPi
+                  ? '型号都已在 PI 中'
+                  : '先勾选要开 PI 的型号'
+                : undefined
+          }
           onClick={create}
         >
           生成草稿 PI
-        </Button>,
+        </ReasonButton>,
       ]}
     >
       {error ? (
@@ -329,6 +348,13 @@ const NewPiModal: React.FC<{
               取消勾选客户不要的型号、按客户确认的数量修改；单价默认取报价单售价，生成后在
               PI 上还能调整。
             </div>
+            {allInPi && (
+              <Callout style={{ marginBottom: 12 }}>
+                未成交的型号都已在{' '}
+                {[...new Set(unwon.map((i) => i.inPiNo))].join('、')}{' '}
+                中，不用再开 PI；再勾选会重复开票。
+              </Callout>
+            )}
             {quotationBlock(single)}
           </>
         )
