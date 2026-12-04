@@ -84,6 +84,9 @@ const globalCss = (
   }
   .ant-table-thead th[tabindex]:focus-visible { ${focusImportant} }
   .ant-input-clear-icon { padding: 6px; margin: -6px; box-sizing: content-box; }
+  /* 气泡宽度跟着内容走：antd 默认最宽 250，稍长一点的一句话就被折成两三行。
+     改为最宽 600 或屏幕宽，超过才折行（2026-12-04 用户要求，全站 Tooltip 生效） */
+  .ant-tooltip { max-width: min(600px, calc(100vw - 32px)); }
   /* 输入框和按钮拼在一起（Space.Compact）：按钮全局 36 高、输入类控件 40 高，拼起来按钮矮一截。
      组合里有输入类控件时，默认尺寸的按钮跟输入框同高（编号规则「前缀 + 保存」等，UI-139 用户指出） */
   .ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-picker, .ant-input-number, .ant-cascader)

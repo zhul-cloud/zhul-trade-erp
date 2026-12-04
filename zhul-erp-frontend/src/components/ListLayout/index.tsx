@@ -92,8 +92,10 @@ export const HELP_CARD_CHARS = 40;
 /**
  * 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求）。
  * 按长短分（2026-12-04 用户选定 R43 方案 C，参照 Primer、Polaris、Carbon Toggletip）：
- * - 一句话的短说明：深色气泡，最宽 320；
- * - 超过约 40 字或分段的长说明：白底说明卡，宽 360、13 号、行高 1.7，鼠标可以移进卡里选中复制；
+ * - 一句话的短说明：深色气泡；
+ * - 超过约 40 字或分段的长说明：白底说明卡，13 号、行高 1.7，鼠标可以移进卡里选中复制；
+ * - 宽度都跟着内容走（2026-12-04 用户要求）：最宽 600 或屏幕宽，超过才折行；想分行就分段或在文字里写换行（
+）；
  *   传 heading 时卡片顶部显示小标题（页头、指标、表头、搜索条件的帮助自动带上名称）。
  */
 export const HelpTip: React.FC<{
@@ -121,7 +123,7 @@ export const HelpTip: React.FC<{
   );
   if (!long)
     return (
-      <Tooltip title={title} styles={{ root: { maxWidth: 320 } }}>
+      <Tooltip title={title} styles={{ container: { whiteSpace: 'pre-line' } }}>
         {icon}
       </Tooltip>
     );
@@ -133,13 +135,14 @@ export const HelpTip: React.FC<{
         <div
           className="zhul-help-card"
           style={{
-            width: 360,
-            maxWidth: 'calc(100vw - 48px)',
+            // 宽度跟着内容走：一句话一行，超过 600（约 46 字）或屏幕放不下才折行；想分行就分段或在文字里写换行
+            width: 'max-content',
+            maxWidth: 'min(600px, calc(100vw - 48px))',
             fontSize: 13,
             lineHeight: 1.7,
             color: palette.sub,
             fontWeight: 400,
-            whiteSpace: 'normal',
+            whiteSpace: 'pre-line',
           }}
         >
           {heading && (
