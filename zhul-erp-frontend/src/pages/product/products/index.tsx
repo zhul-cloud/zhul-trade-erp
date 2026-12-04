@@ -1,4 +1,4 @@
-import { history, useAccess } from '@umijs/max';
+import { history, useAccess, useLocation } from '@umijs/max';
 import {
   App,
   Button,
@@ -147,7 +147,17 @@ const ProductListInner: React.FC = () => {
 
   const [keyword, setKeyword] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [filters, setFilters] = useState<Filters>(loadFilters);
+  const location = useLocation();
+  // 从品牌、系列的「商品数」点进来时，地址带 brandId、seriesId，按它筛好（不写进记住的筛选，UI-139）
+  const [filters, setFilters] = useState<Filters>(() => {
+    const url = new URLSearchParams(location.search);
+    const brandId = Number(url.get('brandId')) || undefined;
+    if (!brandId) return loadFilters();
+    return {
+      brandId,
+      seriesId: Number(url.get('seriesId')) || undefined,
+    };
+  });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Product[]>([]);

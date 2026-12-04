@@ -1,4 +1,4 @@
-import { history, useAccess } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { CheckboxProps, TableColumnsType } from 'antd';
 import { App, Button, Form, Input, Select, Skeleton, Table } from 'antd';
 import { Download, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
@@ -217,7 +217,12 @@ const SupplierListPage: React.FC = () => {
       dataIndex: 'name',
       width: 220,
       ellipsis: { showTitle: true },
-      render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span>,
+      // 名称可点开详情，与客户列表一致（列表首列的名称都是入口，UI-118）；平时墨色，悬停主题色下划线（UI-139）
+      render: (v: string, r) => (
+        <Link to={`${LIST_PATH}/${r.id}`} className="zhul-link">
+          {v}
+        </Link>
+      ),
     },
     {
       title: '供应商编码',

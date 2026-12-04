@@ -1,6 +1,7 @@
 import { history, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
+  Alert,
   App,
   Button,
   Collapse,
@@ -166,6 +167,8 @@ const ConfirmPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  /** 点过「生成询价任务」且有缺项：在表格上方列出全部缺项行，逐个可跳 */
+  const [tried, setTried] = useState(false);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [categoriesReady, setCategoriesReady] = useState(false);
   /** 展开的分组；首次加载完按「有待核实 / 只有一组」初始化 */
@@ -389,17 +392,20 @@ const ConfirmPage: React.FC = () => {
     );
   };
 
+  // 缺项行（UI-139：原来只提示并定位第一处，多行缺项要反复提交才能找全）：一次列出全部，缺的格子已标红
+  const incomplete = rows.flatMap((r, i) => {
+    const what = [
+      !r.brand.trim() && '品牌',
+      !r.confirmedModel.trim() && '型号',
+      (!r.quantity || r.quantity < 1) && '数量',
+    ].filter((x): x is string => !!x);
+    return what.length ? [{ key: r.key, index: i + 1, what }] : [];
+  });
+
   const confirm = async () => {
-    const bad = rows.findIndex(
-      (r) =>
-        !r.brand.trim() ||
-        !r.confirmedModel.trim() ||
-        !r.quantity ||
-        r.quantity < 1,
-    );
-    if (bad >= 0) {
-      message.error(`第 ${bad + 1} 行请填写品牌、型号和数量`);
-      reveal(rows[bad].key);
+    if (incomplete.length) {
+      setTried(true);
+      reveal(incomplete[0].key);
       return;
     }
     setSaving(true);
@@ -1061,6 +1067,28 @@ const ConfirmPage: React.FC = () => {
         </Card>
       )}
       <UnparsedAlert parts={draft.unparsed} />
+      {tried && incomplete.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={`${incomplete.length} 行待补全，补全后才能生成询价任务`}
+          description={
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+              {incomplete.map((x) => (
+                <button
+                  type="button"
+                  key={x.key}
+                  className="zhul-link"
+                  onClick={() => reveal(x.key)}
+                >
+                  第 {x.index} 行缺{x.what.join('、')}
+                </button>
+              ))}
+            </div>
+          }
+        />
+      )}
       <div
         style={{
           display: 'flex',

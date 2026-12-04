@@ -19,6 +19,7 @@ import {
   ScanLine,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { tableEmpty } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
 import { rowAlert } from '@/components/RowAlert';
@@ -736,18 +737,10 @@ const PasteQuoteModal: React.FC<{
             </div>
           )}
           {common && !aiMode && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                background: palette.inset,
-                color: palette.sub,
-                fontSize: 12,
-              }}
-            >
-              <Info size="1em" /> 整段说明「{common}
+            <Callout>
+              整段说明「{common}
               」：已套用到没写明含税、货况、货期的行，原文写进每行备注。
-            </div>
+            </Callout>
           )}
           <Table<Row>
             rowKey="key"

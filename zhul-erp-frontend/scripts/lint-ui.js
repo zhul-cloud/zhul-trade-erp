@@ -90,6 +90,7 @@ const RULE_NAMES = new Set([
   'filter-placeholder',
   'count-left',
   'tab-label',
+  'coming-soon',
 ]);
 
 /**
@@ -375,6 +376,14 @@ const LINE_RULES = [
     message:
       '毛利、净利润、毛利率、盈亏用 profitColor / useProfitColor（正常不着色，低于红线警告色，负数错误色），不用涨跌色（用户决定 5，UI-139）',
     re: /\b(deltaOf|\.of)\([^)]*(profit|Profit|margin|Margin)/,
+  },
+  {
+    id: 'coming-soon',
+    level: 'error',
+    message:
+      '未上线的功能不预置入口：不放「即将上线」「即将推出」的按钮、卡片、页签，上线时再加（规范「命名」末条，UI-139）',
+    text: true,
+    re: /即将(上线|推出)/,
   },
   {
     id: 'filler-maybe',

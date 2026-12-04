@@ -1080,6 +1080,19 @@ describe('lint:ui 复审补充', () => {
     ).not.toContain('cancel-text:error');
   });
 
+  it('未上线功能不预置入口（UI-139）', () => {
+    expect(rules('<Tooltip title="批量导入即将上线" />')).toContain(
+      'coming-soon:error',
+    );
+    expect(rules("const s = '输入型号（AI 解析）· 即将推出';")).toContain(
+      'coming-soon:error',
+    );
+    // 注释里提到不算
+    expect(rules('// 原先显示「即将上线」\nconst a = 1;')).not.toContain(
+      'coming-soon:error',
+    );
+  });
+
   it('页签短名不只写型号或月份（UI-139）', () => {
     // 拆开写，免得测试本身被当成模板占位符
     const tpl = (a) => '`' + a + '`';

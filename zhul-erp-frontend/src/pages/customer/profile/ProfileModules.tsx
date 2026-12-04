@@ -71,21 +71,6 @@ const ModuleCard: React.FC<{
           marginBottom: 6,
         }}
       >
-        <span
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: 7,
-            display: 'inline-grid',
-            placeItems: 'center',
-            fontSize: 12,
-            fontWeight: 600,
-            color: done ? palette.green : palette.orange,
-            background: done ? palette.greenSoft : palette.orangeSoft,
-          }}
-        >
-          {no}
-        </span>
         <h2
           style={{
             margin: 0,
@@ -96,8 +81,9 @@ const ModuleCard: React.FC<{
         >
           {MODULE_NAMES[no - 1]}
         </h2>
-        <Pill tone={done ? 'green' : 'orange'}>
-          {done ? '已完成' : `缺 ${missing?.length}`}
+        {/* 缺项的提醒只在顶部「档案完整度」卡出现一次，这里用中性色写数量，不再每张卡、每个字段都标警告色（UI-139） */}
+        <Pill tone={done ? 'green' : 'gray'}>
+          {done ? '已完成' : `缺 ${missing?.length} 项`}
         </Pill>
         {onEdit && (
           <button
@@ -116,7 +102,8 @@ const ModuleCard: React.FC<{
 };
 
 /**
- * 客户详情的画像模块（原型 C1）：①②③⑤ 四个模块，④ 决策人在右侧联系人卡片里。
+ * 客户详情的画像模块（原型 C1）：基础画像、商业与供应链、工控技术偏好、国家与宏观背景四张卡，关键决策人在右侧联系人卡片里。
+ * 卡片标题不写模块序号：决策人不在这一栏，序号会是 1、2、3、5，读者以为漏了一块（UI-139）。
  * 没标「选填」的是核心项；来源标签悬停看时间。
  */
 const ProfileModules: React.FC<{

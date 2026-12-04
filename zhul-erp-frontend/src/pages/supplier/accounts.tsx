@@ -178,10 +178,20 @@ const AccountModal: React.FC<{
   open: boolean;
   editing?: AccountRow;
   supplierName: string;
+  /** 账户所属主体的叫法（供应商、货代），用在说明文字里 */
+  subjectLabel: string;
   forceDefault: boolean;
   onCancel: () => void;
   onOk: (values: ModalValues) => void;
-}> = ({ open, editing, supplierName, forceDefault, onCancel, onOk }) => {
+}> = ({
+  open,
+  editing,
+  supplierName,
+  subjectLabel,
+  forceDefault,
+  onCancel,
+  onOk,
+}) => {
   const [form] = Form.useForm<ModalValues>();
   const type: number = Form.useWatch('accountType', form) ?? ACCOUNT_CORPORATE;
   const personal = type === ACCOUNT_PERSONAL;
@@ -212,7 +222,7 @@ const AccountModal: React.FC<{
               }
         }
         onValuesChange={(changed) => {
-          // 新增时切换类型：对公默认取供应商名称，对私清空让用户填收款人
+          // 新增时切换类型：对公默认取主体名称，对私清空让用户填收款人
           if (!editing && 'accountType' in changed) {
             form.setFieldValue(
               'accountName',
@@ -243,7 +253,7 @@ const AccountModal: React.FC<{
         <Form.Item
           name="accountName"
           label={personal ? '收款人姓名' : '户名'}
-          extra={personal ? undefined : '默认取供应商名称，可修改'}
+          extra={personal ? undefined : `默认取${subjectLabel}名称，可修改`}
           rules={[
             {
               required: true,
@@ -336,7 +346,12 @@ export const AccountListEditor: React.FC<{
   value?: AccountRow[];
   onChange?: (rows: AccountRow[]) => void;
   supplierName: string;
-}> = ({ value = [], onChange, supplierName }) => {
+  /**
+   * 账户所属主体的叫法，用在说明和确认文字里（「默认取货代名称」「保存货代后生效」）。
+   * 默认「供应商」；货代页传「货代」（UI-139：货代页原来照搬了「供应商」字样）
+   */
+  subjectLabel?: string;
+}> = ({ value = [], onChange, supplierName, subjectLabel = '供应商' }) => {
   const { palette } = useAppTheme();
   const confirmDanger = useConfirmDanger();
   const [editing, setEditing] = useState<AccountRow | null>(null);
@@ -381,8 +396,8 @@ export const AccountListEditor: React.FC<{
     confirmDanger({
       title: `删除账户「${row.accountName}」？`,
       content: row.defaultAccount
-        ? '这是默认收款账户，删除后第一个账户会成为默认。保存供应商后生效。'
-        : '保存供应商后生效。',
+        ? `这是默认收款账户，删除后第一个账户会成为默认。保存${subjectLabel}后生效。`
+        : `保存${subjectLabel}后生效。`,
       onOk: () => commit(value.filter((r) => r.key !== row.key)),
     });
 
@@ -405,7 +420,8 @@ export const AccountListEditor: React.FC<{
         }}
       >
         <span>
-          对公账户户名默认取供应商名称；对私账户是收款人本人的银行卡。付款时默认使用「默认」账户。
+          对公账户户名默认取{subjectLabel}
+          名称；对私账户是收款人本人的银行卡。付款时默认使用「默认」账户。
         </span>
         {value.length > 0 && (
           <Button
@@ -481,6 +497,7 @@ export const AccountListEditor: React.FC<{
         open={adding || !!editing}
         editing={editing ?? undefined}
         supplierName={supplierName}
+        subjectLabel={subjectLabel}
         forceDefault={!editing && value.length === 0}
         onCancel={() => {
           setAdding(false);

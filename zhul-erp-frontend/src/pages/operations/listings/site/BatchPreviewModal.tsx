@@ -1,7 +1,8 @@
 import { useAccess } from '@umijs/max';
 import { App, Button, Checkbox, Modal, Skeleton } from 'antd';
-import { CircleAlert, CircleCheck, CircleX, Info, Rocket } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, Rocket } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { SpecSummaryBatch } from '@/pages/product/components/SpecSummary';
@@ -13,31 +14,19 @@ import { MONO } from './ReleaseDrawer';
 import { type Preview, type PublishTarget, sitePublishApi } from './service';
 
 /** 发布说明：发布页和批量发布预览共用 */
-export const PublishNotes: React.FC = () => {
-  const { palette } = useAppTheme();
-  return (
-    <div
-      style={{
-        display: 'grid',
-        gap: 4,
-        padding: '10px 14px',
-        borderRadius: 10,
-        background: palette.inset,
-        fontSize: 12,
-        color: palette.sub,
-      }}
-    >
+export const PublishNotes: React.FC = () => (
+  <Callout>
+    <div style={{ display: 'grid', gap: 4 }}>
       <span>
-        <Info size="1em" />{' '}
         同一站点同一时间只执行一张发布单，后来的排队；不受夜间时段限制
       </span>
       <span>
-        <Info size="1em" /> 发布单依次：拉取仓库 → 写入数据 → 构建 → 本地检查 →
-        提交 → 部署 → 线上检查 → 推送仓库 → 推送收录
+        发布单依次：拉取仓库 → 写入数据 → 构建 → 本地检查 → 提交 → 部署 →
+        线上检查 → 推送仓库 → 推送收录
       </span>
     </div>
-  );
-};
+  </Callout>
+);
 
 /** 发布预览里缺英文一句话规格的阻断项（与后端 SitePreviewService 一致） */
 const NO_SPEC = '缺少英文一句话规格';

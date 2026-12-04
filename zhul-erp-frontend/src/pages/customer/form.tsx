@@ -24,6 +24,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useMissingOnLoad } from '@/components/FieldErrors/missingOnLoad';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
@@ -75,6 +76,7 @@ const FIELD_LABELS: Record<string, string> = {
   customerCode: '客户编码',
   name: '客户名称（英文）',
   customerRole: '客户角色',
+  businessUnitId: '所属事业部',
   status: '状态',
   country: '国家/地区',
   address: '详细地址（英文）',
@@ -230,6 +232,8 @@ const CustomerFormPage: React.FC = () => {
   const [drawer, setDrawer] = useState<{ open: boolean; index?: number }>({
     open: false,
   });
+  // 编辑时一加载就检查必填缺项，顶部列出（UI-139）
+  const missing = useMissingOnLoad(form, FIELD_LABELS);
   const [errorSummary, setErrorSummary] = useState<
     { name: string; text: string }[]
   >([]);
@@ -276,6 +280,7 @@ const CustomerFormPage: React.FC = () => {
       setRecord(data);
       setParties(data.parties ?? []);
       form.setFieldsValue(toFormState(data));
+      missing.check();
     } catch (e) {
       const err = readBizError(e);
       if (err.message.includes('不存在')) setRecord(null);
@@ -565,6 +570,7 @@ const CustomerFormPage: React.FC = () => {
           initialValues={{ status: 1, currency: 'USD' }}
           onFinish={submit}
           onFinishFailed={onFinishFailed}
+          onFieldsChange={missing.onFieldsChange}
           onValuesChange={(changed) => {
             setTouched(true);
             // 服务端返回的撞单 / 编码重复提示挂在字段上，用户改了相关字段就清掉，交给前端校验重新判断
@@ -575,6 +581,7 @@ const CustomerFormPage: React.FC = () => {
               form.setFields(stale.map((name) => ({ name, errors: [] })));
           }}
         >
+          {missing.callout(errorSummary.length > 0)}
           {errorSummary.length > 0 && (
             <Alert
               type="error"

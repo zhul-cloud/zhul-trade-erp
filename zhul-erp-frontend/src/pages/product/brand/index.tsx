@@ -8,7 +8,7 @@ import {
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
-import { useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import { App, Button, Input, Select, Space, Tooltip } from 'antd';
 import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -265,7 +265,18 @@ const BrandPage: React.FC = () => {
       dataIndex: 'productCount',
       align: 'right',
       width: 80,
-      render: (_, r) => <span className="num">{r.productCount}</span>,
+      // 商品数可点到商品档案并按这个品牌筛好；为 0 时没有去处，按普通数字写（UI-139）
+      render: (_, r) =>
+        r.productCount > 0 ? (
+          <Link
+            to={`/product/products?brandId=${r.id}`}
+            className="zhul-link num"
+          >
+            {r.productCount}
+          </Link>
+        ) : (
+          <span className="num">0</span>
+        ),
     },
     {
       title: '状态',

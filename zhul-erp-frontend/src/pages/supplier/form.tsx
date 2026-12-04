@@ -16,6 +16,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useMissingOnLoad } from '@/components/FieldErrors/missingOnLoad';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
@@ -206,6 +207,8 @@ const SupplierFormPage: React.FC = () => {
   const [loadError, setLoadError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [regions, setRegions] = useState<RegionNode[]>([]);
+  // 编辑时一加载就检查必填缺项，顶部列出（UI-139）
+  const missing = useMissingOnLoad(form, FIELD_LABELS);
   const [errorSummary, setErrorSummary] = useState<
     { name: string; text: string }[]
   >([]);
@@ -228,6 +231,7 @@ const SupplierFormPage: React.FC = () => {
       const data = await supplierApi.getForm(Number(id));
       setRecord(data);
       form.setFieldsValue(toFormState(data));
+      missing.check();
     } catch (e) {
       const err = readBizError(e);
       if (err.message.includes('不存在')) {
@@ -378,8 +382,10 @@ const SupplierFormPage: React.FC = () => {
           }}
           onFinish={submit}
           onFinishFailed={onFinishFailed}
+          onFieldsChange={missing.onFieldsChange}
           requiredMark
         >
+          {missing.callout(errorSummary.length > 0)}
           {errorSummary.length > 0 && (
             <Alert
               type="error"
@@ -409,28 +415,23 @@ const SupplierFormPage: React.FC = () => {
 
           <SectionCard title="基本信息">
             <div style={grid}>
-              <Form.Item
-                label="供应商编码"
-                extra={
-                  editing
-                    ? '创建后不可修改'
-                    : '系统按 SUP + 5 位流水号生成，如 SUP00009'
-                }
-              >
-                <Input
-                  value={editing ? record?.supplierCode : undefined}
-                  placeholder="保存后自动生成"
-                  readOnly
-                  className="num"
-                  suffix={
-                    <Lock
-                      size="1em"
-                      aria-label="只读"
-                      style={{ color: palette.mute }}
-                    />
-                  }
-                />
-              </Form.Item>
+              {/* 编码保存后由系统生成，新建时不显示（UI-139：原提示写「SUP + 5 位流水号」，和迁移来的 SUP1117A 这类编码对不上） */}
+              {editing && (
+                <Form.Item label="供应商编码" extra="创建后不可修改">
+                  <Input
+                    value={record?.supplierCode}
+                    readOnly
+                    className="num"
+                    suffix={
+                      <Lock
+                        size="1em"
+                        aria-label="只读"
+                        style={{ color: palette.mute }}
+                      />
+                    }
+                  />
+                </Form.Item>
+              )}
               <Form.Item
                 name="name"
                 label="供应商名称"
@@ -472,9 +473,11 @@ const SupplierFormPage: React.FC = () => {
                   allowClear
                 />
               </Form.Item>
+              {/* 新建默认启用，不显示状态；编辑时才能改（UI-139） */}
               <Form.Item
                 name="status"
                 label="状态"
+                hidden={!editing}
                 rules={[{ required: true, message: '请选择状态' }]}
               >
                 <Radio.Group

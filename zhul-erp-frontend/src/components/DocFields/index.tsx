@@ -1,3 +1,4 @@
+import { Link } from '@umijs/max';
 import { AutoComplete, Button, Drawer, Select, Space } from 'antd';
 import { Expand } from 'lucide-react';
 import React, { useState } from 'react';
@@ -137,12 +138,30 @@ export const CustomerCell: React.FC<{
   contact?: string;
   /** 接在第二行最后的补充，如「业务员 王五」 */
   extra?: React.ReactNode;
-}> = ({ name, country, type, contact, extra }) => {
+  /** 客户详情地址：传了客户名就能点（表格里墨色，悬停主题色下划线，D23），不传只显示文字 */
+  href?: string;
+}> = ({ name, country, type, contact, extra, href }) => {
   const { palette } = useAppTheme();
+  // 长公司名单行省略，悬停看全名；不折行，行高一致
+  const text = (
+    <EllipsisText
+      text={name}
+      style={{ color: href ? 'inherit' : palette.ink }}
+    />
+  );
   return (
     <div style={{ minWidth: 0 }}>
-      {/* 长公司名单行省略，悬停看全名；不折行，行高一致 */}
-      <EllipsisText text={name} style={{ color: palette.ink }} />
+      {href ? (
+        <Link
+          to={href}
+          className="zhul-link"
+          style={{ display: 'block', minWidth: 0 }}
+        >
+          {text}
+        </Link>
+      ) : (
+        text
+      )}
       <CustomerSubLine
         type={type}
         country={country}

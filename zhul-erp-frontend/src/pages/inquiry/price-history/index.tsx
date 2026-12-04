@@ -12,9 +12,10 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { UnitPrice } from '@/components/UnitPrice';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatMoney } from '@/utils/format';
+import { formatMoney } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import {
   AgeText,
@@ -178,22 +179,38 @@ const PriceHistoryPage: React.FC = () => {
     },
   ];
 
+  // 展开的子记录：表头与每行同一套栅格（UI-139：原来没有列标题，价格、货况、渠道、交期靠猜）
+  const subGrid: React.CSSProperties = {
+    display: 'grid',
+    gridTemplateColumns: '110px 100px 1.4fr 100px 90px 170px 1fr',
+    gap: 12,
+    alignItems: 'center',
+    borderBottom: `1px solid ${palette.hairline}`,
+  };
   const expanded = (g: PriceHistoryGroup) => (
     <div style={{ display: 'grid', gap: 2, padding: '0 12px' }}>
+      <div
+        role="presentation"
+        style={{
+          ...subGrid,
+          padding: '6px 0',
+          fontSize: 12,
+          color: palette.mute,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span>单价（CNY）</span>
+        <span>货况</span>
+        <span>渠道 · 含税</span>
+        <span>交期 / 备注</span>
+        <span>询价人</span>
+        <span>询价日期</span>
+        <span style={{ textAlign: 'right' }}>来源</span>
+      </div>
       {g.records.map((q) => (
-        <div
-          key={q.id}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '110px 100px 1.4fr 100px 90px 170px 1fr',
-            gap: 12,
-            alignItems: 'center',
-            padding: '8px 0',
-            borderBottom: `1px solid ${palette.hairline}`,
-          }}
-        >
+        <div key={q.id} style={{ ...subGrid, padding: '8px 0' }}>
           <b style={{ color: q.noStock ? palette.mute : palette.ink }}>
-            {q.noStock ? '无货' : formatAmount(q.unitPriceCny)}
+            {q.noStock ? '无货' : <UnitPrice value={q.unitPriceCny} />}
           </b>
           <span>
             {q.noStock ? '' : <ConditionPill value={q.itemCondition} />}
@@ -215,7 +232,13 @@ const PriceHistoryPage: React.FC = () => {
             {q.noStock ? q.note : <LeadTimeText value={q.leadTime} />}
           </span>
           <span style={{ color: palette.sub }}>{q.quotedByName ?? '—'}</span>
-          <AgeText days={q.daysAgo} date={q.quotedAt} />
+          {q.daysAgo == null ? (
+            <span style={{ fontSize: 12, color: palette.mute }}>
+              日期未记录
+            </span>
+          ) : (
+            <AgeText days={q.daysAgo} date={q.quotedAt} />
+          )}
           <span style={{ textAlign: 'right' }}>
             {q.customerInquiryId && (
               <button
