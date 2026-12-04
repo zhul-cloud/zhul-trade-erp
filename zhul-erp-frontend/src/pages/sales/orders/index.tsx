@@ -103,6 +103,7 @@ const QUICK_LOSS = 'loss';
 
 /** 收在「更多筛选」里的条件 */
 const MORE_KEYS = [
+  'receiptStatus',
   'source',
   'stockType',
   'customerType',
@@ -333,23 +334,17 @@ const OrderList: React.FC = () => {
         </div>
       ),
     },
+    // 合计与收款进度并成一列：金额第一行、进度第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
+    // lint-ui-ignore num-align: 金额下面一行是进度条或付款状态，整格左对齐
     {
-      title: '合计',
+      title: <HeadHelp title="合计 · 收款" help={HELP.receipt} />,
       dataIndex: 'totalAmount',
-      width: 140,
-      align: 'right',
+      width: 160,
       render: (v: number, r) => (
-        <b style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {formatAmount(v, r.currencyCode)}
-        </b>
-      ),
-    },
-    {
-      title: <HeadHelp title="收款进度" help={HELP.receipt} />,
-      key: 'receipt',
-      width: 150,
-      render: (_, r) => (
         <div>
+          <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {formatAmount(v, r.currencyCode)}
+          </b>
           <ReceiptProgress
             received={r.receivedAmount ?? 0}
             total={r.totalAmount}
@@ -689,10 +684,16 @@ const OrderList: React.FC = () => {
             applyFilters(initial());
           }}
           moreCount={moreCount}
-          // 列宽 110：1366 宽时关键词、状态、日期、收款状态四项排一行（原型 A3）
-          minColumn={110}
           more={
             <>
+              {/* 1366 下第一行只放得下 5 格，收款状态收进更多筛选（UI-139 第 3 批用户决定） */}
+              {select('receiptStatus', '收款状态', [
+                ...Object.entries(RECEIPT_META).map(([k, v]) => ({
+                  value: Number(k),
+                  label: v.label,
+                })),
+                { value: PAY_LATER_OPEN, label: '先采购后收款未收款' },
+              ])}
               {select('source', '来源', [
                 { value: 1, label: 'PI 生成' },
                 { value: 2, label: '手动建单' },
@@ -765,13 +766,6 @@ const OrderList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select('receiptStatus', '收款状态', [
-            ...Object.entries(RECEIPT_META).map(([k, v]) => ({
-              value: Number(k),
-              label: v.label,
-            })),
-            { value: PAY_LATER_OPEN, label: '先采购后收款未收款' },
-          ])}
         </FilterCard>
       </Form>
 

@@ -246,9 +246,30 @@ const OperateLogPage: React.FC = () => {
           setDraft(d);
           setFilters(d);
         }}
-        moreCount={[filters.menu, filters.operation].filter(Boolean).length}
+        moreCount={
+          [filters.menu, filters.operation].filter(Boolean).length +
+          (filters.result != null ? 1 : 0)
+        }
         more={
           <>
+            {/* 1366 下第一行只放得下 5 格（操作时间带时分秒要占 3 格），操作结果收进更多筛选（UI-139 第 3 批） */}
+            <FilterField label="操作结果">
+              <Select<0 | 1>
+                allowClear
+                placeholder="全部"
+                aria-label="操作结果"
+                value={filters.result}
+                // 和状态一样，切换后立即查询
+                onChange={(v) => {
+                  setFilters({ ...filters, result: v });
+                  setDraft({ ...draft, result: v });
+                }}
+                options={[
+                  { value: 1, label: '成功' },
+                  { value: 0, label: '失败' },
+                ]}
+              />
+            </FilterField>
             <FilterField label="操作模块">
               <Select
                 allowClear
@@ -288,23 +309,6 @@ const OperateLogPage: React.FC = () => {
               setDraft({ ...draft, operatorName: e.target.value })
             }
             onPressEnter={search}
-          />
-        </FilterField>
-        <FilterField label="操作结果">
-          <Select<0 | 1>
-            allowClear
-            placeholder="全部"
-            aria-label="操作结果"
-            value={filters.result}
-            // 和状态一样，切换后立即查询
-            onChange={(v) => {
-              setFilters({ ...filters, result: v });
-              setDraft({ ...draft, result: v });
-            }}
-            options={[
-              { value: 1, label: '成功' },
-              { value: 0, label: '失败' },
-            ]}
           />
         </FilterField>
         <FilterField label="操作时间" span={2}>

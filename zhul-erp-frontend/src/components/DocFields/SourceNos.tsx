@@ -65,9 +65,12 @@ const SourceNos: React.FC<{
         </div>
       }
     >
-      <span style={{ whiteSpace: 'nowrap' }}>
-        <RefLink r={list[0]} />
-        <span style={{ color: palette.sub }}> 等 {list.length} 个</span>
+      {/* 按项换行：列宽放不下时「等 N 个」整体换到第二行，不撑出单元格（UI-139 第 3 批 1366 实测付款单溢出） */}
+      <span>
+        <RefLink r={list[0]} />{' '}
+        <span style={{ color: palette.sub, whiteSpace: 'nowrap' }}>
+          等 {list.length} 个
+        </span>
       </span>
     </Popover>
   );

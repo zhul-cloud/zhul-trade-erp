@@ -247,51 +247,47 @@ const PurchaseOrderList: React.FC = () => {
         </div>
       ),
     },
+    // 合计与付款并成一列：金额第一行、付款状态第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
+    // lint-ui-ignore num-align: 金额下面一行是进度条或付款状态，整格左对齐
     {
-      title: '合计',
+      title: '合计 · 付款',
       dataIndex: 'totalAmount',
-      width: 150,
-      align: 'right',
+      width: 160,
       sorter: true,
       sortOrder: sortOf('totalAmount'),
-      render: (v: number, r) =>
-        r.missingPriceCount > 0 ? (
-          <span style={{ color: palette.orange, fontSize: 12 }}>
-            {r.missingPriceCount} 行未填单价
-          </span>
-        ) : (
-          <b style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {formatAmount(v, r.currencyCode)}
-          </b>
-        ),
-    },
-    {
-      title: '付款',
-      key: 'pay',
-      width: 150,
-      render: (_, r) =>
-        r.payStatus === undefined ? (
-          <span style={{ color: palette.mute }}>—</span>
-        ) : (
-          <div>
-            <PayStatusPill status={r.payStatus} />
-            {r.payStatus === PAY_STATUS.PARTIAL && (
-              <div style={{ fontSize: 12, color: palette.sub }}>
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  {formatAmount(r.paidAmount, r.currencyCode)} /
-                </span>{' '}
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  {formatAmount(r.payableAmount, r.currencyCode)}
-                </span>
-              </div>
-            )}
-            {!!r.creditAmount && r.creditAmount > 0 && (
-              <div style={{ fontSize: 12, color: palette.orange }}>
-                欠款 {formatAmount(r.creditAmount, r.currencyCode)}
-              </div>
-            )}
-          </div>
-        ),
+      render: (v: number, r) => (
+        <div>
+          {r.missingPriceCount > 0 ? (
+            <span style={{ color: palette.orange, fontSize: 12 }}>
+              {r.missingPriceCount} 行未填单价
+            </span>
+          ) : (
+            <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {formatAmount(v, r.currencyCode)}
+            </b>
+          )}
+          {r.payStatus !== undefined && (
+            <div>
+              <PayStatusPill status={r.payStatus} />
+              {r.payStatus === PAY_STATUS.PARTIAL && (
+                <div style={{ fontSize: 12, color: palette.sub }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>
+                    {formatAmount(r.paidAmount, r.currencyCode)} /
+                  </span>{' '}
+                  <span style={{ whiteSpace: 'nowrap' }}>
+                    {formatAmount(r.payableAmount, r.currencyCode)}
+                  </span>
+                </div>
+              )}
+              {!!r.creditAmount && r.creditAmount > 0 && (
+                <div style={{ fontSize: 12, color: palette.orange }}>
+                  欠款 {formatAmount(r.creditAmount, r.currencyCode)}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '预计发货日期',
@@ -494,6 +490,7 @@ const PurchaseOrderList: React.FC = () => {
   );
   const search = () => applyFilters(form.getFieldsValue());
   const moreCount = [
+    filters.shipProgress,
     filters.payStatus,
     filters.invoiceStatus,
     filters.supplierId,
@@ -557,6 +554,8 @@ const PurchaseOrderList: React.FC = () => {
           moreCount={moreCount}
           more={
             <>
+              {/* 1366 下第一行只放得下 5 格，发货进度收进更多筛选（UI-139 第 3 批用户决定） */}
+              {select('shipProgress', '发货进度', SHIP_PROGRESS)}
               {select('payStatus', '付款', [
                 { value: 'UNPAID', label: '未付' },
                 { value: 'PARTIAL', label: '部分付款' },
@@ -626,7 +625,6 @@ const PurchaseOrderList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select('shipProgress', '发货进度', SHIP_PROGRESS)}
         </FilterCard>
       </Form>
 

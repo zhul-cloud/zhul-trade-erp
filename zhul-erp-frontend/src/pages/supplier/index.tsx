@@ -258,7 +258,8 @@ const SupplierListPage: React.FC = () => {
     {
       title: '主营品牌',
       dataIndex: 'productScopes',
-      width: 246,
+      // 人名列改为 110 后让出 16，1366 下有竖向滚动条（表格区 1035）也不横向滚动
+      width: 230,
       render: (_: unknown, r) => <ScopeBrandTags scopes={r.productScopes} />,
     },
     {

@@ -523,12 +523,29 @@ const PiList: React.FC = () => {
             setFilters(defaults);
             setPage(1);
           }}
-          // 列宽 110：关键词、两个状态、创建日期排一行
-          minColumn={110}
-          moreCount={filters.ownerId ? 1 : 0}
-          more={select('ownerId', '业务员', owners, {
-            showSearch: { optionFilterProp: 'label' },
-          })}
+          moreCount={
+            (filters.ownerId ? 1 : 0) + (filters.receiptStatus != null ? 1 : 0)
+          }
+          more={
+            <>
+              {/* 1366 下第一行只放得下 5 格；创建日期默认近 30 天要露在外面，收款状态收进更多筛选（UI-139 第 3 批） */}
+              {select(
+                'receiptStatus',
+                '收款状态',
+                Object.entries(RECEIPT_META).map(([k, v]) => ({
+                  value: Number(k),
+                  label:
+                    Number(k) === RECEIPT_STATUS.SLIP_ONLY
+                      ? withCount(v.label, stats?.slipOnlyCount)
+                      : v.label,
+                })),
+                { onChange: () => searchNow() },
+              )}
+              {select('ownerId', '业务员', owners, {
+                showSearch: { optionFilterProp: 'label' },
+              })}
+            </>
+          }
         >
           <FilterField label="关键词" span={2} help={HELP.keyword}>
             <Form.Item name="keyword" noStyle>
@@ -552,18 +569,6 @@ const PiList: React.FC = () => {
                   : v.label,
             })),
             // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => searchNow() },
-          )}
-          {select(
-            'receiptStatus',
-            '收款状态',
-            Object.entries(RECEIPT_META).map(([k, v]) => ({
-              value: Number(k),
-              label:
-                Number(k) === RECEIPT_STATUS.SLIP_ONLY
-                  ? withCount(v.label, stats?.slipOnlyCount)
-                  : v.label,
-            })),
             { onChange: () => searchNow() },
           )}
           <FilterField
