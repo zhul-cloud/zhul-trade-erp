@@ -9,4 +9,6 @@ import java.util.List;
 public class BoardTaskDetailVO {
     private BoardTaskVO task;
     private List<BoardTaskItemVO> items;
+    /** 流转记录，新的在前 */
+    private List<TaskLogVO> logs;
 }

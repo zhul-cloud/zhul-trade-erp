@@ -24,6 +24,12 @@ public interface SourcingTaskService {
     /** 取消询盘单时调用：未回价的任务一并取消 */
     void cancelByInquiry(Long inquiryId);
 
+    /**
+     * 业务员核实型号后，已退回的任务回到待分配（开启自动分配时按规则分配）并记流转；任务不在已退回时报错。
+     * 调用方已锁询盘单，在同一事务内调用。
+     */
+    void releaseVerified(Long taskId, String summary, String note);
+
     /** 询盘改了紧急后，同步到还没完成的询价任务（采购待办的排序与超时按它算） */
     void syncUrgent(Long inquiryId, int urgent);
 

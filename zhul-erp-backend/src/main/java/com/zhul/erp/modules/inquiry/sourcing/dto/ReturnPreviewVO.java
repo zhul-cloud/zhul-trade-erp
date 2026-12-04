@@ -10,6 +10,8 @@ import java.util.List;
 public class ReturnPreviewVO {
     /** 任务里还有待审核的回价：不能退回 */
     private Boolean pendingReview;
+    /** 还有其他采购在比价：退回只是退出比价，任务保持询价中 */
+    private Boolean othersActive;
     private List<Row> rows;
     /** 用了这些型号价格的草稿报价单 */
     private List<WithdrawPreviewVO.DraftQuotation> drafts;

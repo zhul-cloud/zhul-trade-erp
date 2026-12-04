@@ -88,6 +88,7 @@ import {
   type InquiryItem,
   inquiryApi,
   myTaskApi,
+  type ReturnedTask,
   readBizError,
 } from '../shared/service';
 import AppendModal from './AppendModal';
@@ -95,6 +96,7 @@ import EditInquiryModal from './EditInquiryModal';
 import GoQuoteModal from './GoQuoteModal';
 import NameplateCard from './NameplateCard';
 import { ParseProgressCard } from './ParseProgress';
+import VerifyModal from './VerifyModal';
 
 const Meta: React.FC<{ label: string; children: React.ReactNode }> = ({
   label,
@@ -130,6 +132,9 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [appendOpen, setAppendOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [quotations, setQuotations] = useState<QuotationListItem[]>();
+  /** 采购以型号存疑退回、等业务员核实的任务（12-04 反馈第 3 条） */
+  const [returned, setReturned] = useState<ReturnedTask[]>([]);
+  const [verifying, setVerifying] = useState<ReturnedTask>();
   const preview = useFilePreview();
   const access = useAccess() as Record<string, boolean>;
   const canQuote = !!access.quotationList;
@@ -139,7 +144,11 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const load = async () => {
     setError('');
     try {
-      setDetail(await inquiryApi.detail(inquiryId));
+      const d = await inquiryApi.detail(inquiryId);
+      setDetail(d);
+      setReturned(
+        d.inquiry.needsReview ? await inquiryApi.returnedTasks(inquiryId) : [],
+      );
     } catch (e) {
       setError(readBizError(e).message);
     }
@@ -758,7 +767,32 @@ const CustomerInquiryDetailPage: React.FC = () => {
         </div>
       </Card>
 
-      {inq.needsReview && (
+      {returned.map((t) => (
+        <Alert
+          key={t.taskId}
+          type="warning"
+          showIcon
+          icon={<CircleAlert size="1em" />}
+          style={{ marginBottom: 16 }}
+          title="采购以「型号存疑」退回了询价任务，等你核实"
+          description={`${t.taskCode} · ${t.returnedByName ?? ''}：${t.returnNote || '没有填写说明'}（${t.items.map((i) => i.model).join('、')}）。核实型号、补上铭牌照片后提交，任务自动回到待分配。`}
+          action={
+            <Button size="small" type="primary" onClick={() => setVerifying(t)}>
+              核实型号
+            </Button>
+          }
+        />
+      ))}
+      <VerifyModal
+        inquiryId={inquiryId}
+        task={verifying}
+        onClose={() => setVerifying(undefined)}
+        onDone={() => {
+          setVerifying(undefined);
+          load();
+        }}
+      />
+      {inq.needsReview && returned.length === 0 && (
         <Alert
           type="warning"
           showIcon

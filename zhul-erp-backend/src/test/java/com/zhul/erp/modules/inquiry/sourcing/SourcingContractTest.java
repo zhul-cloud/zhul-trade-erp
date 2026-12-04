@@ -6,6 +6,7 @@ import com.zhul.erp.modules.inquiry.sourcing.event.SourcingQuoteEvent;
 import com.zhul.erp.modules.inquiry.support.PriceKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -555,15 +557,50 @@ class SourcingContractTest extends InquiryContractSupport {
         assertEquals(2, ok(call(get(BOARD).param("status", "2"), admin)).path("stats").path("timeout").asInt(), "紧急任务 4 小时超时");
 
         ok(call(json(post(MY + "/" + task + "/return"), "{\"reason\":1,\"note\":\"像是少写了后缀\"}"), token("it_lin")));
+        // 12-04 反馈第 3 条：型号存疑退回进「已退回」，不在待分配、不能分配，等业务员核实
         JsonNode pool = ok(call(get(BOARD), admin));
-        JsonNode returned = pool.path("tasks").get(0);
-        assertEquals(task, returned.path("id").asLong(), "退回后回到待分配池");
+        for (JsonNode t : pool.path("tasks")) {
+            assertTrue(t.path("id").asLong() != task, "已退回的任务不在待分配");
+        }
+        assertEquals(1, pool.path("tabs").path("returned").asInt());
+        JsonNode returned = ok(call(get(BOARD).param("status", "7"), admin)).path("tasks").get(0);
+        assertEquals(task, returned.path("id").asLong());
+        assertTrue(returned.path("awaitingVerify").asBoolean());
         assertEquals("型号存疑", returned.path("returnReasonLabel").asText());
         assertEquals("林熙", returned.path("returnedByName").asText());
-        assertEquals(1, pool.path("stats").path("returnedForDoubt").asInt());
+        assertTrue(call(json(post(BOARD + "/assign"), "{\"taskIds\":[" + task + "],\"assigneeId\":" + BUYER_JIANG + "}"), admin)
+                .path("message").asText().contains("等业务员核实型号"));
         assertTrue(ok(call(get(INQ + "/" + inq), admin)).path("inquiry").path("needsReview").asBoolean(), "型号存疑提醒业务员核实");
-        ok(call(post(INQ + "/" + inq + "/reviewed"), admin));
-        assertFalse(ok(call(get(INQ + "/" + inq), admin)).path("inquiry").path("needsReview").asBoolean());
+
+        JsonNode rt = ok(call(get(INQ + "/" + inq + "/returned-tasks"), admin)).get(0);
+        assertEquals(task, rt.path("taskId").asLong());
+        long itemId = rt.path("items").get(0).path("itemId").asLong();
+        String verify = "{\"taskId\":" + task + ",\"note\":\"客户重新拍了铭牌\",\"items\":[{\"itemId\":" + itemId
+                + ",\"actualModel\":\"MR-PWCNS4-01\",\"nameplates\":%s}]}";
+        assertTrue(call(json(post(INQ + "/" + inq + "/verify-returned"), String.format(verify, "[]")), admin)
+                .path("message").asText().contains("上传铭牌照片"), "每个型号要有铭牌照片");
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 'I', 'H', 'D', 'R'};
+        String key = ok(call(multipart(INQ + "/attachments").file(new MockMultipartFile("file", "plate.png", "image/png", png)), admin))
+                .path("fileKey").asText();
+        ok(call(json(post(INQ + "/" + inq + "/verify-returned"),
+                String.format(verify, "[{\"fileKey\":\"" + key + "\",\"fileName\":\"plate.png\"}]")), admin));
+        assertEquals(0, jdbc.queryForObject("select awaiting_verify from sourcing_task where id = ?", Integer.class, task));
+        assertEquals(1, jdbc.queryForObject("select status from sourcing_task where id = ?", Integer.class, task), "核实后回到待分配");
+        assertEquals("MR-PWCNS4-01", jdbc.queryForObject("select actual_model from inquiry_item where id = ?", String.class, itemId));
+        assertEquals(1, jdbc.queryForObject("select count(*) from customer_inquiry_attachment where inquiry_item_id = ? and kind = 2",
+                Integer.class, itemId));
+        assertFalse(ok(call(get(INQ + "/" + inq), admin)).path("inquiry").path("needsReview").asBoolean(), "核实完清除提醒");
+        assertTrue(call(json(post(INQ + "/" + inq + "/verify-returned"), String.format(verify, "[]")), admin)
+                .path("message").asText().contains("已不在「已退回」"), "不能重复核实");
+        JsonNode logs = ok(call(get(BOARD + "/tasks/" + task), admin)).path("logs");
+        assertEquals("核实型号后回到待分配", logs.get(0).path("action").asText());
+        assertEquals("已退回", logs.get(0).path("fromStatusName").asText());
+        assertEquals("待分配", logs.get(0).path("toStatusName").asText());
+        assertTrue(logs.get(0).path("note").asText().contains("MR-PWCNS4 真实型号为 MR-PWCNS4-01"));
+        assertEquals("退回：型号存疑", logs.get(1).path("action").asText());
+        assertEquals("林熙", logs.get(1).path("operatorName").asText());
+        assertEquals("分配给林熙", logs.get(2).path("action").asText());
+        assertEquals("确认型号，生成询价任务", logs.get(logs.size() - 1).path("action").asText());
 
         ok(call(json(post(BOARD + "/tasks/" + uTask + "/assignees"), "{\"assigneeId\":" + BUYER_LIN + "}"), admin));
         ok(call(json(post(MY + "/" + uTask + "/return"), "{\"reason\":3}"), token("it_lin")));

@@ -5,6 +5,8 @@ import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.warehouse.dto.AddMediaRequest;
 import com.zhul.erp.modules.warehouse.dto.CountsVO;
 import com.zhul.erp.modules.warehouse.dto.ReasonRequest;
+import com.zhul.erp.modules.warehouse.dto.ReuseMediaRequest;
+import com.zhul.erp.modules.warehouse.dto.ShootReusableVO;
 import com.zhul.erp.modules.warehouse.dto.ShootListVO;
 import com.zhul.erp.modules.warehouse.dto.ShootPageQuery;
 import com.zhul.erp.modules.warehouse.dto.ShootVO;
@@ -19,6 +21,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 实拍任务（素材先走 POST /api/v1/attachments?ownerType=SHOOT 上传，再挂到任务上） */
 @RestController
@@ -55,6 +59,18 @@ public class ShootController {
     @PreAuthorize(EDIT)
     public Result<ShootVO> addMedia(@PathVariable Long id, @Valid @RequestBody AddMediaRequest req) {
         return Result.ok(service.addMedia(id, req));
+    }
+
+    @GetMapping("/{id}/reusable")
+    @PreAuthorize(EDIT)
+    public Result<List<ShootReusableVO>> reusable(@PathVariable Long id) {
+        return Result.ok(service.reusable(id));
+    }
+
+    @PostMapping("/{id}/reuse")
+    @PreAuthorize(EDIT)
+    public Result<ShootVO> reuse(@PathVariable Long id, @Valid @RequestBody ReuseMediaRequest req) {
+        return Result.ok(service.reuse(id, req.getItemIds()));
     }
 
     @DeleteMapping("/{id}/media/{attachmentId}")

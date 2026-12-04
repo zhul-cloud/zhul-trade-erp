@@ -35,6 +35,7 @@ public class SourcingProgress {
     private final SourcingTaskMapper taskMapper;
     private final SourcingQuoteMapper quoteMapper;
     private final QuotationLocks quotationLocks;
+    private final com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail trail;
 
     public void lock(Long inquiryId) {
         inquiryMapper.lockById(inquiryId);
@@ -119,12 +120,14 @@ public class SourcingProgress {
             task.setStatus(InquiryConstants.TASK_DONE);
             task.setCompletedAt(LocalDateTime.now());
             taskMapper.updateById(task);
+            trail.recordSystem(task, InquiryConstants.TASK_SOURCING, InquiryConstants.TASK_DONE, "型号都有了结果", "");
         } else if (open > 0 && task.getStatus() == InquiryConstants.TASK_DONE) {
             taskMapper.update(null, new LambdaUpdateWrapper<SourcingTaskDO>()
                     .eq(SourcingTaskDO::getId, taskId)
                     .set(SourcingTaskDO::getStatus, InquiryConstants.TASK_SOURCING)
                     .set(SourcingTaskDO::getCompletedAt, null)
                     .set(SourcingTaskDO::getUpdateTime, LocalDateTime.now()));
+            trail.recordSystem(task, InquiryConstants.TASK_DONE, InquiryConstants.TASK_SOURCING, "有型号重新待询价", "");
         }
     }
 

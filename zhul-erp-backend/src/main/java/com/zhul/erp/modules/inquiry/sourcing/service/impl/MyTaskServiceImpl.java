@@ -106,6 +106,8 @@ public class MyTaskServiceImpl implements MyTaskService {
     private final org.springframework.context.ApplicationEventPublisher events;
     private final com.zhul.erp.modules.inquiry.sourcing.repository.SourcingItemHandoffMapper handoffMapper;
     private final ActualModels actualModels;
+    private final com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail trail;
+
 
     /** 兼职工作台按提交统计工作量：已提交、待审核、审核时作废的都算，与是否审核通过无关 */
     private static final List<Integer> WORK_STATUSES = List.of(InquiryConstants.QUOTE_SUBMITTED,
@@ -1016,8 +1018,11 @@ public class MyTaskServiceImpl implements MyTaskService {
                 .eq(SourcingTaskAssigneeDO::getActive, 1)
                 .set(SourcingTaskAssigneeDO::getActive, 0));
         LocalDateTime now = LocalDateTime.now();
+        // 只有自己在询价、原因为型号存疑时进入「已退回」，等业务员核实型号后再回到待分配（12-04 反馈第 3 条）
+        boolean awaitVerify = others == 0 && req.getReason() == InquiryConstants.RETURN_MODEL_DOUBT;
         LambdaUpdateWrapper<SourcingTaskDO> update = new LambdaUpdateWrapper<SourcingTaskDO>()
                 .eq(SourcingTaskDO::getId, taskId)
+                .set(SourcingTaskDO::getAwaitingVerify, awaitVerify ? 1 : 0)
                 .set(SourcingTaskDO::getReturnReason, req.getReason())
                 .set(SourcingTaskDO::getReturnNote, text(req.getNote(), 300))
                 .set(SourcingTaskDO::getReturnedBy, me)
@@ -1037,8 +1042,13 @@ public class MyTaskServiceImpl implements MyTaskService {
             update.set(SourcingTaskDO::getStatus, InquiryConstants.TASK_SOURCING);
         }
         taskMapper.update(null, update);
+        int to = awaitVerify ? com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail.RETURNED
+                : others == 0 ? InquiryConstants.TASK_UNASSIGNED : InquiryConstants.TASK_SOURCING;
+        String reasonName = InquiryConstants.RETURN_REASONS.get(req.getReason());
+        trail.record(task, task.getStatus(), to, others == 0 ? "退回：" + reasonName : "退出比价：" + reasonName,
+                text(req.getNote(), 300));
         backToSourcingIfOpen(task.getCustomerInquiryId());
-        if (others == 0) {
+        if (others == 0 && !awaitVerify) {
             notices.pool(task.getCustomerInquiryId());
         }
         if (req.getReason() == InquiryConstants.RETURN_MODEL_DOUBT) {
@@ -1096,6 +1106,10 @@ public class MyTaskServiceImpl implements MyTaskService {
                 drafts.computeIfAbsent(q.getQuotationNo(), k -> new ArrayList<>()).add(models.get(itemId))));
         ReturnPreviewVO vo = new ReturnPreviewVO();
         vo.setPendingReview(hasPendingReview(task.getId()));
+        vo.setOthersActive(assigneeMapper.selectCount(new LambdaQueryWrapper<SourcingTaskAssigneeDO>()
+                .eq(SourcingTaskAssigneeDO::getTaskId, taskId)
+                .eq(SourcingTaskAssigneeDO::getActive, 1)
+                .ne(SourcingTaskAssigneeDO::getAssigneeId, me)) > 0);
         vo.setRows(rows);
         vo.setDrafts(drafts.entrySet().stream().map(e -> new WithdrawPreviewVO.DraftQuotation(e.getKey(), e.getValue())).toList());
         return vo;
@@ -1187,6 +1201,9 @@ public class MyTaskServiceImpl implements MyTaskService {
                     .set(SourcingTaskDO::getStatus, InquiryConstants.TASK_SOURCING)
                     .set(SourcingTaskDO::getCompletedAt, null)
                     .set(SourcingTaskDO::getUpdateTime, LocalDateTime.now()));
+            if (task.getStatus() == InquiryConstants.TASK_DONE) {
+                trail.record(task, InquiryConstants.TASK_DONE, InquiryConstants.TASK_SOURCING, "撤回回价", "");
+            }
         }
         backToSourcingIfOpen(task.getCustomerInquiryId());
         logService.recordOperateLog("我的询价", "撤回回价", null, Map.of("taskCode", task.getTaskCode(),
