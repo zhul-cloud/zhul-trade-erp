@@ -61,6 +61,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -87,6 +88,8 @@ public class VoucherService {
     private static final String MENU = "/finance/vouchers";
     private static final String CNY = "CNY";
     private static final int ACTIVE = 1;
+    /** 不生成凭证的原因里，缺少公司账户的前缀（缺少收款 / 付款 / 入账 / 退款账户） */
+    private static final String MISSING_ACCOUNT = "缺少";
     private static final int VOIDED = 2;
 
     private final VoucherMapper voucherMapper;
@@ -136,46 +139,59 @@ public class VoucherService {
 
     /** 写入凭证与分录：金额为人民币，公司账户一侧带原币与汇率；分析维度写到每条分录 */
     private void persist(List<VoucherDraft> drafts, Long periodId, YearMonth m) {
-        int tenant = PiStore.tenantId();
         for (VoucherDraft d : drafts) {
-            VoucherDO v = new VoucherDO();
-            v.setTenantId(tenant);
-            v.setPeriodId(periodId);
-            v.setPeriodMonth(m.toString());
-            v.setCategory(d.category);
-            v.setSourceDocType(d.docType);
-            v.setSourceDocId(d.docId);
-            v.setSourceDocNo(d.docNo);
-            v.setBizType(d.bizType);
-            v.setVoucherDate(d.date);
-            v.setSummary(d.summary());
-            v.setCurrencyCode(CNY);
-            v.setDebitTotal(d.total(VoucherRules.DR));
-            v.setCreditTotal(d.total(VoucherRules.CR));
-            v.setStatus(ACTIVE);
-            voucherMapper.insert(v);
-            int no = 0;
-            for (Map.Entry<VoucherDraft.LineKey, VoucherDraft.Line> e : d.lines().entrySet()) {
-                VoucherDraft.LineKey k = e.getKey();
-                VoucherEntryDO en = new VoucherEntryDO();
-                en.setTenantId(tenant);
-                en.setVoucherId(v.getId());
-                en.setLineNo(++no);
-                en.setItemKey(k.item());
-                en.setPartnerType(k.partnerType());
-                en.setPartnerId(k.partnerId());
-                en.setPartnerName(k.partnerName());
-                en.setDirection(k.side());
-                en.setCurrencyCode(k.currency());
-                en.setOrigAmount(e.getValue().orig());
-                en.setExchangeRate(VoucherDraft.rate(k, e.getValue()));
-                en.setAmount(e.getValue().amount());
-                en.setBusinessUnitId(d.businessUnitId);
-                en.setSalespersonId(d.salespersonId);
-                en.setSoId(d.soId);
+            Rows r = toRows(d, periodId, m);
+            voucherMapper.insert(r.head());
+            for (VoucherEntryDO en : r.lines()) {
+                en.setVoucherId(r.head().getId());
                 entryMapper.insert(en);
             }
         }
+    }
+
+    /** 一张凭证草稿对应的凭证头与分录（没有 ID）；落库与预览共用，保证两边字段一致 */
+    private record Rows(VoucherDO head, List<VoucherEntryDO> lines) {
+    }
+
+    private static Rows toRows(VoucherDraft d, Long periodId, YearMonth m) {
+        int tenant = PiStore.tenantId();
+        VoucherDO v = new VoucherDO();
+        v.setTenantId(tenant);
+        v.setPeriodId(periodId);
+        v.setPeriodMonth(m.toString());
+        v.setCategory(d.category);
+        v.setSourceDocType(d.docType);
+        v.setSourceDocId(d.docId);
+        v.setSourceDocNo(d.docNo);
+        v.setBizType(d.bizType);
+        v.setVoucherDate(d.date);
+        v.setSummary(d.summary());
+        v.setCurrencyCode(CNY);
+        v.setDebitTotal(d.total(VoucherRules.DR));
+        v.setCreditTotal(d.total(VoucherRules.CR));
+        v.setStatus(ACTIVE);
+        List<VoucherEntryDO> lines = new ArrayList<>(d.lines().size());
+        int no = 0;
+        for (Map.Entry<VoucherDraft.LineKey, VoucherDraft.Line> e : d.lines().entrySet()) {
+            VoucherDraft.LineKey k = e.getKey();
+            VoucherEntryDO en = new VoucherEntryDO();
+            en.setTenantId(tenant);
+            en.setLineNo(++no);
+            en.setItemKey(k.item());
+            en.setPartnerType(k.partnerType());
+            en.setPartnerId(k.partnerId());
+            en.setPartnerName(k.partnerName());
+            en.setDirection(k.side());
+            en.setCurrencyCode(k.currency());
+            en.setOrigAmount(e.getValue().orig());
+            en.setExchangeRate(VoucherDraft.rate(k, e.getValue()));
+            en.setAmount(e.getValue().amount());
+            en.setBusinessUnitId(d.businessUnitId);
+            en.setSalespersonId(d.salespersonId);
+            en.setSoId(d.soId);
+            lines.add(en);
+        }
+        return new Rows(v, lines);
     }
 
     /** 反结账时作废该月凭证（在反结账事务内调用），返回作废前是否导出过 */
@@ -455,13 +471,18 @@ public class VoucherService {
 
     // ---------------------------------------------------------------- 月份列表与详情
 
-    /** 已结账月份，月份倒序 */
+    /** 可预览的未结账月份在前，已结账月份在后，都按月份倒序 */
     public List<VoucherMonthVO> months() {
         int tenant = PiStore.tenantId();
         List<InvPeriodDO> closed = periodMapper.selectList(new LambdaQueryWrapper<InvPeriodDO>()
                 .eq(InvPeriodDO::getTenantId, tenant)
                 .eq(InvPeriodDO::getStatus, InvConstants.PERIOD_CLOSED)
                 .orderByDesc(InvPeriodDO::getPeriodMonth));
+        List<VoucherMonthVO> out = new ArrayList<>();
+        List<YearMonth> open = previewMonths(closed.isEmpty() ? null : YearMonth.parse(closed.get(0).getPeriodMonth()));
+        for (int i = open.size() - 1; i >= 0; i--) {
+            out.add(previewRow(open.get(i)));
+        }
         Map<String, VoucherMonthDO> monthRows = monthMapper.selectList(new LambdaQueryWrapper<VoucherMonthDO>()
                         .eq(VoucherMonthDO::getTenantId, tenant)
                         .isNull(VoucherMonthDO::getDeletedAt))
@@ -473,7 +494,6 @@ public class VoucherService {
                 rs -> {
                     stats.put(rs.getString(1), new Object[]{rs.getInt(2), rs.getBigDecimal(3), rs.getInt(4), rs.getInt(5)});
                 }, VoucherRules.CAT_RECEIPT, tenant, ACTIVE);
-        List<VoucherMonthVO> out = new ArrayList<>();
         for (InvPeriodDO p : closed) {
             VoucherMonthVO v = new VoucherMonthVO();
             v.setMonth(p.getPeriodMonth());
@@ -500,9 +520,54 @@ public class VoucherService {
         return out;
     }
 
+    /** 可预览的月份：最近一个已结账月份之后到本月；从未结账时只有本月 */
+    private static List<YearMonth> previewMonths(YearMonth latestClosed) {
+        YearMonth now = YearMonth.now();
+        List<YearMonth> out = new ArrayList<>();
+        for (YearMonth m = latestClosed == null ? now : latestClosed.plusMonths(1); !m.isAfter(now); m = m.plusMonths(1)) {
+            out.add(m);
+        }
+        return out;
+    }
+
+    private boolean previewable(YearMonth m) {
+        List<String> latest = jdbc.queryForList("SELECT MAX(period_month) FROM inv_period WHERE tenant_id = ? AND status = ?",
+                String.class, PiStore.tenantId(), InvConstants.PERIOD_CLOSED);
+        String l = latest.isEmpty() ? null : latest.get(0);
+        return previewMonths(l == null ? null : YearMonth.parse(l)).contains(m);
+    }
+
+    /** 列表的预览行：只算张数、借方合计与问题数；实时计算失败时带上原因，不影响其他月份 */
+    private VoucherMonthVO previewRow(YearMonth m) {
+        VoucherMonthVO v = new VoucherMonthVO();
+        v.setMonth(m.toString());
+        v.setCurrencyCode(CNY);
+        v.setPreview(true);
+        v.setGenerated(false);
+        try {
+            VoucherMonthDetailVO d = preview(m, false);
+            v.setVoucherCount(d.getVouchers().size());
+            v.setDebitTotal(d.getDebitTotal());
+            v.setIssueCount(d.getIssueCount());
+        } catch (BizException e) {
+            log.warn("业务凭证预览失败，month={}, reason={}", m, e.getMessage());
+            v.setPreviewError(e.getMessage());
+        }
+        return v;
+    }
+
     public VoucherMonthDetailVO detail(String month) {
         YearMonth m = parse(month);
-        InvPeriodDO p = closedPeriod(m);
+        InvPeriodDO p = periodMapper.selectOne(new LambdaQueryWrapper<InvPeriodDO>()
+                .eq(InvPeriodDO::getTenantId, PiStore.tenantId())
+                .eq(InvPeriodDO::getPeriodMonth, m.toString())
+                .last("LIMIT 1"));
+        if (p == null || !Objects.equals(p.getStatus(), InvConstants.PERIOD_CLOSED)) {
+            if (previewable(m)) {
+                return preview(m, true);
+            }
+            throw new BizException(m + " 还没结账");
+        }
         VoucherMonthDO row = activeMonth(m);
         VoucherMonthDetailVO v = new VoucherMonthDetailVO();
         v.setMonth(m.toString());
@@ -512,6 +577,7 @@ public class VoucherService {
         v.setPeriodCogsAmount(money(p.getCogsAmount()));
         v.setCategoryCounts(new LinkedHashMap<>());
         v.setMissingItems(List.of());
+        v.setMissingItemVoucherCounts(Map.of());
         v.setMissingAccounts(List.of());
         v.setCashGenerated(false);
         v.setExportedVoucherCount(0);
@@ -533,7 +599,86 @@ public class VoucherService {
             v.setCashRecon(cashRecon(m));
         }
         List<VoucherDO> vouchers = activeVouchers(m);
-        Map<Long, List<VoucherEntryDO>> entries = entries(vouchers);
+        fill(v, vouchers, entries(vouchers));
+        return v;
+    }
+
+    /**
+     * 未结账月份预览：与结账生成同一套规则（库存四类 + 收付款四类），不写库。
+     * 凭证用序号作 ID；withRecon 为 false 时（列表）不算核对。
+     */
+    VoucherMonthDetailVO preview(YearMonth m, boolean withRecon) {
+        List<VoucherDraft> drafts;
+        CashVoucherBuilder.Result cash;
+        try {
+            drafts = new ArrayList<>(build(m));
+            cash = cashBuilder.build(m);
+        } catch (IllegalStateException e) {
+            throw new BizException(e.getMessage(), e);
+        }
+        drafts.addAll(cash.drafts());
+        drafts.sort(ORDER);
+        List<VoucherDO> vouchers = new ArrayList<>(drafts.size());
+        Map<Long, List<VoucherEntryDO>> entries = new HashMap<>();
+        BigDecimal stockNet = BigDecimal.ZERO;
+        Map<Integer, BigDecimal> cashVoucher = new LinkedHashMap<>();
+        BigDecimal cogs = BigDecimal.ZERO;
+        long id = 0;
+        for (VoucherDraft d : drafts) {
+            Rows r = toRows(d, null, m);
+            r.head().setId(++id);
+            for (VoucherEntryDO e : r.lines()) {
+                e.setVoucherId(id);
+                if (VoucherRules.STOCK.equals(e.getItemKey())) {
+                    stockNet = stockNet.add(e.getDirection() == VoucherRules.DR ? e.getAmount() : e.getAmount().negate());
+                }
+                if (d.category >= VoucherRules.CAT_RECEIPT
+                        && (VoucherRules.BANK.equals(e.getItemKey()) || VoucherRules.EMP_PAYABLE.equals(e.getItemKey()))) {
+                    cashVoucher.merge(d.category, CashVoucherBuilder.money(d.category, e.getItemKey(), e.getDirection(), e.getAmount()),
+                            BigDecimal::add);
+                }
+            }
+            if (d.category == VoucherRules.CAT_COGS && !InvConstants.BIZ_RETURN_IN.equals(d.bizType)
+                    && !InvConstants.BIZ_RETURN_IN_UNDO.equals(d.bizType)) {
+                cogs = cogs.add(r.head().getDebitTotal());
+            }
+            vouchers.add(r.head());
+            entries.put(id, r.lines());
+        }
+        VoucherMonthDetailVO v = new VoucherMonthDetailVO();
+        v.setMonth(m.toString());
+        v.setCurrencyCode(CNY);
+        v.setGenerated(true);
+        v.setCashGenerated(true);
+        v.setPreview(true);
+        v.setPreviewAt(LocalDateTime.now());
+        v.setExportCount(0);
+        v.setPeriodCogsAmount(money(cogs));
+        if (withRecon) {
+            v.setRecon(recon(m, stockNet));
+            v.setCashRecon(cashRecon(m, cashVoucher, cash));
+        }
+        fill(v, vouchers, entries);
+        v.setIssueCount(v.getMissingItems().size() + v.getMissingAccounts().size() + issueDocs(cash.skipped()).size());
+        return v;
+    }
+
+    /** 结账前要处理的单据：缺少公司账户、没作废（同月作废的不算）；历史迁移不算 */
+    private static Set<List<Object>> issueDocs(List<CashVoucherBuilder.Skipped> skipped) {
+        Set<List<Object>> voided = new HashSet<>();
+        skipped.stream().filter(CashVoucherBuilder.Skipped::voided).forEach(k -> voided.add(List.of(k.docType(), k.docId())));
+        Set<List<Object>> out = new LinkedHashSet<>();
+        for (CashVoucherBuilder.Skipped k : skipped) {
+            List<Object> key = List.of(k.docType(), k.docId());
+            if (!k.voided() && k.reason().startsWith(MISSING_ACCOUNT) && !voided.contains(key)) {
+                out.add(key);
+            }
+        }
+        return out;
+    }
+
+    /** 凭证列表、分录、缺科目统计：已结账读库里的凭证，预览传实时算出的凭证 */
+    private void fill(VoucherMonthDetailVO v, List<VoucherDO> vouchers, Map<Long, List<VoucherEntryDO>> entries) {
         Map<String, String[]> accounts = accountMap();
         Map<Long, BankAccountDO> banks = bankAccounts();
         Map<Integer, Set<Long>> partnerIds = new HashMap<>();
@@ -542,7 +687,7 @@ public class VoucherService {
         Map<Long, String> supplierNames = supplierNames(partnerIds.getOrDefault(VoucherRules.PARTNER_SUPPLIER, Set.of()));
         Map<Long, String> customerNames = customers(partnerIds.getOrDefault(VoucherRules.PARTNER_CUSTOMER, Set.of())).stream()
                 .collect(Collectors.toMap(VoucherCustomerVO::getCustomerId, VoucherCustomerVO::getCustomerName, (a, b) -> a));
-        Set<String> missing = new LinkedHashSet<>();
+        Map<String, Set<Long>> missing = new LinkedHashMap<>();
         Map<Long, Set<Long>> missingBanks = new LinkedHashMap<>();
         int exported = 0;
         int exportable = 0;
@@ -587,7 +732,7 @@ public class VoucherService {
                     y.setAccountCode(acc == null ? "" : acc[0]);
                     y.setAccountName(acc == null ? "" : acc[1]);
                     if (!StringUtils.hasText(y.getAccountCode())) {
-                        missing.add(y.getItemName());
+                        missing.computeIfAbsent(y.getItemName(), k -> new LinkedHashSet<>()).add(d.getId());
                     }
                 }
                 y.setPartnerType(e.getPartnerType());
@@ -615,7 +760,7 @@ public class VoucherService {
         v.setCategoryCounts(counts);
         v.setDebitTotal(debit);
         v.setReturnInAmount(returnIn);
-        v.setMissingItems(new ArrayList<>(missing));
+        v.setMissingItems(new ArrayList<>(missing.keySet()));
         List<VoucherMonthDetailVO.MissingAccount> ma = new ArrayList<>();
         missingBanks.forEach((id, vs) -> {
             VoucherMonthDetailVO.MissingAccount a = new VoucherMonthDetailVO.MissingAccount();
@@ -627,7 +772,9 @@ public class VoucherService {
         v.setMissingAccounts(ma);
         v.setExportedVoucherCount(exported);
         v.setExportableVoucherCount(exportable);
-        return v;
+        Map<String, Integer> itemCounts = new LinkedHashMap<>();
+        missing.forEach((k, vs) -> itemCounts.put(k, vs.size()));
+        v.setMissingItemVoucherCounts(itemCounts);
     }
 
     /** 分录上的往来单位名称：供应商、客户取当前名称，其余（线上店铺、员工、公司账户）取生成时的快照 */
@@ -648,13 +795,7 @@ public class VoucherService {
      */
     VoucherMonthDetailVO.CashRecon cashRecon(YearMonth m) {
         int tenant = PiStore.tenantId();
-        CashVoucherBuilder.Result built = cashBuilder.build(m);
         Map<Integer, BigDecimal> voucher = new LinkedHashMap<>();
-        Map<Integer, BigDecimal> skipped = new LinkedHashMap<>();
-        VoucherRules.CASH_CATEGORIES.forEach(k -> {
-            voucher.put(k, BigDecimal.ZERO);
-            skipped.put(k, BigDecimal.ZERO);
-        });
         jdbc.query("SELECT v.category, e.item_key, e.direction, SUM(e.amount) FROM fin_voucher_entry e"
                         + " JOIN fin_voucher v ON v.id = e.voucher_id AND v.tenant_id = ?"
                         + " WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND v.period_month = ? AND v.status = ? AND v.deleted_at IS NULL"
@@ -663,6 +804,18 @@ public class VoucherService {
                     int cat = rs.getInt(1);
                     voucher.merge(cat, CashVoucherBuilder.money(cat, rs.getString(2), rs.getInt(3), rs.getBigDecimal(4)), BigDecimal::add);
                 }, tenant, tenant, m.toString(), ACTIVE, VoucherRules.CAT_RECEIPT, VoucherRules.BANK, VoucherRules.EMP_PAYABLE);
+        return cashRecon(m, voucher, cashBuilder.build(m));
+    }
+
+    /** 收付款核对：凭证金额由调用方给（已结账取库里分录，预览取实时凭证），单据合计与不生成凭证按当前单据重算 */
+    private VoucherMonthDetailVO.CashRecon cashRecon(YearMonth m, Map<Integer, BigDecimal> voucherAmounts, CashVoucherBuilder.Result built) {
+        Map<Integer, BigDecimal> voucher = new LinkedHashMap<>();
+        Map<Integer, BigDecimal> skipped = new LinkedHashMap<>();
+        VoucherRules.CASH_CATEGORIES.forEach(k -> {
+            voucher.put(k, voucherAmounts.getOrDefault(k, BigDecimal.ZERO));
+            skipped.put(k, BigDecimal.ZERO);
+        });
+        Set<List<Object>> issues = issueDocs(built.skipped());
         List<VoucherMonthDetailVO.NoVoucherDoc> docs = new ArrayList<>();
         for (CashVoucherBuilder.Skipped k : built.skipped()) {
             skipped.merge(k.category(), k.amountCny(), BigDecimal::add);
@@ -675,6 +828,7 @@ public class VoucherService {
             d.setDate(k.date());
             d.setReason(k.reason());
             d.setVoided(k.voided());
+            d.setIssue(!k.voided() && issues.contains(List.of(k.docType(), k.docId())));
             d.setCurrencyCode(k.currency());
             d.setOrigAmount(money(k.origAmount()));
             d.setAmountCny(money(k.amountCny()));
@@ -717,16 +871,22 @@ public class VoucherService {
     /** 期初 + 凭证里库存商品净额 + 不生成凭证的变动 = 期末；期初、期末取库存月结（全部仓库合计，已结账读快照） */
     VoucherMonthDetailVO.Recon recon(YearMonth m) {
         int tenant = PiStore.tenantId();
-        List<LedgerRowVO> ledger = inventoryQueries.ledgerAll(m.toString());
-        BigDecimal opening = ledger.stream().map(LedgerRowVO::getOpeningAmount).filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal closing = ledger.stream().map(LedgerRowVO::getClosingAmount).filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal stockNet = jdbc.queryForObject("SELECT COALESCE(SUM(CASE WHEN e.direction = 1 THEN e.amount ELSE -e.amount END), 0)"
                         + " FROM fin_voucher_entry e JOIN fin_voucher v ON v.id = e.voucher_id AND v.tenant_id = ?"
                         + " WHERE e.tenant_id = ? AND e.deleted_at IS NULL AND e.item_key = ?"
                         + " AND v.period_month = ? AND v.status = ? AND v.deleted_at IS NULL",
                 BigDecimal.class, tenant, tenant, VoucherRules.STOCK, m.toString(), ACTIVE);
+        return recon(m, stockNet);
+    }
+
+    /** 库存核对：凭证里库存商品净额由调用方给（已结账取库里分录，预览取实时凭证） */
+    private VoucherMonthDetailVO.Recon recon(YearMonth m, BigDecimal stockNet) {
+        int tenant = PiStore.tenantId();
+        List<LedgerRowVO> ledger = inventoryQueries.ledgerAll(m.toString());
+        BigDecimal opening = ledger.stream().map(LedgerRowVO::getOpeningAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal closing = ledger.stream().map(LedgerRowVO::getClosingAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         Map<String, BigDecimal> noVoucher = new LinkedHashMap<>();
         VoucherRules.NO_VOUCHER.keySet().stream().sorted().forEach(k -> noVoucher.put(k, BigDecimal.ZERO));
         List<Object> args = new ArrayList<>(List.of(tenant, java.sql.Date.valueOf(m.atDay(1)),

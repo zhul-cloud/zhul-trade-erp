@@ -591,3 +591,136 @@ it('科目设置：公司账户的 T+ 科目，未设置的个数显示在页签
     ),
   );
 });
+
+// ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview 3.1–3.2）
+
+it('月份列表：未结账月份的预览行显示问题数，点「预览」进入；预览失败显示原因', async () => {
+  mockAccess = { 'finance:voucher:export': true };
+  mockApi(() => [
+    {
+      month: '2027-03',
+      generated: false,
+      preview: true,
+      voucherCount: 14,
+      debitTotal: 212906.4,
+      issueCount: 3,
+      currencyCode: 'CNY',
+    },
+    {
+      month: '2027-02',
+      generated: false,
+      preview: true,
+      previewError: '业务凭证借贷不平：收款 SK-1',
+      currencyCode: 'CNY',
+    },
+    ...months,
+  ]);
+  mount(Vouchers);
+  expect(await screen.findByText('3 个问题')).toBeTruthy();
+  expect(screen.getAllByText('未结账').length).toBe(2);
+  expect(screen.getByText('14 张')).toBeTruthy();
+  expect(screen.getByText('预览失败').getAttribute('title')).toBe(
+    '业务凭证借贷不平：收款 SK-1',
+  );
+  const links = screen.getAllByText('预览');
+  expect(links[0].closest('a')?.getAttribute('href')).toBe(
+    '/finance/vouchers/2027-03',
+  );
+  // 预览行没有生成、导出按钮：导出只出现在 3 个已结账月份
+  expect(screen.getAllByRole('button', { name: '导出' }).length).toBe(3);
+});
+
+const previewDetail = (over: Record<string, unknown> = {}) => ({
+  ...cashDetail(),
+  ...{
+    preview: true,
+    previewAt: '2027-03-04T15:32:00',
+    generatedAt: undefined,
+    issueCount: 3,
+    missingItemVoucherCounts: { '其他出库 · 货损': 1 },
+    missingItems: ['其他出库 · 货损'],
+    cashRecon: {
+      diff: 0,
+      rows: [],
+      noVoucherDocs: [
+        {
+          category: 8,
+          categoryName: '客户退款',
+          docType: 'TK',
+          docId: 41,
+          docNo: 'TK20270303001',
+          date: '2027-03-03',
+          reason: '缺少退款账户',
+          voided: false,
+          issue: true,
+          currencyCode: 'USD',
+          origAmount: 140,
+          amountCny: 1000,
+        },
+        {
+          category: 5,
+          categoryName: '收款',
+          docType: 'SK',
+          docId: 31,
+          docNo: 'SK20261028004',
+          date: '2027-03-02',
+          reason: '历史迁移',
+          voided: false,
+          issue: false,
+          currencyCode: 'USD',
+          origAmount: 704.23,
+          amountCny: 5000,
+        },
+      ],
+    },
+  },
+  ...over,
+});
+
+it('月份详情预览：问题清单、没有导出、刷新重新计算', async () => {
+  mockAccess = { 'finance:voucher:export': true };
+  mockParams = { month: '2027-03' };
+  const calls = mockApi(() => previewDetail());
+  mount(VoucherDetail);
+  expect(await screen.findByText('结账前要处理的问题')).toBeTruthy();
+  expect(screen.getByText('未结账 · 预览')).toBeTruthy();
+  expect(screen.getByText(/按当前单据实时计算，结账时正式生成/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      '公司账户「法人 · 招商银行 CNY ****1234」没有设置 T+ 科目',
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText('业务项「其他出库 · 货损」没有设置 T+ 科目'),
+  ).toBeTruthy();
+  expect(screen.getAllByText('去设置').length).toBe(2);
+  expect(screen.getByText(/缺少退款账户，结账时不会生成凭证/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: '打开退款单' })).toBeTruthy();
+  // 历史迁移不算问题；已结账月份的缺科目提示条不再出现
+  expect(screen.queryByText(/历史迁移，结账时不会生成凭证/)).toBeNull();
+  expect(screen.queryByText(/还没有设置科目/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /导出 T\+/ })).toBeNull();
+  expect(screen.queryByText('暂不导出')).toBeNull();
+
+  const before = calls.length;
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
+  });
+  expect(calls.length).toBe(before + 1);
+});
+
+it('月份详情预览：没有问题时提示可以结账', async () => {
+  mockAccess = { financePeriods: true };
+  mockParams = { month: '2027-03' };
+  mockApi(() =>
+    previewDetail({
+      issueCount: 0,
+      missingItems: [],
+      missingAccounts: [],
+      cashRecon: { diff: 0, rows: [], noVoucherDocs: [] },
+    }),
+  );
+  mount(VoucherDetail);
+  expect(await screen.findByText('没有要处理的问题，可以结账')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '去库存月结' })).toBeTruthy();
+});

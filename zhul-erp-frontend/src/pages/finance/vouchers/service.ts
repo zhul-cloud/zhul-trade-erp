@@ -37,8 +37,14 @@ export const voucherPath = (month: string) => `/finance/vouchers/${month}`;
 
 export interface VoucherMonth {
   month: string;
-  /** false：上线前结账、还没有凭证 */
+  /** false：上线前结账、还没有凭证（预览行也为 false） */
   generated: boolean;
+  /** 未结账月份的预览行：张数、借方合计、问题数实时计算，没有核对与导出 */
+  preview?: boolean;
+  /** 预览行：结账前要处理的问题数 */
+  issueCount?: number;
+  /** 预览行：实时计算失败的原因 */
+  previewError?: string;
   voucherCount?: number;
   debitTotal?: number;
   currencyCode: string;
@@ -109,6 +115,8 @@ export interface NoVoucherDoc {
   date: string;
   reason: string;
   voided: boolean;
+  /** 结账前要处理：缺少公司账户、没作废（历史迁移不算） */
+  issue?: boolean;
   currencyCode: string;
   origAmount: number;
   amountCny: number;
@@ -124,6 +132,11 @@ export interface VoucherMonthDetail {
   month: string;
   currencyCode: string;
   generated: boolean;
+  /** 未结账月份的预览：按当前单据实时计算，不存库、不能导出 */
+  preview?: boolean;
+  previewAt?: string;
+  /** 预览：结账前要处理的问题数 */
+  issueCount?: number;
   generatedByName?: string;
   generatedAt?: string;
   cashGenerated?: boolean;
@@ -151,6 +164,8 @@ export interface VoucherMonthDetail {
   categoryCounts: Record<string, number>;
   debitTotal: number;
   missingItems: string[];
+  /** 缺科目的业务项用到的凭证张数（键为业务项名称） */
+  missingItemVoucherCounts?: Record<string, number>;
   missingAccounts?: MissingAccount[];
   periodCogsAmount: number;
   returnInAmount: number;

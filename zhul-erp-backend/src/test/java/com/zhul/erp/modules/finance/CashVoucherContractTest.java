@@ -279,4 +279,87 @@ class CashVoucherContractTest extends SalesContractSupport {
         assertEquals(m1 + " 已结账，不能登记业务日期在 " + m1 + " 的单据", e.getMessage());
         TenantContext.runAs(0, () -> periods.requireMoneyOpen(YearMonth.now().atDay(1), "登记"));
     }
+
+    // ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview）
+
+    private static String docIssue(JsonNode d, String no) {
+        for (JsonNode x : d.path("cashRecon").path("noVoucherDocs")) {
+            if (x.path("docNo").asText().equals(no) && !x.path("voided").asBoolean()) {
+                return x.path("reason").asText() + "/" + x.path("issue").asBoolean();
+            }
+        }
+        return null;
+    }
+
+    private static String signature(JsonNode d) {
+        StringBuilder b = new StringBuilder();
+        for (JsonNode v : d.path("vouchers")) {
+            b.append(v.path("summary").asText()).append('|').append(v.path("debitTotal").decimalValue().toPlainString());
+            for (JsonNode e : v.path("entries")) {
+                b.append('|').append(e.path("itemKey").asText()).append(':').append(e.path("debit").asText()).append('/')
+                        .append(e.path("credit").asText()).append('/').append(e.path("partnerName").asText());
+            }
+            b.append('\n');
+        }
+        return b.toString();
+    }
+
+    @Test
+    void 未结账月份预览_与结账生成一致_不落库_问题清单() throws Exception {
+        ok(call(post(P + "/" + m1.minusMonths(1) + "/close"), admin));
+        JsonNode d = detail();
+        assertTrue(d.path("preview").asBoolean(), d.toString());
+        assertEquals(0, jdbc.queryForObject("select count(*) from fin_voucher where tenant_id = 0 and period_month = ?", Integer.class,
+                m1.toString()));
+        // 问题：缺科目的公司账户（TK-1 的退款账户）、缺账户的单据；历史迁移不算
+        assertEquals("缺少收款账户/true", docIssue(d, "SK-3"));
+        assertEquals("缺少付款账户/true", docIssue(d, "PY-3"));
+        assertEquals("历史迁移/false", docIssue(d, "SK-2"));
+        assertEquals(1, d.path("missingAccounts").size());
+        int docs = 0;
+        for (JsonNode x : d.path("cashRecon").path("noVoucherDocs")) {
+            docs += x.path("issue").asBoolean() ? 1 : 0;
+        }
+        assertEquals(d.path("missingItems").size() + 1 + docs, d.path("issueCount").asInt());
+        assertEquals(0, d.path("cashRecon").path("diff").decimalValue().signum(), d.path("cashRecon").toString());
+        assertEquals(0, d.path("recon").path("diff").decimalValue().signum(), d.path("recon").toString());
+
+        // 列表：预览行在已结账月份前面，带问题数
+        JsonNode months = ok(call(get(V + "/months"), admin));
+        JsonNode row = null;
+        for (JsonNode x : months) {
+            if (x.path("month").asText().equals(m1.toString())) {
+                row = x;
+            }
+        }
+        assertTrue(row != null && row.path("preview").asBoolean(), months.toString());
+        assertEquals(d.path("issueCount").asInt(), row.path("issueCount").asInt());
+        assertEquals(d.path("vouchers").size(), row.path("voucherCount").asInt());
+        assertEquals(m1.minusMonths(1).toString(), months.get(months.size() - 1).path("month").asText());
+
+        // 结账生成的凭证与预览一致
+        String preview = signature(d);
+        close();
+        JsonNode closed = detail();
+        assertFalse(closed.path("preview").asBoolean());
+        assertEquals(preview, signature(closed));
+    }
+
+    @Test
+    void 预览_补上付款账户后问题消失_凭证出现() throws Exception {
+        ok(call(post(P + "/" + m1.minusMonths(1) + "/close"), admin));
+        JsonNode before = detail();
+        jdbc.update("update fin_payment set bank_account_id = ? where tenant_id = 0 and payment_no = 'PY-3'", cny);
+        JsonNode after = detail();
+        assertEquals(before.path("issueCount").asInt() - 1, after.path("issueCount").asInt());
+        assertEquals(before.path("vouchers").size() + 1, after.path("vouchers").size());
+        find(after.path("vouchers"), "付款 PY-3");
+    }
+
+    @Test
+    void 不在预览范围的未结账月份_提示还没结账() throws Exception {
+        // 从没结账时只有本月可以预览
+        assertEquals(m1 + " 还没结账", fail(call(get(V + "/months/" + m1), admin)).path("message").asText());
+        assertTrue(ok(call(get(V + "/months/" + YearMonth.now()), admin)).path("preview").asBoolean());
+    }
 }

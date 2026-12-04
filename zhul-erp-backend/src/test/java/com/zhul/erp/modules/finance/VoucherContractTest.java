@@ -156,10 +156,13 @@ class VoucherContractTest extends SalesContractSupport {
         money("2870.00", d.path("debitTotal"));
         assertEquals(0, d.path("missingItems").size());
 
+        // 未结账月份的预览行排在前面，已结账的 m1 在最后
         JsonNode months = ok(call(get(V + "/months"), admin));
-        assertEquals(m1.toString(), months.get(0).path("month").asText());
-        assertEquals(4, months.get(0).path("voucherCount").asInt());
-        money("0.00", months.get(0).path("reconDiff"));
+        JsonNode row = months.get(months.size() - 1);
+        assertTrue(months.get(0).path("preview").asBoolean());
+        assertEquals(m1.toString(), row.path("month").asText());
+        assertEquals(4, row.path("voucherCount").asInt());
+        money("0.00", row.path("reconDiff"));
     }
 
     @Test
@@ -219,7 +222,7 @@ class VoucherContractTest extends SalesContractSupport {
         jdbc.update("update fin_voucher set status = 2, deleted_at = now() where tenant_id = 0 and period_month = ?", m1.toString());
         jdbc.update("update fin_voucher_month set deleted_at = now() where tenant_id = 0 and period_month = ?", m1.toString());
         JsonNode months = ok(call(get(V + "/months"), admin));
-        assertFalse(months.get(0).path("generated").asBoolean());
+        assertFalse(months.get(months.size() - 1).path("generated").asBoolean());
         assertEquals(4, ok(call(post(V + "/months/" + m1 + "/generate"), admin)).path("vouchers").size());
         assertEquals(m1 + " 已经有凭证了", fail(call(post(V + "/months/" + m1 + "/generate"), admin)).path("message").asText());
         String open = YearMonth.now().toString();
@@ -287,7 +290,8 @@ class VoucherContractTest extends SalesContractSupport {
         close();
         jdbc.update("insert into role_resource (role_code, resource_id, resource_code) values (?, 100131, '')", BUYER_ROLE);
         String viewer = token("it_lin");
-        assertEquals(m1.toString(), ok(call(get(V + "/months"), viewer)).get(0).path("month").asText());
+        JsonNode months = ok(call(get(V + "/months"), viewer));
+        assertEquals(m1.toString(), months.get(months.size() - 1).path("month").asText());
         assertEquals(403, perform(post(V + "/months/" + m1 + "/export"), viewer).getStatus());
         assertEquals(403, perform(json(put(V + "/accounts"), write(Map.of("items", List.of()))), viewer).getStatus());
         assertEquals(403, perform(json(put(V + "/suppliers/" + supplier), write(Map.of("partnerCode", "X"))), viewer).getStatus());
