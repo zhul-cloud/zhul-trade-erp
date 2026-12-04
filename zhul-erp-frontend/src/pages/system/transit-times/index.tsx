@@ -8,10 +8,9 @@ import {
   InputNumber,
   Modal,
   Select,
-  Space,
   Table,
 } from 'antd';
-import { Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
@@ -26,7 +25,7 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { Card } from '@/pages/inquiry/shared/components';
+import { SettingEdit } from '@/components/SettingEdit';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CARRIERS } from '@/pages/purchase/shipments/ShipmentDrawer';
@@ -196,52 +195,47 @@ const TransitTimes: React.FC = () => {
             </Button>
           )
         }
+        // 默认运输天数是低频单值设置：页头只读显示，点「修改」在浮层里改（不常驻一张输入卡，2026-12-04 用户指出）
+        summary={[
+          {
+            key: 'defaultDays',
+            label: '默认运输天数',
+            help: '快递公司没有任何规则、或发货单没填快递公司时使用',
+            value: savedDays == null ? undefined : `${savedDays} 天`,
+            sub: canEdit && savedDays != null && (
+              <SettingEdit
+                title="修改默认运输天数"
+                hint="快递公司没有任何规则、或发货单没填快递公司时使用"
+                onOpen={() => setDefaultDays(savedDays)}
+                saveDisabled={!defaultDays || defaultDays === savedDays}
+                onSave={async () => {
+                  if (!defaultDays) return false;
+                  try {
+                    setSavedDays(await transitApi.setDefaultDays(defaultDays));
+                    message.success('默认运输天数已保存');
+                    return true;
+                  } catch (e) {
+                    message.error(readBizError(e).message);
+                    return false;
+                  }
+                }}
+              >
+                <InputNumber
+                  min={1}
+                  max={30}
+                  precision={0}
+                  value={defaultDays}
+                  onChange={setDefaultDays}
+                  suffix="天"
+                  style={{ width: '100%' }}
+                  aria-label="默认运输天数"
+                  autoFocus
+                />
+              </SettingEdit>
+            ),
+          },
+        ]}
       />
-      {/* 列表页骨架（UI-117）：设置卡 → 搜索区 → 主卡；估算顺序的长说明收进页头帮助 */}
-      <div style={{ maxWidth: 560, marginBottom: 16 }}>
-        <Card style={{ padding: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Clock size="1em" style={{ color: palette.link }} />
-            <b style={{ color: palette.ink }}>默认运输天数</b>
-            <span style={{ flex: 1 }} />
-            {/* 单个值 + 保存：拼成一组，和编号规则的「前缀 + 保存」写法一致，按钮跟输入框同高 */}
-            <Space.Compact>
-              <InputNumber
-                min={1}
-                max={30}
-                precision={0}
-                value={defaultDays}
-                disabled={!canEdit}
-                onChange={setDefaultDays}
-                suffix="天"
-                style={{ width: 110 }}
-                aria-label="默认运输天数"
-              />
-              {canEdit && (
-                <Button
-                  disabled={!defaultDays || defaultDays === savedDays}
-                  onClick={async () => {
-                    if (!defaultDays) return;
-                    try {
-                      setSavedDays(
-                        await transitApi.setDefaultDays(defaultDays),
-                      );
-                      message.success('已保存');
-                    } catch (e) {
-                      message.error(readBizError(e).message);
-                    }
-                  }}
-                >
-                  保存
-                </Button>
-              )}
-            </Space.Compact>
-          </div>
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
-            快递公司没有任何规则、或发货单没填快递公司时使用
-          </div>
-        </Card>
-      </div>
       <FilterCard
         onSearch={() => setQuery({ carrier, province })}
         onReset={() => {
