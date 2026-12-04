@@ -22,6 +22,8 @@ public class VoucherMonthVO {
     private BigDecimal cashReconDiff;
     /** 已导出的凭证张数 */
     private Integer exportedVoucherCount;
+    /** 能导出的凭证张数（收付款凭证暂不导出） */
+    private Integer exportableVoucherCount;
     private Integer exportCount;
     private String exportedByName;
     private LocalDateTime exportedAt;

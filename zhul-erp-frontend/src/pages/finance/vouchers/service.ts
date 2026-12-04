@@ -22,6 +22,9 @@ export const CATEGORIES = [
   { value: 8, label: '客户退款', tone: 'teal' },
 ] as const;
 
+/** 收付款类（5–8）：等会计确认 T+ 导入格式后再开放导出 */
+export const isCashCategory = (category: number) => category >= 5;
+
 /** 收付款类（5–8）的来源单据详情页 */
 export const CASH_DOC_PATH: Record<string, (id: number) => string> = {
   SK: (id) => `/finance/receipts/${id}`,
@@ -45,8 +48,10 @@ export interface VoucherMonth {
   cashGenerated?: boolean;
   /** 收付款核对差额绝对值合计，0 为相符 */
   cashReconDiff?: number;
-  /** 已导出过的凭证张数：0 未导出，小于凭证数为部分导出 */
+  /** 已导出过的凭证张数：0 未导出，小于能导出的张数为部分导出 */
   exportedVoucherCount?: number;
+  /** 能导出的凭证张数（收付款凭证暂不导出） */
+  exportableVoucherCount?: number;
   exportCount?: number;
   exportedByName?: string;
   exportedAt?: string;
@@ -124,6 +129,7 @@ export interface VoucherMonthDetail {
   cashGenerated?: boolean;
   cashGeneratedAt?: string;
   exportedVoucherCount?: number;
+  exportableVoucherCount?: number;
   exportCount?: number;
   exportedByName?: string;
   exportedAt?: string;

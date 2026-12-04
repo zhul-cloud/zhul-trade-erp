@@ -13,7 +13,12 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { AccountDrawer, ReconPill, useVoucherExport } from './parts';
+import {
+  AccountDrawer,
+  ExportPill,
+  ReconPill,
+  useVoucherExport,
+} from './parts';
 import { type VoucherMonth, voucherApi, voucherPath } from './service';
 
 /** 财务管理 → 业务凭证（spec finance/business-voucher，原型 V1）：已结账月份的凭证、核对与导出 */
@@ -129,20 +134,12 @@ const VouchersPage: React.FC = () => {
       title: '导出状态',
       dataIndex: 'exportedVoucherCount',
       width: 110,
-      render: (v: number | undefined, r) => {
-        if (!r.generated) {
-          return dash;
-        }
-        const done = v ?? 0;
-        if (done === 0) {
-          return <Pill tone="orange">未导出</Pill>;
-        }
-        return done < (r.voucherCount ?? 0) ? (
-          <Pill tone="info">部分导出</Pill>
+      render: (v: number | undefined, r) =>
+        r.generated && r.exportableVoucherCount ? (
+          <ExportPill exportable={r.exportableVoucherCount} exported={v} />
         ) : (
-          <Pill tone="green">已导出</Pill>
-        );
-      },
+          dash
+        ),
     },
     {
       title: '导出人',
@@ -187,7 +184,7 @@ const VouchersPage: React.FC = () => {
                 生成收付款凭证
               </Button>
             )}
-            {canExport && (
+            {canExport && !!r.exportableVoucherCount && (
               <Button
                 type="link"
                 size="small"

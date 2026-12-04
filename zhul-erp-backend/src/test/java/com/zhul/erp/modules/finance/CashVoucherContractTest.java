@@ -262,6 +262,16 @@ class CashVoucherContractTest extends SalesContractSupport {
     }
 
     @Test
+    void 收付款凭证暂不导出_只有收付款凭证的月份导出被拦_不标已导出() throws Exception {
+        close();
+        assertEquals(m1 + " 没有库存凭证可导出；收付款凭证等 T+ 导入格式确认后开放导出",
+                fail(call(post(V + "/months/" + m1 + "/export?confirmed=true"), admin)).path("message").asText());
+        JsonNode d = detail();
+        assertEquals(0, d.path("exportableVoucherCount").asInt());
+        assertEquals(0, d.path("exportedVoucherCount").asInt());
+    }
+
+    @Test
     void 已结账月份不能登记或作废收付款单据() throws Exception {
         close();
         BizException e = assertThrows(BizException.class,

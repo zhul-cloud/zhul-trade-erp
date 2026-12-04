@@ -15,6 +15,7 @@ import { formatAmount, formatDateTime } from '@/utils/format';
 import {
   AccountDrawer,
   CategoryPill,
+  ExportPill,
   ReconPill,
   useVoucherExport,
 } from './parts';
@@ -22,6 +23,7 @@ import {
   CASH_DOC_PATH,
   CATEGORIES,
   type CashReconRow,
+  isCashCategory,
   type Voucher,
   type VoucherEntry,
   type VoucherMonthDetail,
@@ -352,16 +354,9 @@ const VoucherMonthPage: React.FC = () => {
   if (!d) return <Skeleton active paragraph={{ rows: 12 }} />;
 
   const exported = (d.exportCount ?? 0) > 0;
+  const exportable = d.exportableVoucherCount ?? 0;
   const exportedCount = d.exportedVoucherCount ?? 0;
-  const unexported = d.vouchers.length - exportedCount;
-  const exportPill =
-    exportedCount === 0 ? (
-      <Pill tone="orange">未导出</Pill>
-    ) : unexported > 0 ? (
-      <Pill tone="info">部分导出</Pill>
-    ) : (
-      <Pill tone="green">已导出</Pill>
-    );
+  const unexported = exportable - exportedCount;
   const missingAccounts = d.missingAccounts ?? [];
   /** 上线前结账、后来补生成的收付款凭证 */
   const cashLater =
@@ -438,8 +433,15 @@ const VoucherMonthPage: React.FC = () => {
       title: '导出',
       dataIndex: 'exportedAt',
       width: 90,
-      render: (t?: string) =>
-        t ? (
+      render: (t: string | undefined, v) =>
+        isCashCategory(v.category) ? (
+          <span
+            style={{ color: palette.mute }}
+            title="收付款凭证等 T+ 导入格式确认后开放导出"
+          >
+            暂不导出
+          </span>
+        ) : t ? (
           <Pill tone="green" title={`${formatDateTime(t).slice(0, 16)} 导出`}>
             已导出
           </Pill>
@@ -453,7 +455,11 @@ const VoucherMonthPage: React.FC = () => {
     <div>
       <PageHeader
         title={`${month} 业务凭证`}
-        tags={d.generated && exportPill}
+        tags={
+          d.generated && (
+            <ExportPill exportable={exportable} exported={exportedCount} />
+          )
+        }
         sub={
           d.generated
             ? [
@@ -488,7 +494,7 @@ const VoucherMonthPage: React.FC = () => {
                 生成收付款凭证
               </Button>
             )}
-            {canExport && d.generated && (
+            {canExport && d.generated && exportable > 0 && (
               <Button
                 type="primary"
                 icon={<Download size="1em" />}
@@ -526,7 +532,7 @@ const VoucherMonthPage: React.FC = () => {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title={`公司账户${missingAccounts.map((a) => `「${a.label}」`).join('')}还没有设置科目，设置后才能导出`}
+          title={`公司账户${missingAccounts.map((a) => `「${a.label}」`).join('')}还没有设置科目`}
           action={
             <Button
               type="link"
@@ -543,7 +549,7 @@ const VoucherMonthPage: React.FC = () => {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title={`${d.missingItems.map((i) => `「${i}」`).join('')}还没有设置科目，设置后才能导出`}
+          title={`${d.missingItems.map((i) => `「${i}」`).join('')}还没有设置科目`}
           action={
             <Button
               type="link"

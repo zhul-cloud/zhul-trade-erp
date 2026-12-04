@@ -29,6 +29,20 @@ export const ReconPill: React.FC<{ diff?: number }> = ({ diff }) =>
     <Pill tone="red">差 {Number(diff).toFixed(2)}</Pill>
   );
 
+/** 导出状态，只按能导出的凭证算；没有能导出的凭证时不显示 */
+export const ExportPill: React.FC<{
+  exportable?: number;
+  exported?: number;
+}> = ({ exportable = 0, exported = 0 }) => {
+  if (exportable === 0) return null;
+  if (exported === 0) return <Pill tone="orange">未导出</Pill>;
+  return exported < exportable ? (
+    <Pill tone="info">部分导出</Pill>
+  ) : (
+    <Pill tone="green">已导出</Pill>
+  );
+};
+
 /**
  * 导出 T+（原型 V4a、V4b）：科目没设齐时提示去设置；重复导出或核对不相符时确认后再导出。
  */

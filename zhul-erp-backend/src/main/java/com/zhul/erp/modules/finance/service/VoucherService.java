@@ -467,11 +467,12 @@ public class VoucherService {
                         .isNull(VoucherMonthDO::getDeletedAt))
                 .stream().collect(Collectors.toMap(VoucherMonthDO::getPeriodMonth, Function.identity(), (a, b) -> a));
         Map<String, Object[]> stats = new HashMap<>();
-        jdbc.query("SELECT period_month, COUNT(*), SUM(debit_total), SUM(CASE WHEN exported_at IS NULL THEN 0 ELSE 1 END)"
+        jdbc.query("SELECT period_month, COUNT(*), SUM(debit_total), SUM(CASE WHEN exported_at IS NULL THEN 0 ELSE 1 END),"
+                        + " SUM(CASE WHEN category < ? THEN 1 ELSE 0 END)"
                         + " FROM fin_voucher WHERE tenant_id = ? AND status = ? AND deleted_at IS NULL GROUP BY period_month",
                 rs -> {
-                    stats.put(rs.getString(1), new Object[]{rs.getInt(2), rs.getBigDecimal(3), rs.getInt(4)});
-                }, tenant, ACTIVE);
+                    stats.put(rs.getString(1), new Object[]{rs.getInt(2), rs.getBigDecimal(3), rs.getInt(4), rs.getInt(5)});
+                }, VoucherRules.CAT_RECEIPT, tenant, ACTIVE);
         List<VoucherMonthVO> out = new ArrayList<>();
         for (InvPeriodDO p : closed) {
             VoucherMonthVO v = new VoucherMonthVO();
@@ -480,10 +481,11 @@ public class VoucherService {
             VoucherMonthDO row = monthRows.get(p.getPeriodMonth());
             v.setGenerated(row != null);
             if (row != null) {
-                Object[] s = stats.getOrDefault(p.getPeriodMonth(), new Object[]{0, BigDecimal.ZERO, 0});
+                Object[] s = stats.getOrDefault(p.getPeriodMonth(), new Object[]{0, BigDecimal.ZERO, 0, 0});
                 v.setVoucherCount((Integer) s[0]);
                 v.setDebitTotal(money((BigDecimal) s[1]));
                 v.setExportedVoucherCount((Integer) s[2]);
+                v.setExportableVoucherCount((Integer) s[3]);
                 v.setReconDiff(recon(YearMonth.parse(p.getPeriodMonth())).getDiff());
                 v.setCashGenerated(row.getCashGeneratedAt() != null);
                 if (row.getCashGeneratedAt() != null) {
@@ -513,6 +515,7 @@ public class VoucherService {
         v.setMissingAccounts(List.of());
         v.setCashGenerated(false);
         v.setExportedVoucherCount(0);
+        v.setExportableVoucherCount(0);
         v.setVouchers(List.of());
         v.setDebitTotal(money(null));
         v.setReturnInAmount(money(null));
@@ -542,6 +545,7 @@ public class VoucherService {
         Set<String> missing = new LinkedHashSet<>();
         Map<Long, Set<Long>> missingBanks = new LinkedHashMap<>();
         int exported = 0;
+        int exportable = 0;
         Map<Integer, Integer> counts = new LinkedHashMap<>();
         BigDecimal debit = BigDecimal.ZERO.setScale(2);
         BigDecimal returnIn = BigDecimal.ZERO.setScale(2);
@@ -562,6 +566,9 @@ public class VoucherService {
             x.setExportedAt(d.getExportedAt());
             if (d.getExportedAt() != null) {
                 exported++;
+            }
+            if (VoucherRules.exportable(d.getCategory())) {
+                exportable++;
             }
             List<VoucherMonthDetailVO.Entry> es = new ArrayList<>();
             for (VoucherEntryDO e : entries.getOrDefault(d.getId(), List.of())) {
@@ -619,6 +626,7 @@ public class VoucherService {
         });
         v.setMissingAccounts(ma);
         v.setExportedVoucherCount(exported);
+        v.setExportableVoucherCount(exportable);
         return v;
     }
 
@@ -960,7 +968,8 @@ public class VoucherService {
     // ---------------------------------------------------------------- 导出
 
     /**
-     * 导出一个月份的全部凭证（T+ 凭证导入格式）。有业务项没设科目时不能导出；重复导出或核对不相符时需要 confirmed。
+     * 导出一个月份的库存凭证（T+ 凭证导入格式）；收付款凭证暂不导出，见 {@link VoucherRules#exportable}。
+     * 有业务项没设科目时不能导出；重复导出或库存核对不相符时需要 confirmed。
      */
     @Transactional(rollbackFor = Exception.class)
     public byte[] export(String month, boolean confirmed) {
@@ -971,11 +980,17 @@ public class VoucherService {
             throw new BizException(m + " 还没有凭证，请先生成凭证");
         }
         VoucherMonthDetailVO d = detail(month);
-        List<String> lacking = new ArrayList<>(d.getMissingItems());
-        d.getMissingAccounts().forEach(a -> lacking.add("公司账户「" + a.getLabel() + "」"));
+        List<VoucherMonthDetailVO.Voucher> rows = d.getVouchers().stream()
+                .filter(v -> VoucherRules.exportable(v.getCategory())).toList();
+        if (rows.isEmpty()) {
+            throw new BizException(m + " 没有库存凭证可导出；收付款凭证等 T+ 导入格式确认后开放导出");
+        }
+        Set<String> lacking = new LinkedHashSet<>();
+        rows.forEach(v -> v.getEntries().stream().filter(e -> !StringUtils.hasText(e.getAccountCode()))
+                .forEach(e -> lacking.add(e.getItemName())));
         if (!lacking.isEmpty()) {
             throw BizException.of("VOUCHER_ACCOUNT_MISSING", "请先在科目设置里填写：" + String.join("、", lacking),
-                    Map.of("items", d.getMissingItems(), "accounts", d.getMissingAccounts()));
+                    Map.of("items", new ArrayList<>(lacking), "accounts", List.of()));
         }
         List<String> reasons = new ArrayList<>();
         if (nz(row.getExportCount()) > 0) {
@@ -985,19 +1000,17 @@ public class VoucherService {
         if (d.getRecon().getDiff().signum() != 0) {
             reasons.add("凭证与库存账核对差 " + d.getRecon().getDiff().toPlainString());
         }
-        if (d.getCashRecon() != null && d.getCashRecon().getDiff().signum() != 0) {
-            reasons.add("收付款核对差 " + d.getCashRecon().getDiff().toPlainString());
-        }
         if (!reasons.isEmpty() && !confirmed) {
             throw BizException.of("VOUCHER_EXPORT_CONFIRM", String.join("；", reasons), Map.of("reasons", reasons));
         }
-        byte[] file = tplusWorkbook(d);
+        byte[] file = tplusWorkbook(rows);
         Long operator = currentUser.resolve();
         voucherMapper.update(null, new LambdaUpdateWrapper<VoucherDO>()
                 .eq(VoucherDO::getTenantId, PiStore.tenantId())
                 .eq(VoucherDO::getPeriodMonth, m.toString())
                 .eq(VoucherDO::getStatus, ACTIVE)
                 .isNull(VoucherDO::getDeletedAt)
+                .notIn(VoucherDO::getCategory, VoucherRules.CASH_CATEGORIES)
                 .set(VoucherDO::getExportedAt, LocalDateTime.now())
                 .set(VoucherDO::getUpdateTime, LocalDateTime.now()));
         monthMapper.update(null, new LambdaUpdateWrapper<VoucherMonthDO>()
@@ -1008,7 +1021,7 @@ public class VoucherService {
                 .set(VoucherMonthDO::getExportedByName, userName(operator))
                 .set(VoucherMonthDO::getExportedAt, LocalDateTime.now())
                 .set(VoucherMonthDO::getUpdateTime, LocalDateTime.now()));
-        logService.recordOperateLog(MENU, "导出凭证", null, Map.of("month", m.toString(), "count", d.getVouchers().size(),
+        logService.recordOperateLog(MENU, "导出凭证", null, Map.of("month", m.toString(), "count", rows.size(),
                 "exportCount", nz(row.getExportCount()) + 1));
         return file;
     }
@@ -1017,8 +1030,9 @@ public class VoucherService {
      * T+ 凭证导入表。列以用户 T+ 版本的「凭证导入模板」为准（openspec inventory-vouchers design Open Questions），
      * 模板确定前先按常用列：凭证日期、凭证字、凭证号、摘要、科目编码、科目名称、借方金额、贷方金额、往来单位编码、往来单位名称。
      */
-    private byte[] tplusWorkbook(VoucherMonthDetailVO d) {
-        Map<Long, VoucherSupplierVO> sup = suppliers(d.getVouchers().stream().flatMap(v -> v.getEntries().stream())
+    private byte[] tplusWorkbook(List<VoucherMonthDetailVO.Voucher> vouchers) {
+        Map<Long, VoucherSupplierVO> sup = suppliers(vouchers.stream().flatMap(v -> v.getEntries().stream())
+                .filter(e -> Objects.equals(e.getPartnerType(), VoucherRules.PARTNER_SUPPLIER))
                 .map(VoucherMonthDetailVO.Entry::getPartnerId).filter(Objects::nonNull).collect(Collectors.toSet()))
                 .stream().collect(Collectors.toMap(VoucherSupplierVO::getSupplierId, Function.identity()));
         String[] head = {"凭证日期", "凭证字", "凭证号", "摘要", "科目编码", "科目名称", "借方金额", "贷方金额", "往来单位编码", "往来单位名称"};
@@ -1030,7 +1044,7 @@ public class VoucherService {
             }
             int r = 1;
             int no = 0;
-            for (VoucherMonthDetailVO.Voucher v : d.getVouchers()) {
+            for (VoucherMonthDetailVO.Voucher v : vouchers) {
                 no++;
                 for (VoucherMonthDetailVO.Entry e : v.getEntries()) {
                     Row row = sheet.createRow(r++);
@@ -1046,7 +1060,8 @@ public class VoucherService {
                     if (e.getCredit() != null) {
                         row.createCell(7).setCellValue(e.getCredit().doubleValue());
                     }
-                    VoucherSupplierVO s = e.getPartnerId() == null ? null : sup.get(e.getPartnerId());
+                    VoucherSupplierVO s = Objects.equals(e.getPartnerType(), VoucherRules.PARTNER_SUPPLIER)
+                            ? sup.get(e.getPartnerId()) : null;
                     if (s != null) {
                         row.createCell(8).setCellValue(StringUtils.hasText(s.getPartnerCode()) ? s.getPartnerCode() : nzs(s.getSupplierCode()));
                         row.createCell(9).setCellValue(nzs(s.getSupplierName()));

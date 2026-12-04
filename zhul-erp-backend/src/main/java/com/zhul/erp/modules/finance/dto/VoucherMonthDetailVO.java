@@ -24,6 +24,8 @@ public class VoucherMonthDetailVO {
     private LocalDateTime exportedAt;
     /** 已导出的凭证张数（月份导出状态：0 未导出、等于凭证数 已导出、其余 部分导出） */
     private Integer exportedVoucherCount;
+    /** 能导出的凭证张数（收付款凭证暂不导出） */
+    private Integer exportableVoucherCount;
     private Recon recon;
     /** 收付款核对；收付款凭证还没生成时为空 */
     private CashRecon cashRecon;

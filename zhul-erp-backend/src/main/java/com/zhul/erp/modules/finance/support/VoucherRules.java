@@ -39,6 +39,11 @@ public final class VoucherRules {
         return category >= CAT_RECEIPT;
     }
 
+    /** 能否导出 T+：收付款凭证等会计确认 T+ 导入字段（外币、客户往来单位）后再开放（finance-vouchers-cash 任务 1.2、4.5） */
+    public static boolean exportable(int category) {
+        return !isCash(category);
+    }
+
     public static final int DR = 1;
     public static final int CR = 2;
     public static final int PARTNER_NONE = 0;

@@ -62,7 +62,8 @@ const months = [
     reconDiff: 0,
     cashGenerated: true,
     cashReconDiff: 0,
-    exportedVoucherCount: 18,
+    exportedVoucherCount: 10,
+    exportableVoucherCount: 10,
     exportCount: 1,
     exportedByName: '张敏',
     exportedAt: '2027-02-03T10:20:00',
@@ -76,6 +77,7 @@ const months = [
     reconDiff: 0,
     cashGenerated: false,
     exportedVoucherCount: 0,
+    exportableVoucherCount: 12,
     exportCount: 0,
   },
   {
@@ -88,6 +90,7 @@ const months = [
     cashGenerated: true,
     cashReconDiff: 12.5,
     exportedVoucherCount: 6,
+    exportableVoucherCount: 10,
     exportCount: 1,
   },
   { month: '2026-11', generated: false, currencyCode: 'CNY' },
@@ -100,6 +103,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   generatedByName: '李会计',
   generatedAt: '2027-01-02T09:00:00',
   exportCount: 0,
+  exportableVoucherCount: 2,
   recon: {
     openingAmount: 54289.88,
     stockNetAmount: 2946,
@@ -233,7 +237,7 @@ it('月份详情：核对算式、未设科目提示、类别筛选、展开分�
   expect(screen.getByText('57,315.88')).toBeTruthy();
   expect(screen.getByText(/不扣退货入库/)).toBeTruthy();
   expect(
-    screen.getByText('「其他出库 · 货损」还没有设置科目，设置后才能导出'),
+    screen.getByText('「其他出库 · 货损」还没有设置科目'),
   ).toBeTruthy();
   expect(
     screen.getByText('RC20261205001').closest('a')?.getAttribute('href'),
@@ -373,11 +377,12 @@ it('月份详情：收付款核对、不生成凭证的单据、缺科目的公�
   ).toBe('/finance/receipts/31');
   expect(
     screen.getByText(
-      '公司账户「法人 · 招商银行 CNY ****1234」还没有设置科目，设置后才能导出',
+      '公司账户「法人 · 招商银行 CNY ****1234」还没有设置科目',
     ),
   ).toBeTruthy();
-  // 3 张凭证 1 张导出过：部分导出
+  // 2 张库存凭证 1 张导出过：部分导出；收付款凭证暂不导出，不计入导出状态
   expect(screen.getByText('部分导出')).toBeTruthy();
+  expect(screen.getAllByText('暂不导出').length).toBeGreaterThan(0);
   expect(
     screen.getByText('FX20261218001').closest('a')?.getAttribute('href'),
   ).toBe('/finance/fx-settlements/12');
