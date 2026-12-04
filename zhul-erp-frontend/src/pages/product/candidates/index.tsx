@@ -434,18 +434,20 @@ export const ReviewDrawer: React.FC<{
   const pending = c?.status === 1;
   const editable = pending && canReview;
   const similarId = c ? similarBrandOf(c, brands) : undefined;
-  // 「相近：Schneider Electric（名称包含）」；仍选着它时说明是默认选的
-  const similarHint = similarId ? (
-    <>
-      {'；'}
-      {c?.similarBrandText}
-      {form.brandMode !== 'NEW' && form.brandId === similarId
-        ? form.brandMode === 'ALIAS'
-          ? '，已默认设为它的别名'
-          : '，已默认选中'
-        : ''}
-    </>
-  ) : null;
+  // 「相近：Schneider Electric（名称包含）」；建议不明确时后端只给这句提示、不给品牌。
+  // 仍选着它时说明是默认选的；原文为空时设为别名不会加别名，只说「已默认选中」
+  const similarHint =
+    pending && c?.similarBrandText ? (
+      <>
+        {'；'}
+        {c.similarBrandText}
+        {similarId && form.brandMode !== 'NEW' && form.brandId === similarId
+          ? form.brandMode === 'ALIAS' && c.brandText
+            ? '，已默认设为它的别名'
+            : '，已默认选中'
+          : ''}
+      </>
+    ) : null;
   const patch = (p: Partial<ApproveBody>) => setForm((f) => ({ ...f, ...p }));
   const finalProblem = !c
     ? '加载中'
@@ -741,7 +743,7 @@ export const ReviewDrawer: React.FC<{
                       <Pill tone="orange">
                         待确认品牌：{c.brandText || '（空）'}
                       </Pill>{' '}
-                      {similarId
+                      {similarHint && c.brandText
                         ? '品牌库里没有这个写法'
                         : '品牌库里没有，也不是任何品牌的别名'}
                       {similarHint}
@@ -757,7 +759,9 @@ export const ReviewDrawer: React.FC<{
                       onChange={(e) =>
                         patch({
                           brandMode: e.target.value,
-                          brandId: undefined,
+                          // 切回「设为别名」时重新选中相近品牌，与 Others 分支一致
+                          brandId:
+                            e.target.value === 'ALIAS' ? similarId : undefined,
                           brandName:
                             e.target.value === 'NEW'
                               ? c.aiBrandName || c.brandText

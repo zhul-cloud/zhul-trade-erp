@@ -295,6 +295,28 @@ class ProductCandidateContractTest extends InquiryContractSupport {
     }
 
     @Test
+    void detailDoesNotPreselectAmbiguousSimilarBrand() throws Exception {
+        loginAsAdmin("it_cand_admin");
+        String admin = token("it_cand_admin");
+        brand("ITFujiq ITElectric");
+        brand("ITMitsuq ITElectric");
+        // 原文「ITElectric」同时被两个品牌包含：不默认选中任何一个，也不给提示（随便挑一个会写错平台别名）
+        jdbc.update("insert into product_candidate (tenant_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, 'ITElectric', 'itelectric', 'EL-1', 'EL1', 1, 1, 1)");
+        JsonNode d = ok(call(get(CAND + "/" + candidateOf("EL-1")), admin));
+        assertFalse(d.hasNonNull("similarBrandId"));
+        assertFalse(d.hasNonNull("similarBrandText"));
+
+        // 只被一个品牌包含、但不是它的首个单词（Contact → Phoenix Contact）：只提示、不默认选中
+        brand("ITPhoenixq ITContact");
+        jdbc.update("insert into product_candidate (tenant_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, 'ITContact', 'itcontact', 'CT-1', 'CT1', 1, 1, 1)");
+        JsonNode c = ok(call(get(CAND + "/" + candidateOf("CT-1")), admin));
+        assertFalse(c.hasNonNull("similarBrandId"));
+        assertEquals("相近：ITPhoenixq ITContact（名称包含）", c.path("similarBrandText").asText());
+    }
+
+    @Test
     void noCategorySortsAfterCategorized_andFilterByCategoryState() throws Exception {
         loginAsAdmin("it_cand_admin");
         String admin = token("it_cand_admin");

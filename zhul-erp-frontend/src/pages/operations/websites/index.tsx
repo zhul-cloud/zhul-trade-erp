@@ -63,7 +63,7 @@ const ProductsCell: React.FC<{ site: Site }> = ({ site: s }) => {
   return (
     <div>
       {label} <b style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</b>
-      <Sub>商品范围 {sum.scopeCount} 个</Sub>
+      <Sub>商品范围 {sum.scopeCount}</Sub>
     </div>
   );
 };
@@ -96,18 +96,13 @@ const TakeoverCell: React.FC<{ site: Site }> = ({ site: s }) => {
     );
   }
   const pending = s.summary?.pendingDiffs;
-  const takingOver = s.takeoverStatus === TAKEOVER_PENDING;
   return (
     <div>
       <TakeoverPill site={s} />
-      {takingOver && !!pending && (
+      {s.takeoverStatus === TAKEOVER_PENDING && !!pending && (
         <div style={{ fontSize: 12, color: palette.orange, marginTop: 2 }}>
           {pending} 条差异未确认
         </div>
-      )}
-      {/* 接管的第一步是「导入现有商品」（详情页接管区），还没做时写明状态，行内「接管」直达 */}
-      {takingOver && !pending && s.summary?.importedCount === 0 && (
-        <Sub>未导入现有商品</Sub>
       )}
     </div>
   );

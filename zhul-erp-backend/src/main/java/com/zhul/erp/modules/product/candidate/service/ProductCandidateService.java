@@ -13,7 +13,6 @@ import com.zhul.erp.modules.inquiry.item.repository.InquiryItemMapper;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
 import com.zhul.erp.modules.masterdata.service.PendingBrandService;
-import com.zhul.erp.modules.masterdata.support.BrandSuggest;
 import com.zhul.erp.modules.product.candidate.constants.CandidateConstants;
 import com.zhul.erp.modules.product.candidate.dto.ApproveCandidateRequest;
 import com.zhul.erp.modules.product.candidate.dto.BatchApproveVO;
@@ -641,8 +640,9 @@ public class ProductCandidateService {
     }
 
     /**
-     * 待审核且品牌没认出（或 AI 记为 Others）时，找品牌库里相近的已有品牌（如原文 Schneider → Schneider Electric），
-     * 审核抽屉据此默认选中已有品牌，避免默认「新建品牌」建出重复品牌。只看当前公司行业能看到的品牌。
+     * 待审核且品牌没认出（或 AI 记为 Others）时，找品牌库里相近的已有品牌（如原文 Schneider → Schneider Electric）。
+     * 建议明确的才给 similarBrandId，审核抽屉据此默认选中，避免默认「新建品牌」建出重复品牌；
+     * 不明确的（如 Contact → Phoenix Contact）只给依据文字作提示，免得默认写错平台别名。只看当前公司行业能看到的品牌。
      */
     private void fillSimilarBrand(ProductCandidateDO c, CandidateVO vo) {
         if (c.getStatus() != CandidateConstants.STATUS_PENDING) {
@@ -656,13 +656,15 @@ public class ProductCandidateService {
         } else {
             return;
         }
-        BrandSuggest.Suggestion s = pendingBrandService.similarBrand(text);
+        PendingBrandService.SimilarBrand s = pendingBrandService.similarBrand(text);
         if (s == null || s.brandId() == null || s.brandId().equals(c.getBrandId())
                 || !industryScope.brandVisible(s.brandId())) {
             return;
         }
-        vo.setSimilarBrandId(s.brandId());
-        vo.setSimilarBrandName(s.brandName());
+        if (s.preselect()) {
+            vo.setSimilarBrandId(s.brandId());
+            vo.setSimilarBrandName(s.brandName());
+        }
         vo.setSimilarBrandText(s.text());
     }
 

@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -123,13 +124,48 @@ public class PendingBrandServiceImpl implements PendingBrandService {
     }
 
     @Override
-    public BrandSuggest.Suggestion similarBrand(String text) {
+    public SimilarBrand similarBrand(String text) {
         if (!StringUtils.hasText(text)) {
             return null;
         }
         Map<String, BrandSuggest.Entry> byKey = new HashMap<>();
-        BrandSuggest.Suggestion s = BrandSuggest.of(text, byKey, brandEntries(byKey));
-        return s != null && BrandSuggest.KIND_SIMILAR.equals(s.kind()) ? s : null;
+        List<BrandSuggest.Entry> entries = brandEntries(byKey);
+        BrandSuggest.Suggestion s = BrandSuggest.of(text, byKey, entries);
+        if (s == null || !BrandSuggest.KIND_SIMILAR.equals(s.kind())) {
+            return null;
+        }
+        // BrandSuggest 取遍历到的第一个相近品牌；这里用来默认选中，要求建议明确：
+        // 写法完全一致的只有一个品牌就用它；否则所有相近写法（同 BrandSuggest 的三条规则）只能落在一个品牌上
+        String alnum = BrandSuggest.alnum(text.trim().toLowerCase(Locale.ROOT));
+        Set<Long> exact = new HashSet<>();
+        Set<Long> hits = new HashSet<>();
+        boolean clear = false;
+        for (BrandSuggest.Entry e : entries) {
+            String ek = BrandSuggest.alnum(e.text().toLowerCase(Locale.ROOT));
+            if (ek.isEmpty()) {
+                continue;
+            }
+            if (ek.equals(alnum)) {
+                exact.add(e.brandId());
+                hits.add(e.brandId());
+                clear = true;
+            } else if (alnum.length() >= 5 && ek.length() >= 5 && BrandSuggest.distance(alnum, ek) <= 2) {
+                hits.add(e.brandId());
+                clear = true;
+            } else if (Math.min(ek.length(), alnum.length()) >= 4 && (alnum.contains(ek) || ek.contains(alnum))) {
+                hits.add(e.brandId());
+                // 「名称包含」只认原文正是品牌名的首个完整单词（Schneider → Schneider Electric），
+                // 「Contact」对 Phoenix Contact 这类通用词只提示
+                clear |= alnum.equals(BrandSuggest.alnum(e.text().trim().split("\\s+")[0].toLowerCase(Locale.ROOT)));
+            }
+        }
+        if (exact.size() == 1) {
+            return new SimilarBrand(s.brandId(), s.brandName(), s.text(), true);
+        }
+        if (hits.size() != 1) {
+            return null;
+        }
+        return new SimilarBrand(s.brandId(), s.brandName(), s.text(), clear);
     }
 
     // ---------------------------------------------------------------- 汇总
