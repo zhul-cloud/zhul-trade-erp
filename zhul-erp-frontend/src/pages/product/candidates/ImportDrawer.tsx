@@ -1,14 +1,9 @@
 import type { TableColumnsType } from 'antd';
-import { App, Button, Drawer, Segmented, Table, Tooltip, Upload } from 'antd';
-import {
-  CircleCheck,
-  CircleMinus,
-  CircleX,
-  Inbox,
-  Info,
-  UploadIcon,
-} from 'lucide-react';
+import { App, Button, Drawer, Table } from 'antd';
+import { CircleCheck, CircleMinus, CircleX, UploadIcon } from 'lucide-react';
 import React, { useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
+import { Dropzone } from '@/components/Dropzone';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -186,25 +181,6 @@ export const ImportDrawer: React.FC<{
     },
   ];
 
-  const tabs = (
-    <Segmented
-      value="file"
-      options={[
-        { value: 'file', label: '上传商品文件' },
-        {
-          value: 'ai',
-          disabled: true,
-          label: (
-            <Tooltip title="输入型号由 AI 联网核对、纠正型号并建议细分品类，即将推出">
-              <span>输入型号（AI 解析）· 即将推出</span>
-            </Tooltip>
-          ),
-        },
-      ]}
-      style={{ marginBottom: 16 }}
-    />
-  );
-
   const outcomeIcon = (o: ImportResult['items'][number]['outcome']) =>
     o === 'FAILED' ? (
       <CircleX size="1em" style={{ color: palette.red }} />
@@ -219,7 +195,8 @@ export const ImportDrawer: React.FC<{
       mask={{ closable: false }}
       open={open}
       onClose={close}
-      size="min(1100px, 96vw)"
+      // 选文件时只有拖放区，用窄抽屉；有预览表、导入结果时再放宽（UI-139）
+      size={previews.length || result ? 'min(1100px, 96vw)' : 640}
       destroyOnHidden
       title={
         result
@@ -306,51 +283,25 @@ export const ImportDrawer: React.FC<{
         </div>
       ) : previews.length === 0 ? (
         <div>
-          {tabs}
-          <Upload.Dragger
+          <Dropzone
             multiple
             accept=".md,.markdown"
-            showUploadList={false}
-            disabled={loading}
             beforeUpload={(_, list) => {
               // 多选时每个文件都会回调一次，只在最后一个处理整批
               if (_ === list[list.length - 1]) pick(list);
               return false;
             }}
-          >
-            <p className="ant-upload-drag-icon">
-              <Inbox size="1em" />
-            </p>
-            <p className="ant-upload-text">
-              {loading ? '正在解析…' : '点击或拖入商品 Markdown 文件，可多选'}
-            </p>
-            <p className="ant-upload-hint">
-              支持商品资料文件（Markdown，开头写明品牌、型号、品类）；一次最多
-              200 个，每个不超过 1MB
-            </p>
-          </Upload.Dragger>
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              marginTop: 16,
-              padding: '12px 14px',
-              borderRadius: 10,
-              background: palette.inset,
-              fontSize: 13,
-              color: palette.sub,
-            }}
-          >
-            <Info size="1em" style={{ color: palette.link, marginTop: 3 }} />
-            <span>
-              只取品牌、型号、品类、中文名称与中英文描述，建成待审核候选；规格、HS
-              编码、物流、图片等资料以后在内容任务里补。已在商品库的型号会跳过，已在候选池的计一次来源。
-            </span>
-          </div>
+            busyText={loading ? '正在解析…' : undefined}
+            title="点击或拖入商品 Markdown 文件，可多选"
+            hint="支持商品资料文件（Markdown，开头写明品牌、型号、品类）；一次最多 200 个，每个不超过 1MB"
+          />
+          <Callout style={{ marginTop: 16 }}>
+            只取品牌、型号、品类、中文名称与中英文描述，建成待审核候选；规格、HS
+            编码、物流、图片等资料以后在内容任务里补。已在商品库的型号会跳过，已在候选池的计一次来源。
+          </Callout>
         </div>
       ) : (
         <div>
-          {tabs}
           <div
             style={{
               display: 'flex',

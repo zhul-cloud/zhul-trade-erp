@@ -3,7 +3,6 @@ import { App, Button, Input, Modal, Segmented, Upload } from 'antd';
 import {
   ChevronDown,
   ChevronUp,
-  CloudUpload,
   FileText,
   FileUp,
   Flame,
@@ -14,6 +13,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AiFailReason, aiFailText } from '@/components/AiFailReason';
 import { Callout } from '@/components/Callout';
+import { Dropzone } from '@/components/Dropzone';
 import { useTabActive } from '@/components/PageTabs/hooks';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
@@ -704,9 +704,8 @@ const UploadModal: React.FC<{
         />
         {mode === 'pdf' ? (
           <>
-            <Upload.Dragger
+            <Dropzone
               accept=".pdf,application/pdf"
-              showUploadList={false}
               disabled={saving}
               beforeUpload={(f) => {
                 if (!f.name.toLowerCase().endsWith('.pdf')) {
@@ -719,15 +718,9 @@ const UploadModal: React.FC<{
                 }
                 return Upload.LIST_IGNORE;
               }}
-            >
-              <p className="ant-upload-drag-icon">
-                <CloudUpload size="1em" />
-              </p>
-              <p className="ant-upload-text">把背调 PDF 拖到这里，或点击选择</p>
-              <p className="ant-upload-hint">
-                只收 PDF，不超过 10MB；扫描件没有文字，请改用粘贴
-              </p>
-            </Upload.Dragger>
+              title="点击或拖入背调 PDF"
+              hint="只收 PDF，不超过 10MB；扫描件没有文字，请改用粘贴"
+            />
             {file && (
               <div
                 style={{

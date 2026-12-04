@@ -1,5 +1,5 @@
-import { history, useAccess, useParams } from '@umijs/max';
-import { Alert, App, Button, Skeleton } from 'antd';
+import { history, Link, useAccess, useParams } from '@umijs/max';
+import { Alert, App, Button, Dropdown, Skeleton } from 'antd';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -494,9 +494,17 @@ const OpportunityDetailPage: React.FC = () => {
               {kv('联系人', d.contactName)}
               {kv(
                 '客户名称',
-                d.customerNameMissing
-                  ? '未填写（出报价单前需补全）'
-                  : d.customerName,
+                d.customerNameMissing ? (
+                  '未填写（出报价单前需补全）'
+                ) : (
+                  // 客户名可跳客户详情，并能返回（UI-139）；不是单号，用普通链接样式，与列表 CustomerCell 一致
+                  <Link
+                    to={`/customer/list/${d.customerId}`}
+                    className="zhul-link"
+                  >
+                    {d.customerName}
+                  </Link>
+                ),
                 d.customerNameMissing,
               )}
               {kv('国家/地区', d.country && <CountryText value={d.country} />)}

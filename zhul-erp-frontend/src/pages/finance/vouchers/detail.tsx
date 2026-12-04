@@ -199,7 +199,11 @@ const VoucherMonthPage: React.FC = () => {
   const [category, setCategory] = useState<number>(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
-  usePageTitle(month ? `${month} 业务凭证` : undefined, month);
+  // 标签短名带模块前缀：只写月份时和库存月结同月的标签同名（UI-139）
+  usePageTitle(
+    month ? `${month} 业务凭证` : undefined,
+    month ? `凭证 ${month}` : undefined,
+  );
 
   const load = useCallback(async () => {
     setError(undefined);

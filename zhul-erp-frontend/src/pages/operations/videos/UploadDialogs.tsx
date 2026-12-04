@@ -5,11 +5,11 @@ import {
   CircleX,
   Download,
   FolderOpen,
-  Inbox,
   LoaderCircle,
   Upload as UploadIcon,
 } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
+import { Dropzone } from '@/components/Dropzone';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
 import type { ProductOption } from '@/pages/product/service';
@@ -102,10 +102,9 @@ export const UploadModal: React.FC<{
           aria-label="商品"
           style={{ width: '100%' }}
         />
-        <Upload.Dragger
+        <Dropzone
           multiple
           accept=".jpg,.jpeg,.png,.webp"
-          showUploadList={false}
           beforeUpload={(f, list) => {
             if (f === list[0]) {
               const ok: File[] = [];
@@ -116,20 +115,19 @@ export const UploadModal: React.FC<{
                 else ok.push(x);
               }
               if (bad.length) message.warning(bad.slice(0, 3).join('；'));
+              // 超过上限的不再静默丢掉：写明忽略了几张（UI-139）
+              const over = files.length + ok.length - LIMITS.maxImages;
+              if (over > 0)
+                message.warning(
+                  `每个型号最多 ${LIMITS.maxImages} 张，已忽略后选的 ${over} 张`,
+                );
               setFiles((prev) => [...prev, ...ok].slice(0, LIMITS.maxImages));
             }
             return Upload.LIST_IGNORE;
           }}
-        >
-          <p className="ant-upload-drag-icon">
-            <Inbox size="1em" />
-          </p>
-          <p>点击或拖入图片</p>
-          <p style={{ fontSize: 12, color: palette.mute }}>
-            JPG / PNG / WEBP，单张不超过 20MB，每个型号最多 12 张；HEIC 请先转成
-            JPG
-          </p>
-        </Upload.Dragger>
+          title="点击或拖入图片"
+          hint={`JPG / PNG / WEBP，单张不超过 20MB，每个型号最多 ${LIMITS.maxImages} 张；HEIC 请先转成 JPG`}
+        />
         {files.length > 0 && (
           <div style={{ fontSize: 12, color: palette.sub }}>
             已选 {files.length} 张：
@@ -181,7 +179,7 @@ export const BatchUploadModal: React.FC<{
     setChanged(false);
   };
 
-  const pick = async (list: FileList | null) => {
+  const pick = async (list: ArrayLike<File> | null) => {
     if (!list?.length) return;
     const folders = new Map<string, Folder>();
     const bad: string[] = [];
@@ -407,28 +405,18 @@ export const BatchUploadModal: React.FC<{
         }}
       />
       {!rows.length ? (
-        <div
-          onClick={() => !matching && input.current?.click()}
-          style={{
-            border: `1px dashed ${palette.hairline}`,
-            borderRadius: 12,
-            padding: '40px 16px',
-            textAlign: 'center',
-            cursor: 'pointer',
-            background: palette.inset,
+        <Dropzone
+          directory
+          beforeUpload={(f, list) => {
+            // 文件夹里的文件逐个回调，只在最后一个处理整批
+            if (f === list[list.length - 1]) pick(list);
+            return Upload.LIST_IGNORE;
           }}
-        >
-          <FolderOpen
-            size="1em"
-            style={{ fontSize: 32, color: palette.link }}
-          />
-          <div style={{ marginTop: 12 }}>
-            {matching ? '正在匹配型号…' : '选择一个文件夹'}
-          </div>
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
-            每个子文件夹放一个型号的图片，文件夹名写型号；型号有重名时写成「品牌_型号」
-          </div>
-        </div>
+          busyText={matching ? '正在匹配型号…' : undefined}
+          icon={<FolderOpen size="1em" />}
+          title="选择或拖入一个文件夹"
+          hint="每个子文件夹放一个型号的图片，文件夹名写型号；型号有重名时写成「品牌_型号」"
+        />
       ) : (
         <div>
           <div

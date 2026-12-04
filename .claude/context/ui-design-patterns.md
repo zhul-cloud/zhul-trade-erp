@@ -162,7 +162,7 @@
 ## 颜色怎么用
 
 - **颜色只表达功能。** 底色、卡片、边框、普通文字只用中性灰阶。彩色只用于五类：
-  1. 主题色：主操作、选中状态、独立的文字链接。表格里的单号、来源单号默认用墨色 600，悬停时主题色加下划线（表格外的单号用 `zhul-link-doc`，同样墨色）；「查看」这类行内文字链接悬停才着色——表格里的主题色面积越小，警告色越醒目。墨色只用于导航类链接；表格里的动作不用墨色文字：放进 `RowActions`，确需文字的（如「去下单 →」）加 `zhul-link-action` 保持链接色；自己用 grid 画的表格（如供应链跟进的分组表）根节点加 `zhul-grid-table`，链接同样按表格处理；
+  1. 主题色：主操作、选中状态、独立的文字链接。表格里的单号、来源单号默认用墨色 600，悬停时主题色加下划线（表格外的单号用 `zhul-link-doc`，同样墨色）；「查看」这类行内文字链接悬停才着色——表格里的主题色面积越小，警告色越醒目。墨色只用于导航类链接；表格里的动作不用墨色文字：放进 `RowActions`，确需文字的（如「去下单 →」）加 `zhul-link-action` 保持链接色；自己用 grid 画的表格（如供应链跟进的分组表）根节点加 `zhul-grid-table`，链接同样按表格处理；合计行（`Table.Summary`）里的链接与数据行一致，也是墨色（UI-139：询价统计合计行是主题色、上一行同样可点的数字是墨色）。表格里能点的数字、名称平时墨色，所以要写 `title` 说明去处（「查看对应的库存流水」），整行能点的表格首列名称做成 `zhul-link` 按钮，键盘也能进；
   2. 状态与提醒：状态标签、标红标橙的提醒、警告条、校验错误、危险操作；
   3. 图表系列；
   4. 默认 Logo；
@@ -445,7 +445,7 @@ import {
 |---|---|---|
 | 分页 | `usePagination(20, scope, total)`（`src/utils/pageSize.ts`） | `pagination={pager}`。下拉显示「每页 20 条」，与页码同高 32；默认 20 条、记住个人选择；页码有省略号时才显示跳页；传 `total` 时不超过 10 条不显示分页。总数传 `MainCard` 的 `count`（单位 `unit`，默认「条」；`loading`），加载中为 0 或还没有总数时组件自己不显示，页面不拼「共 N 条」；不传 `showTotal`；ProTable 默认会显示「第 1-20 条/总共 N 条」，要关掉。没有主卡的子表、主卡左上角另有用途的页面才自己写总数。卡片列表、团队页的待办清单等不是表格的列表，条数会随数据增长的也要分页（`Pagination`），不能全部铺开；矩阵在卡内滚动，行列表头固定；树表首次只展开一级（UI-126） |
 | 国家 | `CountryText`、`CountryFlag`（`src/components/CountryText`） | `<CountryText value={r.country} />`：国旗 + 中文名，悬停英文名；`value` 为保存的英文名，也认两位代码和中文名。国家清单在 `getInitialState` 里预加载（`preloadCountries`，`useCountries` 取到后同步缓存），清单到达前显示灰条占位，取失败时按原文显示（UI-139 C7）。国旗图片由 `config/config.ts` 的 `copy` 复制到 `/flags/` 再用 `<img>` 加载：SVG 不能经 CSS 或 `import` 引用，打包器会把它转成 React 组件 |
-| 客户名下一行 | `CustomerCell`、`CustomerSubLine`（`src/components/DocFields`） | 列表的客户列和详情客户卡共用「新 / 老客户 · 国旗 国家 · 主联系人」；客户名单行省略、悬停看全名 |
+| 客户名下一行 | `CustomerCell`、`CustomerSubLine`（`src/components/DocFields`） | 列表的客户列和详情客户卡共用「新 / 老客户 · 国旗 国家 · 主联系人」；客户名单行省略、悬停看全名。传 `href`（客户详情地址）时客户名能点：表格里墨色、悬停主题色下划线（D23），点客户名可跳转并能返回（UI-139：商机列表原来要先进商机再点「去客户档案补全」） |
 | 空状态 | `EmptyState`（`kind`：`empty`、`noResult`、`done`、`error`、`forbidden`、`blocked`；`compact`）、`listEmpty()`、`hasFilter()`、`ErrorState` | 表格、下拉没写空状态时全站自动用它（`AppTheme` 的 `renderEmpty`）。列表页至少用 `locale={{ emptyText: tableEmpty('没有符合条件的订单，换个筛选条件试试', loading) }}`（加载中不显示；一句话按「，」「；」拆成标题与说明，提到筛选、条件的为无结果）；能区分出错、默认视图、有没有筛选的页面用 `listEmpty({ loading, error, onRetry, done, filtered, onClear, noun, empty, compact })`，按加载中、出错、默认视图为空、筛选无结果、首次为空的顺序选写法：`error` 传后端原因（`readBizError(e).message`），显示原因加「重试」，不存在、无权限、业务限制不给重试（`ErrorState` 按原因分辨，`ErrorHint` 同一套）；`done` 只在当前条件等于默认条件时传（`{ title: '退货都已入库', onShowAll, action }`），自动给「查看全部」；`filtered` 可用 `hasFilter(filters)`（空值、空串、空数组、false 不算条件）；`empty.action` 放首次为空时的下一步按钮。取数失败时清空行、`MainCard` 的 `count` 传 `undefined`。只有出错时读屏播报（UI-139 C5、C6） |
 | AI 失败原因 | `AiFailReason`、`aiFailText()`（`src/components/AiFailReason`） | `<AiFailReason value={job.failReason} fallback="AI 处理失败" />`：编排服务的技术原文（「订阅 CLI 调用失败…」）换成用户说法（「AI 服务暂时不可用，请联系管理员检查 AI 配置」），原文放悬停；认不出的原样显示。编排服务新增失败类别时在组件里补一条（UI-139 C6） |
 | 操作列 | `RowActions`、`rowActionsWidth(n, 主动作文字?)`、`actionsColumnHidden(...权限)`（`src/components/RowActions`） | **固定槽位**：同一列表每行图标位置一致。`inline` 最多 2 个常用图标（32，间距 8）：本行**不能做**的写 `disabledReason`（置灰、悬停说原因，如货代仓「改名：货代仓的名称跟着货代」、费用订单「再下一单」），本行**不适用**的（如不在线的会话没有「强制下线」）和没有权限的写假值留出空位，不要让后面的图标挪位。**工作队列主动作**：`primary` 写带文字的小按钮（默认描边，放在最前，可带 `loading`、`disabledReason`），如待结算「结算」、库存月结「结账」、待关联「关联」、未维护国家「去维护」；列里有的行有、有的行没有时传 `primarySlot`（主动作文字），没有的行留同宽空位；只复用列表或详情已有的弹窗、抽屉，不为此新造流程。**更多**：其余放 `more`、点击走 `onMore(key)`，危险项自动排到末尾；不能做的项写 `disabledReason`（菜单里置灰并写原因）；同类项多于 3 个时用 `children` 收成二级菜单（营销任务「下载 ▸ 各平台」「上传 ▸ 营销包 / 一起上传资料与营销」），一级不超过 4 项；「更多」里只剩一项且不危险时，改成行内图标或主动作。图标要达意，名称靠悬停提示（`IconButton` 自带），拿不准的动作用 `primary` 写字（UI-139 C9 换过的：文字报价 `ClipboardCopy`、再下一单 `Repeat`、查看库存 `PackageSearch`）。列宽用 `rowActionsWidth(图标位数, 主动作文字)`（「更多」算一位，3 位为 136；主动作按小号按钮 16 + 每字 14 计），计入 `tableScrollX`；整列都没有可用操作时用 `actionsColumnHidden` 隐藏；操作列里的点击不会触发行点击。仍保留自绘按钮的例外：审批、审核队列（退款审批的通过/驳回、商品资料采纳/改选/忽略、待审品牌、客户跟进）、要显示进度的长操作（生成凭证），写 `lint-ui-ignore row-actions`。表格外的待办清单（客户跟进、供应链跟进的今日待办）同样每行只露一个主操作按钮（记跟进、记处理、去处理），延后、已跟进等收进旁边的「…」，各类待办按钮位置相同（D74，UI-139 C9） |
@@ -459,12 +459,15 @@ import {
 | 人名、日期、对方列 | `personColumn`、`dateColumn`、`partyColumn`、`fillWidth`（`src/components/TableColumns`） | 人名、日期列定宽不小于 110、单行不折行，放不下省略、悬停看全文；对方列与主名称列不写宽度、吃剩余宽度（`minWidth` 计入 `tableScrollX`）。见「列表页统一规范」第 5 条（UI-139 C10） |
 | 创建、更新两列 | `auditColumns()`、`AuditCell`（同上） | 列表的「创建」「更新」两列（各 120，默认收进列设置）：人名 13 号正文色（「系统」次要色）在上、短时间 12 号在下，悬停看「姓名 · 完整时间」。`pages/purchase/components` 里旧的四列 `auditColumns` 第 4 批删掉 |
 | 行内提醒 | `rowAlert(tone, props)`（`src/components/RowAlert`） | `onRow={(r) => rowAlert(r.overdue ? 'error' : undefined, { onClick })}`：首格左侧 3px 色条，原有的行属性一起传入；原因写成状态标签，不整行铺底色 |
-| 流程链路 | `FlowStrip`（`src/components/FlowStrip`） | `title`、`loop`（标题行右侧回环说明）、`lead`（入口卡，如今日待办）、`steps`、`active`、`onSelect`；每项 `name`、`icon`、`step`、`value`（不传为「即将上线」）、`unit`、`badge`、`sub`。规则见「层级与表面」流程链路一条 |
+| 流程链路 | `FlowStrip`（`src/components/FlowStrip`） | `title`、`loop`（标题行右侧回环说明）、`lead`（入口卡，如今日待办）、`steps`、`active`、`onSelect`；每项 `name`、`icon`、`step`、`value`（不传表示未上线，这张卡不显示，步骤号保留原值；UI-139 前显示「— 即将上线」，供应链跟进 6 张卡有 2 张不能点）、`unit`、`badge`、`sub`。规则见「层级与表面」流程链路一条；回环说明里提到的步骤没上线时不写 `loop` |
 | 状态开关 | `StatusSwitch`（`src/components/StatusSwitch`） | 列表行里的启用 / 停用开关：`checked`、`name`（读屏用）、`offText`（默认「停用」）、`disabled`、`loading`、`onChange`。一律小号 28×16、跟主题色（检查表 #9「表格里不放主题色」的例外，D78 用户对比 R37 后选择保留），点开关不触发整行点击。默认 44×24 的开关放在表格行里比数据还抢眼（2026-11-24 用户指出「好丑」）；小号四周留白足够，满足 24×24 目标尺寸的间距例外。表单、设置页里的开关仍用默认大小 |
 | 说明框 | `Callout`（`src/components/Callout`） | `<Callout>说明文字</Callout>`：中性浅底、无边框、左侧信息图标（`icon` 可换、传 `null` 不显示），`extra` 放右侧操作；需要用户处理的提示用 `tone="action"`（图标主题色），状态提示传 `role="status"`；直接放在页面底上时传 `onPage`（白卡底）。要处理的缺口（如收款账户缺币种）单独一条 `tone="action"` 放在表格上方，每条带「添加 {币种} 账户」这类写明对象的按钮并预填（如「添加 EUR 账户」），不混在说明里。警告、报错仍用 antd `Alert`（「提示条」）。不再用主题色浅底写说明（D42） |
 | 单元格提醒 | `CellAlert`（`src/components/CellAlert`） | `<CellAlert>未处理</CellAlert>`、`<CellAlert tone="error">已逾期 3 天 · 11-18</CellAlert>`：图标 + 12 号警告色 / 错误色文字，`title` 写补充原因。表格单元格、批量操作条这类行内提醒用它，不写 `color: palette.orange` 的纯文字，也不用 24 高的标签（用户决定 1） |
 | 单价 | `UnitPrice`（`src/components/UnitPrice`） | `<UnitPrice value={r.unitPriceCny} />`：两位小数、千分位，两位以外还有非零小数时悬停看全精度（存储 6 位，`formatUnitPriceFull`）；币种写在表头（用户决定 6） |
-| 弹窗初始焦点 | `installModalFocus`（`src/components/ModalFocus`） | 由 `AppThemeSync` 全站安装，页面不用写：antd Modal 打开时焦点不落在右上角关闭按钮，改给内容区第一个字段；第一个是日期选择或没有字段时给弹窗本身（不画焦点框）。按 Tab 走到关闭按钮不干预 |
+| 弹窗初始焦点 | `installModalFocus`（`src/components/ModalFocus`） | 由 `AppThemeSync` 全站安装，页面不用写：antd Modal 打开时焦点不落在右上角关闭按钮，改给内容区第一个字段；第一个是日期选择或没有字段时给弹窗本身（不画焦点框）。按 Tab 走到关闭按钮不干预。抽屉（antd Drawer）打开时 rc-drawer 默认把焦点给抽屉本身（`autoFocus`），不落在关闭按钮上，不另外处理 |
+| 拖放区 | `Dropzone`（`src/components/Dropzone`） | `<Dropzone accept multiple beforeUpload title="点击或拖入追踪表" hint="Markdown，含收录状态" />`：图标 28 次要色 + 主文字 14 正文色 + 说明 12 次要色，居中；虚线框、悬停与拖入时的主题色边框用 antd Dragger 的。主文字写「点击或拖入 + 对象」；`busyText`（「正在解析…」）处理中替换主文字、图标转圈、不能再点；`icon` 可换（选文件夹用 `FolderOpen`，配 `directory` 也能拖入文件夹）；放在已有内容旁的小拖放区传 `compact`。默认不显示 antd 自带文件列表（要显示传 `showUploadList`）。超过数量上限时不静默丢弃，写明「最多 N 个，已忽略后选的 M 个」（UI-139：视频上传两种、收录导入一种，全站 14 处各写各的） |
+| 新建向导 | `WizardSteps`、`MethodCards`、`RadioDot`（`src/components/CreateMethod`） | 「先选创建方式、再填内容」的抽屉（新建报价单、新建销售订单）：顶部 `<WizardSteps steps current />`（编号圆点 20 + 步骤名，当前步主题色实底、已完成主题色实底加对勾、未到中性，步骤之间短连线），每一步都显示；创建方式用 `<MethodCards options value onChange />`（整张卡片点选，`choiceCard` 边框选中，左侧图标块、标题 16/600、一句话说明、要点带对勾，右侧单选圈；不能选的写 `disabledReason`，读屏按单选组念，方向键切换）；列表里整行点选也用 `RadioDot`。页脚右侧「取消」+「下一步」，「下一步」不带箭头图标；「上一步」放左侧（UI-139：两处原来一个有步骤条、一个是三个灰底标签，箭头、对勾、单选圈都不同） |
+| 编辑页缺项 | `useMissingOnLoad(form, labels)`（`src/components/FieldErrors/missingOnLoad`） | 编辑页加载完 `missing.check()`：必填缺项、格式不对的字段直接标红，表单顶部用 `Callout tone="action"` 列出「保存前要先补全或改正：客户角色、国家/地区」，点名称跳到字段，补上一项去掉一项；`Form` 传 `onFieldsChange={missing.onFieldsChange}`，提交后的错误汇总（`Alert`）出现时 `missing.callout(true)` 不再显示。客户、供应商编辑页已接（UI-139：询盘快速创建的客户缺「客户角色」，用户只改一个字段，点保存才被卡住） |
 | 数字卡 | `MetricCard`、`MetricGroup` | 随工作台（第 3 批）实现，见「组件标准 · 数字卡」 |
 | 紧凑数字块 | `MetricTile`（`src/components/MetricCard`） | `label`、`value`、`sub`，可选 `icon`、`family`：一组较多的统计数（如跟进页「团队」视图十几项）用它，比数字卡矮；数值统一墨色 24/600，不按指标写死彩色，0 也不显示成告警色。团队视图每张卡带 32 的图标块，颜色按位置依次取 `TILE_FAMILIES`（蓝、青、紫、粉、灰，D73，对比图 R32 方案 C）。放进 `MetricGrid` |
 | 悬停复制 | `CopyText`、`useCopy`（`src/components/CopyText`） | `<CopyText text={r.soNo}>{单号链接}</CopyText>`：单号、编号悬停或键盘聚焦时右侧出现复制图标，点击复制并提示，不触发整行点击；触屏一直显示。不用 antd `Typography` 的 `copyable`（常显图标）（D27）。要贴到别的系统的内容（营销标题、关键词、属性值）同样用它；整组复制（「复制全部」关键词）用 `useCopy()(原文, 提示说法)`，提示写概括（「已复制 12 个关键词」）（UI-139） |
@@ -522,6 +525,8 @@ import {
 | `doc-no-title` | 错误 | 列表表头写笼统的「编号」：写「单据名 + 单号」（应付单号、结汇单号）；不是单据的对象（岗位、员工等）确实叫编号的，写 `lint-ui-ignore doc-no-title` 说明 |
 | `antd-tag-color` | 错误 | antd `Tag` 写了 `color`：状态、属性标签用公共 `Pill`（UI-139） |
 | `cancel-text` | 错误 | 「取消」按钮写成 `type="text"`：弹窗页脚的取消用默认按钮（UI-139） |
+| `tab-label` | 错误 | `usePageTitle` 的标签短名（第二个参数，没有时用第一个）只写型号或月份（`x.model`、`month`、`mpnDisplay`、`modelName(d)`）：同型号的视频、发品、营销任务，同月份的库存月结、业务凭证会同名，写成「模块前缀 + 标识」（UI-139） |
+| `coming-soon` | 错误 | 界面文字写了「即将上线」「即将推出」：未上线的功能不预置入口，上线时再加（UI-139） |
 | `minus-sign` | 错误 | 数值的负号写成「−」（`'−'`、`` `−${…}` ``、`−{…}`、`−1`）：负号一律半角 `-`；算式里两边带空格的运算符不查（UI-139） |
 | `unit-digits` | 错误 | 页面里写 `toFixed(4)` / `toFixed(6)`：汇率用 `formatRate`，单价用 `UnitPrice`（UI-139） |
 | `profit-color` | 错误 | 毛利、净利润、毛利率用 `deltaOf` 涨跌色：改 `profitColor` / `useProfitColor`（用户决定 5） |
@@ -622,10 +627,15 @@ JSX 里写成 `{/* lint-ui-ignore gradient: 两端同色，只是背景图上的
   - 内容区：内边距 20–24；
   - 页脚：左侧可放提交前必须知道的说明，右侧依次为「取消」（默认按钮，描边）和提交（主按钮）。2026-12-03 更正（UI-139）：原写「次要灰文字按钮」，但全站约 190 个弹窗用 antd 自带页脚、取消都是描边，只有兼职结算、PI 登记到账两处写成文字按钮，评审指出两种并存；参考站 Dialog 与 antd 默认都是描边，照多数统一，lint:ui `cancel-text` 把关。
   - 打开时焦点给第一个字段，不落在右上角关闭按钮上（全站由 `installModalFocus` 处理）；焦点框只在键盘操作时显示（`:focus-visible`）。
+  - 宽度按当前内容：只有拖放区、几个字段时用标准宽度（弹窗 600、抽屉 640–720），解析出预览表后再放宽（`width={files ? 1080 : 600}`）。UI-139：询价导入弹窗 1080、资料包抽屉 1240，上传前只放一个拖放区，大片空白。
 - **字段**：标签在上，不用浮动标签。
   - 同一行最多两个等宽字段（间距 16）。短字段并排；长字段和需要注意力的字段独占一行。
   - 必填红星在标签前：antd `Form` 用 `rules` 的 `required`（不改 `requiredMark`、不在 `label` 里再写星号）；不用 `Form` 的用公共 `FieldLabel required`。
   - 必填没填时错误显示在字段下方、焦点移到第一个，不弹全局提示：antd `Form` 自带；不用 `Form` 的用公共 `useFieldErrors`（UI-129：约 60 处只弹「请填写 A、B、C」，用户要自己找是哪一项）。
+  - 表格式录入（每行一组字段，如询盘确认页）提交时缺项：一次标红所有缺的格子，表格上方用 `Alert` 列出「N 行待补全」和每一行缺什么，点一行跳过去并定位第一处；不只提示第一处（UI-139）。
+  - 编辑已有记录时，一打开就检查必填缺项并在顶部列出（`useMissingOnLoad`），不等点保存才发现。
+  - 新建时不显示保存后才由系统生成的字段（如供应商编码），编辑时再显示只读值（UI-139：供应商新建页的编码提示和实际生成规则对不上）；允许新建时自己填的编码（如客户编码，留空才自动生成）照常显示。
+  - 状态：客户、供应商这类建好就要用的业务档案，新建默认启用、不显示状态，编辑时才能改；系统设置（部门、字典、菜单、岗位、角色、用户）新建时保留状态，可以先建成禁用、配好再启用（如先配菜单再开放），不算冗余字段（UI-139 复审：原写成全站规则，和这些弹窗冲突，按用途收窄）。
   - 点遮罩不关闭要填写的弹窗、抽屉，避免误点丢内容：`Modal` 全站默认如此，只读弹窗（预览、明细、历史）写 `mask={{ closable: true }}`；要填写的 `Drawer` 写 `mask={{ closable: false }}`，只读抽屉照常（UI-129）。
   - 弹窗超过屏高时标题和按钮固定、只滚中间内容（照 MUI Dialog `scroll=paper`），全站样式已统一，页面不再自己写 `maxHeight` 滚动区（UI-129）。
   - 按钮直接写动作，不加「确认 / 确定」前缀（用户 2026-11-30，D83）。抽屉关闭按钮在左、弹窗在右（antd 默认），不改。
@@ -708,7 +718,7 @@ JSX 里写成 `{/* lint-ui-ignore gradient: 两端同色，只是背景图上的
   - 二级菜单按类型命名：单据与业务对象叫「对象 + 管理」（外贸固定说法与已是 4 个字的单据直接用，如形式发票、销售订单），库存作业叫「来源 + 入库 / 出库」，基础资料叫「对象 + 管理 / 设置 / 档案 / 库」，岗位入口叫「对象 + 动作」或「我的 + 对象」，任务叫「内容 + 任务」，只读页面叫「×× 看板」「×× 统计」。
   - **看板与统计只读**：有分配、录入等操作的页面不能这样叫。
   - 页面里对单据本身的称呼仍用单据名称（收款单、PI、出运单）。
-- 未上线的功能不预先建空菜单。
+- 未上线的功能不预先建空菜单，页面里也不放入口：不放置灰的「导入」按钮、「即将上线」的流程卡、「即将推出」的页签或选项，上线时再加（UI-139：客户、供应商列表的「导入」，供应链跟进两张「即将上线」卡，商品候选「AI 解析 · 即将推出」已移除）。
 - 侧边栏的分组、名称、顺序全部来自后端 `resource` 表。页面名称、工作台入口文字都用 `src/utils/menuName.tsx` 按地址从菜单树取（`useMenu` / `MenuName` / `MenuLink`），在菜单管理改名后刷新即生效。新功能的路径按新分组起。
 - 前端父级路由的 `access` 取「任一子页面可访问」；隐藏菜单用 `is_hidden`。
 
@@ -719,6 +729,7 @@ JSX 里写成 `{/* lint-ui-ignore gradient: 两端同色，只是背景图上的
 - 从菜单打开的页面各占一个标签（`src/components/PageTabs/`），同一菜单只有一个标签；页面内跳转在当前标签里入栈，返回出栈。首页标签固定；最多 10 个标签，超出时自动关闭最久没用的，固定标签和有未保存修改的除外。
 - 返回入口由框架的返回条统一提供（栈里多于一页时显示「← 返回 上一页标题」）。页面不再自己写「返回」按钮，链接地址不带 `from` / `fromLabel`；错误页、空状态里的「返回列表」可以保留。
 - 详情页用 `usePageTitle(完整标题, 标签短名)` 登记，例：`usePageTitle(`销售订单 ${o.soNo}`, o.soNo)`；没登记时用菜单名或「菜单名详情」。
+  - 标签短名要能和其他标签分开：单号（SO…、PO…）本身带单据前缀，直接写单号；型号、月份、名称这类标识写成「模块前缀 + 标识」：`月结 2026-11`、`凭证 2026-11`、`视频 6ES7…`、`发品 6ES7…`、`营销 6ES7…`、`商品 6ES7…`、`需求 6ES7…`；编辑页写「编辑 + 名称」（`编辑 ABC Trading`），完整标题写「编辑供应商 · 名称」。UI-139：库存月结和业务凭证都叫「2026-11」，视频与发品详情都只显示型号，几张「编辑供应商」分不清。lint:ui `tab-label` 拦只写型号或月份的写法。
 - 有未保存修改的页面用 `useTabDirty(dirty)`，返回、关闭标签前确认；不要用 `history.block`。
 - 隐藏标签里的页面不卸载：定时轮询用 `useTabActive()` 在页面不可见时暂停；全局事件只对可见元素生效。
 - 浏览器后退按浏览器记录走，可能跨标签；手册里引导用户用返回条。

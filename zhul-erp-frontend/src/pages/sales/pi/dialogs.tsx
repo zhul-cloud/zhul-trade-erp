@@ -23,7 +23,6 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
-  Inbox,
   Info,
   LoaderCircle,
   Lock,
@@ -32,6 +31,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { Dropzone, limitFiles } from '@/components/Dropzone';
 import { EmptyState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -683,8 +683,9 @@ export const SlipModal = <T extends ReceiptResult>({
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
         水单只表示客户说已经付款，不计入到账金额；财务确认到账后才算收到钱。有水单即可转成销售订单。
       </div>
-      <Upload.Dragger
+      <Dropzone
         multiple
+        showUploadList
         fileList={files}
         accept=".jpg,.jpeg,.png,.pdf"
         beforeUpload={(f) => {
@@ -698,16 +699,12 @@ export const SlipModal = <T extends ReceiptResult>({
           }
           return false;
         }}
-        onChange={({ fileList }) => setFiles(fileList.slice(0, 5))}
-      >
-        <p className="ant-upload-drag-icon">
-          <Inbox size="1em" />
-        </p>
-        <p className="ant-upload-text">把客户发来的水单截图或 PDF 拖到这里</p>
-        <p className="ant-upload-hint">
-          JPG、PNG、PDF，单个不超过 10MB，最多 5 个
-        </p>
-      </Upload.Dragger>
+        onChange={({ fileList }) =>
+          setFiles(limitFiles(fileList, 5, '水单', message))
+        }
+        title="点击或拖入客户发来的水单截图或 PDF"
+        hint="JPG、PNG、PDF，单个不超过 10MB，最多 5 个"
+      />
       {errs.error('files')}
       <div
         style={{

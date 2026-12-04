@@ -1,6 +1,7 @@
 import { App, Button, Modal, Select, Upload } from 'antd';
-import { FileText, FileUp } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { Dropzone } from '@/components/Dropzone';
 import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
@@ -204,26 +205,12 @@ export const ImportModal: React.FC<{
             </Upload>
           </div>
         ) : (
-          <Upload.Dragger
+          <Dropzone
             accept=".md,.markdown,.txt"
-            showUploadList={false}
             beforeUpload={pick}
-          >
-            <div
-              style={{
-                display: 'grid',
-                justifyItems: 'center',
-                gap: 6,
-                padding: 8,
-              }}
-            >
-              <FileUp size={24} color={palette.mute} aria-hidden />
-              <div>选择或拖入追踪表</div>
-              <div style={{ fontSize: 12, color: palette.mute }}>
-                索引追踪表（Markdown，含 Google、Bing、Yandex 的收录状态）
-              </div>
-            </div>
-          </Upload.Dragger>
+            title="点击或拖入追踪表"
+            hint="索引追踪表（Markdown，含 Google、Bing、Yandex 的收录状态）"
+          />
         )}
 
         {file && !siteId && (

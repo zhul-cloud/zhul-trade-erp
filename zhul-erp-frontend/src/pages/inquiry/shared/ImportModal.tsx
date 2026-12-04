@@ -12,10 +12,10 @@ import {
   CircleAlert,
   CircleCheck,
   CircleX,
-  CloudUpload,
   FileSpreadsheet,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { Dropzone } from '@/components/Dropzone';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { useQuoteDicts } from './components';
@@ -151,7 +151,8 @@ const ImportModal: React.FC<{
     <Modal
       open={open}
       title={title}
-      width={1080}
+      // 选文件时只有一个拖放区，用标准宽度；识别出结果后再放宽给预览表（UI-139）
+      width={files ? 1080 : 600}
       destroyOnHidden
       onCancel={onClose}
       footer={
@@ -198,10 +199,9 @@ const ImportModal: React.FC<{
           <div style={{ color: palette.mute, marginBottom: 12 }}>
             选择从系统下载、填好价格的询价包，可以一次选多个。
           </div>
-          <Upload.Dragger
+          <Dropzone
             multiple
             accept=".xlsx"
-            showUploadList={false}
             beforeUpload={(f) => {
               setPicked((prev) =>
                 prev.some((p) => p.name === f.name && p.size === f.size)
@@ -210,17 +210,9 @@ const ImportModal: React.FC<{
               );
               return Upload.LIST_IGNORE;
             }}
-          >
-            <p style={{ fontSize: 24, color: palette.link, margin: 0 }}>
-              <CloudUpload size="1em" />
-            </p>
-            <p style={{ margin: '4px 0 0', color: palette.sub }}>
-              把填好的询价包拖到这里，或点击选择
-            </p>
-            <p style={{ margin: 0, color: palette.mute, fontSize: 12 }}>
-              只支持从系统下载的 .xlsx 询价包
-            </p>
-          </Upload.Dragger>
+            title="点击或拖入填好的询价包"
+            hint="只支持从系统下载的 .xlsx 询价包"
+          />
           {picked.length > 0 && (
             <div style={{ display: 'grid', gap: 6, marginTop: 12 }}>
               {picked.map((f) => (

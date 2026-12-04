@@ -446,7 +446,8 @@ const DemandDetailPage: React.FC = () => {
   // 从其他页面返回时重新取数（audit UI-055）
   useOnReactivate(load);
   const d = data?.demand;
-  usePageTitle(d ? modelName(d) : undefined);
+  // 标签带模块前缀：只写型号时和同型号的商品、视频详情同名（UI-139）
+  usePageTitle(d ? `需求 ${modelName(d)}` : undefined);
 
   if (error) return <Result status="warning" title={error} />;
   if (!data || !d)

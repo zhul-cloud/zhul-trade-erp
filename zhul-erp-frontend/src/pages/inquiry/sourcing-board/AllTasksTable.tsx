@@ -101,9 +101,19 @@ const AllTasksTable: React.FC<{
       title: '任务编号',
       dataIndex: 'taskCode',
       width: 166,
+      // 任务编号用单号链接（墨色，悬停主题色下划线），看得出能点，键盘也能打开（UI-139）
       render: (v: string, r) => (
-        <span style={{ fontWeight: 600 }}>
-          {v}
+        <span>
+          <button
+            type="button"
+            className="zhul-link"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(r.id);
+            }}
+          >
+            {v}
+          </button>
           {r.urgent && (
             <span style={{ marginLeft: 6 }}>
               <Pill tone="red">紧急</Pill>

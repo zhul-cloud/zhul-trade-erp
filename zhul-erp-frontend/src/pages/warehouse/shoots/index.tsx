@@ -7,12 +7,13 @@ import {
   Clapperboard,
   Eye,
   Images,
-  Info,
   Search,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import SourceNos from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -39,6 +40,7 @@ import {
   sub,
   UploadTile,
   usePreview,
+  WAREHOUSE_PATHS,
 } from '../components';
 import {
   readBizError,
@@ -212,17 +214,25 @@ const Shoots: React.FC = () => {
       title: '来源单号',
       key: 'source',
       width: 180,
+      // 第一行入库单号（上一张单据，公共 SourceNos）；第二行是这批货要供给的销售订单，单独一行、也能点（UI-139：原来是灰色纯文字）
       render: (_, r) => (
         <div>
-          {r.grNo && (
-            <Link
-              to={DOC_PATHS.receipt(r.receiptId)}
-              className="zhul-link zhul-link-doc"
-            >
-              {r.grNo}
-            </Link>
-          )}
-          {r.soNo && sub(palette.mute, r.soNo)}
+          <SourceNos
+            refs={[{ no: r.grNo, href: DOC_PATHS.receipt(r.receiptId) }]}
+          />
+          {r.soNo &&
+            (r.soId ? (
+              <div style={{ fontSize: 12 }}>
+                <Link
+                  to={WAREHOUSE_PATHS.salesOrder(r.soId)}
+                  className="zhul-link zhul-link-doc"
+                >
+                  {r.soNo}
+                </Link>
+              </div>
+            ) : (
+              sub(palette.mute, r.soNo)
+            ))}
         </div>
       ),
     },
@@ -593,19 +603,11 @@ const ShootDrawer: React.FC<{
               canOpenVideo={!!access.operationsVideos}
             />
           )}
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: palette.inset,
-              fontSize: 12,
-              color: palette.mute,
-            }}
-          >
-            <Info size="1em" /> 拍 6 张带公司 Logo
-            摆台的营销图，够了任务自动完成。图片归到「{t.brand} {t.model}
+          <Callout>
+            拍 6 张带公司 Logo 摆台的营销图，够了任务自动完成。图片归到「
+            {t.brand} {t.model}
             」名下，进素材库「营销实拍」并用于发品，同时加入这个商品的视频任务。
-          </div>
+          </Callout>
         </div>
       )}
       {preview.node}

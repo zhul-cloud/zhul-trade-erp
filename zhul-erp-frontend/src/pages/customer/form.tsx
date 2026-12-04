@@ -24,6 +24,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useMissingOnLoad } from '@/components/FieldErrors/missingOnLoad';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
@@ -76,6 +77,7 @@ const FIELD_LABELS: Record<string, string> = {
   customerCode: '客户编码',
   name: '客户名称（英文）',
   customerRole: '客户角色',
+  businessUnitId: '所属事业部',
   status: '状态',
   country: '国家/地区',
   address: '详细地址（英文）',
@@ -89,6 +91,20 @@ const FIELD_LABELS: Record<string, string> = {
   paymentDays: '账期',
   creditLimit: '信用额度',
   creditCurrency: '信用额度币种',
+  // 以下字段有长度、英文等校验，缺项提示和错误汇总里要显示中文名（UI-139）
+  nameCn: '客户名称（中文）',
+  shortName: '客户简称',
+  externalRef: '小满客户编号',
+  remark: '备注',
+  state: '州/省',
+  city: '城市',
+  postcode: '邮编',
+  taxId: '税号',
+  contactName: '联系人姓名',
+  contactNameCn: '联系人中文名',
+  contactTitle: '联系人职位',
+  otherIm: '其他联系方式',
+  destinationPort: '目的港',
 };
 
 const englishOnly = {
@@ -231,6 +247,8 @@ const CustomerFormPage: React.FC = () => {
   const [drawer, setDrawer] = useState<{ open: boolean; index?: number }>({
     open: false,
   });
+  // 编辑时一加载就检查必填缺项，顶部列出（UI-139）
+  const missing = useMissingOnLoad(form, FIELD_LABELS);
   const [errorSummary, setErrorSummary] = useState<
     { name: string; text: string }[]
   >([]);
@@ -277,6 +295,7 @@ const CustomerFormPage: React.FC = () => {
       setRecord(data);
       setParties(data.parties ?? []);
       form.setFieldsValue(toFormState(data));
+      missing.check();
     } catch (e) {
       const err = readBizError(e);
       if (err.message.includes('不存在')) setRecord(null);
@@ -473,8 +492,11 @@ const CustomerFormPage: React.FC = () => {
 
   // ---------------- 渲染
   const title = editing ? '编辑客户' : '新增客户';
-  // 标签与返回条显示页面自己的标题（audit UI-059）
-  usePageTitle(title);
+  // 标签与返回条显示页面自己的标题（audit UI-059）；编辑时带上客户名，几张编辑页同时打开分得清（UI-139）
+  usePageTitle(
+    editing && record ? `编辑客户 · ${record.displayName}` : title,
+    editing && record ? `编辑 ${record.displayName}` : undefined,
+  );
   const grid: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns:
@@ -562,6 +584,7 @@ const CustomerFormPage: React.FC = () => {
           initialValues={{ status: 1, currency: 'USD' }}
           onFinish={submit}
           onFinishFailed={onFinishFailed}
+          onFieldsChange={missing.onFieldsChange}
           onValuesChange={(changed) => {
             setTouched(true);
             // 服务端返回的撞单 / 编码重复提示挂在字段上，用户改了相关字段就清掉，交给前端校验重新判断
@@ -572,6 +595,7 @@ const CustomerFormPage: React.FC = () => {
               form.setFields(stale.map((name) => ({ name, errors: [] })));
           }}
         >
+          {missing.callout(errorSummary.length > 0)}
           {errorSummary.length > 0 && (
             <Alert
               type="error"
@@ -780,9 +804,11 @@ const CustomerFormPage: React.FC = () => {
               >
                 <Input placeholder="客户在小满中的编号" maxLength={50} />
               </Form.Item>
+              {/* 新建默认启用，不显示状态；编辑时才能改（UI-139，与供应商一致） */}
               <Form.Item
                 name="status"
                 label="状态"
+                hidden={!editing}
                 rules={[{ required: true, message: '请选择状态' }]}
               >
                 <Radio.Group

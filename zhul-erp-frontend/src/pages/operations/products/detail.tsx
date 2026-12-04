@@ -153,7 +153,12 @@ const OperationsProductDetail: React.FC = () => {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const [product, setProduct] = useState<Product>();
-  usePageTitle(product?.mpnDisplay);
+  // 标签短名带模块前缀：只写型号时和同型号的商品、视频、发品详情同名（UI-139）
+  const mpn = product && (product.mpnDisplay || product.mpnRaw);
+  usePageTitle(
+    product ? `营销任务 ${mpn}` : undefined,
+    product ? `营销 ${mpn}` : undefined,
+  );
   const [error, setError] = useState<string>();
   const content = useProductContent(id);
   const [tab, setTab] = useState<Tab>('keywords');

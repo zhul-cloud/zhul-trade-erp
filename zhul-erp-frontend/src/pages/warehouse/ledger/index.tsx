@@ -184,6 +184,8 @@ const LedgerPage: React.FC = () => {
     return (
       <Link
         to={`/warehouse/moves?productId=${r.productId}&model=${encodeURIComponent(r.model)}&${range}${wh}`}
+        // 表格里的链接平时墨色（D23），悬停写明去处（UI-139）
+        title="查看对应的库存流水"
       >
         {v}
       </Link>

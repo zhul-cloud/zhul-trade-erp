@@ -149,9 +149,10 @@ const VideoTaskDetailPage: React.FC = () => {
   const [dragIndex, setDragIndex] = useState<number>();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
+  // 标签短名带模块前缀：只写型号时和同型号的发品、营销详情同名（UI-139）
   usePageTitle(
     data ? `视频任务 ${data.model}` : undefined,
-    data?.model ?? undefined,
+    data ? `视频 ${data.model}` : undefined,
   );
 
   const saved = useMemo(
