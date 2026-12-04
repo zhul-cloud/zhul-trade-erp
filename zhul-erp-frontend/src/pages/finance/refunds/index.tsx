@@ -1,14 +1,6 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import {
-  Button,
-  Checkbox,
-  DatePicker,
-  Input,
-  Modal,
-  Select,
-  Table,
-} from 'antd';
+import { Button, Checkbox, DatePicker, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -27,7 +19,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
-import { orderApi, readBizError } from '@/pages/sales/service';
+import { readBizError } from '@/pages/sales/service';
 import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
@@ -36,6 +28,7 @@ import { formatAmount, formatMoney } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import PickOrderModal from './PickOrderModal';
 import RefundModal from './RefundModal';
 import RequestsTab from './RequestsTab';
 import {
@@ -79,59 +72,6 @@ const rangeFromUrl = (): [Dayjs, Dayjs] | null => {
   const to = p.get('dateTo');
   if (from && to) return [dayjs(from), dayjs(to)];
   return keywordFromUrl() ? null : recentRange();
-};
-
-/** 先选订单再登记退款 */
-const PickOrderModal: React.FC<{
-  open: boolean;
-  onClose: () => void;
-  onPick: (soId: number) => void;
-}> = ({ open, onClose, onPick }) => {
-  const [options, setOptions] = useState<{ value: number; label: string }[]>(
-    [],
-  );
-  const [soId, setSoId] = useState<number>();
-  const search = (keyword: string) =>
-    orderApi
-      .page({ keyword, page: 1, pageSize: 20 })
-      .then((res) =>
-        setOptions(
-          res.records
-            .filter((o) => o.status === 1)
-            .map((o) => ({
-              value: o.id,
-              label: `${o.soNo} · ${o.customerName ?? ''} · ${formatAmount(o.totalAmount, o.currencyCode)}`,
-            })),
-        ),
-      )
-      .catch(() => setOptions([]));
-  useEffect(() => {
-    if (open) {
-      setSoId(undefined);
-      search('');
-    }
-  }, [open]);
-  return (
-    <Modal
-      open={open}
-      title="选择要退款的订单"
-      okText="下一步"
-      cancelText="取消"
-      okButtonProps={{ disabled: !soId }}
-      onOk={() => soId && onPick(soId)}
-      onCancel={onClose}
-      destroyOnHidden
-    >
-      <Select
-        style={{ width: '100%' }}
-        placeholder="按订单号或客户搜索"
-        value={soId}
-        onChange={setSoId}
-        options={options}
-        showSearch={{ filterOption: false, onSearch: search }}
-      />
-    </Modal>
-  );
 };
 
 /** 财务管理 → 退款单：给客户的退款，冲减订单毛利 */

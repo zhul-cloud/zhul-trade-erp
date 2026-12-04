@@ -5,6 +5,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Segmented,
   Select,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -20,7 +21,13 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { ACCEPT_PROOF } from '../payables/components';
-import { type CreditAccount, creditApi, WITHDRAW_METHODS } from './service';
+import {
+  ADJUST_DIRECTION,
+  type AdjustDirection,
+  type CreditAccount,
+  creditApi,
+  WITHDRAW_METHODS,
+} from './service';
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -407,6 +414,11 @@ export const AdjustModal: React.FC<{
   const [customerId, setCustomerId] = useState<number>();
   const [currency, setCurrency] = useState('USD');
   const [unitId, setUnitId] = useState<number>();
+  /** 增加 / 减少：金额只录正数，漏写负号不会反向调整（UI-139） */
+  const [direction, setDirection] = useState<AdjustDirection>(
+    ADJUST_DIRECTION.INCREASE,
+  );
+  const increase = direction === ADJUST_DIRECTION.INCREASE;
   const [amount, setAmount] = useState<number | null>(null);
   const [cny, setCny] = useState<number | null>(null);
   const [reason, setReason] = useState('');
@@ -436,6 +448,7 @@ export const AdjustModal: React.FC<{
     );
     setCurrency(account?.currencyCode ?? 'USD');
     setUnitId(account?.businessUnitId);
+    setDirection(ADJUST_DIRECTION.INCREASE);
     setAmount(null);
     setCny(null);
     setReason('');
@@ -452,8 +465,14 @@ export const AdjustModal: React.FC<{
     {
       customer: !customerId && '请选择客户',
       unit: bu.enabled && !account && unitId == null && '请选择事业部',
-      amount: !amount && '请填写金额，不能为 0',
-      cny: (amount ?? 0) > 0 && !cny && '请填写人民币价值',
+      // 从某个账户进入时先按可用余额拦一次，口径同后端「最多能减少」
+      amount: !amount
+        ? '请填写金额'
+        : !increase &&
+          !!account &&
+          amount > account.available &&
+          `最多能减少 ${formatAmount(account.available, currency)}`,
+      cny: increase && !cny && '请填写人民币价值',
       reason: !reason.trim() && '请填写调整原因',
     },
     open,
@@ -468,8 +487,9 @@ export const AdjustModal: React.FC<{
         customerId,
         currencyCode: currency,
         businessUnitId: unitId,
+        direction,
         amount,
-        amountCny: amount > 0 ? (cny ?? undefined) : undefined,
+        amountCny: increase ? (cny ?? undefined) : undefined,
         reason: reason.trim(),
         attachmentIds: files.map((f) => f.id),
       });
@@ -495,7 +515,12 @@ export const AdjustModal: React.FC<{
         </div>
       }
       width={560}
-      okText="调整"
+      // 按钮写明方向与金额，提交前再看一眼（UI-139）
+      okText={
+        amount
+          ? `${increase ? '增加' : '减少'} ${formatAmount(amount, currency)}`
+          : '调整'
+      }
       cancelText="取消"
       confirmLoading={saving}
       onOk={submit}
@@ -545,10 +570,23 @@ export const AdjustModal: React.FC<{
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: '120px 1fr 1fr',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
             gap: 12,
           }}
         >
+          <div>
+            <FieldLabel required>方向</FieldLabel>
+            <Segmented<AdjustDirection>
+              block
+              value={direction}
+              onChange={setDirection}
+              aria-label="调整方向"
+              options={[
+                { label: '增加', value: ADJUST_DIRECTION.INCREASE },
+                { label: '减少', value: ADJUST_DIRECTION.DECREASE },
+              ]}
+            />
+          </div>
           <div>
             <FieldLabel required>币种</FieldLabel>
             <Select
@@ -563,37 +601,44 @@ export const AdjustModal: React.FC<{
             />
           </div>
           <div>
-            <FieldLabel required>金额（负数为减少）</FieldLabel>
+            <FieldLabel required>金额</FieldLabel>
             <InputNumber<number>
               status={errs.status('amount')}
+              min={0.01}
               precision={2}
+              prefix={currency}
               value={amount}
               onChange={setAmount}
               style={{ width: '100%' }}
               aria-label="调整金额"
             />
             {errs.error('amount')}
+            {!increase && account && (
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
+                可用余额 {formatAmount(account.available, currency)}
+              </div>
+            )}
           </div>
           <div>
-            <FieldLabel required={(amount ?? 0) > 0}>人民币价值</FieldLabel>
+            <FieldLabel required={increase}>人民币价值</FieldLabel>
             <InputNumber<number>
               status={errs.status('cny')}
               min={0.01}
               precision={2}
               prefix="CNY"
-              value={cny}
-              disabled={(amount ?? 0) < 0}
+              value={increase ? cny : null}
+              disabled={!increase}
               onChange={setCny}
               style={{ width: '100%' }}
               aria-label="人民币价值"
             />
             {errs.error('cny')}
+            <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
+              {increase
+                ? '按旧系统的账面价值填写'
+                : '按先转入的先用，自动取锁定价值'}
+            </div>
           </div>
-        </div>
-        <div style={{ fontSize: 12, color: palette.mute, marginTop: -8 }}>
-          {(amount ?? 0) < 0
-            ? '减少时按先转入的先用，人民币价值自动取锁定价值'
-            : '按旧系统的账面价值填写'}
         </div>
         <div>
           <FieldLabel required>调整原因</FieldLabel>

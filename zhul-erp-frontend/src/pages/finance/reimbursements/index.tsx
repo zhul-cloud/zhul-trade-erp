@@ -31,10 +31,12 @@ import {
   PageHeader,
   type Scope,
   ScopeSwitch,
+  SelectionCount,
   SummaryBar,
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions } from '@/components/RowActions';
 import { dateColumn, fillWidth, personColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
@@ -535,7 +537,58 @@ const PendingTab: React.FC<{
           }
         />
       )}
-      <MainCard count={shown.length} unit="项" loading={loading}>
+      {/* 勾选后批量操作条在表格上方：已选、合计和「提交报销单」一眼看到，不用滚到表格底部（UI-139，规范「主内容区」） */}
+      <MainCard
+        count={chosen.length > 0 ? undefined : shown.length}
+        unit="项"
+        loading={loading}
+        left={
+          chosen.length > 0 && (
+            <SelectionCount
+              count={chosen.length}
+              unit="项"
+              onClear={() => setSelected([])}
+              extra={
+                <>
+                  {chosenPeople > 1 && (
+                    <span>
+                      {chosenPeople} 人，将生成 {chosenPeople} 张报销单
+                    </span>
+                  )}
+                  <span>
+                    合计{' '}
+                    <b style={{ ...num, color: palette.ink }}>
+                      {formatAmount(total, 'CNY')}
+                    </b>
+                  </span>
+                  {missing > 0 && (
+                    <CellAlert>{missing} 项还没截图，补传后才能提交</CellAlert>
+                  )}
+                </>
+              }
+            />
+          )
+        }
+        right={
+          chosen.length > 0 && (
+            <div role="toolbar" aria-label="批量操作">
+              <ReasonButton
+                loading={saving}
+                disabledReason={
+                  missing > 0
+                    ? `${missing} 项还没截图，补传后才能提交`
+                    : total <= 0
+                      ? '合计须大于 0 才能提交'
+                      : undefined
+                }
+                onClick={submit}
+              >
+                提交报销单
+              </ReasonButton>
+            </div>
+          )
+        }
+      >
         <Table<AdvanceItem>
           rowKey={keyOf}
           loading={loading}
@@ -560,35 +613,6 @@ const PendingTab: React.FC<{
           }}
           scroll={{ x: tableScrollX(columns) }}
         />
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            marginTop: 14,
-            flexWrap: 'wrap',
-          }}
-        >
-          <span>
-            已选 {chosen.length} 项
-            {chosenPeople > 1 &&
-              `（${chosenPeople} 人，将生成 ${chosenPeople} 张报销单）`}
-            ，合计{' '}
-            <b style={{ ...num, fontSize: 16 }}>{formatAmount(total, 'CNY')}</b>
-          </span>
-          {missing > 0 && (
-            <CellAlert>{missing} 项还没截图，补传后才能提交</CellAlert>
-          )}
-          <span style={{ flex: 1 }} />
-          <Button
-            type="primary"
-            loading={saving}
-            disabled={chosen.length === 0 || missing > 0 || total <= 0}
-            onClick={submit}
-          >
-            提交报销单
-          </Button>
-        </div>
       </MainCard>
       <RefundReceivedModal
         target={refund}
@@ -769,36 +793,45 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         count={picked.length > 0 ? undefined : total}
         unit="张"
         loading={loading}
+        // 批量操作条与「待报销」同一写法：已选用 SelectionCount，批量动作用默认按钮（规范：主按钮只在页头）
         left={
-          picked.length > 0 ? (
-            <>
-              <b style={{ color: palette.link }}>
-                已选 {picked.length} 张（
-                {new Set(picked.map((r) => r.applicantId)).size} 人）
-              </b>
-              <span>
-                合计{' '}
-                {formatAmount(
-                  picked.reduce((s, r) => s + r.totalAmount, 0),
-                  'CNY',
-                )}
-              </span>
-              {picked.length > 50 && <CellAlert>一次最多 50 张</CellAlert>}
-            </>
-          ) : undefined
+          picked.length > 0 && (
+            <SelectionCount
+              count={picked.length}
+              unit="张"
+              onClear={() => setPicked([])}
+              extra={
+                <>
+                  <span>
+                    {new Set(picked.map((r) => r.applicantId)).size} 人
+                  </span>
+                  <span>
+                    合计{' '}
+                    <b style={{ ...num, color: palette.ink }}>
+                      {formatAmount(
+                        picked.reduce((s, r) => s + r.totalAmount, 0),
+                        'CNY',
+                      )}
+                    </b>
+                  </span>
+                  {picked.length > 50 && <CellAlert>一次最多 50 张</CellAlert>}
+                </>
+              }
+            />
+          )
         }
         right={
           picked.length > 0 && (
-            <>
-              <Button onClick={() => setPicked([])}>取消选择</Button>
-              <Button
-                type="primary"
-                disabled={picked.length > 50}
+            <div role="toolbar" aria-label="批量操作">
+              <ReasonButton
+                disabledReason={
+                  picked.length > 50 ? '一次最多 50 张，请减少勾选' : undefined
+                }
                 onClick={() => setPaying(picked)}
               >
                 批量登记已付
-              </Button>
-            </>
+              </ReasonButton>
+            </div>
           )
         }
       >

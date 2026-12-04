@@ -1,8 +1,16 @@
-import { history, Link } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
+import {
+  Button,
+  Checkbox,
+  DatePicker,
+  Input,
+  Popover,
+  Select,
+  Table,
+} from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -28,6 +36,7 @@ import { formatAmount, formatRate } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import { RegisterPaymentDrawer } from '../payables/components';
 import { PAY_WAY_TONE } from '../payables/payMethod';
 import { PAY_CHANNEL_NAMES } from '../payables/payQr';
 import {
@@ -67,6 +76,10 @@ const initial = (): Filters => ({
 /** 财务管理 → 付款单：公司对公与员工垫付的付款、供应商退款；登记人或财务可以作废 */
 const PaymentRecords: React.FC = () => {
   const { palette } = useAppTheme();
+  const access = useAccess() as Record<string, boolean>;
+  // 付款从应付单核销：这里打开与应付管理同一个「登记付款」抽屉（先选收款方，再分配到应付单），不另造流程（UI-139）
+  const canRegister = !!access['finance:payment:register'];
+  const [registering, setRegistering] = useState(false);
   const [draft, setDraft] = useState<Filters>(initial);
   const [filters, setFilters] = useState<Filters>(initial);
   const [page, setPage] = useState(1);
@@ -346,6 +359,17 @@ const PaymentRecords: React.FC = () => {
       {/* 列表指标只走 PageHeader 的 summary（UI-139 C15）；按当前搜索条件统计 */}
       <PageHeader
         help={HELP.page}
+        extra={
+          canRegister && (
+            <Button
+              type="primary"
+              icon={<Plus size="1em" />}
+              onClick={() => setRegistering(true)}
+            >
+              登记付款
+            </Button>
+          )
+        }
         summary={[
           {
             key: 'total',
@@ -519,6 +543,11 @@ const PaymentRecords: React.FC = () => {
           }}
         />
       </MainCard>
+      <RegisterPaymentDrawer
+        open={registering}
+        onClose={() => setRegistering(false)}
+        onDone={load}
+      />
     </div>
   );
 };

@@ -117,6 +117,7 @@ class CreditConcurrencyContractTest extends SalesContractSupport {
         Map<String, Object> adj = new HashMap<>();
         adj.put("customerId", customer);
         adj.put("currencyCode", "USD");
+        adj.put("direction", 1);
         adj.put("amount", "100");
         adj.put("amountCny", "715");
         adj.put("reason", "旧 ERP 余额迁移");

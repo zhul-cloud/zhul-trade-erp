@@ -26,7 +26,7 @@ jest.mock('../service', () => ({
 }));
 
 // 只给登记到账用到的字段
-const owner = (confirmReceipt: unknown) =>
+const owner = (confirmReceipt: unknown, extra?: object) =>
   ({
     no: 'PI20261118001',
     currencyCode: 'USD',
@@ -46,9 +46,13 @@ const owner = (confirmReceipt: unknown) =>
       },
     ],
     confirmReceipt,
+    ...extra,
   }) as never;
 
-const renderModal = async (confirmReceipt: unknown) => {
+const renderModal = async (
+  confirmReceipt: unknown,
+  extra?: { owner?: object; review?: boolean },
+) => {
   (piApi.receiptSettings as jest.Mock).mockResolvedValue({ feeTolerance: 50 });
   (bankOptionsApi.options as jest.Mock).mockResolvedValue([
     {
@@ -66,8 +70,9 @@ const renderModal = async (confirmReceipt: unknown) => {
         App,
         null,
         React.createElement(ConfirmReceiptModal, {
-          owner: owner(confirmReceipt),
+          owner: owner(confirmReceipt, extra?.owner),
           open: true,
+          review: extra?.review,
           onClose: () => undefined,
           onDone: () => undefined,
         }),
@@ -161,4 +166,21 @@ it('没有到账金额时点登记在字段下方报错、不提交；差额超�
   });
   expect(screen.getByText('请填写到账金额')).toBeTruthy();
   expect(confirm).not.toHaveBeenCalled();
+});
+
+/** UI-139 第 5 批：剩余已是 0 还挂着水单，从「核对水单」打开时同名，并提醒可能重复上传 */
+it('已收齐还有待确认水单：标题为核对水单，提醒可能重复', async () => {
+  await renderModal(jest.fn(), {
+    owner: { receivedAmount: 532, remainingAmount: 0 },
+    review: true,
+  });
+  expect(screen.getByText('核对水单')).toBeTruthy();
+  expect(screen.getByText('已收齐，这张水单可能是重复上传')).toBeTruthy();
+  expect(screen.getByText(/PI20261118001 的收款记录里删除/)).toBeTruthy();
+});
+
+it('没收齐时不提醒重复', async () => {
+  await renderModal(jest.fn());
+  expect(screen.getByText('登记到账')).toBeTruthy();
+  expect(screen.queryByText('已收齐，这张水单可能是重复上传')).toBeNull();
 });

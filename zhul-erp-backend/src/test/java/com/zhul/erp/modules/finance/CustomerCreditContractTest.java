@@ -365,6 +365,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> adj = new HashMap<>();
         adj.put("customerId", customer);
         adj.put("currencyCode", "USD");
+        adj.put("direction", 1);
         adj.put("amount", "300");
         adj.put("amountCny", "2130");
         adj.put("reason", "旧 ERP 余额迁移");
@@ -406,6 +407,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> b = new HashMap<>();
         b.put("customerId", customer);
         b.put("currencyCode", "USD");
+        b.put("direction", 1);
         b.put("amount", "500");
         b.put("amountCny", "3550");
         b.put("reason", "");
@@ -413,9 +415,16 @@ class CustomerCreditContractTest extends SalesContractSupport {
         b.put("reason", "旧 ERP 余额迁移");
         JsonNode flows = ok(call(json(post(CREDIT + "/adjust"), write(b)), admin));
         assertEquals("手工调整", flows.get(0).path("typeName").asText());
-        b.put("amount", "-600");
-        assertEquals("最多能减少 USD 500.00", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        // 减少：选方向、金额只录正数（UI-139）；负数金额与不选方向都拒绝
         b.put("amount", "-100");
+        assertEquals("调整金额须大于 0", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        b.put("direction", 2);
+        b.put("amount", "600");
+        assertEquals("最多能减少 USD 500.00", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        b.remove("direction");
+        b.put("amount", "100");
+        assertEquals("请选择增加或减少", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        b.put("direction", 2);
         ok(call(json(post(CREDIT + "/adjust"), write(b)), admin));
         money("400", balances().get(0).path("available"));
         money("2840.00", balances().get(0).path("availableCny"));
@@ -437,7 +446,10 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> b = new HashMap<>();
         b.put("customerId", c);
         b.put("currencyCode", currency);
-        b.put("amount", amount);
+        // 负数写法表示减少：方向 2、金额取绝对值
+        boolean decrease = amount.startsWith("-");
+        b.put("direction", decrease ? 2 : 1);
+        b.put("amount", decrease ? amount.substring(1) : amount);
         b.put("amountCny", cny);
         b.put("reason", "旧 ERP 余额迁移");
         ok(call(json(post(CREDIT + "/adjust"), write(b)), admin));
@@ -526,9 +538,10 @@ class CustomerCreditContractTest extends SalesContractSupport {
         Map<String, Object> b = new HashMap<>();
         b.put("customerId", customer);
         b.put("currencyCode", "USD");
+        b.put("direction", 1);
         b.put("amount", "0");
         b.put("reason", "x");
-        assertEquals("调整金额不能为 0", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
+        assertEquals("调整金额须大于 0", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
         b.put("amount", "10");
         assertEquals("请填写人民币价值", fail(call(json(post(CREDIT + "/adjust"), write(b)), admin)).path("message").asText());
         adjust(customer, "USD", "100", "710");
