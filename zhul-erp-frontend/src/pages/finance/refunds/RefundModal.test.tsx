@@ -39,6 +39,31 @@ jest.mock('@/pages/warehouse/components', () => {
   };
 });
 
+// 退款账户选择换成一个按钮：点一下选中账户 7
+jest.mock('./RefundAccountSelect', () => {
+  const { createElement } = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: ({
+      onChange,
+      error,
+    }: {
+      onChange: (id: number) => void;
+      error?: unknown;
+    }) =>
+      createElement(
+        'div',
+        null,
+        createElement(
+          'button',
+          { type: 'button', onClick: () => onChange(7) },
+          '选退款账户',
+        ),
+        error,
+      ),
+  };
+});
+
 const refundable = refundApi.refundable as jest.Mock;
 const execute = refundRequestApi.execute as jest.Mock;
 
@@ -128,11 +153,21 @@ it('上一张申请的响应迟到，不覆盖当前申请的币种与人民币�
 
   execute.mockResolvedValue({ refundNo: 'TK1' });
   fireEvent.click(screen.getByRole('button', { name: '加凭证' }));
+  // 银行汇款必须选退款账户（openspec finance-vouchers-cash）
+  fireEvent.click(screen.getByRole('button', { name: /执行并生成退款单/ }));
+  expect(await screen.findByText('请选择退款账户')).toBeTruthy();
+  expect(execute).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '选退款账户' }));
   fireEvent.click(screen.getByRole('button', { name: /执行并生成退款单/ }));
   await waitFor(() => expect(execute).toHaveBeenCalled());
   expect(execute).toHaveBeenCalledWith(
     2,
-    expect.objectContaining({ amount: 10, amountCny: 90, method: 2 }),
+    expect.objectContaining({
+      amount: 10,
+      amountCny: 90,
+      method: 2,
+      bankAccountId: 7,
+    }),
   );
 });
 

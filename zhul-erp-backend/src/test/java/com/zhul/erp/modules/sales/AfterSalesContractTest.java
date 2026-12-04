@@ -872,6 +872,7 @@ class AfterSalesContractTest extends SalesContractSupport {
         b.put("amount", "1.00");
         b.put("refundDate", LocalDate.now().toString());
         b.put("attachmentIds", List.of(proof));
+        b.put("bankAccountId", jdbc.queryForObject("select min(id) from tenant_bank_account where tenant_id = 0", Integer.class));
         assertEquals("已执行", ok(call(json(post(url), write(b)), admin)).path("statusName").asText());
         assertTrue(jdbc.queryForObject("select amount_cny from fin_customer_refund where so_id = ?", java.math.BigDecimal.class, so).signum() > 0);
         // 直接登记退款单同样拒绝负数（DTO 校验）

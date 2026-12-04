@@ -108,6 +108,9 @@ class CustomerCreditContractTest extends SalesContractSupport {
         b.put("amount", amount);
         b.put("method", method);
         b.put("attachmentIds", method == 3 ? List.of() : List.of(upload("REFUND")));
+        if (method == 2) {
+            b.put("bankAccountId", account());
+        }
         return b;
     }
 
@@ -122,7 +125,13 @@ class CustomerCreditContractTest extends SalesContractSupport {
         b.put("payeeAccount", "lucas@example.com");
         b.put("actualCny", actualCny);
         b.put("attachmentIds", List.of(upload("REFUND")));
+        b.put("bankAccountId", account());
         return b;
+    }
+
+    /** 退款账户（openspec finance-vouchers-cash）：取测试租户的第一个公司账户 */
+    private Integer account() {
+        return jdbc.queryForObject("select min(id) from tenant_bank_account where tenant_id = 0", Integer.class);
     }
 
     // ---------------------------------------------------------------- 用例
@@ -286,6 +295,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         req.put("withdrawDate", LocalDate.now().toString());
         req.put("method", 4);
         req.put("methodName", "支付宝");
+        req.put("bankAccountId", account());
         req.put("attachmentIds", List.of(upload("REFUND")));
         // audit BUS-039：实际转出人民币须为正，拒绝时多收仍待处理、不生成汇兑收益
         for (String bad : new String[] {"-1", "0", "0.004"}) {
@@ -555,6 +565,9 @@ class CustomerCreditContractTest extends SalesContractSupport {
         w.put("methodName", " ");
         assertEquals("请填写转出方式，如支付宝", fail(call(json(post(CREDIT + "/withdraw"), write(w)), admin)).path("message").asText());
         w = withdraw("10", "70");
+        w.remove("bankAccountId");
+        assertEquals("请选择退款账户", fail(call(json(post(CREDIT + "/withdraw"), write(w)), admin)).path("message").asText());
+        w = withdraw("10", "70");
         w.put("attachmentIds", List.of());
         assertEquals("请上传转账凭证", fail(call(json(post(CREDIT + "/withdraw"), write(w)), admin)).path("message").asText());
         // 银行汇款：转出方式显示「银行汇款」；作废后余额恢复，核对表里提现一进一出
@@ -687,6 +700,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         req.put("withdrawDate", LocalDate.now().toString());
         req.put("method", 4);
         req.put("methodName", "支付宝");
+        req.put("bankAccountId", account());
         req.put("actualCny", "70");
         req.put("attachmentIds", List.of());
         assertEquals("请上传转账凭证", fail(call(json(post(CREDIT + "/overpaid"), write(req)), admin)).path("message").asText());
@@ -729,9 +743,15 @@ class CustomerCreditContractTest extends SalesContractSupport {
         long pi1 = pi(null, null);
         confirmReceipt(pi1, "1000", null, false, admin);
         long so = convert(pi1);
+        Map<String, Object> noAccount = refund(so, "200", 2);
+        noAccount.remove("bankAccountId");
+        assertEquals("请选择退款账户", fail(call(json(post(REFUND), write(noAccount)), admin)).path("message").asText());
         long id = ok(call(json(post(REFUND), write(refund(so, "200", 2))), admin)).path("id").asLong();
 
         JsonNode d = ok(call(get(REFUND + "/" + id), admin));
+        // 退款账户（openspec finance-vouchers-cash）：详情显示退款账户
+        assertEquals(account().intValue(), d.path("bankAccountId").asInt(), d.toString());
+        assertFalse(d.path("bankAccountLabel").asText().isEmpty(), d.toString());
         assertEquals(1, d.path("items").size(), "直接登记的退款单显示一行");
         money("200", d.path("items").get(0).path("amount"));
         assertEquals("SO", d.path("related").get(0).path("type").asText());

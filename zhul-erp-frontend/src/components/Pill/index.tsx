@@ -44,6 +44,7 @@ export const Pill: React.FC<{
     plum: attr('plum'),
     brown: attr('brown'),
     olive: attr('olive'),
+    teal: attr('teal'),
     gray: { fg: palette.sub, bg: palette.neutralSoft },
     mute: { fg: palette.mute, bg: palette.neutralSoft },
     cyan: { fg: palette.info, bg: palette.neutralSoft },

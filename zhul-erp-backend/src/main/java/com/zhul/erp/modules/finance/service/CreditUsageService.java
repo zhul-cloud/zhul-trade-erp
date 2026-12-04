@@ -231,6 +231,7 @@ public class CreditUsageService {
 
     private void voidReceipt(PaymentReceiptDO r, String reason) {
         r.setStatus(SalesConstants.RECORD_VOID);
+        r.setVoidedAt(java.time.LocalDateTime.now());
         r.setVoidReason(reason);
         receiptMapper.updateById(r);
         receiptDocs.log(r, "作废", reason);

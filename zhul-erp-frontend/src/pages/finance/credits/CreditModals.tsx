@@ -21,6 +21,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
 import { ACCEPT_PROOF } from '../payables/components';
+import RefundAccountSelect from '../refunds/RefundAccountSelect';
 import {
   ADJUST_DIRECTION,
   type AdjustDirection,
@@ -99,8 +100,8 @@ export const FxDiff: React.FC<{ value?: number; actual?: number | null }> = ({
 
 /** 转出字段的校验错误，由弹窗的 useFieldErrors 提供 */
 interface PayoutErrors {
-  status: (k: 'actualCny' | 'files') => 'error' | undefined;
-  error: (k: 'actualCny' | 'files') => React.ReactNode;
+  status: (k: 'actualCny' | 'files' | 'bank') => 'error' | undefined;
+  error: (k: 'actualCny' | 'files' | 'bank') => React.ReactNode;
 }
 
 /** 多收原路退回平台：日期、实际退出人民币、平台退款截图（平台名称与订单号由后端按原收款记录） */
@@ -163,6 +164,8 @@ export interface PayoutValue {
   date: Dayjs;
   methodName: string;
   payeeAccount: string;
+  /** 退款账户（钱从哪个公司账户转出），生成客户退款凭证用 */
+  bankAccountId?: number;
   actualCny: number | null;
   files: Attachment[];
 }
@@ -182,6 +185,7 @@ export const payoutBody = (p: PayoutValue) => {
     method: m?.method ?? 4,
     methodName: m?.method === 2 ? undefined : p.methodName.trim(),
     payeeAccount: p.payeeAccount.trim() || undefined,
+    bankAccountId: p.bankAccountId,
     actualCny: p.actualCny ?? 0,
     attachmentIds: p.files.map((f) => f.id),
   };
@@ -246,6 +250,12 @@ export const PayoutFields: React.FC<{
         />
       </div>
     </div>
+    <RefundAccountSelect
+      value={value.bankAccountId}
+      onChange={(id) => onChange({ ...value, bankAccountId: id })}
+      status={errs.status('bank')}
+      error={errs.error('bank')}
+    />
     <FxDiff value={bookValue} actual={value.actualCny} />
     <div>
       <FieldLabel required>凭证（转账截图）</FieldLabel>
@@ -288,6 +298,7 @@ export const WithdrawModal: React.FC<{
       amount: !amount && '请填写转出金额',
       actualCny: !payout.actualCny && '请填写实际转出人民币',
       files: payout.files.length === 0 && '请上传转账截图',
+      bank: !payout.bankAccountId && '请选择退款账户',
     },
     open,
   );

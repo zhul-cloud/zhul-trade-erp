@@ -43,6 +43,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,9 @@ public class CustomerRefundService {
     private static final String MENU = "退款管理";
 
     private final CustomerRefundMapper refundMapper;
+    private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
+    private final com.zhul.erp.modules.system.service.BankAccountService bankAccountService;
+    private final com.zhul.erp.modules.system.repository.BankAccountMapper bankAccountMapper;
     private final SalesOrderMapper orderMapper;
     private final DocumentNumberService documentNumberService;
     private final AttachmentService attachments;
@@ -197,6 +201,8 @@ public class CustomerRefundService {
         f.setAfterSalesId(as == null ? null : as.getId());
         f.setRefundRequestId(refundRequestId);
         f.setReason(req.getReason());
+        f.setBankAccountId(refundAccount(method, req.getBankAccountId(), defaultAccount(pos.receipts())));
+        periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);
         afterSalesLogs.add(f.getAfterSalesId(), com.zhul.erp.modules.aftersales.constants.AfterSalesConstants.LOG_REFUND,
                 "退款单 " + f.getRefundNo() + "：" + MoneyText.of(o.getCurrencyCode(), amount) + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method),
@@ -223,10 +229,12 @@ public class CustomerRefundService {
      * method：2-银行汇款、4-其他（名称见 methodName，如支付宝）。
      */
     public CustomerRefundDO newWithdraw(Account a, LocalDate date, BigDecimal amount, BigDecimal actualCny, int method,
-                                        String methodName, String payeeAccount, String remark) {
+                                        String methodName, String payeeAccount, String remark, Integer bankAccountId) {
         CustomerRefundDO f = newRefund(FinanceConstants.REFUND_CREDIT_WITHDRAW, a.customerId(), a.businessUnitId(), date,
                 a.currencyCode(), amount, actualCny, method, methodName, payeeAccount, remark);
         f.setReason("");
+        f.setBankAccountId(refundAccount(method, bankAccountId, null));
+        periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);
         docLogs.add(DocumentType.TK, f.getId(), "登记", "余额提现：" + MoneyText.of(a.currencyCode(), amount)
                 + "，" + (StringUtils.hasText(methodName) ? methodName : FinanceConstants.REFUND_METHOD_NAMES.get(method)));
@@ -249,6 +257,7 @@ public class CustomerRefundService {
         if (f.getStatus() == FinanceConstants.RECORD_VOID) {
             throw new BizException("退款单已作废");
         }
+        periods.requireMoneyOpen(f.getRefundDate(), "作废");
         String w = why.length() > 200 ? why.substring(0, 200) : why;
         if (f.getCreditEntryId() != null) {
             CustomerCreditEntryDO e = ledger.require(f.getCreditEntryId());
@@ -262,6 +271,7 @@ public class CustomerRefundService {
         }
         f.setStatus(FinanceConstants.RECORD_VOID);
         f.setVoidReason(w);
+        f.setVoidedAt(java.time.LocalDateTime.now());
         refundMapper.updateById(f);
         // 由退款申请生成的退款单作废后，申请回到「待财务处理」（spec finance/refund-request）
         if (f.getRefundRequestId() != null) {
@@ -322,6 +332,9 @@ public class CustomerRefundService {
         requireSalesScope(f.getSoId());
         RefundVO vo = toVos(List.of(f)).get(0);
         vo.setItems(items(f, vo));
+        if (f.getBankAccountId() != null) {
+            vo.setBankAccountLabel(CashVoucherBuilder.accountLabel(bankAccountMapper.selectById(f.getBankAccountId())));
+        }
         vo.setFiles(attachments.listOf(AttachmentService.REFUND, id));
         vo.setRelated(related(f));
         vo.setLogs(docLogs.list(DocumentType.TK, id));
@@ -479,6 +492,38 @@ public class CustomerRefundService {
         return f;
     }
 
+    /**
+     * 退款账户（spec finance/customer-refund「退款账户」）：转客户余额不填；银行汇款、其他方式必选；
+     * 原路退回平台不选时取 fallback（最近一笔平台到账的收款账户）。选了的须是启用的公司账户。
+     */
+    private Integer refundAccount(int method, Integer requested, Integer fallback) {
+        if (method == FinanceConstants.REFUND_TO_CREDIT) {
+            return null;
+        }
+        if (requested != null) {
+            return bankAccountService.requireEnabled(requested).getId();
+        }
+        if (method == FinanceConstants.REFUND_PLATFORM) {
+            return fallback;
+        }
+        throw new BizException("请选择退款账户");
+    }
+
+    /** 原路退回默认的退款账户：最近一笔有收款账户的平台到账，没有平台到账时取最近一笔到账 */
+    public static Integer defaultAccount(List<com.zhul.erp.modules.sales.entity.PaymentReceiptDO> receipts) {
+        Comparator<com.zhul.erp.modules.sales.entity.PaymentReceiptDO> latest = Comparator
+                .comparing(com.zhul.erp.modules.sales.entity.PaymentReceiptDO::getReceiptDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(com.zhul.erp.modules.sales.entity.PaymentReceiptDO::getId);
+        List<com.zhul.erp.modules.sales.entity.PaymentReceiptDO> withAccount = receipts.stream()
+                .filter(r -> r.getBankAccountId() != null).toList();
+        return withAccount.stream()
+                .filter(r -> java.util.Objects.equals(r.getChannel(), com.zhul.erp.modules.sales.constants.SalesConstants.CHANNEL_ONLINE))
+                .max(latest)
+                .or(() -> withAccount.stream().max(latest))
+                .map(com.zhul.erp.modules.sales.entity.PaymentReceiptDO::getBankAccountId)
+                .orElse(null);
+    }
+
     private RefundableVO refundableOf(SalesOrderDO o, ReceiptPosition.Position pos) {
         // PI 转成的订单按 PI 的到账算可退，已退的也按同一 PI 下所有订单（含取消重转前的旧订单）算（audit BUS-003）。
         // 手动、补发、迁移订单的 pi_id 存 0，不是 PI，只算本单（audit BUS-041）
@@ -505,6 +550,7 @@ public class CustomerRefundService {
         vo.setSoNo(o.getSoNo());
         vo.setCurrencyCode(o.getCurrencyCode());
         vo.setReceived(goodsReceived);
+        vo.setDefaultBankAccountId(defaultAccount(pos.receipts()));
         vo.setRefunded(refunded);
         vo.setRefundable(goodsReceived.subtract(refunded).max(BigDecimal.ZERO));
         vo.setAverageRate(average);
@@ -642,6 +688,7 @@ public class CustomerRefundService {
             }
             vo.setMethodName(methodName);
             vo.setPayeeAccount(f.getPayeeAccount());
+            vo.setBankAccountId(f.getBankAccountId());
             vo.setRemark(f.getRemark());
             vo.setStatus(f.getStatus());
             vo.setVoidReason(f.getVoidReason());

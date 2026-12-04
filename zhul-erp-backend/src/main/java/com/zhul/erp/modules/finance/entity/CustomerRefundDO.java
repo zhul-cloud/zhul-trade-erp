@@ -38,6 +38,8 @@ public class CustomerRefundDO {
     /** 去向：1-原路退回平台、2-银行汇款、3-转客户余额、4-其他转出方式（支付宝、微信等，名称见 methodName） */
     private Integer method;
     private String methodName;
+    /** 退款账户（钱从哪个公司账户退出）；转客户余额为空 */
+    private Integer bankAccountId;
     /** 收款账户说明（余额提现） */
     private String payeeAccount;
     /** 对应的余额流水：转客户余额的转入、余额提现的提现 */
@@ -46,6 +48,7 @@ public class CustomerRefundDO {
     /** 1-有效、2-已作废 */
     private Integer status;
     private String voidReason;
+    private LocalDateTime voidedAt;
     /** 历史迁移（0-否、1-是）；迁移数据只读，见 MigratedGuard */
     private Integer migrated;
     private LocalDateTime deletedAt;

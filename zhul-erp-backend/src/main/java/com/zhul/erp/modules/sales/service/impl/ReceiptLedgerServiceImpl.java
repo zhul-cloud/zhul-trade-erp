@@ -56,6 +56,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
     private final BankAccountMapper bankAccountMapper;
     private final ReceiptDocs receiptDocs;
     private final PaymentReceiptMapper receiptMapper;
+    private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
     private final ProformaInvoiceMapper piMapper;
     private final CustomerMapper customerMapper;
     private final PiStore store;
@@ -130,6 +131,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         r.setVoidReason("");
         r.setOperatorId(currentUserId());
         receiptDocs.number(r);
+        periods.requireMoneyOpen(r.getReceiptDate(), "登记");
         receiptMapper.insert(r);
         receiptDocs.log(r, "登记", "未认领到账：" + ReceiptDocs.money(r) + (r.getPayer().isEmpty() ? "" : "，付款人 " + r.getPayer()));
         Map<String, Object> after = new LinkedHashMap<>();
@@ -211,8 +213,10 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
             throw new BizException("这笔到账已作废");
         }
         fxRates.requireNotSettled(r);
+        periods.requireMoneyOpen(r.getReceiptDate(), "作废");
         r.setStatus(SalesConstants.RECORD_VOID);
         r.setVoidReason(trim(why, 200));
+        r.setVoidedAt(java.time.LocalDateTime.now());
         receiptMapper.updateById(r);
         receiptDocs.log(r, "作废", r.getVoidReason());
         logService.recordOperateLog(SalesConstants.MENU_RECEIPTS, "作废未认领到账",

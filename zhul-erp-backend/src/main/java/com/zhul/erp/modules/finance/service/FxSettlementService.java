@@ -72,6 +72,7 @@ public class FxSettlementService {
     private final DocumentNumberService documentNumberService;
     private final LogService logService;
     private final FxRates fxRates;
+    private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
     private final ReceiptRows receiptRows;
     private final BusinessUnitService businessUnitService;
     private final com.zhul.erp.modules.attachment.service.AttachmentService attachments;
@@ -137,6 +138,7 @@ public class FxSettlementService {
         s.setVoidReason("");
         s.setVoidedBy("");
         s.setIdempotencyKey(req.getIdempotencyKey());
+        periods.requireMoneyOpen(s.getSettleDate(), "登记");
         settlementMapper.insert(s);
 
         // 先进先出：按到账日期、登记先后分摊；人民币按汇率折算，手续费按分摊的结汇金额比例分，尾差都放在最后一笔
@@ -214,6 +216,7 @@ public class FxSettlementService {
             a.setDeletedAt(now);
             allocationMapper.updateById(a);
         }
+        periods.requireMoneyOpen(s.getSettleDate(), "作废");
         s.setStatus(FinanceConstants.FX_VOID);
         s.setVoidReason(why.length() > 200 ? why.substring(0, 200) : why);
         s.setVoidedBy(SecurityUtils.getCurrentUsername());

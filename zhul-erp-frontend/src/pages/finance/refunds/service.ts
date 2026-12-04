@@ -32,6 +32,7 @@ export const refundMethodTone = (method?: number) => {
 /** 退款单类型：售后退款冲减订单利润，余额提现不影响利润 */
 export const REFUND_TYPE_AFTER_SALES = 1;
 export const REFUND_TYPE_WITHDRAW = 2;
+export const REFUND_PLATFORM = 1;
 export const REFUND_TO_CREDIT = 3;
 
 export interface Refund {
@@ -61,6 +62,9 @@ export interface Refund {
   method: number;
   methodName?: string;
   payeeAccount?: string;
+  /** 退款账户（钱从哪个公司账户退出）；本功能上线前的退款单为空 */
+  bankAccountId?: number;
+  bankAccountLabel?: string;
   remark?: string;
   /** 1-有效、2-已作废 */
   status: number;
@@ -90,6 +94,8 @@ export interface Refundable {
   creditRate: number;
   /** 有平台收款：只能原路退回 */
   platformOnly: boolean;
+  /** 原路退回平台时默认的退款账户：最近一笔平台到账的收款账户 */
+  defaultBankAccountId?: number;
 }
 
 /** 登记退款时可选的订单：有效且已有到账；refundable 为 0 表示已全部退完 */
@@ -144,6 +150,7 @@ export const refundApi = {
     amount: number;
     amountCny?: number;
     method: number;
+    bankAccountId?: number;
     remark?: string;
     attachmentIds: number[];
     afterSalesId?: number;
@@ -297,6 +304,7 @@ export const refundRequestApi = {
       amount: number;
       amountCny?: number;
       method: number;
+      bankAccountId?: number;
       remark?: string;
       attachmentIds: number[];
     },

@@ -11,7 +11,7 @@ import React from 'react';
 import Vouchers from './vouchers';
 import VoucherDetail from './vouchers/detail';
 
-/** openspec inventory-vouchers 4.1–4.3：业务凭证月份列表、月份详情、导出确认、科目设置 */
+/** openspec inventory-vouchers 4.1–4.3、finance-vouchers-cash 5.1–5.2：业务凭证月份列表、月份详情、导出确认、科目设置 */
 let mockAccess: Record<string, boolean> = {};
 let mockParams: Record<string, string> = { month: '2026-12' };
 jest.mock('@umijs/max', () => {
@@ -60,6 +60,10 @@ const months = [
     debitTotal: 41208.5,
     currencyCode: 'CNY',
     reconDiff: 0,
+    cashGenerated: true,
+    cashReconDiff: 0,
+    exportedVoucherCount: 10,
+    exportableVoucherCount: 10,
     exportCount: 1,
     exportedByName: '张敏',
     exportedAt: '2027-02-03T10:20:00',
@@ -71,7 +75,23 @@ const months = [
     debitTotal: 41976,
     currencyCode: 'CNY',
     reconDiff: 0,
+    cashGenerated: false,
+    exportedVoucherCount: 0,
+    exportableVoucherCount: 12,
     exportCount: 0,
+  },
+  {
+    month: '2026-10',
+    generated: true,
+    voucherCount: 10,
+    debitTotal: 30000,
+    currencyCode: 'CNY',
+    reconDiff: 0,
+    cashGenerated: true,
+    cashReconDiff: 12.5,
+    exportedVoucherCount: 6,
+    exportableVoucherCount: 10,
+    exportCount: 1,
   },
   { month: '2026-11', generated: false, currencyCode: 'CNY' },
 ];
@@ -83,6 +103,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   generatedByName: '李会计',
   generatedAt: '2027-01-02T09:00:00',
   exportCount: 0,
+  exportableVoucherCount: 2,
   recon: {
     openingAmount: 54289.88,
     stockNetAmount: 2946,
@@ -166,15 +187,20 @@ const detail = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-it('月份列表：未导出、已导出、还没有凭证三种状态；没有权限不显示生成与导出', async () => {
+it('月份列表：未导出、部分导出、已导出、还没有凭证；收付款核对；没有权限不显示生成与导出', async () => {
   mockApi(() => months);
   mount(Vouchers);
   expect(await screen.findByText('2027-01')).toBeTruthy();
   expect(screen.getByText('已导出')).toBeTruthy();
   expect(screen.getByText('未导出')).toBeTruthy();
+  expect(screen.getByText('部分导出')).toBeTruthy();
   expect(screen.getByText('还没有凭证')).toBeTruthy();
-  expect(screen.getAllByText('相符').length).toBe(2);
+  expect(screen.getByText('未生成')).toBeTruthy();
+  expect(screen.getByText('差 12.50')).toBeTruthy();
+  // 库存核对 3 个月份相符，收付款核对 2027-01 相符
+  expect(screen.getAllByText('相符').length).toBe(4);
   expect(screen.queryByRole('button', { name: /生成凭证/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /生成收付款凭证/ })).toBeNull();
   expect(screen.queryByRole('button', { name: '导出' })).toBeNull();
   expect(screen.getByText('2026-12').closest('a')?.getAttribute('href')).toBe(
     '/finance/vouchers/2026-12',
@@ -188,9 +214,9 @@ it('月份列表：上线前结账的月份手动生成凭证', async () => {
   );
   mount(Vouchers);
   await screen.findByText('2026-11');
-  expect(screen.getAllByRole('button', { name: '导出' }).length).toBe(2);
+  expect(screen.getAllByRole('button', { name: '导出' }).length).toBe(3);
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /生成凭证/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^生成凭证/ }));
   });
   await waitFor(() =>
     expect(calls).toContainEqual(
@@ -205,13 +231,12 @@ it('月份列表：上线前结账的月份手动生成凭证', async () => {
 it('月份详情：核对算式、未设科目提示、类别筛选、展开分录、单号打开来源单据', async () => {
   mockApi(() => detail());
   mount(VoucherDetail);
-  expect(await screen.findByText('核对相符')).toBeTruthy();
-  expect(screen.getByText('CNY 54,289.88')).toBeTruthy();
-  expect(screen.getByText('CNY 57,315.88')).toBeTruthy();
+  expect(await screen.findByText('库存核对')).toBeTruthy();
+  expect(screen.getByText('相符')).toBeTruthy();
+  expect(screen.getByText('54,289.88')).toBeTruthy();
+  expect(screen.getByText('57,315.88')).toBeTruthy();
   expect(screen.getByText(/不扣退货入库/)).toBeTruthy();
-  expect(
-    screen.getByText('「其他出库 · 货损」还没有设置科目，设置后才能导出'),
-  ).toBeTruthy();
+  expect(screen.getByText('「其他出库 · 货损」还没有设置科目')).toBeTruthy();
   expect(
     screen.getByText('RC20261205001').closest('a')?.getAttribute('href'),
   ).toBe('/warehouse/receipts/7');
@@ -239,7 +264,152 @@ it('月份详情：核对不相符时显示差额', async () => {
   );
   mount(VoucherDetail);
   expect(await screen.findByText('差 15.88')).toBeTruthy();
-  expect(screen.queryByText('核对相符')).toBeNull();
+  expect(screen.queryByText('相符')).toBeNull();
+});
+
+const cashDetail = () =>
+  detail({
+    missingItems: [],
+    cashGenerated: true,
+    cashGeneratedAt: '2027-01-02T09:00:00',
+    exportedVoucherCount: 1,
+    missingAccounts: [
+      {
+        bankAccountId: 5,
+        label: '法人 · 招商银行 CNY ****1234',
+        voucherCount: 1,
+      },
+    ],
+    cashRecon: {
+      diff: 0,
+      rows: [
+        {
+          category: 5,
+          categoryName: '收款',
+          voucherAmount: 70858,
+          noVoucherAmount: 5000,
+          docAmount: 75858,
+          diff: 0,
+        },
+      ],
+      noVoucherDocs: [
+        {
+          category: 5,
+          categoryName: '收款',
+          docType: 'SK',
+          docId: 31,
+          docNo: 'SK20261028004',
+          date: '2026-12-02',
+          reason: '历史迁移',
+          voided: false,
+          currencyCode: 'USD',
+          origAmount: 704.23,
+          amountCny: 5000,
+        },
+      ],
+    },
+    categoryCounts: { 1: 1, 3: 1, 7: 1 },
+    vouchers: [
+      ...(detail().vouchers as unknown[]),
+      {
+        id: 3,
+        voucherDate: '2026-12-18',
+        category: 7,
+        categoryName: '结汇',
+        sourceDocType: 'JH',
+        sourceDocId: 12,
+        sourceDocNo: 'FX20261218001',
+        bizType: 'FX_SETTLE',
+        summary: '结汇 FX20261218001 USD 10,000.00',
+        action: '结汇',
+        partnerText: 'USD 10,000.00',
+        debitTotal: 70800,
+        exportedAt: '2027-01-03T10:00:00',
+        entries: [
+          {
+            itemKey: 'BANK',
+            itemName: '银行存款',
+            accountCode: '100201',
+            accountName: '银行存款-招行人民币',
+            currencyCode: 'CNY',
+            origAmount: 71700,
+            exchangeRate: 1,
+            debit: 71700,
+          },
+          {
+            itemKey: 'FX_GAIN',
+            itemName: '财务费用 · 汇兑损益',
+            accountCode: '660303',
+            accountName: '财务费用-汇兑损益',
+            currencyCode: 'CNY',
+            origAmount: -900,
+            exchangeRate: 1,
+            debit: -900,
+          },
+          {
+            itemKey: 'BANK',
+            itemName: '银行存款',
+            accountCode: '100202',
+            accountName: '银行存款-招行美元',
+            partnerType: 5,
+            partnerId: 8,
+            partnerName: '招商银行 USD ****8801',
+            currencyCode: 'USD',
+            origAmount: 10000,
+            exchangeRate: 7.08,
+            credit: 70800,
+          },
+        ],
+      },
+    ],
+  });
+
+it('月份详情：收付款核对、不生成凭证的单据、缺科目的公司账户、外币分录与汇兑收益', async () => {
+  mockApi(() => cashDetail());
+  mount(VoucherDetail);
+  expect(await screen.findByText('收付款核对')).toBeTruthy();
+  expect(screen.getByText('75,858.00')).toBeTruthy();
+  expect(screen.getByText('不生成凭证的单据 1 张')).toBeTruthy();
+  expect(
+    screen.getByText('SK20261028004').closest('a')?.getAttribute('href'),
+  ).toBe('/finance/receipts/31');
+  expect(
+    screen.getByText('公司账户「法人 · 招商银行 CNY ****1234」还没有设置科目'),
+  ).toBeTruthy();
+  // 2 张库存凭证 1 张导出过：部分导出；收付款凭证暂不导出，不计入导出状态
+  expect(screen.getByText('部分导出')).toBeTruthy();
+  expect(screen.getAllByText('暂不导出').length).toBeGreaterThan(0);
+  expect(
+    screen.getByText('FX20261218001').closest('a')?.getAttribute('href'),
+  ).toBe('/finance/fx-settlements/12');
+  await act(async () => {
+    fireEvent.click(screen.getByText('2026-12-18'));
+  });
+  expect(await screen.findByText('USD 10,000.00 × 7.080000 账面')).toBeTruthy();
+  expect(screen.getByText('收益')).toBeTruthy();
+});
+
+it('月份详情：上线前结账的月份补生成收付款凭证', async () => {
+  mockAccess = { 'finance:voucher:export': true };
+  const calls = mockApi((c) =>
+    c.url.endsWith('/generate-cash')
+      ? cashDetail()
+      : detail({ missingItems: [], cashGenerated: false }),
+  );
+  mount(VoucherDetail);
+  const btn = await screen.findByRole('button', { name: /生成收付款凭证/ });
+  await act(async () => {
+    fireEvent.click(btn);
+  });
+  await waitFor(() =>
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        url: '/api/v1/finance/vouchers/months/2026-12/generate-cash',
+        method: 'POST',
+      }),
+    ),
+  );
+  expect(await screen.findByText('收付款核对')).toBeTruthy();
 });
 
 it('导出：已经导出过的月份确认后带 confirmed 再导出', async () => {
@@ -314,6 +484,8 @@ it('科目设置：只提交改过的业务项', async () => {
   const calls = mockApi((c) => {
     if (c.url.endsWith('/accounts')) return accounts;
     if (c.url.endsWith('/suppliers')) return [];
+    if (c.url.endsWith('/customers')) return [];
+    if (c.url.endsWith('/bank-accounts')) return [];
     return months;
   });
   mount(Vouchers);
@@ -348,4 +520,210 @@ it('科目设置：只提交改过的业务项', async () => {
       }),
     ),
   );
+});
+
+it('科目设置：公司账户的 T+ 科目，未设置的个数显示在页签上，只提交改过的', async () => {
+  mockAccess = { 'finance:voucher:account': true };
+  const banks = [
+    {
+      bankAccountId: 8,
+      label: '招商银行 USD ****8801',
+      bankName: '招商银行',
+      accountName: '福唯',
+      accountType: 1,
+      payChannel: 1,
+      currencyCode: 'USD',
+      accountNoMasked: '****8801',
+      accountCode: '100202',
+      accountTitle: '银行存款-招行美元',
+    },
+    {
+      bankAccountId: 5,
+      label: '法人 · 招商银行 CNY ****1234',
+      bankName: '招商银行',
+      accountName: '法人',
+      accountType: 2,
+      payChannel: 1,
+      currencyCode: 'CNY',
+      accountNoMasked: '****1234',
+      accountCode: '',
+      accountTitle: '',
+    },
+  ];
+  const calls = mockApi((c) => {
+    if (c.url.endsWith('/accounts')) return [];
+    if (c.url.endsWith('/bank-accounts')) return banks;
+    if (c.url.endsWith('/suppliers') || c.url.endsWith('/customers')) return [];
+    return months;
+  });
+  mount(Vouchers);
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /科目设置/ }));
+  });
+  const tab = await screen.findByRole('tab', { name: /公司账户/ });
+  expect(tab.textContent).toContain('1');
+  await act(async () => {
+    fireEvent.click(tab);
+  });
+  // 每行标对公 / 对私，没设科目的挂「未设置」
+  expect(screen.getByText('对私')).toBeTruthy();
+  expect(screen.getByText('未设置')).toBeTruthy();
+  await act(async () => {
+    fireEvent.change(
+      screen.getByLabelText('法人 · 招商银行 CNY ****1234科目编码'),
+      { target: { value: '100203' } },
+    );
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+  });
+  await waitFor(() =>
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        url: '/api/v1/finance/vouchers/bank-accounts',
+        method: 'PUT',
+        data: {
+          items: [
+            { bankAccountId: 5, accountCode: '100203', accountTitle: '' },
+          ],
+        },
+      }),
+    ),
+  );
+});
+
+// ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview 3.1–3.2）
+
+it('月份列表：未结账月份的预览行显示问题数，点「预览」进入；预览失败显示原因', async () => {
+  mockAccess = { 'finance:voucher:export': true };
+  mockApi(() => [
+    {
+      month: '2027-03',
+      generated: false,
+      preview: true,
+      voucherCount: 14,
+      debitTotal: 212906.4,
+      issueCount: 3,
+      currencyCode: 'CNY',
+    },
+    {
+      month: '2027-02',
+      generated: false,
+      preview: true,
+      previewError: '业务凭证借贷不平：收款 SK-1',
+      currencyCode: 'CNY',
+    },
+    ...months,
+  ]);
+  mount(Vouchers);
+  expect(await screen.findByText('3 个问题')).toBeTruthy();
+  expect(screen.getAllByText('未结账').length).toBe(2);
+  expect(screen.getByText('14 张')).toBeTruthy();
+  // Pill 的文字包在省略号用的内层 span 里，悬停提示在外层（UI-139）
+  expect(
+    screen.getByText('预览失败').closest('[title]')?.getAttribute('title'),
+  ).toBe('业务凭证借贷不平：收款 SK-1');
+  const links = screen.getAllByText('预览');
+  expect(links[0].closest('a')?.getAttribute('href')).toBe(
+    '/finance/vouchers/2027-03',
+  );
+  // 预览行没有生成、导出按钮：导出只出现在 3 个已结账月份
+  expect(screen.getAllByRole('button', { name: '导出' }).length).toBe(3);
+});
+
+const previewDetail = (over: Record<string, unknown> = {}) => ({
+  ...cashDetail(),
+  ...{
+    preview: true,
+    previewAt: '2027-03-04T15:32:00',
+    generatedAt: undefined,
+    issueCount: 3,
+    missingItemVoucherCounts: { '其他出库 · 货损': 1 },
+    missingItems: ['其他出库 · 货损'],
+    cashRecon: {
+      diff: 0,
+      rows: [],
+      noVoucherDocs: [
+        {
+          category: 8,
+          categoryName: '客户退款',
+          docType: 'TK',
+          docId: 41,
+          docNo: 'TK20270303001',
+          date: '2027-03-03',
+          reason: '缺少退款账户',
+          voided: false,
+          issue: true,
+          currencyCode: 'USD',
+          origAmount: 140,
+          amountCny: 1000,
+        },
+        {
+          category: 5,
+          categoryName: '收款',
+          docType: 'SK',
+          docId: 31,
+          docNo: 'SK20261028004',
+          date: '2027-03-02',
+          reason: '历史迁移',
+          voided: false,
+          issue: false,
+          currencyCode: 'USD',
+          origAmount: 704.23,
+          amountCny: 5000,
+        },
+      ],
+    },
+  },
+  ...over,
+});
+
+it('月份详情预览：问题清单、没有导出、刷新重新计算', async () => {
+  mockAccess = { 'finance:voucher:export': true };
+  mockParams = { month: '2027-03' };
+  const calls = mockApi(() => previewDetail());
+  mount(VoucherDetail);
+  expect(await screen.findByText('结账前要处理的问题')).toBeTruthy();
+  expect(screen.getByText('未结账 · 预览')).toBeTruthy();
+  expect(screen.getByText(/按当前单据实时计算，结账时正式生成/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      '公司账户「法人 · 招商银行 CNY ****1234」没有设置 T+ 科目',
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText('业务项「其他出库 · 货损」没有设置 T+ 科目'),
+  ).toBeTruthy();
+  expect(screen.getAllByText('去设置').length).toBe(2);
+  expect(screen.getByText(/缺少退款账户，结账时不会生成凭证/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: '打开退款单' })).toBeTruthy();
+  // 历史迁移不算问题；已结账月份的缺科目提示条不再出现
+  expect(screen.queryByText(/历史迁移，结账时不会生成凭证/)).toBeNull();
+  expect(screen.queryByText(/还没有设置科目/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /导出 T\+/ })).toBeNull();
+  expect(screen.queryByText('暂不导出')).toBeNull();
+
+  const before = calls.length;
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
+  });
+  expect(calls.length).toBe(before + 1);
+});
+
+it('月份详情预览：没有问题时给去库存月结的入口', async () => {
+  mockAccess = { financePeriods: true };
+  mockParams = { month: '2027-03' };
+  mockApi(() =>
+    previewDetail({
+      issueCount: 0,
+      missingItems: [],
+      missingAccounts: [],
+      cashRecon: { diff: 0, rows: [], noVoucherDocs: [] },
+    }),
+  );
+  mount(VoucherDetail);
+  expect(
+    await screen.findByText('没有要处理的问题，结账时会按这些凭证生成'),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: '去库存月结' })).toBeTruthy();
 });

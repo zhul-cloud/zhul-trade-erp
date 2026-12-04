@@ -85,6 +85,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private final BankAccountMapper bankAccountMapper;
     private final ReceiptDocs receiptDocs;
     private final PaymentReceiptMapper receiptMapper;
+    private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
     private final SysConfigMapper sysConfigMapper;
     private final PiStore store;
     private final PiSummary summary;
@@ -392,6 +393,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setVoidReason("");
         r.setOperatorId(currentUserId());
         receiptDocs.number(r);
+        periods.requireMoneyOpen(r.getReceiptDate(), "登记");
         receiptMapper.insert(r);
         receiptDocs.log(r, "登记", "确认到账 " + o.no() + "：" + ReceiptDocs.money(r) + (slip == null ? "" : "，对应 " + slip.getReceiptDate() + " 的水单"));
         refresh(o);
@@ -446,8 +448,10 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         // 与结汇分摊互斥：重新加锁读取已结汇金额
         r = receiptMapper.selectOne(new LambdaQueryWrapper<PaymentReceiptDO>().eq(PaymentReceiptDO::getId, r.getId()).last("FOR UPDATE"));
         fxRates.requireNotSettled(r);
+        periods.requireMoneyOpen(r.getReceiptDate(), "作废");
         r.setStatus(SalesConstants.RECORD_VOID);
         r.setVoidReason(trim(why, 200));
+        r.setVoidedAt(java.time.LocalDateTime.now());
         receiptMapper.updateById(r);
         receiptDocs.log(r, "作废", r.getVoidReason());
         refresh(o);
@@ -538,6 +542,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setVoidReason("");
         r.setOperatorId(currentUserId());
         receiptDocs.number(r);
+        periods.requireMoneyOpen(r.getReceiptDate(), "登记");
         receiptMapper.insert(r);
         receiptDocs.log(r, "登记", "平台收款 " + o.no() + "：" + ReceiptDocs.money(r) + "，平台订单号 " + orderNo);
         refresh(o);

@@ -35,6 +35,7 @@ public final class ReceiptMoney {
         r.setPlatformFee(fee);
         r.setNetAmount(net);
         r.setExchangeRate(rate);
+        r.setBookRate(rate);
         r.setNetAmountCny(net.multiply(rate).setScale(2, RoundingMode.HALF_UP));
         r.setAmountCny(amount.multiply(rate).setScale(2, RoundingMode.HALF_UP));
     }
@@ -62,6 +63,7 @@ public final class ReceiptMoney {
         r.setPlatformFee(BigDecimal.ZERO);
         r.setNetAmount(amount);
         r.setExchangeRate(cny.divide(amount, 6, RoundingMode.HALF_UP));
+        r.setBookRate(r.getExchangeRate());
         r.setAmountCny(cny);
         r.setNetAmountCny(cny);
     }
