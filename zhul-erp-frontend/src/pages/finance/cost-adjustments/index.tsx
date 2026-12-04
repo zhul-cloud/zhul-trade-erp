@@ -47,6 +47,12 @@ const thisMonth = () => dayjs().format('YYYY-MM');
 /** 流水类列表默认看近 30 天（用户决定 2，UI-139 第 4 批；后端按调整日期查） */
 const defaultRange = () => recentDays(30);
 
+/** 所属月份的首末两天：调整单的所属月份就是调整日期所在月，两个条件互斥，选了月份就按这个月的日期查 */
+const monthRange = (month: Dayjs): [Dayjs, Dayjs] => [
+  month.startOf('month'),
+  month.endOf('month'),
+];
+
 const isDefaultRange = (range?: [Dayjs, Dayjs] | null) => {
   if (!range) return false;
   const [a, b] = defaultRange();
@@ -257,7 +263,12 @@ const CostAdjustmentsPage: React.FC = () => {
         initialValues={{ range: filters.range }}
         onSearch={(v) => {
           const month = v.month as Dayjs | undefined;
-          const range = v.range as [Dayjs, Dayjs] | null | undefined;
+          // 选了所属月份时，调整日期换成这个月的首末两天，否则会和默认的近 30 天叠加成空表
+          let range = v.range as [Dayjs, Dayjs] | null | undefined;
+          if (month) {
+            range = monthRange(month);
+            form.setFieldsValue({ range });
+          }
           setFilters((f) => ({
             keyword: v.keyword as string | undefined,
             range: range?.[0] && range[1] ? range : null,
@@ -282,6 +293,9 @@ const CostAdjustmentsPage: React.FC = () => {
                 picker="month"
                 placeholder="全部月份"
                 style={{ width: '100%' }}
+                onChange={(m: Dayjs | null) => {
+                  if (m) form.setFieldsValue({ range: monthRange(m) });
+                }}
               />
             </Form.Item>
           </FilterField>
@@ -304,6 +318,8 @@ const CostAdjustmentsPage: React.FC = () => {
               id={{ start: 'ca-range' }}
               style={{ width: '100%' }}
               presets={RANGE_PRESETS}
+              // 改了日期范围就不再按所属月份查（两者互斥）
+              onChange={() => form.setFieldsValue({ month: undefined })}
             />
           </Form.Item>
         </FilterField>

@@ -351,26 +351,32 @@ public class AfterSalesService {
      * 未完成的采购退货单、没处理完的退款申请、还没出运的补发订单。详情页据此禁用「结案」并列出，结案时用同一套规则再查一次。
      */
     public List<AfterSalesVO.CloseBlocker> closeBlockers(Long id) {
+        return closeBlockers(id, returnsOf(id), receiptsOf(id), purchaseReturnsOf(id), requestsOf(id));
+    }
+
+    /** 同上；详情页已经查过的退货、入库、采购退货、退款申请直接传进来，不再各查一遍 */
+    private List<AfterSalesVO.CloseBlocker> closeBlockers(Long id, List<SalesReturnDO> returns, List<ReturnReceiptDO> receipts,
+                                                          List<PurchaseReturnDO> purchaseReturns, List<RefundRequestDO> requests) {
         List<AfterSalesVO.CloseBlocker> out = new ArrayList<>(8);
-        for (SalesReturnDO r : returnsOf(id)) {
+        for (SalesReturnDO r : returns) {
             if (r.getStatus() == AfterSalesConstants.RT_CONFIRMING || r.getStatus() == AfterSalesConstants.RT_PENDING) {
                 String state = AfterSalesConstants.RT_STATUS_NAMES.get(r.getStatus());
                 out.add(blocker("SALES_RETURN", r.getId(), r.getReturnNo(), state, "销售退货单 " + r.getReturnNo() + " " + state));
             }
         }
-        for (ReturnReceiptDO rr : receiptsOf(id)) {
+        for (ReturnReceiptDO rr : receipts) {
             if (rr.getStatus() == AfterSalesConstants.RR_RECEIVED) {
                 out.add(blocker("RETURN_RECEIPT", rr.getId(), rr.getReceiptNo(), "还有数量没处理去向",
                         "退货入库单 " + rr.getReceiptNo() + " 还有数量没处理去向"));
             }
         }
-        for (PurchaseReturnDO p : purchaseReturnsOf(id)) {
+        for (PurchaseReturnDO p : purchaseReturns) {
             if (p.getStatus() == PurchaseReturnConstants.PENDING || p.getStatus() == PurchaseReturnConstants.SHIPPED) {
                 out.add(blocker("PURCHASE_RETURN", p.getId(), p.getReturnNo(), PurchaseReturnConstants.STATUS_NAMES.get(p.getStatus()),
                         "采购退货单 " + p.getReturnNo() + " 还没完成"));
             }
         }
-        for (RefundRequestDO q : requestsOf(id)) {
+        for (RefundRequestDO q : requests) {
             if (q.getStatus() == FinanceConstants.RQ_PENDING_RECEIPT || q.getStatus() == FinanceConstants.RQ_PENDING_APPROVAL
                     || q.getStatus() == FinanceConstants.RQ_PENDING_FINANCE) {
                 out.add(blocker("REFUND_REQUEST", q.getId(), q.getRequestNo(), FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()),
@@ -607,7 +613,8 @@ public class AfterSalesService {
                                 .isNull(SalesReturnItemDO::getDeletedAt))
                 .stream().collect(Collectors.groupingBy(SalesReturnItemDO::getReturnId));
         // 一张销售退货单只有一张有效的退货入库单；作废后留着的作废单只在没有有效单时显示
-        Map<Long, ReturnReceiptDO> receipts = receiptsOf(id).stream()
+        List<ReturnReceiptDO> receiptRows = receiptsOf(id);
+        Map<Long, ReturnReceiptDO> receipts = receiptRows.stream()
                 .collect(Collectors.toMap(ReturnReceiptDO::getSalesReturnId, rr -> rr, (x, y) -> x.getStatus() == AfterSalesConstants.RR_VOID ? y : x));
         vo.setReturns(returns.stream().map(r -> {
             AfterSalesVO.ReturnBrief x = new AfterSalesVO.ReturnBrief();
@@ -634,7 +641,8 @@ public class AfterSalesService {
                         .isNull(SalesReturnDispositionDO::getDeletedAt));
         vo.setReturnCreditCny(disps.stream().map(SalesReturnDispositionDO::getCostCny).reduce(BigDecimal.ZERO, BigDecimal::add));
         vo.setReturnFreightCny(disps.stream().map(SalesReturnDispositionDO::getFreightCny).reduce(BigDecimal.ZERO, BigDecimal::add));
-        vo.setPurchaseReturns(purchaseReturnsOf(id).stream().map(p -> {
+        List<PurchaseReturnDO> purchaseReturns = purchaseReturnsOf(id);
+        vo.setPurchaseReturns(purchaseReturns.stream().map(p -> {
             ReturnVO.DocBrief b = new ReturnVO.DocBrief();
             b.setId(p.getId());
             b.setNo(p.getReturnNo());
@@ -642,7 +650,8 @@ public class AfterSalesService {
             b.setStatusName(PurchaseReturnConstants.STATUS_NAMES.get(p.getStatus()));
             return b;
         }).toList());
-        vo.setRequests(requestsOf(id).stream().map(q -> {
+        List<RefundRequestDO> requests = requestsOf(id);
+        vo.setRequests(requests.stream().map(q -> {
             AfterSalesVO.RequestBrief x = new AfterSalesVO.RequestBrief();
             x.setId(q.getId());
             x.setRequestNo(q.getRequestNo());
@@ -677,7 +686,7 @@ public class AfterSalesService {
         vo.setExpenseCny(expenses.stream().map(ExpenseDO::getAmountCny).reduce(BigDecimal.ZERO, BigDecimal::add));
         vo.setReplacements(replacementOrders.briefs(id));
         boolean active = a.getStatus() == AfterSalesConstants.AS_OPEN || a.getStatus() == AfterSalesConstants.AS_WAITING;
-        vo.setCloseBlockers(active ? closeBlockers(id) : List.of());
+        vo.setCloseBlockers(active ? closeBlockers(id, returns, receiptRows, purchaseReturns, requests) : List.of());
         return vo;
     }
 

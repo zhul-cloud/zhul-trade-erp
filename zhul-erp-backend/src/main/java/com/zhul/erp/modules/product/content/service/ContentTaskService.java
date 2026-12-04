@@ -464,24 +464,50 @@ public class ContentTaskService {
             }
             vo.getPlatformContents().put(platform.code(), c);
         }
-        vo.setKeywordLibrary(keywordLibrary(keywords, uses, enabled));
-        // 「依据」里的资料包编号换成名称：取这个商品最近一次资料包上传的原文（资料包属于全局商品库，各公司都能看）
-        if (keywords.stream().anyMatch(k -> StringUtils.hasText(k.getBasis()))) {
-            Map<String, String> names = ContentV2Parser.basisNames(latestFactsText(productId));
-            vo.getKeywordLibrary().forEach(k -> k.setBasis(ContentV2Parser.resolveBasis(k.getBasis(), names)));
-        }
+        vo.setKeywordLibrary(keywordLibrary(keywords, uses, enabled, basisResolver(productId, keywords)));
     }
 
-    /** 商品最近一次资料包上传的原文；没有时为 null */
-    private String latestFactsText(Long productId) {
-        ProductContentImportDO imp = importMapper.selectOne(new LambdaQueryWrapper<ProductContentImportDO>()
-                .select(ProductContentImportDO::getId, ProductContentImportDO::getRawText)
-                .eq(ProductContentImportDO::getProductId, productId)
-                .eq(ProductContentImportDO::getPackageType, ContentConstants.TYPE_FACTS)
-                .isNull(ProductContentImportDO::getDeletedAt)
-                .orderByDesc(ProductContentImportDO::getId)
-                .last("LIMIT 1"));
-        return imp == null ? null : imp.getRawText();
+    /**
+     * 「依据」里的资料包编号换成名称。资料包重新上传后编号对应的项目可能变了，所以每个词按它所在营销包导入之前
+     * 最近一次资料包的原文解析；找不到更早的（历史数据没记导入）时用最近一次。资料包属于全局商品库，各公司都能看。
+     */
+    private Function<ProductKeywordDO, String> basisResolver(Long productId, List<ProductKeywordDO> keywords) {
+        if (keywords.stream().noneMatch(k -> StringUtils.hasText(k.getBasis()))) {
+            return ProductKeywordDO::getBasis;
+        }
+        List<Long> factsIds = importMapper.selectList(new LambdaQueryWrapper<ProductContentImportDO>()
+                        .select(ProductContentImportDO::getId)
+                        .eq(ProductContentImportDO::getProductId, productId)
+                        .eq(ProductContentImportDO::getPackageType, ContentConstants.TYPE_FACTS)
+                        .isNull(ProductContentImportDO::getDeletedAt)
+                        .orderByDesc(ProductContentImportDO::getId))
+                .stream().map(ProductContentImportDO::getId).toList();
+        if (factsIds.isEmpty()) {
+            return ProductKeywordDO::getBasis;
+        }
+        Map<Long, Map<String, String>> names = new HashMap<>();
+        return k -> {
+            if (!StringUtils.hasText(k.getBasis())) {
+                return k.getBasis();
+            }
+            Map<String, String> map = names.computeIfAbsent(factsImportFor(factsIds, k.getImportId()), id -> {
+                ProductContentImportDO imp = importMapper.selectById(id);
+                return ContentV2Parser.basisNames(imp == null ? null : imp.getRawText());
+            });
+            return ContentV2Parser.resolveBasis(k.getBasis(), map);
+        };
+    }
+
+    /** 关键词对应的资料包导入：导入编号不大于关键词所在导入的最近一次；没有时取最近一次。factsIdsDesc 按编号倒序、非空 */
+    public static Long factsImportFor(List<Long> factsIdsDesc, Long keywordImportId) {
+        if (keywordImportId != null) {
+            for (Long id : factsIdsDesc) {
+                if (id <= keywordImportId) {
+                    return id;
+                }
+            }
+        }
+        return factsIdsDesc.get(0);
     }
 
     /**
@@ -490,7 +516,8 @@ public class ContentTaskService {
      */
     static List<ProductContentVO.LibraryKeyword> keywordLibrary(List<ProductKeywordDO> keywords,
                                                                  List<ProductKeywordUseDO> uses,
-                                                                 Set<MarketingPlatform> enabled) {
+                                                                 Set<MarketingPlatform> enabled,
+                                                                 Function<ProductKeywordDO, String> basis) {
         Map<Long, Set<MarketingPlatform>> used = new HashMap<>();
         for (ProductKeywordUseDO u : uses) {
             MarketingPlatform platform = MarketingPlatform.of(u.getPlatform());
@@ -505,7 +532,7 @@ public class ContentTaskService {
             row.setTier(k.getTier());
             row.setCategory(k.getCategory());
             row.setIntent(k.getIntent());
-            row.setBasis(k.getBasis());
+            row.setBasis(basis.apply(k));
             used.getOrDefault(k.getId(), Set.of()).stream().sorted().forEach(p -> row.getPlatforms().add(p.code()));
             result.add(row);
         }

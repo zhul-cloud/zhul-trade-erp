@@ -150,7 +150,7 @@ public class RefundRequestService {
         List<SaveRefundRequestApply.Line> lines = req.getLines() == null ? List.of() : req.getLines();
         if (!lines.isEmpty() && lines.stream().map(l -> l.getAmount().setScale(2, RoundingMode.HALF_UP))
                 .reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(amount) != 0) {
-            throw new BizException("分项合计要等于申请金额 " + o.getCurrencyCode() + " " + amount);
+            throw new BizException("分项合计要等于申请金额 " + MoneyText.of(o.getCurrencyCode(), amount));
         }
         Long me = me();
         RefundRequestDO q = new RefundRequestDO();
@@ -246,7 +246,7 @@ public class RefundRequestService {
         RefundRequestDO q = lock(id);
         requireStatus(q, FinanceConstants.RQ_PENDING_FINANCE);
         if (req.getAmount() == null || req.getAmount().setScale(2, RoundingMode.HALF_UP).compareTo(q.getAmount()) > 0) {
-            throw new BizException("执行金额不能超过申请金额 " + q.getCurrencyCode() + " " + q.getAmount());
+            throw new BizException("执行金额不能超过申请金额 " + MoneyText.of(q.getCurrencyCode(), q.getAmount()));
         }
         if (req.getRefundDate() == null) {
             throw new BizException("请填写退款日期");

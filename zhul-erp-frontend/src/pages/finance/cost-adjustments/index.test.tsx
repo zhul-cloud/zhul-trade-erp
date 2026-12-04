@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { App } from 'antd';
 import dayjs from 'dayjs';
 import React from 'react';
@@ -53,4 +59,62 @@ it('默认按近 30 天的调整日期查，空态可以看全部时间', async 
   await waitFor(() => expect(lastQuery().dateFrom).toBeUndefined());
   expect(lastQuery().dateTo).toBeUndefined();
   expect(await screen.findByText('还没有成本调整')).toBeTruthy();
+});
+
+/** 在日期框里输入并回车 */
+const typeDate = (input: HTMLElement, value: string) => {
+  fireEvent.mouseDown(input);
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', keyCode: 13 });
+};
+
+/** 所属月份和调整日期互斥：选早于 30 天的月份，按这个月的首末两天查，不再叠加默认的近 30 天 */
+it('选了所属月份按这个月查，改日期范围清掉月份', async () => {
+  render(
+    React.createElement(App, null, React.createElement(CostAdjustmentsPage)),
+  );
+  await waitFor(() => expect(costAdjustApi.page).toHaveBeenCalled());
+
+  const month = dayjs().subtract(3, 'month');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /更多筛选/ }));
+  });
+  const monthInput = document.getElementById('ca-month') as HTMLElement;
+  await act(async () => {
+    typeDate(monthInput, month.format('YYYY-MM'));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+  });
+  await waitFor(() =>
+    expect(lastQuery()).toMatchObject({
+      month: month.format('YYYY-MM'),
+      dateFrom: month.startOf('month').format('YYYY-MM-DD'),
+      dateTo: month.endOf('month').format('YYYY-MM-DD'),
+    }),
+  );
+  expect(lastQuery().dateFrom).not.toBe(
+    dayjs().subtract(29, 'day').format('YYYY-MM-DD'),
+  );
+
+  // 反过来：改了调整日期，所属月份清空
+  const from = document.getElementById('ca-range') as HTMLElement;
+  await act(async () => {
+    typeDate(from, dayjs().subtract(10, 'day').format('YYYY-MM-DD'));
+  });
+  const to = from
+    .closest('.ant-picker')
+    ?.querySelectorAll('input')[1] as HTMLElement;
+  await act(async () => {
+    typeDate(to, dayjs().format('YYYY-MM-DD'));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+  });
+  await waitFor(() => expect(lastQuery().month).toBeUndefined());
+  expect(lastQuery()).toMatchObject({
+    dateFrom: dayjs().subtract(10, 'day').format('YYYY-MM-DD'),
+    dateTo: dayjs().format('YYYY-MM-DD'),
+  });
 });

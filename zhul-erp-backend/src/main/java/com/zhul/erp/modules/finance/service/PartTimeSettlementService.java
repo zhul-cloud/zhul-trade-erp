@@ -209,7 +209,8 @@ public class PartTimeSettlementService {
             if (other != null && locked.size() < req.getExpectedCount()) {
                 throw new BizException(userName + " 有计件已被 " + other.getSettleNo() + " 结算，请刷新后再试");
             }
-            throw new BizException(userName + " 的待结算计件有变化（现在 " + locked.size() + " 件 CNY " + amount.toPlainString() + "），请刷新后再试");
+            throw new BizException(userName + " 的待结算计件有变化（现在 " + locked.size() + " 件 "
+                    + MoneyText.of(CNY, amount) + "），请刷新后再试");
         }
         if (locked.isEmpty()) {
             throw new BizException("没有待结算的计件");

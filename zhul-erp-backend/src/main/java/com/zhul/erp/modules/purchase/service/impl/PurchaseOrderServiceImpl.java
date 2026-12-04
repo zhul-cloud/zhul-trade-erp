@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -851,13 +852,13 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private static Snapshot snapshot(PurchaseOrderDO p) {
         String tax = Objects.equals(p.getInvoiceRequired(), 1)
                 ? "开票 " + p.getTaxPoint().stripTrailingZeros().toPlainString() + "%（开票金额 "
-                + (p.getInvoiceAmount() == null ? "按货款" : p.getInvoiceAmount().toPlainString()) + "）"
+                + (p.getInvoiceAmount() == null ? "按货款" : MoneyText.of(p.getCurrencyCode(), p.getInvoiceAmount())) + "）"
                 : "不开票";
         return new Snapshot(p.getCurrencyCode(), tax,
                 PurchaseConstants.PAY_METHOD_NAMES.getOrDefault(p.getPayMethod(), "未定"),
                 PaymentTerms.text(PaymentTerms.fromJson(p.getPaymentTerms())),
                 Objects.requireNonNullElse(p.getContractNo(), ""),
-                p.getContractAmount() == null ? "无" : p.getContractAmount().toPlainString());
+                p.getContractAmount() == null ? "无" : MoneyText.of(p.getCurrencyCode(), p.getContractAmount()));
     }
 
     private static boolean sameMoney(BigDecimal a, BigDecimal b) {
@@ -900,7 +901,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         feeMapper.insert(x);
         drafts.recalc(p);
         drafts.requireDiscountWithin(p);
-        String content = "添加优惠 " + feeName + " " + moneyText(p.getCurrencyCode(), x.getAmount());
+        String content = "添加优惠 " + feeName + " " + MoneyText.of(p.getCurrencyCode(), x.getAmount());
         logs.add(poId, "付款时登记优惠", content, currentUser.resolve());
         logService.recordOperateLog(PurchaseConstants.MENU_ORDER, "付款时登记优惠", null, Map.of("poNo", p.getPoNo(), "changes", content));
         payables.syncPurchaseOrder(poId);
