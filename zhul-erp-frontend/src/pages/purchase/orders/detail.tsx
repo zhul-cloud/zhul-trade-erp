@@ -1390,6 +1390,18 @@ const PurchaseOrderDetail: React.FC = () => {
           columns={columns}
           dataSource={po.items}
           pagination={false}
+          // 历史迁移单可能没有型号明细（旧系统只记了金额，如快递费单），写明原因，不显示空表（OPS-014）
+          locale={
+            po.migrated
+              ? {
+                  emptyText: tableEmpty(
+                    '历史迁移单没有型号明细：旧系统只记了金额，以旧系统已付为准',
+                    undefined,
+                    true,
+                  ),
+                }
+              : undefined
+          }
           onRow={(r) =>
             r.modelUpdatedTo || r.remarkAlert
               ? rowAlert('error')

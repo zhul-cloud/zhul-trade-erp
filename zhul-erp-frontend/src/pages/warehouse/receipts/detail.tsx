@@ -16,6 +16,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
+import { tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -258,6 +259,14 @@ const ReceiptDetailPage: React.FC = () => {
             columns={columns}
             dataSource={d.items}
             scroll={{ x: tableScrollX(columns) }}
+            // 正常入库单一定有明细；没有明细的只会是历史迁移单（旧系统只记了金额，OPS-014）
+            locale={{
+              emptyText: tableEmpty(
+                '没有型号明细：历史迁移的入库单，旧系统没有记录型号',
+                undefined,
+                true,
+              ),
+            }}
           />
         </Card>
         <DocFilesCard
