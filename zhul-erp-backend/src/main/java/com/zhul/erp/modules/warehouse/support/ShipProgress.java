@@ -35,6 +35,8 @@ public class ShipProgress {
     public static final String RECEIVED = "RECEIVED";
     /** 只用于筛选：还有未发且已过预计发货日期 */
     public static final String OVERDUE = "OVERDUE";
+    /** 只用于筛选：未完成（已下单、货还没全部入库，即未发货 + 部分发货 + 已发货），供应商详情页头的「在途订单」 */
+    public static final String OPEN = "OPEN";
     public static final Map<String, String> NAMES = Map.of(UNSHIPPED, "未发货", PARTIAL, "部分发货", SHIPPED, "已发货", RECEIVED, "已入库",
             OVERDUE, "逾期未发");
 
@@ -121,6 +123,7 @@ public class ShipProgress {
             case SHIPPED -> ordered + "NOT " + HAS_UNSHIPPED + " AND " + HAS_UNRECEIVED;
             case RECEIVED -> ordered + "NOT " + HAS_UNRECEIVED;
             case OVERDUE -> ordered + "purchase_order.expected_ship_date < CURDATE() AND " + HAS_UNSHIPPED;
+            case OPEN -> ordered + HAS_UNRECEIVED;
             default -> null;
         };
     }

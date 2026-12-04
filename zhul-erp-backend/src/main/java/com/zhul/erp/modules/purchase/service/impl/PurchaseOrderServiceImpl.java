@@ -157,6 +157,33 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     public PageResult<PurchaseOrderListVO> page(PurchaseOrderPageQuery q) {
+        LambdaQueryWrapper<PurchaseOrderDO> w = pageWrapper(q);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = orderMapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        // 列表页统一规范：默认按更新时间倒序；表头排序时按所选列
+        String order = q.getSortField() != null && SORTS.containsKey(q.getSortField())
+                ? ListSort.orderBy(q.getSortField(), q.getSortOrder(), SORTS) : "ORDER BY update_time DESC, id DESC";
+        w.last(order + " LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toListVos(orderMapper.selectList(w)));
+    }
+
+    @Override
+    public long count(PurchaseOrderPageQuery q) {
+        return orderMapper.selectCount(pageWrapper(q));
+    }
+
+    @Override
+    public List<Long> visibleIdsOfSupplier(Long supplierId) {
+        return orderMapper.selectList(scoped().select(PurchaseOrderDO::getId).eq(PurchaseOrderDO::getSupplierId, supplierId))
+                .stream().map(PurchaseOrderDO::getId).toList();
+    }
+
+    /** 列表的筛选条件（含数据权限）：page 与 count 共用，数量与列表一致（供应商详情的往来单据） */
+    private LambdaQueryWrapper<PurchaseOrderDO> pageWrapper(PurchaseOrderPageQuery q) {
         int tenant = PiStore.tenantId();
         LambdaQueryWrapper<PurchaseOrderDO> w = scoped();
         if (q.getStatus() != null) {
@@ -248,17 +275,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = orderMapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        // 列表页统一规范：默认按更新时间倒序；表头排序时按所选列
-        String order = q.getSortField() != null && SORTS.containsKey(q.getSortField())
-                ? ListSort.orderBy(q.getSortField(), q.getSortOrder(), SORTS) : "ORDER BY update_time DESC, id DESC";
-        w.last(order + " LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toListVos(orderMapper.selectList(w)));
+        return w;
     }
 
     private List<PurchaseOrderListVO> toListVos(List<PurchaseOrderDO> rows) {

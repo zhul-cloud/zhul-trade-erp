@@ -639,13 +639,24 @@ public class PaymentService {
     public PageResult<PaymentVO> page(PaymentQuery q) {
         int size = q.getPageSize() == null ? 20 : Math.min(Math.max(q.getPageSize(), 1), MAX_PAGE_SIZE);
         int page = q.getPage() == null ? 1 : Math.max(q.getPage(), 1);
+        LambdaQueryWrapper<PaymentDO> w = listFilter(q);
+        w.orderByDesc(PaymentDO::getUpdateTime).orderByDesc(PaymentDO::getId);
+        Page<PaymentDO> p = paymentMapper.selectPage(new Page<>(page, size), w);
+        return PageResult.of(p.getTotal(), toVos(p.getRecords()));
+    }
+
+    /** 符合列表条件的张数，口径同 page（默认不含已作废） */
+    public long count(PaymentQuery q) {
+        return paymentMapper.selectCount(listFilter(q));
+    }
+
+    /** 列表条件：筛选项加「不看已作废」 */
+    private LambdaQueryWrapper<PaymentDO> listFilter(PaymentQuery q) {
         LambdaQueryWrapper<PaymentDO> w = filter(q);
         if (!Boolean.TRUE.equals(q.getShowVoid())) {
             w.isNull(PaymentDO::getVoidAt);
         }
-        w.orderByDesc(PaymentDO::getUpdateTime).orderByDesc(PaymentDO::getId);
-        Page<PaymentDO> p = paymentMapper.selectPage(new Page<>(page, size), w);
-        return PageResult.of(p.getTotal(), toVos(p.getRecords()));
+        return w;
     }
 
     /** 付款人民币合计：没有选日期时取本月；只算有效的付款（不含退款） */
@@ -704,6 +715,9 @@ public class PaymentService {
         }
         if (q.getKind() != null) {
             w.eq(PaymentDO::getKind, q.getKind());
+        }
+        if (q.getSupplierId() != null) {
+            w.eq(PaymentDO::getSupplierId, q.getSupplierId());
         }
         return w;
     }

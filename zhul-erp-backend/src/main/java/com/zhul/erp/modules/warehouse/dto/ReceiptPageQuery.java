@@ -13,4 +13,6 @@ public class ReceiptPageQuery {
     private Integer status;
     private LocalDate receivedFrom;
     private LocalDate receivedTo;
+    /** 供应商：入库单按所属采购订单的供应商筛（供应商详情的往来单据、带 supplierId 打开列表） */
+    private Long supplierId;
 }
