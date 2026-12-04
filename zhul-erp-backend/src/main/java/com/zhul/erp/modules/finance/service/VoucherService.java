@@ -552,6 +552,10 @@ public class VoucherService {
         } catch (BizException e) {
             log.warn("业务凭证预览失败，month={}, reason={}", m, e.getMessage());
             v.setPreviewError(e.getMessage());
+        } catch (RuntimeException e) {
+            // 单据数据异常（如流水缺金额）只影响这一行，不能让整个月份列表打不开；详情页会照常报出原始错误
+            log.error("业务凭证预览出错，month={}", m, e);
+            v.setPreviewError("实时计算出错，请打开预览查看");
         }
         return v;
     }

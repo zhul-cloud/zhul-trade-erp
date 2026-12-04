@@ -709,7 +709,7 @@ it('月份详情预览：问题清单、没有导出、刷新重新计算', asyn
   expect(calls.length).toBe(before + 1);
 });
 
-it('月份详情预览：没有问题时提示可以结账', async () => {
+it('月份详情预览：没有问题时给去库存月结的入口', async () => {
   mockAccess = { financePeriods: true };
   mockParams = { month: '2027-03' };
   mockApi(() =>
@@ -721,6 +721,8 @@ it('月份详情预览：没有问题时提示可以结账', async () => {
     }),
   );
   mount(VoucherDetail);
-  expect(await screen.findByText('没有要处理的问题，可以结账')).toBeTruthy();
+  expect(
+    await screen.findByText('没有要处理的问题，结账时会按这些凭证生成'),
+  ).toBeTruthy();
   expect(screen.getByRole('button', { name: '去库存月结' })).toBeTruthy();
 });

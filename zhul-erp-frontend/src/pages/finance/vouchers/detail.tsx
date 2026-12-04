@@ -357,7 +357,7 @@ const DOC_NAME: Record<string, string> = {
 
 /**
  * 预览：结账前要处理的问题（spec「结账前要处理的问题」，原型 V12 / V12b）。
- * 缺科目的公司账户、业务项去科目设置；缺账户的单据点单号去补；没有问题时提示可以结账。
+ * 缺科目的公司账户、业务项去科目设置；缺账户的单据点单号去补；没有问题时提示没有要处理的问题。
  */
 const PreviewIssues: React.FC<{
   d: VoucherMonthDetail;
@@ -371,7 +371,8 @@ const PreviewIssues: React.FC<{
         type="success"
         showIcon
         style={{ marginBottom: 16 }}
-        title="没有要处理的问题，可以结账"
+        // 前面还有没结的月份时这个月仍不能结账，所以不说「可以结账」（独立审核）
+        title="没有要处理的问题，结账时会按这些凭证生成"
         action={
           access.financePeriods && (
             <Button

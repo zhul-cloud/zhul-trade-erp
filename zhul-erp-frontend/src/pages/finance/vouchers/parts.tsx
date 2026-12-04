@@ -206,7 +206,7 @@ export const AccountDrawer: React.FC<{
   const { message } = App.useApp();
   const [tab, setTab] = useState('accounts');
   useEffect(() => {
-    if (open && initialTab) setTab(initialTab);
+    if (open) setTab(initialTab ?? 'accounts');
   }, [open, initialTab]);
   const [accounts, setAccounts] = useState<VoucherAccount[]>();
   const [form, setForm] = useState<AccountForm>({});
