@@ -574,14 +574,14 @@ const RolePage: React.FC = () => {
           // 条件清空时 ProTable 不会自动回到第 1 页
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
-        // 角色编码是系统内部标识（ROLE_WH 一类），不再单独给筛选框（UI-139 C12、C17）
+        // 角色编码是系统内部标识（ROLE_WH 一类），不再单独给筛选框，并进关键词（UI-139 C12、C17、第 4 批）
       >
-        <FilterField label="角色名称" span={2}>
+        <FilterField label="角色" span={2}>
           <Input
             allowClear
             prefix={<Search size={16} />}
-            placeholder="角色名称"
-            aria-label="角色名称"
+            placeholder="角色名称、编码"
+            aria-label="角色"
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             onPressEnter={search}

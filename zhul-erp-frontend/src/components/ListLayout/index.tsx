@@ -24,6 +24,7 @@ import React, {
   useEffect,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -1516,6 +1517,27 @@ const displayOf = (control: React.ReactElement, value: unknown): string => {
 
 type FormInstance = ReturnType<typeof Form.useFormInstance>;
 
+/**
+ * 订阅外层表单的值，变了就通知筛选卡重渲染。单独成组件、只在有外层表单时渲染：
+ * antd 6 的 Form.useWatch 在渲染时就取 getInternalHooks，没有表单（受控筛选页，如采购发货）时
+ * 传 undefined 会落到默认上下文，控制台报「Can not find FormContext. Please make sure you wrap Field under Form.」
+ */
+const FormWatch: React.FC<{ form: FormInstance; onChange: () => void }> = ({
+  form,
+  onChange,
+}) => {
+  const values = Form.useWatch([], form);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    onChange();
+  }, [values, onChange]);
+  return null;
+};
+
 const fieldValue = (f: MoreField, form?: FormInstance) =>
   f.name !== undefined && form
     ? form.getFieldValue(f.name as string)
@@ -1535,8 +1557,9 @@ const useMoreChips = (
 ) => {
   const form = Form.useFormInstance() as FormInstance | undefined;
   const fields = more ? collectFields(more) : [];
-  // 订阅表单值：没有表单时传空，不会报警告
-  Form.useWatch([], form);
+  // 订阅表单值（表单值变了就重渲染）只在有外层表单时做，见 FormWatch
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const watcher = form ? <FormWatch form={form} onChange={bump} /> : null;
   const latest = useRef({ fields, form, onSearch });
   latest.current = { fields, form, onSearch };
   const [applied, setApplied] = useState<Record<string, unknown>>({});
@@ -1595,7 +1618,7 @@ const useMoreChips = (
     publishChips(id, chips);
   });
   useEffect(() => () => publishChips(id, []), [id]);
-  return { snap, clear };
+  return { snap, clear, watcher };
 };
 
 /**
@@ -1641,7 +1664,7 @@ export const FilterCard: React.FC<{
     return () => attachTabs(tabs, -1);
   });
   const line = layout === 'line';
-  const { snap, clear } = useMoreChips(filterId, more, open, onSearch);
+  const { snap, clear, watcher } = useMoreChips(filterId, more, open, onSearch);
   const search =
     onSearch &&
     (() => {
@@ -1736,6 +1759,7 @@ export const FilterCard: React.FC<{
             setTimeout(snap);
         }}
       >
+        {watcher}
         {line ? (
           // 按钮固定在第一行右侧；条件排成固定最小宽度的栅格，换行后按格对齐（C12）
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>

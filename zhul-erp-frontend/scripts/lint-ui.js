@@ -98,6 +98,7 @@ const RULE_NAMES = new Set([
   'info-unit-pill',
   'tab-label',
   'coming-soon',
+  'protable-pager',
 ]);
 
 /**
@@ -474,6 +475,8 @@ const MSG = {
     '等宽字体用 MONO_FONT（src/theme/fonts），不写 monospace 字体串：Windows 上 ui-monospace 不生效，各页会落到不同字体',
   antdTagColor:
     '状态、属性标签只用公共 Pill（语义色浅底 + 文字，属性按 D75 用属性色或 gray），不用 antd Tag 的 color；可关闭的筛选胶囊（closable）、勾选标签 Tag.CheckableTag 不受限（UI-139）',
+  protablePager:
+    'ProTable 的分页用 usePagination()（utils/pageSize）：ProTable 在 setState 的更新函数里同步调 pagination.onChange，页面在回调里 setState 会在 ProTable 渲染期间更新页面组件，控制台报「Cannot update a component while rendering ProTable」。usePagination 只在条数变化时记、并推到微任务里；确要自写回调的用 queueMicrotask 推迟并写 lint-ui-ignore protable-pager 说明',
   cancelText:
     '弹窗页脚的「取消」用默认按钮（描边），与 antd Modal 自带页脚一致，不写 type="text"（UI-139）',
   tabLabel:
@@ -1334,7 +1337,8 @@ function checkSource(src, rel) {
       push('tab-label', 'error', MSG.tabLabel, lineOf(n.getStart(sf)));
   });
 
-  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮
+  // antd Tag 带 color：状态、属性标签统一用 Pill；弹窗页脚「取消」写成文字按钮：统一用默认按钮；
+  // ProTable 分页自写 onChange：在 ProTable 渲染期间更新页面组件（用 usePagination）
   walk(sf, (n) => {
     const el = ts.isJsxElement(n)
       ? n.openingElement
@@ -1350,6 +1354,28 @@ function checkSource(src, rel) {
         MSG.antdTagColor,
         lineOf(el.getStart(sf)),
       );
+    if (name === 'ProTable') {
+      const pg = attrs(el).find((a) => attrName(a) === 'pagination');
+      const obj =
+        pg?.initializer && ts.isJsxExpression(pg.initializer)
+          ? pg.initializer.expression
+          : null;
+      if (
+        obj &&
+        ts.isObjectLiteralExpression(obj) &&
+        obj.properties.some(
+          (x) =>
+            !ts.isSpreadAssignment(x) &&
+            /^(onChange|onShowSizeChange)$/.test(x.name?.getText() ?? ''),
+        )
+      )
+        push(
+          'protable-pager',
+          'error',
+          MSG.protablePager,
+          lineOf(pg.getStart(sf)),
+        );
+    }
     if (name === 'Button' && ts.isJsxElement(n)) {
       const type = attrs(el).find((a) => attrName(a) === 'type');
       const text = n.children

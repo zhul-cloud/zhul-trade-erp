@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.entity.ExpenseDO;
 import com.zhul.erp.modules.finance.entity.PayableDO;
@@ -251,14 +252,14 @@ public class PayableSyncService {
 
     /** 应付单操作日志（change finance-ap-fx-docs）：生成、应付金额变化、关闭与重新打开；付款引起的变化由付款一侧写 */
     private void logChange(PayableDO p, boolean created, BigDecimal before, boolean wasClosed, boolean closed) {
-        String cur = p.getCurrencyCode() + " ";
+        String cur = p.getCurrencyCode();
         if (created) {
-            docLogs.add(DocumentType.AP, p.getId(), "生成", "来源单号 " + p.getSourceNo() + "，应付 " + cur + p.getAmount().toPlainString());
+            docLogs.add(DocumentType.AP, p.getId(), "生成", "来源单号 " + p.getSourceNo() + "，应付 " + MoneyText.of(cur, p.getAmount()));
             return;
         }
         if (before.compareTo(p.getAmount()) != 0) {
-            docLogs.add(DocumentType.AP, p.getId(), "应付金额变化", cur + before.toPlainString() + " → " + cur
-                    + p.getAmount().toPlainString() + "（" + p.getSourceNo() + "）");
+            docLogs.add(DocumentType.AP, p.getId(), "应付金额变化", MoneyText.of(cur, before) + " → "
+                    + MoneyText.of(cur, p.getAmount()) + "（" + p.getSourceNo() + "）");
         }
         if (closed && !wasClosed) {
             docLogs.add(DocumentType.AP, p.getId(), "关闭", "来源单据已取消或作废");

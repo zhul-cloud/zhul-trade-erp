@@ -147,6 +147,12 @@ public class CostAdjustService {
         if (StringUtils.hasText(q.getMonth())) {
             w.eq(InvCostAdjustDO::getPeriodMonth, q.getMonth().trim());
         }
+        if (q.getDateFrom() != null) {
+            w.ge(InvCostAdjustDO::getAdjustDate, q.getDateFrom());
+        }
+        if (q.getDateTo() != null) {
+            w.le(InvCostAdjustDO::getAdjustDate, q.getDateTo());
+        }
         if (q.getReason() != null) {
             w.eq(InvCostAdjustDO::getReason, q.getReason());
         }

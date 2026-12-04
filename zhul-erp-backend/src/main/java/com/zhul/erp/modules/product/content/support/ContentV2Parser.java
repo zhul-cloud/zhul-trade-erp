@@ -952,6 +952,54 @@ public final class ContentV2Parser {
         block.getFaqs().add(new ContentDraft.FaqRow(question, answer.toString()));
     }
 
+    // ---------------------------------------------------------------- 关键词依据的名称
+
+    /** 关键词「依据」里引用的资料包编号：事实 F01…、来源 S01…（前后不能紧挨字母数字） */
+    private static final Pattern BASIS_CODE = Pattern.compile("(?<![A-Za-z0-9])[SF]\\d{1,3}(?![0-9])");
+
+    /**
+     * 资料包里的编号与名称：规格参数的事实编号（F01）→ 项目，来源索引的编号（S01）→ 发布者及范围。
+     * 关键词库的「依据」只写编号（「资料包S01、F01」），显示时据此换成名称（UI-139 第 4 批）；不是 v2 资料包时为空。
+     */
+    public static Map<String, String> basisNames(String factsMarkdown) {
+        Map<String, String> out = new HashMap<>();
+        if (factsMarkdown == null || factsMarkdown.isBlank()) {
+            return out;
+        }
+        String[] lines = clean(factsMarkdown).split("\n", -1);
+        int start = ContentMarkdownParser.readFrontmatter(lines, new ContentDraft());
+        for (Section s : sections(lines, start, "## ")) {
+            ContentSection section = factSection(normalize(s.heading));
+            if (section != ContentSection.SPECS && section != ContentSection.SOURCES) {
+                continue;
+            }
+            List<String> content = ContentMarkdownParser.contentLines(s.body);
+            for (ContentMarkdownParser.TableRow row : ContentMarkdownParser.table(content, new ContentDraft.Block())) {
+                List<String> c = row.cells();
+                String code = c.isEmpty() ? "" : c.get(0).strip().toUpperCase(Locale.ROOT);
+                if (c.size() >= 2 && BASIS_CODE.matcher(code).matches() && !c.get(1).isBlank()) {
+                    out.putIfAbsent(code, c.get(1).strip());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 「资料包S01、F01」→「资料包S01 Delta 官方系列页、F01 型号与系列」；找不到名称的编号保留原样 */
+    public static String resolveBasis(String basis, Map<String, String> names) {
+        if (basis == null || basis.isEmpty() || names.isEmpty()) {
+            return basis;
+        }
+        Matcher m = BASIS_CODE.matcher(basis);
+        StringBuilder sb = new StringBuilder(basis.length() * 2);
+        while (m.find()) {
+            String name = names.get(m.group());
+            m.appendReplacement(sb, Matcher.quoteReplacement(name == null ? m.group() : m.group() + " " + name));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
     // ---------------------------------------------------------------- 来源名称回填
 
     /**

@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.crm.followup.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.aftersales.entity.AfterSalesDO;
 import com.zhul.erp.modules.crm.followup.constants.FollowupConstants;
 import com.zhul.erp.modules.crm.service.OpportunityService;
@@ -44,7 +45,7 @@ public class FollowupHooks {
     /** 报价单发送（含发送新版本） */
     public void quotationSent(QuotationDO q, boolean revision) {
         String title = (revision ? "发送报价单新版本 " : "发送报价单 ") + q.getQuotationNo()
-                + " · " + q.getCurrencyCode() + " " + plain(q.getTotalAmount());
+                + " · " + MoneyText.of(q.getCurrencyCode(), q.getTotalAmount());
         sync.event(q.getCustomerId(), FollowupConstants.TARGET_QUOTATION, q.getId(), title);
     }
 
@@ -133,8 +134,8 @@ public class FollowupHooks {
                 log.warn("PI 发送后商机自动推进失败，piNo={}", pi.getPiNo(), e);
             }
         }
-        String title = (first ? "发送 PI " : "发送 PI 新版本 ") + pi.getPiNo() + " · " + pi.getCurrencyCode() + " "
-                + plain(pi.getTotalAmount());
+        String title = (first ? "发送 PI " : "发送 PI 新版本 ") + pi.getPiNo() + " · "
+                + MoneyText.of(pi.getCurrencyCode(), pi.getTotalAmount());
         sync.event(pi.getCustomerId(), FollowupConstants.TARGET_PI, pi.getId(), title);
     }
 
@@ -150,7 +151,7 @@ public class FollowupHooks {
             }
         }
         sync.event(pi.getCustomerId(), FollowupConstants.TARGET_PI, pi.getId(),
-                "PI " + pi.getPiNo() + " 收款到账 · " + pi.getCurrencyCode() + " " + plain(amount));
+                "PI " + pi.getPiNo() + " 收款到账 · " + MoneyText.of(pi.getCurrencyCode(), amount));
         if (won != null) {
             try {
                 sync.writeSystemRecord(pi.getCustomerId(), FollowupConstants.TARGET_OPPORTUNITY, won,
@@ -159,9 +160,5 @@ public class FollowupHooks {
                 log.warn("写入自动赢单的跟进时间线失败，piNo={}", pi.getPiNo(), e);
             }
         }
-    }
-
-    private static String plain(BigDecimal v) {
-        return v == null ? "0" : v.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 }

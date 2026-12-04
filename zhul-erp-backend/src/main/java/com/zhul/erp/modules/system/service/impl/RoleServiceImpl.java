@@ -108,7 +108,9 @@ public class RoleServiceImpl implements RoleService {
     private LambdaQueryWrapper<RoleDO> buildWrapper(String name, String code, Integer status) {
         LambdaQueryWrapper<RoleDO> wrapper = tenantWrapper(TenantContext.getTenantId());
         if (StringUtils.hasText(name)) {
-            wrapper.like(RoleDO::getName, name);
+            // 名称关键词同时匹配角色编码（编码不再单独给筛选框，UI-139 第 4 批）
+            String kw = name.trim();
+            wrapper.and(w -> w.like(RoleDO::getName, kw).or().like(RoleDO::getCode, kw));
         }
         if (StringUtils.hasText(code)) {
             wrapper.like(RoleDO::getCode, code);

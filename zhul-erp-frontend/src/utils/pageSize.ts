@@ -55,6 +55,11 @@ export const PAGER_STYLE = {
  * 默认每页 20 条，可选 10/20/50/100，切换后按页面记住；页码出现省略号（页数多）时才显示「跳至 __ 页」（全局样式控制）。
  * 每页条数下拉显示「每页 20 条」；传入 total 时，不超过 10 条（只有一页，也用不上切换条数）不显示分页。
  * 总数写在主卡左上角，这里不再重复；没有主卡的子表才自己传 showTotal。
+ *
+ * onChange 只在条数真的变了才记，并推到微任务里再 setState：ProTable（pro-components 3.x 的 usePageInfo）
+ * 在 setState 的更新函数里同步调 pagination.onChange，首次取到 total 时就会在 ProTable 渲染期间更新页面组件，
+ * React 报「Cannot update a component (XxxPage) while rendering a different component (ProTable)」。
+ * 库里对 dataSource、loading 的回调已经用 queueMicrotask 推迟，分页回调漏了，这里补上。
  */
 export const usePagination = (fallback = 20, scope = '', total?: number) => {
   const [pageSize, setPageSize] = usePageSize(fallback, scope);
@@ -62,6 +67,9 @@ export const usePagination = (fallback = 20, scope = '', total?: number) => {
     ...PAGER_STYLE,
     pageSize,
     hideOnSinglePage: total !== undefined && total <= 10,
-    onChange: (_: number, size: number) => setPageSize(size),
+    onChange: (_: number, size: number) => {
+      if (size === pageSize) return;
+      queueMicrotask(() => setPageSize(size));
+    },
   };
 };

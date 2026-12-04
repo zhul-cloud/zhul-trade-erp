@@ -88,7 +88,7 @@ it('按客户与原因筛选', async () => {
 });
 
 /** 工作台「售后要更新客户」带 overdue=1 和本人：只看逾期、状态放开、带负责人（audit UI-081） */
-it('从工作台带 overdue 与负责人进来，重置回到处理中并清掉负责人', async () => {
+it('从工作台带 overdue 与负责人进来，重置回到未结案并清掉负责人', async () => {
   mockSearch = 'overdue=1&ownerId=7';
   render(React.createElement(App, null, React.createElement(AfterSalesPage)));
   await waitFor(() =>
@@ -103,7 +103,9 @@ it('从工作台带 overdue 与负责人进来，重置回到处理中并清掉�
 
   fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
   await waitFor(() =>
-    expect(lastQuery()).toMatchObject({ status: AS_STATUS.OPEN }),
+    expect(lastQuery()).toMatchObject({
+      statuses: [AS_STATUS.OPEN, AS_STATUS.WAITING],
+    }),
   );
   expect(lastQuery().overdue).toBeUndefined();
   expect(lastQuery().ownerId).toBeUndefined();
@@ -112,7 +114,9 @@ it('从工作台带 overdue 与负责人进来，重置回到处理中并清掉�
 it('两个快捷筛选互斥，打开时状态放开；数量为逾期加快到期', async () => {
   render(React.createElement(App, null, React.createElement(AfterSalesPage)));
   await waitFor(() =>
-    expect(lastQuery()).toMatchObject({ status: AS_STATUS.OPEN }),
+    expect(lastQuery()).toMatchObject({
+      statuses: [AS_STATUS.OPEN, AS_STATUS.WAITING],
+    }),
   );
   const overdue = await screen.findByRole('button', {
     name: '需要更新客户 2',
@@ -127,4 +131,23 @@ it('两个快捷筛选互斥，打开时状态放开；数量为逾期加快到�
   await waitFor(() => expect(lastQuery()).toMatchObject({ dueSoon: true }));
   expect(lastQuery().overdue).toBeUndefined();
   expect(overdue.getAttribute('aria-pressed')).toBe('false');
+});
+
+/** UI-139 第 4 批：默认看未结案（处理中 + 待客户确认），逾期的待客户确认单不再被默认视图漏掉 */
+it('默认按未结案多状态查询，选具体状态时只传 status', async () => {
+  render(React.createElement(App, null, React.createElement(AfterSalesPage)));
+  await waitFor(() =>
+    expect(lastQuery()).toMatchObject({
+      statuses: [AS_STATUS.OPEN, AS_STATUS.WAITING],
+    }),
+  );
+  expect(lastQuery().status).toBeUndefined();
+  expect(await screen.findByText('未结案 · 4')).toBeTruthy();
+
+  fireEvent.mouseDown(screen.getByLabelText('状态'));
+  fireEvent.click(await screen.findByText('待客户确认 · 1'));
+  await waitFor(() =>
+    expect(lastQuery()).toMatchObject({ status: AS_STATUS.WAITING }),
+  );
+  expect(lastQuery().statuses).toBeUndefined();
 });
