@@ -27,6 +27,7 @@ import { PR_STATUS_TONE } from '@/pages/sales/after-sales/service';
 import { PATHS as SALES_PATHS } from '@/pages/sales/components';
 import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
+import { TrackingCell } from '@/pages/warehouse/components';
 import { searchSuppliers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -203,15 +204,9 @@ const PurchaseReturnsPage: React.FC = () => {
       title: '快递',
       key: 'express',
       width: 150,
-      render: (_, r) =>
-        r.carrier ? (
-          <div>
-            {r.carrier}
-            {sub(r.trackingNo)}
-          </div>
-        ) : (
-          dash
-        ),
+      render: (_, r) => (
+        <TrackingCell carrier={r.carrier} trackingNo={r.trackingNo} />
+      ),
     },
     {
       title: '型号 · 数量',

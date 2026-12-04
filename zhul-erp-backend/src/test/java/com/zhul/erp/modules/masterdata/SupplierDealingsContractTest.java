@@ -122,9 +122,9 @@ class SupplierDealingsContractTest extends TenantContractSupport {
         return ok(call(get("/api/v1/masterdata/suppliers/" + supplierId + "/dealings-summary"), token));
     }
 
-    /** 没有权限的类别不返回（响应不输出 null 字段） */
+    /** 没有权限的类别显式返回 null（VO 上 @JsonInclude(ALWAYS)，不随全局配置省略），前端据此去掉页签和页头项 */
     private static boolean absent(JsonNode s, String field) {
-        return s.path(field).isMissingNode() || s.path(field).isNull();
+        return s.has(field) && s.get(field).isNull();
     }
 
     private static Map<String, BigDecimal> unpaid(JsonNode s) {
@@ -165,6 +165,18 @@ class SupplierDealingsContractTest extends TenantContractSupport {
         assertEquals(1, s.path("purchaseReturns").asLong());
         assertEquals(Map.of("CNY", new BigDecimal("70.00"), "USD", new BigDecimal("50.00")), unpaid(s),
                 "应付管理看这家供应商的全部未付，按币种");
+    }
+
+    @Test
+    void warehouse_withoutPoOrPayables_getsExplicitNullHeaderFigures() throws Exception {
+        seed();
+        loginWithResources("it_deal_wh", MENU_SUPPLIER, MENU_RECEIPTS);
+        JsonNode s = summary(supplier, token("it_deal_wh", 0));
+
+        assertEquals(1, s.path("receipts").asLong());
+        assertTrue(absent(s, "unpaid"), "没有应付管理、也没有采购订单菜单：页头不显示未付");
+        assertTrue(absent(s, "openOrders"), "没有采购订单菜单：页头不显示在途订单");
+        assertTrue(absent(s, "purchaseOrders"));
     }
 
     @Test

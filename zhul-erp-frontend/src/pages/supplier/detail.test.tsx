@@ -71,7 +71,7 @@ const supplier = {
   updateBy: 'sys',
 };
 
-/** 往来汇总（SupplierDealings）：付款为 null 表示后端判定没有权限 */
+/** 往来汇总（SupplierDealings）：付款为 null 表示后端判定没有权限（后端 VO 显式输出 null，与接口一致） */
 const dealings = (over: object = {}) => ({
   purchaseOrders: 12,
   openOrders: 3,
@@ -153,6 +153,44 @@ describe('供应商详情的往来单据', () => {
     await waitFor(() => expect(supplierApi.dealings).toHaveBeenCalledTimes(2));
     expect(screen.queryByText('未付')).toBeNull();
     expect(screen.queryByText('在途订单')).toBeNull();
+  });
+
+  // 后端显式输出 null（接口契约）；字段缺失（全局配置不输出 null 时的形状）同样去掉
+  const noPo = dealings({
+    purchaseOrders: null,
+    openOrders: null,
+    creditOrders: null,
+    unpaid: null,
+  });
+  const { purchaseOrders, openOrders, creditOrders, unpaid, ...noPoMissing } =
+    dealings();
+  it.each([
+    ['为 null', noPo],
+    ['字段缺失', noPoMissing],
+  ])('汇总回来前照菜单权限显示；回来后%s的页签和页头项去掉', async (_, back) => {
+    mockAccess = { ...mockAccess, financePayables: true };
+    let resolve: (v: unknown) => void = () => undefined;
+    (supplierApi.dealings as jest.Mock).mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    await renderPage();
+    // 汇总还没回来：前端有采购订单、应付菜单，页签和页头项先按菜单显示（数值「—」）
+    expect(screen.getByRole('tab', { name: /采购订单/ })).toBeTruthy();
+    expect(screen.getByText('未付')).toBeTruthy();
+    expect(screen.getByText('在途订单')).toBeTruthy();
+
+    // 后端判定没有采购订单、应付权限（菜单缓存过期、权限刚调整）
+    await act(async () => {
+      resolve(back);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('tab', { name: /采购订单/ })).toBeNull(),
+    );
+    expect(screen.queryByText('未付')).toBeNull();
+    expect(screen.queryByText('在途订单')).toBeNull();
+    expect(screen.getByRole('tab', { name: /发货/ })).toBeTruthy();
   });
 
   it('默认打开资料；切到采购订单按供应商查，记住每人上次选的页签', async () => {

@@ -59,6 +59,7 @@ interface Filters {
 export const HELP = {
   page: '公司对公、私对私由财务登记，员工垫付由付款的员工本人登记（进入待报销）；供应商退款也在这里。登记错了由登记人或财务在详情里作废，应付随之恢复',
   reimburse: '不计入付款合计',
+  month: '没选付款日期时，汇总各项都按本月统计',
 } as const;
 
 const initial = (): Filters => ({
@@ -339,7 +340,9 @@ const PaymentRecords: React.FC = () => {
         summary={[
           {
             key: 'total',
-            label: '付款合计',
+            // 没选日期（清空日期、从供应商详情带供应商来）时后端按本月统计，列表却是全部日期，名称写明（同费用管理「本月费用」）
+            label: filters.range ? '付款合计' : '本月付款合计',
+            help: filters.range ? undefined : HELP.month,
             value: stats?.total,
             currency: 'CNY',
           },

@@ -57,7 +57,7 @@ import {
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
-import { PAGER_STYLE } from '@/utils/pageSize';
+import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { readBizError, type SupplierDealings } from './service';
 
@@ -70,9 +70,12 @@ import { readBizError, type SupplierDealings } from './service';
 type Page<T> = { records: T[]; total: number };
 
 const PAGE_SIZE = 20;
+/** 每页条数按页签记住，各家供应商共用（地址里的 ID 不参与） */
+const DETAIL_PATH = '/supplier/list/:id';
 
 /** 一类往来单据的表：自己管翻页和快捷筛选，切走再回来保留翻页位置（页签不卸载） */
 function DealingsTable<T extends { id: number }>({
+  scope,
   load,
   columns,
   quick = [],
@@ -81,6 +84,8 @@ function DealingsTable<T extends { id: number }>({
   noun,
   empty,
 }: {
+  /** 每页条数记在本地的区分名 */
+  scope: string;
   load: (q: {
     page: number;
     pageSize: number;
@@ -95,7 +100,7 @@ function DealingsTable<T extends { id: number }>({
   empty: { title: string; description: string };
 }) {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [pageSize, setPageSize] = usePageSize(PAGE_SIZE, scope, DETAIL_PATH);
   const [picked, setPicked] = useState<string[]>([]);
   const [rows, setRows] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
@@ -256,6 +261,7 @@ export const OrdersPanel: React.FC<{
   ];
   return (
     <DealingsTable<PoListItem>
+      scope="orders"
       load={load}
       columns={columns}
       quick={[
@@ -360,6 +366,7 @@ export const ShipmentsPanel: React.FC<{
   ];
   return (
     <DealingsTable<Shipment>
+      scope="shipments"
       load={load}
       columns={columns}
       quick={[
@@ -462,6 +469,7 @@ export const ReceiptsPanel: React.FC<{ supplierId: number }> = ({
   ];
   return (
     <DealingsTable<Receipt>
+      scope="receipts"
       load={load}
       columns={columns}
       openText="在入库列表打开"
@@ -581,6 +589,7 @@ export const PaymentsPanel: React.FC<{
   ];
   return (
     <DealingsTable<Payment>
+      scope="payments"
       load={load}
       columns={columns}
       quick={[
@@ -656,15 +665,9 @@ export const ReturnsPanel: React.FC<{ supplierId: number }> = ({
       title: '快递',
       key: 'express',
       width: 150,
-      render: (_, r) =>
-        r.carrier ? (
-          <div>
-            {r.carrier}
-            {r.trackingNo && sub(palette.mute, r.trackingNo)}
-          </div>
-        ) : (
-          dash
-        ),
+      render: (_, r) => (
+        <TrackingCell carrier={r.carrier} trackingNo={r.trackingNo} />
+      ),
     },
     {
       title: '型号 · 数量',
@@ -689,6 +692,7 @@ export const ReturnsPanel: React.FC<{ supplierId: number }> = ({
   ];
   return (
     <DealingsTable<PurchaseReturn>
+      scope="returns"
       load={load}
       columns={columns}
       openText="在采购退货列表打开"

@@ -151,7 +151,7 @@ export interface SupplierFormValues {
 }
 
 /**
- * 详情页的往来单据汇总（UI-139 第 4 批，原型 R46 方案 B）。某类单据没有查看权限时为空（不显示该页签）；
+ * 详情页的往来单据汇总（UI-139 第 4 批，原型 R46 方案 B）。某类单据没有查看权限时为 null（后端显式输出，不显示该页签）；
  * 张数与各列表同一套条件和数据权限（采购订单、发货、采购退货按自己的数据范围）。
  */
 export interface SupplierDealings {

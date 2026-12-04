@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.masterdata.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -8,8 +9,10 @@ import java.util.List;
 /**
  * 供应商详情的往来单据汇总（UI-139 第 4 批，原型 R46 方案 B）：页头的「未付」「在途订单」与各视图页签的数量。
  * 某类单据没有查看权限时对应字段为 null（前端不显示该页签），口径与各自列表的默认视图一致。
+ * 全局配置不输出 null 字段，这里显式输出：「没有权限 = null」是接口契约，前端据此去掉页签和页头项。
  */
 @Data
+@JsonInclude(JsonInclude.Include.ALWAYS)
 public class SupplierDealingsSummaryVO {
 
     /** 采购订单张数（全部状态，按数据权限）；没有采购订单菜单时为 null */

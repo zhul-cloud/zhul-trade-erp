@@ -16,6 +16,7 @@ import { UserName } from '@/components/UserName';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { AccountCard } from './accounts';
 import { AttachmentGroups } from './attachments';
 import {
@@ -147,14 +148,17 @@ const SupplierDetailPage: React.FC = () => {
   /** 往来汇总；取失败时为空，页签照样按菜单权限显示，只是不带数量 */
   const [dealings, setDealings] = useState<SupplierDealings>();
   const [tab, setTab] = useState<Tab>(readTab);
+  // 连续重新取数（返回本页、重试）时只认最后一次的汇总，旧响应不覆盖新的
+  const latestDealings = useLatestRequest();
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(undefined);
+    const current = latestDealings();
     supplierApi
       .dealings(Number(id))
-      .then(setDealings)
-      .catch(() => setDealings(undefined));
+      .then((d) => current() && setDealings(d))
+      .catch(() => current() && setDealings(undefined));
     try {
       setRecord(await supplierApi.get(Number(id)));
     } catch (e) {
@@ -162,7 +166,7 @@ const SupplierDetailPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, latestDealings]);
 
   useEffect(() => {
     load();
@@ -173,6 +177,11 @@ const SupplierDetailPage: React.FC = () => {
   useOnReactivate(load);
 
   const back = () => tabsActions.backOr(LIST_PATH);
+  /**
+   * 汇总里某类是否可看：汇总还没回来（或取失败）时照前端菜单权限先显示；回来后为 null 的（后端判定没有权限）去掉。
+   * 后端 SupplierDealingsSummaryVO 显式输出 null；用 != null 同时兼容字段缺失
+   */
+  const allowed = (v: unknown) => dealings === undefined || v != null;
   const canEdit = !!access['partner:supplier:edit'] && !!record;
 
   let body: React.ReactNode;
@@ -304,41 +313,41 @@ const SupplierDetailPage: React.FC = () => {
         </SectionCard>
       </>
     );
-    // 往来单据：前端按各列表菜单的权限先显示页签（不等汇总回来再跳），汇总里为空的（后端判定没有权限）再去掉
+    // 往来单据：前端按各列表菜单的权限先显示页签（不等汇总回来再跳），汇总里为 null 的（后端判定没有权限）再去掉
     const sid = record.id;
     const dealingTabs: (ViewTabItem & { key: Tab; show: boolean })[] = [
       {
         key: 'orders',
         label: '采购订单',
-        show: !!access.purchaseOrders && dealings?.purchaseOrders !== null,
+        show: !!access.purchaseOrders && allowed(dealings?.purchaseOrders),
         count: dealings?.purchaseOrders ?? undefined,
         children: <OrdersPanel supplierId={sid} summary={dealings} />,
       },
       {
         key: 'shipments',
         label: '发货',
-        show: !!access.purchaseShipments && dealings?.shipments !== null,
+        show: !!access.purchaseShipments && allowed(dealings?.shipments),
         count: dealings?.shipments ?? undefined,
         children: <ShipmentsPanel supplierId={sid} summary={dealings} />,
       },
       {
         key: 'receipts',
         label: '入库',
-        show: !!access.warehouseReceipts && dealings?.receipts !== null,
+        show: !!access.warehouseReceipts && allowed(dealings?.receipts),
         count: dealings?.receipts ?? undefined,
         children: <ReceiptsPanel supplierId={sid} />,
       },
       {
         key: 'payments',
         label: '付款',
-        show: !!access.financePayments && dealings?.payments !== null,
+        show: !!access.financePayments && allowed(dealings?.payments),
         count: dealings?.payments ?? undefined,
         children: <PaymentsPanel supplierId={sid} summary={dealings} />,
       },
       {
         key: 'returns',
         label: '采购退货',
-        show: !!access.purchaseReturns && dealings?.purchaseReturns !== null,
+        show: !!access.purchaseReturns && allowed(dealings?.purchaseReturns),
         count: dealings?.purchaseReturns ?? undefined,
         children: <ReturnsPanel supplierId={sid} />,
       },
@@ -365,7 +374,7 @@ const SupplierDetailPage: React.FC = () => {
   const summary: SummaryItem[] = [];
   if (
     (access.financePayables || access.purchaseOrders) &&
-    dealings?.unpaid !== null
+    allowed(dealings?.unpaid)
   )
     summary.push({
       key: 'unpaid',
@@ -373,7 +382,7 @@ const SupplierDetailPage: React.FC = () => {
       help: HELP.unpaid,
       value: dealings?.unpaid ? unpaidText(dealings.unpaid) : undefined,
     });
-  if (access.purchaseOrders && dealings?.openOrders !== null)
+  if (access.purchaseOrders && allowed(dealings?.openOrders))
     summary.push({
       key: 'open',
       label: '在途订单',

@@ -243,12 +243,17 @@ export const ArrivalCell: React.FC<{ date?: string; overdue?: boolean }> = ({
 export const trackingText = (carrier?: string, trackingNo?: string) =>
   [carrier, trackingNo].filter(Boolean).join(' ') || '—';
 
-/** 表格里的「快递 · 单号」：快递名称加粗，单号第二行（发货跟踪、待收货、供应商详情「发货」页签共用） */
+/**
+ * 表格里的「快递 · 单号」：快递名称加粗，单号第二行；都没有时次要色「—」
+ * （发货跟踪、待收货、采购退货列表与供应商详情「发货」「采购退货」页签共用）
+ */
 export const TrackingCell: React.FC<{
   carrier?: string;
   trackingNo?: string;
 }> = ({ carrier, trackingNo }) => {
   const { palette } = useAppTheme();
+  if (!carrier && !trackingNo)
+    return <span style={{ color: palette.mute }}>—</span>;
   return (
     <div>
       <b style={{ color: palette.ink }}>{carrier || '—'}</b>
