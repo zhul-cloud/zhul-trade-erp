@@ -133,8 +133,16 @@ class OperatingReportContractTest extends SalesContractSupport {
         // 费用单：类别校验、年费分 12 个月、本月工资；订单费用不进运营成本
         assertEquals("费用类别不存在",
                 fail(call(json(post(FE), write(expense("x", "NOPE", "1", 1, today))), admin)).path("message").asText());
-        JsonNode fee = ok(call(json(post(FE), write(expense("阿里国际站年费", "PLATFORM", "93324", 12, LocalDate.of(today.getYear(), 1, 5)))), admin));
+        // 获客渠道（12-04 反馈第 7 条）：字典里没有的渠道报错；指定后返回渠道名称
+        Map<String, Object> badChannel = expense("x", "PLATFORM", "1", 1, today);
+        badChannel.put("sourceChannel", 999);
+        assertEquals("获客渠道不存在", fail(call(json(post(FE), write(badChannel)), admin)).path("message").asText());
+        Map<String, Object> annual = expense("阿里国际站年费", "PLATFORM", "93324", 12, LocalDate.of(today.getYear(), 1, 5));
+        annual.put("sourceChannel", 1);
+        JsonNode fee = ok(call(json(post(FE), write(annual)), admin));
         assertEquals("平台费", fee.path("categoryName").asText());
+        assertEquals(1, fee.path("sourceChannel").asInt());
+        assertEquals("阿里巴巴国际站", fee.path("sourceChannelName").asText());
         assertEquals(12, fee.path("amortizeMonths").asInt());
         ok(call(json(post(FE), write(expense("10 月工资", "SALARY", "24000", 1, today))), admin));
         assertEquals(2, ok(call(get(FE).param("linked", "false"), admin)).path("total").asInt());

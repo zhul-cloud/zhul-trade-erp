@@ -277,6 +277,10 @@ public class ExpenseService {
     }
 
     /** 修改费用单时变化的非金额字段（单据日志用；说明与凭证另记） */
+    private static int channelOf(SaveExpenseRequest req) {
+        return req.getSourceChannel() == null || req.getSourceChannel() < 0 ? 0 : req.getSourceChannel();
+    }
+
     private java.util.List<String> changes(ExpenseDO e, SaveExpenseRequest req) {
         java.util.List<String> out = new ArrayList<>();
         String name = req.getName() == null ? "" : req.getName().trim();
@@ -291,6 +295,11 @@ public class ExpenseService {
         int months = req.getAmortizeMonths() == null ? 1 : req.getAmortizeMonths();
         if (!Objects.equals(months, e.getAmortizeMonths())) {
             out.add("分摊月数 " + e.getAmortizeMonths() + " → " + months);
+        }
+        if (!Objects.equals(channelOf(req), e.getSourceChannel() == null ? 0 : e.getSourceChannel())) {
+            Map<Integer, String> channels = dictItemService.intLabels(com.zhul.erp.common.constants.DictTypes.SOURCE_CHANNEL);
+            out.add("获客渠道 " + channels.getOrDefault(e.getSourceChannel(), "无") + " → "
+                    + channels.getOrDefault(channelOf(req), "无"));
         }
         if (!Objects.equals(unitOf(req), e.getBusinessUnitId())) {
             out.add("所属事业部");
@@ -499,6 +508,15 @@ public class ExpenseService {
         }
         e.setCategory(category);
         e.setAmortizeMonths(req.getAmortizeMonths() == null ? 1 : req.getAmortizeMonths());
+        int channel = channelOf(req);
+        if (channel > 0 && !dictItemService.intLabels(com.zhul.erp.common.constants.DictTypes.SOURCE_CHANNEL)
+                .containsKey(channel)) {
+            throw new BizException("获客渠道不存在");
+        }
+        if (channel > 0 && linked) {
+            throw new BizException("获客投入不关联订单，请去掉关联订单或不选获客渠道");
+        }
+        e.setSourceChannel(channel);
         if (locked) {
             BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
             boolean changed = amount.compareTo(e.getAmount()) != 0 || !Objects.equals(req.getMethod(), e.getMethod())
@@ -767,6 +785,7 @@ public class ExpenseService {
 
     private List<ExpenseVO> toVos(List<ExpenseDO> rows) {
         Map<String, String> categories = categoryNames();
+        Map<Integer, String> channelNames = dictItemService.intLabels(com.zhul.erp.common.constants.DictTypes.SOURCE_CHANNEL);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -816,6 +835,9 @@ public class ExpenseService {
             vo.setCategory(e.getCategory());
             vo.setCategoryName(categories.getOrDefault(e.getCategory(), e.getCategory()));
             vo.setAmortizeMonths(e.getAmortizeMonths());
+            vo.setSourceChannel(e.getSourceChannel());
+            vo.setSourceChannelName(e.getSourceChannel() == null || e.getSourceChannel() == 0 ? ""
+                    : channelNames.getOrDefault(e.getSourceChannel(), ""));
             vo.setOccurDate(e.getOccurDate());
             vo.setPayeeType(e.getPayeeType());
             vo.setSupplierId(e.getSupplierId());

@@ -216,6 +216,11 @@ const ExpenseDetail: React.FC = () => {
             hidden: e.amortizeMonths <= 1,
           },
           {
+            label: '获客渠道',
+            value: e.sourceChannelName,
+            hidden: !e.sourceChannelName,
+          },
+          {
             label: '关联售后单',
             value: e.afterSalesId ? (
               <Link

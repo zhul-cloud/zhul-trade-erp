@@ -10,6 +10,8 @@ public enum NotificationNode {
     SOURCING_ASSIGNED("询价任务分配给我", Kind.TODO, null, "你有 {n} 个新的询价任务"),
     INQUIRY_QUOTABLE("询盘可以报价了", Kind.INFO, null, "{no} 已全部回价，可以报价了"),
     MODEL_DOUBT("型号存疑，请核实", Kind.INFO, null, "{no} 有 {n} 个型号被退回：型号存疑"),
+    // 商机
+    OPPORTUNITY_DUE("商机快到期", Kind.INFO, null, "{no} 首次接触已 17 天，3 天后没有赢单或输单将自动结束"),
     // 收款
     RECEIPT_SLIP("付款水单待登记", Kind.TODO, NotificationPost.FINANCE, "{no} 客户付款待登记"),
     RECEIPT_CONFIRMED("客户款已到账", Kind.INFO, null, "{no} 客户款已到账"),

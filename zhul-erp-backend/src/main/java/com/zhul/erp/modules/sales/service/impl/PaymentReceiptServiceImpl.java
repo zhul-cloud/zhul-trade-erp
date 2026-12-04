@@ -335,6 +335,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO confirmOrder(Long soId, ConfirmReceiptRequest req) {
         doConfirm(Owner.of(requireOrder(soId, true)), req);
+        followupHooks.orderReceiptConfirmed(orderMapper.selectById(soId));
         return orderService.detail(soId);
     }
 
@@ -493,6 +494,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PiVO platformReceipt(Long piId, PlatformReceiptRequest req) {
         doPlatform(Owner.of(requireReceivable(piId)), req);
+        followupHooks.receiptConfirmed(piMapper.selectById(piId), req.getAmount());
         return piService.detail(piId, null);
     }
 
@@ -500,6 +502,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO orderPlatformReceipt(Long soId, PlatformReceiptRequest req) {
         doPlatform(Owner.of(requireOrder(soId, true)), req);
+        followupHooks.orderReceiptConfirmed(orderMapper.selectById(soId));
         return orderService.detail(soId);
     }
 
@@ -585,6 +588,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PiVO claim(Long piId, ClaimReceiptRequest req) {
         doClaim(Owner.of(requireReceivable(piId)), req);
+        PaymentReceiptDO claimedReceipt = receiptMapper.selectById(req.getReceiptId());
+        followupHooks.receiptConfirmed(piMapper.selectById(piId), claimedReceipt == null ? null : claimedReceipt.getAmount());
         return piService.detail(piId, null);
     }
 
@@ -592,6 +597,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO claimToOrder(Long soId, ClaimReceiptRequest req) {
         doClaim(Owner.of(requireOrder(soId, true)), req);
+        followupHooks.orderReceiptConfirmed(orderMapper.selectById(soId));
         return orderService.detail(soId);
     }
 

@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -83,6 +84,8 @@ class OpportunityApiContractTest extends IntegrationTestBase {
         jdbc.update("delete from opportunity_attachment where tenant_id = 0");
         jdbc.update("delete from opportunity_stage_log where tenant_id = 0");
         jdbc.update("delete from opportunity where tenant_id = 0");
+        jdbc.update("delete from fin_expense where tenant_id = 0 and expense_no like 'IT-ROI-%'");
+        jdbc.update("delete from sales_order where tenant_id = 0 and so_no like 'IT-ROI-%'");
         jdbc.update("delete from customer where tenant_id = 0");
         jdbc.update("delete from ai_task where tenant_id = 0 and skill_id = ?", ContactNameTranslations.SKILL_ID);
         jdbc.update("delete from user_basic where id = ?", OTHER_OWNER);
@@ -272,7 +275,7 @@ class OpportunityApiContractTest extends IntegrationTestBase {
                 call(json(post(BASE + "/" + c + "/close"), "{\"result\":\"WON\"}"), admin).path("message").asText());
         Map<String, Object> cRow = jdbc.queryForMap("select tenant_id, customer_id from opportunity where id = ?", c);
         TenantContext.runAs(((Number) cRow.get("tenant_id")).intValue(),
-                () -> opportunityService.autoWin(((Number) cRow.get("customer_id")).longValue(), "FWPI-IT-0001"));
+                () -> opportunityService.autoWin(((Number) cRow.get("customer_id")).longValue(), "PI FWPI-IT-0001"));
         JsonNode cd = ok(call(get(BASE + "/" + c), admin));
         assertEquals("WON", cd.path("stageCode").asText());
         assertEquals("PI FWPI-IT-0001 收款到账，自动赢单",
@@ -296,6 +299,110 @@ class OpportunityApiContractTest extends IntegrationTestBase {
         JsonNode page = ok(call(get(BASE + "/page").param("stage", "CLOSED"), admin));
         assertEquals(3, page.path("total").asInt());
         assertEquals(1, ok(call(get(BASE + "/page").param("keyword", "b@x"), admin)).path("total").asInt());
+    }
+
+    /**
+     * 12-04 反馈第 6 条：首次接触满 20 天还在进行中的商机自动结束（到过有效阶段的输单、没到过的无效，原因超期未确认），
+     * 出现在「待补原因」；补原因后移出；超期结束的客户再付款，商机重新打开后自动赢单。满 19 天的不动。
+     */
+    @Test
+    void autoClose_after20Days_fillReason_andPaymentStillWins() throws Exception {
+        loginAsAdmin("opp_admin");
+        String admin = token("opp_admin");
+        LocalDate today = LocalDate.now();
+        String old = today.minusDays(20).toString();
+        long valid = register(admin, lead("V", 2, old, ",\"email\":\"v@x.com\""));
+        long early = register(admin, lead("E", 2, old, ",\"email\":\"e@x.com\""));
+        long paid = register(admin, lead("P", 2, old, ",\"email\":\"p@x.com\""));
+        long fresh = register(admin, lead("F", 2, today.minusDays(19).toString(), ",\"email\":\"f@x.com\""));
+        ok(call(json(post(BASE + "/" + valid + "/stage"), "{\"toStage\":\"S4\"}"), admin));
+        ok(call(json(post(BASE + "/" + paid + "/stage"), "{\"toStage\":\"S4\"}"), admin));
+
+        int[] closed = new int[1];
+        TenantContext.runAs(0, () -> closed[0] = opportunityService.autoCloseDue(today, null));
+        assertEquals(3, closed[0]);
+        JsonNode vd = ok(call(get(BASE + "/" + valid), admin));
+        assertEquals("LOST", vd.path("stageCode").asText());
+        assertEquals("超期未确认", vd.path("closeReasonLabel").asText());
+        assertTrue(vd.path("pendingReason").asBoolean());
+        assertEquals("系统", vd.path("stageLogs").get(0).path("operator").asText());
+        assertEquals("INVALID", ok(call(get(BASE + "/" + early), admin)).path("stageCode").asText(), "没到过有效阶段的记无效");
+        JsonNode fd = ok(call(get(BASE + "/" + fresh), admin));
+        assertEquals("S1", fd.path("stageCode").asText(), "满 19 天的不动");
+        assertEquals(today.plusDays(1).toString(), fd.path("autoCloseOn").asText());
+        TenantContext.runAs(0, () -> closed[0] = opportunityService.autoCloseDue(today, null));
+        assertEquals(0, closed[0], "再跑一次不重复处理");
+
+        assertEquals(3, ok(call(get(BASE + "/page").param("stage", "PENDING_REASON"), admin)).path("total").asInt());
+        assertEquals(3, ok(call(get(BASE + "/summary"), admin)).path("pendingReason").asInt());
+
+        // 补原因：输单只能选输单原因；补完移出待补原因，阶段不变
+        assertEquals("请选择输单原因",
+                call(json(post(BASE + "/" + valid + "/fill-reason"), "{\"result\":\"LOST\",\"reason\":1}"), admin).path("message").asText());
+        ok(call(json(post(BASE + "/" + valid + "/fill-reason"), "{\"result\":\"LOST\",\"reason\":15,\"note\":\"价格高\"}"), admin));
+        JsonNode vd2 = ok(call(get(BASE + "/" + valid), admin));
+        assertEquals("LOST", vd2.path("stageCode").asText());
+        assertEquals(15, vd2.path("closeReason").asInt());
+        assertFalse(vd2.path("pendingReason").asBoolean());
+        assertEquals("这条商机不需要补原因，请刷新后再试",
+                call(json(post(BASE + "/" + valid + "/fill-reason"), "{\"result\":\"LOST\",\"reason\":15}"), admin).path("message").asText());
+        ok(call(json(post(BASE + "/" + early + "/fill-reason"), "{\"result\":\"INVALID\",\"reason\":1}"), admin));
+
+        // 超期结束、还没补原因的 P 收到客户付款：重新打开后自动赢单
+        long pCustomer = jdbc.queryForObject("select customer_id from opportunity where id = ?", Long.class, paid);
+        TenantContext.runAs(0, () -> opportunityService.autoWin(pCustomer, "订单 SO-IT-1"));
+        JsonNode pd = ok(call(get(BASE + "/" + paid), admin));
+        assertEquals("WON", pd.path("stageCode").asText());
+        assertEquals(0, pd.path("closeReason").asInt());
+        assertEquals(0, ok(call(get(BASE + "/page").param("stage", "PENDING_REASON"), admin)).path("total").asInt());
+    }
+
+    /**
+     * 12-04 反馈第 7 条：渠道投入产出。年费按分摊月数平摊（尾差在最后一个月），平台费没指定渠道的列「未分渠道」；
+     * 商机按首次接触月份归属；客户首次接触起 12 个月内的订单（含复购）算这个渠道，超过 12 个月的不算。
+     */
+    @Test
+    void channelRoi_costSpread_ordersWithin12Months() throws Exception {
+        loginAsAdmin("opp_admin");
+        String admin = token("opp_admin");
+        int year = LocalDate.now().getYear() - 1;
+        long a = register(admin, lead("RA", 2, year + "-01-10", ",\"email\":\"ra@x.com\""));
+        register(admin, lead("RB", 2, year + "-03-02", ",\"email\":\"rb@x.com\""));
+        jdbc.update("insert into fin_expense (tenant_id, expense_no, name, category, amortize_months, source_channel, occur_date,"
+                + " currency_code, amount, exchange_rate, amount_cny, status) values (0, 'IT-ROI-1', '中国制造网年费', 'PLATFORM', 12, 2, ?,"
+                + " 'CNY', 63800, 1, 63800, 1)", LocalDate.of(year, 1, 5));
+        jdbc.update("insert into fin_expense (tenant_id, expense_no, name, category, amortize_months, source_channel, occur_date,"
+                + " currency_code, amount, exchange_rate, amount_cny, status) values (0, 'IT-ROI-2', '推广', 'MARKETING', 1, 0, ?,"
+                + " 'CNY', 1200, 1, 1200, 1)", LocalDate.of(year, 2, 1));
+        long customer = jdbc.queryForObject("select customer_id from opportunity where id = ?", Long.class, a);
+        for (String[] so : new String[][] {{"IT-ROI-1", year + "-02-01"}, {"IT-ROI-2", year + "-12-20"}, {"IT-ROI-3", (year + 1) + "-01-10"}}) {
+            jdbc.update("insert into sales_order (tenant_id, so_no, sales_date, customer_id, currency_code, exchange_rate,"
+                    + " total_amount, total_amount_cny, status) values (0, ?, ?, ?, 'CNY', 1, 1000, 1000, 1)", so[0], so[1], customer);
+        }
+
+        JsonNode roi = ok(call(get(BASE + "/roi").param("year", String.valueOf(year)), admin));
+        JsonNode mic = null;
+        JsonNode unassigned = null;
+        for (JsonNode r : roi.path("rows")) {
+            if ("2".equals(r.path("key").asText())) mic = r;
+            if ("unassigned".equals(r.path("key").asText())) unassigned = r;
+        }
+        assertEquals("中国制造网", mic.path("label").asText());
+        assertEquals(0, new BigDecimal("63800").compareTo(mic.path("cost").decimalValue()));
+        assertEquals(0, new BigDecimal("5316.67").compareTo(mic.path("months").get(0).path("cost").decimalValue()));
+        assertEquals(0, new BigDecimal("5316.63").compareTo(mic.path("months").get(11).path("cost").decimalValue()), "尾差在最后一个月");
+        assertEquals(2, mic.path("opportunities").asInt());
+        assertEquals(1, mic.path("months").get(0).path("opportunities").asInt());
+        assertEquals(1, mic.path("months").get(2).path("opportunities").asInt());
+        assertEquals(2, mic.path("orders").asInt(), "12 个月内两单（含复购）；下一年 1 月 10 日的那单超过 12 个月不算");
+        assertEquals(2, mic.path("months").get(0).path("orders").asInt(), "订单归到商机首次接触的 1 月");
+        assertEquals(0, mic.path("profit").decimalValue().divide(mic.path("cost").decimalValue(), 2, java.math.RoundingMode.HALF_UP)
+                .compareTo(mic.path("roi").decimalValue()));
+        assertEquals("未分渠道", unassigned.path("label").asText());
+        assertEquals(0, new BigDecimal("1200").compareTo(unassigned.path("cost").decimalValue()));
+        assertEquals("unassigned", roi.path("rows").get(roi.path("rows").size() - 1).path("key").asText(), "未分渠道在最后");
+        assertEquals(0, new BigDecimal("65000").compareTo(roi.path("summary").path("cost").decimalValue()));
+        assertEquals(2, roi.path("summary").path("orders").asInt());
     }
 
     /** UI-103：关键词也能搜商机编号和客户编号（列表显示了这两个编号，之前只匹配客户名称、联系人、邮箱、WhatsApp） */

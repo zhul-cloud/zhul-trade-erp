@@ -153,6 +153,9 @@ public class OpportunityStageRules {
             if (reason == null || reason == 0) {
                 return "";
             }
+            if (reason == OpportunityConstants.REASON_AUTO_CLOSED) {
+                return OpportunityConstants.REASON_AUTO_CLOSED_LABEL;
+            }
             String s = OpportunityConstants.INVALID_REASONS.get(reason);
             return s != null ? s : OpportunityConstants.LOST_REASONS.getOrDefault(reason, "");
         }

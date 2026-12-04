@@ -29,6 +29,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
 import { formatDateTime } from '@/utils/format';
 import {
+  AutoCloseHint,
   Card,
   FileChip,
   fileMeta,
@@ -38,7 +39,12 @@ import {
   PreviewButton,
   StagePill,
 } from './components';
-import { CATEGORY_ACTIVE, LIST_PATH } from './constants';
+import {
+  AUTO_CLOSE_DAYS,
+  CATEGORY_ACTIVE,
+  CATEGORY_INVALID,
+  LIST_PATH,
+} from './constants';
 import { CloseModal, CreateInquiryModal, EditModal } from './dialogs';
 import {
   type OpportunityDetail,
@@ -75,6 +81,8 @@ const OpportunityDetailPage: React.FC = () => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [closeKind, setCloseKind] = useState<'INVALID' | 'LOST' | null>(null);
+  // 补填超期自动结束的原因（12-04 反馈第 6 条）
+  const [filling, setFilling] = useState(false);
   const [editing, setEditing] = useState(false);
   const [creatingInquiry, setCreatingInquiry] = useState(false);
 
@@ -282,13 +290,24 @@ const OpportunityDetailPage: React.FC = () => {
           )}
         </>
       ) : (
-        <Button
-          icon={<Undo2 size="1em" />}
-          loading={busy}
-          onClick={() => run(() => opportunityApi.reopen(d.id), '已重新打开')}
-        >
-          重新打开
-        </Button>
+        <>
+          <Button
+            icon={<Undo2 size="1em" />}
+            loading={busy}
+            onClick={() => run(() => opportunityApi.reopen(d.id), '已重新打开')}
+          >
+            重新打开
+          </Button>
+          {d.pendingReason && (
+            <Button
+              type="primary"
+              icon={<Pencil size="1em" />}
+              onClick={() => setFilling(true)}
+            >
+              补填原因
+            </Button>
+          )}
+        </>
       )}
     </div>
   );
@@ -403,7 +422,15 @@ const OpportunityDetailPage: React.FC = () => {
             已结束：{d.stageName}
             {d.closeReasonLabel ? `（${d.closeReasonLabel}）` : ''}
             {d.closeNote ? `，${d.closeNote}` : ''}
+            {d.pendingReason &&
+              `。首次接触满 ${AUTO_CLOSE_DAYS} 天没有赢单或输单，系统自动结束，请补上真实原因`}
           </div>
+        )}
+        {isActive && d.autoCloseOn && (
+          <AutoCloseHint
+            on={d.autoCloseOn}
+            style={{ marginBottom: 16, display: 'block' }}
+          />
         )}
         <div
           style={{
@@ -645,7 +672,9 @@ const OpportunityDetailPage: React.FC = () => {
                   ? `登记商机（${l.toStage} ${l.toStageName}）`
                   : l.action === 4
                     ? `重新打开：${l.fromStageName} → ${l.toStage} ${l.toStageName}`
-                    : `${l.fromStage} ${l.fromStageName} → ${l.action === 3 ? l.toStageName : `${l.toStage} ${l.toStageName}`}`;
+                    : l.action === 3 && l.fromStage === l.toStage
+                      ? `补填原因（${l.toStageName}）`
+                      : `${l.fromStage} ${l.fromStageName} → ${l.action === 3 ? l.toStageName : `${l.toStage} ${l.toStageName}`}`;
               return (
                 <li key={l.id} style={{ display: 'flex', gap: 12 }}>
                   <div
@@ -715,6 +744,22 @@ const OpportunityDetailPage: React.FC = () => {
         onClose={() => setRecording(false)}
         onDone={() => {
           setRecording(false);
+          load();
+        }}
+      />
+      <CloseModal
+        detail={d}
+        fill
+        kind={
+          filling
+            ? d.stageCategory === CATEGORY_INVALID
+              ? 'INVALID'
+              : 'LOST'
+            : null
+        }
+        onClose={() => setFilling(false)}
+        onDone={() => {
+          setFilling(false);
           load();
         }}
       />

@@ -23,6 +23,8 @@ public class SaveExpenseRequest {
     @jakarta.validation.constraints.Min(value = 1, message = "分摊月数至少 1 个月")
     @jakarta.validation.constraints.Max(value = 36, message = "分摊月数最多 36 个月")
     private Integer amortizeMonths;
+    /** 获客渠道（字典 source_channel）；为空或 0 表示不是获客投入 */
+    private Integer sourceChannel;
     @NotNull(message = "请填写发生日期")
     private LocalDate occurDate;
     /** 1-供应商、2-线上店铺、3-货代、4-其他 */
