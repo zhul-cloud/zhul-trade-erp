@@ -326,6 +326,14 @@ it('风险提醒：全为 0 写「4 项正常」，有风险时写项数，四�
   expect(screen.getAllByRole('button')).toHaveLength(4);
 });
 
+it('风险提醒：只看得到 2 格（菜单权限）时写「2 项正常」', async () => {
+  const two = risk([0, 0]);
+  two.blocks[0].todos = two.blocks[0].todos.slice(0, 2);
+  await renderWidget('risk-alerts', two);
+  expect(screen.getByText(/^2 项正常 · 截至/)).toBeTruthy();
+  expect(screen.getAllByRole('button')).toHaveLength(2);
+});
+
 it('风险提醒：有 2 项时写「2 项需要处理」', async () => {
   await renderWidget('risk-alerts', risk([2, 1, 0, 0]));
   expect(screen.getByText(/2 项需要处理 · 截至/)).toBeTruthy();
