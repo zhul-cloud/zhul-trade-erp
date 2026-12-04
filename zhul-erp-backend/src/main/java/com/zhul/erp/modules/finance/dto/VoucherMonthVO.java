@@ -5,12 +5,18 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/** 业务凭证页的月份行（已结账月份） */
+/** 业务凭证页的月份行（已结账月份；未结账月份为预览行） */
 @Data
 public class VoucherMonthVO {
     private String month;
     /** 是否已生成凭证；false 为上线前结账、还没有凭证的月份 */
     private Boolean generated;
+    /** 未结账月份的预览行：张数、借方合计按当前单据实时计算，没有核对、导出 */
+    private Boolean preview;
+    /** 预览行：结账前要处理的问题数 */
+    private Integer issueCount;
+    /** 预览行：实时计算失败的原因（如凭证借贷不平），为空表示正常 */
+    private String previewError;
     private Integer voucherCount;
     private BigDecimal debitTotal;
     private String currencyCode;

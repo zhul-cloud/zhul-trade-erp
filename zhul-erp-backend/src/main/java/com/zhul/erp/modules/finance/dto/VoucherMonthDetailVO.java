@@ -14,6 +14,12 @@ public class VoucherMonthDetailVO {
     private String month;
     private String currencyCode;
     private Boolean generated;
+    /** 未结账月份的预览：按当前单据实时计算，不存库、不能导出（openspec finance-voucher-preview） */
+    private Boolean preview;
+    /** 预览的计算时间 */
+    private LocalDateTime previewAt;
+    /** 预览：结账前要处理的问题数（缺科目的业务项 + 缺科目的公司账户 + 缺账户的单据） */
+    private Integer issueCount;
     /** 收付款类凭证是否已生成；false 为上线前结账的月份，可「生成收付款凭证」 */
     private Boolean cashGenerated;
     private LocalDateTime cashGeneratedAt;
@@ -34,6 +40,8 @@ public class VoucherMonthDetailVO {
     private BigDecimal debitTotal;
     /** 当月凭证用到、还没设置科目编码的业务项名称 */
     private List<String> missingItems;
+    /** 缺科目的业务项用到的凭证张数（键为业务项名称） */
+    private Map<String, Integer> missingItemVoucherCounts;
     /** 当月凭证用到、还没设置 T+ 科目的公司账户 */
     private List<MissingAccount> missingAccounts;
     /** 库存月结的本月销售成本（不扣退货入库），与退货入库凭证金额，用于说明差异 */
@@ -83,6 +91,8 @@ public class VoucherMonthDetailVO {
         private LocalDate date;
         private String reason;
         private Boolean voided;
+        /** 结账前要处理：缺少公司账户、没作废的单据（历史迁移不算） */
+        private Boolean issue;
         private String currencyCode;
         private BigDecimal origAmount;
         private BigDecimal amountCny;
