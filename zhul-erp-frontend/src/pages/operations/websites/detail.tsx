@@ -1456,7 +1456,8 @@ const WebsiteDetailPage: React.FC = () => {
         tone={failed ? 'error' : isNew ? 'neutral' : 'warn'}
         callout={!isNew || failed}
         side={right}
-        stickyTop={STUCK_HEADER_BOTTOM + 16}
+        // 页头有说明行（已有站点）才会吸顶；新建时目录停在顶栏下
+        stickyTop={site ? STUCK_HEADER_BOTTOM + 16 : undefined}
       >
         {left}
       </FormSections>

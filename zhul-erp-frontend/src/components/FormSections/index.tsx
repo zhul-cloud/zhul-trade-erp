@@ -73,6 +73,8 @@ const reduceMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const behavior = (): ScrollBehavior => (reduceMotion() ? 'auto' : 'smooth');
+const FOCUSABLE =
+  'input:not([type="hidden"]):not([disabled]), textarea, select, button, [tabindex]:not([tabindex="-1"])';
 
 /** 缺项数小胶囊：高 20、圆角 10，12/600 等宽数字 */
 const CountChip: React.FC<{
@@ -154,7 +156,7 @@ export const FormSections: React.FC<{
   side?: React.ReactNode;
   /** 目录吸顶的位置：默认顶栏下 16；页头会吸顶的详情页传 STUCK_HEADER_BOTTOM + 16 */
   stickyTop?: number;
-  /** 每次渲染后调用（useFormMissing 用来按最新的规则重算缺项） */
+  /** 页面重新渲染后调用（useFormMissing 用来按最新的规则重算缺项：随值变化的 required 要渲染后才生效） */
   onSync?: () => void;
   ref?: React.Ref<FormSectionsHandle>;
   children: React.ReactNode;
@@ -177,9 +179,10 @@ export const FormSections: React.FC<{
   const lock = useRef(false);
   const lockTimer = useRef<number>(undefined);
 
+  // 只跟页面的渲染走（children 是页面每次渲染新建的）；目录自己的高亮、登记变化不重算
   useEffect(() => {
     onSync?.();
-  });
+  }, [onSync, children]);
 
   const register = useCallback((title: string, el: HTMLElement) => {
     setSections((prev) => {
@@ -289,7 +292,11 @@ export const FormSections: React.FC<{
         return;
       }
       el.scrollIntoView?.({ block: 'center', behavior: behavior() });
-      el.focus({ preventScroll: true });
+      // Radio.Group、Checkbox.Group 等的 id 在外层 div 上，焦点给里面第一个控件
+      const target = el.matches(FOCUSABLE)
+        ? el
+        : (el.querySelector<HTMLElement>(FOCUSABLE) ?? el);
+      target.focus({ preventScroll: true });
     }, 0);
   };
 
@@ -396,6 +403,7 @@ export const useFormMissing = (
   const [failed, setFailed] = useState(false);
   const seq = useRef(0);
   const timer = useRef<number>(undefined);
+  const last = useRef<string>(undefined);
 
   const labelOf = useCallback(
     (name: (string | number)[]) => {
@@ -405,7 +413,19 @@ export const useFormMissing = (
     [labels],
   );
 
+  // 校验时的状态：值、已登记的字段及其已显示的错误、焦点所在字段
+  const snapshot = useCallback(
+    () =>
+      JSON.stringify([
+        form.getFieldsValue(true),
+        form.getFieldsError().map((f) => [f.name, f.errors]),
+        document.activeElement?.id,
+      ]),
+    [form],
+  );
+
   const sync = useCallback(() => {
+    last.current = snapshot();
     window.clearTimeout(timer.current);
     // 条件显示的字段、随值变化的 required 要等这一轮渲染完才生效，下一轮再校验
     timer.current = window.setTimeout(() => {
@@ -437,7 +457,13 @@ export const useFormMissing = (
           if (!next.length) setFailed(false);
         });
     }, 0);
-  }, [form, labelOf]);
+  }, [form, labelOf, snapshot]);
+
+  // validateFields 自己会触发两次 onFieldsChange（只有 validating 变化），不去重就会一直循环整表校验：
+  // 状态和上次校验时一样就不再校验
+  const onFieldsChange = useCallback(() => {
+    if (snapshot() !== last.current) sync();
+  }, [snapshot, sync]);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -446,7 +472,7 @@ export const useFormMissing = (
     /** 展开到 FormSections 上 */
     sections: { items, tone, onSync: sync },
     /** 传给 Form 的 onFieldsChange */
-    onFieldsChange: sync,
+    onFieldsChange,
     /** 提交校验失败时调用：目录里的数字改成错误色，直到全部改好 */
     markFailed: () => setFailed(true),
   };

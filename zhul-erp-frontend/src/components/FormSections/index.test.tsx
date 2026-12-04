@@ -99,6 +99,25 @@ describe('FormSections 分区目录', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('术语地点'));
   });
 
+  it('id 在外层 div 上的控件（Radio.Group 等）：焦点给里面第一个控件', async () => {
+    render(
+      <FormSections
+        callout
+        tone="warn"
+        items={[{ key: 'status', label: '状态', fieldId: 'status' }]}
+      >
+        <Card title="基本信息">
+          <div id="status">
+            <input type="radio" aria-label="启用" />
+          </div>
+        </Card>
+      </FormSections>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '状态' }));
+    await flush();
+    expect(document.activeElement).toBe(screen.getByLabelText('启用'));
+  });
+
   it('有格式不对的项时 Callout 改说「补全或改正」', () => {
     render(
       <Page
@@ -149,12 +168,14 @@ describe('useFormMissing：按 antd Form 的规则算缺项', () => {
   };
   let tone: SectionTone | undefined;
   let markFailed: () => void = () => undefined;
+  let formRef: ReturnType<typeof Form.useForm>[0] | undefined;
 
   const Host: React.FC<{ editing?: boolean; initial?: object }> = ({
     editing = false,
     initial,
   }) => {
     const [form] = Form.useForm();
+    formRef = form;
     const fs = useFormMissing(form, LABELS, editing);
     tone = fs.sections.tone;
     markFailed = fs.markFailed;
@@ -228,6 +249,22 @@ describe('useFormMissing：按 antd Form 的规则算缺项', () => {
     expect(status.textContent).toContain('官网');
     expect(status.textContent).toContain('术语地点');
     expect(document.querySelector('.ant-form-item-has-error')).toBeNull();
+  });
+
+  it('闲置时不再反复校验（validateFields 自己触发的 onFieldsChange 不再引起校验）', async () => {
+    render(h(Host, { editing: true, initial: { name: '', incoterm: 'FOB' } }));
+    const form = formRef as NonNullable<typeof formRef>;
+    const spy = jest.spyOn(form, 'validateFields');
+    await flush();
+    await flush();
+    const before = spy.mock.calls.length;
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(spy.mock.calls.length - before).toBeLessThanOrEqual(1);
+    // 去重不影响结果：缺项照常列出
+    expect(screen.getByRole('status').textContent).toContain('客户名称');
+    spy.mockRestore();
   });
 
   it('提交失败后错误色，全部补齐后恢复', async () => {
