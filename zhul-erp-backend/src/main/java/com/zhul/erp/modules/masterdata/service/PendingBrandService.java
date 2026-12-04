@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.masterdata.service;
 
 import com.zhul.erp.modules.masterdata.dto.PendingBrandVO;
+import com.zhul.erp.modules.masterdata.support.BrandSuggest;
 import com.zhul.erp.modules.product.dto.SaveBrandRequest;
 
 import java.util.List;
@@ -24,4 +25,10 @@ public interface PendingBrandService {
 
     /** 标为不是品牌：不再出现在待确认列表里，单据保持原样；返回处理的写法数 */
     int ignore(List<String> pendingKeys);
+
+    /**
+     * 与品牌库里某个正式名或别名相近的写法（规则同待确认品牌的「相近」建议，见 {@link BrandSuggest}），
+     * 没有相近的返回 null。只是提示：商品候选审核时用来默认选中已有品牌，避免建出重复品牌。
+     */
+    BrandSuggest.Suggestion similarBrand(String text);
 }

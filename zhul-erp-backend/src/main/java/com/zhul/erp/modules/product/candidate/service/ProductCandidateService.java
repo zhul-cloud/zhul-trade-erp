@@ -12,6 +12,8 @@ import com.zhul.erp.modules.inquiry.item.entity.InquiryItemDO;
 import com.zhul.erp.modules.inquiry.item.repository.InquiryItemMapper;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
+import com.zhul.erp.modules.masterdata.service.PendingBrandService;
+import com.zhul.erp.modules.masterdata.support.BrandSuggest;
 import com.zhul.erp.modules.product.candidate.constants.CandidateConstants;
 import com.zhul.erp.modules.product.candidate.dto.ApproveCandidateRequest;
 import com.zhul.erp.modules.product.candidate.dto.BatchApproveVO;
@@ -92,6 +94,7 @@ public class ProductCandidateService {
     private final LogService logService;
     private final IndustryScope industryScope;
     private final ProductMergeService mergeService;
+    private final PendingBrandService pendingBrandService;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final com.zhul.erp.modules.product.support.ProductWriteGuard productWriteGuard;
 
@@ -637,6 +640,32 @@ public class ProductCandidateService {
         return (StringUtils.hasText(c.getBrandText()) ? c.getBrandText() + " / " : "") + c.getMpnRaw();
     }
 
+    /**
+     * 待审核且品牌没认出（或 AI 记为 Others）时，找品牌库里相近的已有品牌（如原文 Schneider → Schneider Electric），
+     * 审核抽屉据此默认选中已有品牌，避免默认「新建品牌」建出重复品牌。只看当前公司行业能看到的品牌。
+     */
+    private void fillSimilarBrand(ProductCandidateDO c, CandidateVO vo) {
+        if (c.getStatus() != CandidateConstants.STATUS_PENDING) {
+            return;
+        }
+        String text;
+        if (c.getBrandId() == null) {
+            text = StringUtils.hasText(c.getBrandText()) ? c.getBrandText() : c.getAiBrandName();
+        } else if (Objects.equals(c.getAiBrand(), CandidateConstants.AI_BRAND_UNRECOGNIZED)) {
+            text = c.getAiBrandName();
+        } else {
+            return;
+        }
+        BrandSuggest.Suggestion s = pendingBrandService.similarBrand(text);
+        if (s == null || s.brandId() == null || s.brandId().equals(c.getBrandId())
+                || !industryScope.brandVisible(s.brandId())) {
+            return;
+        }
+        vo.setSimilarBrandId(s.brandId());
+        vo.setSimilarBrandName(s.brandName());
+        vo.setSimilarBrandText(s.text());
+    }
+
     private List<CandidateVO> toVos(List<ProductCandidateDO> rows, boolean full) {
         if (rows.isEmpty()) {
             return List.of();
@@ -722,6 +751,7 @@ public class ProductCandidateService {
                 Lifecycle lc = suggestLifecycle(c.getId());
                 vo.setSuggestedLifecycle(lc.status());
                 vo.setSuggestedLifecycleSource(lc.source());
+                fillSimilarBrand(c, vo);
             }
             vo.setMineSourceCount(mine.size());
             vo.setOtherSourceCount(all.size() - mine.size());

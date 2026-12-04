@@ -22,6 +22,9 @@ public final class CandidateConstants {
     public static final Map<Integer, String> STATUS_NAMES = Map.of(STATUS_PENDING, "待审核", STATUS_ARCHIVED, "已建档",
             STATUS_MERGED, "已并入", STATUS_REJECTED, "已驳回");
 
+    /** 品牌 AI 解析结果：未识别（品牌记为 Others，AI 给出的名称在 ai_brand_name） */
+    public static final int AI_BRAND_UNRECOGNIZED = 2;
+
     /** 可信度 */
     public static final int LEVEL_INQUIRY = 1;
     public static final int LEVEL_IN_STOCK = 2;

@@ -34,6 +34,11 @@ export interface Candidate {
   aiBrand?: number;
   /** AI 给出的品牌名（未识别时供审核参考） */
   aiBrandName?: string;
+  /** 详情专用：品牌没认出（或 AI 记为 Others）时，品牌库里相近的已有品牌（后端 BrandSuggest 规则） */
+  similarBrandId?: number | null;
+  similarBrandName?: string | null;
+  /** 相近的依据，如「相近：Schneider Electric（名称包含）」 */
+  similarBrandText?: string | null;
   productName?: string;
   description?: string;
   descriptionEn?: string;

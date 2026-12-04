@@ -26,6 +26,11 @@ public class CandidateVO {
     private Integer aiBrand;
     /** AI 给出的品牌名（未识别时供审核参考） */
     private String aiBrandName;
+    /** 详情专用：品牌没认出（或 AI 记为 Others）时，品牌库里相近的已有品牌；没有相近的为空 */
+    private Long similarBrandId;
+    private String similarBrandName;
+    /** 相近的依据，如「相近：Schneider Electric（名称包含）」 */
+    private String similarBrandText;
     private String productName;
     private String description;
     private String descriptionEn;

@@ -122,6 +122,16 @@ public class PendingBrandServiceImpl implements PendingBrandService {
         return picked.size();
     }
 
+    @Override
+    public BrandSuggest.Suggestion similarBrand(String text) {
+        if (!StringUtils.hasText(text)) {
+            return null;
+        }
+        Map<String, BrandSuggest.Entry> byKey = new HashMap<>();
+        BrandSuggest.Suggestion s = BrandSuggest.of(text, byKey, brandEntries(byKey));
+        return s != null && BrandSuggest.KIND_SIMILAR.equals(s.kind()) ? s : null;
+    }
+
     // ---------------------------------------------------------------- 汇总
 
     /**

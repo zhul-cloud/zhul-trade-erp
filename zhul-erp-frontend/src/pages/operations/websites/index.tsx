@@ -47,7 +47,11 @@ const Sub: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   );
 };
 
-/** 站点商品：接管中看导入数，自动发布看已上线数，只复制看已发布数 */
+/**
+ * 站点商品：接管中看从站点导入的商品数，自动发布看已上线数，只复制看已发布数；
+ * 第二行是站点「商品范围」里的商品数（发品任务未取消，SiteSummary.scopeCount），与详情页「当前范围 N 个」同口径。
+ * 数字前写明是什么数，不让「0 / 已导入 · 范围 4」这种光秃的数字自己说话（UI-139 第 5 批）
+ */
 const ProductsCell: React.FC<{ site: Site }> = ({ site: s }) => {
   const sum = s.summary;
   if (!sum) return <span>—</span>;
@@ -58,10 +62,8 @@ const ProductsCell: React.FC<{ site: Site }> = ({ site: s }) => {
     : [sum.publishedCount, s.publishMode === MODE_AUTO ? '已上线' : '已发布'];
   return (
     <div>
-      <b style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</b>
-      <Sub>
-        {label} · 范围 {sum.scopeCount}
-      </Sub>
+      {label} <b style={{ fontVariantNumeric: 'tabular-nums' }}>{count}</b>
+      <Sub>商品范围 {sum.scopeCount} 个</Sub>
     </div>
   );
 };
@@ -94,13 +96,18 @@ const TakeoverCell: React.FC<{ site: Site }> = ({ site: s }) => {
     );
   }
   const pending = s.summary?.pendingDiffs;
+  const takingOver = s.takeoverStatus === TAKEOVER_PENDING;
   return (
     <div>
       <TakeoverPill site={s} />
-      {s.takeoverStatus === TAKEOVER_PENDING && !!pending && (
+      {takingOver && !!pending && (
         <div style={{ fontSize: 12, color: palette.orange, marginTop: 2 }}>
           {pending} 条差异未确认
         </div>
+      )}
+      {/* 接管的第一步是「导入现有商品」（详情页接管区），还没做时写明状态，行内「接管」直达 */}
+      {takingOver && !pending && s.summary?.importedCount === 0 && (
+        <Sub>未导入现有商品</Sub>
       )}
     </div>
   );
