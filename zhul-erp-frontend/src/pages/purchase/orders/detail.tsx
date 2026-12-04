@@ -63,6 +63,7 @@ import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
+import { fillWidth } from '@/components/TableColumns';
 import {
   ACCEPT_PROOF,
   PayablePanel,
@@ -444,7 +445,7 @@ const PurchaseOrderDetail: React.FC = () => {
       dataIndex: 'model',
       // 横向滚动时型号一直在左（R36 方案 C，D77）
       fixed: 'left',
-      width: 240,
+      width: 220,
       render: (v: string, r) => (
         <div>
           <b>{v}</b>
@@ -491,7 +492,7 @@ const PurchaseOrderDetail: React.FC = () => {
     {
       title: '数量',
       dataIndex: 'quantity',
-      width: 100,
+      width: 90,
       // 数字右对齐（S12）；编辑时是输入框，左对齐
       align: editable ? undefined : 'right',
       render: (v: number, r) =>
@@ -633,7 +634,7 @@ const PurchaseOrderDetail: React.FC = () => {
       // 来源单号与客户成对出现，合成两行一列（复审 P18、R26 方案 B）
       title: '来源单号 · 客户',
       dataIndex: 'soNo',
-      width: 200,
+      width: 180,
       render: (v: string, r) => (
         <div style={{ minWidth: 0 }}>
           <CopyText text={v}>
@@ -669,7 +670,8 @@ const PurchaseOrderDetail: React.FC = () => {
     {
       title: '描述',
       key: 'description',
-      width: 240,
+      // 描述吃剩余宽度：1366 下明细通栏约 1027，合计不超过它就不横向滚动（UI-139 第 4 批实测 1190）
+      ...fillWidth(120),
       render: (_, r) => <DocDescription text={r.description} />,
     },
     ...(isDraft && editable
