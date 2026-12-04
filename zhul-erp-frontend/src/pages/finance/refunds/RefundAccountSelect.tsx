@@ -1,5 +1,5 @@
-import { Select } from 'antd';
-import React, { useEffect, useState } from 'react';
+import { Button, Select } from 'antd';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BankAccountLabel,
   bankAccountText,
@@ -18,26 +18,35 @@ const RefundAccountSelect: React.FC<{
   error?: React.ReactNode;
 }> = ({ value, onChange, status, error }) => {
   const [banks, setBanks] = useState<BankOption[]>([]);
-  useEffect(() => {
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
     let stale = false;
+    setLoading(true);
+    setFailed(false);
     bankOptionsApi
       .options()
       .then((list) => {
         if (!stale) setBanks(list.filter((b) => b.enabled));
       })
       .catch(() => {
-        if (!stale) setBanks([]);
+        if (!stale) setFailed(true);
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
       });
     return () => {
       stale = true;
     };
   }, []);
+  useEffect(load, [load]);
   return (
     <div>
       <FieldLabel required>退款账户</FieldLabel>
       <Select
         showSearch={{ optionFilterProp: 'title' }}
         status={status}
+        loading={loading}
         style={{ width: '100%' }}
         value={value}
         onChange={onChange}
@@ -48,7 +57,20 @@ const RefundAccountSelect: React.FC<{
           title: bankAccountText(b, { currency: true, name: true }),
           label: <BankAccountLabel account={b} currency name />,
         }))}
-        notFoundContent="没有启用的公司账户，请先在「收款账户」里添加"
+        notFoundContent={
+          loading ? (
+            '加载中…'
+          ) : failed ? (
+            <span>
+              公司账户加载失败
+              <Button type="link" size="small" onClick={load}>
+                重试
+              </Button>
+            </span>
+          ) : (
+            '没有启用的公司账户，请先在「收款账户」里添加'
+          )
+        }
       />
       {error}
     </div>

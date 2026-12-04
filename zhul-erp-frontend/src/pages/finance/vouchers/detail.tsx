@@ -77,7 +77,7 @@ const StockRecon: React.FC<{ d: VoucherMonthDetail }> = ({ d }) => {
         ))}
         <ReconPill diff={r.diff} />
       </div>
-      {r.noVoucherItems.length > 0 && (
+      {r.noVoucherItems.some((i) => Number(i.amount) !== 0) && (
         <div
           style={{
             marginTop: 8,
@@ -89,11 +89,13 @@ const StockRecon: React.FC<{ d: VoucherMonthDetail }> = ({ d }) => {
           }}
         >
           <span>不生成凭证的变动</span>
-          {r.noVoucherItems.map((i) => (
-            <span key={i.bizType}>
-              <b style={{ color: palette.ink }}>{i.name}</b> {yuan(i.amount)}
-            </span>
-          ))}
+          {r.noVoucherItems
+            .filter((i) => Number(i.amount) !== 0)
+            .map((i) => (
+              <span key={i.bizType}>
+                <b style={{ color: palette.ink }}>{i.name}</b> {yuan(i.amount)}
+              </span>
+            ))}
           <span style={{ color: palette.mute }}>需要会计在 T+ 里另行处理</span>
         </div>
       )}
@@ -109,7 +111,10 @@ const StockRecon: React.FC<{ d: VoucherMonthDetail }> = ({ d }) => {
 };
 
 /** 收付款核对（原型 V7、V7b）：每类 已生成凭证 + 不生成凭证 = 当月单据合计；下面列出不生成凭证的单据 */
-const CashRecon: React.FC<{ d: VoucherMonthDetail }> = ({ d }) => {
+const CashRecon: React.FC<{
+  d: VoucherMonthDetail;
+  onView: (category: number) => void;
+}> = ({ d, onView }) => {
   const { palette } = useAppTheme();
   const c = d.cashRecon;
   if (!c) return null;
@@ -161,13 +166,33 @@ const CashRecon: React.FC<{ d: VoucherMonthDetail }> = ({ d }) => {
         dataSource={c.rows}
         style={{ marginTop: 12 }}
       />
+      {c.rows
+        .filter((r) => Number(r.diff) !== 0)
+        .map((r) => (
+          <Alert
+            key={r.category}
+            type="error"
+            showIcon
+            style={{ marginTop: 12 }}
+            title={`${r.categoryName}的凭证与单据差 ${plain(Math.abs(Number(r.diff)))}，单据在结账后改过，反结账再结账会重新生成`}
+            action={
+              <Button
+                type="link"
+                size="small"
+                onClick={() => onView(r.category)}
+              >
+                查看{r.categoryName}凭证
+              </Button>
+            }
+          />
+        ))}
       {c.noVoucherDocs.length > 0 && (
         <div
           style={{
             marginTop: 16,
             padding: '12px 16px',
             borderRadius: 10,
-            background: palette.neutralSoft,
+            background: palette.inset,
           }}
         >
           <div style={{ marginBottom: 8 }}>
@@ -248,18 +273,17 @@ const Entries: React.FC<{ v: Voucher }> = ({ v }) => {
       title: '业务项',
       dataIndex: 'itemName',
       width: 130,
-      render: (t) => <b>{t}</b>,
     },
     {
       title: 'T+ 科目',
       key: 'account',
-      width: 200,
+      width: 240,
       render: (_, e) =>
         e.accountCode ? (
           <>
-            <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
               {e.accountCode}
-            </b>{' '}
+            </span>{' '}
             {e.accountName}
           </>
         ) : (
@@ -428,19 +452,15 @@ const VoucherMonthPage: React.FC = () => {
         </b>
       ),
     },
-    // lint-ui-ignore num-align: 格子里是导出状态标签，不是数字
     {
       title: '导出',
       dataIndex: 'exportedAt',
       width: 90,
       render: (t: string | undefined, v) =>
         isCashCategory(v.category) ? (
-          <span
-            style={{ color: palette.mute }}
-            title="收付款凭证等 T+ 导入格式确认后开放导出"
-          >
+          <Pill tone="gray" title="收付款凭证等 T+ 导入格式确认后开放导出">
             暂不导出
-          </span>
+          </Pill>
         ) : t ? (
           <Pill tone="green" title={`${formatDateTime(t).slice(0, 16)} 导出`}>
             已导出
@@ -571,10 +591,19 @@ const VoucherMonthPage: React.FC = () => {
               paddingTop: 16,
             }}
           >
-            <CashRecon d={d} />
+            <CashRecon
+              d={d}
+              onView={(c) => {
+                setCategory(c);
+                document
+                  .getElementById('voucher-list')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
           </div>
         )}
       </Card>
+      <div id="voucher-list" style={{ scrollMarginTop: 96 }} />
       {d.generated && (
         <Card style={{ padding: 20 }}>
           <Segmented<number>

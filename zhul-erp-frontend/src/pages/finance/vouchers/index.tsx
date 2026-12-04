@@ -93,7 +93,7 @@ const VouchersPage: React.FC = () => {
     {
       title: '凭证',
       dataIndex: 'voucherCount',
-      width: 120,
+      width: 80,
       align: 'right',
       render: (v: number, r) =>
         r.generated ? (
@@ -126,7 +126,7 @@ const VouchersPage: React.FC = () => {
         ) : r.cashGenerated ? (
           <ReconPill diff={v} />
         ) : (
-          <span style={{ color: palette.mute }}>未生成</span>
+          <Pill tone="gray">未生成</Pill>
         ),
     },
     // lint-ui-ignore num-align: 格子里是导出状态标签，不是数字
@@ -150,14 +150,18 @@ const VouchersPage: React.FC = () => {
     {
       title: '导出时间',
       dataIndex: 'exportedAt',
-      width: 160,
+      width: 130,
       render: (v?: string) => (v ? formatDateTime(v).slice(0, 16) : dash),
     },
     {
       // lint-ui-ignore row-actions: 生成凭证要显示进度，保留按钮
       title: '操作',
       key: 'op',
-      width: 200,
+      // 「生成收付款凭证」只在上线前结账的月份出现，有这种月份时才加宽
+      width:
+        canExport && rows.some((r) => r.generated && !r.cashGenerated)
+          ? 200
+          : 120,
       fixed: 'right',
       render: (_, r) =>
         !r.generated ? (

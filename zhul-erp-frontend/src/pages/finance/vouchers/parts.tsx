@@ -1,7 +1,6 @@
 import { App, Button, Drawer, Input, Skeleton, Table, Tabs } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BankAccountLabel } from '@/components/BankAccountLabel';
 import { tableEmpty } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/warehouse/service';
@@ -190,11 +189,6 @@ const PartnerTable: React.FC<{
     </div>
   );
 };
-
-const ACCOUNT_TYPE_GROUPS = [
-  { type: 1, name: '对公账户' },
-  { type: 2, name: '对私账户与钱包' },
-];
 
 /**
  * 科目设置（原型 V3、V3b、V10）：业务项的 T+ 科目；公司账户的 T+ 科目（对公、对私、钱包都列）；
@@ -498,82 +492,108 @@ export const AccountDrawer: React.FC<{
                       marginBottom: 12,
                     }}
                   >
-                    收付款凭证里的「银行存款」按公司账户取科目；没填科目的账户不能导出
+                    每个公司账户对应一个 T+ 科目，收付款凭证按账户取科目
                   </div>
-                  {ACCOUNT_TYPE_GROUPS.map((g) => {
-                    const rows = (banks ?? []).filter((b) =>
-                      g.type === 1 ? b.accountType !== 2 : b.accountType === 2,
-                    );
-                    if (rows.length === 0) return null;
-                    return (
-                      <div
-                        key={g.type}
-                        style={{
-                          border: `1px solid ${palette.hairline}`,
-                          borderRadius: 12,
-                          padding: '12px 16px',
-                          marginBottom: 12,
-                        }}
-                      >
-                        <div style={{ fontWeight: 600, marginBottom: 8 }}>
-                          {g.name}
-                        </div>
-                        {rows.map((b) => {
-                          const key = String(b.bankAccountId);
-                          const v = bankForm[key];
-                          const empty = !v.code.trim();
-                          return (
+                  {[...(banks ?? [])]
+                    .sort(
+                      (a, b) =>
+                        (a.accountType === 2 ? 1 : 0) -
+                        (b.accountType === 2 ? 1 : 0),
+                    )
+                    .map((b, i) => {
+                      const key = String(b.bankAccountId);
+                      const v = bankForm[key];
+                      const empty = !v.code.trim();
+                      const personal = b.accountType === 2;
+                      const title = personal
+                        ? `${b.accountName} · ${b.bankName}`
+                        : b.bankName;
+                      return (
+                        <div
+                          key={key}
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 120px 160px',
+                            gap: 8,
+                            alignItems: 'center',
+                            padding: '12px 0',
+                            borderTop:
+                              i === 0
+                                ? undefined
+                                : `1px solid ${palette.hairline}`,
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
                             <div
-                              key={key}
                               style={{
-                                display: 'grid',
-                                gridTemplateColumns: '1fr 120px 160px',
-                                gap: 8,
+                                display: 'flex',
                                 alignItems: 'center',
-                                marginBottom: 8,
+                                gap: 6,
+                                minWidth: 0,
                               }}
                             >
                               <span
+                                title={title}
                                 style={{
-                                  color: empty ? palette.orange : palette.ink,
                                   minWidth: 0,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
                                 }}
                               >
-                                <BankAccountLabel account={b} currency name />
+                                {title}
                               </span>
-                              <Input
-                                aria-label={`${b.label}科目编码`}
-                                value={v.code}
-                                placeholder="科目编码"
-                                status={empty ? 'warning' : undefined}
-                                disabled={!canEdit}
-                                maxLength={32}
-                                onChange={(e) =>
-                                  setBankForm((f) => ({
-                                    ...f,
-                                    [key]: { ...v, code: e.target.value },
-                                  }))
-                                }
-                              />
-                              <Input
-                                aria-label={`${b.label}科目名称`}
-                                value={v.name}
-                                placeholder="科目名称"
-                                disabled={!canEdit}
-                                maxLength={64}
-                                onChange={(e) =>
-                                  setBankForm((f) => ({
-                                    ...f,
-                                    [key]: { ...v, name: e.target.value },
-                                  }))
-                                }
-                              />
+                              <span style={{ flex: 'none' }}>
+                                <Pill tone={personal ? 'purple' : 'blue'}>
+                                  {personal ? '对私' : '对公'}
+                                </Pill>
+                              </span>
+                              {empty && (
+                                <span style={{ flex: 'none' }}>
+                                  <Pill tone="orange">未设置</Pill>
+                                </span>
+                              )}
                             </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
+                            <div
+                              className="num"
+                              style={{
+                                fontSize: 12,
+                                color: palette.mute,
+                                marginTop: 2,
+                              }}
+                            >
+                              {b.currencyCode} · {b.accountNoMasked}
+                            </div>
+                          </div>
+                          <Input
+                            aria-label={`${b.label}科目编码`}
+                            value={v.code}
+                            placeholder="科目编码"
+                            disabled={!canEdit}
+                            maxLength={32}
+                            onChange={(e) =>
+                              setBankForm((f) => ({
+                                ...f,
+                                [key]: { ...v, code: e.target.value },
+                              }))
+                            }
+                          />
+                          <Input
+                            aria-label={`${b.label}科目名称`}
+                            value={v.name}
+                            placeholder="科目名称"
+                            disabled={!canEdit}
+                            maxLength={64}
+                            onChange={(e) =>
+                              setBankForm((f) => ({
+                                ...f,
+                                [key]: { ...v, name: e.target.value },
+                              }))
+                            }
+                          />
+                        </div>
+                      );
+                    })}
                   {(banks ?? []).length === 0 &&
                     tableEmpty('还没有启用的公司账户', undefined, true)}
                 </div>

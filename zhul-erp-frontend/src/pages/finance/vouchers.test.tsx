@@ -236,9 +236,7 @@ it('月份详情：核对算式、未设科目提示、类别筛选、展开分�
   expect(screen.getByText('54,289.88')).toBeTruthy();
   expect(screen.getByText('57,315.88')).toBeTruthy();
   expect(screen.getByText(/不扣退货入库/)).toBeTruthy();
-  expect(
-    screen.getByText('「其他出库 · 货损」还没有设置科目'),
-  ).toBeTruthy();
+  expect(screen.getByText('「其他出库 · 货损」还没有设置科目')).toBeTruthy();
   expect(
     screen.getByText('RC20261205001').closest('a')?.getAttribute('href'),
   ).toBe('/warehouse/receipts/7');
@@ -376,9 +374,7 @@ it('月份详情：收付款核对、不生成凭证的单据、缺科目的公�
     screen.getByText('SK20261028004').closest('a')?.getAttribute('href'),
   ).toBe('/finance/receipts/31');
   expect(
-    screen.getByText(
-      '公司账户「法人 · 招商银行 CNY ****1234」还没有设置科目',
-    ),
+    screen.getByText('公司账户「法人 · 招商银行 CNY ****1234」还没有设置科目'),
   ).toBeTruthy();
   // 2 张库存凭证 1 张导出过：部分导出；收付款凭证暂不导出，不计入导出状态
   expect(screen.getByText('部分导出')).toBeTruthy();
@@ -569,7 +565,9 @@ it('科目设置：公司账户的 T+ 科目，未设置的个数显示在页签
   await act(async () => {
     fireEvent.click(tab);
   });
-  expect(screen.getByText('对私账户与钱包')).toBeTruthy();
+  // 每行标对公 / 对私，没设科目的挂「未设置」
+  expect(screen.getByText('对私')).toBeTruthy();
+  expect(screen.getByText('未设置')).toBeTruthy();
   await act(async () => {
     fireEvent.change(
       screen.getByLabelText('法人 · 招商银行 CNY ****1234科目编码'),
