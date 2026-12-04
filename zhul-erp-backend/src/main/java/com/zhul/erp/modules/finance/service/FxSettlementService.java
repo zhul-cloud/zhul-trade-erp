@@ -93,7 +93,7 @@ public class FxSettlementService {
         if (req.getSettleDate().isAfter(LocalDate.now())) {
             throw new BizException("结汇日期不能晚于今天");
         }
-        BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
+        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
         if (!FxRates.CNY.equals(bank.getCurrencyCode())) {
             throw new BizException("入账账户须为人民币账户");
         }

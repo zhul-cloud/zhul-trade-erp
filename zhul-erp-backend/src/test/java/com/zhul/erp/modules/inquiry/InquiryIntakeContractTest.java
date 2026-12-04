@@ -225,10 +225,19 @@ class InquiryIntakeContractTest extends InquiryContractSupport {
         JsonNode ignored = ok(call(json(post(INQ + "/page"), "{\"sortField\":\"id; drop table\"}"), admin));
         assertEquals(3, ignored.path("total").asInt(), "不认识的排序字段忽略，按更新时间倒序");
 
-        // 不排序时按更新时间倒序：最早建的询盘刚被改过，排到最前
-        jdbc.update("update customer_inquiry set update_time = date_add(now(), interval 1 hour) where id = ?", single);
-        JsonNode byUpdate = ok(call(json(post(INQ + "/page"), "{}"), admin)).path("records");
-        assertEquals(single, byUpdate.get(0).path("id").asLong(), "默认按更新时间倒序");
+        // 不排序时：可报价在前，再按创建时间倒序（12-04 反馈第 4 条）；更新时间不影响顺序
+        jdbc.update("update customer_inquiry set create_time = date_sub(now(), interval 3 hour) where id = ?", single);
+        jdbc.update("update customer_inquiry set create_time = date_sub(now(), interval 2 hour), "
+                + "update_time = date_add(now(), interval 1 hour) where id = ?", bulk);
+        jdbc.update("update customer_inquiry set create_time = date_sub(now(), interval 1 hour) where id = ?", mid);
+        JsonNode byCreate = ok(call(json(post(INQ + "/page"), "{}"), admin)).path("records");
+        assertEquals(List.of(mid, bulk, single), List.of(byCreate.get(0).path("id").asLong(), byCreate.get(1).path("id").asLong(),
+                byCreate.get(2).path("id").asLong()), "默认按创建时间倒序");
+        jdbc.update("update customer_inquiry set status = 6 where id = ?", single);
+        JsonNode ready = ok(call(json(post(INQ + "/page"), "{\"pageSize\":2}"), admin));
+        assertEquals(3, ready.path("total").asInt());
+        assertEquals(List.of(single, mid), List.of(ready.path("records").get(0).path("id").asLong(),
+                ready.path("records").get(1).path("id").asLong()), "可报价的排最前，分页正确");
     }
 
     @Test
