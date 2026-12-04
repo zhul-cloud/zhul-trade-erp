@@ -1,7 +1,11 @@
 package com.zhul.erp.modules.media;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.zhul.erp.framework.tenant.TenantContext;
+import com.zhul.erp.modules.product.dto.RegisterMediaRequest;
+import com.zhul.erp.modules.product.service.ProductMediaService;
 import com.zhul.erp.support.TenantContractSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +32,9 @@ class MediaLibraryContractTest extends TenantContractSupport {
     private static final int MENU = 100116;
     private static final int PERM_UPLOAD = 110211;
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 'I', 'H', 'D', 'R'};
+
+    @Autowired
+    private ProductMediaService productMedia;
 
     private long brand;
     private long series;
@@ -128,6 +135,41 @@ class MediaLibraryContractTest extends TenantContractSupport {
         ok(call(delete(API + "/network/" + netItem), admin));
         assertEquals(0, ok(call(get(API + "/models/detail").param("brand", BRAND).param("model", "M-1"), admin))
                 .path("groups").get(2).path("items").findValues("note").stream().filter(n -> n.asText().startsWith("https")).count());
+    }
+
+    /** BUS-116：商品档案上传图片后，上传公司的素材库列表马上能看到这个型号；删除后移出；其他公司看不到 */
+    @Test
+    void productArchiveUpload_appearsInUploaderLibrary() throws Exception {
+        loginAsAdmin("it_media_admin");
+        String admin = token("it_media_admin", T);
+        long p = product("M-ARC", series, category, brand);
+        jdbc.update("update product set owner_tenant_id = ? where id = ?", T, p);
+        RegisterMediaRequest req = new RegisterMediaRequest();
+        req.setMediaType(1);
+        req.setFileUrl("https://img.example.com/m-arc.png");
+        long mediaId;
+        TenantContext.setTenantId(T);
+        try {
+            mediaId = productMedia.register(p, req).getId();
+        } finally {
+            TenantContext.clear();
+        }
+
+        JsonNode page = ok(call(json(post(API + "/models/page"), "{\"keyword\":\"M-ARC\"}"), admin));
+        assertEquals(1, page.path("total").asInt());
+        assertEquals(1, page.path("records").get(0).path("groupCounts").path("官方资料").asInt());
+        JsonNode official = ok(call(get(API + "/models/detail").param("brand", BRAND).param("model", "M-ARC"), admin))
+                .path("groups").get(0).path("items");
+        assertEquals(1, official.size(), "详情里只显示一次（索引行与官方素材合并）");
+        assertEquals(0, ok(call(json(post(API + "/models/page"), "{}"), token("it_media_admin", 99704))).path("total").asInt());
+
+        TenantContext.setTenantId(T);
+        try {
+            productMedia.delete(p, mediaId);
+        } finally {
+            TenantContext.clear();
+        }
+        assertEquals(0, ok(call(json(post(API + "/models/page"), "{\"keyword\":\"M-ARC\"}"), admin)).path("total").asInt());
     }
 
     @Test
