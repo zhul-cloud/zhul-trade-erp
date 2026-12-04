@@ -400,8 +400,19 @@ const IndexTasksPage: React.FC = () => {
               key: 'inspect',
               label: inspectLabel(r),
               icon: <ExternalLink size={18} />,
-              onClick: () =>
-                window.open(r.inspectUrl, '_blank', 'noopener,noreferrer'),
+              onClick: () => {
+                // Search Console 不支持按网址直达检查页（UI-141）：先复制网址，在顶部搜索框粘贴
+                if (r.engine === 'google') {
+                  navigator.clipboard?.writeText(r.url).then(
+                    () =>
+                      message.info(
+                        '已复制网址，在 Search Console 顶部搜索框粘贴即可检查',
+                      ),
+                    () => undefined,
+                  );
+                }
+                window.open(r.inspectUrl, '_blank', 'noopener,noreferrer');
+              },
             },
           ]}
           more={
