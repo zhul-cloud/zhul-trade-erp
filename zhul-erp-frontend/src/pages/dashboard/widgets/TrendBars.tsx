@@ -29,7 +29,8 @@ const TrendBars: React.FC<{
   tips?: string[];
   /** 读屏：图的名称，如「近 12 个月成交额」 */
   name: string;
-  emptyText: string;
+  /** 全为 0 时柱区写的话；可以带下一步按钮（如「看近 30 天」） */
+  emptyText: React.ReactNode;
   /** 0 本身是答案（比率有分母、分子为 0）：全为 0 时也不写 emptyText（UI-139 第 6 批复审） */
   zeroIsValue?: boolean;
   /** 横轴只写首尾（柱子多时，如 30 天） */
