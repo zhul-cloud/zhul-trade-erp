@@ -351,6 +351,8 @@ const PurchaseOrderDetail: React.FC = () => {
 
   if (error) return <ErrorHint page message={error} onRetry={load} />;
   if (!po || !draft || !preview) return <Skeleton active />;
+  // 历史迁移单在旧系统只记了金额、没有型号明细（生产 3 张，OPS-014）：汇总卡用表头金额，不算砍价和发货进度
+  const legacyNoItems = !!po.migrated && po.items.length === 0;
 
   const setItem = (itemId: number, patch: Partial<Draft['items'][number]>) =>
     setDraft((d) =>
@@ -781,7 +783,10 @@ const PurchaseOrderDetail: React.FC = () => {
   const contractDiff =
     draft.contractAmount == null
       ? null
-      : round2(draft.contractAmount - preview.total);
+      : round2(
+          draft.contractAmount -
+            (legacyNoItems ? po.totalAmount : preview.total),
+        );
 
   // 右栏只放下单后的付款面板（草稿没有应付，整页单栏）；供应商合同放左栏指标卡下面，两栏高度接近
   const hasSide = po.status !== PO_STATUS.DRAFT;
@@ -960,28 +965,38 @@ const PurchaseOrderDetail: React.FC = () => {
             family="gray"
             label="合计"
             currency={draft.currencyCode}
-            value={amountText(preview.total, draft.currencyCode)}
+            // 历史迁移单没有型号明细时，按明细算出来是 0，用表头记下的金额（OPS-014）
+            value={amountText(
+              legacyNoItems ? po.totalAmount : preview.total,
+              draft.currencyCode,
+            )}
             alert={
               preview.missing > 0
                 ? { tone: 'warning', text: `${preview.missing} 行未填单价` }
                 : undefined
             }
-            hint={`货款 ${formatAmount(preview.goods, draft.currencyCode)} ${preview.fees < 0 ? '− 优惠净额 ' : '+ 费用 '}${formatAmount(Math.abs(preview.fees), draft.currencyCode)}${preview.invoiceCost ? ` + 开票成本 ${formatAmount(preview.invoiceCost, draft.currencyCode)}` : ''}`}
-          />
-          <MetricCard
-            icon={<TrendingDown size={20} />}
-            family="purple"
-            label="砍价合计"
-            currency="CNY"
-            value={amountText(preview.bargain, 'CNY')}
-            // 砍价金额按涨跌色，与列表、砍价统计一致（design.md 第 8 节）
-            toneBy={preview.bargain}
             hint={
-              preview.bargainRate == null
-                ? '填好单价后计算'
-                : `整体砍价率 ${preview.bargainRate.toFixed(2)}% · 目标金额 ${formatAmount(preview.target, 'CNY')}`
+              legacyNoItems
+                ? '旧系统只记了金额，没有型号明细'
+                : `货款 ${formatAmount(preview.goods, draft.currencyCode)} ${preview.fees < 0 ? '− 优惠净额 ' : '+ 费用 '}${formatAmount(Math.abs(preview.fees), draft.currencyCode)}${preview.invoiceCost ? ` + 开票成本 ${formatAmount(preview.invoiceCost, draft.currencyCode)}` : ''}`
             }
           />
+          {!legacyNoItems && (
+            <MetricCard
+              icon={<TrendingDown size={20} />}
+              family="purple"
+              label="砍价合计"
+              currency="CNY"
+              value={amountText(preview.bargain, 'CNY')}
+              // 砍价金额按涨跌色，与列表、砍价统计一致（design.md 第 8 节）
+              toneBy={preview.bargain}
+              hint={
+                preview.bargainRate == null
+                  ? '填好单价后计算'
+                  : `整体砍价率 ${preview.bargainRate.toFixed(2)}% · 目标金额 ${formatAmount(preview.target, 'CNY')}`
+              }
+            />
+          )}
           <MetricCard
             icon={<Calendar size={20} />}
             family="neutral"
@@ -995,9 +1010,12 @@ const PurchaseOrderDetail: React.FC = () => {
                       .map((t) => `${Number(t.percent)}%`)
                       .join(' + ')
             }
-            hint={po.paymentTermsText || '确认下单前须填写'}
+            hint={
+              po.paymentTermsText ||
+              (po.migrated ? '旧系统没有记录付款条件' : '确认下单前须填写')
+            }
           />
-          {po.shipProgress ? (
+          {po.shipProgress && !legacyNoItems ? (
             <MetricCard
               icon={<Car size={20} />}
               family="neutral"
@@ -1021,7 +1039,11 @@ const PurchaseOrderDetail: React.FC = () => {
               family="neutral"
               label="采购对象"
               value="线上店铺"
-              hint="不需要供应商档案；买得多了可以转为供应商"
+              hint={
+                po.migrated
+                  ? '旧系统迁移，没有供应商档案'
+                  : '不需要供应商档案；买得多了可以转为供应商'
+              }
             />
           ) : (
             <MetricCard
@@ -1044,7 +1066,9 @@ const PurchaseOrderDetail: React.FC = () => {
               hint={
                 po.contractNo
                   ? `合同编号 ${po.contractNo}`
-                  : '选填，货值低的可以不传'
+                  : po.migrated
+                    ? '旧系统没有上传合同'
+                    : '选填，货值低的可以不传'
               }
             />
           )}
@@ -1390,6 +1414,18 @@ const PurchaseOrderDetail: React.FC = () => {
           columns={columns}
           dataSource={po.items}
           pagination={false}
+          // 历史迁移单可能没有型号明细（旧系统只记了金额，如快递费单），写明原因，不显示空表（OPS-014）
+          locale={
+            po.migrated
+              ? {
+                  emptyText: tableEmpty(
+                    '历史迁移单没有型号明细：旧系统只记了金额，以旧系统已付为准',
+                    undefined,
+                    true,
+                  ),
+                }
+              : undefined
+          }
           onRow={(r) =>
             r.modelUpdatedTo || r.remarkAlert
               ? rowAlert('error')
@@ -1998,7 +2034,8 @@ const ShipmentsCard: React.FC<{
       render: (_, r) =>
         r.kind === 'ship'
           ? trackingText(r.ref.carrier, r.ref.trackingNo)
-          : sub(palette.mute, `对应 ${r.ref.sdNo ?? ''}`),
+          : // 迁移入库单没有对应的发货单，不写空的「对应」（OPS-014）
+            sub(palette.mute, r.ref.sdNo ? `对应 ${r.ref.sdNo}` : '—'),
     },
     {
       title: '日期',
@@ -2034,7 +2071,10 @@ const ShipmentsCard: React.FC<{
       render: (_, r) =>
         r.kind === 'ship'
           ? `发货 ${r.ref.totalQuantity}`
-          : `合格 ${r.ref.qualifiedQty}${r.ref.defectiveQty ? ` · 不良 ${r.ref.defectiveQty}` : ''}`,
+          : // 没有型号明细的历史迁移单，入库单也没有数量，不写「合格 0」（OPS-014）
+            po.migrated && po.items.length === 0
+            ? '旧系统未记录型号'
+            : `合格 ${r.ref.qualifiedQty}${r.ref.defectiveQty ? ` · 不良 ${r.ref.defectiveQty}` : ''}`,
     },
     {
       title: '状态',
@@ -2120,7 +2160,10 @@ const ShipmentsCard: React.FC<{
         scroll={{ x: tableScrollX(columns) }}
         locale={{
           emptyText: tableEmpty(
-            '供应商还没发货；发货后点右上角「登记发货」',
+            // 历史迁移单不能在本系统登记发货，不提示「登记发货」（OPS-014）
+            po.migrated
+              ? '历史迁移单没有发货记录'
+              : '供应商还没发货；发货后点右上角「登记发货」',
             undefined,
             true,
           ),
