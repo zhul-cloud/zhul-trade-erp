@@ -267,6 +267,7 @@ export const ThemeSettingsPanel: React.FC<{ onClose?: () => void }> = ({
                   }}
                 >
                   <span
+                    // lint-ui-ignore status-ink: 预览的就是涨跌色本身，和页面里涨跌数字的颜色一致
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -278,6 +279,7 @@ export const ThemeSettingsPanel: React.FC<{ onClose?: () => void }> = ({
                     +12.5%
                   </span>
                   <span
+                    // lint-ui-ignore status-ink: 预览的就是涨跌色本身，和页面里涨跌数字的颜色一致
                     style={{
                       display: 'flex',
                       alignItems: 'center',

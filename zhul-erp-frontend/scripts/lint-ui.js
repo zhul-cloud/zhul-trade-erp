@@ -112,6 +112,7 @@ const RULE_NAMES = new Set([
   'status-select',
   'filter-unmarked',
   'stage-code',
+  'formula-flat',
 ]);
 
 /**
@@ -527,6 +528,8 @@ const MSG = {
     '长表单（一个 Form 里 4 张及以上分区卡）用公共 FormSections（src/components/FormSections）：左侧分区目录、每个分区的缺项数、编辑时顶部列出缺项（UI-139 第 4 批，R44 方案 A）；分区卡里调 useFormSection。确需例外写 lint-ui-ignore form-sections 说明',
   calloutPrimary:
     '提醒条（Callout）里的按钮用次按钮（默认或文字按钮），主按钮留给页头当前这一步（UI-139 C8）；确需例外写 lint-ui-ignore one-primary 说明',
+  formulaFlat:
+    '几个有加减关系的数平铺成并列字段（应付 / 已付 / 未付、期初 / 期末这类）：用公共算式组件 Formula（src/components/Formula）按算式排，运算符写在两项之间、结论放最后（规范「汇总数字按算式排」，UI-139 第 7 批 C1）；列表页头的汇总在 summary 各项写 op。确有理由不排成算式的写 lint-ui-ignore formula-flat 说明',
   viewOnlyActions:
     '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
@@ -903,6 +906,34 @@ function checkSource(src, rel) {
           `${MSG.detailWidth}（当前约 ${sum}）`,
           lineOf(n.getStart(sf)),
         );
+    });
+  }
+
+  // 有加减关系的数平铺（UI-139 第 7 批 C1）：同一个数组里的 { label: … } 项同时出现一组算式的名称，且都没写 op（写了 op 的是 Formula / 汇总条的算式）
+  {
+    const FORMULA_SETS = [
+      ['应付', '已付', '未付'],
+      ['应收', '已收', '未收'],
+      ['期初', '期末'],
+      ['销售毛利', '预计盈亏'],
+    ];
+    walk(sf, (n) => {
+      if (!ts.isArrayLiteralExpression(n)) return;
+      const labels = [];
+      for (const e of n.elements) {
+        if (!ts.isObjectLiteralExpression(e)) continue;
+        const props = e.properties.filter(ts.isPropertyAssignment);
+        if (props.some((x) => x.name.getText(sf) === 'op')) return;
+        const label = props.find((x) => x.name.getText(sf) === 'label');
+        const text = label && stringOf(label.initializer);
+        if (text) labels.push(text);
+      }
+      if (
+        FORMULA_SETS.some((set) =>
+          set.every((w) => labels.some((l) => l.startsWith(w))),
+        )
+      )
+        push('formula-flat', 'error', MSG.formulaFlat, lineOf(n.getStart(sf)));
     });
   }
 
@@ -1303,6 +1334,74 @@ function checkSource(src, rel) {
   // 常规字重的状态色文字（UI-139 复打决定 2）：style 里 color 是 palette.green / red / info（或 p.），同一个 style 没有加粗，
   // 元素不是 b、strong、按钮、链接，且直接包着文字
   const STATUS_TEXT = /\b(palette|p)\.(green|red|info)\b(?!Ink|Soft|Main)/;
+  // 颜色先存进变量（const c = ok ? palette.green : …）、或作为本文件小函数的参数传进来（sub(palette.info, 文字)）时，
+  // 顺着找到实际的值再判断（UI-139 第 7 批：第 6 批只查 style 里直接写的状态色，这两种漏网）
+  const declOf = (id) => {
+    const name = id.text;
+    for (let p = id.parent; p; p = p.parent) {
+      if (ts.isFunctionLike(p) && p.parameters) {
+        const i = p.parameters.findIndex(
+          (x) => ts.isIdentifier(x.name) && x.name.text === name,
+        );
+        if (i >= 0) return { fn: p, index: i };
+      }
+      const stmts =
+        ts.isBlock(p) || ts.isSourceFile(p) || ts.isCaseClause(p)
+          ? p.statements
+          : null;
+      for (const s of stmts ?? []) {
+        if (!ts.isVariableStatement(s)) continue;
+        for (const d of s.declarationList.declarations)
+          if (ts.isIdentifier(d.name) && d.name.text === name && d.initializer)
+            return { init: d.initializer };
+      }
+    }
+    return null;
+  };
+  const fnNameOf = (fn) =>
+    fn.name && ts.isIdentifier(fn.name)
+      ? fn.name.text
+      : fn.parent &&
+          ts.isVariableDeclaration(fn.parent) &&
+          ts.isIdentifier(fn.parent.name)
+        ? fn.parent.name.text
+        : null;
+  const callArgs = (name, index) => {
+    const out = [];
+    walk(sf, (c) => {
+      if (
+        ts.isCallExpression(c) &&
+        ts.isIdentifier(c.expression) &&
+        c.expression.text === name &&
+        c.arguments[index]
+      )
+        out.push(c.arguments[index]);
+    });
+    return out;
+  };
+  /** 颜色表达式的文字，加上其中变量、函数参数实际取到的值（最多追两层） */
+  const colorText = (expr, depth = 0) => {
+    let text = expr.getText(sf);
+    if (depth > 1) return text;
+    const ids = [];
+    const visit = (c) => {
+      if (ts.isPropertyAccessExpression(c)) return;
+      if (ts.isIdentifier(c)) ids.push(c);
+      else ts.forEachChild(c, visit);
+    };
+    visit(expr);
+    for (const id of ids) {
+      const d = declOf(id);
+      if (d?.init) text += ` ${colorText(d.init, depth + 1)}`;
+      else if (d?.fn) {
+        const name = fnNameOf(d.fn);
+        if (name)
+          for (const a of callArgs(name, d.index))
+            text += ` ${colorText(a, depth + 1)}`;
+      }
+    }
+    return text;
+  };
   walk(sf, (n) => {
     if (
       !ts.isJsxAttribute(n) ||
@@ -1316,9 +1415,11 @@ function checkSource(src, rel) {
     let color;
     let weight;
     for (const x of n.initializer.expression.properties) {
+      if (ts.isShorthandPropertyAssignment(x) && x.name.text === 'color')
+        color = colorText(x.name);
       if (!ts.isPropertyAssignment(x)) continue;
       const k = x.name.getText(sf);
-      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'color') color = colorText(x.initializer);
       if (k === 'fontWeight') weight = x.initializer.getText(sf);
     }
     if (!color || !STATUS_TEXT.test(color)) return;
@@ -1341,7 +1442,10 @@ function checkSource(src, rel) {
       );
     const hasText = (c) =>
       (ts.isJsxText(c) && c.getText(sf).trim()) ||
-      (ts.isJsxExpression(c) && c.expression) ||
+      // {icon}、{lead} 这类变量是图标，不算文字（图标、圆点用原色）
+      (ts.isJsxExpression(c) &&
+        c.expression &&
+        !/^(icon|lead|\w*Icon)$/.test(c.expression.getText(sf))) ||
       (ts.isJsxElement(c) &&
         !['b', 'strong', 'button', 'a', 'Button', 'Link'].includes(
           tagName(c.openingElement),

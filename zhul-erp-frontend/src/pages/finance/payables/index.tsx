@@ -70,7 +70,7 @@ interface Filters {
 
 /** 帮助文字：help-texts.md「应付管理」 */
 export const HELP = {
-  page: '采购订单确认下单、运费账单确认后自动生成应付；付款按到期先后核销，多付的部分记为供应商欠款，可以抵扣下一笔或登记退款',
+  page: '采购订单确认下单、运费账单确认后自动生成应付；付款按到期先后核销，多付的部分记为供应商欠款，可以抵扣下一笔或登记退款。\n快捷筛选里的金额是各币种按应付单汇率折合的人民币',
   list: '默认按更新时间倒序；按到期筛选时按到期日排序。已关闭且没有欠款的默认不显示',
 } as const;
 
@@ -191,11 +191,14 @@ const PayableManagement: React.FC = () => {
     else if (next) apply({ due: next, hasCredit: false });
     else apply({ due: undefined, hasCredit: false });
   };
-  /** 快捷筛选的名称与数量（金额 · 张数），数量由 QuickFilters 统一画；金额为 0 时只写名称 */
+  /**
+   * 快捷筛选的名称与数量（金额 · 张数），数量由 QuickFilters 统一画；金额为 0 时只写名称。
+   * 金额是各币种按应付单汇率折合的人民币（后端 stats），写「折 CNY」，不写成像人民币原币的「CNY」（UI-139 第 7 批 C1）
+   */
   const quickLabel = (name: string, amount?: number, n?: string) => ({
     label: name,
     count: amount
-      ? `${formatAmount(amount, 'CNY')}${n ? ` · ${n}` : ''}`
+      ? `折 ${formatAmount(amount, 'CNY')}${n ? ` · ${n}` : ''}`
       : undefined,
   });
 

@@ -4,13 +4,13 @@ import { Select, Table } from 'antd';
 import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
 import { listEmpty } from '@/components/EmptyState';
+import Formula from '@/components/Formula';
 import {
   FilterCard,
   FilterField,
   HelpTip,
   MainCard,
   PageHeader,
-  SummaryBar,
   TOP_BAR_BOTTOM,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
@@ -302,40 +302,37 @@ const OperatingReportPage: React.FC = () => {
           </FilterField>
         )}
       </FilterCard>
+      {/* 汇总按算式排（UI-139 第 7 批 C1）：销售毛利 − 退款 + 其他收入 − 运营成本 = 预计盈亏，与后端 net 的算法一致；
+          各项写正数、方向靠运算符（退款与表格同为正数），销售收入不进算式，作参考数放右边 */}
       {total && (
-        <SummaryBar
+        <Formula
+          variant="strip"
           items={[
-            {
-              key: 'revenue',
-              label: '销售收入',
-              value: total.revenue,
-              currency: 'CNY',
-              sub: `${total.orderCount} 单`,
-            },
             {
               key: 'profit',
               label: '销售毛利',
-              value: (
-                <span style={{ color: profitOf(total.profit) }}>
-                  {cny(total.profit)}
-                </span>
-              ),
+              value: total.profit,
+              currency: 'CNY',
+              color: profitOf(total.profit),
               sub: `毛利率 ${rateText(total.profitRate)}`,
             },
-            // 退款、其他收入分开写（UI-139 C15）：原来合成一项「退款与其他收入」，数值却只显示退款
             {
               key: 'refund',
+              op: '-',
               label: '退款',
-              value: total.refund ? cny(-total.refund) : cny(0),
+              value: total.refund,
+              currency: 'CNY',
             },
             {
               key: 'otherIncome',
+              op: '+',
               label: '其他收入',
               value: total.otherIncome,
               currency: 'CNY',
             },
             {
               key: 'opex',
+              op: '-',
               label: '运营成本',
               value: total.opexTotal,
               currency: 'CNY',
@@ -345,13 +342,21 @@ const OperatingReportPage: React.FC = () => {
             },
             {
               key: 'net',
+              op: '=',
               label: '预计盈亏',
-              value: (
-                <span style={{ color: profitOf(total.net) }}>
-                  {cny(total.net)}
-                </span>
-              ),
+              value: total.net,
+              currency: 'CNY',
+              color: profitOf(total.net),
               sub: `净利率 ${rateText(total.netRate)}`,
+            },
+          ]}
+          refs={[
+            {
+              key: 'revenue',
+              label: '销售收入',
+              value: total.revenue,
+              currency: 'CNY',
+              sub: `${total.orderCount} 单`,
             },
           ]}
         />

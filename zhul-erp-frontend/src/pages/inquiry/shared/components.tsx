@@ -272,7 +272,7 @@ export const DeadlineText: React.FC<{ date: string; status: number }> = ({
   const color = !active
     ? palette.sub
     : diff < 0
-      ? palette.red
+      ? palette.redInk
       : diff === 0
         ? palette.orange
         : palette.sub;

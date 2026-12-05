@@ -12,6 +12,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
 import { classifyError, tableEmpty } from '@/components/EmptyState';
+import Formula from '@/components/Formula';
 import {
   MoreActions,
   PageHeader,
@@ -180,23 +181,44 @@ const FxSettlementDetail: React.FC = () => {
           // 金额按算式排、结论放最后：结汇金额 × 汇率 ≈ 折人民币 − 手续费 = 入账；
           // 精度：后端按 汇率 = 入账 ÷（结汇金额 − 手续费）算，汇率保留 6 位 HALF_UP，手续费折人民币按该汇率另行 HALF_UP 两位，
           // 所以「结汇金额 × 汇率」只作参考、可能差几分，用约等号；后一个等号（折人民币 = 入账 + 手续费人民币）是精确的（复审补）
-          // 币种、入账账户、分摊笔数已在页头和分摊明细标题，不再重复（UI-139 第 6 批 C14、C1）
+          // 币种、入账账户、分摊笔数已在页头和分摊明细标题，不再重复（UI-139 第 6 批 C14、C1）；
+          // 用公共算式组件排，两个人民币总数（折人民币与入账）之间的手续费差额写在算式里（UI-139 第 7 批）
           {
             label: '金额',
             full: true,
             value: (
-              <span style={num}>
-                {formatAmount(s.amount, cur)} × {formatRate(s.exchangeRate)}
-                {' ≈ '}
-                {hasFee && (
-                  <>
-                    {formatAmount(grossCny, 'CNY')} − 手续费{' '}
-                    {formatAmount(s.feeAmountCny, 'CNY')}
-                    {' = '}
-                  </>
-                )}
-                <b>入账 {formatAmount(s.amountCny, 'CNY')}</b>
-              </span>
+              <Formula
+                items={[
+                  { label: '结汇', value: s.amount, currency: cur },
+                  {
+                    op: '×',
+                    label: '汇率',
+                    value: formatRate(s.exchangeRate),
+                  },
+                  ...(hasFee
+                    ? [
+                        {
+                          op: '≈' as const,
+                          label: '折人民币',
+                          value: grossCny,
+                          currency: 'CNY',
+                        },
+                        {
+                          op: '-' as const,
+                          label: '手续费',
+                          value: s.feeAmountCny,
+                          currency: 'CNY',
+                        },
+                      ]
+                    : []),
+                  {
+                    op: hasFee ? '=' : '≈',
+                    label: '入账',
+                    value: s.amountCny,
+                    currency: 'CNY',
+                  },
+                ]}
+              />
             ),
           },
           {

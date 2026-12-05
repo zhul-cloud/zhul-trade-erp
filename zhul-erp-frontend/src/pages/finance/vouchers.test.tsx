@@ -594,7 +594,7 @@ it('科目设置：公司账户的 T+ 科目，未设置的个数显示在页签
 
 // ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview 3.1–3.2）
 
-it('月份列表：未结账月份的预览行显示问题数，点「预览」进入；预览失败显示原因', async () => {
+it('月份列表：未结账月份的预览行显示问题数，点月份进入预览；预览失败显示原因', async () => {
   mockAccess = { 'finance:voucher:export': true };
   mockApi(() => [
     {
@@ -623,10 +623,12 @@ it('月份列表：未结账月份的预览行显示问题数，点「预览」�
   expect(
     screen.getByText('预览失败').closest('[title]')?.getAttribute('title'),
   ).toBe('业务凭证借贷不平：收款 SK-1');
-  const links = screen.getAllByText('预览');
-  expect(links[0].closest('a')?.getAttribute('href')).toBe(
+  // 点月份进入预览；操作列不再放与月份重复的「预览」「查看」（用户决定 4，UI-139 第 7 批）
+  expect(screen.getByText('2027-03').closest('a')?.getAttribute('href')).toBe(
     '/finance/vouchers/2027-03',
   );
+  expect(screen.queryByText('预览')).toBeNull();
+  expect(screen.queryByText('查看')).toBeNull();
   // 预览行没有生成、导出按钮：导出只出现在 3 个已结账月份
   expect(screen.getAllByRole('button', { name: '导出' }).length).toBe(3);
 });

@@ -398,7 +398,7 @@ const CustomerInquiryPage: React.FC = () => {
       width: 190,
       render: (_, r) => {
         if (r.status === STATUS.PARSE_FAILED)
-          return sub('AI 没有返回结果', palette.red);
+          return sub('AI 没有返回结果', palette.redInk);
         if (r.status === STATUS.PENDING_PARSE) return sub('等待解析或手动录入');
         if (r.status === STATUS.PARSING) return sub('解析完成后显示');
         if (r.status === STATUS.PENDING_CONFIRM)

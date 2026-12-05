@@ -111,9 +111,10 @@ const PeriodsPage: React.FC = () => {
       render: (v: number) => formatMoney(v),
     },
     {
-      title: '+ 在库调整',
+      // 与月份详情、结账弹窗、类目账同名（UI-139 第 7 批 C16）
+      title: '+ 在库成本调整',
       dataIndex: 'stockAdjustAmount',
-      width: 100,
+      width: 124,
       align: 'right',
       render: (v: number) => <SignedMoney value={v} />,
     },

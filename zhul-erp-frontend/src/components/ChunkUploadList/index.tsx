@@ -239,7 +239,13 @@ export const ChunkUploadList: React.FC<{
         let detail: React.ReactNode = formatMb(i.size);
         if (i.status === 'uploading')
           detail = `${formatMb(i.loaded)} / ${formatMb(i.size)} · ${percent}%`;
-        if (failed) detail = <span style={{ color: tone }}>{i.message}</span>;
+        // 失败原因是常规字重的文字，红色用深一档（图标仍用原色，UI-139 第 7 批）
+        if (failed)
+          detail = (
+            <span style={{ color: warn ? palette.orange : palette.redInk }}>
+              {i.message}
+            </span>
+          );
         let actions: React.ReactNode;
         if (i.status === 'uploading') {
           actions = (

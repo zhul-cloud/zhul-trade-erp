@@ -665,7 +665,7 @@ const AiSettingsPage: React.FC = () => {
     if (usable(c, config.platform)) return palette.ink;
     if (c.enabled && c.pausedReason) return palette.orange;
     if (c.enabled && (c.state === 'logged_out' || c.state === 'unavailable'))
-      return palette.red;
+      return palette.redInk;
     return palette.faint;
   };
 
