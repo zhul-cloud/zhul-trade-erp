@@ -12,14 +12,24 @@ import {
   type TableColumnsType,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Check, CircleX, Ellipsis, Lightbulb, Plus } from 'lucide-react';
+import {
+  Check,
+  CircleX,
+  Ellipsis,
+  Lightbulb,
+  ListPlus,
+  Plus,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { DocLogCard, SectionTitle } from '@/components/DocFields/DocPage';
+import {
+  DocColumns,
+  DocLogCard,
+  SectionTitle,
+} from '@/components/DocFields/DocPage';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { useWide } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import {
@@ -156,7 +166,6 @@ const TargetModal: React.FC<{
 const ProjectDetailPage: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { palette } = useAppTheme();
-  const wide = useWide();
   const [p, setP] = useState<Project>();
   const [error, setError] = useState('');
   const [items, setItems] = useState(false);
@@ -197,9 +206,21 @@ const ProjectDetailPage: React.FC = () => {
   const devTask = p.supplierTarget != null;
   const canDev = active && devTask && !!dev?.canEdit;
   const canSee = !!dev?.canSeeSupplier;
+  // 只开发供应商、没有型号的专项；达标看合格候选或系统建议结束
+  const devOnly = devTask && p.total === 0;
+  const devReached =
+    !!dev && (dev.qualified >= dev.target || !!dev.suggestClose);
+  const doneReady = devOnly ? devReached : allSolved;
   const devTitle = p.name.includes(scopeName(p))
     ? p.name
     : `${p.name} · ${scopeName(p)}`;
+  const addCandidate = () =>
+    dev &&
+    setCandidate({
+      projectId: p.id,
+      title: devTitle,
+      count: dev.candidates.length,
+    });
   const records = [...(p.records ?? []), ...(dev?.records ?? [])].sort((a, b) =>
     (b.time ?? '').localeCompare(a.time ?? ''),
   );
@@ -266,7 +287,8 @@ const ProjectDetailPage: React.FC = () => {
     {
       title: '下一步行动 · 日期',
       key: 'next',
-      width: 140,
+      // 候选卡加了 20 内边距（标题进卡内，UI-139 第 6 批），列宽合计收回 624 以内
+      width: 132,
       render: (_, c) =>
         c.stage === CAND.QUALIFIED ||
         c.stage === CAND.ABANDONED ||
@@ -395,7 +417,9 @@ const ProjectDetailPage: React.FC = () => {
           .filter(Boolean)
           .join(' · ')}
         // 页头操作（照销售订单详情）：一个主按钮，其余为文字按钮，取消专项收进「更多」。
-        // 主按钮按进度切换（UI-139 C8）：型号都解决了才是「标为已完成」，之前是「增减型号」，提前结案降为文字按钮
+        // 主按钮按专项类型和进度切换（UI-139 C8，第 6 批补专项类型）：
+        // - 只开发供应商（没有型号）：合格候选没达标时「加候选」，达标或系统建议结束时「标为已完成」；增减型号收进「更多」
+        // - 有型号：型号都解决了才是「标为已完成」，之前是「增减型号」；提前结案降为文字按钮
         extra={
           active &&
           p.canClose && (
@@ -407,15 +431,7 @@ const ProjectDetailPage: React.FC = () => {
               >
                 {devTask ? '改目标' : '加开发目标'}
               </Button>
-              {allSolved ? (
-                <Button
-                  type="text"
-                  style={{ color: palette.link }}
-                  onClick={() => setItems(true)}
-                >
-                  增减型号
-                </Button>
-              ) : (
+              {!doneReady && (
                 <Button
                   type="text"
                   style={{ color: palette.link }}
@@ -424,11 +440,29 @@ const ProjectDetailPage: React.FC = () => {
                   标为已完成
                 </Button>
               )}
+              {doneReady && !devOnly && (
+                <Button
+                  type="text"
+                  style={{ color: palette.link }}
+                  onClick={() => setItems(true)}
+                >
+                  增减型号
+                </Button>
+              )}
               <Dropdown
                 trigger={['click']}
                 placement="bottomRight"
                 menu={{
                   items: [
+                    ...(devOnly
+                      ? [
+                          {
+                            key: 'items',
+                            icon: <ListPlus size={16} />,
+                            label: '增减型号',
+                          },
+                        ]
+                      : []),
                     {
                       key: 'cancel',
                       icon: <CircleX size={16} />,
@@ -436,7 +470,8 @@ const ProjectDetailPage: React.FC = () => {
                       danger: true,
                     },
                   ],
-                  onClick: () => setClose(false),
+                  onClick: ({ key }) =>
+                    key === 'items' ? setItems(true) : setClose(false),
                 }}
               >
                 <Button
@@ -446,10 +481,20 @@ const ProjectDetailPage: React.FC = () => {
                   aria-label="更多操作"
                 />
               </Dropdown>
-              {allSolved ? (
+              {doneReady ? (
                 <Button type="primary" onClick={() => setClose(true)}>
                   标为已完成
                 </Button>
+              ) : devOnly ? (
+                canDev && (
+                  <Button
+                    type="primary"
+                    icon={<Plus size="1em" />}
+                    onClick={addCandidate}
+                  >
+                    加候选
+                  </Button>
+                )
               ) : (
                 <Button type="primary" onClick={() => setItems(true)}>
                   增减型号
@@ -459,13 +504,42 @@ const ProjectDetailPage: React.FC = () => {
           )
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide ? 'minmax(0, 1fr) 400px' : 'minmax(0, 1fr)',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      {/* 两栏用公共 DocColumns（用户决定 7，UI-139 第 6 批） */}
+      <DocColumns
+        side={
+          <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
+            <Card style={{ padding: 20 }}>
+              <SectionTitle>处理记录</SectionTitle>
+              {!records.length && (
+                <div style={{ color: palette.mute, fontSize: 13 }}>暂无</div>
+              )}
+              <div style={{ display: 'grid', gap: 14 }}>
+                {records.map((r) => (
+                  <div key={`${r.kind}-${r.logId ?? r.time}`}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 10,
+                        alignItems: 'baseline',
+                      }}
+                    >
+                      <b>{r.system ? '系统' : r.operatorName}</b>
+                      <span style={{ fontSize: 12, color: palette.mute }}>
+                        {formatDateTime(r.time).slice(0, 16)}
+                      </span>
+                    </div>
+                    <div
+                      style={{ color: palette.sub, overflowWrap: 'anywhere' }}
+                    >
+                      {[r.content, r.statusChange].filter(Boolean).join('；')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+            <DocLogCard logs={p.logs} />
+          </div>
+        }
       >
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           <Card style={{ padding: 24 }}>
@@ -485,10 +559,8 @@ const ProjectDetailPage: React.FC = () => {
                 <div style={{ textAlign: 'right' }}>
                   <b style={{ fontSize: 16 }}>
                     已解决 {p.solved} / 共 {p.total}
-                  </b>
-                  <div style={{ fontSize: 12, color: palette.mute }}>
-                    型号变为需确认或可直接报价即算已解决
-                  </div>
+                  </b>{' '}
+                  <HelpTip title="型号变为需确认或可直接报价即算已解决" />
                 </div>
               )}
             </div>
@@ -505,7 +577,7 @@ const ProjectDetailPage: React.FC = () => {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: wide ? '1fr 1fr' : '1fr',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
                   gap: 32,
                   marginTop: 16,
                 }}
@@ -540,7 +612,8 @@ const ProjectDetailPage: React.FC = () => {
             )}
           </Card>
           {(p.items?.length ?? 0) > 0 && (
-            <Card style={{ overflow: 'hidden' }}>
+            <Card style={{ padding: 20, overflow: 'hidden' }}>
+              <SectionTitle>型号清单 {p.items?.length}</SectionTitle>
               <Table<Demand>
                 rowKey="id"
                 size="middle"
@@ -554,52 +627,35 @@ const ProjectDetailPage: React.FC = () => {
           )}
           {dev && (
             <>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                }}
-              >
-                <b style={{ fontSize: 16 }}>
-                  候选供应商
+              <Card style={{ padding: 20, overflow: 'hidden' }}>
+                <SectionTitle
+                  extra={
+                    canDev && (
+                      <span style={{ display: 'inline-flex', gap: 8 }}>
+                        <Button
+                          disabled={!dev.candidates.length}
+                          onClick={() => setRecord(null)}
+                        >
+                          记一次处理
+                        </Button>
+                        {/* 只开发供应商时页头主按钮已是「加候选」，这里不重复 */}
+                        {!(devOnly && !doneReady) && (
+                          <Button
+                            icon={<Plus size="1em" />}
+                            onClick={addCandidate}
+                          >
+                            加候选
+                          </Button>
+                        )}
+                      </span>
+                    )
+                  }
+                >
+                  候选供应商 {dev.candidates.length || ''}
                   {!devTask && (
-                    <span
-                      style={{
-                        fontSize: 13,
-                        color: palette.mute,
-                        marginLeft: 8,
-                      }}
-                    >
-                      已去掉开发目标，候选保留但不再计算进度
-                    </span>
+                    <HelpTip title="已去掉开发目标，候选保留但不再计算进度" />
                   )}
-                </b>
-                {canDev && (
-                  <span style={{ display: 'inline-flex', gap: 8 }}>
-                    <Button
-                      disabled={!dev.candidates.length}
-                      onClick={() => setRecord(null)}
-                    >
-                      记一次处理
-                    </Button>
-                    <Button
-                      icon={<Plus size="1em" />}
-                      onClick={() =>
-                        setCandidate({
-                          projectId: p.id,
-                          title: devTitle,
-                          count: dev.candidates.length,
-                        })
-                      }
-                    >
-                      加候选
-                    </Button>
-                  </span>
-                )}
-              </div>
-              <Card style={{ overflow: 'hidden' }}>
+                </SectionTitle>
                 <Table<Candidate>
                   rowKey="id"
                   size="middle"
@@ -664,33 +720,7 @@ const ProjectDetailPage: React.FC = () => {
             </>
           )}
         </div>
-        <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
-          <Card style={{ padding: 20 }}>
-            <SectionTitle>处理记录</SectionTitle>
-            {!records.length && (
-              <div style={{ color: palette.mute, fontSize: 13 }}>暂无</div>
-            )}
-            <div style={{ display: 'grid', gap: 14 }}>
-              {records.map((r) => (
-                <div key={`${r.kind}-${r.logId ?? r.time}`}>
-                  <div
-                    style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}
-                  >
-                    <b>{r.system ? '系统' : r.operatorName}</b>
-                    <span style={{ fontSize: 12, color: palette.mute }}>
-                      {formatDateTime(r.time).slice(0, 16)}
-                    </span>
-                  </div>
-                  <div style={{ color: palette.sub, overflowWrap: 'anywhere' }}>
-                    {[r.content, r.statusChange].filter(Boolean).join('；')}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-          <DocLogCard logs={p.logs} />
-        </div>
-      </div>
+      </DocColumns>
       <ProjectItemsModal
         project={items ? p : undefined}
         onClose={() => setItems(false)}
@@ -736,7 +766,16 @@ const ProjectDetailPage: React.FC = () => {
         target={
           close === undefined
             ? undefined
-            : { id: p.id, done: close, solved: p.solved, total: p.total }
+            : {
+                id: p.id,
+                done: close,
+                solved: p.solved,
+                total: p.total,
+                dev:
+                  devTask && dev
+                    ? { qualified: dev.qualified, target: dev.target }
+                    : undefined,
+              }
         }
         onClose={() => setClose(undefined)}
         onDone={() => {

@@ -35,7 +35,11 @@ import { COMPLETENESS_MODULES, LIFECYCLE_OPTIONS } from '../constants';
 import { type Product, productApi, readBizError } from '../service';
 import { ProductThemeProvider, useProductTheme } from '../theme';
 import { BasicCard } from './cards/BasicCard';
-import { UnsavedContext, type UnsavedEntry } from './cards/CardShell';
+import {
+  EmptyCardsGroup,
+  UnsavedContext,
+  type UnsavedEntry,
+} from './cards/CardShell';
 import { CompanyMediaCard } from './cards/CompanyMediaCard';
 import { ApplicationCard, DocumentCard, FaqCard } from './cards/ContentCards';
 import { ImportRecordCard } from './cards/ImportRecords';
@@ -583,41 +587,44 @@ const DetailInner: React.FC = () => {
               load();
             }}
           />
-          <BasicCard
-            product={product}
-            readOnly={readOnly}
-            done={doneOf('basic')}
-            onChanged={load}
-          />
-          <MediaCard
-            key={`media-${mediaVersion}`}
-            {...common}
-            done={doneOf('media')}
-          />
-          {access.operationsMedia && (
-            <CompanyMediaCard
-              productId={product.id}
-              onOfficial={() => setMediaVersion((v) => v + 1)}
+          {/* 只读的空模块合成一行「暂未提供：…」，不再一张卡一行（UI-139 第 6 批 C14） */}
+          <EmptyCardsGroup>
+            <BasicCard
+              product={product}
+              readOnly={readOnly}
+              done={doneOf('basic')}
+              onChanged={load}
             />
-          )}
-          <SpecCard {...common} done={doneOf('specifications')} />
-          <LogisticsCustomsCard
-            productId={product.id}
-            readOnly={readOnly}
-            logisticsDone={doneOf('logistics')}
-            customsDone={doneOf('customs')}
-            onChanged={load}
-          />
-          <PriceCard {...common} done={doneOf('referencePrice')} />
-          <RelationCard {...common} done={doneOf('relationships')} />
-          <DocumentCard {...common} done={doneOf('documents')} />
-          <ApplicationCard {...common} done={doneOf('applications')} />
-          <FaqCard
-            {...common}
-            done={doneOf('faq')}
-            platform={maintainer}
-            canReview={canReviewFaq}
-          />
+            <MediaCard
+              key={`media-${mediaVersion}`}
+              {...common}
+              done={doneOf('media')}
+            />
+            {access.operationsMedia && (
+              <CompanyMediaCard
+                productId={product.id}
+                onOfficial={() => setMediaVersion((v) => v + 1)}
+              />
+            )}
+            <SpecCard {...common} done={doneOf('specifications')} />
+            <LogisticsCustomsCard
+              productId={product.id}
+              readOnly={readOnly}
+              logisticsDone={doneOf('logistics')}
+              customsDone={doneOf('customs')}
+              onChanged={load}
+            />
+            <PriceCard {...common} done={doneOf('referencePrice')} />
+            <RelationCard {...common} done={doneOf('relationships')} />
+            <DocumentCard {...common} done={doneOf('documents')} />
+            <ApplicationCard {...common} done={doneOf('applications')} />
+            <FaqCard
+              {...common}
+              done={doneOf('faq')}
+              platform={maintainer}
+              canReview={canReviewFaq}
+            />
+          </EmptyCardsGroup>
 
           <ImportRecordCard productId={product.id} />
           <OperationsSummary productId={product.id} data={content.data} />

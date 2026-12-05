@@ -320,6 +320,25 @@ const AccountModal: React.FC<{
 
 // ---------------------------------------------------------------- 页面
 
+/**
+ * 另一个启用的对公 / 平台账户和默认账户 a 同组（收款平台 + 事业部 + 币种）：
+ * 这时 a 不能直接停用，要先把它设为默认。口径同后端 BankAccountServiceImpl.setEnabled 的 groupKey、isPublic。
+ */
+const sameDefaultGroup = (o: BankAccount, a: BankAccount) => {
+  const platformOf = (x: BankAccount) =>
+    x.payChannel === PAY_CHANNEL.PLATFORM && x.platformMethod
+      ? x.platformMethod
+      : '';
+  return (
+    o.id !== a.id &&
+    o.enabled &&
+    o.accountType !== ACCOUNT_TYPE.PRIVATE &&
+    platformOf(o) === platformOf(a) &&
+    (o.businessUnitId ?? null) === (a.businessUnitId ?? null) &&
+    o.currencyCode === a.currencyCode
+  );
+};
+
 const BankAccountPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
@@ -539,6 +558,11 @@ const BankAccountPage: React.FC = () => {
                   label: '停用',
                   icon: <Ban size={16} />,
                   danger: true,
+                  // 同组还有别的启用账户时默认账户不能直接停用，与后端 setEnabled 同口径（UI-139 第 6 批 C8）
+                  disabledReason:
+                    r.isDefault && rows?.some((o) => sameDefaultGroup(o, r))
+                      ? `先把另一个 ${r.currencyCode} 账户设为默认才能停用`
+                      : undefined,
                 }
               : { key: 'on', label: '启用', icon: <CircleCheck size={16} /> },
           ]}
@@ -661,8 +685,7 @@ const BankAccountPage: React.FC = () => {
       {rows && (
         <Callout onPage style={{ marginTop: 12 }}>
           账号在列表与日志中只显示后 4 位，PI
-          上显示完整账号。停用默认账户前要先把同币种的另一个账户设为默认。单据前缀在「业务设置
-          → 编号规则」设置。
+          上显示完整账号。单据前缀在「业务设置 → 编号规则」设置。
         </Callout>
       )}
       <AccountModal

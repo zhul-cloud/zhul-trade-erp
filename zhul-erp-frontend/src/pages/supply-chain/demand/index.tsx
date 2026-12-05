@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  DocColumns,
   DocLogCard,
   InfoFields,
   SectionTitle,
@@ -35,7 +36,7 @@ import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import SupplierSelect from '@/pages/inquiry/my-tasks/SupplierSelect';
-import { useQuoteDicts, useWide } from '@/pages/inquiry/shared/components';
+import { useQuoteDicts } from '@/pages/inquiry/shared/components';
 import { ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -429,7 +430,6 @@ const DemandDetailPage: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const wide = useWide();
   const [data, setData] = useState<DemandDetail>();
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'signal' | 'log'>('all');
@@ -572,13 +572,142 @@ const DemandDetailPage: React.FC = () => {
           )
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide ? 'minmax(0, 1fr) 400px' : 'minmax(0, 1fr)',
-          gap: 16,
-          alignItems: 'start',
-        }}
+      {/* 两栏用公共 DocColumns：按版面宽度在 1000 处改单栏（用户决定 7，UI-139 第 6 批） */}
+      <DocColumns
+        side={
+          <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
+            <Card style={{ padding: 20 }}>
+              <SectionTitle
+                extra={
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      gap: 8,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <CoverPill status={d.coverageStatus || undefined} />
+                    {data.canCoverage && d.status === DEMAND.IN_MATRIX && (
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ padding: 0 }}
+                        onClick={() => setModal('coverage')}
+                      >
+                        改状态
+                      </Button>
+                    )}
+                  </span>
+                }
+              >
+                覆盖情况
+              </SectionTitle>
+              {data.canSeeSupplier ? (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {channels.length > 0 && (
+                    <span
+                      style={{
+                        color: d.singleChannel ? palette.orange : palette.sub,
+                        fontSize: 13,
+                      }}
+                    >
+                      <GitBranch size="1em" />{' '}
+                      {channels.length === 1
+                        ? '单一渠道 · 没有备选'
+                        : `${channels.length} 个渠道`}
+                    </span>
+                  )}
+                  {channels.map((c) => (
+                    <ChannelCard key={c.supplierId} c={c} />
+                  ))}
+                  {data.canCoverage && (
+                    <Button
+                      block
+                      type="dashed"
+                      icon={<Plus size="1em" />}
+                      onClick={() => setModal('channel')}
+                    >
+                      {channels.length ? '添加备选渠道' : '设置渠道'}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div style={{ color: palette.mute, fontSize: 13 }}>
+                  {d.channelCount ? `${d.channelCount} 个渠道` : '还没有渠道'}
+                </div>
+              )}
+              {/* 系统建议只作参考，写中性文字、不用状态标签：和卡头的当前状态不同时并排两个彩色标签会互相矛盾（UI-139） */}
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 12 }}>
+                {d.coveragePending ? '待确认 · ' : ''}
+                系统建议：
+                <span style={{ color: palette.sub, fontWeight: 600 }}>
+                  {d.suggestedCoverage
+                    ? COVER_NAMES[d.suggestedCoverage]
+                    : '未进入矩阵'}
+                </span>
+                （
+                {ev ? (
+                  <>
+                    依据：{dayjs(ev.date).format('YYYY-MM-DD')} 的
+                    {ev.type === 2 ? '采购记录' : '询价记录'}
+                    {evUrl && (
+                      <>
+                        {' '}
+                        <Link to={evUrl} className="zhul-link zhul-link-doc">
+                          {ev.docNo}
+                        </Link>
+                      </>
+                    )}
+                    {d.evidenceValid ? '，在有效期内' : '，已过有效期'}
+                  </>
+                ) : (
+                  (d.coverageBasis ?? '没有价格记录')
+                )}
+                ）
+                {/* 只在还没人确认时提示；人工改过状态（如可直接报价改为需确认并写了说明）是有意的判断，不再催核实 */}
+                {d.coveragePending &&
+                  d.suggestedCoverage > 0 &&
+                  d.coverageStatus > 0 &&
+                  d.suggestedCoverage !== d.coverageStatus &&
+                  '，和当前状态不同，建议核实'}
+              </div>
+            </Card>
+            <Card style={{ padding: 20 }}>
+              <SectionTitle>负责人与下一步</SectionTitle>
+              {/* 标签在上、值在下且左对齐（公共 InfoFields）：原来值右对齐，长句「采购 PO… 确认渠道是否可靠」难读（UI-139） */}
+              <InfoFields
+                columns={2}
+                items={[
+                  { label: '负责人', value: d.ownerName ?? '未指定' },
+                  {
+                    label: '行动日期',
+                    value:
+                      d.nextActionDate &&
+                      dayjs(d.nextActionDate).format('YYYY-MM-DD'),
+                  },
+                  {
+                    label: '下一步行动',
+                    value:
+                      d.nextAction &&
+                      `${d.nextAction}${d.nextActionSource === 2 ? '（系统）' : ''}`,
+                    full: true,
+                  },
+                  { label: '所属专项', value: projectLink, full: true },
+                ]}
+              />
+              {data.canEdit && (
+                <Button
+                  type="link"
+                  style={{ padding: 0, marginTop: 12 }}
+                  onClick={() => setModal('next')}
+                >
+                  修改
+                </Button>
+              )}
+            </Card>
+            <DocLogCard logs={data.logs} />
+          </div>
+        }
       >
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           <Card style={{ padding: 24 }}>
@@ -646,139 +775,7 @@ const DemandDetailPage: React.FC = () => {
             )}
           </Card>
         </div>
-        <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
-          <Card style={{ padding: 20 }}>
-            <SectionTitle
-              extra={
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    gap: 8,
-                    alignItems: 'center',
-                  }}
-                >
-                  <CoverPill status={d.coverageStatus || undefined} />
-                  {data.canCoverage && d.status === DEMAND.IN_MATRIX && (
-                    <Button
-                      type="link"
-                      size="small"
-                      style={{ padding: 0 }}
-                      onClick={() => setModal('coverage')}
-                    >
-                      改状态
-                    </Button>
-                  )}
-                </span>
-              }
-            >
-              覆盖情况
-            </SectionTitle>
-            {data.canSeeSupplier ? (
-              <div style={{ display: 'grid', gap: 10 }}>
-                {channels.length > 0 && (
-                  <span
-                    style={{
-                      color: d.singleChannel ? palette.orange : palette.sub,
-                      fontSize: 13,
-                    }}
-                  >
-                    <GitBranch size="1em" />{' '}
-                    {channels.length === 1
-                      ? '单一渠道 · 没有备选'
-                      : `${channels.length} 个渠道`}
-                  </span>
-                )}
-                {channels.map((c) => (
-                  <ChannelCard key={c.supplierId} c={c} />
-                ))}
-                {data.canCoverage && (
-                  <Button
-                    block
-                    type="dashed"
-                    icon={<Plus size="1em" />}
-                    onClick={() => setModal('channel')}
-                  >
-                    {channels.length ? '添加备选渠道' : '设置渠道'}
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div style={{ color: palette.mute, fontSize: 13 }}>
-                {d.channelCount ? `${d.channelCount} 个渠道` : '还没有渠道'}
-              </div>
-            )}
-            {/* 系统建议只作参考，写中性文字、不用状态标签：和卡头的当前状态不同时并排两个彩色标签会互相矛盾（UI-139） */}
-            <div style={{ fontSize: 12, color: palette.mute, marginTop: 12 }}>
-              {d.coveragePending ? '待确认 · ' : ''}
-              系统建议：
-              <span style={{ color: palette.sub, fontWeight: 600 }}>
-                {d.suggestedCoverage
-                  ? COVER_NAMES[d.suggestedCoverage]
-                  : '未进入矩阵'}
-              </span>
-              （
-              {ev ? (
-                <>
-                  依据：{dayjs(ev.date).format('YYYY-MM-DD')} 的
-                  {ev.type === 2 ? '采购记录' : '询价记录'}
-                  {evUrl && (
-                    <>
-                      {' '}
-                      <Link to={evUrl} className="zhul-link zhul-link-doc">
-                        {ev.docNo}
-                      </Link>
-                    </>
-                  )}
-                  {d.evidenceValid ? '，在有效期内' : '，已过有效期'}
-                </>
-              ) : (
-                (d.coverageBasis ?? '没有价格记录')
-              )}
-              ）
-              {/* 只在还没人确认时提示；人工改过状态（如可直接报价改为需确认并写了说明）是有意的判断，不再催核实 */}
-              {d.coveragePending &&
-                d.suggestedCoverage > 0 &&
-                d.coverageStatus > 0 &&
-                d.suggestedCoverage !== d.coverageStatus &&
-                '，和当前状态不同，建议核实'}
-            </div>
-          </Card>
-          <Card style={{ padding: 20 }}>
-            <SectionTitle>负责人与下一步</SectionTitle>
-            {/* 标签在上、值在下且左对齐（公共 InfoFields）：原来值右对齐，长句「采购 PO… 确认渠道是否可靠」难读（UI-139） */}
-            <InfoFields
-              columns={2}
-              items={[
-                { label: '负责人', value: d.ownerName ?? '未指定' },
-                {
-                  label: '行动日期',
-                  value:
-                    d.nextActionDate &&
-                    dayjs(d.nextActionDate).format('YYYY-MM-DD'),
-                },
-                {
-                  label: '下一步行动',
-                  value:
-                    d.nextAction &&
-                    `${d.nextAction}${d.nextActionSource === 2 ? '（系统）' : ''}`,
-                  full: true,
-                },
-                { label: '所属专项', value: projectLink, full: true },
-              ]}
-            />
-            {data.canEdit && (
-              <Button
-                type="link"
-                style={{ padding: 0, marginTop: 12 }}
-                onClick={() => setModal('next')}
-              >
-                修改
-              </Button>
-            )}
-          </Card>
-          <DocLogCard logs={data.logs} />
-        </div>
-      </div>
+      </DocColumns>
       <PriorityModal
         demand={modal === 'priority' ? d : undefined}
         onClose={() => setModal(undefined)}

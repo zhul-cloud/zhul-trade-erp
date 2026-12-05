@@ -25,7 +25,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { FormSections, useFormMissing } from '@/components/FormSections';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { ReasonButton } from '@/components/ReasonButton';
@@ -631,9 +631,10 @@ const CustomerFormPage: React.FC = () => {
                 <Form.Item
                   name="customerCode"
                   label="客户编码"
+                  // 编辑时锁形图标已说明不能改，不再写「创建后不可修改」（UI-139 第 6 批 N4）
                   extra={
                     editing
-                      ? '创建后不可修改'
+                      ? undefined
                       : '仅字母和数字，最多 20 位；留空则自动生成'
                   }
                   rules={
@@ -642,7 +643,7 @@ const CustomerFormPage: React.FC = () => {
                       : [
                           {
                             pattern: CUSTOMER_CODE_PATTERN,
-                            message: '客户编码只能包含字母和数字，最多20位',
+                            message: '客户编码只能包含字母和数字，最多 20 位',
                           },
                         ]
                   }
@@ -795,8 +796,12 @@ const CustomerFormPage: React.FC = () => {
                   bu.units.length > 1 && (
                     <Form.Item
                       name="businessUnitId"
-                      label="所属事业部"
-                      extra="负责人属于事业部时按负责人的事业部；负责人在共享中台或总经办时按这里的选择"
+                      label={
+                        <>
+                          所属事业部
+                          <HelpTip title="负责人属于事业部时按负责人的事业部；负责人在共享中台或总经办时按这里的选择" />
+                        </>
+                      }
                       rules={[{ required: true, message: '请选择所属事业部' }]}
                     >
                       <UnitSelect info={bu} />
@@ -909,9 +914,13 @@ const CustomerFormPage: React.FC = () => {
                 </Form.Item>
                 <Form.Item
                   name="contactNameCn"
-                  label="中文名"
+                  label={
+                    <>
+                      中文名
+                      <HelpTip title="可点「AI 翻译」当场翻译；留空保存后也会自动翻译，只在系统内显示" />
+                    </>
+                  }
                   rules={[{ max: 100 }]}
-                  extra="可点「AI 翻译」当场翻译；留空保存后也会自动翻译，只在系统内显示"
                 >
                   <Input
                     placeholder="留空自动翻译"
@@ -1043,8 +1052,13 @@ const CustomerFormPage: React.FC = () => {
                   </Form.Item>
                 )}
                 <Form.Item
-                  label="信用额度"
-                  extra="金额和币种需同时填写；当前只做记录，不做超限管控"
+                  // 「金额和币种需同时填写」交给校验；「只做记录」是背景口径，收进帮助图标（UI-139 第 6 批 N4）
+                  label={
+                    <>
+                      信用额度
+                      <HelpTip title="当前只做记录，不做超限管控" />
+                    </>
+                  }
                 >
                   <Space.Compact block>
                     <Form.Item name="creditLimit" noStyle>

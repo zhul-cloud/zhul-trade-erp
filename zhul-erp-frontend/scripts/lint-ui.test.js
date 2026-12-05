@@ -1201,6 +1201,19 @@ describe('lint:ui 复审补充', () => {
     expect(
       rules("gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',"),
     ).toContain('doc-columns:error');
+    // 固定宽侧栏的手写写法也拦（UI-139 第 6 批：询盘、商机、供应链专项）
+    expect(
+      rules(
+        "gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : 'minmax(0, 1fr)',",
+      ),
+    ).toContain('doc-columns:error');
+    expect(rules("gridTemplateColumns: 'minmax(0, 1fr) 380px',")).toContain(
+      'doc-columns:error',
+    );
+    // 不是侧栏的普通栅格不管
+    expect(rules("gridTemplateColumns: 'minmax(0, 1fr) 120px',")).not.toContain(
+      'doc-columns:error',
+    );
     expect(rules('<DocColumns side={side}>{main}</DocColumns>')).not.toContain(
       'doc-columns:error',
     );

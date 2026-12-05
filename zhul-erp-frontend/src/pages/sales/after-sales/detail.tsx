@@ -23,7 +23,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BlockerCallout } from '@/components/Callout';
 import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import {
   useOnReactivate,
   usePageTitle,
@@ -558,7 +558,7 @@ const AfterSalesDetail: React.FC = () => {
           '还没定方案'
         ),
       )}
-      {kv('负责人', a.ownerName)}
+      {/* 负责人在页头说明行、收到时间在「问题」卡，这里不再重复（UI-139 第 6 批 N4） */}
       {kv('下一步', a.nextAction)}
       {active && (
         <div
@@ -570,10 +570,12 @@ const AfterSalesDetail: React.FC = () => {
           }}
         >
           <b style={{ color: palette.ink, fontSize: 13 }}>
-            处理时限 · {levelShort(a.levelCode)}
+            处理时限 · {levelShort(a.levelCode)}{' '}
+            <HelpTip
+              title={`${SLA_TEXT[a.levelCode] ?? SLA_TEXT.PENDING}\n${WORK_HOURS_TEXT}`}
+            />
           </b>
           <div style={{ marginTop: 8 }}>
-            {kv('收到反馈', formatDateTime(a.receivedAt).slice(0, 16))}
             {kv(
               '首次响应',
               a.respondedAt ? (
@@ -603,13 +605,9 @@ const AfterSalesDetail: React.FC = () => {
               ),
             )}
             {kv(
-              '手填下次更新',
+              '约定下次更新',
               a.nextUpdateAt && dayjs(a.nextUpdateAt).format('MM-DD HH:mm'),
             )}
-          </div>
-          <div style={{ fontSize: 12, color: palette.mute }}>
-            {SLA_TEXT[a.levelCode] ?? SLA_TEXT.PENDING}
-            {WORK_HOURS_TEXT}
           </div>
         </div>
       )}
@@ -639,27 +637,55 @@ const AfterSalesDetail: React.FC = () => {
     </Card>
   );
 
-  const cost = (
-    <Card style={{ padding: 20 }}>
-      {section(<CircleDollarSign size="1em" />, '售后成本')}
-      <div
+  // 售后成本按算式排：分项一行一个、金额右对齐，合计在最后加粗；口径收进标题旁的帮助图标（UI-139 第 6 批 N4、C1）。
+  // 三项都是后端已按 HALF_UP 两位入库的人民币，这里只相加显示
+  const costParts = [
+    { label: '退款', value: Number(a.refundCny ?? 0) },
+    { label: '费用', value: Number(a.expenseCny ?? 0) },
+    { label: '退回运费', value: Number(a.returnFreightCny ?? 0) },
+  ];
+  const costRow = (label: string, value: React.ReactNode, strong?: boolean) => (
+    <div
+      key={label}
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'baseline',
+        gap: 12,
+        padding: '4px 0',
+      }}
+    >
+      <span style={{ color: strong ? palette.ink : palette.sub }}>{label}</span>
+      <span
         style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'baseline',
+          whiteSpace: 'nowrap',
+          fontVariantNumeric: 'tabular-nums',
+          fontWeight: strong ? 600 : 400,
+          fontSize: strong ? 16 : 14,
+          color: palette.ink,
         }}
       >
-        <span style={{ color: palette.sub }}>
-          已发生（退款 + 费用 + 退回运费）
-        </span>
-        <b style={{ fontSize: 16, color: palette.ink }}>
-          {formatAmount(
-            Number(a.refundCny ?? 0) +
-              Number(a.expenseCny ?? 0) +
-              Number(a.returnFreightCny ?? 0),
+        {value}
+      </span>
+    </div>
+  );
+  const cost = (
+    <Card style={{ padding: 20 }}>
+      {section(
+        <CircleDollarSign size="1em" />,
+        '售后成本',
+        <HelpTip title="退款冲减订单收入，费用计入订单成本；退货去向处理后，退回供应商或转可用库存冲减订单成本；补发订单的成本计入原订单。" />,
+      )}
+      {costParts.map((c) => costRow(c.label, formatAmount(c.value, 'CNY')))}
+      <div style={{ borderTop: `1px solid ${palette.hairline}`, marginTop: 4 }}>
+        {costRow(
+          '合计',
+          formatAmount(
+            costParts.reduce((n, c) => n + c.value, 0),
             'CNY',
-          )}
-        </b>
+          ),
+          true,
+        )}
       </div>
       {Number(a.returnCreditCny ?? 0) > 0 && (
         <div style={{ fontSize: 12, color: palette.green, marginTop: 4 }}>
@@ -667,9 +693,6 @@ const AfterSalesDetail: React.FC = () => {
           {formatAmount(-(a.returnCreditCny ?? 0), 'CNY')}
         </div>
       )}
-      <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
-        退款冲减订单收入，费用计入订单成本；退货去向处理后，退回供应商或转可用库存冲减订单成本；补发订单的成本计入原订单。
-      </div>
     </Card>
   );
 

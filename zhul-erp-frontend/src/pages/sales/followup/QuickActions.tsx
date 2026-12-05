@@ -81,7 +81,7 @@ const effectText = (
   const d = quickDate(r.dateRule, s, today);
   const stay = r.advanceTo
     ? `推进到 ${r.advanceTo}`
-    : `停在 ${items[0]?.stageCode ?? ''}`;
+    : `停在「${items[0]?.stageName ?? ''}」`;
   const why = r.dateRule === 'NORMAL' && s.reason ? `（${s.reason}）` : '';
   return `${stay} · 下一步 ${d.format('MM-DD')}${why}`;
 };
@@ -103,9 +103,7 @@ export const QuickButton: React.FC<{
   if (!any) return null;
   const results = commonResults(items, map);
   const today = dayjs().startOf('day');
-  const stages = [
-    ...new Set(items.map((i) => `${i.stageCode} ${i.stageName}`)),
-  ];
+  const stages = [...new Set(items.map((i) => `${i.stageName}`))];
   const save = async (r: QuickResult) => {
     setSaving(r.code);
     try {

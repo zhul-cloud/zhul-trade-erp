@@ -61,7 +61,7 @@ const skipOf = (board: number, items: FollowupItem[]) => {
     return `${BOARD_LABEL[board]}要单独记跟进`;
   const a = items.find((i) => ANSWER_STAGES.includes(i.stageCode));
   return a
-    ? `${a.docNo ?? ''} 在 ${a.stageCode} ${a.stageName}，要回答阶段问题，请单独记跟进`
+    ? `${a.docNo ?? ''} 在 ${a.stageName}，要回答阶段问题，请单独记跟进`
     : undefined;
 };
 

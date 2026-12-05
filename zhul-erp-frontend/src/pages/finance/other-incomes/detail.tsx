@@ -9,7 +9,12 @@ import {
   RelatedDocsCard,
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
-import { MoreActions, PageHeader } from '@/components/ListLayout';
+import {
+  HelpTip,
+  MoreActions,
+  PageHeader,
+  SummaryInline,
+} from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { MigratedPill, Pill } from '@/pages/inquiry/shared/components';
@@ -18,7 +23,7 @@ import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { unitName, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatDateTime } from '@/utils/format';
 import { IncomeModal } from './index';
 import { incomeApi, type OtherIncome } from './service';
 
@@ -72,35 +77,47 @@ const OtherIncomeDetail: React.FC = () => {
         }
         sub={
           <>
-            {!manual && '系统生成 · '}
+            {!manual && (
+              <>
+                系统生成{' '}
+                <HelpTip title="余额提现自动生成，作废来源退款单时一起作废" /> ·{' '}
+              </>
+            )}
             {x.categoryName ?? x.category} · <UserName value={x.createBy} /> ·{' '}
             {formatDateTime(x.createTime).slice(0, 16)} 创建
           </>
         }
+        // 金额放页头 SummaryInline 作视觉重心，基本信息不再重复（UI-139 第 6 批 C14）
         extra={
-          canEdit && (
-            <>
-              <Button
-                type="text"
-                icon={<Pencil size={16} />}
-                style={{ color: palette.link }}
-                onClick={() => setEditing(true)}
-              >
-                编辑
-              </Button>
-              <MoreActions
-                items={[
-                  {
-                    key: 'void',
-                    label: '作废',
-                    icon: <CircleX size={16} />,
-                    danger: true,
-                  },
-                ]}
-                onClick={() => setVoiding(true)}
-              />
-            </>
-          )
+          <>
+            <SummaryInline
+              items={[{ label: '金额', value: x.amount, currency: 'CNY' }]}
+              style={{ marginRight: canEdit ? 12 : 0 }}
+            />
+            {canEdit && (
+              <>
+                <Button
+                  type="text"
+                  icon={<Pencil size={16} />}
+                  style={{ color: palette.link }}
+                  onClick={() => setEditing(true)}
+                >
+                  编辑
+                </Button>
+                <MoreActions
+                  items={[
+                    {
+                      key: 'void',
+                      label: '作废',
+                      icon: <CircleX size={16} />,
+                      danger: true,
+                    },
+                  ]}
+                  onClick={() => setVoiding(true)}
+                />
+              </>
+            )}
+          </>
         }
       />
       <DocColumns
@@ -118,12 +135,6 @@ const OtherIncomeDetail: React.FC = () => {
               label: '所属事业部',
               value: unitName(bu, x.businessUnitId),
               hidden: !bu.enabled,
-            },
-            { label: '金额', value: <b>{formatAmount(x.amount, 'CNY')}</b> },
-            {
-              label: '来源',
-              value: '余额提现自动生成，作废来源退款单时一起作废',
-              hidden: manual,
             },
             { label: '作废原因', value: x.voidReason, hidden: valid },
           ]}

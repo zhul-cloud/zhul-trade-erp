@@ -393,8 +393,9 @@ const LINE_RULES = [
     level: 'error',
     pages: true,
     message:
-      '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 栅格配 useWide（UI-139 第 4 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
-    re: /minmax\(0,\s*2\.\d+fr\)\s+minmax\(340px,\s*1fr\)/,
+      '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 或 minmax(0, 1fr) 340px 栅格配 useWide（UI-139 第 4、6 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
+    // 2026-12-05 UI-139 第 6 批：也拦固定宽的侧栏写法 'minmax(0, 1fr) 340px'（询盘、商机、供应链专项原来这样手写，复打时漏网）
+    re: /minmax\(0,\s*[\d.]+fr\)\s+(?:minmax\((?:3[4-9]\d|400)px,\s*1fr\)|(?:3[4-9]\d|400)px)/,
   },
   {
     id: 'empty-source',

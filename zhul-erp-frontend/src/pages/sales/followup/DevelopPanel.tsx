@@ -293,9 +293,7 @@ export const ConvertOpportunityModal: React.FC<{
     >
       <div style={{ marginBottom: 12 }}>
         <b>{item?.customerName}</b>{' '}
-        <Pill tone="violet">
-          主动开发 · {item?.stageCode} {item?.stageName}
-        </Pill>
+        <Pill tone="violet">主动开发 · {item?.stageName}</Pill>
         <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
           {card?.firstTouchDate
             ? `首次触达 ${fmtDate(card.firstTouchDate)}`
@@ -445,9 +443,7 @@ export const StopDevelopModal: React.FC<{
     >
       <div style={{ marginBottom: 12 }}>
         <b>{item?.customerName}</b>{' '}
-        <Pill tone="violet">
-          主动开发 · {item?.stageCode} {item?.stageName}
-        </Pill>
+        <Pill tone="violet">主动开发 · {item?.stageName}</Pill>
         <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
           已触达 {item?.touchCount ?? 0} 次
           {item?.suggestNurture && ' · 序列发完仍没回复'}

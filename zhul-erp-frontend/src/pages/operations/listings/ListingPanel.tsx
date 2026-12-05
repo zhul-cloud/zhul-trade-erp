@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
+import { HelpTip } from '@/components/ListLayout';
 import { ReasonButton } from '@/components/ReasonButton';
 import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
@@ -641,6 +642,23 @@ const ListingPanel: React.FC<{
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [noMedia, load]);
+  // 没有发品素材时先问一次有几个可参考的型号：没有时「用参考素材发布」置灰写原因，不让人点进弹窗才发现是死路
+  // （UI-139 第 6 批 C8）。取不到时按可点处理，弹窗里照旧显示原因
+  const taskId = t?.id;
+  const [refCount, setRefCount] = useState<number>();
+  useEffect(() => {
+    setRefCount(undefined);
+    if (!noMedia || !pending || !canEdit || taskId === undefined)
+      return undefined;
+    let alive = true;
+    listingApi
+      .references(taskId)
+      .then((r) => alive && setRefCount(r.level === 0 ? 0 : r.models.length))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [noMedia, pending, canEdit, taskId]);
 
   const sections = (): Section[] => {
     if (!t || !data) return [];
@@ -898,9 +916,18 @@ const ListingPanel: React.FC<{
                       </Button>
                     )}
                     {pending && canEdit && (
-                      <Button size="small" onClick={() => setPicking(true)}>
+                      <ReasonButton
+                        size="small"
+                        disabledReason={
+                          refCount === 0
+                            ? '同品牌里暂无有素材的型号，先在素材库为这个型号上传网络图片'
+                            : undefined
+                        }
+                        onClick={() => setPicking(true)}
+                      >
                         用参考素材发布
-                      </Button>
+                        {refCount ? `（${refCount} 个可选）` : ''}
+                      </ReasonButton>
                     )}
                     <Button
                       size="small"
@@ -916,7 +943,8 @@ const ListingPanel: React.FC<{
                   </>
                 }
               >
-                这个型号还没有用于发品的素材。在素材库勾选「用于发品」后，回到这里或点「刷新」即可看到。
+                这个型号还没有发品素材{' '}
+                <HelpTip title="在素材库勾选「用于发品」后，回到这里或点「刷新」即可看到" />
               </Banner>
             )}
           </section>

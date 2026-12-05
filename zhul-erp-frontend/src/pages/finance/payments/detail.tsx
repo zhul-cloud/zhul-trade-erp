@@ -14,7 +14,11 @@ import {
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { tableEmpty } from '@/components/EmptyState';
-import { MoreActions, PageHeader } from '@/components/ListLayout';
+import {
+  MoreActions,
+  PageHeader,
+  SummaryInline,
+} from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -113,8 +117,9 @@ const PaymentDetail: React.FC = () => {
         </div>
       ),
     },
-    {
-      title: '来源',
+    // 「核销方式」只在有欠款抵扣、退款冲减时出现；全是实付时整列不显示（与「来源单号」撞名，UI-139 第 6 批 C14）
+    p.allocations.some((x) => x.fromCredit !== 0) && {
+      title: '核销方式',
       dataIndex: 'fromCredit',
       width: 160,
       render: (v: number, a) => (
@@ -153,7 +158,8 @@ const PaymentDetail: React.FC = () => {
     <>
       <InfoGrid
         items={[
-          { label: '类型', value: KIND_NAMES[p.kind] },
+          // 普通付款不写类型，只有供应商退款、报销付款这类才显示（UI-139 第 6 批 C14）
+          { label: '类型', value: KIND_NAMES[p.kind], hidden: p.kind === 1 },
           { label: '付款日期', value: p.payDate },
           {
             label: '付款方式',
@@ -177,13 +183,7 @@ const PaymentDetail: React.FC = () => {
             value: p.payeeAccount,
             hidden: !p.payeeAccount,
           },
-          { label: '金额', value: formatAmount(p.amount, cur) },
-          // 人民币付款时和「金额」相同，不再显示（UI-139 C14）
-          {
-            label: '实付人民币',
-            value: `${formatAmount(p.amountCny, 'CNY')} · 汇率 ${formatRate(p.actualRate)}`,
-            hidden: cur === 'CNY',
-          },
+
           {
             label: '欠款抵扣',
             value: formatAmount(p.creditUsed, cur),
@@ -271,22 +271,39 @@ const PaymentDetail: React.FC = () => {
             {formatDateTime(p.createTime).slice(0, 16)} 创建
           </>
         }
+        // 付款金额是这张单的结论，放页头 SummaryInline 作视觉重心，基本信息不再重复（UI-139 第 6 批 C14）
         extra={
-          valid &&
-          (p.canVoid || p.voidBlockedReason) && (
-            <MoreActions
+          <>
+            <SummaryInline
               items={[
                 {
-                  key: 'void',
-                  label: '作废',
-                  icon: <CircleX size={16} />,
-                  danger: true,
-                  disabledReason: p.canVoid ? undefined : p.voidBlockedReason,
+                  label: '付款金额',
+                  value: p.amount,
+                  currency: cur,
+                  // 外币付款时副文字写实付人民币和汇率；人民币付款与金额相同不写
+                  sub:
+                    cur === 'CNY'
+                      ? undefined
+                      : `实付 ${formatAmount(p.amountCny, 'CNY')} · 汇率 ${formatRate(p.actualRate)}`,
                 },
               ]}
-              onClick={() => setVoiding(true)}
+              style={{ marginRight: 12 }}
             />
-          )
+            {valid && (p.canVoid || p.voidBlockedReason) && (
+              <MoreActions
+                items={[
+                  {
+                    key: 'void',
+                    label: '作废',
+                    icon: <CircleX size={16} />,
+                    danger: true,
+                    disabledReason: p.canVoid ? undefined : p.voidBlockedReason,
+                  },
+                ]}
+                onClick={() => setVoiding(true)}
+              />
+            )}
+          </>
         }
       />
       <DocColumns

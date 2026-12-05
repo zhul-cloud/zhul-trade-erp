@@ -183,7 +183,7 @@ const DocChecklist: React.FC<{
                 </span>
               </Checkbox>
               <Tag variant="filled" style={{ margin: 0 }}>
-                {d.stageCode} {d.stageName}
+                {d.stageName}
               </Tag>
               <span style={{ marginLeft: 'auto', fontSize: 12 }}>
                 <DueText item={d} />
@@ -724,7 +724,7 @@ const RecordFollowupModal: React.FC<{
           )}
           {item && docs.length <= 1 && item.board === BOARD_SALES && (
             <Pill tone="gray">
-              {item.stageCode} {item.stageName}
+              {item.stageName}
               {item.docNo && ` · ${item.docNo}`}
               {item.amount != null &&
                 !!item.currencyCode &&

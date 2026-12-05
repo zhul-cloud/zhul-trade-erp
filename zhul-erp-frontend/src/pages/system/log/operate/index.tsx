@@ -509,7 +509,11 @@ const OperateLogPage: React.FC = () => {
               !detail.contentBroken &&
               diffRows(detail.before, detail.after) && (
                 <>
-                  <ContentDiff before={detail.before} after={detail.after} />
+                  <ContentDiff
+                    before={detail.before}
+                    after={detail.after}
+                    operation={detail.operation}
+                  />
                   <button
                     type="button"
                     className="zhul-link"

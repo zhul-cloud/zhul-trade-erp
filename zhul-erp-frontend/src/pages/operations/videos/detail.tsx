@@ -443,6 +443,7 @@ const VideoTaskDetailPage: React.FC = () => {
       <div
         style={{
           display: 'grid',
+          // lint-ui-ignore doc-columns: 视频预览与生成参数按 1.6:1 并排，播放区要比单据主栏宽，不是单据详情两栏
           gridTemplateColumns: 'minmax(0, 1.6fr) minmax(360px, 1fr)',
           gap: 16,
           alignItems: 'start',

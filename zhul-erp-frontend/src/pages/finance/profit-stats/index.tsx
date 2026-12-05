@@ -235,21 +235,27 @@ const ProfitStatsPage: React.FC = () => {
     },
   ];
 
+  // 展开的订单子表（UI-139 第 6 批 C10）：原来 1290 宽、可见约 993，毛利率和结算在屏幕外、单号滚走后不知道是哪张。
+  // 销售日期并到单号下、毛利率并到毛利下；单号固定在左，毛利、结算两个结论列固定在右
   const orderColumns: TableColumnsType<ProfitOrderRow> = [
     {
-      title: '订单',
+      title: '订单 · 销售日期',
       dataIndex: 'soNo',
       width: 170,
+      fixed: 'left',
       render: (v: string, r) => (
-        <CopyText text={v}>
-          <button
-            type="button"
-            className="zhul-link"
-            onClick={() => history.push(`/sales/orders/${r.soId}`)}
-          >
-            {v}
-          </button>
-        </CopyText>
+        <div style={{ whiteSpace: 'nowrap' }}>
+          <CopyText text={v}>
+            <button
+              type="button"
+              className="zhul-link"
+              onClick={() => history.push(`/sales/orders/${r.soId}`)}
+            >
+              {v}
+            </button>
+          </CopyText>
+          <div style={{ fontSize: 12, color: palette.mute }}>{r.salesDate}</div>
+        </div>
       ),
     },
     {
@@ -266,7 +272,6 @@ const ProfitStatsPage: React.FC = () => {
       ),
     },
     personColumn({ title: '业务员', dataIndex: 'ownerName' }),
-    { title: '销售日期', dataIndex: 'salesDate', width: 110 },
     {
       title: '收入',
       dataIndex: 'revenue',
@@ -282,25 +287,23 @@ const ProfitStatsPage: React.FC = () => {
       render: (v: number) => <span style={num}>{cny(v)}</span>,
     },
     {
-      title: '毛利',
+      title: '毛利 · 毛利率',
       dataIndex: 'profit',
-      width: 120,
+      width: 130,
       align: 'right',
-      render: (v: number) => (
-        <b style={{ ...num, color: profitOf(v) }}>{cny(v)}</b>
+      fixed: 'right',
+      render: (v: number, r) => (
+        <div style={{ color: profitOf(v) }}>
+          <b style={num}>{cny(v)}</b>
+          <div style={{ ...num, fontSize: 12 }}>{rateText(r.profitRate)}</div>
+        </div>
       ),
-    },
-    {
-      title: '毛利率',
-      dataIndex: 'profitRate',
-      width: 80,
-      align: 'right',
-      render: rateText,
     },
     {
       title: '结算',
       key: 'settled',
       width: 200,
+      fixed: 'right',
       render: (_, r) =>
         r.settled ? (
           <Pill tone="green">已结算</Pill>

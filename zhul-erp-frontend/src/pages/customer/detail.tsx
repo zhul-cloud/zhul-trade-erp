@@ -18,6 +18,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { PageHeader } from '@/components/ListLayout';
+import { MissingFields } from '@/components/MissingFields';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { UserName } from '@/components/UserName';
@@ -75,7 +76,7 @@ const Field: React.FC<{
   mono?: boolean;
 }> = ({ label, children, full, mono }) => {
   const { palette } = useAppTheme();
-  const empty = children === undefined || children === null || children === '';
+  const empty = isEmptyField(children);
   return (
     <div style={{ gridColumn: full ? '1 / -1' : undefined, minWidth: 0 }}>
       <dt style={{ fontSize: 13, color: palette.mute, marginBottom: 6 }}>
@@ -97,19 +98,44 @@ const Field: React.FC<{
   );
 };
 
-const Grid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <dl
-    style={{
-      display: 'grid',
-      gridTemplateColumns:
-        'repeat(auto-fit, minmax(max(240px, calc(50% - 12px)), 1fr))',
-      gap: '20px 24px',
-      margin: 0,
-    }}
-  >
-    {children}
-  </dl>
-);
+const isEmptyField = (v: React.ReactNode) =>
+  v === undefined || v === null || v === '' || v === false;
+
+/**
+ * 字段网格：有值的字段照常排，空字段合成末尾一行「未填：… · 去补全」（UI-139 第 6 批 C14：客户详情原来约 3900px，
+ * 一半是「—」）；onFill 给能编辑的人打开编辑页。
+ */
+const Grid: React.FC<{ children: React.ReactNode; onFill?: () => void }> = ({
+  children,
+  onFill,
+}) => {
+  const rows = React.Children.toArray(children).filter(React.isValidElement);
+  const emptyRow = (r: React.ReactElement) =>
+    r.type === Field &&
+    isEmptyField((r.props as { children?: React.ReactNode }).children);
+  const filled = rows.filter((r) => !emptyRow(r));
+  const empty = rows
+    .filter(emptyRow)
+    .map((r) => (r.props as { label: string }).label);
+  return (
+    <>
+      {filled.length > 0 && (
+        <dl
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(max(240px, calc(50% - 12px)), 1fr))',
+            gap: '20px 24px',
+            margin: 0,
+          }}
+        >
+          {filled}
+        </dl>
+      )}
+      <MissingFields labels={empty} onFill={onFill} />
+    </>
+  );
+};
 
 /** 客户当地时间（每分钟刷新） */
 const LocalTimeCard: React.FC<{ timezone: string }> = ({ timezone }) => {
@@ -687,7 +713,7 @@ const CustomerDetailPage: React.FC = () => {
               />
             )}
             <SectionCard icon={<Info size="1em" />} title="基本信息">
-              <Grid>
+              <Grid onFill={canEdit ? goEdit : undefined}>
                 <Field label="客户编码" mono>
                   {r.customerCode}
                 </Field>
@@ -700,7 +726,7 @@ const CustomerDetailPage: React.FC = () => {
               </Grid>
             </SectionCard>
             <SectionCard icon={<MapPin size="1em" />} title="注册地址与税务">
-              <Grid>
+              <Grid onFill={canEdit ? goEdit : undefined}>
                 <Field label="国家/地区">{countryLabel(r.country)}</Field>
                 <Field label="州/省">{r.state}</Field>
                 <Field label="城市">{r.city}</Field>
@@ -729,7 +755,7 @@ const CustomerDetailPage: React.FC = () => {
               >
                 {summary}
               </div>
-              <Grid>
+              <Grid onFill={canEdit ? goEdit : undefined}>
                 <Field label="默认币种">
                   {CURRENCY_OPTIONS.find((c) => c.value === r.currency)?.label}
                 </Field>

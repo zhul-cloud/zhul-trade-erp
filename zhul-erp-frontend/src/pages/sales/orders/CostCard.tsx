@@ -239,6 +239,8 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
       title: '实际成本',
       dataIndex: 'cost',
       width: 110,
+      // 结论列（实际成本、退款、行收入、行毛利）固定在右，16 列横向滚动时首屏也看得到（UI-139 第 6 批 C10）
+      fixed: 'right',
       align: 'right',
       render: (v: number) => (
         <b style={{ ...num, color: palette.ink }}>{formatMoney(v)}</b>
@@ -248,6 +250,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
       title: '退款',
       dataIndex: 'refund',
       width: 100,
+      fixed: 'right',
       align: 'right',
       render: (v: number) =>
         v ? (
@@ -262,6 +265,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
       title: '行收入',
       dataIndex: 'revenue',
       width: 110,
+      fixed: 'right',
       align: 'right',
       render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
     },
@@ -269,6 +273,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
       title: '行毛利',
       key: 'profit',
       width: 140,
+      fixed: 'right',
       align: 'right',
       render: (_, l) => (
         // 毛利率另起一行：金额不折行，整段放一行时大额负毛利会超出列宽

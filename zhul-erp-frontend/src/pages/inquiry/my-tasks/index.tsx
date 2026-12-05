@@ -1707,6 +1707,7 @@ const MyTasksPage: React.FC = () => {
                     <div
                       style={{
                         display: 'grid',
+                        // lint-ui-ignore doc-columns: 行内回价表单的输入区与说明并排，不是单据详情两栏
                         gridTemplateColumns: 'minmax(0, 1fr) 340px',
                         gap: 20,
                         alignItems: 'start',

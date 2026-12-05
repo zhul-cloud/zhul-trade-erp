@@ -774,7 +774,18 @@ const PurchaseOrderDetail: React.FC = () => {
           {
             key: 'cancel',
             icon: <CircleX size={16} />,
-            label: '取消采购订单',
+            // 已有发货时置灰写原因，与后端 cancel 的 hasShipments 校验同口径（UI-139 第 6 批 C8）
+            label: po.hasShipments ? (
+              <span>
+                取消采购订单
+                <span style={{ display: 'block', fontSize: 12 }}>
+                  已有发货不能取消，少发、退货在到货差异里处理
+                </span>
+              </span>
+            ) : (
+              '取消采购订单'
+            ),
+            disabled: !!po.hasShipments,
             danger: true,
           },
         ]
@@ -881,13 +892,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 menu={{
                   items: moreItems,
                   onClick: ({ key }) =>
-                    key === 'delete'
-                      ? deleteDraft()
-                      : po.hasShipments
-                        ? message.warning(
-                            '已有发货，请在到货差异里处理少发或退货',
-                          )
-                        : setCancelOpen(true),
+                    key === 'delete' ? deleteDraft() : setCancelOpen(true),
                 }}
               >
                 <Button

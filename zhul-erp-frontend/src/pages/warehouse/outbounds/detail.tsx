@@ -23,7 +23,11 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
-import { PageHeader } from '@/components/ListLayout';
+import {
+  type MoreAction,
+  moreMenuItems,
+  PageHeader,
+} from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import {
   kg,
@@ -195,24 +199,34 @@ const OutboundDetailPage: React.FC = () => {
     },
   ];
 
-  const moreItems = [
-    ...(ob.status === 1 && canNotice && ob.source === 1
+  // 「更多」：有权限但被业务条件挡住时置灰写原因和去处，口径同后端 OutboundService（UI-139 第 6 批 C8）
+  const moreItems: MoreAction[] = [
+    ...(canNotice &&
+    ob.source === 1 &&
+    (ob.status === OB_STATUS.PENDING || ob.status === OB_STATUS.PACKED)
       ? [
           {
             key: 'withdraw',
             icon: <CircleX size={16} />,
             label: '撤回',
             danger: true,
+            disabledReason:
+              ob.status === OB_STATUS.PACKED
+                ? '仓库已经打包，不能撤回'
+                : undefined,
           },
         ]
       : []),
-    ...(ob.status === 3 && canPack && !ob.logisticsId
+    ...(ob.status === OB_STATUS.HANDED && canPack
       ? [
           {
             key: 'undo',
             icon: <RotateCcw size={16} />,
             label: '撤销交货代',
             danger: true,
+            disabledReason: ob.logisticsId
+              ? `已放进出运单${sh?.no ? ` ${sh.no}` : ''}，先在出运单里移出这张出库单才能撤销`
+              : undefined,
           },
         ]
       : []),
@@ -287,7 +301,7 @@ const OutboundDetailPage: React.FC = () => {
                 trigger={['click']}
                 placement="bottomRight"
                 menu={{
-                  items: moreItems,
+                  items: moreMenuItems(moreItems),
                   onClick: ({ key }) => setDialog(key as 'withdraw' | 'undo'),
                 }}
               >
@@ -369,15 +383,18 @@ const OutboundDetailPage: React.FC = () => {
               ),
             },
             { label: '发货来源', value: ob.sourceName },
+            // 箱数、计费重只在装箱卡标题写一次；没有装箱明细时才放这里（信息分工，UI-139 第 6 批 C14）
             {
               label: '箱数',
               value: ob.boxCount
                 ? `${merged ? '整组 ' : ''}${ob.boxCount} 箱`
                 : undefined,
+              hidden: ob.boxes.length > 0,
             },
             {
               label: '计费重',
               value: ob.boxCount ? kg(ob.chargeableWeight) : undefined,
+              hidden: ob.boxes.length > 0,
             },
             {
               label: '撤回原因',
@@ -430,7 +447,9 @@ const OutboundDetailPage: React.FC = () => {
                   marginLeft: 8,
                 }}
               >
-                {ob.boxes.length} 箱 · 毛重 {kg(grossWeight)}
+                {merged ? '整组 ' : ''}
+                {ob.boxes.length} 箱 · 毛重 {kg(grossWeight)} · 计费重{' '}
+                {kg(ob.chargeableWeight)}
               </span>
             </SectionTitle>
             <Table<OutboundBox>

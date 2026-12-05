@@ -1,5 +1,6 @@
 import { history } from '@umijs/max';
 import React from 'react';
+import { MissingFields } from '@/components/MissingFields';
 import UrlText from '@/components/UrlText';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -47,6 +48,18 @@ export const useProfileDicts = () => {
   };
 };
 
+/** 把 Fragment 摊平，拿到一张卡里的每一行 */
+const flatRows = (children: React.ReactNode): React.ReactNode[] =>
+  React.Children.toArray(children).flatMap((c) =>
+    React.isValidElement<{ children?: React.ReactNode }>(c) &&
+    c.type === React.Fragment
+      ? flatRows(c.props.children)
+      : [c],
+  );
+
+const isEmptyValue = (v: unknown) =>
+  v === undefined || v === null || v === '' || v === false;
+
 const ModuleCard: React.FC<{
   no: number;
   missing?: string[];
@@ -55,6 +68,19 @@ const ModuleCard: React.FC<{
 }> = ({ no, missing, onEdit, children }) => {
   const { palette } = useAppTheme();
   const done = !missing || missing.length === 0;
+  const rows = flatRows(children);
+  const emptyRow = (r: React.ReactNode) =>
+    React.isValidElement<React.ComponentProps<typeof FieldRow>>(r) &&
+    r.type === FieldRow &&
+    isEmptyValue(r.props.value);
+  const filled = rows.filter((r) => !emptyRow(r));
+  const empty = rows
+    .filter(emptyRow)
+    .map(
+      (r) =>
+        (r as React.ReactElement<React.ComponentProps<typeof FieldRow>>).props
+          .label,
+    );
   return (
     <section
       className="zhul-card"
@@ -97,7 +123,9 @@ const ModuleCard: React.FC<{
           </button>
         )}
       </div>
-      {children}
+      {filled}
+      {/* 空字段合成一行「未填：… · 去补全」，不再一行一个「未填」（UI-139 第 6 批 C14） */}
+      <MissingFields labels={empty} onFill={onEdit} />
     </section>
   );
 };

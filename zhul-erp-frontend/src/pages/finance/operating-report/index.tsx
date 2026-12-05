@@ -11,6 +11,7 @@ import {
   MainCard,
   PageHeader,
   SummaryBar,
+  TOP_BAR_BOTTOM,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -404,6 +405,8 @@ const OperatingReportPage: React.FC = () => {
           scroll={{
             x: bu.enabled ? 1700 : 1500 + (data?.categories.length ?? 0) * 105,
           }}
+          // 12 个月加全年一屏放不下：表头贴在顶栏下、横向滚动条贴在视口底部，滚到 11 月也知道每列是什么（UI-139 第 6 批 C10）
+          sticky={{ offsetHeader: TOP_BAR_BOTTOM, offsetScroll: 0 }}
           locale={{ emptyText: tableEmpty('这一年还没有数据', loading) }}
           summary={() =>
             total ? (

@@ -181,6 +181,37 @@ const DeptPage: React.FC = () => {
   useEffect(() => {
     if (flatList.length > 0 && !selectedDept) setSelectedId(flatList[0].id);
   }, [flatList, selectedDept]);
+  // 选中部门时先取删除检查：有子部门或用户时「删除」直接置灰写原因，不等点了才提示（UI-139 第 6 批 C8）。
+  // 口径同后端 delete-check；没取到时（请求中、失败）删除仍可点，点击时照旧再查一次
+  const [deleteBlock, setDeleteBlock] = useState<{
+    id: number;
+    reason?: string;
+  }>();
+  // 依赖选中的部门对象：树重新加载（增删子部门、调整后）时重新检查
+  useEffect(() => {
+    if (!canDelete || !selectedDept) return;
+    const id = selectedDept.id;
+    let alive = true;
+    getDeptDeleteCheck(id)
+      .then((c) => {
+        if (!alive) return;
+        setDeleteBlock({
+          id,
+          reason:
+            c.childCount > 0
+              ? `下面还有 ${c.childCount} 个子部门，先删除或迁走`
+              : c.userCount > 0
+                ? `已分配 ${c.userCount} 名用户，先在用户管理里调走`
+                : undefined,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [canDelete, selectedDept]);
+  const deleteReason =
+    deleteBlock?.id === selectedDept?.id ? deleteBlock?.reason : undefined;
   /** 选中部门所在的事业部（自身或最近的上级），以及下级里是否已有事业部（事业部不能嵌套） */
   const unitInfo = useMemo(() => {
     if (!selectedDept) return { unit: null as DeptItem | null, nested: false };
@@ -547,6 +578,7 @@ const DeptPage: React.FC = () => {
                       label: '删除',
                       icon: <Trash2 size={16} />,
                       danger: true,
+                      disabledReason: deleteReason,
                     },
                   ]}
                   onClick={(key) =>
