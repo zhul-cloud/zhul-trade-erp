@@ -110,6 +110,7 @@ const RULE_NAMES = new Set([
   'swallow-error',
   'filter-instant',
   'status-select',
+  'status-count',
   'filter-unmarked',
   'stage-code',
   'formula-flat',
@@ -534,6 +535,8 @@ const MSG = {
     '页头指标（PageHeader 的 summary）始终渲染（UI-139 C15）：不写 `stats && [...]`、`stats ? [...] : undefined`，数据未到时整排晚出现，会把下面的搜索区、表格顶下去。数组照常传，值写 `stats?.total`（未到时 undefined 显示「—」），副文字写 `stats && …`；确需例外写 lint-ui-ignore summary-late 说明',
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
+  statusCount:
+    'StatusSelect 的选项要带数量（count）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -607,6 +610,87 @@ function walk(node, fn) {
 const tagName = (el) => el.tagName.getText();
 const attrs = (el) => (el.attributes ? el.attributes.properties : []);
 const attrName = (a) => (ts.isJsxAttribute(a) ? a.name.getText() : '');
+
+/** el 所在各层作用域里，离它最近的同名 const / let 声明的初始值 */
+const nearestDecl = (el, name) => {
+  for (let p = el.parent; p; p = p.parent) {
+    if (!p.statements) continue;
+    for (const st of p.statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      const d = st.declarationList.declarations.find(
+        (x) => ts.isIdentifier(x.name) && x.name.text === name,
+      );
+      if (d) return d.initializer;
+    }
+  }
+  return undefined;
+};
+
+/** 去掉括号、as、!，条件表达式取两支 */
+const leafExprs = (e) => {
+  if (!e) return [];
+  if (
+    ts.isParenthesizedExpression(e) ||
+    ts.isAsExpression(e) ||
+    ts.isNonNullExpression(e) ||
+    ts.isSatisfiesExpression?.(e)
+  )
+    return leafExprs(e.expression);
+  if (ts.isConditionalExpression(e))
+    return [...leafExprs(e.whenTrue), ...leafExprs(e.whenFalse)];
+  return [e];
+};
+
+/**
+ * 状态下拉的选项对象：全是对象的数组取各元素，.map(回调) 取回调返回的对象；
+ * 看不清的写法（拼接、函数生成、别处传进来的、回调返回的不是对象）返回 undefined，不查
+ */
+const optionObjects = (expr) => {
+  const [e, ...rest] = leafExprs(expr);
+  if (!e || rest.length) return undefined;
+  if (ts.isArrayLiteralExpression(e))
+    return e.elements.every((x) => ts.isObjectLiteralExpression(x))
+      ? [...e.elements]
+      : undefined;
+  if (
+    !ts.isCallExpression(e) ||
+    !ts.isPropertyAccessExpression(e.expression) ||
+    e.expression.name.text !== 'map'
+  )
+    return undefined;
+  const fn = e.arguments[0];
+  if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)))
+    return undefined;
+  const returned = [];
+  if (ts.isBlock(fn.body))
+    walk(fn.body, (n) => {
+      if (ts.isReturnStatement(n)) returned.push(...leafExprs(n.expression));
+    });
+  else returned.push(...leafExprs(fn.body));
+  return returned.length &&
+    returned.every((x) => ts.isObjectLiteralExpression(x))
+    ? returned
+    : undefined;
+};
+
+/** 选项带了数量：有 count 属性，或 label 用 withCount(...) 拼好；有展开（...x）的看不清，算带了 */
+const optionHasCount = (obj) =>
+  obj.properties.some((pr) => {
+    if (ts.isSpreadAssignment(pr)) return true;
+    const key = pr.name && ts.isIdentifier(pr.name) ? pr.name.text : '';
+    if (key === 'count') return true;
+    if (key !== 'label' || !ts.isPropertyAssignment(pr)) return false;
+    let hit = false;
+    walk(pr.initializer, (n) => {
+      if (
+        ts.isCallExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === 'withCount'
+      )
+        hit = true;
+    });
+    return hit;
+  });
 
 /** 字符串常量：'…'、"…"、`…`（不含插值时）以及 JSX 属性里的字面量 */
 const stringOf = (n) => {
@@ -1683,6 +1767,26 @@ function checkSource(src, rel) {
             'error',
             MSG.statusSelect,
             lineOf(ctl.getStart(sf)),
+          );
+      }
+      // 状态下拉的选项要带数量（UI-139 第 7 批）：选项写在原地或同文件的变量里时查，别处传进来的不查
+      if (tag === 'StatusSelect') {
+        const opt = attrs(el).find((a) => attrName(a) === 'options');
+        let expr =
+          opt?.initializer && ts.isJsxExpression(opt.initializer)
+            ? opt.initializer.expression
+            : undefined;
+        // 变量取离用处最近的那一层作用域里的声明（同名变量在别的函数里也有时，不取错）
+        if (expr && ts.isIdentifier(expr)) expr = nearestDecl(el, expr.text);
+        // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查。
+        // 至少一项带数量即可：有的页只给待办状态的数量（发货差异「待处理」、拍摄「待拍摄」）
+        const objs = optionObjects(expr);
+        if (objs && !objs.some(optionHasCount))
+          push(
+            'status-count',
+            'error',
+            MSG.statusCount,
+            lineOf(el.getStart(sf)),
           );
       }
     });

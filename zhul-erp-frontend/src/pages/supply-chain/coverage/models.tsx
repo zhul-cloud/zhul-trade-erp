@@ -263,6 +263,7 @@ const CoverageModelsPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="覆盖状态">
+          {/* lint-ui-ignore status-count: 列表接口还没返回 statusCounts，待补（UI-139 第 7 批未列入的同类页） */}
           <StatusSelect<number>
             aria-label="覆盖状态"
             value={f.coverage}

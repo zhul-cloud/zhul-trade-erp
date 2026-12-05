@@ -23,7 +23,11 @@ import { ellipsisRender } from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
-import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
+import {
+  KeywordInput,
+  type StatusCounts,
+  StatusSelect,
+} from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -649,6 +653,8 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
   const [rows, setRows] = useState<Reimbursement[]>([]);
   const [total, setTotal] = useState(0);
   const [pendingTotal, setPendingTotal] = useState(0);
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState<Reimbursement[]>();
   const [picked, setPicked] = useState<Reimbursement[]>([]);
@@ -679,6 +685,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         }),
       );
       setTotal(res.total);
+      setCounts(res.statusCounts);
       setPendingTotal(t);
     } catch (e) {
       message.error(readBizError(e).message);
@@ -784,6 +791,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
             options={Object.entries(STATUS_META).map(([k, m]) => ({
               value: Number(k),
               label: m.label,
+              count: counts?.[k],
             }))}
           />
         </FilterField>

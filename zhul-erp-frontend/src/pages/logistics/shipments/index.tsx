@@ -10,7 +10,7 @@ import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { ErrorState, hasFilter, listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -331,6 +331,8 @@ const Shipments: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [version, setVersion] = useState(0);
   /** 「待出运的货」有几组：空态里只在面板显示时才说「在上面勾选」 */
   const [pendingGroups, setPendingGroups] = useState(0);
@@ -349,6 +351,7 @@ const Shipments: React.FC = () => {
       const res = await logisticsApi.page({ page, pageSize, ...query });
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
@@ -622,9 +625,9 @@ const Shipments: React.FC = () => {
             value={status}
             onChange={setStatus}
             options={[
-              { value: 1, label: '待出运' },
-              { value: 2, label: '已出运' },
-              { value: 3, label: '已作废' },
+              { value: 1, label: '待出运', count: counts?.[1] },
+              { value: 2, label: '已出运', count: counts?.[2] },
+              { value: 3, label: '已作废', count: counts?.[3] },
             ]}
           />
         </FilterField>

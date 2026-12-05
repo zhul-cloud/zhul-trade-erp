@@ -5,6 +5,7 @@ import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -568,10 +569,27 @@ public class LogisticsShipmentService {
     // ---------------------------------------------------------------- 查询
 
     public PageResult<LogisticsVO> page(LogisticsPageQuery q) {
-        LambdaQueryWrapper<LogisticsShipmentDO> w = scoped();
+        Set<Long> keywordIds = StringUtils.hasText(q.getKeyword()) ? keywordIds(q.getKeyword().trim()) : Set.of();
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(shipmentMapper, filtered(q, keywordIds),
+                LogisticsShipmentDO::getStatus);
+        LambdaQueryWrapper<LogisticsShipmentDO> w = filtered(q, keywordIds);
         if (q.getStatus() != null) {
             w.eq(LogisticsShipmentDO::getStatus, q.getStatus());
         }
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = shipmentMapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.<LogisticsVO>of(0L, List.of()).withStatusCounts(counts);
+        }
+        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toVos(shipmentMapper.selectList(w), false)).withStatusCounts(counts);
+    }
+
+    /** 列表除状态外的条件（列表与状态数量共用）；keywordIds 是关键词命中的出运单（订单号、客户），没有关键词时为空 */
+    private LambdaQueryWrapper<LogisticsShipmentDO> filtered(LogisticsPageQuery q, Set<Long> keywordIds) {
+        LambdaQueryWrapper<LogisticsShipmentDO> w = scoped();
         if (q.getForwarderId() != null) {
             w.eq(LogisticsShipmentDO::getForwarderId, q.getForwarderId());
         }
@@ -583,22 +601,14 @@ public class LogisticsShipmentService {
         }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
-            Set<Long> ids = keywordIds(kw);
             w.and(x -> {
                 x.like(LogisticsShipmentDO::getShNo, kw).or().like(LogisticsShipmentDO::getWaybillNo, kw);
-                if (!ids.isEmpty()) {
-                    x.or().in(LogisticsShipmentDO::getId, ids);
+                if (!keywordIds.isEmpty()) {
+                    x.or().in(LogisticsShipmentDO::getId, keywordIds);
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = shipmentMapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(shipmentMapper.selectList(w), false));
+        return w;
     }
 
     public LogisticsVO detail(Long id) {

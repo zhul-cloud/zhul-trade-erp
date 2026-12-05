@@ -14,7 +14,7 @@ import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import { EmptyState } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -70,6 +70,8 @@ const PositionPage: React.FC = () => {
   const [keyword, setKeyword] = useState('');
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const search = () =>
     setFilters((f) =>
       keepIfSame(f, { ...f, name: keyword.trim() || undefined }),
@@ -283,8 +285,8 @@ const PositionPage: React.FC = () => {
             value={filters.status}
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
-              { value: 1, label: '启用' },
-              { value: 0, label: '禁用' },
+              { value: 1, label: '启用', count: counts?.[1] },
+              { value: 0, label: '禁用', count: counts?.[0] },
             ]}
           />
         </FilterField>
@@ -299,6 +301,7 @@ const PositionPage: React.FC = () => {
           request={async (params) => {
             const res = await getPositionList(params);
             setTotal(res.total);
+            setCounts(res.statusCounts);
             return res;
           }}
           pagination={pager}

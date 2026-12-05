@@ -8,7 +8,7 @@ import { CopyText } from '@/components/CopyText';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { EmptyState, hasFilter, listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -84,7 +84,8 @@ const PurchaseReturnsPage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<PurchaseReturn[]>([]);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<{ pending: number; shipped: number }>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
   const [error, setError] = useState<string>();
@@ -103,11 +104,6 @@ const PurchaseReturnsPage: React.FC = () => {
     const current = latest();
     setLoading(true);
     setError(undefined);
-    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
-    purchaseReturnApi
-      .counts()
-      .then(setCounts)
-      .catch(() => setCounts(undefined));
     try {
       const res = await purchaseReturnApi.page({
         page,
@@ -121,6 +117,7 @@ const PurchaseReturnsPage: React.FC = () => {
       if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
@@ -361,15 +358,23 @@ const PurchaseReturnsPage: React.FC = () => {
                   {
                     value: PR_STATUS.PENDING,
                     label: '待寄出',
-                    count: counts?.pending,
+                    count: counts?.[PR_STATUS.PENDING],
                   },
                   {
                     value: PR_STATUS.SHIPPED,
                     label: '已寄出',
-                    count: counts?.shipped,
+                    count: counts?.[PR_STATUS.SHIPPED],
                   },
-                  { value: PR_STATUS.DONE, label: '已完成' },
-                  { value: PR_STATUS.VOID, label: '已作废' },
+                  {
+                    value: PR_STATUS.DONE,
+                    label: '已完成',
+                    count: counts?.[PR_STATUS.DONE],
+                  },
+                  {
+                    value: PR_STATUS.VOID,
+                    label: '已作废',
+                    count: counts?.[PR_STATUS.VOID],
+                  },
                 ]}
               />
             </Form.Item>

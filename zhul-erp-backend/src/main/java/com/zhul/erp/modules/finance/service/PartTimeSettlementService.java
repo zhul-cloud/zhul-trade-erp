@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.dto.ExpenseVO;
@@ -281,12 +282,26 @@ public class PartTimeSettlementService {
 
     public PageResult<PartTimeSettlementVO> page(String keyword, Integer status, LocalDate payFrom, LocalDate payTo,
                                                  Integer page, Integer pageSize) {
-        LambdaQueryWrapper<PartTimeSettlementDO> w = new LambdaQueryWrapper<PartTimeSettlementDO>()
-                .eq(PartTimeSettlementDO::getTenantId, PiStore.tenantId())
-                .isNull(PartTimeSettlementDO::getDeletedAt);
+        List<Long> users = StringUtils.hasText(keyword) ? usersNamed(keyword.trim()) : List.of();
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(settlementMapper, filtered(keyword, payFrom, payTo, users),
+                PartTimeSettlementDO::getStatus);
+        LambdaQueryWrapper<PartTimeSettlementDO> w = filtered(keyword, payFrom, payTo, users);
         if (status != null) {
             w.eq(PartTimeSettlementDO::getStatus, status);
         }
+        w.orderByDesc(PartTimeSettlementDO::getUpdateTime).orderByDesc(PartTimeSettlementDO::getId);
+        int size = pageSize == null ? 20 : Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
+        Page<PartTimeSettlementDO> p = settlementMapper.selectPage(new Page<>(page == null ? 1 : Math.max(page, 1), size), w);
+        return PageResult.of(p.getTotal(), toVos(p.getRecords())).withStatusCounts(counts);
+    }
+
+    /** 结算单列表除状态外的条件（列表与状态数量共用）；users 是姓名命中关键词的兼职 */
+    private LambdaQueryWrapper<PartTimeSettlementDO> filtered(String keyword, LocalDate payFrom, LocalDate payTo,
+                                                              List<Long> users) {
+        LambdaQueryWrapper<PartTimeSettlementDO> w = new LambdaQueryWrapper<PartTimeSettlementDO>()
+                .eq(PartTimeSettlementDO::getTenantId, PiStore.tenantId())
+                .isNull(PartTimeSettlementDO::getDeletedAt);
         if (payFrom != null) {
             w.ge(PartTimeSettlementDO::getPayDate, payFrom);
         }
@@ -295,11 +310,6 @@ public class PartTimeSettlementService {
         }
         if (StringUtils.hasText(keyword)) {
             String kw = keyword.trim();
-            List<Long> users = userBasicMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.system.entity.UserBasicDO>()
-                            .select(com.zhul.erp.modules.system.entity.UserBasicDO::getId)
-                            .like(com.zhul.erp.modules.system.entity.UserBasicDO::getName, kw)
-                            .last("LIMIT 200"))
-                    .stream().map(u -> u.getId().longValue()).toList();
             w.and(x -> {
                 x.like(PartTimeSettlementDO::getSettleNo, kw);
                 if (!users.isEmpty()) {
@@ -307,10 +317,16 @@ public class PartTimeSettlementService {
                 }
             });
         }
-        w.orderByDesc(PartTimeSettlementDO::getUpdateTime).orderByDesc(PartTimeSettlementDO::getId);
-        int size = pageSize == null ? 20 : Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
-        Page<PartTimeSettlementDO> p = settlementMapper.selectPage(new Page<>(page == null ? 1 : Math.max(page, 1), size), w);
-        return PageResult.of(p.getTotal(), toVos(p.getRecords()));
+        return w;
+    }
+
+    /** 姓名包含关键词的用户（最多 200 个） */
+    private List<Long> usersNamed(String kw) {
+        return userBasicMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.system.entity.UserBasicDO>()
+                        .select(com.zhul.erp.modules.system.entity.UserBasicDO::getId)
+                        .like(com.zhul.erp.modules.system.entity.UserBasicDO::getName, kw)
+                        .last("LIMIT 200"))
+                .stream().map(u -> u.getId().longValue()).toList();
     }
 
     public PartTimeSettlementVO detail(Long id) {

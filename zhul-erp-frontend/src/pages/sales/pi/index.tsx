@@ -1,4 +1,4 @@
-import { history, useSearchParams } from '@umijs/max';
+import { history, useAccess, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   App,
@@ -12,8 +12,15 @@ import {
   Tooltip,
 } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Plus, Search, Trash2 } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import {
+  FileCheck,
+  Landmark,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
@@ -56,13 +63,17 @@ import {
   RECEIPT_STATUS,
   ReceiptStatusPill,
 } from '../components';
+import { ConvertOrderModal } from '../orders/dialogs';
 import {
+  type Pi,
   type PiListItem,
   type PiQuery,
   type PiStats,
   piApi,
+  piReceiptOwner,
   readBizError,
 } from '../service';
+import { ConfirmReceiptModal, SlipModal } from './dialogs';
 import NewPiModal from './NewPiModal';
 
 interface Filters {
@@ -98,8 +109,19 @@ export const HELP = {
   expired: '已发送、过了有效期还没收到水单或到账的 PI',
 } as const;
 
+/** 行内动作：上传水单、登记到账、转成订单（复用详情页的弹窗，UI-139 第 7 批） */
+type RowKind = 'slip' | 'receipt' | 'convert';
+
 const PiList: React.FC = () => {
   const { message } = App.useApp();
+  const access = useAccess() as Record<string, boolean>;
+  // 权限同详情页收款卡（sales:pi:receipt-slip、receipt-confirm）；转订单与详情页一样只要能进 PI 菜单
+  const canSlip = !!access['sales:pi:receipt-slip'];
+  const canConfirm = !!access['sales:pi:receipt-confirm'];
+  /** 正在取详情、准备打开弹窗的行动作（`${id}:${kind}`） */
+  const [opening, setOpening] = useState<string>();
+  /** 已打开的行动作：弹窗要完整的 PI（收款记录、剩余金额、当前版本），点了再取详情 */
+  const [acting, setActing] = useState<{ kind: RowKind; pi: Pi }>();
   const { palette } = useAppTheme();
   const [form] = Form.useForm<Filters>();
   const [search] = useSearchParams();
@@ -214,6 +236,75 @@ const PiList: React.FC = () => {
   );
 
   const confirmDanger = useConfirmDanger();
+
+  const openAction = async (r: PiListItem, kind: RowKind) => {
+    // 正在取详情时不再响应（「更多」里的项连点会取两次、开两次）
+    if (opening) return;
+    setOpening(`${r.id}:${kind}`);
+    try {
+      setActing({ kind, pi: await piApi.detail(r.id) });
+    } catch (e) {
+      message.error(readBizError(e).message);
+    } finally {
+      setOpening(undefined);
+    }
+  };
+  const closeAction = () => setActing(undefined);
+  /** 收款弹窗的操作对象：保持引用稳定，弹窗按它重置表单，列表重新渲染时不能清掉已填的内容 */
+  const receiptOwner = useMemo(
+    () => (acting ? piReceiptOwner(acting.pi) : undefined),
+    [acting],
+  );
+
+  /**
+   * 这一行能做的动作，可用条件同详情页：已发送、已转订单的能收款（上传水单、登记到账，按权限）；
+   * 已发送的能转订单，新版本还在修改时置灰写原因。主动作按这一步该做的事：已有水单或到账、待转订单的是「转成订单」，
+   * 还没收到钱的先收款；其余收进「更多」，已收齐、已关闭、已作废的不放主动作
+   */
+  const rowActionsOf = (r: PiListItem) => {
+    const receivable =
+      r.status === PI_STATUS.SENT || r.status === PI_STATUS.CONVERTED;
+    const act = (kind: RowKind, label: string, icon: React.ReactNode) => ({
+      key: kind,
+      label,
+      icon,
+      loading: opening === `${r.id}:${kind}`,
+      onClick: () => openAction(r, kind),
+      disabledReason: undefined as string | undefined,
+    });
+    const slip =
+      receivable && canSlip && act('slip', '上传水单', <Upload size={16} />);
+    const receipt =
+      receivable &&
+      canConfirm &&
+      act('receipt', '登记到账', <Landmark size={16} />);
+    const convert = r.status === PI_STATUS.SENT && {
+      ...act('convert', '转成订单', <FileCheck size={16} />),
+      disabledReason: r.revising
+        ? '新版本还在修改，发送或放弃这个版本后才能转订单'
+        : undefined,
+    };
+    // 还在收款：未付款、待到账、部分到账（已到账、无需收款的不再把收款放在行内）
+    const collecting = (
+      [
+        RECEIPT_STATUS.NONE,
+        RECEIPT_STATUS.SLIP_ONLY,
+        RECEIPT_STATUS.PARTIAL,
+      ] as number[]
+    ).includes(r.receiptStatus);
+    const primary =
+      r.status === PI_STATUS.SENT &&
+      (r.receiptStatus !== RECEIPT_STATUS.NONE || (!slip && !receipt))
+        ? convert
+        : collecting
+          ? slip || receipt
+          : undefined;
+    const all = [slip, receipt, convert];
+    type Act = Exclude<(typeof all)[number], false>;
+    const rest = all.filter((a): a is Act => !!a && a !== primary);
+    return { primary, rest };
+  };
+
   const columns: TableColumnsType<PiListItem> = [
     {
       title: 'PI 编号 · 创建日期',
@@ -398,14 +489,27 @@ const PiList: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      // PI 编号已能点进详情（草稿在详情里编辑），不再放重复的「查看」（用户决定 4）；草稿的删除收进「更多」
-      width: rowActionsWidth(1),
+      // PI 编号已能点进详情（草稿在详情里编辑），不放重复的「查看」（用户决定 4）。这一行该做的事放在行内：
+      // 收款、转订单（UI-139 第 7 批）；草稿的删除收进「更多」
+      width: rowActionsWidth(1, '转成订单'),
       fixed: 'right',
       render: (_, r) => {
         const draft = r.status === PI_STATUS.DRAFT;
+        const { primary, rest } = rowActionsOf(r);
+        const byKey = new Map<string, (typeof rest)[number]>(
+          rest.map((a) => [a.key, a]),
+        );
         return (
           <RowActions
+            primary={primary}
+            primarySlot="转成订单"
             more={[
+              ...rest.map(({ key, label, icon, disabledReason }) => ({
+                key,
+                label,
+                icon,
+                disabledReason,
+              })),
               draft && {
                 key: 'delete',
                 label: '删除',
@@ -413,12 +517,14 @@ const PiList: React.FC = () => {
                 danger: true,
               },
             ]}
-            onMore={() =>
-              confirmDanger({
-                title: '删除这张草稿？',
-                content: '删除后不能恢复，报价单里的型号可以重新开 PI',
-                onOk: () => remove(r.id),
-              })
+            onMore={(key) =>
+              key === 'delete'
+                ? confirmDanger({
+                    title: '删除这张草稿？',
+                    content: '删除后不能恢复，报价单里的型号可以重新开 PI',
+                    onOk: () => remove(r.id),
+                  })
+                : byKey.get(key)?.onClick()
             }
           />
         );
@@ -676,6 +782,34 @@ const PiList: React.FC = () => {
         }
         onOpenDetail={() => viewing && history.push(PATHS.pi(viewing.id))}
         onClose={() => setViewing(undefined)}
+      />
+      <SlipModal
+        owner={acting?.kind === 'slip' ? receiptOwner : undefined}
+        open={acting?.kind === 'slip'}
+        onClose={closeAction}
+        onDone={() => {
+          closeAction();
+          load();
+        }}
+      />
+      <ConfirmReceiptModal
+        owner={acting?.kind === 'receipt' ? receiptOwner : undefined}
+        open={acting?.kind === 'receipt'}
+        onClose={closeAction}
+        onDone={() => {
+          closeAction();
+          load();
+        }}
+      />
+      <ConvertOrderModal
+        pi={acting?.kind === 'convert' ? acting.pi : undefined}
+        open={acting?.kind === 'convert'}
+        onClose={closeAction}
+        onDone={(order) => {
+          closeAction();
+          message.success(`已生成销售订单 ${order.soNo}`);
+          history.push(PATHS.order(order.id));
+        }}
       />
       <NewPiModal
         open={newOpen}

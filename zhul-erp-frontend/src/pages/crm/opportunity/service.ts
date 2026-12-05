@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 import { readableRequestMessage } from '@/utils/bizMessage';
 import { downloadFile, fileUrl } from '@/utils/fileLink';
 
@@ -109,7 +110,6 @@ export interface OpportunitySummary {
   todayInvalid: number;
   weekNew: number;
   lastWeekNew: number;
-  firstStageCount: number;
   firstStageStale: number;
   monthNew: number;
   monthValid: number;
@@ -247,7 +247,12 @@ export const opportunityApi = {
     return stageCache;
   },
   page: (params: OpportunityQuery & { page: number; pageSize: number }) =>
-    get<{ records: OpportunityItem[]; total: number }>(`${BASE}/page`, params),
+    get<{
+      records: OpportunityItem[];
+      total: number;
+      /** 各阶段的条数（阶段编码 → 条数），按除阶段外的同一组条件计（UI-139 第 7 批） */
+      statusCounts?: StatusCounts;
+    }>(`${BASE}/page`, params),
   summary: () => get<OpportunitySummary>(`${BASE}/summary`),
   stats: (from: string, to: string, groupBy: string) =>
     get<OpportunityStats>(`${BASE}/stats`, { from, to, groupBy }),
