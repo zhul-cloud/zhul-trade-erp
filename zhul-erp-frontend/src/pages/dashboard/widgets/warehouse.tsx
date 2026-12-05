@@ -41,6 +41,10 @@ const qtyTrendWidget = (opts: {
         loading={!data}
         error={error}
         onRetry={reload}
+        // 近 30 天都是 0 时折成一行空态（用户决定 4）
+        empty={
+          !!data && trend.every((d) => !(d.qty > 0)) && { text: opts.empty }
+        }
       >
         <div style={{ flex: 1, display: 'flex' }}>
           <TrendBars

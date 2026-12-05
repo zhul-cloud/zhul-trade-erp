@@ -18,7 +18,13 @@ import { seriesFor, textOn } from '@/theme/palette';
 import { formatAmount } from '@/utils/format';
 import { MenuName } from '@/utils/menuName';
 import type { Block } from './BlockWidget';
-import { CompanyScopeTag, fmt, periodOf, previousHint } from './BlockWidget';
+import {
+  CompanyScopeTag,
+  fmt,
+  periodOf,
+  previousHint,
+  widgetEmptyText,
+} from './BlockWidget';
 import TrendBars from './TrendBars';
 import { MoreLink, useWidgetData, WidgetCard } from './WidgetCard';
 
@@ -415,6 +421,8 @@ export const RankingsWidget: React.FC = () => {
     'rankings',
   );
   const tables = (data?.blocks ?? []).filter((b) => b.type === 'table');
+  // 两列都没有数据时折成一行空态（用户决定 4）
+  const emptyText = data ? widgetEmptyText(tables) : undefined;
   return (
     <WidgetCard
       title="排行"
@@ -422,6 +430,7 @@ export const RankingsWidget: React.FC = () => {
       loading={!data}
       error={error}
       onRetry={reload}
+      empty={emptyText !== undefined && { text: emptyText }}
     >
       <div
         style={{

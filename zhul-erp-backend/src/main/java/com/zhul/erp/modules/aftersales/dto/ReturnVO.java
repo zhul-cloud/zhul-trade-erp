@@ -16,6 +16,12 @@ public class ReturnVO {
     private String returnNo;
     private Long afterSalesId;
     private String asNo;
+    /**
+     * 退货原因：取自售后单的原因（字典名）与问题现象（2026-12-05 UI-139 第 6 批：退货单上原来看不到为什么退，
+     * 备注写「同样问题」时没人知道指什么）
+     */
+    private String reasonName;
+    private String symptom;
     private Long soId;
     private String soNo;
     private String currencyCode;

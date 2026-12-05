@@ -45,10 +45,15 @@ interface Row {
   qty: QtyLine;
 }
 
-/** 将生成的差异：少发、不良、多发 */
-const diffText = (shipped: number, q: QtyLine) => {
+/**
+ * 将生成的差异：少发、不良、多发。
+ * direct（直接收货，没有发货单）：「未发」不是这次应到的数量，部分到货不算少发，只提示不良、多发；
+ * 后端补的发货单按实收登记（UI-139 第 6 批：原来每行都显示假的「少发 N」）
+ */
+export const diffText = (shipped: number, q: QtyLine, direct?: boolean) => {
   const parts: string[] = [];
-  if (q.receivedQty < shipped) parts.push(`少发 ${shipped - q.receivedQty}`);
+  if (!direct && q.receivedQty < shipped)
+    parts.push(`少发 ${shipped - q.receivedQty}`);
   if (q.defectiveQty > 0) parts.push(`不良 ${q.defectiveQty}`);
   if (q.receivedQty > shipped) parts.push(`多发 ${q.receivedQty - shipped}`);
   return parts.join('、');
@@ -66,8 +71,10 @@ const QtyRows: React.FC<{
   rows: Row[];
   shippedLabel: string;
   purchaser?: string;
+  /** 直接收货：不算少发，实收为 0 的行是「本次不收」 */
+  direct?: boolean;
   onChange: (key: number, q: QtyLine) => void;
-}> = ({ rows, shippedLabel, purchaser, onChange }) => {
+}> = ({ rows, shippedLabel, purchaser, direct, onChange }) => {
   const { palette } = useAppTheme();
   const num = (
     label: string,
@@ -95,7 +102,8 @@ const QtyRows: React.FC<{
       {rows.map((r) => {
         const q = r.qty;
         const bad = lineBad(q);
-        const diff = diffText(r.shipped, q);
+        const diff = diffText(r.shipped, q, direct);
+        const skipped = direct && q.receivedQty === 0;
         return (
           <div
             key={r.key}
@@ -114,7 +122,9 @@ const QtyRows: React.FC<{
               }}
             >
               <div style={{ flex: 1, minWidth: 160 }}>
-                <b style={{ color: palette.ink }}>{r.model}</b>
+                <b style={{ color: skipped ? palette.sub : palette.ink }}>
+                  {r.model}
+                </b>
                 {sub(
                   palette.mute,
                   [r.brand, r.category].filter(Boolean).join(' · ') || '—',
@@ -618,13 +628,14 @@ export const DirectReceiveDrawer: React.FC<{
             style={{ width: 220 }}
             aria-label="收货日期"
           />
-          <Label extra="只填到了的型号；超出未发数量的部分计为多发">
+          <Label extra="只填到了的型号，实收 0 的本次不收；部分到货不算少发，超出未发数量的部分计为多发">
             逐个型号核对
           </Label>
           <QtyRows
             rows={rows}
             shippedLabel="未发"
             purchaser={po.purchaserName}
+            direct
             onChange={(key, qty) =>
               setRows((list) =>
                 list.map((r) => (r.key === key ? { ...r, qty } : r)),

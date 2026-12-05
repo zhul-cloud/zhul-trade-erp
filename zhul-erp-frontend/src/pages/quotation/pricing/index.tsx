@@ -27,6 +27,27 @@ import { Card } from '../components';
 import { type PricingStrategy, pricingApi, readBizError } from '../service';
 
 const DOMESTIC_ALT = 6;
+/** 金额上限重复的两档（下标，先出现的在前）；没有重复返回 undefined */
+export const tierDuplicate = (caps: number[]): [number, number] | undefined => {
+  for (let j = 1; j < caps.length; j++) {
+    const i = caps.findIndex((c, k) => k < j && c === caps[j]);
+    if (i >= 0) return [i, j];
+  }
+  return undefined;
+};
+
+/**
+ * 编辑中每档覆盖的采购成本价区间（上限精确到分，下一档从上一档上限 + 0.01 起）；
+ * 上限没填或和别的档重复时给 undefined，由行内提示说明（UI-139 第 6 批 N7）
+ */
+export const tierRanges = (caps: (number | null)[]): (string | undefined)[] =>
+  caps.map((c) => {
+    if (c == null || caps.filter((x) => x === c).length > 1) return undefined;
+    const below = caps.filter((x): x is number => x != null && x < c);
+    const from = below.length ? Math.max(...below) + 0.01 : 0;
+    return `覆盖 CNY ${from.toFixed(2)} – ${c.toFixed(2)}`;
+  });
+
 let tierSeq = 0;
 const TO_CONFIRM = 7;
 
@@ -181,12 +202,22 @@ const PricingStrategyPage: React.FC = () => {
       setFormError('每一档都要填金额上限和毛利率');
       return;
     }
+    // 金额上限重复时先在弹窗里说清是哪两档（后端同样拒绝），保存按上限从低到高排（UI-139 第 6 批 N7）
+    const dup = tierDuplicate(clean.map((t) => t.maxCost as number));
+    if (dup) {
+      setFormError(
+        `第 ${dup[1] + 1} 档的金额上限和第 ${dup[0] + 1} 档重复，每档的上限要不同`,
+      );
+      return;
+    }
     const next: PricingStrategy = {
       ...data,
-      tiers: clean.map((t) => ({
-        maxCost: t.maxCost as number,
-        marginRate: t.marginRate as number,
-      })),
+      tiers: clean
+        .map((t) => ({
+          maxCost: t.maxCost as number,
+          marginRate: t.marginRate as number,
+        }))
+        .sort((a, b) => a.maxCost - b.maxCost),
     };
     if (await persist(next, '已更新低值耗材分层')) setTiersOpen(false);
   };
@@ -399,9 +430,10 @@ const PricingStrategyPage: React.FC = () => {
                   gap: 12,
                 }}
               >
-                {data.tiers.map((t) => (
+                {data.tiers.map((t, i) => (
                   <div
-                    key={t.maxCost}
+                    // biome-ignore lint/suspicious/noArrayIndexKey: 档位按上限排好序，上限可能在编辑中重复
+                    key={i}
                     style={{
                       padding: 16,
                       borderRadius: 12,
@@ -630,51 +662,78 @@ const PricingStrategyPage: React.FC = () => {
         <div style={{ fontSize: 12, color: palette.mute, marginBottom: 12 }}>
           按采购成本价上限从低到高匹配，命中第一档即用该档毛利率
         </div>
-        {tiers.map((t, i) => (
-          <div
-            key={t.key}
-            style={{
-              display: 'flex',
-              gap: 8,
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <InputNumber
-              style={{ flex: 1 }}
-              prefix="≤ CNY"
-              min={0.01}
-              precision={2}
-              value={t.maxCost}
-              onChange={(v) =>
-                setTiers(
-                  tiers.map((x, j) => (j === i ? { ...x, maxCost: v } : x)),
-                )
-              }
-              aria-label="采购成本价上限"
-            />
-            <InputNumber
-              style={{ width: 140 }}
-              suffix="%"
-              min={0}
-              max={95}
-              precision={2}
-              value={t.marginRate}
-              onChange={(v) =>
-                setTiers(
-                  tiers.map((x, j) => (j === i ? { ...x, marginRate: v } : x)),
-                )
-              }
-              aria-label="毛利率"
-            />
-            <Button
-              type="text"
-              icon={<Trash2 size="1em" />}
-              aria-label="删除这一档"
-              onClick={() => setTiers(tiers.filter((_, j) => j !== i))}
-            />
-          </div>
-        ))}
+        {tiers.map((t, i) => {
+          const caps = tiers.map((x) => x.maxCost);
+          // 上限和别的档重复：两档都就地标红并写明和第几档重复（UI-139 第 6 批 N7）
+          const dupOf =
+            t.maxCost == null
+              ? -1
+              : caps.findIndex((c, k) => k !== i && c === t.maxCost);
+          const dup = dupOf >= 0;
+          const range = tierRanges(caps)[i];
+          return (
+            <div key={t.key} style={{ marginBottom: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                }}
+              >
+                <InputNumber
+                  style={{ flex: 1 }}
+                  prefix="≤ CNY"
+                  min={0.01}
+                  precision={2}
+                  status={dup ? 'error' : undefined}
+                  value={t.maxCost}
+                  onChange={(v) =>
+                    setTiers(
+                      tiers.map((x, j) => (j === i ? { ...x, maxCost: v } : x)),
+                    )
+                  }
+                  aria-label="采购成本价上限"
+                />
+                <InputNumber
+                  style={{ width: 140 }}
+                  suffix="%"
+                  min={0}
+                  max={95}
+                  precision={2}
+                  value={t.marginRate}
+                  onChange={(v) =>
+                    setTiers(
+                      tiers.map((x, j) =>
+                        j === i ? { ...x, marginRate: v } : x,
+                      ),
+                    )
+                  }
+                  aria-label="毛利率"
+                />
+                <Button
+                  type="text"
+                  icon={<Trash2 size="1em" />}
+                  aria-label="删除这一档"
+                  onClick={() => setTiers(tiers.filter((_, j) => j !== i))}
+                />
+              </div>
+              {(dup || range) && (
+                <div
+                  className="num"
+                  style={{
+                    fontSize: 12,
+                    marginTop: 4,
+                    color: dup ? palette.red : palette.mute,
+                  }}
+                >
+                  {dup
+                    ? `和第 ${dupOf + 1} 档的上限重复，每档的上限要不同`
+                    : range}
+                </div>
+              )}
+            </div>
+          );
+        })}
         {tiers.length < 10 && (
           <Button
             type="dashed"

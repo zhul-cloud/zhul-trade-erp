@@ -1,6 +1,12 @@
 import { Button, Skeleton } from 'antd';
 import { ChevronRight, RotateCw } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import FitText from '@/components/FitText';
 import { CardTitle, HelpTip, Panel } from '@/components/ListLayout';
@@ -12,7 +18,7 @@ import {
   METRIC_FAMILY,
   type MetricFamily,
 } from '@/theme/palette';
-import { useBoardUnit } from '../layout';
+import { useBoardUnit, WidgetEmptyContext } from '../layout';
 import { workbenchApi } from '../service';
 
 /**
@@ -123,6 +129,11 @@ export const WidgetCard: React.FC<{
   bare?: boolean;
   /** 白卡左右内边距收窄到 12（列表行自带内边距时） */
   inset?: boolean;
+  /**
+   * 整块没有数据时的一行空态（用户决定 4，UI-139 第 6 批）：一句话 + 可选的下一步链接。
+   * 给了就不画大卡，折成一行，并通知看板按「空」档重新装行；部分有数据时不要给。
+   */
+  empty?: { text: string; action?: React.ReactNode } | false;
   children?: React.ReactNode;
 }> = ({
   title,
@@ -136,9 +147,30 @@ export const WidgetCard: React.FC<{
   onRetry,
   bare,
   inset,
+  empty,
   children,
 }) => {
   const { palette } = useAppTheme();
+  // 整块为空时通知看板折成一行；加载中保持上一次的结果，不在空和有数据之间来回跳（只有出错恢复原档）
+  const report = useContext(WidgetEmptyContext);
+  const reportRef = useRef(report);
+  reportRef.current = report;
+  const isEmpty = !!empty && !loading && !error;
+  useEffect(() => {
+    if (error) reportRef.current?.(false);
+    else if (!loading) reportRef.current?.(isEmpty);
+  }, [isEmpty, loading, error]);
+  useEffect(() => () => reportRef.current?.(false), []);
+  // 空组件刷新（含从别的页面回到工作台）时仍按一行空态显示上一次的文字，等数据回来再决定要不要展开，
+  // 不先撑成两行骨架再缩回；出错照旧走原档（复审，UI-139 第 6 批）
+  type EmptyLine = Exclude<typeof empty, false | undefined>;
+  const lastEmpty = useRef<EmptyLine | undefined>(undefined);
+  useEffect(() => {
+    if (!loading || error)
+      lastEmpty.current = error ? undefined : empty || undefined;
+  });
+  const held = loading && !error ? lastEmpty.current : undefined;
+  const shownEmpty = empty || held;
   const head = (
     // 标题行固定 24 高、不折行：右侧说明太长时单行省略，同一行组件的卡片仍从同一条线开始
     <div
@@ -213,7 +245,7 @@ export const WidgetCard: React.FC<{
         }
       />
     </div>
-  ) : loading ? (
+  ) : loading && !held ? (
     <Skeleton active title={false} paragraph={{ rows: 2 }} />
   ) : null;
   return (
@@ -228,7 +260,19 @@ export const WidgetCard: React.FC<{
       }}
     >
       {head}
-      {bare && !status ? (
+      {shownEmpty && !status ? (
+        <Panel
+          as="div"
+          style={{ padding: '4px 20px' }}
+          aria-busy={held ? true : undefined}
+        >
+          <EmptyState
+            compact
+            title={shownEmpty.text}
+            action={shownEmpty.action}
+          />
+        </Panel>
+      ) : bare && !status ? (
         <div style={{ flex: 1, minHeight: 0 }}>{children}</div>
       ) : (
         <Panel

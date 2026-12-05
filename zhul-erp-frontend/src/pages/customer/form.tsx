@@ -45,6 +45,7 @@ import {
   CJK_PATTERN,
   CURRENCY_OPTIONS,
   CUSTOMER_CODE_PATTERN,
+  defaultDestination,
   ENGLISH_ONLY_MESSAGE,
   INCOTERMS,
   INDUSTRY_OPTIONS,
@@ -53,6 +54,7 @@ import {
   PAYMENT_WITH_DAYS,
   PAYMENT_WITH_DEPOSIT,
   PHONE_PATTERN,
+  placeIsDestination,
   ROLE_OPTIONS,
   SHIPPING_OPTIONS,
 } from './constants';
@@ -212,7 +214,8 @@ const toPayload = (
   creditLimit: v.creditLimit || null,
   creditCurrency: v.creditLimit ? (v.creditCurrency ?? '') : '',
   shippingMethod: v.shippingMethod ?? 0,
-  destinationPort: text(v.destinationPort),
+  // C、D 组术语时目的港就是术语地点（用户决定 10），两处不再各存一份
+  destinationPort: text(defaultDestination(v) ?? ''),
   status: v.status,
   parties,
 });
@@ -989,7 +992,11 @@ const CustomerFormPage: React.FC = () => {
                 <Form.Item
                   name="incotermPlace"
                   label="术语地点"
-                  extra="FOB 填装运港；CIF、DAP 等填目的港或目的地"
+                  extra={
+                    placeIsDestination(incoterm)
+                      ? '就是目的港或目的地，不用另填目的港'
+                      : 'FOB 填装运港，FCA 填交货地点，EXW 填工厂所在地'
+                  }
                   rules={[
                     {
                       required: !!incoterm,
@@ -1077,13 +1084,16 @@ const CustomerFormPage: React.FC = () => {
                     </Form.Item>
                   </Space.Compact>
                 </Form.Item>
-                <Form.Item
-                  name="destinationPort"
-                  label="目的港"
-                  rules={[{ max: 100 }]}
-                >
-                  <Input placeholder="如 Hamburg" maxLength={100} />
-                </Form.Item>
+                {/* C、D 组术语的地点就是目的港，只在 E、F 组时单独填（用户决定 10） */}
+                {!placeIsDestination(incoterm) && (
+                  <Form.Item
+                    name="destinationPort"
+                    label="目的港"
+                    rules={[{ max: 100 }]}
+                  >
+                    <Input placeholder="如 Hamburg" maxLength={100} />
+                  </Form.Item>
+                )}
               </div>
               <Callout>
                 以上为默认值，创建报价单、PI、合同时自动带出，可在单据上修改；修改这里不影响已生成的单据。
@@ -1177,6 +1187,7 @@ const CustomerFormPage: React.FC = () => {
         open={drawer.open}
         initial={drawer.index !== undefined ? parties[drawer.index] : undefined}
         registration={registration}
+        defaultPort={defaultDestination(form.getFieldsValue(true))}
         copyOnOpen={copyOnOpen}
         onCopied={() => setCopyOnOpen(false)}
         onClose={() => {

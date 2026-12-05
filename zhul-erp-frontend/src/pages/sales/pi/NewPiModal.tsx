@@ -42,18 +42,20 @@ const QUOTATION_PAGE = 4;
 /** 选中的报价行 → 数量 */
 type Picked = Map<number, number>;
 
-const QuotationLines: React.FC<{
+export const QuotationLines: React.FC<{
   q: CandidateQuotation;
   picked: Picked;
   onChange: (next: Picked) => void;
 }> = ({ q, picked, onChange }) => {
   const { palette } = useAppTheme();
+  // 全选只管可以开的型号：已在其他 PI 中、已成交的要单独手动勾（与默认勾选规则一致，UI-139 第 6 批）
+  const open = q.items.filter((i) => !i.inPiNo && !i.won);
   const all =
-    q.items.length > 0 && q.items.every((i) => picked.has(i.quotationItemId));
+    open.length > 0 && open.every((i) => picked.has(i.quotationItemId));
   const some = q.items.some((i) => picked.has(i.quotationItemId));
   const toggleAll = (checked: boolean) => {
     const next = new Map(picked);
-    for (const i of q.items) {
+    for (const i of checked ? open : q.items) {
       if (checked)
         next.set(i.quotationItemId, next.get(i.quotationItemId) ?? i.quantity);
       else next.delete(i.quotationItemId);
@@ -65,6 +67,7 @@ const QuotationLines: React.FC<{
       <Checkbox
         checked={all}
         indeterminate={!all && some}
+        disabled={open.length === 0 && !some}
         onChange={(e) => toggleAll(e.target.checked)}
         style={{ fontSize: 12, color: palette.sub }}
       >

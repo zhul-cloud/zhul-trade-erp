@@ -8,7 +8,7 @@ import {
   ProFormTreeSelect,
   ProTable,
 } from '@ant-design/pro-components';
-import { useAccess } from '@umijs/max';
+import { useAccess, useModel } from '@umijs/max';
 import {
   App,
   Avatar,
@@ -86,6 +86,9 @@ const UserPage: React.FC = () => {
   const actionRef = useRef<ActionType>(undefined);
   const { message } = App.useApp();
   const access = useAccess();
+  // 当前登录的账号（登录时存的 userid 是用户名）：自己那一行不能禁用、删除，后端同样拦截（UI-139 第 6 批）
+  const { initialState } = useModel('@@initialState');
+  const me = initialState?.currentUser?.userid;
   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -300,6 +303,13 @@ const UserPage: React.FC = () => {
           label="启用状态"
           initialValue={1}
           colProps={{ span: 24 }}
+          // 编辑自己时不能改成禁用（后端同样拦截）
+          disabled={!isCreate && !!me && editingUser?.username === me}
+          extra={
+            !isCreate && me && editingUser?.username === me
+              ? '不能禁用自己的账号'
+              : undefined
+          }
           options={[
             { label: '启用', value: 1 },
             { label: '禁用', value: 0 },
@@ -389,6 +399,7 @@ const UserPage: React.FC = () => {
       render: (_, record) => {
         const can = (k: string) => !!(access as Record<string, unknown>)[k];
         const enabled = record.status === 1;
+        const self = !!me && record.username === me;
         return (
           <RowActions
             inline={[
@@ -413,12 +424,15 @@ const UserPage: React.FC = () => {
                 label: enabled ? '禁用' : '启用',
                 icon: enabled ? <Ban size={16} /> : <CircleCheck size={16} />,
                 danger: enabled,
+                disabledReason:
+                  self && enabled ? '不能禁用自己的账号' : undefined,
               },
               can('system:user:delete') && {
                 key: 'delete',
                 label: '删除',
                 icon: <Trash2 size={16} />,
                 danger: true,
+                disabledReason: self ? '不能删除自己的账号' : undefined,
               },
             ]}
             onMore={(key) => {

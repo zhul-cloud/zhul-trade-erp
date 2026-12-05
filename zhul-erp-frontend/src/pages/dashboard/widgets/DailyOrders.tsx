@@ -63,6 +63,14 @@ const DailyOrdersWidget: React.FC = () => {
       loading={!data}
       error={error}
       onRetry={reload}
+      // 今天和本月、近 30 天都没有下单时折成一行空态（用户决定 4）；只有今天为 0 时照常画柱图
+      empty={
+        !!data &&
+        count === 0 &&
+        (bars?.values ?? []).every((v) => !(Number(v) > 0)) && {
+          text: '本月和近 30 天还没有下单',
+        }
+      }
     >
       <div
         style={{

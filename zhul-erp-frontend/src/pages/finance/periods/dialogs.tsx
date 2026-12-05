@@ -1,4 +1,4 @@
-import { App, Modal, Skeleton } from 'antd';
+import { Alert, App, Checkbox, Modal, Skeleton } from 'antd';
 import dayjs from 'dayjs';
 import { Info, Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -22,10 +22,24 @@ export const signedCny = (v?: number) => {
 };
 
 /**
+ * 算式里的「在库成本调整」取台账成本调整流水（按业务日期），调整单的在库部分按所属月份：两者应相等。
+ * 后端给 stockGap 时以它为准（结账校验同一口径），旧数据没有时前端按两数比较
+ */
+export const hasStockGap = (p: Period) =>
+  p.stockGap ??
+  (p.adjustStockAmount != null &&
+    Number(p.adjustStockAmount).toFixed(2) !==
+      Number(p.stockAdjustAmount ?? 0).toFixed(2));
+
+/**
  * 月份汇总按算式排（ui-design-patterns「汇总数字按算式排」，原型 P1b、P2）：
  * 期初 + 本月入库 − 本月出库 + 在库成本调整 = 期末；下面一行是不进算式的本月销售成本与成本调整单合计。
  */
-export const PeriodTiles: React.FC<{ p: Period }> = ({ p }) => {
+export const PeriodTiles: React.FC<{
+  p: Period;
+  /** 外面已用警告条说明了台账与调整单的差异（结账弹窗），这里不再重复 */
+  gapNoted?: boolean;
+}> = ({ p, gapNoted }) => {
   const { palette } = useAppTheme();
   // 在库成本调整按个人涨跌色设置着色，与 SignedMoney 一致（D65）
   const { of: deltaOf } = useDeltaColor();
@@ -50,11 +64,7 @@ export const PeriodTiles: React.FC<{ p: Period }> = ({ p }) => {
     ['销售成本', p.adjustCogsAmount],
     ['其他出库', p.adjustOtherAmount],
   ].filter(([, v]) => Number(v ?? 0) !== 0);
-  // 算式里的「在库成本调整」取台账成本调整流水（按业务日期），调整单的在库部分按所属月份：两者不等时说明，不让人以为算错
-  const stockGap =
-    p.adjustStockAmount != null &&
-    Number(p.adjustStockAmount).toFixed(2) !==
-      Number(p.stockAdjustAmount ?? 0).toFixed(2);
+  const stockGap = !gapNoted && hasStockGap(p);
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -137,8 +147,12 @@ export const CloseModal: React.FC<{
   const { message } = App.useApp();
   const [p, setP] = useState<Period>();
   const [busy, setBusy] = useState(false);
+  // 台账与调整单不一致时须勾选才能结账（用户决定 8，后端同样校验）
+  const [gapChecked, setGapChecked] = useState(false);
+  const gap = !!p && hasStockGap(p);
   useEffect(() => {
     setP(undefined);
+    setGapChecked(false);
     if (!month) return;
     periodApi
       .detail(month)
@@ -156,13 +170,17 @@ export const CloseModal: React.FC<{
         </>
       }
       okText="结账"
-      okButtonProps={{ loading: busy, disabled: !p, icon: <Lock size="1em" /> }}
+      okButtonProps={{
+        loading: busy,
+        disabled: !p || (gap && !gapChecked),
+        icon: <Lock size="1em" />,
+      }}
       onCancel={onClose}
       onOk={async () => {
         if (!month) return;
         setBusy(true);
         try {
-          await periodApi.close(month);
+          await periodApi.close(month, gap ? gapChecked : undefined);
           message.success(`${month} 已结账`);
           onDone();
         } catch (e) {
@@ -184,7 +202,29 @@ export const CloseModal: React.FC<{
         <Skeleton active paragraph={{ rows: 4 }} />
       ) : (
         <>
-          <PeriodTiles p={p} />
+          {gap && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={`调整单在库部分 ${signedCny(p.adjustStockAmount)}，台账 ${signedCny(p.stockAdjustAmount)}，不一致`}
+              description={
+                <>
+                  <div>
+                    请先核对这个月的成本调整单和库存流水，确认无误再结账。
+                  </div>
+                  <Checkbox
+                    checked={gapChecked}
+                    onChange={(e) => setGapChecked(e.target.checked)}
+                    style={{ marginTop: 8 }}
+                  >
+                    已核对差异，仍要结账
+                  </Checkbox>
+                </>
+              }
+            />
+          )}
+          <PeriodTiles p={p} gapNoted={gap} />
           {(p.reminders?.length ?? 0) > 0 && (
             <>
               <div style={{ fontWeight: 600, margin: '20px 0 8px' }}>

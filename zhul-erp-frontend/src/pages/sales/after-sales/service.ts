@@ -402,6 +402,9 @@ export interface SalesReturn extends DocAudit, CustomerFields {
   returnNo: string;
   afterSalesId: number;
   asNo?: string;
+  /** 退货原因：售后单的原因（字典名）与问题现象 */
+  reasonName?: string;
+  symptom?: string;
   soId: number;
   soNo?: string;
   currencyCode?: string;

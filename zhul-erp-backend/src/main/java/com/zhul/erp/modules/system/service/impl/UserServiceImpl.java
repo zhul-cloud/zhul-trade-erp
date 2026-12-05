@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.framework.security.SecurityUtils;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.framework.tenant.TenantScope;
 import com.zhul.erp.modules.system.dto.CreateUserRequest;
@@ -210,6 +211,9 @@ public class UserServiceImpl implements UserService {
             throw new BizException("用户状态只能是启用或停用");
         }
         requireUser(userId);
+        if (status == STATUS_DISABLED) {
+            guardSelfAndLastAdmin(userId, "禁用");
+        }
         LambdaUpdateWrapper<UserBasicDO> wrapper = new LambdaUpdateWrapper<>();
         wrapper.eq(UserBasicDO::getId, userId)
                .ne(UserBasicDO::getStatus, STATUS_DELETED)
@@ -281,6 +285,9 @@ public class UserServiceImpl implements UserService {
     @Transactional(rollbackFor = Exception.class)
     public void updateUser(Integer userId, UpdateUserRequest request) {
         requireUser(userId);
+        if (request.getStatus() != null && request.getStatus() != STATUS_ENABLED) {
+            guardSelfAndLastAdmin(userId, "禁用");
+        }
         requireRefs(request.getDeptId(), request.getPositionId(),
                 StringUtils.hasText(request.getRoleCode()) ? request.getRoleCode() : null);
         // 换成别的角色时才查是否禁用：原来就是禁用角色的用户仍能改其他资料
@@ -332,6 +339,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteUser(Integer userId) {
         requireUser(userId);
+        guardSelfAndLastAdmin(userId, "删除");
         // 软删除：记录保留，历史单据上的创建人、负责人照常显示；用户名不释放，避免和已删除的账号重名
         LambdaUpdateWrapper<UserBasicDO> userWrapper = new LambdaUpdateWrapper<UserBasicDO>()
                 .eq(UserBasicDO::getId, userId)
@@ -360,6 +368,38 @@ public class UserServiceImpl implements UserService {
         accountLocalAuthMapper.update(new AccountLocalAuthDO(), wrapper);
         // 管理员重置密码多因账号可能泄露，旧会话一并失效，需用新密码重新登录
         accountSessionService.revokeAllOfUser(userId);
+    }
+
+    /**
+     * 不能禁用、删除自己的账号，也不能禁用、删除公司最后一个启用的管理员账号（account.admin_flag=1），
+     * 否则公司会被锁在系统外（UI-139 第 6 批：原来当前管理员能在「更多」里禁用、删除自己）。
+     * 管理员身份在登录账号的 admin_flag 上，改角色不影响，所以只拦禁用和删除。
+     * 计数前对本租户启用的管理员账号加行锁（调用方都在事务里），两位管理员同时互相禁用时后一个会看到对方已禁用并被拒绝。
+     */
+    private void guardSelfAndLastAdmin(Integer userId, String action) {
+        UserBasicDO user = userBasicMapper.selectById(userId);
+        String me = SecurityUtils.getCurrentUsername();
+        if (user != null && me != null && me.equals(user.getUsername())) {
+            throw new BizException("不能" + action + "自己的账号");
+        }
+        AccountDO account = accountMapper.selectOne(new LambdaQueryWrapper<AccountDO>()
+                .eq(AccountDO::getUserId, userId)
+                .ne(AccountDO::getStatus, STATUS_DELETED)
+                .last("LIMIT 1"));
+        if (account == null || !Integer.valueOf(1).equals(account.getAdminFlag())
+                || !Integer.valueOf(STATUS_ENABLED).equals(account.getStatus())) {
+            return;
+        }
+        long others = accountMapper.selectList(new LambdaQueryWrapper<AccountDO>()
+                        .select(AccountDO::getId)
+                        .eq(AccountDO::getTenantId, account.getTenantId())
+                        .eq(AccountDO::getAdminFlag, 1)
+                        .eq(AccountDO::getStatus, STATUS_ENABLED)
+                        .last("FOR UPDATE"))
+                .stream().filter(a -> !account.getId().equals(a.getId())).count();
+        if (others == 0) {
+            throw new BizException("这是公司唯一启用的管理员账号，不能" + action + "；先给另一个人开通管理员");
+        }
     }
 
     /** 目标用户须是本租户未删除的用户（租户拦截器只让本租户的行可见），否则拒绝，不把影响 0 行当成功 */

@@ -29,6 +29,11 @@ public class PeriodVO {
      * 口径不同，正常应相等；不等时前端如实提示（UI-139 第 4 批：原来括号明细拿台账数拼调整单合计，加不上）
      */
     private BigDecimal adjustStockAmount;
+    /**
+     * 台账的在库成本调整与调整单的在库部分不一致（2026-12-05 用户决定 8，UI-139 第 6 批）：
+     * 未结账时结账要显式确认「已核对差异，仍要结账」
+     */
+    private Boolean stockGap;
     private BigDecimal adjustCogsAmount;
     private BigDecimal adjustOtherAmount;
     private String closedByName;

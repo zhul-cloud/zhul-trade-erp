@@ -19,6 +19,29 @@ export const ProgressPill: React.FC<{ code: string; name?: string }> = ({
   name,
 }) => <Pill tone={PROGRESS_TONE[code] ?? 'info'}>{name ?? code}</Pill>;
 
+/**
+ * 订单状态的第二行摘要（2026-12-05 用户决定 9，UI-139 第 6 批）：主状态仍是进度最慢的型号，
+ * 第二行按件数写走得最快、又还没走完的那一段，如「部分已出运 2/30」，免得「待采购」和「已出运 2 件」看着矛盾。
+ * 依次看已出运、已交货代、已入库（合格入库含已出库的），都没有部分进度时不写。
+ */
+export const progressSummary = (g?: {
+  shipped: number;
+  handed: number;
+  received?: number;
+  inWarehouse?: number;
+  total: number;
+}): string | undefined => {
+  if (!g || g.total <= 0) return undefined;
+  const partial = (n: number) => n > 0 && n < g.total;
+  if (partial(g.shipped)) return `部分已出运 ${g.shipped}/${g.total}`;
+  if (g.shipped === 0 && partial(g.handed))
+    return `部分已交货代 ${g.handed}/${g.total}`;
+  const received = g.received ?? g.shipped + g.handed + (g.inWarehouse ?? 0);
+  if (g.shipped === 0 && g.handed === 0 && partial(received))
+    return `部分已入库 ${received}/${g.total}`;
+  return undefined;
+};
+
 /** 收款进度条：已到账（毛额）÷ 合计，最多显示 100%，多收时标注 */
 export const ReceiptProgress: React.FC<{
   received: number;

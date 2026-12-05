@@ -157,6 +157,8 @@ export interface Period {
   adjustAmount: number;
   /** 成本调整单里的在库部分（按调整单所属月份）；和 stockAdjustAmount（台账流水，按业务日期）正常相等 */
   adjustStockAmount?: number;
+  /** 台账与调整单在库部分不一致：结账要勾选「已核对差异，仍要结账」（用户决定 8） */
+  stockGap?: boolean;
   adjustCogsAmount?: number;
   adjustOtherAmount?: number;
   closedByName?: string;
@@ -220,7 +222,9 @@ export const periodApi = {
   ) => get<PageResult<PeriodCogs>>(`${P}/${month}/cogs`, q),
   export: (month: string) =>
     downloadXlsx(`${P}/${month}/export`, {}, `库存月结-${month}.xlsx`),
-  close: (month: string) => send<Period>('POST', `${P}/${month}/close`),
+  /** stockGapChecked：台账与调整单不一致时已核对差异、仍要结账（用户决定 8，后端同样校验） */
+  close: (month: string, stockGapChecked?: boolean) =>
+    send<Period>('POST', `${P}/${month}/close`, { stockGapChecked }),
   reopen: (month: string, reason: string) =>
     send<Period>('POST', `${P}/${month}/reopen`, { reason }),
 };

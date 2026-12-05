@@ -74,6 +74,7 @@ import {
   GoodsBar,
   GoodsLegend,
   ProgressPill,
+  progressSummary,
   ReceiptProgress,
   useGoodsColors,
 } from './parts';
@@ -121,7 +122,8 @@ export const HELP = {
   salesDate: '默认最近 3 个月，清空后看全部',
   profit: '毛利 = 收入（毛额 × 结汇汇率）− 实际成本',
   receipt: '收款进度 = 已到账（毛额）÷ 合计',
-  progress: '订单状态取所有型号中最靠前的进度',
+  progress:
+    '订单状态取进度最慢的型号；有型号先走一步时，第二行按件数写走得最快的一段，如「部分已出运 2/30」',
   inProgress: '未完成的有效订单；费用订单只计入合计，不分阶段',
   monthCount: '按销售日期统计本月的有效订单，不含售后补发',
   unassigned: '进行中的订单里，有型号还没指定采购员的订单数',
@@ -331,6 +333,10 @@ const OrderList: React.FC = () => {
       render: (v: string, r) => (
         <div>
           <ProgressPill code={v} name={r.progressName} />
+          {/* 主状态是最慢的型号，第二行写已先走一步的件数（用户决定 9） */}
+          {r.status !== 2 &&
+            progressSummary(r.goods) &&
+            sub(progressSummary(r.goods))}
           {r.cancelReason && sub(r.cancelReason)}
           {/* 先采购后收款是订单属性，放状态下面（「合计 · 收款」只留两行，D21） */}
           {r.payLater && (

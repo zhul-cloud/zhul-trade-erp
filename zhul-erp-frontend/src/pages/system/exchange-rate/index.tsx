@@ -1,6 +1,6 @@
 import { useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, InputNumber, Modal, Skeleton, Table } from 'antd';
+import { Alert, App, InputNumber, Modal, Skeleton, Table } from 'antd';
 import { ArrowRight, History, Pencil, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
@@ -26,6 +26,22 @@ import {
 
 const fmt = formatRate;
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
+
+/** 新汇率比上一次偏离超过这个百分比时再确认一次（2026-12-05 用户决定 14，UI-139 第 6 批） */
+export const RATE_DEVIATION_LIMIT = 20;
+
+/**
+ * 反向换算：1 人民币 = 多少外币（只用于显示防错，保留 6 位、四舍五入，不入库）。
+ * 汇率填反（把 7.15 填成 0.139860）时，这一行会一眼看出不对
+ */
+export const inverseRate = (rate?: number | null) =>
+  rate != null && rate > 0 ? 1 / rate : undefined;
+
+/** 新值相对上一次的偏离百分比（正为高、负为低）；没有上一次时为空 */
+export const rateDeviation = (next?: number | null, prev?: number | null) =>
+  next != null && prev != null && prev > 0
+    ? ((next - prev) / prev) * 100
+    : undefined;
 
 const ExchangeRatePage: React.FC = () => {
   const { message } = App.useApp();
@@ -96,6 +112,9 @@ const ExchangeRatePage: React.FC = () => {
     }
     return true;
   };
+
+  const deviation = rateDeviation(value, editing?.rate);
+  const far = deviation != null && Math.abs(deviation) > RATE_DEVIATION_LIMIT;
 
   const submit = async () => {
     if (!editing || value == null) return;
@@ -330,8 +349,35 @@ const ExchangeRatePage: React.FC = () => {
             {inputError}
           </div>
         ) : (
-          <div style={{ color: palette.mute, marginTop: 6, fontSize: 12 }}>
-            保留 6 位小数，例如 9.120000
+          // 反向换算与偏离随输入实时显示（用户决定 14）：填反、多打一位时一眼看得出
+          <div
+            style={{
+              ...num,
+              display: 'grid',
+              gap: 4,
+              marginTop: 6,
+              fontSize: 12,
+              color: palette.mute,
+            }}
+          >
+            <span>
+              {inverseRate(value) != null
+                ? `反向：1 人民币 = ${fmt(inverseRate(value))} ${editing?.currencyCode ?? ''}`
+                : '保留 6 位小数'}
+            </span>
+            {deviation != null &&
+              Math.abs(deviation) >= 0.005 &&
+              (far ? (
+                <CellAlert>
+                  比当前 {fmt(editing?.rate)} {deviation > 0 ? '高' : '低'}{' '}
+                  {Math.abs(deviation).toFixed(2)}%，请核对
+                </CellAlert>
+              ) : (
+                <span>
+                  比当前 {fmt(editing?.rate)} {deviation > 0 ? '高' : '低'}{' '}
+                  {Math.abs(deviation).toFixed(2)}%
+                </span>
+              ))}
           </div>
         )}
       </Modal>
@@ -347,7 +393,7 @@ const ExchangeRatePage: React.FC = () => {
             修改 {editing?.currencyCode} 汇率？
           </span>
         }
-        okText="修改"
+        okText={far ? '仍要修改' : '修改'}
         onCancel={() => setConfirming(false)}
         onOk={submit}
         confirmLoading={busy}
@@ -389,6 +435,15 @@ const ExchangeRatePage: React.FC = () => {
             </div>
           </div>
         </div>
+        {far && deviation != null && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={`新汇率比原汇率${deviation > 0 ? '高' : '低'} ${Math.abs(deviation).toFixed(2)}%，超过 ${RATE_DEVIATION_LIMIT}%`}
+            description={`请确认没有输错：反向是 1 人民币 = ${fmt(inverseRate(value))} ${editing?.currencyCode ?? ''}`}
+          />
+        )}
         <div style={{ color: palette.sub }}>
           之后新建的 {editing?.currencyCode} 报价单使用 {fmt(value)}
           ；已发送的报价单不变；草稿会提示按新汇率重算。本次修改记入变更记录。
