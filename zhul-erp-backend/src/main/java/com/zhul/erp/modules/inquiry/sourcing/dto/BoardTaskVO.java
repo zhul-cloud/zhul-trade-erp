@@ -38,6 +38,9 @@ public class BoardTaskVO {
     private String returnReasonLabel;
     private String returnNote;
     private String returnedByName;
+    private LocalDateTime returnedAt;
+    /** 等业务员核实型号（在「已退回」） */
+    private Boolean awaitingVerify;
     /** 业务员自询的回价人姓名；不是自询时为空 */
     private String selfSourcedBy;
     private Long recommendedId;

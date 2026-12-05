@@ -99,6 +99,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
     private final com.zhul.erp.framework.security.PermissionChecker perm;
     private final com.zhul.erp.modules.inquiry.support.TaskNameplates taskNameplates;
     private final TaskKeywordMatcher keywordMatcher;
+    private final com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail trail;
 
     // ---------------------------------------------------------------- 生成与取消
 
@@ -143,6 +144,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
             task.setReturnReason(0);
             task.setReturnNote("");
             taskMapper.insert(task);
+            trail.record(task, 0, task.getStatus(), "确认型号，生成询价任务",
+                    task.getStatus() == InquiryConstants.TASK_SALES ? "先给询盘负责人处理" : "");
             for (InquiryItemDO item : items) {
                 item.setSourcingTaskId(task.getId());
                 itemMapper.updateById(item);
@@ -263,6 +266,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
             if (updated == 0) {
                 throw new BizException("任务已转给采购");
             }
+            trail.record(task, InquiryConstants.TASK_SALES, InquiryConstants.TASK_SOURCING, "业务员自己询价", "");
             insertAssignee(task, me, InquiryConstants.ASSIGN_SELF, me);
             progress.refreshTask(task.getId());
         }
@@ -302,6 +306,11 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         }
         task.setStatus(InquiryConstants.TASK_UNASSIGNED);
         task.setPoolEnteredAt(now);
+        if (task.getSalesDeadline() != null && !task.getSalesDeadline().isAfter(now)) {
+            trail.recordSystem(task, InquiryConstants.TASK_SALES, InquiryConstants.TASK_UNASSIGNED, "到期自动转给采购", "");
+        } else {
+            trail.record(task, InquiryConstants.TASK_SALES, InquiryConstants.TASK_UNASSIGNED, "业务员转给采购", "");
+        }
         autoAssign(List.of(task), task.getTenantId());
         notices.pool(task.getCustomerInquiryId());
         return true;
@@ -325,6 +334,31 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
     }
 
     @Override
+    public void releaseVerified(Long taskId, String summary, String note) {
+        SourcingTaskDO task = taskMapper.selectById(taskId);
+        if (task == null || task.getDeletedAt() != null || !isReturned(task)) {
+            throw new BizException("任务已不在「已退回」，请刷新后再试");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int updated = taskMapper.update(null, new LambdaUpdateWrapper<SourcingTaskDO>()
+                .eq(SourcingTaskDO::getId, taskId)
+                .eq(SourcingTaskDO::getAwaitingVerify, 1)
+                .set(SourcingTaskDO::getAwaitingVerify, 0)
+                .set(SourcingTaskDO::getPoolEnteredAt, now)
+                .set(SourcingTaskDO::getUpdateTime, now));
+        if (updated == 0) {
+            throw new BizException("任务已不在「已退回」，请刷新后再试");
+        }
+        task.setAwaitingVerify(0);
+        task.setPoolEnteredAt(now);
+        String text = note == null || note.isBlank() ? summary : summary + "。" + note.trim();
+        trail.record(task, com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail.RETURNED, InquiryConstants.TASK_UNASSIGNED,
+                "核实型号后回到待分配", text);
+        autoAssign(List.of(task), task.getTenantId());
+        notices.pool(task.getCustomerInquiryId());
+    }
+
+    @Override
     public void cancelByInquiry(Long inquiryId) {
         List<SourcingTaskDO> tasks = taskMapper.selectList(new LambdaQueryWrapper<SourcingTaskDO>()
                 .eq(SourcingTaskDO::getCustomerInquiryId, inquiryId)
@@ -332,8 +366,10 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
                 .isNull(SourcingTaskDO::getDeletedAt));
         for (SourcingTaskDO task : tasks) {
             if (task.getStatus() != InquiryConstants.TASK_DONE) {
+                int from = com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail.stateOf(task);
                 task.setStatus(InquiryConstants.TASK_CANCELLED);
                 taskMapper.updateById(task);
+                trail.record(task, from, InquiryConstants.TASK_CANCELLED, "询盘取消", "");
                 if (task.getDeferUntil() != null) {
                     clearDefer(task.getId(), null);
                 }
@@ -409,6 +445,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         vo.setReturnReasonLabel(InquiryConstants.RETURN_REASONS.get(t.getReturnReason()));
         vo.setReturnNote(t.getReturnNote());
         vo.setReturnedByName(lookups.userNames(java.util.Collections.singletonList(t.getReturnedBy())).get(t.getReturnedBy()));
+        vo.setReturnedAt(t.getReturnedAt());
+        vo.setAwaitingVerify(isReturned(t));
         vo.setAssignees(assignees.getOrDefault(taskId, List.of()).stream()
                 .map(a -> purchaserById.get(a.getAssigneeId())).filter(Objects::nonNull).toList());
         applyBrief(vo, lookups.briefs(List.of(t.getCustomerInquiryId()), lookups.isPartTime(currentUser.resolve()))
@@ -445,6 +483,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         BoardTaskDetailVO detail = new BoardTaskDetailVO();
         detail.setTask(vo);
         detail.setItems(items);
+        detail.setLogs(trail.of(taskId));
         return detail;
     }
 
@@ -517,6 +556,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
                 // 已回价的任务不计入待分配 / 询价中统计
             } else if (isDeferred(t, today)) {
                 deferred++;
+            } else if (isReturned(t)) {
+                // 已退回：等业务员核实，不计入待分配
             } else if (t.getStatus() == InquiryConstants.TASK_UNASSIGNED) {
                 unassigned++;
                 longest = Math.max(longest, waitingMinutes(t, now));
@@ -539,15 +580,17 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
             List<SourcingQuoteDO> pendingReview = reviewByTask.get(t.getId());
             boolean isListed = status0 == InquiryConstants.BOARD_TAB_REVIEW ? pendingReview != null
                     : status0 == InquiryConstants.BOARD_TAB_DEFERRED ? isDeferred(t, today)
+                    : status0 == InquiryConstants.BOARD_TAB_RETURNED ? isReturned(t)
                     : t.getStatus() == status0 && !(status0 == InquiryConstants.TASK_SOURCING && pendingReview != null)
-                    && !isDeferred(t, today);
+                    && !isDeferred(t, today) && !isReturned(t);
             if (isListed && pass.test(t.getId())) {
                 listed.add(t);
             }
         }
         BoardVO.TabCounts tabs = new BoardVO.TabCounts();
         tabs.setUnassigned((int) open.stream().filter(t -> t.getStatus() == InquiryConstants.TASK_UNASSIGNED
-                && !isDeferred(t, today) && pass.test(t.getId())).count());
+                && !isDeferred(t, today) && !isReturned(t) && pass.test(t.getId())).count());
+        tabs.setReturned((int) open.stream().filter(t -> isReturned(t) && pass.test(t.getId())).count());
         tabs.setDeferred((int) open.stream().filter(t -> isDeferred(t, today) && pass.test(t.getId())).count());
         // 已延后：按回来的日期、询盘合并成行，不分页
         List<DeferredGroupVO> deferredGroups = null;
@@ -638,6 +681,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
             vo.setReturnReasonLabel(InquiryConstants.RETURN_REASONS.get(t.getReturnReason()));
             vo.setReturnNote(t.getReturnNote());
             vo.setReturnedByName(names.get(t.getReturnedBy()));
+            vo.setReturnedAt(t.getReturnedAt());
+            vo.setAwaitingVerify(isReturned(t));
             vo.setAssignees(as.stream().map(a -> purchaserById.get(a.getAssigneeId())).filter(Objects::nonNull).toList());
             as.stream().filter(a -> Objects.equals(a.getAssignMode(), InquiryConstants.ASSIGN_SELF)).findFirst()
                     .ifPresent(a -> vo.setSelfSourcedBy(selfNames.get(a.getAssigneeId())));
@@ -962,6 +1007,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         SourcingTaskDO task = sourcingTask(taskId);
         deactivateAssignees(taskId);
         insertAssignee(task, assigneeId, InquiryConstants.ASSIGN_REASSIGN, currentUser.resolve());
+        trail.record(task, InquiryConstants.TASK_SOURCING, InquiryConstants.TASK_SOURCING, "改派给" + userName(assigneeId), "");
         progress.refreshTask(taskId);
     }
 
@@ -978,11 +1024,20 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
             throw new BizException("这个任务已经分给该采购了");
         }
         insertAssignee(task, assigneeId, InquiryConstants.ASSIGN_EXTRA, currentUser.resolve());
+        trail.record(task, InquiryConstants.TASK_SOURCING, InquiryConstants.TASK_SOURCING, "增加比价采购" + userName(assigneeId), "");
         progress.refreshTask(taskId);
     }
 
     private void assignOne(SourcingTaskDO task, Long assigneeId, int mode, Long by) {
+        int from = com.zhul.erp.modules.inquiry.sourcing.support.TaskTrail.stateOf(task);
         insertAssignee(task, assigneeId, mode, by);
+        String who = userName(assigneeId);
+        if (by == null || by == 0L) {
+            trail.recordSystem(task, from, InquiryConstants.TASK_SOURCING, "按分配规则分给" + who, "");
+        } else {
+            trail.record(task, from, InquiryConstants.TASK_SOURCING, (mode == InquiryConstants.ASSIGN_RULE ? "按分配规则分给"
+                    : mode == InquiryConstants.ASSIGN_RECOMMEND ? "按推荐分给" : "分配给") + who, "");
+        }
         task.setStatus(InquiryConstants.TASK_SOURCING);
         if (task.getFirstAssignedAt() == null) {
             task.setFirstAssignedAt(LocalDateTime.now());
@@ -1006,6 +1061,10 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         a.setActive(1);
         assigneeMapper.insert(a);
         notices.assigned(task, assigneeId);
+    }
+
+    private String userName(Long userId) {
+        return lookups.userNames(java.util.Collections.singletonList(userId)).getOrDefault(userId, "");
     }
 
     void deactivateAssignees(Long taskId) {
@@ -1037,6 +1096,9 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         for (SourcingTaskDO t : tasks) {
             if (t.getStatus() != InquiryConstants.TASK_UNASSIGNED) {
                 throw new BizException("任务 " + t.getTaskCode() + " 已经分配过了，请刷新后再试");
+            }
+            if (Objects.equals(t.getAwaitingVerify(), 1)) {
+                throw new BizException("任务 " + t.getTaskCode() + " 等业务员核实型号，核实后才能分配");
             }
         }
         return tasks;
@@ -1075,6 +1137,11 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
     private static final String LOG_UNDEFER = "取消延后";
 
     /** 待分配且延后到今天之后：不在待分配列表、统计与通知里，到当天自动回来 */
+    /** 已退回：待分配且等业务员核实型号 */
+    static boolean isReturned(SourcingTaskDO t) {
+        return t.getStatus() == InquiryConstants.TASK_UNASSIGNED && Objects.equals(t.getAwaitingVerify(), 1);
+    }
+
     static boolean isDeferred(SourcingTaskDO t, java.time.LocalDate today) {
         return t.getStatus() == InquiryConstants.TASK_UNASSIGNED && t.getDeferUntil() != null && t.getDeferUntil().isAfter(today);
     }
@@ -1176,7 +1243,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
                 .eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_UNASSIGNED)
                 .eq(SourcingTaskDO::getSalesHandling, 0)
                 .isNull(SourcingTaskDO::getDeletedAt))
-                .stream().filter(t -> !isDeferred(t, today)).toList();
+                .stream().filter(t -> !isDeferred(t, today) && !isReturned(t)).toList();
     }
 
     /** 清空延后；poolEnteredAt 不为空时等待时长从这一刻重新算 */

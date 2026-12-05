@@ -1,8 +1,9 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Skeleton, Table, Tooltip } from 'antd';
+import { App, Button, Skeleton, Table } from 'antd';
 import { TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { BlockerCallout, type DocBlocker } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import DocModelCell, {
   docModelColumn,
@@ -15,12 +16,13 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { ReasonButton } from '@/components/ReasonButton';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   RQ_STATUS_TONE,
@@ -43,6 +45,7 @@ import {
   RQ_STATUS,
   refundRequestApi,
 } from './service';
+import { showRefundItems } from './showItems';
 
 /** 退款申请详情（spec finance/refund-request）：明细、审批、执行、驳回、撤回 */
 const RefundRequestDetail: React.FC = () => {
@@ -51,9 +54,10 @@ const RefundRequestDetail: React.FC = () => {
   const confirmDanger = useConfirmDanger();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [q, setQ] = useState<RefundRequest>();
   const [th, setTh] = useState<SalesReturn>();
+  // 销售退货单取回来（或确定取不到）之前不显示阻塞提醒，免得先出现兜底文字再变成单号
+  const [thReady, setThReady] = useState(false);
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<
     'execute' | 'reject' | 'rejectApproval'
@@ -70,7 +74,9 @@ const RefundRequestDetail: React.FC = () => {
           .detail(x.salesReturnId)
           .then(setTh)
           // 没有销售退货的查看权限时不显示退货入库单
-          .catch(() => setTh(undefined));
+          .catch(() => setTh(undefined))
+          .finally(() => setThReady(true));
+      else setThReady(true);
     } catch (e) {
       setError(readBizError(e).message);
     }
@@ -97,6 +103,10 @@ const RefundRequestDetail: React.FC = () => {
     load();
   };
 
+  // 只有一行后端占位行（仅退款没填分项）时，那一行就是原因和金额，和基本信息重复：不显示明细卡；手填分项照常显示（UI-139 C14）
+  const items = q.items ?? [];
+  const hasModels = items.some((x) => x.lineType === 1);
+  const showItems = showRefundItems(items, q.reasonName);
   const columns: TableColumnsType<RefundRequestItem> = [
     {
       title: '#',
@@ -106,27 +116,32 @@ const RefundRequestDetail: React.FC = () => {
       render: (_, __, i) => i + 1,
     },
     docModelColumn<RefundRequestItem>((x) => x, {
-      title: '型号',
+      title: hasModels ? '型号' : '项目',
       dataIndex: 'itemName',
       width: 200,
       render: (v: string, x) =>
         x.lineType === 1 ? <DocModelCell model={v} brand={x.brand} /> : v,
     }),
-    {
-      // 「项目」列去掉（型号格已能区分退货型号与其他费用），单价并到数量后，主栏 664 宽不横向滚动（UI-119）
-      title: `数量 × 单价（${cur}）`,
-      align: 'right',
-      dataIndex: 'quantity',
-      width: 140,
-      render: (v: number | undefined, x) =>
-        v == null ? (
-          '—'
-        ) : (
-          <span className="num">
-            {v} × {x.unitPrice == null ? '—' : formatMoney(x.unitPrice)}
-          </span>
-        ),
-    },
+    // 「项目」列去掉（型号格已能区分退货型号与其他费用），单价并到数量后，主栏 664 宽不横向滚动（UI-119）；
+    // 全是非型号的行时没有数量、单价，整列不显示
+    ...(hasModels
+      ? [
+          {
+            title: `数量 × 单价（${cur}）`,
+            align: 'right' as const,
+            dataIndex: 'quantity',
+            width: 140,
+            render: (v: number | undefined, x: RefundRequestItem) =>
+              v == null ? (
+                '—'
+              ) : (
+                <span className="num">
+                  {v} × {x.unitPrice == null ? '—' : formatMoney(x.unitPrice)}
+                </span>
+              ),
+          },
+        ]
+      : []),
     {
       title: `金额（${cur}）`,
       align: 'right',
@@ -142,7 +157,14 @@ const RefundRequestDetail: React.FC = () => {
     },
   ];
 
+  // 上游的售后单、销售订单也放进关联单据（原来只放在基本信息，关联单据写「暂无」，UI-139 C14）
   const related: RelatedDoc[] = [
+    {
+      label: '售后单',
+      no: q.asNo,
+      href: q.afterSalesId ? PATHS.afterSales(q.afterSalesId) : undefined,
+    },
+    { label: '销售订单', no: q.soNo, href: PATHS.order(q.soId) },
     ...(th
       ? [
           {
@@ -178,23 +200,37 @@ const RefundRequestDetail: React.FC = () => {
       : []),
   ];
 
+  /**
+   * 挡住「执行」的单据：仓库还没验收退货（规范「单据页统一规范 · 页头」）。
+   * 有退货入库单时指向它，还没入库时指向销售退货单；没有销售退货的查看权限时只写文字。
+   * 只给看得到「执行」的人（有退款执行权限）显示
+   */
+  const receiptBlockers: DocBlocker[] =
+    q.status !== RQ_STATUS.PENDING_RECEIPT || !canEdit || !thReady
+      ? []
+      : th?.receipt
+        ? [
+            {
+              key: 'receipt',
+              doc: `退货入库单 ${th.receipt.no}`,
+              state: th.receipt.statusName,
+              onOpen: () =>
+                th.receipt && history.push(PATHS.returnReceipt(th.receipt.id)),
+            },
+          ]
+        : th
+          ? [
+              {
+                key: 'return',
+                doc: `销售退货单 ${th.returnNo}`,
+                state: th.statusName,
+                onOpen: () => history.push(PATHS.salesReturn(th.id)),
+              },
+            ]
+          : [{ key: 'receipt', doc: '退货入库', state: '仓库还没验收' }];
+
   const info = (
     <>
-      {q.status === RQ_STATUS.PENDING_RECEIPT && (
-        <div
-          role="status"
-          style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            marginBottom: 16,
-            background: palette.orangeSoft,
-            color: palette.orange,
-          }}
-        >
-          <TriangleAlert size="1em" /> 仓库还没验收
-          {th?.receipt ? ` ${th.receipt.no}` : '退货'}，验收后才能执行
-        </div>
-      )}
       {q.receivedHint && q.status !== RQ_STATUS.PENDING_RECEIPT && (
         <div
           role="status"
@@ -211,29 +247,6 @@ const RefundRequestDetail: React.FC = () => {
       )}
       <InfoGrid
         items={[
-          {
-            label: '售后单',
-            value:
-              q.afterSalesId && q.asNo ? (
-                <Link
-                  to={PATHS.afterSales(q.afterSalesId)}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {q.asNo}
-                </Link>
-              ) : undefined,
-          },
-          {
-            label: '销售订单',
-            value: (
-              <Link
-                to={PATHS.order(q.soId)}
-                className="zhul-link zhul-link-doc"
-              >
-                {q.soNo}
-              </Link>
-            ),
-          },
           { label: '金额合计', value: formatAmount(q.amount, cur) },
           { label: '原因', value: q.reasonName },
           { label: '建议去向', value: q.methodName },
@@ -243,7 +256,6 @@ const RefundRequestDetail: React.FC = () => {
             hidden: !q.salesReturnId,
           },
           { label: '客户收款信息', value: q.payeeInfo },
-          { label: '申请人', value: q.applicantName },
           {
             label: '审批',
             value: q.approverName
@@ -270,19 +282,21 @@ const RefundRequestDetail: React.FC = () => {
   // 明细等宽内容放两栏下方通栏，1366 宽下不被挤出（照销售订单，复审 P18）
   const wideSections = (
     <>
-      <Card style={{ padding: 20, marginBottom: 16 }}>
-        <SectionTitle extra={<b>合计 {formatAmount(q.amount, cur)}</b>}>
-          明细
-        </SectionTitle>
-        <Table<RefundRequestItem>
-          rowKey="id"
-          size="middle"
-          pagination={false}
-          columns={columns}
-          dataSource={q.items ?? []}
-          scroll={{ x: tableScrollX(columns) }}
-        />
-      </Card>
+      {showItems && (
+        <Card style={{ padding: 20, marginBottom: 16 }}>
+          <SectionTitle extra={<b>合计 {formatAmount(q.amount, cur)}</b>}>
+            明细
+          </SectionTitle>
+          <Table<RefundRequestItem>
+            rowKey="id"
+            size="middle"
+            pagination={false}
+            columns={columns}
+            dataSource={items}
+            scroll={{ x: tableScrollX(columns) }}
+          />
+        </Card>
+      )}
       <DocFilesCard
         ownerType="REFUND_REQUEST"
         files={q.attachments ?? []}
@@ -306,7 +320,12 @@ const RefundRequestDetail: React.FC = () => {
         sub={
           <>
             {q.customerName} ·{' '}
-            <SourceNos mode="inline" refs={[refundSourceRef(q)]} /> ·{' '}
+            {/* 直接从销售订单申请的退款没有售后单、退货单，不写空的「来源单号 —」 */}
+            {hasSourceNo([refundSourceRef(q)]) && (
+              <>
+                <SourceNos mode="inline" refs={[refundSourceRef(q)]} /> ·{' '}
+              </>
+            )}
             {q.applicantName ?? '—'} ·{' '}
             {formatDateTime(q.createTime).slice(0, 16)} 创建
           </>
@@ -378,27 +397,23 @@ const RefundRequestDetail: React.FC = () => {
             {(q.status === RQ_STATUS.PENDING_FINANCE ||
               q.status === RQ_STATUS.PENDING_RECEIPT) &&
               canEdit && (
-                <Tooltip
-                  title={
+                <ReasonButton
+                  type="primary"
+                  disabledReason={
                     q.status === RQ_STATUS.PENDING_RECEIPT
-                      ? '仓库验收后才能执行'
+                      ? '先办完下面 1 张单据才能执行'
                       : undefined
                   }
+                  onClick={() => setDialog('execute')}
                 >
-                  <Button
-                    type="primary"
-                    disabled={q.status === RQ_STATUS.PENDING_RECEIPT}
-                    onClick={() => setDialog('execute')}
-                  >
-                    执行
-                  </Button>
-                </Tooltip>
+                  执行
+                </ReasonButton>
               )}
           </>
         }
       />
+      <BlockerCallout step="执行" blockers={receiptBlockers} />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={related} />

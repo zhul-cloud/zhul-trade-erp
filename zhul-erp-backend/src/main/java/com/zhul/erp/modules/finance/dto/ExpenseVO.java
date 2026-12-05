@@ -25,6 +25,9 @@ public class ExpenseVO {
     private String category;
     private String categoryName;
     private Integer amortizeMonths;
+    /** 获客渠道，0 为不是获客投入 */
+    private Integer sourceChannel;
+    private String sourceChannelName;
     /** 是否关联了订单型号（不关联的为运营成本） */
     private Boolean linked;
     private LocalDate occurDate;

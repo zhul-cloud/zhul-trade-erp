@@ -1,5 +1,6 @@
 import { useAccess } from '@umijs/max';
-import { App, Drawer, Radio, Skeleton } from 'antd';
+import { App, Drawer, Radio, Skeleton, Timeline } from 'antd';
+import dayjs from 'dayjs';
 import { User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
@@ -348,6 +349,49 @@ const TaskDetailDrawer: React.FC<{
               );
             })}
           </div>
+          {(data.logs?.length ?? 0) > 0 && (
+            <section style={{ display: 'grid', gap: 12 }}>
+              <b style={{ color: palette.ink }}>流转记录</b>
+              <Timeline
+                items={(data.logs ?? []).map((l, i) => ({
+                  color:
+                    l.toStatus === 7 ? 'orange' : i === 0 ? 'blue' : 'gray',
+                  content: (
+                    <div style={{ display: 'grid', gap: 2 }}>
+                      <span
+                        style={{
+                          display: 'flex',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                          alignItems: 'baseline',
+                        }}
+                      >
+                        <span style={{ color: palette.ink, fontWeight: 600 }}>
+                          {l.action}
+                        </span>
+                        {l.fromStatus !== l.toStatus && (
+                          <span style={{ color: palette.mute, fontSize: 12 }}>
+                            {l.fromStatusName
+                              ? `${l.fromStatusName} → ${l.toStatusName}`
+                              : l.toStatusName}
+                          </span>
+                        )}
+                      </span>
+                      <span style={{ color: palette.mute, fontSize: 12 }}>
+                        {dayjs(l.time).format('MM-DD HH:mm')} ·{' '}
+                        {l.operatorName || '—'}
+                      </span>
+                      {l.note && (
+                        <span style={{ color: palette.sub, fontSize: 13 }}>
+                          {l.note}
+                        </span>
+                      )}
+                    </div>
+                  ),
+                }))}
+              />
+            </section>
+          )}
           <span style={{ color: palette.mute, fontSize: 12 }}>
             客户联系方式与原始询盘内容不对采购开放，铭牌图片除外；型号有疑问时，在「我的询价」中退回并选「型号存疑」，由业务员核实。
           </span>

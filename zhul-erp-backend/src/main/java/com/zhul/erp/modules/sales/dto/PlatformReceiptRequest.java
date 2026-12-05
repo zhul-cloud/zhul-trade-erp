@@ -11,6 +11,8 @@ import java.time.LocalDate;
 @Data
 public class PlatformReceiptRequest {
     private String paymentMethod;
+    /** 收款账户：这个收款平台、币种的平台账户（BUS-115） */
+    private Integer bankAccountId;
     @Size(max = 64, message = "平台订单号不能超过 64 个字符")
     private String platformOrderNo;
     @NotNull(message = "请填写客户付款金额")

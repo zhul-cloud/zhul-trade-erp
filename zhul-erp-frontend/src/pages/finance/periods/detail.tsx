@@ -7,6 +7,7 @@ import { CopyText } from '@/components/CopyText';
 import { tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { ModelCell, useWarehouses } from '@/pages/warehouse/inventoryParts';
@@ -515,7 +516,11 @@ const PeriodDetail: React.FC = () => {
   const [reopening, setReopening] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [version, setVersion] = useState(0);
-  usePageTitle(month ? `${month} 库存月结` : undefined, month);
+  // 标签短名带模块前缀：只写月份时和业务凭证同月的标签同名（UI-139）
+  usePageTitle(
+    month ? `${month} 库存月结` : undefined,
+    month ? `月结 ${month}` : undefined,
+  );
 
   const load = useCallback(async () => {
     setError(undefined);
@@ -588,15 +593,15 @@ const PeriodDetail: React.FC = () => {
               onClick={() => setReopening(true)}
             />
             {!closed && access['inventory:period:close'] && (
-              <Button
+              <ReasonButton
                 type="primary"
                 icon={<Lock size="1em" />}
                 disabled={!p.closable}
-                title={p.closable ? undefined : p.closeBlock}
+                disabledReason={p.closable ? undefined : p.closeBlock}
                 onClick={() => setClosing(true)}
               >
                 结账
-              </Button>
+              </ReasonButton>
             )}
           </>
         }

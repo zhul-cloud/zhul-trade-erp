@@ -32,6 +32,21 @@ export function useAppTheme(): {
 /** 日期、下拉的清除按钮图标：读屏读作「清除」 */
 const CLEAR_ICON = <CircleX size="1em" aria-label="清除" />;
 
+/**
+ * 单据详情两栏（DocColumns）改单栏的宽度：按版面自身宽度判断（CSS 容器查询），不按窗口宽度。
+ * 用户决定 7（UI-139）：双栏详情页窄于约 1000 改单栏。2026-12-04 BrowserOS 实测 1366、侧栏展开（260）、有纵向滚动条时
+ * 版面宽 1067（主栏 711），离断点还有 67，Windows 经典滚动条（约 17）也放得下；主栏宽度规则仍按保守的 664 估算。
+ */
+export const DOC_COLUMNS_MIN_WIDTH = 1000;
+
+/**
+ * 长表单分区目录（FormSections）显示的版面宽度，同样按版面自身宽度判断（CSS 容器查询）。
+ * 原型 R45 写「窄于 1200 时目录收起」指窗口宽：侧栏展开时窗口 1200 对应版面约 900；1366 侧栏展开时版面 1067，目录照常显示。
+ * 带右栏（站点配置）时三栏要 160 + 主栏 + 340：主栏不到约 500 时字段挤不下，版面窄于 1040 改单栏（目录收起、右栏排到主栏后面）。
+ */
+export const FORM_TOC_MIN_WIDTH = 900;
+export const FORM_TOC_SIDE_MIN_WIDTH = 1040;
+
 /** 焦点框外圈：浅色下主题色本身对白底不够 3:1（琥珀只有 1.93），外侧再加一圈 #637381 */
 const FOCUS_OUTER = '#637381';
 
@@ -84,6 +99,13 @@ const globalCss = (
   }
   .ant-table-thead th[tabindex]:focus-visible { ${focusImportant} }
   .ant-input-clear-icon { padding: 6px; margin: -6px; box-sizing: content-box; }
+  /* 气泡宽度跟着内容走：antd 默认最宽 250，稍长一点的一句话就被折成两三行。
+     改为最宽 600 或屏幕宽，超过才折行（2026-12-04 用户要求，全站 Tooltip 生效） */
+  .ant-tooltip { max-width: min(600px, calc(100vw - 32px)); }
+  /* 输入框和按钮拼在一起（Space.Compact）：按钮全局 36 高、输入类控件 40 高，拼起来按钮矮一截。
+     组合里有输入类控件时，默认尺寸的按钮跟输入框同高（编号规则「前缀 + 保存」等，UI-139 用户指出） */
+  .ant-space-compact:has(.ant-input, .ant-input-affix-wrapper, .ant-select, .ant-picker, .ant-input-number, .ant-cascader)
+    > .ant-btn:not(.ant-btn-sm):not(.ant-btn-lg) { height: 40px; }
   /* 下拉的清除按钮：antd 按 12px 方框用 top 50% 加负半高 margin 定位，悬停时整个方框铺底色画圆；
      加内边距会让图标偏右下、露出下拉箭头，悬停圆也变成 24px（深色下是黑圆），所以不改盒子，
      用 antd 没用到的 ::after 向外扩 6px 当点击区 */
@@ -166,6 +188,16 @@ const globalCss = (
   .zhul-copy-btn:hover { color: ${p.ink}; background: ${p.neutralSoft}; }
   .zhul-copy-btn:focus-visible { outline: 2px solid ${p.link}; outline-offset: 1px; }
   @media (hover: none) { .zhul-copy-btn { opacity: 1; } }
+  /* 附件格子的删除（DocFilesCard，UI-139 C14）：平时隐藏，悬停格子或键盘聚焦时出现；确认框开着时保持显示。
+     原来缩略图下面常显红字「删除」，扫一眼最显眼的是删除（危险操作不常显，同「更多」菜单） */
+  .zhul-file-tile { position: relative; }
+  .zhul-file-del { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px;
+    padding: 0; border: 0; border-radius: 6px; cursor: pointer; background: ${p.card}; color: ${p.sub};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18); opacity: 0; transition: opacity .15s, color .15s; }
+  .zhul-file-tile:hover .zhul-file-del, .zhul-file-tile:focus-within .zhul-file-del, .zhul-file-del.ant-popover-open { opacity: 1; }
+  .zhul-file-del:hover { color: ${p.red}; }
+  .zhul-file-del:focus-visible { outline: 2px solid ${p.link}; outline-offset: 1px; opacity: 1; }
+  @media (hover: none) { .zhul-file-del { opacity: 1; } }
   /* 卡片：浅色为阴影、不加边框，深色为边框、不用阴影；卡片里再套的卡片不重复加阴影 */
   ${
     light
@@ -184,6 +216,10 @@ const globalCss = (
   .ant-modal:not(.ant-modal-confirm) .ant-modal-header { flex: none; margin-bottom: 12px; }
   .ant-modal:not(.ant-modal-confirm) .ant-modal-body { flex: 0 1 auto; min-height: 0; overflow: auto; margin-inline: -24px; padding: 4px 24px; }
   .ant-modal:not(.ant-modal-confirm) .ant-modal-footer { flex: none; }
+  /* ReasonButton 置灰时外包一层 span，antd 页脚「.ant-btn + .ant-btn」的按钮间距失效，这里按同样的 8px 补上 */
+  .ant-modal-footer > .ant-btn + .zhul-reason-btn,
+  .ant-modal-footer > .zhul-reason-btn + .ant-btn,
+  .ant-modal-footer > .zhul-reason-btn + .zhul-reason-btn { margin-inline-start: 8px; }
   /* 字数提示（showCount）是绝对定位、伸出输入框 22px：表单项外的给它留位置，否则内容区平白出现滚动条 */
   .ant-modal-body .ant-input-textarea-show-count:not(.ant-form-item *) { margin-bottom: 22px; }
   .ant-modal-body .ant-checkbox-group { row-gap: 8px; }
@@ -220,9 +256,12 @@ const globalCss = (
   /* 表格里的单号、来源单号与「查看」等文字链接（ui-redesign D23）：平时墨色，悬停主题色加下划线；单号列（首列或勾选列后一列）600。
      表格不再满屏主题色，也不和警告标签撞色；按钮（删除等）不受影响 */
   /* 自己用 grid 画的表格（供应链跟进的分组表）根节点加 zhul-grid-table，同样适用 */
+  /* 合计行（Table summary）里的链接与上面的数据行一致（UI-139：询价统计合计行的「2」是主题色，上一行同样可点的「2」是墨色） */
   .ant-table-tbody .zhul-link, .ant-table-tbody a:not(.ant-btn),
+  .ant-table-summary .zhul-link, .ant-table-summary a:not(.ant-btn),
   .zhul-grid-table .zhul-link, .zhul-grid-table a:not(.ant-btn) { color: ${p.ink}; }
   .ant-table-tbody .zhul-link:hover, .ant-table-tbody a:not(.ant-btn):hover,
+  .ant-table-summary .zhul-link:hover, .ant-table-summary a:not(.ant-btn):hover,
   .zhul-grid-table .zhul-link:hover, .zhul-grid-table a:not(.ant-btn):hover {
     color: ${link.hover}; text-decoration: underline; text-underline-offset: 3px;
   }
@@ -234,6 +273,40 @@ const globalCss = (
   /* 表格外的单号（分组头、卡片标题）同样墨色 600，悬停主题色加下划线 */
   .zhul-link.zhul-link-doc { color: ${p.ink}; font-weight: 600; }
   .zhul-link.zhul-link-doc:hover { color: ${link.hover}; text-decoration: underline; text-underline-offset: 3px; }
+  /* 单据详情两栏（DocColumns，D80）：版面自身宽度不到 ${DOC_COLUMNS_MIN_WIDTH} 时单栏，侧栏排到主栏后面（用户决定 7） */
+  .zhul-doc-cols { container-type: inline-size; }
+  .zhul-doc-cols-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  @container (min-width: ${DOC_COLUMNS_MIN_WIDTH}px) {
+    .zhul-doc-cols-grid { grid-template-columns: minmax(0, 2.6fr) minmax(340px, 1fr); }
+  }
+  /* 长表单分区目录（FormSections，R44 方案 A）：版面够宽时左侧 160 的目录吸顶，分区标题旁的缺项数藏起来（目录里有）；
+     版面窄时目录收起、缺项数回到分区标题旁。带右栏（站点配置）时三栏，右栏 340 */
+  .zhul-fs { container: zhul-fs / inline-size; }
+  .zhul-fs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .zhul-fs-toc { display: none; position: sticky; top: var(--zhul-fs-top); max-height: calc(100vh - var(--zhul-fs-top) - 16px); overflow-y: auto; }
+  @container zhul-fs (min-width: ${FORM_TOC_MIN_WIDTH}px) {
+    .zhul-fs-grid:not(.zhul-fs-side) { grid-template-columns: 160px minmax(0, 1fr); }
+    .zhul-fs-grid:not(.zhul-fs-side) > .zhul-fs-toc { display: block; }
+    .zhul-fs-grid:not(.zhul-fs-side) .zhul-fs-count { display: none; }
+  }
+  @container zhul-fs (min-width: ${FORM_TOC_SIDE_MIN_WIDTH}px) {
+    .zhul-fs-grid.zhul-fs-side { grid-template-columns: 160px minmax(0, 1fr) 340px; }
+    .zhul-fs-grid.zhul-fs-side > .zhul-fs-toc { display: block; }
+    .zhul-fs-grid.zhul-fs-side .zhul-fs-count { display: none; }
+  }
+  .zhul-fs [data-form-section] { scroll-margin-top: var(--zhul-fs-top); }
+  .zhul-fs-toc ul { list-style: none; margin: 0; padding: 0; }
+  .zhul-fs-item {
+    position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 36px;
+    padding: 0 8px 0 14px; border: 0; background: none; font: inherit; font-size: 14px; text-align: left;
+    color: ${p.mute}; cursor: pointer; transition: color 0.2s;
+  }
+  /* 左侧 2px 轨道，当前分区一段主题色（导航选中用实色指示条，「层级与表面」） */
+  .zhul-fs-item::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: ${p.hairline}; }
+  .zhul-fs-item[aria-current]::before { background: ${p.primary}; }
+  .zhul-fs-item:hover, .zhul-fs-item[aria-current] { color: ${p.ink}; }
+  .zhul-fs-item[aria-current] { font-weight: 600; }
+  .zhul-fs-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 关联单据卡的行（RelatedDocsCard）：单号同样墨色，悬停整行加深一档、单号变链接色加下划线 */
   .zhul-related-row > div { transition: background .15s; }
   .zhul-related-row:hover > div { background: ${p.neutralSoft} !important; }

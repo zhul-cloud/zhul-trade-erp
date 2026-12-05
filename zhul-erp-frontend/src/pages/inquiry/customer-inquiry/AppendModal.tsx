@@ -1,8 +1,8 @@
 import { history } from '@umijs/max';
 import { App, Button, Input, Modal, Space, Upload } from 'antd';
-import { CloudUpload } from 'lucide-react';
 import React, { useState } from 'react';
 import ChunkUploadList, { useChunkUploads } from '@/components/ChunkUploadList';
+import { Dropzone } from '@/components/Dropzone';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
@@ -140,22 +140,13 @@ const AppendModal: React.FC<{
         style={{ marginBottom: 12 }}
       />
       {errs.error('content')}
-      <Upload.Dragger
+      <Dropzone
         multiple
         accept={ATTACHMENT_ACCEPT}
-        showUploadList={false}
         beforeUpload={beforeUpload}
-      >
-        <p style={{ fontSize: 22, color: palette.link, margin: 0 }}>
-          <CloudUpload size="1em" />
-        </p>
-        <p style={{ margin: '4px 0 0', color: palette.sub }}>
-          把图片、Excel 或 PDF 拖到这里，或点击选择
-        </p>
-        <p style={{ margin: 0, color: palette.mute, fontSize: 12 }}>
-          单个不超过 500MB，整张询盘的附件合计不超过 2GB
-        </p>
-      </Upload.Dragger>
+        title="点击或拖入图片、Excel 或 PDF"
+        hint="单个不超过 500MB，整张询盘的附件合计不超过 2GB"
+      />
       <ChunkUploadList
         items={uploads.items}
         onResume={uploads.resume}

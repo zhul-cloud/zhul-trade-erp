@@ -38,6 +38,7 @@ import {
   usePageTitle,
   useTabActive,
 } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   PATHS as QUOTATION_PATHS,
@@ -88,6 +89,7 @@ import {
   type InquiryItem,
   inquiryApi,
   myTaskApi,
+  type ReturnedTask,
   readBizError,
 } from '../shared/service';
 import AppendModal from './AppendModal';
@@ -95,6 +97,7 @@ import EditInquiryModal from './EditInquiryModal';
 import GoQuoteModal from './GoQuoteModal';
 import NameplateCard from './NameplateCard';
 import { ParseProgressCard } from './ParseProgress';
+import VerifyModal from './VerifyModal';
 
 const Meta: React.FC<{ label: string; children: React.ReactNode }> = ({
   label,
@@ -130,6 +133,9 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [appendOpen, setAppendOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [quotations, setQuotations] = useState<QuotationListItem[]>();
+  /** 采购以型号存疑退回、等业务员核实的任务（12-04 反馈第 3 条） */
+  const [returned, setReturned] = useState<ReturnedTask[]>([]);
+  const [verifying, setVerifying] = useState<ReturnedTask>();
   const preview = useFilePreview();
   const access = useAccess() as Record<string, boolean>;
   const canQuote = !!access.quotationList;
@@ -139,7 +145,11 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const load = async () => {
     setError('');
     try {
-      setDetail(await inquiryApi.detail(inquiryId));
+      const d = await inquiryApi.detail(inquiryId);
+      setDetail(d);
+      setReturned(
+        d.inquiry.needsReview ? await inquiryApi.returnedTasks(inquiryId) : [],
+      );
     } catch (e) {
       setError(readBizError(e).message);
     }
@@ -548,11 +558,29 @@ const CustomerInquiryDetailPage: React.FC = () => {
           </>
         }
         sub={`${inq.customerName} · ${inq.customerType === 2 ? '老客户' : '新客户'} · 询盘日期 ${inq.inquiryDate}`}
+        // 照原型 B1：文字按钮 →「更多」→ 主按钮；主按钮按询盘状态切换，同一时刻只有一个（UI-139 C8）
         extra={
           <>
             {inq.status !== STATUS.CANCELLED &&
               !inq.migrated &&
               textBtn('编辑', () => setEditOpen(true), <Pencil size={16} />)}
+            {inq.status === STATUS.PENDING_PARSE &&
+              textBtn('手动录入', () =>
+                history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
+              )}
+            {inq.status === STATUS.PARSE_FAILED &&
+              textBtn('改为手动录入', () =>
+                history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
+              )}
+            {!detail.openAppend &&
+              (
+                [STATUS.SOURCING, STATUS.READY, STATUS.QUOTED] as number[]
+              ).includes(inq.status) &&
+              textBtn(
+                '追加型号',
+                () => setAppendOpen(true),
+                <Plus size={16} />,
+              )}
             {((canDelete && !inq.migrated) || cancellable) && (
               <Dropdown
                 trigger={['click']}
@@ -605,45 +633,30 @@ const CustomerInquiryDetailPage: React.FC = () => {
                 />
               </Dropdown>
             )}
-            {inq.status === STATUS.PENDING_PARSE && (
-              <>
-                {textBtn('手动录入', () =>
-                  history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
-                )}
-                <Button
-                  type="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => inquiryApi.startParse(inquiryId),
-                      '已开始 AI 解析',
-                    )
-                  }
-                >
-                  AI 解析
-                </Button>
-              </>
-            )}
-            {inq.status === STATUS.PARSE_FAILED && (
-              <>
-                {textBtn('改为手动录入', () =>
-                  history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
-                )}
-                <Button
-                  type="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => inquiryApi.retryParse(inquiryId),
-                      '已重新发起 AI 解析',
-                    )
-                  }
-                >
-                  重新解析
-                </Button>
-              </>
-            )}
-            {inq.status === STATUS.PENDING_CONFIRM && (
+            {inq.status === STATUS.PENDING_PARSE ? (
+              <Button
+                type="primary"
+                disabled={busy}
+                onClick={() =>
+                  run(() => inquiryApi.startParse(inquiryId), '已开始 AI 解析')
+                }
+              >
+                AI 解析
+              </Button>
+            ) : inq.status === STATUS.PARSE_FAILED ? (
+              <Button
+                type="primary"
+                disabled={busy}
+                onClick={() =>
+                  run(
+                    () => inquiryApi.retryParse(inquiryId),
+                    '已重新发起 AI 解析',
+                  )
+                }
+              >
+                重新解析
+              </Button>
+            ) : inq.status === STATUS.PENDING_CONFIRM ? (
               <Button
                 type="primary"
                 onClick={() =>
@@ -652,19 +665,20 @@ const CustomerInquiryDetailPage: React.FC = () => {
               >
                 去确认型号
               </Button>
-            )}
-            {!detail.openAppend &&
-              (
-                [STATUS.SOURCING, STATUS.READY, STATUS.QUOTED] as number[]
-              ).includes(inq.status) &&
-              textBtn(
-                '追加型号',
-                () => setAppendOpen(true),
-                <Plus size={16} />,
-              )}
-            {canQuote &&
+            ) : (
+              canQuote &&
               inq.status >= STATUS.SOURCING &&
-              inq.status !== STATUS.CANCELLED && (
+              inq.status !== STATUS.CANCELLED &&
+              (detail.items.length === 0 ? (
+                <ReasonButton
+                  type="primary"
+                  icon={<FileText size="1em" />}
+                  disabledReason="还没有型号，先追加型号再报价"
+                >
+                  {inq.status >= STATUS.QUOTED ? '再报一张' : '去报价'}
+                </ReasonButton>
+              ) : (
+                // lint-ui-ignore disabled-reason: 提示写的是按钮可用时的说明，disabled 只在提交中短暂生效，不需要原因
                 <Tooltip
                   title={
                     detail.items.some((i) => i.quoteStatus === ITEM_PENDING)
@@ -675,13 +689,14 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   <Button
                     type="primary"
                     icon={<FileText size="1em" />}
-                    disabled={busy || detail.items.length === 0}
+                    disabled={busy}
                     onClick={() => goQuote()}
                   >
                     {inq.status >= STATUS.QUOTED ? '再报一张' : '去报价'}
                   </Button>
                 </Tooltip>
-              )}
+              ))
+            )}
           </>
         }
       />
@@ -758,7 +773,32 @@ const CustomerInquiryDetailPage: React.FC = () => {
         </div>
       </Card>
 
-      {inq.needsReview && (
+      {returned.map((t) => (
+        <Alert
+          key={t.taskId}
+          type="warning"
+          showIcon
+          icon={<CircleAlert size="1em" />}
+          style={{ marginBottom: 16 }}
+          title="采购以「型号存疑」退回了询价任务，等你核实"
+          description={`${t.taskCode} · ${t.returnedByName ?? ''}：${t.returnNote || '没有填写说明'}（${t.items.map((i) => i.model).join('、')}）。核实型号、补上铭牌照片后提交，任务自动回到待分配。`}
+          action={
+            <Button size="small" type="primary" onClick={() => setVerifying(t)}>
+              核实型号
+            </Button>
+          }
+        />
+      ))}
+      <VerifyModal
+        inquiryId={inquiryId}
+        task={verifying}
+        onClose={() => setVerifying(undefined)}
+        onDone={() => {
+          setVerifying(undefined);
+          load();
+        }}
+      />
+      {inq.needsReview && returned.length === 0 && (
         <Alert
           type="warning"
           showIcon
@@ -1166,7 +1206,6 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   {t.canClaim && (
                     <Button
                       size="small"
-                      type="primary"
                       disabled={busy}
                       onClick={() =>
                         run(
@@ -1236,7 +1275,6 @@ const AppendBanner: React.FC<{
           <Space orientation="vertical">
             <Button
               size="small"
-              type="primary"
               disabled={busy}
               onClick={() =>
                 run(
@@ -1267,7 +1305,7 @@ const AppendBanner: React.FC<{
       }
       action={
         <Space>
-          <Button size="small" type="primary" onClick={toConfirm}>
+          <Button size="small" onClick={toConfirm}>
             去确认
           </Button>
           {discard}

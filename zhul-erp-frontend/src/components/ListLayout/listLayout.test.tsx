@@ -517,6 +517,52 @@ describe('更多筛选的条件胶囊', () => {
     expect(await screen.findByText('编码：A1')).toBeTruthy();
   });
 
+  it('自定义选择器挂了 chipText：收起后按名称出胶囊，点 × 调它的 onChange 清空再查询（UI-139 第 4 批）', async () => {
+    // 模拟供应商选择：值是 ID，名称由 chipText 查出来
+    const Picker = (p: { value?: number; onChange: (v?: number) => void }) =>
+      h(
+        'button',
+        { type: 'button', onClick: () => p.onChange(12) },
+        `选择 ${p.value ?? ''}`,
+      );
+    Object.assign(Picker, {
+      chipText: (v: unknown) => (v === 12 ? '华芯电子' : ''),
+    });
+    const onSearch = jest.fn();
+    const Wrap = () => {
+      const [id, setId] = useState<number>();
+      return h(
+        'div',
+        null,
+        h(FilterCard, {
+          onSearch: () => onSearch(id),
+          more: h(FilterField, {
+            label: '供应商',
+            children: h(Picker, { value: id, onChange: setId }),
+          }),
+          children: h(FilterField, {
+            label: '关键词',
+            children: h(Input, { 'aria-label': '关键词' }),
+          }),
+        }),
+        h(MainCard, { children: h('div', null, '表格') }),
+      );
+    };
+    render(h(App, null, h(Wrap)));
+    toggleMore();
+    fireEvent.click(screen.getByRole('button', { name: /选择/ }));
+    query();
+    toggleMore();
+    expect(await screen.findByText('供应商：华芯电子')).toBeTruthy();
+    onSearch.mockClear();
+    fireEvent.click(
+      screen.getByRole('button', { name: '去掉条件 供应商：华芯电子' }),
+    );
+    await act(async () => {});
+    expect(screen.queryByText('供应商：华芯电子')).toBeNull();
+    expect(onSearch).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('同一页两组搜索条件区和主卡互不串', async () => {
     render(
       h(
@@ -714,5 +760,41 @@ describe('搜索条件区的栅格（UI-139 C12）', () => {
     // 帮助图标在输入框的外壳里
     const wrapper = input.closest('.ant-input-affix-wrapper');
     expect(wrapper?.querySelector('[aria-label]')).toBeTruthy();
+  });
+});
+
+describe('HelpTip 按长短选气泡或说明卡（R43 方案 C）', () => {
+  const hover = async () => {
+    await act(async () => {
+      fireEvent.mouseEnter(screen.getByRole('img'));
+      await new Promise((r) => setTimeout(r, 300));
+    });
+  };
+
+  it('一句话的短说明用深色气泡，不出说明卡', async () => {
+    render(h(HelpTip, { title: '没有规则时使用', heading: '默认运输天数' }));
+    await hover();
+    expect(document.querySelector('.zhul-help-card')).toBeNull();
+    expect(screen.getByText('没有规则时使用')).toBeTruthy();
+  });
+
+  it('长说明用白底说明卡，带小标题', async () => {
+    const long =
+      '货从供应商所在省份发到福州仓库要几天；登记发货时按这里估算预计到货日期，线上店铺没有地址时按快递公司默认。';
+    render(h(HelpTip, { title: long, heading: '快递时效' }));
+    await hover();
+    const card = document.querySelector('.zhul-help-card');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('快递时效');
+  });
+
+  it('分段的说明即使字少也用说明卡', async () => {
+    render(
+      h(HelpTip, {
+        title: h(React.Fragment, null, '一句话', h('div', null, '第二段')),
+      }),
+    );
+    await hover();
+    expect(document.querySelector('.zhul-help-card')).not.toBeNull();
   });
 });

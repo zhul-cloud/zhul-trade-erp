@@ -13,16 +13,12 @@ import {
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
+import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import {
-  Card,
-  MigratedPill,
-  Pill,
-  useWide,
-} from '@/pages/inquiry/shared/components';
+import { Card, MigratedPill, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import {
@@ -31,7 +27,7 @@ import {
   relatedRows,
 } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { UnitPill, useBusinessUnits } from '@/utils/businessUnit';
+import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import {
   formatAmount,
   formatDateTime,
@@ -59,7 +55,6 @@ const ExpenseDetail: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [bu] = useBusinessUnits();
   const [e, setE] = useState<Expense>();
   const [error, setError] = useState<string>();
@@ -108,18 +103,10 @@ const ExpenseDetail: React.FC = () => {
       {isPrivate ? '私对私' : '公司对公'} <PayStatusPill status={e.payStatus} />
     </span>
   ) : (
+    // 报销单号在关联单据卡，这里只写方式和垫付人（UI-139 C14：原来一格里挤着「员工垫付 · 人 · BX…」）
     <span>
-      员工垫付 · {e.advanceUserName ?? '—'} ·{' '}
-      {e.reimbursementId ? (
-        <Link
-          className="zhul-link zhul-link-doc"
-          to={DOC_PATHS.reimbursement(e.reimbursementId)}
-        >
-          {e.reimburseNo}
-        </Link>
-      ) : (
-        '待报销'
-      )}
+      员工垫付 · {e.advanceUserName ?? '—'}
+      {!e.reimbursementId && ' · 待报销'}
     </span>
   );
 
@@ -176,7 +163,7 @@ const ExpenseDetail: React.FC = () => {
             value: e.allocations.length ? (
               <span style={{ color: palette.mute }}>跟随订单</span>
             ) : (
-              <UnitPill info={bu} id={e.businessUnitId} />
+              unitName(bu, e.businessUnitId)
             ),
             hidden: !bu.enabled,
           },
@@ -193,18 +180,8 @@ const ExpenseDetail: React.FC = () => {
             value: e.payeeAccount || '—',
             hidden: !e.paymentId,
           },
-          {
-            label: '付款单',
-            value: e.paymentId ? (
-              <Link
-                className="zhul-link zhul-link-doc"
-                to={DOC_PATHS.payment(e.paymentId)}
-              >
-                {e.paymentNo} · {e.payDate}
-              </Link>
-            ) : undefined,
-            hidden: !e.paymentId,
-          },
+          // 付款单号在关联单据卡，这里只写付款日期
+          { label: '付款日期', value: e.payDate, hidden: !e.paymentId },
           {
             label: '汇率 · 人民币',
             value: `${formatRate(e.exchangeRate)} · ${formatAmount(e.amountCny, 'CNY')}`,
@@ -216,16 +193,9 @@ const ExpenseDetail: React.FC = () => {
             hidden: e.amortizeMonths <= 1,
           },
           {
-            label: '关联售后单',
-            value: e.afterSalesId ? (
-              <Link
-                to={`/sales/after-sales/${e.afterSalesId}`}
-                className="zhul-link zhul-link-doc"
-              >
-                {e.asNo}
-              </Link>
-            ) : undefined,
-            hidden: !e.afterSalesId,
+            label: '获客渠道',
+            value: e.sourceChannelName,
+            hidden: !e.sourceChannelName,
           },
           {
             label: '作废原因',
@@ -288,30 +258,24 @@ const ExpenseDetail: React.FC = () => {
         sub={
           <>
             {e.payeeName || '—'}
-            {e.partTimeSettlementId ? (
+            {(e.partTimeSettlementId || firstSo) && (
               <>
-                {' '}
-                · 来源单号{' '}
-                <Link
-                  to={`/finance/part-time-settlements/${e.partTimeSettlementId}`}
-                  className="zhul-link zhul-link-doc"
-                >
-                  {e.partTimeSettlementNo}
-                </Link>
+                {' · '}
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    e.partTimeSettlementId
+                      ? {
+                          no: e.partTimeSettlementNo,
+                          href: DOC_PATHS.partTime(e.partTimeSettlementId),
+                        }
+                      : {
+                          no: firstSo?.soNo,
+                          href: `/sales/orders/${firstSo?.soId}`,
+                        },
+                  ]}
+                />
               </>
-            ) : (
-              firstSo && (
-                <>
-                  {' '}
-                  · 来源单号{' '}
-                  <Link
-                    to={`/sales/orders/${firstSo.soId}`}
-                    className="zhul-link zhul-link-doc"
-                  >
-                    {firstSo.soNo}
-                  </Link>
-                </>
-              )
             )}{' '}
             · <UserName value={e.createBy} /> ·{' '}
             {formatDateTime(e.createTime).slice(0, 16)} 创建
@@ -345,7 +309,6 @@ const ExpenseDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(e.related)} />

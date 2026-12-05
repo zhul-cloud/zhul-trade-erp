@@ -130,6 +130,9 @@ public final class FinanceConstants {
     public static final java.util.Map<Integer, String> CREDIT_TYPE_NAMES = java.util.Map.of(CREDIT_REFUND_IN, "售后退款转入",
             CREDIT_COLLECTION_IN, "代收转入", CREDIT_OVERPAID_IN, "多收转入", CREDIT_OCCUPY, "抵扣占用", CREDIT_RELEASE, "抵扣释放",
             CREDIT_WITHDRAW, "提现", CREDIT_ADJUST, "手工调整", CREDIT_REVERSE, "冲销");
+    /** 手工调整余额的方向：增加、减少（金额只录正数） */
+    public static final int ADJUST_INCREASE = 1;
+    public static final int ADJUST_DECREASE = 2;
     // ---------------------------------------------------------------- 退款申请（spec finance/refund-request）
     /** 待验收：由销售退货生成、没勾选先退款，等退货入库单验收 */
     public static final int RQ_PENDING_RECEIPT = 0;

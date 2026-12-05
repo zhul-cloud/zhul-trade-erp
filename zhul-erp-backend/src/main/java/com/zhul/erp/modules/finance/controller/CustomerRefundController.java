@@ -4,6 +4,8 @@ import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.finance.dto.RefundQuery;
 import com.zhul.erp.modules.finance.dto.RefundVO;
+import com.zhul.erp.modules.finance.dto.RefundableOrderQuery;
+import com.zhul.erp.modules.finance.dto.RefundableOrderVO;
 import com.zhul.erp.modules.finance.dto.RefundableVO;
 import com.zhul.erp.modules.finance.dto.SaveRefundRequest;
 import com.zhul.erp.modules.finance.dto.VoidPaymentRequest;
@@ -49,6 +51,16 @@ public class CustomerRefundController {
     @PreAuthorize("@perm.canAccessMenu('/finance/refunds')")
     public Result<com.zhul.erp.modules.finance.dto.RefundTotalsVO> totals(RefundQuery q) {
         return Result.ok(service.totals(q));
+    }
+
+    /**
+     * 登记退款时选订单：有到账的有效订单，按订单号、PI 编号或客户搜索，分页。
+     * 列出全租户订单、不按销售数据范围过滤，所以除编辑权限外还要能进退款管理菜单（只勾按钮不勾菜单的看不到）
+     */
+    @GetMapping("/refundable-orders")
+    @PreAuthorize(EDIT + " and " + MENU)
+    public Result<PageResult<RefundableOrderVO>> refundableOrders(RefundableOrderQuery q) {
+        return Result.ok(service.refundableOrders(q));
     }
 
     @GetMapping("/refundable/{soId}")

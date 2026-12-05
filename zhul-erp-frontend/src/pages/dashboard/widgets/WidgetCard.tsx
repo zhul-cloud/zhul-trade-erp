@@ -112,7 +112,7 @@ export const WidgetCard: React.FC<{
   period?: string;
   /** 口径说明，放进帮助图标 */
   help?: string;
-  /** 标题行右侧的说明（如「共 16 件」「全部正常 · 截至 16:40」），dot 为前面的状态圆点颜色 */
+  /** 标题行右侧的说明（如「共 16 件」「4 项正常 · 截至 16:40」），dot 为前面的状态圆点颜色 */
   note?: React.ReactNode;
   dot?: string;
   extra?: React.ReactNode;

@@ -1,4 +1,4 @@
-import { Link, useAccess } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import { App, Button } from 'antd';
 import {
   ArrowUpRight,
@@ -164,9 +164,12 @@ const NeedContent: React.FC<{
         '商品资料核对',
         facts ? '资料待核' : '已核对',
         facts && (
-          <Link to={`/product/products/${t.productId}`}>
-            <Button icon={<ArrowUpRight size="1em" />}>去核对资料</Button>
-          </Link>
+          <Button
+            icon={<ArrowUpRight size="1em" />}
+            onClick={() => history.push(`/product/products/${t.productId}`)}
+          >
+            去核对资料
+          </Button>
         ),
       )}
       {content.length > 0 && !canAi && (

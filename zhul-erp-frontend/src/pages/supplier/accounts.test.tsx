@@ -79,3 +79,32 @@ it.each([
   expect(payload?.[0].bankName).toBe('招商银行上海张江支行');
   expect(payload?.[0].payeeIdNo).toBe(ID_NO);
 });
+
+/** UI-139：货代页用同一个组件，说明里写「货代」，不照搬「供应商」 */
+it('说明文字按传入的主体叫法写', () => {
+  const { unmount } = render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(AccountListEditor, {
+        value: [],
+        supplierName: '顺丰国际',
+        subjectLabel: '货代',
+      }),
+    ),
+  );
+  expect(screen.getByText(/对公账户户名默认取货代名称/)).toBeTruthy();
+  expect(screen.queryByText(/供应商/)).toBeNull();
+  unmount();
+  render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(AccountListEditor, {
+        value: [],
+        supplierName: '深圳华强',
+      }),
+    ),
+  );
+  expect(screen.getByText(/对公账户户名默认取供应商名称/)).toBeTruthy();
+});

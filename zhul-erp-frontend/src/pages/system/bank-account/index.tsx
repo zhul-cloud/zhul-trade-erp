@@ -32,6 +32,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { UnitPill, UnitSelect, useBusinessUnits } from '@/utils/businessUnit';
+import { usePaymentMethods } from '@/utils/dict';
 import { liveRequests } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -64,6 +65,10 @@ const AccountModal: React.FC<{
   // 支付宝、微信只有对私账户能选；只填账户名称和账号
   const wallet =
     accountType === ACCOUNT_TYPE.PRIVATE && channel !== PAY_CHANNEL.BANK;
+  // 平台账户（对公）：选收款平台，账号为店铺账号（选填），不填银行信息
+  const platform =
+    accountType !== ACCOUNT_TYPE.PRIVATE && channel === PAY_CHANNEL.PLATFORM;
+  const onlineMethods = usePaymentMethods(true);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -90,7 +95,8 @@ const AccountModal: React.FC<{
   const submit = async () => {
     const raw = await form.validateFields();
     const values: SaveBankAccount =
-      raw.accountType === ACCOUNT_TYPE.PRIVATE
+      raw.accountType === ACCOUNT_TYPE.PRIVATE ||
+      raw.payChannel === PAY_CHANNEL.PLATFORM
         ? raw
         : { ...raw, payChannel: PAY_CHANNEL.BANK };
     setBusy(true);
@@ -131,17 +137,63 @@ const AccountModal: React.FC<{
               name="accountType"
               label="账户类型"
               rules={[{ required: true, message: '请选择账户类型' }]}
-              extra="对私账户（如法人个人账户）用于私对私付款，不能设为默认"
-              style={{ gridColumn: '1 / -1' }}
+              extra={
+                accountType === ACCOUNT_TYPE.PRIVATE
+                  ? '对私账户（如法人个人账户）用于私对私付款，不能设为默认'
+                  : undefined
+              }
+              // 对公账户时和「渠道」并排（原型 P2）
+              style={{
+                gridColumn:
+                  accountType === ACCOUNT_TYPE.PRIVATE ? '1 / -1' : undefined,
+              }}
             >
               <Radio.Group
                 optionType="button"
+                onChange={() =>
+                  form.setFieldsValue({ payChannel: PAY_CHANNEL.BANK })
+                }
                 options={[
                   { value: ACCOUNT_TYPE.PUBLIC, label: '对公账户' },
                   { value: ACCOUNT_TYPE.PRIVATE, label: '对私账户' },
                 ]}
               />
             </Form.Item>
+            {accountType !== ACCOUNT_TYPE.PRIVATE && (
+              <Form.Item name="payChannel" label="渠道">
+                <Radio.Group
+                  optionType="button"
+                  onChange={(e) =>
+                    form.setFieldsValue({
+                      bankName: '',
+                      platformMethod:
+                        e.target.value === PAY_CHANNEL.PLATFORM
+                          ? onlineMethods[0]?.code
+                          : undefined,
+                    })
+                  }
+                  options={[PAY_CHANNEL.BANK, PAY_CHANNEL.PLATFORM].map(
+                    (v) => ({ value: v, label: PAY_CHANNEL_NAMES[v] }),
+                  )}
+                />
+              </Form.Item>
+            )}
+            {platform && (
+              <Form.Item
+                name="platformMethod"
+                label="收款平台"
+                extra="登记这个平台、币种、事业部的收款时，自动带出默认账户"
+                rules={[{ required: true, message: '请选择收款平台' }]}
+                style={{ gridColumn: '1 / -1' }}
+              >
+                <Select
+                  options={onlineMethods.map((m) => ({
+                    value: m.code,
+                    label: m.name,
+                  }))}
+                />
+              </Form.Item>
+            )}
             {accountType === ACCOUNT_TYPE.PRIVATE && (
               <Form.Item
                 name="payChannel"
@@ -188,7 +240,7 @@ const AccountModal: React.FC<{
                 options={CURRENCIES.map((c) => ({ value: c, label: c }))}
               />
             </Form.Item>
-            {!wallet && (
+            {!wallet && !platform && (
               <Form.Item name="swiftCode" label="SWIFT Code">
                 <Input maxLength={11} placeholder="CHASSGSGXXX" />
               </Form.Item>
@@ -196,9 +248,9 @@ const AccountModal: React.FC<{
             <Form.Item
               name="bankName"
               label="银行名称"
-              rules={[{ required: true, message: '请填写银行名称' }]}
+              rules={[{ required: !platform, message: '请填写银行名称' }]}
               style={{ gridColumn: 'span 2' }}
-              hidden={wallet}
+              hidden={wallet || platform}
             >
               <Input
                 maxLength={128}
@@ -214,10 +266,16 @@ const AccountModal: React.FC<{
             </Form.Item>
             <Form.Item
               name="accountNo"
-              label={wallet ? `${PAY_CHANNEL_NAMES[channel]}账号` : '账号'}
+              label={
+                platform
+                  ? '店铺账号'
+                  : wallet
+                    ? `${PAY_CHANNEL_NAMES[channel]}账号`
+                    : '账号'
+              }
               rules={[
-                { required: true, message: '请填写账号' },
-                wallet
+                { required: !platform, message: '请填写账号' },
+                wallet || platform
                   ? {
                       pattern: /^[A-Za-z0-9 @._-]{4,64}$/,
                       message: '填手机号或邮箱，4–64 位',
@@ -230,7 +288,7 @@ const AccountModal: React.FC<{
             >
               <Input maxLength={64} />
             </Form.Item>
-            {!wallet && (
+            {!wallet && !platform && (
               <>
                 <Form.Item name="country" label="国家 / 地区">
                   <Input maxLength={64} placeholder="Singapore" />
@@ -304,8 +362,12 @@ const BankAccountPage: React.FC = () => {
     }
   };
 
+  // 币种缺口只看银行账户：平台账户不能当 PI 的收款银行
+  const bankRows = (rows ?? []).filter(
+    (r) => r.payChannel !== PAY_CHANNEL.PLATFORM,
+  );
   const missing = CURRENCIES.filter(
-    (c) => !(rows ?? []).some((r) => r.currencyCode === c && r.enabled),
+    (c) => !bankRows.some((r) => r.currencyCode === c && r.enabled),
   );
   // 有事业部时：其他事业部已有、本事业部还没有的币种
   const unitMissing = bu.enabled
@@ -315,8 +377,8 @@ const BankAccountPage: React.FC = () => {
           name: u.name,
           list: CURRENCIES.filter(
             (c) =>
-              (rows ?? []).some((r) => r.currencyCode === c && r.enabled) &&
-              !(rows ?? []).some(
+              bankRows.some((r) => r.currencyCode === c && r.enabled) &&
+              !bankRows.some(
                 (r) =>
                   r.currencyCode === c &&
                   r.enabled &&
@@ -368,7 +430,8 @@ const BankAccountPage: React.FC = () => {
     {
       title: '类型',
       dataIndex: 'accountType',
-      width: 90,
+      // 放得下「对私 · 支付宝」标签（76 + 左右内边距）
+      width: 116,
       render: (v: number, r: BankAccount) =>
         v === ACCOUNT_TYPE.PRIVATE ? (
           // 账户类型是属性：对公蓝、对私紫，和应付、付款记录同色（D75）
@@ -378,6 +441,8 @@ const BankAccountPage: React.FC = () => {
               ? ` · ${PAY_CHANNEL_NAMES[r.payChannel]}`
               : ''}
           </Pill>
+        ) : r.payChannel === PAY_CHANNEL.PLATFORM ? (
+          <Pill tone="brown">平台</Pill>
         ) : (
           <Pill tone="blue">对公</Pill>
         ),

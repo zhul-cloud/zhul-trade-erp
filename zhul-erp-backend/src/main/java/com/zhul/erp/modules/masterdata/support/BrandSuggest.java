@@ -86,12 +86,12 @@ public final class BrandSuggest {
     }
 
     /** 只留字母、数字和汉字 */
-    static String alnum(String s) {
+    public static String alnum(String s) {
         return s.replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     /** 编辑距离（只用于短的品牌名） */
-    static int distance(String a, String b) {
+    public static int distance(String a, String b) {
         if (Math.abs(a.length() - b.length()) > 2) {
             return 3;
         }

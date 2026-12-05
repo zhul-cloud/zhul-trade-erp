@@ -146,4 +146,20 @@ public abstract class IntegrationTestBase {
         jdbc.update("delete from user_basic where id = ?", TEST_ACCOUNT_ID);
         jdbc.update("delete from account where id = ?", TEST_ACCOUNT_ID);
     }
+
+    /** 平台收款要的平台账户（BUS-115）：按 PI 或订单的租户、币种找这个收款平台的平台账户，没有就建一个 */
+    protected int platformAccount(String table, long id, String method) {
+        java.util.Map<String, Object> r = jdbc.queryForMap("select tenant_id, currency_code from " + table + " where id = ?", id);
+        int tenant = ((Number) r.get("tenant_id")).intValue();
+        String currency = (String) r.get("currency_code");
+        String find = "select min(id) from tenant_bank_account where tenant_id = ? and pay_channel = 4 and platform_method = ? "
+                + "and currency_code = ? and status = 1";
+        Integer found = jdbc.queryForObject(find, Integer.class, tenant, method, currency);
+        if (found != null) {
+            return found;
+        }
+        jdbc.update("insert into tenant_bank_account (tenant_id, account_type, pay_channel, platform_method, currency_code, bank_name, "
+                + "account_name, account_no, is_default, status) values (?, 1, 4, ?, ?, '平台', 'IT 平台账户', '', 1, 1)", tenant, method, currency);
+        return jdbc.queryForObject(find, Integer.class, tenant, method, currency);
+    }
 }

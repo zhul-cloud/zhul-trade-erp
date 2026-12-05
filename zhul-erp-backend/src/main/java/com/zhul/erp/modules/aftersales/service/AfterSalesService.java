@@ -329,30 +329,9 @@ public class AfterSalesService {
         if (AfterSalesConstants.REASON_INVESTIGATING.equals(reason)) {
             throw new BizException("结案时请确认最终原因与责任，不能是「调查中」");
         }
-        for (SalesReturnDO r : returnsOf(id)) {
-            if (r.getStatus() == AfterSalesConstants.RT_CONFIRMING || r.getStatus() == AfterSalesConstants.RT_PENDING) {
-                throw new BizException("销售退货单 " + r.getReturnNo() + " " + AfterSalesConstants.RT_STATUS_NAMES.get(r.getStatus()));
-            }
-        }
-        for (ReturnReceiptDO rr : receiptsOf(id)) {
-            if (rr.getStatus() == AfterSalesConstants.RR_RECEIVED) {
-                throw new BizException("退货入库单 " + rr.getReceiptNo() + " 还有数量没处理去向");
-            }
-        }
-        for (PurchaseReturnDO p : purchaseReturnsOf(id)) {
-            if (p.getStatus() == PurchaseReturnConstants.PENDING || p.getStatus() == PurchaseReturnConstants.SHIPPED) {
-                throw new BizException("采购退货单 " + p.getReturnNo() + " 还没完成");
-            }
-        }
-        for (RefundRequestDO q : requestsOf(id)) {
-            if (q.getStatus() == FinanceConstants.RQ_PENDING_RECEIPT || q.getStatus() == FinanceConstants.RQ_PENDING_APPROVAL
-                    || q.getStatus() == FinanceConstants.RQ_PENDING_FINANCE) {
-                throw new BizException("退款申请 " + q.getRequestNo() + " 还没处理完");
-            }
-        }
-        List<String> unshipped = replacementOrders.unshipped(id);
-        if (!unshipped.isEmpty()) {
-            throw new BizException("补发订单 " + String.join("、", unshipped) + " 还没出运");
+        List<AfterSalesVO.CloseBlocker> blockers = closeBlockers(id);
+        if (!blockers.isEmpty()) {
+            throw new BizException(blockers.stream().map(AfterSalesVO.CloseBlocker::getText).collect(Collectors.joining("；")));
         }
         a.setReasonCode(reason);
         a.setResult(req.getResult().trim());
@@ -365,6 +344,60 @@ public class AfterSalesService {
         logService.recordOperateLog(AfterSalesConstants.MENU, "售后单结案", null, Map.of("asNo", a.getAsNo(), "result", a.getResult()));
         followupHooks.afterSalesClosed(a);
         return detail(id);
+    }
+
+    /**
+     * 结案前要先办完的单据（spec sales/after-sales「结案」）：未完成的销售退货单、没处理去向的退货入库单、
+     * 未完成的采购退货单、没处理完的退款申请、还没出运的补发订单。详情页据此禁用「结案」并列出，结案时用同一套规则再查一次。
+     */
+    public List<AfterSalesVO.CloseBlocker> closeBlockers(Long id) {
+        return closeBlockers(id, returnsOf(id), receiptsOf(id), purchaseReturnsOf(id), requestsOf(id));
+    }
+
+    /** 同上；详情页已经查过的退货、入库、采购退货、退款申请直接传进来，不再各查一遍 */
+    private List<AfterSalesVO.CloseBlocker> closeBlockers(Long id, List<SalesReturnDO> returns, List<ReturnReceiptDO> receipts,
+                                                          List<PurchaseReturnDO> purchaseReturns, List<RefundRequestDO> requests) {
+        List<AfterSalesVO.CloseBlocker> out = new ArrayList<>(8);
+        for (SalesReturnDO r : returns) {
+            if (r.getStatus() == AfterSalesConstants.RT_CONFIRMING || r.getStatus() == AfterSalesConstants.RT_PENDING) {
+                String state = AfterSalesConstants.RT_STATUS_NAMES.get(r.getStatus());
+                out.add(blocker("SALES_RETURN", r.getId(), r.getReturnNo(), state, "销售退货单 " + r.getReturnNo() + " " + state));
+            }
+        }
+        for (ReturnReceiptDO rr : receipts) {
+            if (rr.getStatus() == AfterSalesConstants.RR_RECEIVED) {
+                out.add(blocker("RETURN_RECEIPT", rr.getId(), rr.getReceiptNo(), "还有数量没处理去向",
+                        "退货入库单 " + rr.getReceiptNo() + " 还有数量没处理去向"));
+            }
+        }
+        for (PurchaseReturnDO p : purchaseReturns) {
+            if (p.getStatus() == PurchaseReturnConstants.PENDING || p.getStatus() == PurchaseReturnConstants.SHIPPED) {
+                out.add(blocker("PURCHASE_RETURN", p.getId(), p.getReturnNo(), PurchaseReturnConstants.STATUS_NAMES.get(p.getStatus()),
+                        "采购退货单 " + p.getReturnNo() + " 还没完成"));
+            }
+        }
+        for (RefundRequestDO q : requests) {
+            if (q.getStatus() == FinanceConstants.RQ_PENDING_RECEIPT || q.getStatus() == FinanceConstants.RQ_PENDING_APPROVAL
+                    || q.getStatus() == FinanceConstants.RQ_PENDING_FINANCE) {
+                out.add(blocker("REFUND_REQUEST", q.getId(), q.getRequestNo(), FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()),
+                        "退款申请 " + q.getRequestNo() + " 还没处理完"));
+            }
+        }
+        for (SalesOrderDO o : replacementOrders.unshippedOrders(id)) {
+            out.add(blocker("REPLACEMENT", o.getId(), o.getSoNo(), replacementOrders.progressName(o),
+                    "补发订单 " + o.getSoNo() + " 还没出运"));
+        }
+        return out;
+    }
+
+    private static AfterSalesVO.CloseBlocker blocker(String type, Long id, String no, String state, String text) {
+        AfterSalesVO.CloseBlocker b = new AfterSalesVO.CloseBlocker();
+        b.setType(type);
+        b.setId(id);
+        b.setNo(no);
+        b.setState(state);
+        b.setText(text);
+        return b;
     }
 
     /** 发起补发（spec sales/after-sales「发起补发」）：锁售后单 → 建 0 元补发订单与采购需求 → 写跟进记录，同一事务 */
@@ -420,6 +453,9 @@ public class AfterSalesService {
         LambdaQueryWrapper<AfterSalesDO> w = scoped();
         if (q.getStatus() != null) {
             w.eq(AfterSalesDO::getStatus, q.getStatus());
+        }
+        if (q.getStatuses() != null && !q.getStatuses().isEmpty()) {
+            w.in(AfterSalesDO::getStatus, q.getStatuses());
         }
         if (q.getCustomerId() != null) {
             w.eq(AfterSalesDO::getCustomerId, q.getCustomerId());
@@ -577,7 +613,8 @@ public class AfterSalesService {
                                 .isNull(SalesReturnItemDO::getDeletedAt))
                 .stream().collect(Collectors.groupingBy(SalesReturnItemDO::getReturnId));
         // 一张销售退货单只有一张有效的退货入库单；作废后留着的作废单只在没有有效单时显示
-        Map<Long, ReturnReceiptDO> receipts = receiptsOf(id).stream()
+        List<ReturnReceiptDO> receiptRows = receiptsOf(id);
+        Map<Long, ReturnReceiptDO> receipts = receiptRows.stream()
                 .collect(Collectors.toMap(ReturnReceiptDO::getSalesReturnId, rr -> rr, (x, y) -> x.getStatus() == AfterSalesConstants.RR_VOID ? y : x));
         vo.setReturns(returns.stream().map(r -> {
             AfterSalesVO.ReturnBrief x = new AfterSalesVO.ReturnBrief();
@@ -604,7 +641,8 @@ public class AfterSalesService {
                         .isNull(SalesReturnDispositionDO::getDeletedAt));
         vo.setReturnCreditCny(disps.stream().map(SalesReturnDispositionDO::getCostCny).reduce(BigDecimal.ZERO, BigDecimal::add));
         vo.setReturnFreightCny(disps.stream().map(SalesReturnDispositionDO::getFreightCny).reduce(BigDecimal.ZERO, BigDecimal::add));
-        vo.setPurchaseReturns(purchaseReturnsOf(id).stream().map(p -> {
+        List<PurchaseReturnDO> purchaseReturns = purchaseReturnsOf(id);
+        vo.setPurchaseReturns(purchaseReturns.stream().map(p -> {
             ReturnVO.DocBrief b = new ReturnVO.DocBrief();
             b.setId(p.getId());
             b.setNo(p.getReturnNo());
@@ -612,7 +650,8 @@ public class AfterSalesService {
             b.setStatusName(PurchaseReturnConstants.STATUS_NAMES.get(p.getStatus()));
             return b;
         }).toList());
-        vo.setRequests(requestsOf(id).stream().map(q -> {
+        List<RefundRequestDO> requests = requestsOf(id);
+        vo.setRequests(requests.stream().map(q -> {
             AfterSalesVO.RequestBrief x = new AfterSalesVO.RequestBrief();
             x.setId(q.getId());
             x.setRequestNo(q.getRequestNo());
@@ -646,6 +685,8 @@ public class AfterSalesService {
         }).toList());
         vo.setExpenseCny(expenses.stream().map(ExpenseDO::getAmountCny).reduce(BigDecimal.ZERO, BigDecimal::add));
         vo.setReplacements(replacementOrders.briefs(id));
+        boolean active = a.getStatus() == AfterSalesConstants.AS_OPEN || a.getStatus() == AfterSalesConstants.AS_WAITING;
+        vo.setCloseBlockers(active ? closeBlockers(id, returns, receiptRows, purchaseReturns, requests) : List.of());
         return vo;
     }
 

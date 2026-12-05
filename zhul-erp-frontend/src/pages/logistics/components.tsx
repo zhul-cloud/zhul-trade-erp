@@ -13,6 +13,16 @@ export const LOGISTICS_PATHS = {
   salesOrder: (id: number) => `/sales/orders/${id}`,
 };
 
+/** 销售出库单状态（同后端 LogisticsConstants.OB_*） */
+export const OB_STATUS = {
+  PENDING: 1,
+  PACKED: 2,
+  HANDED: 3,
+  WITHDRAWN: 4,
+} as const;
+/** 出运单状态（同后端 LogisticsConstants.SH_*） */
+export const SH_STATUS = { PENDING: 1, SHIPPED: 2, VOID: 3 } as const;
+
 const tone =
   (meta: Record<number, Tone>) =>
   ({ value, children }: { value: number; children: React.ReactNode }) => (

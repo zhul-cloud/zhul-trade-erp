@@ -34,8 +34,8 @@ public class BankAccountController {
 
     @GetMapping("/options")
     @PreAuthorize("@perm.canAccessMenu('/sales/pi') or @perm.canAccessMenu('/finance/receipts') or @perm.canAccessMenu('/system/bank-account')")
-    public Result<List<BankAccountVO>> options() {
-        return Result.ok(service.enabledOptions());
+    public Result<List<BankAccountVO>> options(@RequestParam(defaultValue = "false") boolean includePlatform) {
+        return Result.ok(service.enabledOptions(includePlatform));
     }
 
     @GetMapping("/{id}")

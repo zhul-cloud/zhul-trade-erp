@@ -19,6 +19,8 @@ public class BankAccountDO extends BaseEntity {
     private Integer accountType;
     /** 付款渠道（1-银行卡、2-支付宝、3-微信）；支付宝、微信只用于对私 */
     private Integer payChannel;
+    /** 收款平台：平台账户对应的线上付款方式编码（如 ALIBABA_TA），其他渠道为空 */
+    private String platformMethod;
     private String currencyCode;
     private String bankName;
     private String accountName;

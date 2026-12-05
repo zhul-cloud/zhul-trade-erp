@@ -193,6 +193,8 @@ export interface ShipmentQuery {
   pageSize: number;
   keyword?: string;
   status?: number;
+  /** 供应商：按发货单所属采购订单的供应商筛 */
+  supplierId?: number;
 }
 
 export interface Discrepancy extends Audit {
@@ -477,8 +479,13 @@ export const receiptApi = {
     send<PageResult<Shipment>>('POST', `${GR}/pending`, q),
   counts: () => get<{ pending: number }>(`${GR}/counts`),
   shipment: (id: number) => get<ShipmentDetail>(`${GR}/shipments/${id}`),
-  page: (q: { page: number; pageSize: number; keyword?: string }) =>
-    send<PageResult<Receipt>>('POST', `${GR}/page`, q),
+  page: (q: {
+    page: number;
+    pageSize: number;
+    keyword?: string;
+    /** 供应商：按入库单所属采购订单的供应商筛 */
+    supplierId?: number;
+  }) => send<PageResult<Receipt>>('POST', `${GR}/page`, q),
   detail: (id: number) => get<ReceiptDetail>(`${GR}/${id}`),
   accept: (body: {
     shipmentId: number;
@@ -530,4 +537,20 @@ export const shootApi = {
     send<ShootDetail>('DELETE', `${SHOOT}/${id}/media/${attachmentId}`),
   skip: (id: number, reason: string) =>
     send<ShootDetail>('POST', `${SHOOT}/${id}/skip`, { reason }),
+  /** 这个型号已有、可以引用为营销图的图片 */
+  reusable: (id: number) => get<ShootReusable[]>(`${SHOOT}/${id}/reusable`),
+  reuse: (id: number, itemIds: number[]) =>
+    send<ShootDetail>('POST', `${SHOOT}/${id}/reuse`, { itemIds }),
+};
+
+/** 实拍任务可以引用的一张已有图片（素材库里同型号的验货照片、商品档案图片等） */
+export type ShootReusable = {
+  itemId: number;
+  category: number;
+  categoryName: string;
+  fileName: string;
+  url: string;
+  /** 已在这个任务的营销图里 */
+  added: boolean;
+  createTime: string;
 };

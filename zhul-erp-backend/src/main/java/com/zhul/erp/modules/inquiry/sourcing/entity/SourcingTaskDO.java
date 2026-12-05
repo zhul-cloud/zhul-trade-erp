@@ -31,6 +31,8 @@ public class SourcingTaskDO {
     private LocalDateTime completedAt;
     private Integer returnReason;
     private String returnNote;
+    /** 待业务核实（0/1）：采购以型号存疑退回、业务员还没核实；为 1 时在「已退回」，不参与分配 */
+    private Integer awaitingVerify;
     private Long returnedBy;
     private LocalDateTime returnedAt;
     /** 待业务处理的流转时间 */

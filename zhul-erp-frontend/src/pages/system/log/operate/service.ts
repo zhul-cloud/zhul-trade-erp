@@ -8,6 +8,8 @@ export interface OperateLogItem {
   result: 0 | 1;
   ip: string;
   operateTime: string;
+  /** 涉及的单据号（后端从操作内容里取，最多 3 个） */
+  docNos?: string[];
 }
 
 export interface OperateLogDetail extends OperateLogItem {

@@ -13,6 +13,7 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -625,9 +626,9 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
             ) : (
               <>
                 <Button onClick={() => ignore(selected)}>标为不是商品</Button>
-                <Button
-                  disabled={adoptable.length === 0 || busy}
-                  title={
+                <ReasonButton
+                  disabled={busy}
+                  disabledReason={
                     adoptable.length === 0
                       ? '选中的组还没有 AI 建议的型号'
                       : undefined
@@ -635,7 +636,7 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
                   onClick={adopt}
                 >
                   批量采纳{adoptable.length ? ` ${adoptable.length} 组` : ''}
-                </Button>
+                </ReasonButton>
                 <Button
                   type="primary"
                   icon={<Sparkles size={16} />}

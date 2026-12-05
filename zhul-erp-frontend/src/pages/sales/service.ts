@@ -458,6 +458,8 @@ export interface CandidateCustomer {
   customerName: string;
   country?: string;
   quotationCount: number;
+  /** 按型号搜到的客户：含这个型号的报价单张数（按名称搜到时为空） */
+  modelQuotationCount?: number;
 }
 
 export interface SavePi {
@@ -915,8 +917,10 @@ export interface BankOption {
   id: number;
   /** 账户类型：1-对公、2-对私 */
   accountType?: number;
-  /** 付款渠道：1-银行卡、2-支付宝、3-微信 */
+  /** 付款渠道：1-银行卡、2-支付宝、3-微信、4-平台 */
   payChannel?: number;
+  /** 收款平台：平台账户的线上付款方式编码 */
+  platformMethod?: string;
   currencyCode: string;
   bankName: string;
   accountName: string;
@@ -953,6 +957,8 @@ export interface ConfirmReceiptBody {
 
 export interface PlatformReceiptBody {
   paymentMethod: string;
+  /** 收款账户：这个收款平台、币种的平台账户 */
+  bankAccountId?: number;
   platformOrderNo: string;
   amount: number;
   platformFee?: number;
@@ -1003,8 +1009,12 @@ export const piApi = {
     }),
   candidateCustomers: (keyword?: string) =>
     get<CandidateCustomer[]>(`${PI}/candidates/customers`, { keyword }),
-  candidateQuotations: (customerId: number) =>
-    get<CandidateQuotation[]>(`${PI}/candidates/quotations`, { customerId }),
+  /** model：只列含这个型号的报价单 */
+  candidateQuotations: (customerId: number, model?: string) =>
+    get<CandidateQuotation[]>(`${PI}/candidates/quotations`, {
+      customerId,
+      model,
+    }),
   candidateQuotation: (quotationId: number) =>
     get<CandidateQuotation>(`${PI}/candidates/quotations/${quotationId}`),
   create: (items: { quotationItemId: number; quantity?: number }[]) =>
@@ -1448,5 +1458,9 @@ export const chainApi = {
 };
 
 export const bankOptionsApi = {
-  options: () => get<BankOption[]>('/api/v1/system/bank-accounts/options'),
+  /** includePlatform：含平台账户（登记平台收款、退款用）；其他地方只用银行账户（BUS-115） */
+  options: (includePlatform = false) =>
+    get<BankOption[]>('/api/v1/system/bank-accounts/options', {
+      includePlatform,
+    }),
 };

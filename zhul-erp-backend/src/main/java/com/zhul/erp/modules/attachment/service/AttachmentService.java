@@ -358,6 +358,18 @@ public class AttachmentService {
         }
     }
 
+    /**
+     * 把一个已有文件（另一条附件或素材的存储文件，见 MediaLibraryService.reusableFile）作为新附件挂到单据上，共用同一个存储文件；
+     * 校验数量上限。删除新附件只软删这一条记录，不影响原来的文件。
+     */
+    public void attachShared(BizAttachmentDO file, String ownerType, Long ownerId) {
+        requireOwnerType(ownerType);
+        insertCopy(file, ownerType, ownerId);
+        if (mapper.selectCount(owned(ownerType, List.of(ownerId))) > MAX_PER_OWNER.getOrDefault(ownerType, 20)) {
+            throw new BizException("每张单据最多 " + MAX_PER_OWNER.getOrDefault(ownerType, 20) + " 个附件");
+        }
+    }
+
     private void insertCopy(BizAttachmentDO a, String ownerType, Long ownerId) {
         BizAttachmentDO c = new BizAttachmentDO();
         c.setTenantId(a.getTenantId());

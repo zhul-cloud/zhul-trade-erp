@@ -55,7 +55,11 @@ import {
   useBusinessUnits,
 } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
-import { useDictTexts } from '@/utils/dict';
+import {
+  DICT_SOURCE_CHANNEL,
+  useDictOptions,
+  useDictTexts,
+} from '@/utils/dict';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
@@ -82,6 +86,14 @@ const num: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/** 抽屉表单两列栅格：同一行最多两个等宽字段，间距 16（规范「表单弹窗结构」） */
+const GRID2: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: 16,
+};
+/** 长字段占整行 */
+const SPAN2: React.CSSProperties = { gridColumn: '1 / -1' };
 
 interface AllocRow {
   soId?: number;
@@ -105,6 +117,9 @@ export const ExpenseDrawer: React.FC<{
   const [category, setCategory] = useState<string>();
   const categories = useDictTexts('expense_category');
   const [months, setMonths] = useState<number | null>(1);
+  // 获客渠道（12-04 反馈第 7 条）：算进这个渠道的获客投入，商机统计「投入产出」用
+  const [channel, setChannel] = useState<number>();
+  const { options: channelOptions } = useDictOptions(DICT_SOURCE_CHANNEL);
   const [date, setDate] = useState<Dayjs>(dayjs());
   const [payeeType, setPayeeType] = useState<number>(PAYEE.OTHER);
   const [supplierId, setSupplierId] = useState<number>();
@@ -175,6 +190,7 @@ export const ExpenseDrawer: React.FC<{
     setName(e?.name ?? '');
     setCategory(e?.category);
     setMonths(e?.amortizeMonths ?? 1);
+    setChannel(e?.sourceChannel || undefined);
     setDate(e ? dayjs(e.occurDate) : dayjs());
     setPayeeType(e?.payeeType ?? PAYEE.OTHER);
     setSupplierId(e?.supplierId);
@@ -281,6 +297,7 @@ export const ExpenseDrawer: React.FC<{
       name: name.trim(),
       category: category ?? (allocs.length ? 'ORDER' : 'OTHER'),
       amortizeMonths: months ?? 1,
+      sourceChannel: allocs.length ? 0 : (channel ?? 0),
       occurDate: date.format('YYYY-MM-DD'),
       payeeType,
       supplierId:
@@ -351,8 +368,9 @@ export const ExpenseDrawer: React.FC<{
             金额、币种、收款方、付款方式与发生日期不能修改，录错请作废后重新登记
           </Callout>
         )}
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 220 }}>
+        {/* 两列栅格：同一行最多两个等宽字段，收款方、付款方式这类长字段占整行（UI-139，规范「表单弹窗结构」） */}
+        <div style={GRID2}>
+          <div>
             {label('名称')}
             <Input
               status={errs.status('name')}
@@ -364,7 +382,7 @@ export const ExpenseDrawer: React.FC<{
             />
             {errs.error('name')}
           </div>
-          <div style={{ width: 160 }}>
+          <div>
             {label('费用类别')}
             <Select
               style={{ width: '100%' }}
@@ -377,7 +395,19 @@ export const ExpenseDrawer: React.FC<{
               }))}
             />
           </div>
-          <div style={{ width: 120 }}>
+          <div>
+            {label('发生日期')}
+            <DatePicker
+              value={date}
+              disabled={locked}
+              onChange={(d) => d && setDate(d)}
+              aria-label="发生日期"
+              disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+              allowClear={false}
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div>
             {label('分摊月数', false)}
             <InputNumber<number>
               min={1}
@@ -390,177 +420,178 @@ export const ExpenseDrawer: React.FC<{
               aria-label="分摊月数"
             />
           </div>
-          <div style={{ width: 180 }}>
-            {label('发生日期')}
-            <DatePicker
-              value={date}
-              disabled={locked}
-              onChange={(d) => d && setDate(d)}
-              aria-label="发生日期"
-              disabledDate={(d) => d.isAfter(dayjs(), 'day')}
-              allowClear={false}
-              style={{ width: '100%' }}
-            />
-          </div>
-        </div>
-        <div>
-          {label('收款方')}
-          <Space wrap>
-            <Select
-              style={{ width: 120 }}
-              value={payeeType}
-              disabled={locked}
-              onChange={setPayeeType}
-              aria-label="收款方类型"
-              options={[
-                { value: PAYEE.OTHER, label: '其他' },
-                { value: PAYEE.SUPPLIER, label: '供应商' },
-                { value: PAYEE.FORWARDER, label: '货代' },
-                { value: PAYEE.SHOP, label: '线上店铺' },
-              ]}
-            />
-            {locked &&
-              (payeeType === PAYEE.SUPPLIER ||
-                payeeType === PAYEE.FORWARDER) && (
-                <Input
-                  style={{ width: 280 }}
-                  value={supplierName}
-                  disabled
-                  aria-label={payeeType === PAYEE.FORWARDER ? '货代' : '供应商'}
-                />
-              )}
-            {!locked &&
-              (payeeType === PAYEE.SUPPLIER ||
-                payeeType === PAYEE.FORWARDER) && (
-                <SupplierPicker
-                  key={payeeType}
-                  forwarder={payeeType === PAYEE.FORWARDER}
-                  placeholder={
-                    payeeType === PAYEE.FORWARDER ? '搜索货代' : '搜索供应商'
-                  }
-                  value={supplierId}
-                  label={supplierName}
-                  aria-label={payeeType === PAYEE.FORWARDER ? '货代' : '供应商'}
-                  style={{ width: 280 }}
-                  onChange={(id, n) => {
-                    setSupplierId(id);
-                    setSupplierName(n);
-                  }}
-                />
-              )}
-            {payeeType === PAYEE.SHOP && (
-              <>
-                <Select
-                  style={{ width: 100 }}
-                  value={shopChannel}
-                  disabled={locked}
-                  onChange={setShopChannel}
-                  options={SHOP_CHANNELS}
-                  aria-label="店铺平台"
-                />
-                <Input
-                  style={{ width: 220 }}
-                  value={shopName}
-                  disabled={locked}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder="店铺名称"
-                  aria-label="店铺名称"
-                />
-              </>
-            )}
-            {payeeType === PAYEE.OTHER && (
-              <Input
-                style={{ width: 260 }}
-                value={payeeName}
-                disabled={locked}
-                onChange={(e) => setPayeeName(e.target.value)}
-                placeholder="如 顺丰"
-                aria-label="收款方名称"
-                maxLength={128}
+          {allocs.length === 0 && (
+            <div style={SPAN2}>
+              {label('获客渠道', false)}
+              <Select
+                id="expense-channel"
+                allowClear
+                style={{ width: '100%' }}
+                value={channel}
+                onChange={setChannel}
+                placeholder="不是获客投入可不选"
+                aria-label="获客渠道"
+                options={channelOptions}
               />
-            )}
-          </Space>
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-          <div style={{ width: 120 }}>
-            {label('币种')}
-            <Select
-              style={{ width: '100%' }}
-              value={currency}
-              disabled={locked}
-              onChange={setCurrency}
-              options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-              aria-label="币种"
-            />
-          </div>
-          <div style={{ width: 200 }}>
-            {label('金额')}
-            <InputNumber<number>
-              status={errs.status('amount')}
-              min={0.01}
-              precision={2}
-              disabled={locked}
-              style={{ width: '100%' }}
-              value={amount}
-              onChange={setAmount}
-              aria-label="金额"
-            />
-            {errs.error('amount')}
-          </div>
-        </div>
-        {bu.enabled && (
-          <div style={{ maxWidth: 420 }}>
-            {label('所属事业部')}
-            <UnitSelect
-              info={bu}
-              allowPublic
-              aria-label="所属事业部"
-              value={unit}
-              onChange={(v) => {
-                unitTouched.current = true;
-                setUnit(v);
-              }}
-              style={{ width: '100%' }}
-            />
-            <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
-              {allocs.length
-                ? '已分摊到订单型号：归属订单的事业部，这里的选择不生效'
-                : unit === PUBLIC_UNIT
-                  ? '公共费用每月按销售额比例分给各事业部'
-                  : '计入该事业部的直接费用，不分给其他事业部'}
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+                {amortizeHint(date, months ?? 1, amount, currency) ||
+                  '算进这个渠道的获客投入，用于商机统计的投入产出'}
+              </div>
+            </div>
+          )}
+          <div style={SPAN2}>
+            {label('收款方')}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Select
+                style={{ width: 120, flex: 'none' }}
+                value={payeeType}
+                disabled={locked}
+                onChange={setPayeeType}
+                aria-label="收款方类型"
+                options={[
+                  { value: PAYEE.OTHER, label: '其他' },
+                  { value: PAYEE.SUPPLIER, label: '供应商' },
+                  { value: PAYEE.FORWARDER, label: '货代' },
+                  { value: PAYEE.SHOP, label: '线上店铺' },
+                ]}
+              />
+              {locked &&
+                (payeeType === PAYEE.SUPPLIER ||
+                  payeeType === PAYEE.FORWARDER) && (
+                  <Input
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={supplierName}
+                    disabled
+                    aria-label={
+                      payeeType === PAYEE.FORWARDER ? '货代' : '供应商'
+                    }
+                  />
+                )}
+              {!locked &&
+                (payeeType === PAYEE.SUPPLIER ||
+                  payeeType === PAYEE.FORWARDER) && (
+                  <SupplierPicker
+                    key={payeeType}
+                    forwarder={payeeType === PAYEE.FORWARDER}
+                    placeholder={
+                      payeeType === PAYEE.FORWARDER ? '搜索货代' : '搜索供应商'
+                    }
+                    value={supplierId}
+                    label={supplierName}
+                    aria-label={
+                      payeeType === PAYEE.FORWARDER ? '货代' : '供应商'
+                    }
+                    style={{ flex: 1, minWidth: 0 }}
+                    onChange={(id, n) => {
+                      setSupplierId(id);
+                      setSupplierName(n);
+                    }}
+                  />
+                )}
+              {payeeType === PAYEE.SHOP && (
+                <>
+                  <Select
+                    style={{ width: 120, flex: 'none' }}
+                    value={shopChannel}
+                    disabled={locked}
+                    onChange={setShopChannel}
+                    options={SHOP_CHANNELS}
+                    aria-label="店铺平台"
+                  />
+                  <Input
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={shopName}
+                    disabled={locked}
+                    onChange={(e) => setShopName(e.target.value)}
+                    placeholder="店铺名称"
+                    aria-label="店铺名称"
+                  />
+                </>
+              )}
+              {payeeType === PAYEE.OTHER && (
+                <Input
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={payeeName}
+                  disabled={locked}
+                  onChange={(e) => setPayeeName(e.target.value)}
+                  placeholder="如 顺丰"
+                  aria-label="收款方名称"
+                  maxLength={128}
+                />
+              )}
             </div>
           </div>
-        )}
-        <div>
-          {label('付款方式')}
-          <Segmented<number>
-            value={method}
-            disabled={locked}
-            onChange={setMethod}
-            aria-label="付款方式"
-            options={[
-              { label: '公司对公', value: METHOD.COMPANY },
-              { label: '员工垫付', value: METHOD.ADVANCE },
-              { label: '私对私', value: METHOD.PRIVATE },
-            ]}
-          />
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
-            {method === METHOD.PRIVATE
-              ? '私对私保存后视为已付：同时生成应付单和私对私付款单，不进报销'
-              : method === METHOD.ADVANCE
-                ? '进入垫付人的待报销，凭证必传'
-                : '保存后生成应付，在应付单付款'}
+          <div>
+            {label('金额')}
+            <Space.Compact block>
+              <Select
+                style={{ width: 96, flex: 'none' }}
+                value={currency}
+                disabled={locked}
+                onChange={setCurrency}
+                options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+                aria-label="币种"
+              />
+              <InputNumber<number>
+                status={errs.status('amount')}
+                min={0.01}
+                precision={2}
+                disabled={locked}
+                style={{ flex: 1, minWidth: 0 }}
+                value={amount}
+                onChange={setAmount}
+                aria-label="金额"
+              />
+            </Space.Compact>
+            {errs.error('amount')}
+          </div>
+          {bu.enabled && (
+            <div>
+              {label('所属事业部')}
+              <UnitSelect
+                info={bu}
+                allowPublic
+                aria-label="所属事业部"
+                value={unit}
+                onChange={(v) => {
+                  unitTouched.current = true;
+                  setUnit(v);
+                }}
+                style={{ width: '100%' }}
+              />
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
+                {allocs.length
+                  ? '已分摊到订单型号：归属订单的事业部，这里的选择不生效'
+                  : unit === PUBLIC_UNIT
+                    ? '公共费用每月按销售额比例分给各事业部'
+                    : '计入该事业部的直接费用，不分给其他事业部'}
+              </div>
+            </div>
+          )}
+          <div style={SPAN2}>
+            {label('付款方式')}
+            <Segmented<number>
+              value={method}
+              disabled={locked}
+              onChange={setMethod}
+              aria-label="付款方式"
+              options={[
+                { label: '公司对公', value: METHOD.COMPANY },
+                { label: '员工垫付', value: METHOD.ADVANCE },
+                { label: '私对私', value: METHOD.PRIVATE },
+              ]}
+            />
+            <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
+              {method === METHOD.PRIVATE
+                ? '私对私保存后视为已付：同时生成应付单和私对私付款单，不进报销'
+                : method === METHOD.ADVANCE
+                  ? '进入垫付人的待报销，凭证必传'
+                  : '保存后生成应付，在应付单付款'}
+            </div>
           </div>
           {method === METHOD.PRIVATE && !editing && (
-            <div
-              style={{
-                display: 'flex',
-                gap: 14,
-                flexWrap: 'wrap',
-                marginTop: 12,
-              }}
-            >
-              <div style={{ flex: '1 1 100%' }}>
+            <>
+              <div>
                 {label('付款账户')}
                 <Select
                   status={errs.status('bank')}
@@ -580,6 +611,7 @@ export const ExpenseDrawer: React.FC<{
               <div>
                 {label('对方收款方式')}
                 <Segmented<number>
+                  block
                   value={payeeChannel}
                   onChange={setPayeeChannel}
                   aria-label="对方收款方式"
@@ -590,7 +622,7 @@ export const ExpenseDrawer: React.FC<{
                   ]}
                 />
               </div>
-              <div style={{ flex: 1, minWidth: 160 }}>
+              <div>
                 {label('户名')}
                 <Input
                   status={errs.status('payeeName')}
@@ -601,7 +633,7 @@ export const ExpenseDrawer: React.FC<{
                 />
                 {errs.error('payeeName')}
               </div>
-              <div style={{ flex: 1, minWidth: 180 }}>
+              <div>
                 {label('账号')}
                 <Input
                   status={errs.status('payeeNo')}
@@ -613,20 +645,23 @@ export const ExpenseDrawer: React.FC<{
                 />
                 {errs.error('payeeNo')}
               </div>
-            </div>
+            </>
           )}
           {method === METHOD.ADVANCE && (
-            <Select
-              style={{ width: 200, marginTop: 8 }}
-              placeholder="垫付人（默认自己）"
-              aria-label="垫付人"
-              allowClear
-              disabled={locked}
-              value={advanceUserId}
-              onChange={setAdvanceUserId}
-              options={users}
-              showSearch={{ optionFilterProp: 'label' }}
-            />
+            <div>
+              {label('垫付人', false)}
+              <Select
+                style={{ width: '100%' }}
+                placeholder="默认自己"
+                aria-label="垫付人"
+                allowClear
+                disabled={locked}
+                value={advanceUserId}
+                onChange={setAdvanceUserId}
+                options={users}
+                showSearch={{ optionFilterProp: 'label' }}
+              />
+            </div>
           )}
         </div>
         <div>
@@ -750,15 +785,18 @@ export const ExpenseDrawer: React.FC<{
             </div>
           )}
           {asOptions.length > 0 && (
-            <Select
-              allowClear
-              style={{ width: '100%', marginTop: 10 }}
-              placeholder="关联售后单（选填）：补寄运费、维修费等售后支出"
-              value={afterSalesId}
-              onChange={setAfterSalesId}
-              options={asOptions}
-              aria-label="关联售后单"
-            />
+            <div style={{ marginTop: 12 }}>
+              {label('关联售后单', false)}
+              <Select
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="补寄运费、维修费等售后支出"
+                value={afterSalesId}
+                onChange={setAfterSalesId}
+                options={asOptions}
+                aria-label="关联售后单"
+              />
+            </div>
           )}
         </div>
         {!editing && (
@@ -827,6 +865,25 @@ const initial = (): Filters => {
         ? undefined
         : Number(p.get('businessUnitId')),
   };
+};
+
+/**
+ * 分摊到每月的金额提示：按发生日期所在月起平摊，两位小数四舍五入，尾差记在最后一个月（与后端经营统计、渠道投入产出一致）。
+ * 只分 1 个月或还没填金额时返回空串。
+ */
+export const amortizeHint = (
+  date: Dayjs,
+  months: number,
+  amount: number | null,
+  currency: string,
+) => {
+  if (months <= 1 || !amount) return '';
+  const share = Math.round((amount * 100) / months) / 100;
+  const last = Math.round((amount - share * (months - 1)) * 100) / 100;
+  const end = date.add(months - 1, 'month');
+  return `${date.format('YYYY-MM')} 到 ${end.format('YYYY-MM')} 每月 ${formatAmount(share, currency)}${
+    last === share ? '' : `（最后一个月 ${formatAmount(last, currency)}）`
+  }`;
 };
 
 /** 财务管理 → 费用单：补发运费这类偶发成本，可以分摊到订单型号 */

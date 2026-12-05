@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -80,6 +81,9 @@ public class PayableQueryService {
         }
         if (q.getPayeeType() != null) {
             w.eq(PayableDO::getPayeeType, q.getPayeeType());
+        }
+        if (q.getSupplierId() != null) {
+            w.eq(PayableDO::getSupplierId, q.getSupplierId());
         }
         if (q.getStatus() != null) {
             w.eq(PayableDO::getStatus, q.getStatus());
@@ -204,6 +208,32 @@ public class PayableQueryService {
         }
         return payableMapper.selectList(base().eq(PayableDO::getSourceType, sourceType).in(PayableDO::getSourceId, sourceIds))
                 .stream().collect(Collectors.toMap(PayableDO::getSourceId, d -> toVo(d, null), (a, b) -> a));
+    }
+
+    /**
+     * 某供应商的未付合计，按币种（供应商详情页头）：未付、部分付款的应付单，每张 应付 − 已付（不小于 0）；
+     * 已关闭的、欠款（供应商欠我们的）不算。poIds 不为空时只算来源为这些采购订单的应付（只有采购订单菜单、没有应付管理的人，
+     * 按采购订单的数据权限），为空集合时返回空。金额原样相加，不舍入（应付金额入库时已是 2 位）
+     */
+    public Map<String, BigDecimal> unpaidBySupplier(Long supplierId, Collection<Long> poIds) {
+        if (poIds != null && poIds.isEmpty()) {
+            return Map.of();
+        }
+        LambdaQueryWrapper<PayableDO> w = base()
+                .select(PayableDO::getCurrencyCode, PayableDO::getAmount, PayableDO::getPaidAmount)
+                .eq(PayableDO::getSupplierId, supplierId)
+                .in(PayableDO::getStatus, FinanceConstants.STATUS_UNPAID, FinanceConstants.STATUS_PARTIAL);
+        if (poIds != null) {
+            w.eq(PayableDO::getSourceType, FinanceConstants.SOURCE_PURCHASE_ORDER).in(PayableDO::getSourceId, poIds);
+        }
+        Map<String, BigDecimal> out = new TreeMap<>();
+        for (PayableDO p : payableMapper.selectList(w)) {
+            BigDecimal unpaid = p.getAmount().subtract(p.getPaidAmount()).max(BigDecimal.ZERO);
+            if (unpaid.signum() > 0) {
+                out.merge(p.getCurrencyCode(), unpaid, BigDecimal::add);
+            }
+        }
+        return out;
     }
 
     /** 登记付款的可选收款方：有未付或欠款的 */

@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.framework.security.SecurityUtils;
@@ -93,7 +94,7 @@ public class FxSettlementService {
         if (req.getSettleDate().isAfter(LocalDate.now())) {
             throw new BizException("结汇日期不能晚于今天");
         }
-        BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
+        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
         if (!FxRates.CNY.equals(bank.getCurrencyCode())) {
             throw new BizException("入账账户须为人民币账户");
         }
@@ -172,9 +173,9 @@ public class FxSettlementService {
             touched.add(r);
         }
         refresh(open, rate);
-        docLogs.add(DocumentType.JH, s.getId(), "登记", currency + " " + amount.toPlainString()
-                + (fee.signum() > 0 ? "，手续费 " + currency + " " + fee.toPlainString() : "") + "，汇率 " + rate.toPlainString()
-                + "，入账 CNY " + amountCny.toPlainString() + "，分摊 " + touched.size() + " 笔收款单");
+        docLogs.add(DocumentType.JH, s.getId(), "登记", MoneyText.of(currency, amount)
+                + (fee.signum() > 0 ? "，手续费 " + MoneyText.of(currency, fee) : "") + "，汇率 " + rate.toPlainString()
+                + "，入账 " + MoneyText.of("CNY", amountCny) + "，分摊 " + touched.size() + " 笔收款单");
         logService.recordOperateLog(MENU, "登记结汇单", null, Map.of("settleNo", s.getSettleNo(), "amount", currency + " " + amount,
                 "amountCny", amountCny.toPlainString(), "rate", rate.toPlainString(), "receipts", touched.size()));
         return detail(s.getId());

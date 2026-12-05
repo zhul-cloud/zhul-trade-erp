@@ -6,7 +6,7 @@ import {
   ProFormTextArea,
   ProTable,
 } from '@ant-design/pro-components';
-import { useAccess } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import { App, Button, Input, Select } from 'antd';
 import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -128,7 +128,24 @@ const SeriesPage: React.FC = () => {
       search: false,
       width: 90,
       align: 'right',
-      render: (_, r) => <span className="num">{r.productCount}</span>,
+      // 商品数可点到商品档案并按这个系列筛好；为 0 时没有去处，按普通数字写（UI-139）。
+      // 带上品牌名、系列名：停用的品牌或系列不在商品档案的下拉选项里，靠名称补一个临时选项
+      render: (_, r) =>
+        r.productCount > 0 ? (
+          <Link
+            to={`/product/products?${new URLSearchParams({
+              brandId: String(r.brandId),
+              brandName: r.brandName,
+              seriesId: String(r.id),
+              seriesName: r.seriesName,
+            })}`}
+            className="zhul-link num"
+          >
+            {r.productCount}
+          </Link>
+        ) : (
+          <span className="num">0</span>
+        ),
     },
     {
       title: '状态',

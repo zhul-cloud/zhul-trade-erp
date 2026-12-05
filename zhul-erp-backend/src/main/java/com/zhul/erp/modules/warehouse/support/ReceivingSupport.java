@@ -36,6 +36,13 @@ public class ReceivingSupport {
 
     private static final int KEYWORD_LIMIT = 500;
 
+    /**
+     * 发货单、入库单按所属采购订单的供应商筛（这两张表没有供应商字段），给 LambdaQueryWrapper.apply 用：
+     * {0} 供应商 ID、{1} 租户 ID，都是参数绑定；子查询另经租户拦截器追加租户条件
+     */
+    public static final String PO_OF_SUPPLIER_SQL =
+            "po_id IN (SELECT id FROM purchase_order WHERE supplier_id = {0} AND tenant_id = {1})";
+
     private final PurchaseOrderMapper orderMapper;
     private final PurchaseOrderItemMapper itemMapper;
     private final PurchaseRequirementMapper requirementMapper;

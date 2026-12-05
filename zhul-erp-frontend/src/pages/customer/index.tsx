@@ -18,7 +18,6 @@ import {
   Plus,
   Search,
   Trash2,
-  Upload,
   Waves,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -586,17 +585,10 @@ const CustomerListPage: React.FC = () => {
     <div>
       <PageHeader
         help={HELP.page}
-        // 导入、导出、新增只属于「全部客户」页签：导出按这个页签的筛选条件
+        // 导出、新增只属于「全部客户」页签：导出按这个页签的筛选条件
         extra={
           tab === 'all' && (
             <>
-              <Tooltip title="批量导入即将上线">
-                <span>
-                  <Button type="text" icon={<Upload size={16} />} disabled>
-                    导入
-                  </Button>
-                </span>
-              </Tooltip>
               {canExport && (
                 <Button
                   type="text"

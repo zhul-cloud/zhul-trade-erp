@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -156,6 +157,33 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     public PageResult<PurchaseOrderListVO> page(PurchaseOrderPageQuery q) {
+        LambdaQueryWrapper<PurchaseOrderDO> w = pageWrapper(q);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = orderMapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        // 列表页统一规范：默认按更新时间倒序；表头排序时按所选列
+        String order = q.getSortField() != null && SORTS.containsKey(q.getSortField())
+                ? ListSort.orderBy(q.getSortField(), q.getSortOrder(), SORTS) : "ORDER BY update_time DESC, id DESC";
+        w.last(order + " LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toListVos(orderMapper.selectList(w)));
+    }
+
+    @Override
+    public long count(PurchaseOrderPageQuery q) {
+        return orderMapper.selectCount(pageWrapper(q));
+    }
+
+    @Override
+    public List<Long> visibleIdsOfSupplier(Long supplierId) {
+        return orderMapper.selectList(scoped().select(PurchaseOrderDO::getId).eq(PurchaseOrderDO::getSupplierId, supplierId))
+                .stream().map(PurchaseOrderDO::getId).toList();
+    }
+
+    /** 列表的筛选条件（含数据权限）：page 与 count 共用，数量与列表一致（供应商详情的往来单据） */
+    private LambdaQueryWrapper<PurchaseOrderDO> pageWrapper(PurchaseOrderPageQuery q) {
         int tenant = PiStore.tenantId();
         LambdaQueryWrapper<PurchaseOrderDO> w = scoped();
         if (q.getStatus() != null) {
@@ -247,17 +275,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = orderMapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        // 列表页统一规范：默认按更新时间倒序；表头排序时按所选列
-        String order = q.getSortField() != null && SORTS.containsKey(q.getSortField())
-                ? ListSort.orderBy(q.getSortField(), q.getSortOrder(), SORTS) : "ORDER BY update_time DESC, id DESC";
-        w.last(order + " LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toListVos(orderMapper.selectList(w)));
+        return w;
     }
 
     private List<PurchaseOrderListVO> toListVos(List<PurchaseOrderDO> rows) {
@@ -851,13 +869,13 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private static Snapshot snapshot(PurchaseOrderDO p) {
         String tax = Objects.equals(p.getInvoiceRequired(), 1)
                 ? "开票 " + p.getTaxPoint().stripTrailingZeros().toPlainString() + "%（开票金额 "
-                + (p.getInvoiceAmount() == null ? "按货款" : p.getInvoiceAmount().toPlainString()) + "）"
+                + (p.getInvoiceAmount() == null ? "按货款" : MoneyText.of(p.getCurrencyCode(), p.getInvoiceAmount())) + "）"
                 : "不开票";
         return new Snapshot(p.getCurrencyCode(), tax,
                 PurchaseConstants.PAY_METHOD_NAMES.getOrDefault(p.getPayMethod(), "未定"),
                 PaymentTerms.text(PaymentTerms.fromJson(p.getPaymentTerms())),
                 Objects.requireNonNullElse(p.getContractNo(), ""),
-                p.getContractAmount() == null ? "无" : p.getContractAmount().toPlainString());
+                p.getContractAmount() == null ? "无" : MoneyText.of(p.getCurrencyCode(), p.getContractAmount()));
     }
 
     private static boolean sameMoney(BigDecimal a, BigDecimal b) {
@@ -900,7 +918,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         feeMapper.insert(x);
         drafts.recalc(p);
         drafts.requireDiscountWithin(p);
-        String content = "添加优惠 " + feeName + " " + moneyText(p.getCurrencyCode(), x.getAmount());
+        String content = "添加优惠 " + feeName + " " + MoneyText.of(p.getCurrencyCode(), x.getAmount());
         logs.add(poId, "付款时登记优惠", content, currentUser.resolve());
         logService.recordOperateLog(PurchaseConstants.MENU_ORDER, "付款时登记优惠", null, Map.of("poNo", p.getPoNo(), "changes", content));
         payables.syncPurchaseOrder(poId);

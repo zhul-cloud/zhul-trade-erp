@@ -269,6 +269,54 @@ class ProductCandidateContractTest extends InquiryContractSupport {
     }
 
     @Test
+    void detailSuggestsSimilarExistingBrand_soReviewDoesNotCreateDuplicate() throws Exception {
+        loginAsAdmin("it_cand_admin");
+        String admin = token("it_cand_admin");
+        long qorvexa = brand("ITQorvexa Electric");
+        // 原文「ITQorvexa」不是品牌名也不是别名，但被「ITQorvexa Electric」包含：详情给出相近的已有品牌
+        jdbc.update("insert into product_candidate (tenant_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, 'ITQorvexa', 'itqorvexa', 'QX-1', 'QX1', 1, 1, 1)");
+        JsonNode d = ok(call(get(CAND + "/" + candidateOf("QX-1")), admin));
+        assertEquals(qorvexa, d.path("similarBrandId").asLong());
+        assertEquals("ITQorvexa Electric", d.path("similarBrandName").asText());
+        assertEquals("相近：ITQorvexa Electric（名称包含）", d.path("similarBrandText").asText());
+
+        // 找不到相近品牌的不给建议
+        jdbc.update("insert into product_candidate (tenant_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, 'ITZxqwv', 'itzxqwv', 'ZX-1', 'ZX1', 1, 1, 1)");
+        assertFalse(ok(call(get(CAND + "/" + candidateOf("ZX-1")), admin)).hasNonNull("similarBrandId"));
+
+        // 按建议设为别名后，原文成为该品牌的别名，不会多出一个品牌
+        ok(call(json(post(CAND + "/" + candidateOf("QX-1") + "/approve"),
+                write(Map.of("brandMode", "ALIAS", "brandId", qorvexa, "categoryId", servo))), admin));
+        assertEquals(0, jdbc.queryForObject("select count(*) from product_brand where brand_name = 'ITQorvexa'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(*) from product_brand_alias where brand_id = ? and alias = 'ITQorvexa'",
+                Integer.class, qorvexa));
+    }
+
+    @Test
+    void detailDoesNotPreselectAmbiguousSimilarBrand() throws Exception {
+        loginAsAdmin("it_cand_admin");
+        String admin = token("it_cand_admin");
+        brand("ITFujiq ITElectric");
+        brand("ITMitsuq ITElectric");
+        // 原文「ITElectric」同时被两个品牌包含：不默认选中任何一个，也不给提示（随便挑一个会写错平台别名）
+        jdbc.update("insert into product_candidate (tenant_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, 'ITElectric', 'itelectric', 'EL-1', 'EL1', 1, 1, 1)");
+        JsonNode d = ok(call(get(CAND + "/" + candidateOf("EL-1")), admin));
+        assertFalse(d.hasNonNull("similarBrandId"));
+        assertFalse(d.hasNonNull("similarBrandText"));
+
+        // 只被一个品牌包含、但不是它的首个单词（Contact → Phoenix Contact）：只提示、不默认选中
+        brand("ITPhoenixq ITContact");
+        jdbc.update("insert into product_candidate (tenant_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, 'ITContact', 'itcontact', 'CT-1', 'CT1', 1, 1, 1)");
+        JsonNode c = ok(call(get(CAND + "/" + candidateOf("CT-1")), admin));
+        assertFalse(c.hasNonNull("similarBrandId"));
+        assertEquals("相近：ITPhoenixq ITContact（名称包含）", c.path("similarBrandText").asText());
+    }
+
+    @Test
     void noCategorySortsAfterCategorized_andFilterByCategoryState() throws Exception {
         loginAsAdmin("it_cand_admin");
         String admin = token("it_cand_admin");

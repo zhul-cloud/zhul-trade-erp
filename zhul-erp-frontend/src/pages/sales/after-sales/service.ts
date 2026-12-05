@@ -17,6 +17,12 @@ export const DICT_REASON = 'after_sales_reason';
 export const DICT_SOLUTION = 'after_sales_solution';
 
 export const AS_STATUS = { OPEN: 1, WAITING: 2, CLOSED: 3, CANCELLED: 4 };
+/**
+ * 列表「未结案」视图（处理中 + 待客户确认）：只在前端的状态下拉里用，查询时换成 statuses。
+ * 默认看它：逾期、快到期的单可能在待客户确认（UI-139 第 4 批）
+ */
+export const AS_UNCLOSED = 0;
+export const AS_UNCLOSED_STATUSES = [AS_STATUS.OPEN, AS_STATUS.WAITING];
 /** 销售退货单：1-待确认、2-待入库、3-已入库、4-已作废 */
 export const TH_STATUS = { CONFIRMING: 1, PENDING: 2, RECEIVED: 3, VOID: 4 };
 export const TH_STATUS_TONE: Record<number, Tone> = {
@@ -78,9 +84,19 @@ export const RT_STATUS_TONE: Record<number, Tone> = {
   4: 'mute',
 };
 
-/** 等级短名：S1–S5 直接显示代码，待确认显示中文 */
-export const levelShort = (code?: string, name?: string) =>
-  code && code !== 'PENDING' ? code : (name ?? '待确认');
+/**
+ * 等级短名：S1–S5 直接显示代码；还没定（PENDING 或没有代码）写「等级待定」，
+ * 不写「待确认」，免得和状态「待客户确认」并排分不清（UI-139）。页头、处理时限卡、列表、销售订单售后卡共用
+ */
+export const levelShort = (code?: string | null) =>
+  code && code !== 'PENDING' ? code : '等级待定';
+
+/**
+ * 等级标签的文字：带「等级」前缀（「等级 S1」「等级待定」），和旁边的状态标签（「待客户确认」等）一眼分得开（UI-139）。
+ * 用在和状态标签并排的地方：售后详情页头、销售订单的售后卡。列表已有「等级」表头，单元格和正文句子（处理时限）仍用 levelShort
+ */
+export const levelTag = (code?: string | null) =>
+  code && code !== 'PENDING' ? `等级 ${code}` : '等级待定';
 
 export interface AfterSalesItem {
   id: number;
@@ -152,6 +168,8 @@ export interface AfterSales {
   cancelReason?: string;
   itemSummary?: string;
   editable: boolean;
+  /** 结案前要先办完的单据（处理中、待客户确认时后端才给）；不为空时不能结案 */
+  closeBlockers?: CloseBlocker[];
   items?: AfterSalesItem[];
   attachments?: Attachment[];
   logs?: AfterSalesLog[];
@@ -229,10 +247,27 @@ export interface ReplacementLine {
 
 export type DueState = 'OVERDUE' | 'SOON' | 'NORMAL';
 
+/** 挡住结案的单据（AfterSalesService.closeBlockers）；text 与结案被拒时的提示同一句 */
+export interface CloseBlocker {
+  type:
+    | 'SALES_RETURN'
+    | 'RETURN_RECEIPT'
+    | 'PURCHASE_RETURN'
+    | 'REFUND_REQUEST'
+    | 'REPLACEMENT';
+  id: number;
+  no: string;
+  /** 卡在哪：单据状态或要做的事 */
+  state?: string;
+  text: string;
+}
+
 export interface AfterSalesQuery {
   page: number;
   pageSize: number;
   status?: number;
+  /** 多个状态任一（「未结案」= 处理中、待客户确认）；和 status 同时给时两个条件都要满足 */
+  statuses?: number[];
   keyword?: string;
   customerId?: number;
   levelCode?: string;

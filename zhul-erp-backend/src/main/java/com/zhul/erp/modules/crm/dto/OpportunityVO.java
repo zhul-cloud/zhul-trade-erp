@@ -34,4 +34,13 @@ public class OpportunityVO {
     private String createBy;
     /** 历史迁移的单据（只读） */
     private Boolean migrated;
+    /** 结束原因（输单、无效）；24 为超期未确认（系统自动结束） */
+    private Integer closeReason;
+    private String closeReasonLabel;
+    /** 系统超期自动结束、还没补真实原因 */
+    private boolean pendingReason;
+    /** 进行中的商机：到这天还没赢单或输单，系统自动结束（首次接触 + 20 天） */
+    private LocalDate autoCloseOn;
+    /** 结束时间 */
+    private LocalDateTime closedAt;
 }

@@ -49,6 +49,7 @@ public class OpportunityController {
     private static final String VIEW_STATS = "@perm.canAccessMenu('/crm/opportunity-stats')";
 
     private final OpportunityService opportunityService;
+    private final com.zhul.erp.modules.crm.service.ChannelRoiService channelRoiService;
 
     @GetMapping("/stages")
     @PreAuthorize(VIEW)
@@ -77,7 +78,14 @@ public class OpportunityController {
         return Result.ok(opportunityService.stats(from, to, groupBy));
     }
 
-    @GetMapping("/{id}")
+    /** 渠道投入产出（12-04 反馈第 7 条）：一年里各获客渠道的投入、商机、成交毛利与 ROI，含按月明细 */
+    @GetMapping("/roi")
+    @PreAuthorize(VIEW_STATS)
+    public Result<com.zhul.erp.modules.crm.dto.ChannelRoiVO> roi(@RequestParam int year) {
+        return Result.ok(channelRoiService.of(year));
+    }
+
+        @GetMapping("/{id}")
     @PreAuthorize(VIEW)
     public Result<OpportunityDetailVO> detail(@PathVariable Long id) {
         return Result.ok(opportunityService.detail(id));
@@ -107,6 +115,14 @@ public class OpportunityController {
     @PreAuthorize("@perm.has('crm:opportunity:edit')")
     public Result<Void> close(@PathVariable Long id, @Valid @RequestBody CloseOpportunityRequest req) {
         opportunityService.close(id, req);
+        return Result.ok();
+    }
+
+    /** 补填超期自动结束的原因（12-04 反馈第 6 条） */
+    @PostMapping("/{id}/fill-reason")
+    @PreAuthorize("@perm.has('crm:opportunity:edit')")
+    public Result<Void> fillReason(@PathVariable Long id, @Valid @RequestBody CloseOpportunityRequest req) {
+        opportunityService.fillReason(id, req);
         return Result.ok();
     }
 

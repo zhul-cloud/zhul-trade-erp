@@ -150,6 +150,33 @@ export interface SupplierFormValues {
   }[];
 }
 
+/**
+ * 详情页的往来单据汇总（UI-139 第 4 批，原型 R46 方案 B）。某类单据没有查看权限时为 null（后端显式输出，不显示该页签）；
+ * 张数与各列表同一套条件和数据权限（采购订单、发货、采购退货按自己的数据范围）。
+ */
+export interface SupplierDealings {
+  /** 采购订单，全部状态 */
+  purchaseOrders?: number | null;
+  /** 在途订单：已下单、货还没全部合格入库（未发货、部分发货、已发货） */
+  openOrders?: number | null;
+  /** 有欠款的采购订单（采购订单列表付款筛选「有欠款」） */
+  creditOrders?: number | null;
+  /** 发货单，含已作废（同发货跟踪列表） */
+  shipments?: number | null;
+  /** 在途的发货单 */
+  inTransitShipments?: number | null;
+  /** 采购入库单 */
+  receipts?: number | null;
+  /** 付款单，不含已作废（同付款列表默认） */
+  payments?: number | null;
+  /** 已作废的付款单 */
+  voidPayments?: number | null;
+  /** 采购退货单，全部状态 */
+  purchaseReturns?: number | null;
+  /** 未付合计，按币种，只列大于 0 的；没有应付管理、也没有采购订单菜单时为空 */
+  unpaid?: { currencyCode: string; amount: number }[] | null;
+}
+
 export interface BizErrorInfo {
   errorCode?: string;
   message: string;
@@ -185,6 +212,13 @@ export const supplierApi = {
   /** 不存在或已删除时返回 null */
   get: (id: number) =>
     request<{ data: SupplierItem | null }>(`${BASE}/${id}`, {
+      method: 'GET',
+      ...quiet,
+    }).then((r) => r.data),
+
+  /** 往来单据汇总：页头的未付、在途订单与各页签的张数 */
+  dealings: (id: number) =>
+    request<{ data: SupplierDealings }>(`${BASE}/${id}/dealings-summary`, {
       method: 'GET',
       ...quiet,
     }).then((r) => r.data),

@@ -92,11 +92,10 @@ const UserPage: React.FC = () => {
   const [resetPwdUser, setResetPwdUser] = useState<UserItem | null>(null);
   const [pwdForm] = Form.useForm();
   const [stats, setStats] = useState<UserStats | null>(null);
-  /** 搜索条件：状态切换后立即查询，姓名、部门点「查询」才生效 */
+  /** 搜索条件：状态切换后立即查询，关键词、部门点「查询」才生效 */
   const [filters, setFilters] = useState<{
-    name?: string;
-    /** 关键词是一串数字时按手机号查（后端手机号要完整匹配），否则按姓名模糊查 */
-    phone?: string;
+    /** 姓名、用户名、手机号任一包含即可（UserServiceImpl.listUsers） */
+    keyword?: string;
     deptId?: number;
     status?: number;
   }>({});
@@ -460,12 +459,9 @@ const UserPage: React.FC = () => {
   const withCount = (label: string, n?: number) =>
     n ? `${label} · ${n}` : label;
   const search = () => {
-    const kw = keyword.trim();
-    const phone = /^\+?\d{5,}$/.test(kw);
     setFilters({
       ...filters,
-      name: !phone && kw ? kw : undefined,
-      phone: phone ? kw : undefined,
+      keyword: keyword.trim() || undefined,
       deptId: draftDept,
     });
   };
@@ -509,15 +505,12 @@ const UserPage: React.FC = () => {
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
       >
-        <FilterField
-          label="用户"
-          span={2}
-          help="姓名可输入一部分；手机号要输入完整"
-        >
+        {/* 提示已列全可搜范围（都可输入一部分），不加帮助图标 */}
+        <FilterField label="用户" span={2}>
           <Input
             allowClear
             prefix={<Search size={16} />}
-            placeholder="姓名或手机号"
+            placeholder="姓名、用户名、手机号"
             aria-label="用户"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}

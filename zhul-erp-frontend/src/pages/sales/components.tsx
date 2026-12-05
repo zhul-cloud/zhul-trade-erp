@@ -132,6 +132,24 @@ export const ReceiptStatusPill: React.FC<{ status?: number }> = ({
   status,
 }) => <StatusPill meta={RECEIPT_META} status={status} />;
 
+/**
+ * 水单的到账情况：有到账记录关联它为「已到账」；没有关联、但单据已收齐（登记到账时没选这张水单）为中性的「已收齐」，
+ * 不再写「待到账」，免得以为还有一笔钱没到（UI-139：订单已 100% 到账，两张水单仍是「待到账」）
+ */
+export const SlipStatusPill: React.FC<{ matched?: boolean; paid: boolean }> = ({
+  matched,
+  paid,
+}) =>
+  matched ? (
+    <Pill tone="green">已到账</Pill>
+  ) : paid ? (
+    <Pill tone="gray" title="款已收齐，这张水单没有关联到账记录">
+      已收齐
+    </Pill>
+  ) : (
+    <Pill tone="orange">待到账</Pill>
+  );
+
 export const OrderStatusPill: React.FC<{ status: number }> = ({ status }) => (
   <StatusPill meta={ORDER_META} status={status} />
 );

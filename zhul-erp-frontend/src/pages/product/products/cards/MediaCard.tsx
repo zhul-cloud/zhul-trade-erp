@@ -9,7 +9,6 @@ import {
   Progress,
   Radio,
   Space,
-  Upload,
 } from 'antd';
 import {
   ArrowDown,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { Dropzone } from '@/components/Dropzone';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { useBusy } from '@/utils/useBusy';
 import { EmptyHint } from '../../components/EmptyHint';
@@ -256,10 +256,9 @@ export const UploadModal: React.FC<{
             { value: 2, label: '视频' },
           ]}
         />
-        <Upload.Dragger
+        <Dropzone
           accept={mediaType === 1 ? '.jpg,.jpeg,.png,.webp' : '.mp4,.mov,.webm'}
           multiple={mediaType === 1}
-          showUploadList={false}
           disabled={uploading}
           beforeUpload={(f, fileList) => {
             // antd 对多选的每个文件都会调用一次 beforeUpload；fileList 是本次选择的全部文件，
@@ -267,16 +266,13 @@ export const UploadModal: React.FC<{
             if (fileList[0] === f) addFiles(fileList, mediaType);
             return false;
           }}
-        >
-          <p style={{ fontSize: 16, margin: '8px 0' }}>
-            <UploadIcon size="1em" /> 把文件拖到这里，或点击选择
-          </p>
-          <p style={{ color: palette.sub, fontSize: 13, margin: 0 }}>
-            {mediaType === 1
+          title={mediaType === 1 ? '点击或拖入图片' : '点击或拖入视频'}
+          hint={
+            mediaType === 1
               ? '支持 jpg、jpeg、png、webp，不超过 5MB，可一次选择多张'
-              : '支持 mp4、mov、webm，不超过 95MB'}
-          </p>
-        </Upload.Dragger>
+              : '支持 mp4、mov、webm，不超过 95MB'
+          }
+        />
         {files.length > 0 && (
           <div
             style={{

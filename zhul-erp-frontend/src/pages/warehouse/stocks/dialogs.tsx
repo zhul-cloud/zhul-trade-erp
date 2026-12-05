@@ -10,8 +10,9 @@ import {
   Skeleton,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { ExternalLink, Info, Undo2 } from 'lucide-react';
+import { ExternalLink, Undo2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import SupplierSelect from '@/pages/inquiry/my-tasks/SupplierSelect';
@@ -524,24 +525,10 @@ export const ReturnToSupplierModal: React.FC<{
             onChange={(e) => setRemark(e.target.value)}
           />
           {errs.error('remark')}
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              marginTop: 14,
-              padding: '10px 12px',
-              borderRadius: 10,
-              background: palette.inset,
-              color: palette.sub,
-              fontSize: 12,
-            }}
-          >
-            <Info size="1em" style={{ color: palette.link, marginTop: 2 }} />
-            <span>
-              生成采购退货单（来源「库存退回」，待寄出），这 {total || ''}{' '}
-              个显示为「退货待寄出」，不能再被取用；快递、运费和供应商退款在采购退货单上登记。
-            </span>
-          </div>
+          <Callout style={{ marginTop: 14 }}>
+            生成采购退货单（来源「库存退回」，待寄出），这 {total || ''}{' '}
+            个显示为「退货待寄出」，不能再被取用；快递、运费和供应商退款在采购退货单上登记。
+          </Callout>
         </>
       )}
     </Modal>

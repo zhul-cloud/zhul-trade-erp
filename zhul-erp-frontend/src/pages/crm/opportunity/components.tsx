@@ -1,4 +1,5 @@
 import { App } from 'antd';
+import dayjs from 'dayjs';
 import { Eye, FileImage, FileSpreadsheet } from 'lucide-react';
 import React from 'react';
 import { Panel } from '@/components/ListLayout';
@@ -50,6 +51,35 @@ export const StagePill: React.FC<{
     <Pill tone={tone} dot>
       {label}
     </Pill>
+  );
+};
+
+/** 进行中商机离自动结束不超过几天时用橙色提醒（与 17 天时发提醒一致） */
+const AUTO_CLOSE_WARN_DAYS = 3;
+
+/**
+ * 进行中商机的自动结束日（12-04 反馈第 6 条）：首次接触满 20 天还没赢单或输单，系统自动结束。
+ * 剩 3 天内橙色，其余灰色。
+ */
+export const AutoCloseHint: React.FC<{
+  on: string;
+  style?: React.CSSProperties;
+}> = ({ on, style }) => {
+  const { palette } = useAppTheme();
+  const left = dayjs(on).startOf('day').diff(dayjs().startOf('day'), 'day');
+  const warn = left <= AUTO_CLOSE_WARN_DAYS;
+  return (
+    <span
+      style={{
+        fontSize: 12,
+        color: warn ? palette.orange : palette.mute,
+        ...style,
+      }}
+    >
+      {left <= 0
+        ? '今晚自动结束'
+        : `${left} 天后自动结束（${dayjs(on).format('MM-DD')}）`}
+    </span>
   );
 };
 

@@ -94,6 +94,12 @@ public interface CustomerInquiryService {
     /** 业务员核实完被退回的存疑型号后清除提醒 */
     void markReviewed(Long id);
 
+    /** 询盘里等业务员核实的询价任务（采购以型号存疑退回） */
+    java.util.List<com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO> returnedTasks(Long id);
+
+    /** 业务员核实型号：填真实型号、补铭牌照片，任务回到待分配 */
+    void verifyReturned(Long id, com.zhul.erp.modules.inquiry.customerinquiry.dto.VerifyReturnedRequest req);
+
     void applyParseSuccess(Long aiTaskId, String outputJson);
 
     void applyParseFailure(Long aiTaskId, String errorMessage);

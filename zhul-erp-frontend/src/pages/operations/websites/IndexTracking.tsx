@@ -149,7 +149,12 @@ export const IndexSettingBody: React.FC<{
                       }}
                     >
                       服务账号密钥（选填，用于每天自动查收录）
-                      <HelpTip title="在 Google Cloud 建服务账号并下载 JSON 密钥，再把服务账号邮箱加为 Search Console 资源的用户（受限权限即可）。密钥加密保存，不会再显示。" />
+                      <HelpTip
+                        heading="服务账号密钥"
+                        title={
+                          '在 Google Cloud 建服务账号并下载 JSON 密钥，\n再把服务账号邮箱加为 Search Console 资源的用户（受限权限即可）。\n密钥加密保存，不会再显示。'
+                        }
+                      />
                     </span>
                     <div style={{ position: 'relative' }}>
                       <Input.TextArea

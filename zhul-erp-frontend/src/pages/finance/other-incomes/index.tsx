@@ -19,6 +19,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { KeywordInput } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -243,6 +244,7 @@ const OtherIncomePage: React.FC = () => {
     return v == null ? undefined : Number(v);
   });
   const [category, setCategory] = useState<string>();
+  const [keyword, setKeyword] = useState('');
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(rangeFromUrl);
   const [showVoid, setShowVoid] = useState(false);
   const [page, setPage] = useState(1);
@@ -259,12 +261,14 @@ const OtherIncomePage: React.FC = () => {
   const [draft, setDraft] = useState(() => ({
     unit: unitFilter,
     category: undefined as string | undefined,
+    keyword: '',
     range: rangeFromUrl(),
     showVoid: false,
   }));
   const apply = () => {
     setUnitFilter(draft.unit);
     setCategory(draft.category);
+    setKeyword(draft.keyword.trim());
     setRange(draft.range);
     setShowVoid(draft.showVoid);
     setPage(1);
@@ -278,6 +282,7 @@ const OtherIncomePage: React.FC = () => {
     const q = {
       businessUnitId: unitFilter,
       category,
+      keyword: keyword || undefined,
       dateFrom: range?.[0].format('YYYY-MM-DD'),
       dateTo: range?.[1].format('YYYY-MM-DD'),
       showVoid: showVoid || undefined,
@@ -302,7 +307,7 @@ const OtherIncomePage: React.FC = () => {
     } finally {
       if (current()) setLoading(false);
     }
-  }, [unitFilter, category, range, showVoid, page, pageSize, latest]);
+  }, [unitFilter, category, keyword, range, showVoid, page, pageSize, latest]);
 
   useEffect(() => {
     load();
@@ -411,12 +416,14 @@ const OtherIncomePage: React.FC = () => {
           const d = {
             unit: undefined,
             category: undefined,
+            keyword: '',
             range: recentRange(),
             showVoid: false,
           };
           setDraft(d);
           setUnitFilter(undefined);
           setCategory(undefined);
+          setKeyword('');
           setRange(d.range);
           setShowVoid(false);
           setPage(1);
@@ -453,6 +460,15 @@ const OtherIncomePage: React.FC = () => {
           </>
         }
       >
+        {/* 提示已列全可搜范围（OtherIncomeService：收入单号、说明），不加帮助图标 */}
+        <FilterField label="关键词" span={2}>
+          <KeywordInput
+            placeholder="收入单号、说明"
+            value={draft.keyword}
+            onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
+            onPressEnter={apply}
+          />
+        </FilterField>
         <FilterField label="收入日期" span={2}>
           <DatePicker.RangePicker
             style={{ width: '100%' }}

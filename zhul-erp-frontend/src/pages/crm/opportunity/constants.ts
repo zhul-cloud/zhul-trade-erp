@@ -29,6 +29,10 @@ export const LOST_REASONS = [
   { value: 19, label: '其他' },
 ];
 
+/** 超期未确认：首次接触满 20 天还没赢单或输单，系统自动结束（与后端 OpportunityConstants 一致） */
+export const REASON_AUTO_CLOSED = 24;
+export const AUTO_CLOSE_DAYS = 20;
+
 /** 输单后转入培育的默认天数（与系统参数 sales.followup.nurture.default-days 默认值一致） */
 export const NURTURE_DEFAULT_DAYS = 60;
 

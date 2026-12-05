@@ -16,6 +16,7 @@ import java.util.Map;
 import static com.zhul.erp.support.TestDates.today;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -105,6 +106,23 @@ class PiContractTest extends SalesContractSupport {
         JsonNode cands = ok(call(get(PI + "/candidates/quotations").param("customerId", String.valueOf(c)), admin));
         assertEquals(2, cands.size());
         assertEquals(b, cands.get(0).path("quotationId").asLong(), "按发送时间从新到旧");
+
+        // 按型号搜（12-04 反馈第 8 条）：客户名称没匹配时按报价单里的型号找客户，只列含这个型号的报价单
+        String model = cands.get(1).path("items").get(1).path("model").asText();
+        JsonNode byModel = ok(call(get(PI + "/candidates/customers").param("keyword", model.toLowerCase()), admin));
+        JsonNode hit = null;
+        for (JsonNode n : byModel) {
+            if (n.path("customerId").asLong() == c) {
+                hit = n;
+            }
+        }
+        assertNotNull(hit, "按型号搜到客户");
+        assertEquals(1, hit.path("modelQuotationCount").asInt());
+        JsonNode filtered = ok(call(get(PI + "/candidates/quotations").param("customerId", String.valueOf(c)).param("model", model), admin));
+        assertEquals(1, filtered.size());
+        assertEquals(a, filtered.get(0).path("quotationId").asLong());
+        JsonNode byName = ok(call(get(PI + "/candidates/customers").param("keyword", "Pacific"), admin)).get(0).path("modelQuotationCount");
+        assertTrue(byName.isNull() || byName.isMissingNode(), "按名称搜到的客户不带型号张数");
 
         JsonNode pi = ok(createPi(List.of(quotationItemIds(a).get(0), quotationItemIds(a).get(1), quotationItemIds(b).get(0))));
         JsonNode items = pi.path("version").path("items");

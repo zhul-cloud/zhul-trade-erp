@@ -6,11 +6,20 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Skeleton,
 } from 'antd';
-import { CircleCheck, Info, Search, TriangleAlert } from 'lucide-react';
+import {
+  CircleCheck,
+  Info,
+  ListChecks,
+  Search,
+  TriangleAlert,
+} from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { EmptyState } from '@/components/EmptyState';
+import { ReasonButton } from '@/components/ReasonButton';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
@@ -26,6 +35,9 @@ import {
 } from '../service';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
+/** 左侧客户、右侧报价单每页条数（12-04 反馈第 8 条：客户多时分页，不再一长串滚动） */
+const CUSTOMER_PAGE = 6;
+const QUOTATION_PAGE = 4;
 
 /** 选中的报价行 → 数量 */
 type Picked = Map<number, number>;
@@ -101,6 +113,12 @@ const QuotationLines: React.FC<{
               </div>
               <div style={{ fontSize: 12, color: palette.mute }}>
                 {[i.brand, i.category].filter(Boolean).join(' · ')}
+                {checked && i.inPiNo && (
+                  <span style={{ color: palette.orange }}>
+                    {' '}
+                    · 会和 {i.inPiNo} 重复开 PI
+                  </span>
+                )}
               </div>
             </div>
             <InputNumber
@@ -148,8 +166,13 @@ const NewPiModal: React.FC<{
   const { zhOf } = useCountries();
   const [customers, setCustomers] = useState<CandidateCustomer[]>();
   const [keyword, setKeyword] = useState('');
+  const [customerPage, setCustomerPage] = useState(1);
   const [customer, setCustomer] = useState<CandidateCustomer>();
   const [quotations, setQuotations] = useState<CandidateQuotation[]>();
+  const [quotationPage, setQuotationPage] = useState(1);
+  /** 按型号搜到的客户：右侧只显示匹配的型号，可以展开全部 */
+  const [model, setModel] = useState<string>();
+  const [showAll, setShowAll] = useState(false);
   const [picked, setPicked] = useState<Picked>(new Map());
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -165,32 +188,51 @@ const NewPiModal: React.FC<{
       live(piApi.candidateQuotation(quotationId))
         .then((q) => {
           setQuotations([q]);
-          // 默认带入全部未成交的型号
+          // 默认带入未成交、也不在别的 PI 里的型号：已在 PI 里的再勾就会重复开 PI（UI-139）
           setPicked(
             new Map(
               q.items
-                .filter((i) => !i.won)
+                .filter((i) => !i.won && !i.inPiNo)
                 .map((i) => [i.quotationItemId, i.quantity]),
             ),
           );
         })
         .catch((e) => setError(readBizError(e).message));
     } else {
-      setCustomers(undefined);
-      piApi
-        .candidateCustomers()
-        .then(setCustomers)
-        .catch((e) => setError(readBizError(e).message));
+      setKeyword('');
     }
     return cancel;
   }, [open, quotationId]);
 
+  // 按客户名称或型号搜，后端匹配（输入停顿 300ms 再查）
+  useEffect(() => {
+    if (!open || quotationId) return undefined;
+    const { live, cancel } = liveRequests();
+    setCustomers(undefined);
+    const timer = window.setTimeout(() => {
+      live(piApi.candidateCustomers(keyword.trim() || undefined))
+        .then((list) => {
+          setCustomers(list);
+          setCustomerPage(1);
+        })
+        .catch((e) => setError(readBizError(e).message));
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      cancel();
+    };
+  }, [open, quotationId, keyword]);
+
   const pickCustomer = (c: CandidateCustomer) => {
+    const m = c.modelQuotationCount ? keyword.trim() : undefined;
     setCustomer(c);
+    setModel(m);
+    setShowAll(false);
     setQuotations(undefined);
+    setQuotationPage(1);
     setPicked(new Map());
     piApi
-      .candidateQuotations(c.customerId)
+      .candidateQuotations(c.customerId, m)
       .then(setQuotations)
       .catch((e) => setError(readBizError(e).message));
   };
@@ -235,52 +277,73 @@ const NewPiModal: React.FC<{
 
   const mixed = currencies.length > 1;
   const single = quotationId ? quotations?.[0] : undefined;
-  const shownCustomers = (customers ?? []).filter(
-    (c) =>
-      !keyword.trim() ||
-      c.customerName?.toLowerCase().includes(keyword.trim().toLowerCase()),
+  // 按报价单开：未成交的型号都已在别的 PI 里
+  const unwon = single?.items.filter((i) => !i.won) ?? [];
+  const allInPi = unwon.length > 0 && unwon.every((i) => i.inPiNo);
+  const shownCustomers = (customers ?? []).slice(
+    (customerPage - 1) * CUSTOMER_PAGE,
+    customerPage * CUSTOMER_PAGE,
   );
+  const shownQuotations = (quotations ?? []).slice(
+    (quotationPage - 1) * QUOTATION_PAGE,
+    quotationPage * QUOTATION_PAGE,
+  );
+  /** 按型号搜到时只显示匹配的型号行 */
+  const visible = (q: CandidateQuotation): CandidateQuotation =>
+    model && !showAll
+      ? {
+          ...q,
+          items: q.items.filter((i) =>
+            i.model?.toLowerCase().includes(model.toLowerCase()),
+          ),
+        }
+      : q;
 
-  const quotationBlock = (q: CandidateQuotation) => (
-    <div
-      className="zhul-card"
-      key={q.quotationId}
-      style={{
-        padding: 14,
-      }}
-    >
+  const quotationBlock = (full: CandidateQuotation) => {
+    const q = visible(full);
+    return (
       <div
+        className="zhul-card"
+        key={q.quotationId}
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          marginBottom: 10,
+          padding: 14,
         }}
       >
-        <b style={{ color: palette.ink }}>{q.quotationNo}</b>
-        <Pill tone={q.status === 6 ? 'green' : 'info'} dot>
-          {q.statusName}
-        </Pill>
-        <span style={{ fontSize: 12, color: palette.mute }}>
-          {q.sentAt ? `${formatDateTime(q.sentAt).slice(0, 16)} 发送` : ''}
-        </span>
-        <span style={{ ...num, marginLeft: 'auto', color: palette.sub }}>
-          {formatAmount(q.totalAmount, q.currencyCode)}
-        </span>
-      </div>
-      <QuotationLines q={q} picked={picked} onChange={setPicked} />
-      {quotationId && q.fees.length > 0 && (
-        <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
-          <Info size="1em" /> 一并带入费用：
-          {q.fees
-            .map(
-              (f) => `${f.feeName} ${formatAmount(f.amount, q.currencyCode)}`,
-            )
-            .join('、')}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <b style={{ color: palette.ink }}>{q.quotationNo}</b>
+          <Pill tone={q.status === 6 ? 'green' : 'info'} dot>
+            {q.statusName}
+          </Pill>
+          <span style={{ fontSize: 12, color: palette.mute }}>
+            {q.sentAt ? `${formatDateTime(q.sentAt).slice(0, 16)} 发送` : ''}
+            {q.items.length < full.items.length &&
+              ` · 含 ${full.items.length} 个型号，这里只显示匹配的 ${q.items.length} 个`}
+          </span>
+          <span style={{ ...num, marginLeft: 'auto', color: palette.sub }}>
+            {formatAmount(q.totalAmount, q.currencyCode)}
+          </span>
         </div>
-      )}
-    </div>
-  );
+        <QuotationLines q={q} picked={picked} onChange={setPicked} />
+        {quotationId && q.fees.length > 0 && (
+          <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
+            <Info size="1em" /> 一并带入费用：
+            {q.fees
+              .map(
+                (f) => `${f.feeName} ${formatAmount(f.amount, q.currencyCode)}`,
+              )
+              .join('、')}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <Modal
@@ -307,15 +370,23 @@ const NewPiModal: React.FC<{
         <Button key="cancel" onClick={onClose}>
           取消
         </Button>,
-        <Button
+        <ReasonButton
           key="ok"
           type="primary"
           loading={busy}
-          disabled={picked.size === 0 || mixed}
+          disabledReason={
+            mixed
+              ? '选中的型号币种不同，一张 PI 只能用一种币种'
+              : picked.size === 0
+                ? allInPi
+                  ? '型号都已在 PI 中'
+                  : '先勾选要开 PI 的型号'
+                : undefined
+          }
           onClick={create}
         >
           生成草稿 PI
-        </Button>,
+        </ReasonButton>,
       ]}
     >
       {error ? (
@@ -329,6 +400,13 @@ const NewPiModal: React.FC<{
               取消勾选客户不要的型号、按客户确认的数量修改；单价默认取报价单售价，生成后在
               PI 上还能调整。
             </div>
+            {allInPi && (
+              <Callout style={{ marginBottom: 12 }}>
+                未成交的型号都已在{' '}
+                {[...new Set(unwon.map((i) => i.inPiNo))].join('、')}{' '}
+                中，不用再开 PI；再勾选会重复开 PI。
+              </Callout>
+            )}
             {quotationBlock(single)}
           </>
         )
@@ -345,21 +423,14 @@ const NewPiModal: React.FC<{
             <Input
               allowClear
               prefix={<Search size="1em" />}
-              placeholder="搜索客户"
+              placeholder="搜索客户名称或型号"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
             <div style={{ fontSize: 12, color: palette.mute }}>
               只列出有「已发送 / 部分成交」报价单的客户
             </div>
-            <div
-              style={{
-                display: 'grid',
-                gap: 6,
-                maxHeight: 460,
-                overflow: 'auto',
-              }}
-            >
+            <div style={{ display: 'grid', gap: 6 }}>
               {!customers ? (
                 <Skeleton active paragraph={{ rows: 5 }} />
               ) : shownCustomers.length === 0 ? (
@@ -397,7 +468,12 @@ const NewPiModal: React.FC<{
                         )}
                       </div>
                       <div style={{ fontSize: 12, color: palette.mute }}>
-                        {[zhOf(c.country), `${c.quotationCount} 张报价单`]
+                        {[
+                          zhOf(c.country),
+                          c.modelQuotationCount
+                            ? `${c.modelQuotationCount} 张报价单含这个型号`
+                            : `${c.quotationCount} 张报价单`,
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </div>
@@ -406,6 +482,22 @@ const NewPiModal: React.FC<{
                 })
               )}
             </div>
+            {(customers?.length ?? 0) > CUSTOMER_PAGE && (
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: palette.mute }}>
+                  共 {customers?.length} 个客户
+                </span>
+                <Pagination
+                  size="small"
+                  style={{ marginLeft: 'auto' }}
+                  current={customerPage}
+                  pageSize={CUSTOMER_PAGE}
+                  total={customers?.length}
+                  showSizeChanger={false}
+                  onChange={setCustomerPage}
+                />
+              </div>
+            )}
           </div>
           <div
             style={{
@@ -435,7 +527,33 @@ const NewPiModal: React.FC<{
                   的报价单（按发送时间从新到旧），可以跨多张报价单挑型号；没有费用行时默认加
                   Shipping Cost、Bank Charge 两行。
                 </div>
-                {quotations.map(quotationBlock)}
+                {shownQuotations.map(quotationBlock)}
+                {model && (
+                  <Button
+                    type="link"
+                    icon={<ListChecks size="1em" />}
+                    style={{ justifySelf: 'start', paddingInline: 0 }}
+                    onClick={() => setShowAll((v) => !v)}
+                  >
+                    {showAll ? '只显示匹配的型号' : '显示这些报价单的全部型号'}
+                  </Button>
+                )}
+                {quotations.length > QUOTATION_PAGE && (
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <span style={{ fontSize: 12, color: palette.mute }}>
+                      共 {quotations.length} 张报价单
+                    </span>
+                    <Pagination
+                      size="small"
+                      style={{ marginLeft: 'auto' }}
+                      current={quotationPage}
+                      pageSize={QUOTATION_PAGE}
+                      total={quotations.length}
+                      showSizeChanger={false}
+                      onChange={setQuotationPage}
+                    />
+                  </div>
+                )}
               </>
             )}
           </div>

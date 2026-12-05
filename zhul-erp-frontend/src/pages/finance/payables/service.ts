@@ -245,6 +245,8 @@ export interface PaymentQuery {
   currencyCode?: string;
   kind?: number;
   showVoid?: boolean;
+  /** 收款方为该供应商的付款 */
+  supplierId?: number;
 }
 
 export interface PaymentStats {

@@ -80,6 +80,8 @@ const SOURCING = 2;
 const DONE = 3;
 /** 待审核：任务下有兼职回价等采购负责人审核（不是任务状态，与后端 BOARD_TAB_REVIEW 一致） */
 const REVIEW = 5;
+/** 已退回：采购以型号存疑退回、等业务员核实（与后端 BOARD_TAB_RETURNED 一致），核实后自动回到待分配 */
+const RETURNED = 7;
 /** 已延后：待分配页签里的切换，与后端 BOARD_TAB_DEFERRED 一致 */
 const DEFERRED = 8;
 /** 全部：全部询价任务（含已报价、已关闭），只在前端使用，走 /all 接口 */
@@ -320,6 +322,11 @@ const SourcingBoardPage: React.FC = () => {
                 key: String(UNASSIGNED),
                 label: '待分配',
                 count: board.tabs?.unassigned ?? s.unassigned,
+              },
+              {
+                key: String(RETURNED),
+                label: '已退回',
+                count: board.tabs?.returned ?? 0,
               },
               {
                 key: String(SOURCING),
@@ -591,12 +598,16 @@ const SourcingBoardPage: React.FC = () => {
                       title={
                         tab === UNASSIGNED
                           ? '没有待分配的任务'
-                          : '没有询价中的任务'
+                          : tab === RETURNED
+                            ? '没有等核实的任务'
+                            : '没有询价中的任务'
                       }
                       description={
                         tab === UNASSIGNED
                           ? '业务员确认型号后，待询价的型号会按品牌拆成任务出现在这里。'
-                          : '分配出去的任务会出现在这里，可以改派或追加比价。'
+                          : tab === RETURNED
+                            ? '采购以「型号存疑」退回的任务在这里等业务员核实，核实后自动回到待分配。'
+                            : '分配出去的任务会出现在这里，可以改派或追加比价。'
                       }
                     />
                   </Card>
@@ -711,7 +722,8 @@ const SourcingBoardPage: React.FC = () => {
                               <LevelPill value={t.level} />
                               {t.urgent && <Pill tone="red">紧急</Pill>}
                               {t.returnReason > 0 &&
-                                t.status === UNASSIGNED && (
+                                t.status === UNASSIGNED &&
+                                !t.awaitingVerify && (
                                   <Pill tone="orange">被退回</Pill>
                                 )}
                               {t.selfSourcedBy && (
@@ -760,7 +772,18 @@ const SourcingBoardPage: React.FC = () => {
                               </Tooltip>
                             )}
                           </div>
-                          {tab === UNASSIGNED ? (
+                          {tab === RETURNED ? (
+                            <div style={{ display: 'grid', gap: 4 }}>
+                              <Pill tone="orange">待业务核实</Pill>
+                              <span
+                                style={{ color: palette.mute, fontSize: 12 }}
+                              >
+                                {t.returnedAt
+                                  ? `${dayjs(t.returnedAt).format('MM-DD HH:mm')} 退回`
+                                  : ''}
+                              </span>
+                            </div>
+                          ) : tab === UNASSIGNED ? (
                             <div style={{ display: 'grid', gap: 2 }}>
                               <span
                                 style={{ color: palette.mute, fontSize: 12 }}
@@ -794,7 +817,20 @@ const SourcingBoardPage: React.FC = () => {
                             </div>
                           )}
                           <div style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-                            {tab === UNASSIGNED ? (
+                            {tab === RETURNED ? (
+                              <Tooltip title={t.returnNote}>
+                                <span
+                                  style={{
+                                    color: palette.orange,
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {`${t.returnedByName ?? ''}退回：${t.returnReasonLabel ?? ''}${t.returnNote ? `，${t.returnNote}` : ''}`}
+                                </span>
+                              </Tooltip>
+                            ) : tab === UNASSIGNED ? (
                               <>
                                 <span
                                   style={{
@@ -842,6 +878,17 @@ const SourcingBoardPage: React.FC = () => {
                               onClick={() => setDetailId(t.id)}
                             >
                               看回价 / 定成本价
+                            </Button>
+                          ) : tab === RETURNED ? (
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                history.push(
+                                  `${PATHS.inquiries}/${t.customerInquiryId}`,
+                                )
+                              }
+                            >
+                              去询盘
                             </Button>
                           ) : (
                             canAssign && (

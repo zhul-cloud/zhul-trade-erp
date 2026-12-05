@@ -348,6 +348,10 @@ export interface BoardTask {
   returnReasonLabel?: string;
   returnNote?: string;
   returnedByName?: string;
+  /** 退回时间（已退回页签） */
+  returnedAt?: string;
+  /** 型号存疑退回、等业务员核实（已退回页签，不能分配） */
+  awaitingVerify?: boolean;
   /** 业务员自询的回价人 */
   selfSourcedBy?: string;
   recommendedId?: number;
@@ -396,6 +400,8 @@ export interface Board {
     review: number;
     done: number;
     deferred?: number;
+    /** 已退回：型号存疑、等业务员核实 */
+    returned?: number;
   };
   /** 「已延后」：同一询盘、延后到同一天的任务合成一行 */
   deferredGroups?: DeferredGroup[];
@@ -577,6 +583,8 @@ export interface SalesPending {
 /** 按型号退回前的预览 */
 export interface ReturnPreview {
   pendingReview: boolean;
+  /** 还有其他采购在比价：退回只是退出比价 */
+  othersActive?: boolean;
   rows: {
     itemId: number;
     model: string;
@@ -1019,6 +1027,12 @@ export const inquiryApi = {
   updateLevel: (id: number, level: number) =>
     send<void>('PUT', `${INQ}/${id}/level`, { level }),
   reviewed: (id: number) => send<void>('POST', `${INQ}/${id}/reviewed`),
+  /** 等业务员核实的询价任务（采购以型号存疑退回） */
+  returnedTasks: (id: number) =>
+    get<ReturnedTask[]>(`${INQ}/${id}/returned-tasks`),
+  /** 核实型号：填真实型号、补铭牌照片，任务回到待分配 */
+  verifyReturned: (id: number, data: VerifyReturnedPayload) =>
+    send<void>('POST', `${INQ}/${id}/verify-returned`, data),
 };
 
 export const boardApi = {
@@ -1134,9 +1148,51 @@ export interface ItemHistoryEntry {
   note?: string;
 }
 
+/** 询价任务的一条流转记录 */
+export interface TaskLog {
+  fromStatus: number;
+  fromStatusName?: string;
+  toStatus: number;
+  toStatusName?: string;
+  action: string;
+  note?: string;
+  operatorName?: string;
+  time: string;
+}
+
 export interface BoardTaskDetail {
   task: BoardTask;
   items: BoardTaskItem[];
+  /** 流转记录，新的在前 */
+  logs?: TaskLog[];
+}
+
+/** 询盘里等业务员核实的询价任务（采购以型号存疑退回） */
+export interface ReturnedTask {
+  taskId: number;
+  taskCode: string;
+  brand: string;
+  category?: string;
+  returnedByName?: string;
+  returnedAt?: string;
+  returnNote?: string;
+  items: {
+    itemId: number;
+    model: string;
+    actualModel?: string;
+    quantity?: number;
+    nameplates: { id: number; fileName: string }[];
+  }[];
+}
+
+export interface VerifyReturnedPayload {
+  taskId: number;
+  note?: string;
+  items: {
+    itemId: number;
+    actualModel?: string;
+    nameplates: { fileKey: string; fileName: string }[];
+  }[];
 }
 
 /** 待审核的一个型号：某位兼职采购提交的一批回价 */

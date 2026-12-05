@@ -90,6 +90,7 @@ public final class TenantTables {
             Map.entry("sourcing_assign_rule", Policy.PRIVATE),
             Map.entry("sourcing_import", Policy.PRIVATE),
             Map.entry("sourcing_item_handoff", Policy.PRIVATE),
+            Map.entry("sourcing_task_log", Policy.PRIVATE),
             Map.entry("sourcing_quote", Policy.PRIVATE),
             Map.entry("sourcing_task", Policy.PRIVATE),
             Map.entry("sc_demand_signal", Policy.PRIVATE),

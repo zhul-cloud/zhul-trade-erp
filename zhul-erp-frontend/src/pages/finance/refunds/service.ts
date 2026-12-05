@@ -98,6 +98,18 @@ export interface Refundable {
   defaultBankAccountId?: number;
 }
 
+/** 登记退款时可选的订单：有效且已有到账；refundable 为 0 表示已全部退完 */
+export interface RefundableOrder {
+  soId: number;
+  soNo: string;
+  customerId?: number;
+  customerName?: string;
+  currencyCode: string;
+  totalAmount: number;
+  received: number;
+  refundable: number;
+}
+
 export interface RefundTotals {
   afterSales: number;
   toCredit: number;
@@ -125,6 +137,12 @@ export const refundApi = {
   totals: (q: Omit<RefundQuery, 'page' | 'pageSize'>) =>
     get<RefundTotals>(`${BASE}/totals`, q),
   refundable: (soId: number) => get<Refundable>(`${BASE}/refundable/${soId}`),
+  /** 登记退款选订单：后端按「有效 + 已有到账」过滤，按订单号、PI 编号或客户搜索，分页 */
+  refundableOrders: (q: { keyword?: string; page: number; pageSize: number }) =>
+    get<{ total: number; records: RefundableOrder[] }>(
+      `${BASE}/refundable-orders`,
+      q,
+    ),
   create: (body: {
     soId: number;
     refundDate: string;

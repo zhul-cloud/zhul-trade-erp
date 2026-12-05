@@ -72,6 +72,8 @@ interface MetricData {
   /** 和上月比较的指标为 true；previous 为上月的数，没有数据为空（D59） */
   compared?: boolean;
   previous?: number | null;
+  /** 比较的基准期，如「上月同期」「上月全月」；为空为「上月」（UI-139） */
+  period?: string;
   /** 越高越好；只用于说明，不参与涨跌着色 */
   higherIsBetter?: boolean;
   link?: string;
@@ -183,16 +185,19 @@ export const fmt = (v: number | string | null | undefined, format?: Format) => {
 
 const go = (link?: string | null) => link && history.push(link);
 
+/** 比较的基准期：后端下发「上月同期」「上月全月」，旧数据没有时为「上月」 */
+export const periodOf = (m: Pick<MetricData, 'period'>) => m.period ?? '上月';
+
 /**
- * 算不出较上月时第三行写上月的数（上月为 0 算不出百分比），上月也没有数据时写明，
+ * 算不出较上月时第三行写上月的数（上月为 0 算不出百分比；月初前几天后端也不给百分比，UI-139），上月也没有数据时写明，
  * 数字卡始终是名称、数值、对比三行（2026-11-25 用户选对比图 R21 方案 B，D59）
  */
 export const previousHint = (m: MetricData) => {
   if (!m.compared || (m.delta !== null && m.delta !== undefined))
     return undefined;
   return m.previous === null || m.previous === undefined
-    ? '上月没有可比数据'
-    : `上月 ${fmt(m.previous, m.format)}`;
+    ? `${periodOf(m)}没有可比数据`
+    : `${periodOf(m)} ${fmt(m.previous, m.format)}`;
 };
 
 /** 较上月：百分比变化或百分点，按方向着色并配上下箭头（涨跌颜色见主题设置，higherIsBetter 不参与着色） */
@@ -201,7 +206,7 @@ const Delta: React.FC<{ m: MetricData }> = ({ m }) => {
   const sign = m.delta > 0 ? '+' : '';
   return (
     <DeltaText value={m.delta}>
-      较上月 {sign}
+      较{periodOf(m)} {sign}
       {m.delta}
       {m.deltaFormat === 'points' ? ' 个百分点' : '%'}
     </DeltaText>
@@ -814,6 +819,7 @@ export const MetricItem: React.FC<{ m: MetricData; bar?: number }> = ({
                 m.deltaFormat === 'points'
                   ? `${Math.abs(m.delta)} 个百分点`
                   : `${Math.abs(m.delta)}%`,
+              suffix: `较${periodOf(m)}`,
             }
       }
       alert={alert}
