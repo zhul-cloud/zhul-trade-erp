@@ -474,33 +474,30 @@ const PiList: React.FC = () => {
             新建 PI
           </Button>
         }
-        summary={
-          stats
-            ? [
-                {
-                  key: 'received',
-                  label: '本月到账人民币',
-                  help: HELP.monthReceived,
-                  value: stats.monthReceivedCny,
-                  currency: 'CNY',
-                  sub:
-                    Number(stats.monthReceivedUsd) > 0
-                      ? `其中美元 ${formatAmount(stats.monthReceivedUsd, 'USD')}`
-                      : undefined,
-                },
-                {
-                  key: 'orders',
-                  label: '本月转订单',
-                  help: HELP.monthOrders,
-                  value: stats.monthOrderCount,
-                  sub:
-                    stats.monthOrderUnpaid > 0
-                      ? `凭水单先转、还未到账 ${stats.monthOrderUnpaid} 张`
-                      : undefined,
-                },
-              ]
-            : undefined
-        }
+        // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现（UI-139 C15）
+        summary={[
+          {
+            key: 'received',
+            label: '本月到账人民币',
+            help: HELP.monthReceived,
+            value: stats?.monthReceivedCny,
+            currency: 'CNY',
+            sub:
+              stats && Number(stats.monthReceivedUsd) > 0
+                ? `其中美元 ${formatAmount(stats.monthReceivedUsd, 'USD')}`
+                : undefined,
+          },
+          {
+            key: 'orders',
+            label: '本月转订单',
+            help: HELP.monthOrders,
+            value: stats?.monthOrderCount,
+            sub:
+              stats && stats.monthOrderUnpaid > 0
+                ? `凭水单先转、还未到账 ${stats.monthOrderUnpaid} 张`
+                : undefined,
+          },
+        ]}
       />
       <Form
         form={form}

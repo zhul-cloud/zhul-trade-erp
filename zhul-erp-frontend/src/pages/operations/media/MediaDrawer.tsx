@@ -104,6 +104,8 @@ export const MediaGrid: React.FC<{
       {items.map((i) => {
         const key = itemKey(i);
         const thumb = i.kind === 1 ? previews[key] : undefined;
+        /** 这张素材有「用于发品」开关（文件不能用于发品） */
+        const listingSwitch = i.listingAllowed && i.kind !== 3;
         return (
           <div
             className="zhul-card"
@@ -194,8 +196,11 @@ export const MediaGrid: React.FC<{
                 <span style={{ color: palette.ink, fontWeight: 600 }}>
                   {i.categoryName}
                 </span>
-                {!i.canSend && <Pill tone="mute">仅内部</Pill>}
-                {i.forListing && <Pill tone="green">用于发品</Pill>}
+                {/* 有编辑权限时下面的开关已写明可发客户、用于发品，卡片只留开关，不再重复标签（UI-139 第 7 批） */}
+                {!i.canSend && !onFlag && <Pill tone="mute">仅内部</Pill>}
+                {i.forListing && !(onFlag && listingSwitch) && (
+                  <Pill tone="green">用于发品</Pill>
+                )}
               </div>
               <div
                 style={{
@@ -231,7 +236,7 @@ export const MediaGrid: React.FC<{
                       <span>可发客户</span>
                     </Space>
                   </Tooltip>
-                  {i.listingAllowed && i.kind !== 3 && (
+                  {listingSwitch && (
                     <Space size={4}>
                       <Switch
                         size="small"

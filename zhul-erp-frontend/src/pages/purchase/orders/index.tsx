@@ -209,7 +209,8 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '状态 · 发货进度',
       dataIndex: 'status',
-      width: 190,
+      // 「逾期未发」默认多显示预计发货，按 1035 预算收 4（第二行「已发 120/500」加「逾期 12 天」约 150，放得下）
+      width: 186,
       render: (_: number, r) => <PoStatusCell row={r} />,
     },
     // 合计与付款并成一列：金额第一行、付款状态第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
@@ -223,28 +224,16 @@ const PurchaseOrderList: React.FC = () => {
       render: (_: number, r) => <PoAmountCell row={r} />,
     },
     {
-      title: '预计发货日期',
+      // 列名写「预计发货」、宽 100（只放一个日期）：「逾期未发」默认列 190+140+186+160+100+160+96=1032，不超 1035（UI-139 第 7 批复审）
+      title: '预计发货',
       dataIndex: 'expectedShipDate',
-      width: 130,
+      width: 100,
+      // 逾期天数已写在「状态」第二行（第 7 批），这里只把日期标成错误色，不再重复「已过 N 天」
       render: (v: string | null | undefined, r) =>
         v ? (
-          <div>
-            <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
-              {v}
-            </span>
-            {/* 逾期用错误色小字（status-colors.md「逾期 错误」），不用标签（标签 24 高会撑高行，D21） */}
-            {r.overdueDays ? (
-              <div
-                style={{
-                  fontSize: 12,
-                  lineHeight: '18px',
-                  color: palette.redInk,
-                }}
-              >
-                已过 {r.overdueDays} 天
-              </div>
-            ) : null}
-          </div>
+          <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
+            {v}
+          </span>
         ) : (
           <span style={{ color: palette.mute }}>—</span>
         ),
@@ -349,7 +338,8 @@ const PurchaseOrderList: React.FC = () => {
   ];
   const columnsSet = useColumnSettings('purchase-orders', columns, {
     hidden: [
-      '预计发货日期',
+      // 「逾期未发」视图要看预计发货日期：默认显示（UI-139 C11 按视图定默认列，第 7 批）
+      ...(filters.shipProgress === 'OVERDUE' ? [] : ['预计发货']),
       '型号 · 数量',
       '品牌',
       '品类',

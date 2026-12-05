@@ -278,6 +278,26 @@ describe('列表空状态：原因、默认视图为空（UI-139 C5、C6）', ()
     expect(screen.queryByRole('button', { name: /重\s*试/ })).toBeNull();
   });
 
+  it('无结果可再带一个下一步去处（UI-139 第 7 批）：放在「清空筛选」前', () => {
+    const onClear = jest.fn();
+    render(
+      h(
+        'div',
+        null,
+        listEmpty({
+          filtered: true,
+          keyword: 'HG-SN52',
+          noun: '询价记录',
+          onClear,
+          filteredAction: h('button', { type: 'button' }, '发起询价'),
+        }),
+      ),
+    );
+    expect(screen.getByText('没有符合条件的询价记录')).toBeTruthy();
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons).toEqual(['发起询价', '清空筛选']);
+  });
+
   it('默认视图为空：写结论并给「查看全部」，可再带一个下一步；出错优先', () => {
     const onShowAll = jest.fn();
     const { rerender } = render(

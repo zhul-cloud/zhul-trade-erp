@@ -122,6 +122,12 @@ const CategoryPage: React.FC = () => {
   const [draftIndustry, setDraftIndustry] = useState<string>();
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
+  /**
+   * 展开的一级品类（UI-139 第 7 批）：关键词或状态命中细分品类时自动展开它的一级品类，命中项不藏在收起的行里；
+   * 清掉条件后回到用户自己展开的那些
+   */
+  const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
+  const manualExpanded = useRef<readonly React.Key[]>([]);
 
   const columns: ProColumns<Category>[] = [
     {
@@ -450,9 +456,27 @@ const CategoryPage: React.FC = () => {
               data.push(children.length ? { ...rest, children } : rest);
             }
             setTotal(data.length);
+            // 有关键词时留下的细分品类都是命中项：展开带命中子项的一级品类。
+            // 只按状态筛时（第 7 批复审），一级品类本身不符、因细分品类命中才留下的也要展开（如筛「停用」时启用的上级），
+            // 其余保持用户自己展开的
+            const forced = data
+              .filter((c) => c.children?.length && !hit(c))
+              .map((c) => c.id);
+            setExpandedKeys(
+              keyword
+                ? data.filter((c) => c.children?.length).map((c) => c.id)
+                : [...new Set([...manualExpanded.current, ...forced])],
+            );
             return { data, total: data.length, success: true };
           }}
-          expandable={{ defaultExpandAllRows: false }}
+          expandable={{
+            expandedRowKeys: expandedKeys,
+            onExpandedRowsChange: (keys) => {
+              setExpandedKeys(keys);
+              if (!filters.keyword && filters.status === undefined)
+                manualExpanded.current = keys;
+            },
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={pager}
           locale={{

@@ -1500,6 +1500,52 @@ const x = <X size="1em" />;`,
     ])
       expect(rules(ok)).not.toContain('protable-alert:error');
   });
+  it('「重试」不指向关闭、取消或空函数（UI-139 第 7 批）', () => {
+    for (const bad of [
+      'const x = <ErrorHint message={error} onRetry={onClose} />;',
+      'const x = <ErrorState message={e} onRetry={props.onCancel} />;',
+      'const x = <ErrorHint message={e} onRetry={() => onClose()} />;',
+      'const x = <ErrorHint message={e} onRetry={() => {}} />;',
+      'const x = <ErrorHint message={e} onRetry={handleCancel} />;',
+      'const x = listEmpty({ error, onRetry: closeDrawer, noun: "单" });',
+      'const x = <ErrorHint message={e} onRetry={noop} />;',
+      // 用 setter 关闭（第 7 批复审）
+      'const x = <ErrorHint message={e} onRetry={() => setOpen(false)} />;',
+      'const x = <ErrorHint message={e} onRetry={() => { setDrawerOpen(false); }} />;',
+    ])
+      expect(rules(bad)).toContain('retry-close:error');
+    for (const ok of [
+      'const x = <ErrorHint message={e} onRetry={load} />;',
+      'const x = <ErrorHint message={e} onRetry={() => setRetry((n) => n + 1)} />;',
+      'const x = <ErrorHint message={e} onRetry={() => load(1)} />;',
+      'const x = listEmpty({ error, onRetry: reload });',
+      // 名字里带 close 但不是关闭的取数函数
+      'const x = <ErrorHint message={e} onRetry={loadClosedOrders} />;',
+      // 打开再取数不是关闭
+      'const x = <ErrorHint message={e} onRetry={() => setOpen(true)} />;',
+    ])
+      expect(rules(ok)).not.toContain('retry-close:error');
+  });
+
+  it('页头指标始终渲染，不等数据到了才给数组（UI-139 C15）', () => {
+    for (const bad of [
+      'const x = <PageHeader summary={stats && [{ label: "a", value: stats.a }]} />;',
+      'const x = <PageHeader summary={stats ? [{ label: "a", value: stats.a }] : undefined} />;',
+      'const x = <PageHeader summary={(s ? items(s) : null)} />;',
+    ])
+      expect(rules(bad)).toContain('summary-late:error');
+    for (const ok of [
+      'const x = <PageHeader summary={[{ label: "a", value: stats?.a }]} />;',
+      'const x = <PageHeader summary={items(s)} />;',
+      // 按页签给、出错时不给
+      'const x = <PageHeader summary={view === "a" ? [{ label: "a", value: s?.a }] : undefined} />;',
+      'const x = <PageHeader summary={error ? undefined : [{ label: "a", value: s?.a }]} />;',
+      // 不是页头
+      'const x = <FoldSection summary={ready ? "已配置" : undefined} />;',
+    ])
+      expect(rules(ok)).not.toContain('summary-late:error');
+  });
+
   it('常规字重的状态色文字用深一档（UI-139 复打决定 2）', () => {
     for (const bad of [
       `const x = <span style={{ color: palette.green, fontSize: 12 }}>已到账</span>;`,
