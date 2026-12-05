@@ -126,4 +126,24 @@ class OrderTotalsTest {
         eq("0", z.getNetProfit());
         assertNull(z.getMarginRate());
     }
+
+    /** 算式合计 = 小计 + 费用 − 折扣，与 applyTotals 写入的合计一致（UI-139 第 7 批：详情用它核对存下的合计） */
+    @Test
+    void formulaTotal_matchesAppliedTotals_andToleratesNulls() {
+        SalesOrderItemDO a = item(20, "18.50", "100", true);
+        SalesOrderItemDO b = item(10, "16.20", "90", true);
+        SalesOrderDO o = order("7.15", "25.00", "0", true);
+        OrderTotals.applyLine(a, o.getExchangeRate());
+        OrderTotals.applyLine(b, o.getExchangeRate());
+        OrderTotals.applyTotals(o, List.of(a, b), 1, BigDecimal.TEN);
+        eq("532.00", o.getItemAmount());
+        eq("53.20", o.getDiscountAmount());
+        eq("503.80", o.getTotalAmount());
+        eq(o.getTotalAmount().toPlainString(), OrderTotals.formulaTotal(o.getItemAmount(), List.of(new BigDecimal("25.00")), o.getDiscountAmount()));
+        // 边界：空值按 0；负的费用（让利）照样参与；超大金额不丢精度
+        eq("0.00", OrderTotals.formulaTotal(null, java.util.Arrays.asList((BigDecimal) null), null));
+        eq("90.00", OrderTotals.formulaTotal(new BigDecimal("100"), List.of(new BigDecimal("-10")), BigDecimal.ZERO));
+        eq("9999999999999999.99", OrderTotals.formulaTotal(new BigDecimal("9999999999999990.00"),
+                List.of(new BigDecimal("10.00")), new BigDecimal("0.01")));
+    }
 }

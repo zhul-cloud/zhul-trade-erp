@@ -9,6 +9,7 @@ import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.modules.attachment.dto.AttachmentVO;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
+import com.zhul.erp.modules.finance.dto.RefundBriefVO;
 import com.zhul.erp.modules.finance.dto.RefundQuery;
 import com.zhul.erp.modules.finance.dto.RefundTotalsVO;
 import com.zhul.erp.modules.finance.dto.RefundVO;
@@ -93,7 +94,45 @@ public class CustomerRefundService {
     /** 订单的可退金额、平均到账汇率与可选去向 */
     public RefundableVO refundable(Long soId) {
         SalesOrderDO o = requireOrder(soId, false);
-        return refundableOf(o, receiptPosition.ofOrder(o));
+        List<CustomerRefundDO> refunds = afterSalesRefunds(o);
+        RefundableVO vo = refundableOf(o, receiptPosition.ofOrder(o), refunds);
+        vo.setRefunds(briefs(refunds));
+        // 直接登记退款时也要看到进行中的申请：业务员已提交、财务又直接登记，就会多退一笔（UI-139 第 7 批复审）
+        vo.setPendingRequests(requestBriefs(pendingRequestsOf(o.getId())));
+        return vo;
+    }
+
+    /** 订单上进行中的退款申请（待验收、待审批、待财务处理、未删除），按提出先后；只查本单，不做权限校验，由调用方负责 */
+    public List<RefundRequestDO> pendingRequestsOf(Long soId) {
+        return requestMapper.selectList(new LambdaQueryWrapper<RefundRequestDO>()
+                .eq(RefundRequestDO::getSoId, soId)
+                .in(RefundRequestDO::getStatus, FinanceConstants.RQ_PENDING_RECEIPT, FinanceConstants.RQ_PENDING_APPROVAL,
+                        FinanceConstants.RQ_PENDING_FINANCE)
+                .isNull(RefundRequestDO::getDeletedAt)
+                .orderByAsc(RefundRequestDO::getId));
+    }
+
+    /** 退款申请转成提示用的简要信息：编号、金额、提出日期、原因、状态 */
+    public List<RefundBriefVO> requestBriefs(List<RefundRequestDO> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> reasons = reasonNames();
+        return rows.stream().map(q -> {
+            RefundBriefVO b = new RefundBriefVO();
+            b.setId(q.getId());
+            b.setNo(q.getRequestNo());
+            b.setAmount(q.getAmount());
+            b.setDate(q.getCreateTime() == null ? null : q.getCreateTime().toLocalDate());
+            b.setReasonName(reasons.getOrDefault(q.getReason(), q.getReason()));
+            b.setStatusName(FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()));
+            return b;
+        }).toList();
+    }
+
+    /** 订单可退口径下已有的有效售后退款单（UI-139 第 7 批：退款申请提示重复退款），不做权限校验，由调用方负责 */
+    public List<RefundBriefVO> afterSalesRefundBriefs(SalesOrderDO o) {
+        return briefs(afterSalesRefunds(o));
     }
 
     /**
@@ -524,20 +563,55 @@ public class CustomerRefundService {
                 .orElse(null);
     }
 
-    private RefundableVO refundableOf(SalesOrderDO o, ReceiptPosition.Position pos) {
-        // PI 转成的订单按 PI 的到账算可退，已退的也按同一 PI 下所有订单（含取消重转前的旧订单）算（audit BUS-003）。
-        // 手动、补发、迁移订单的 pi_id 存 0，不是 PI，只算本单（audit BUS-041）
+    /**
+     * 可退口径下的有效售后退款单：PI 转成的订单按同一 PI 下所有订单（含取消重转前的旧订单）算（audit BUS-003）；
+     * 手动、补发、迁移订单的 pi_id 存 0，不是 PI，只算本单（audit BUS-041）
+     */
+    private List<CustomerRefundDO> afterSalesRefunds(SalesOrderDO o) {
         List<Long> soIds = o.getPiId() == null || o.getPiId() <= 0 ? List.of(o.getId())
                 : orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
                                 .select(SalesOrderDO::getId)
                                 .eq(SalesOrderDO::getPiId, o.getPiId()))
                         .stream().map(SalesOrderDO::getId).toList();
-        BigDecimal refunded = refundMapper.selectList(new LambdaQueryWrapper<CustomerRefundDO>()
-                        .in(CustomerRefundDO::getSoId, soIds)
-                        .eq(CustomerRefundDO::getRefundType, FinanceConstants.REFUND_AFTER_SALES)
-                        .eq(CustomerRefundDO::getStatus, FinanceConstants.RECORD_VALID)
-                        .isNull(CustomerRefundDO::getDeletedAt))
-                .stream().map(CustomerRefundDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return refundMapper.selectList(new LambdaQueryWrapper<CustomerRefundDO>()
+                .in(CustomerRefundDO::getSoId, soIds)
+                .eq(CustomerRefundDO::getRefundType, FinanceConstants.REFUND_AFTER_SALES)
+                .eq(CustomerRefundDO::getStatus, FinanceConstants.RECORD_VALID)
+                .isNull(CustomerRefundDO::getDeletedAt)
+                .orderByAsc(CustomerRefundDO::getRefundDate)
+                .orderByAsc(CustomerRefundDO::getId));
+    }
+
+    private List<RefundBriefVO> briefs(List<CustomerRefundDO> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> reasons = reasonNames();
+        // 同一 PI 下可能有取消重转前的旧订单，写出退款单所在订单号，页面上不是本单的标出来
+        Map<Long, String> soNos = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+                        .select(SalesOrderDO::getId, SalesOrderDO::getSoNo)
+                        .in(SalesOrderDO::getId, rows.stream().map(CustomerRefundDO::getSoId).distinct().toList()))
+                .stream().filter(x -> x.getSoNo() != null)
+                .collect(Collectors.toMap(SalesOrderDO::getId, SalesOrderDO::getSoNo, (a, b) -> a));
+        return rows.stream().map(f -> {
+            RefundBriefVO b = new RefundBriefVO();
+            b.setId(f.getId());
+            b.setNo(f.getRefundNo());
+            b.setSoNo(soNos.get(f.getSoId()));
+            b.setAmount(f.getAmount());
+            b.setDate(f.getRefundDate());
+            b.setReasonName(reasons.getOrDefault(f.getReason(), f.getReason()));
+            b.setRequestId(f.getRefundRequestId());
+            return b;
+        }).toList();
+    }
+
+    private RefundableVO refundableOf(SalesOrderDO o, ReceiptPosition.Position pos) {
+        return refundableOf(o, pos, afterSalesRefunds(o));
+    }
+
+    private RefundableVO refundableOf(SalesOrderDO o, ReceiptPosition.Position pos, List<CustomerRefundDO> refunds) {
+        BigDecimal refunded = refunds.stream().map(CustomerRefundDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         // 可退的是货款：不含多收与代收
         BigDecimal goodsReceived = pos.received().min(pos.goods()).max(BigDecimal.ZERO);
         BigDecimal gross = pos.receipts().stream().map(x -> nz(x.getAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);

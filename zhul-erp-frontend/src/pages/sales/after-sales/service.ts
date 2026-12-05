@@ -51,6 +51,16 @@ export const PR_STATUS_TONE: Record<number, Tone> = {
 export const HANDLING = { RETURN: 1, REFUND: 2 };
 /** 退货入库单：1-待入库、2-待处理、3-已处理、4-已作废 */
 export const RT_STATUS = { PENDING: 1, RECEIVED: 2, DONE: 3, VOID: 4 };
+/**
+ * 退货入库单还在等仓库做的事：销售退货列表的入库列和详情页头用同一句话。
+ * 退货单「已入库」只说明货收到了，入库单「待处理」是在等去向，两处并排时要写清，不能一个说已入库、一个说待处理（UI-139 第 7 批 N6）
+ */
+export const receiptStage = (status?: number) =>
+  status === RT_STATUS.PENDING
+    ? '等仓库收货'
+    : status === RT_STATUS.RECEIVED
+      ? '等仓库处理去向'
+      : undefined;
 export const DISP = { SUPPLIER: 1, HOLD: 2, SCRAP: 3 };
 
 export type Tone =

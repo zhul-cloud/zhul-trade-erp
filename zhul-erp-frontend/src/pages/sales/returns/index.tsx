@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { Button, Form, Input, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
@@ -24,6 +25,8 @@ import { auditColumns } from '@/pages/purchase/components';
 import {
   HANDLING,
   RQ_STATUS_TONE,
+  RT_STATUS,
+  receiptStage,
   type SalesReturn,
   salesReturnApi,
   TH_STATUS,
@@ -188,23 +191,43 @@ const SalesReturnsPage: React.FC = () => {
       },
     },
     {
+      // 第一行单号（不折行），第二行入库单进度；入库单待处理时写「等仓库处理去向」，
+      // 和详情页头同一句话，不和状态列的「已入库」打架（UI-139 第 7 批 N6）；
+      // 实收、合格照样显示在下一行，不只放悬停提示（键盘、触屏看不到）
       title: '入库',
       key: 'receipt',
-      width: 150,
-      render: (_, r) =>
-        r.receipt ? (
-          <div>
-            <div style={{ fontSize: 12, color: palette.sub }}>
-              {r.receipt.statusName}
-              {r.receivedQty != null
-                ? ` · 实收 ${r.receivedQty} / 合格 ${r.qualifiedQty ?? 0}`
-                : ''}
-            </div>
-            <Link to={PATHS.returnReceipt(r.receipt.id)}>{r.receipt.no}</Link>
+      width: 170,
+      render: (_, r) => {
+        if (!r.receipt) return <span style={{ color: palette.mute }}>—</span>;
+        const qty =
+          r.receivedQty != null
+            ? `实收 ${r.receivedQty} · 合格 ${r.qualifiedQty ?? 0}`
+            : undefined;
+        return (
+          <div style={{ display: 'grid', gap: 2, justifyItems: 'start' }}>
+            <Link
+              to={PATHS.returnReceipt(r.receipt.id)}
+              style={{ whiteSpace: 'nowrap' }}
+            >
+              {r.receipt.no}
+            </Link>
+            {r.receipt.status === RT_STATUS.RECEIVED ? (
+              <>
+                <CellAlert>{receiptStage(r.receipt.status)}</CellAlert>
+                {qty && (
+                  <span style={{ fontSize: 12, color: palette.sub }}>
+                    {qty}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span style={{ fontSize: 12, color: palette.sub }}>
+                {[r.receipt.statusName, qty].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </div>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
+        );
+      },
     },
     {
       title: '处理方式',

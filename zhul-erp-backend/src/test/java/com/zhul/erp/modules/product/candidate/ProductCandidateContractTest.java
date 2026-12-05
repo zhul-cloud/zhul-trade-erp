@@ -268,6 +268,25 @@ class ProductCandidateContractTest extends InquiryContractSupport {
         assertEquals(List.of("6ES7215-1AG40-0XB0"), mpns(ok(call(json(post(CAND + "/page"), "{\"brandState\":1}"), admin))));
     }
 
+    /** 可信度「已成交」来自历史单据时，依据里写出历史单据条数，不显示成「未成交」（UI-139 第 7 批） */
+    @Test
+    void dealLevelFromHistorySource_countsHistorySeparately() throws Exception {
+        loginAsAdmin("it_cand_admin");
+        String admin = token("it_cand_admin");
+        jdbc.update("insert into product_candidate (tenant_id, brand_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, level, source_count) "
+                + "values (0, ?, 'ITSiemens', ?, 'HIS-1', 'HIS1', 1, 3, 1)", siemens, "#" + siemens);
+        long id = candidateOf("HIS-1");
+        jdbc.update("insert into product_candidate_source (tenant_id, candidate_id, source_type, file_name) values (0, ?, 7, '销售订单 SO-OLD-1')", id);
+        JsonNode d = ok(call(get(CAND + "/" + id), admin));
+        assertEquals("已成交", d.path("levelName").asText());
+        assertEquals(0, d.path("dealCount").asInt(), "历史单据没有订单号，不计成交次数");
+        assertEquals(1, d.path("historyCount").asInt());
+        assertEquals(0, d.path("inquiryCount").asInt());
+        // 导入来源不带询盘型号：单独计数，依据不留空
+        jdbc.update("insert into product_candidate_source (tenant_id, candidate_id, source_type, file_name) values (0, ?, 6, '型号表.xlsx')", id);
+        assertEquals(1, ok(call(get(CAND + "/" + id), admin)).path("importCount").asInt());
+    }
+
     @Test
     void detailSuggestsSimilarExistingBrand_soReviewDoesNotCreateDuplicate() throws Exception {
         loginAsAdmin("it_cand_admin");
