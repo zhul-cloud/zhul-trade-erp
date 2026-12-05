@@ -360,9 +360,12 @@ const Shipments: React.FC = () => {
     load();
   }, [load]);
 
-  // 从其他页面返回时重新取数（audit UI-055）
-
-  useOnReactivate(load);
+  // 从其他页面返回时重新取数（audit UI-055）；待出运的货也重取（新建出运单后回来，刚放进去的货要消失）。
+  // 筛选、重置只管下面的出运单列表，不动待出运面板：否则即查一改状态就清掉面板里刚勾好的货（UI-139 第 6 批复审）
+  useOnReactivate(() => {
+    load();
+    setVersion((v) => v + 1);
+  });
 
   const columns: TableColumnsType<Logistics> = [
     {
@@ -565,7 +568,6 @@ const Shipments: React.FC = () => {
       shippedTo: shipped?.[1].format('YYYY-MM-DD'),
     });
     setPage(1);
-    setVersion((v) => v + 1);
   };
 
   return (
@@ -586,7 +588,6 @@ const Shipments: React.FC = () => {
           setShipped(null);
           setQuery({});
           setPage(1);
-          setVersion((v) => v + 1);
         }}
         minColumn={130}
         moreCount={query.shippedFrom ? 1 : 0}

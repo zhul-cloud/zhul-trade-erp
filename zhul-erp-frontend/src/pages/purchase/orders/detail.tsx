@@ -50,11 +50,15 @@ import {
   CandidateTag,
   DocDescription,
 } from '@/components/DocFields/DocModelCell';
-import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
+import {
+  DocColumns,
+  RelatedDocsCard,
+  SectionTitle,
+} from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, PageHeader, STICKY_TABLE } from '@/components/ListLayout';
@@ -2178,13 +2182,32 @@ const ShipmentsCard: React.FC<{
 /** 这张采购订单的采购退货单（售后退回供应商、到货差异退货）；没有时不显示 */
 const PurchaseReturnsCard: React.FC<{ poId: number }> = ({ poId }) => {
   const [list, setList] = useState<PurchaseReturn[]>([]);
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  // retry 只用来触发重新取数
   useEffect(() => {
+    let live = true;
+    setError(undefined);
     purchaseReturnApi
       .ofOrder(poId)
-      .then(setList)
-      // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
-      .catch(() => setList([]));
-  }, [poId]);
+      .then((v) => live && setList(v))
+      .catch((e) => live && setError(readBizError(e).message));
+    return () => {
+      live = false;
+    };
+  }, [poId, retry]);
+  // 取失败就地说明加重试，不当作「没有退货单」整块消失（UI-139 第 6 批复审 C6）
+  if (error)
+    return (
+      <Card style={{ padding: 20, marginBottom: 16 }}>
+        <SectionTitle>采购退货单</SectionTitle>
+        <ErrorState
+          compact
+          message={`采购退货单没能加载：${error}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      </Card>
+    );
   if (list.length === 0) return null;
   return (
     <RelatedDocsCard

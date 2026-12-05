@@ -1465,4 +1465,23 @@ const x = <X size="1em" />;`,
     ])
       expect(rules(ok)).not.toContain('status-select:error');
   });
+
+  it('filter-unmarked：即查的搜索条件区里，FilterField 下没登记的自定义控件给提示（UI-139 第 6 批复审）', () => {
+    for (const bad of [
+      'const x = <FilterCard instant onSearch={s}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',
+      // 穿过 Form.Item；放在 more 里的也查
+      'const x = <FilterCard instant onSearch={s} more={<FilterField label="客户"><Form.Item name="c" noStyle><CustomerPicker /></Form.Item></FilterField>} />;',
+    ])
+      expect(rules(bad)).toContain('filter-unmarked:warn');
+    for (const ok of [
+      'const x = <FilterCard instant onSearch={s}><FilterField label="状态"><StatusSelect options={o} /></FilterField><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      'const x = <FilterCard instant onSearch={s}><FilterField label="日期"><DatePicker.RangePicker /></FilterField></FilterCard>;',
+      // 穿过 Space、Tooltip
+      'const x = <FilterCard instant onSearch={s}><FilterField label="图片"><Space><Tooltip title="t"><Checkbox /></Tooltip></Space></FilterField></FilterCard>;',
+      // 没写 instant 的不查
+      'const x = <FilterCard onReset={r}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',
+      'const x = <FilterCard instant onSearch={s}><FilterField label="客户">\n{/* lint-ui-ignore filter-unmarked: 本就要输入 */}\n<CustomerPicker /></FilterField></FilterCard>;',
+    ])
+      expect(rules(ok)).not.toContain('filter-unmarked:warn');
+  });
 });

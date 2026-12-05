@@ -9,7 +9,7 @@ import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
@@ -463,32 +463,33 @@ const Outbounds: React.FC = () => {
                 : undefined
             }
             locale={{
-              // 有关键词时说明是被搜索条件挡住的，给「清空筛选」；待打包为空而待交货代还有时给去处（UI-139 第 6 批 C5）
-              emptyText:
-                !query && tab === 'pending' && !loading && counts?.packed ? (
-                  <EmptyState
-                    kind="done"
-                    title="没有待打包的销售出库单"
-                    action={
+              // 有关键词时说明是被搜索条件挡住的（UI-139 第 6 批 C5）；待办页签为空写结论加「查看全部」，
+              // 待打包为空而待交货代还有时再给去处（复审：统一用 listEmpty 的 done 写法）
+              emptyText: listEmpty({
+                loading,
+                filtered: !!query,
+                keyword: query,
+                noun: '销售出库单',
+                done: !query &&
+                  (tab === 'pending' || tab === 'packed') && {
+                    title:
+                      tab === 'pending'
+                        ? '销售出库单都已打包'
+                        : '打包好的都已交货代',
+                    onShowAll: () => changeTab('all'),
+                    action: tab === 'pending' && !!counts?.packed && (
                       <Button onClick={() => changeTab('packed')}>
                         看待交货代 · {counts.packed}
                       </Button>
-                    }
-                  />
-                ) : (
-                  tableEmpty(
-                    query
-                      ? `没有符合条件的销售出库单，没有找到「${query}」，换个关键词或清空筛选再看`
-                      : tab === 'pending'
-                        ? '没有待打包的销售出库单'
-                        : tab === 'packed'
-                          ? '没有待交货代的销售出库单'
-                          : tab === 'handed'
-                            ? '还没有已交货代的销售出库单'
-                            : '还没有销售出库单',
-                    loading,
-                  )
-                ),
+                    ),
+                  },
+                empty: {
+                  title:
+                    tab === 'handed'
+                      ? '还没有已交货代的销售出库单'
+                      : '还没有销售出库单',
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

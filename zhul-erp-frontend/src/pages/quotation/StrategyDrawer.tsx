@@ -14,6 +14,7 @@ import {
 import { ArrowLeftRight, ArrowRight, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { ErrorState } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -97,17 +98,26 @@ const StrategyDrawer: React.FC<{
     );
   const [savingTiers, setSavingTiers] = useState(false);
   const [history, setHistory] = useState<PriceHistory[]>();
+  /** 历史价取失败：就地说明加重试，不当作「没有报过价」（UI-139 第 6 批复审 C6） */
+  const [historyError, setHistoryError] = useState<string>();
+  const [historyRetry, setHistoryRetry] = useState(0);
   const [picked, setPicked] = useState<Set<number>>(new Set());
 
   useEffect(() => {
-    if (!open) return undefined;
-    const { live, cancel } = liveRequests();
+    if (!open) return;
     setSeed(Math.floor(Math.random() * 1e9));
     quotationApi
       .strategyTiers()
       .then(setTiers)
       .catch(() => setTiers([]));
+  }, [open, quotationId, versionNo, currency]);
+
+  // 历史价单独取：重试只重取它，不换随机种子、不重取阶梯（historyRetry 只用来触发重新取数）
+  useEffect(() => {
+    if (!open) return undefined;
+    const { live, cancel } = liveRequests();
     setHistory(undefined);
+    setHistoryError(undefined);
     live(quotationApi.priceHistory(quotationId, versionNo))
       .then((h) => {
         setHistory(h);
@@ -117,10 +127,12 @@ const StrategyDrawer: React.FC<{
           ),
         );
       })
-      // lint-ui-ignore swallow-error: 附属抽屉，待补错误态（UI-139 第 6 批跳过项）
-      .catch(() => setHistory([]));
+      .catch((e) => {
+        setHistory([]);
+        setHistoryError(readBizError(e).message);
+      });
     return cancel;
-  }, [open, quotationId, versionNo, currency]);
+  }, [open, quotationId, versionNo, currency, historyRetry]);
 
   const historyByItem = useMemo(
     () => new Map((history ?? []).map((h) => [h.itemId, h])),
@@ -479,10 +491,18 @@ const StrategyDrawer: React.FC<{
           '同一客户同型号最近一次的成交价（优先）或报价；只能沿用与本报价单同币种的价格',
         )}
         {history === undefined && <Skeleton active paragraph={{ rows: 3 }} />}
-        {history?.length === 0 && (
-          <Callout style={{ marginBottom: 12 }}>
-            这些型号没有给这个客户报过价或成交过
-          </Callout>
+        {historyError ? (
+          <ErrorState
+            compact
+            message={`历史价没能加载：${historyError}`}
+            onRetry={() => setHistoryRetry((n) => n + 1)}
+          />
+        ) : (
+          history?.length === 0 && (
+            <Callout style={{ marginBottom: 12 }}>
+              这些型号没有给这个客户报过价或成交过
+            </Callout>
+          )
         )}
       </>
     ),

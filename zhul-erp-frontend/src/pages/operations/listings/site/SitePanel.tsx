@@ -9,6 +9,7 @@ import {
   Rocket,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ErrorState } from '@/components/EmptyState';
 import { ReasonButton } from '@/components/ReasonButton';
 import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
@@ -186,6 +187,7 @@ const SitePanel: React.FC<{
   const [previewError, setPreviewError] = useState<string>();
   const [showAll, setShowAll] = useState(false);
   const [releases, setReleases] = useState<Release[]>();
+  const [releasesError, setReleasesError] = useState<string>();
   const [drawer, setDrawer] = useState<number>();
   const [confirming, setConfirming] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -207,11 +209,11 @@ const SitePanel: React.FC<{
   }, [site.siteId, t.id]);
 
   const loadReleases = useCallback(() => {
+    setReleasesError(undefined);
     sitePublishApi
       .releasesOfTask(t.id)
       .then(setReleases)
-      // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
-      .catch(() => setReleases([]));
+      .catch((e) => setReleasesError(readBizError(e).message));
   }, [t.id]);
 
   useEffect(() => {
@@ -264,7 +266,14 @@ const SitePanel: React.FC<{
 
   const records = (
     <Section title="发布记录">
-      {!releases ? (
+      {releasesError ? (
+        // 取失败就地说明加重试，不当作「还没有发布过」（UI-139 第 6 批复审 C6）
+        <ErrorState
+          compact
+          message={`发布记录没能加载：${releasesError}`}
+          onRetry={loadReleases}
+        />
+      ) : !releases ? (
         <Skeleton active paragraph={{ rows: 2 }} />
       ) : (
         <Table<Release>
@@ -511,6 +520,13 @@ const SitePanel: React.FC<{
       {(t.status === 2 || t.status === TASK_LIVE_UNCONFIRMED) &&
         liveEntries.length > 0 && (
           <Section title="上线链接" extra={index.link}>
+            {index.error && (
+              <ErrorState
+                compact
+                message={`收录状态没能加载：${index.error}`}
+                onRetry={index.retry}
+              />
+            )}
             <div style={{ display: 'grid', gap: 8 }}>
               {liveEntries.map(([l, u]) => (
                 <div key={l} style={{ display: 'grid', gap: 6 }}>

@@ -285,7 +285,7 @@ export const TableSkeleton: React.FC<{ compact?: boolean }> = ({ compact }) => {
  * - 默认视图为空（默认只看待办，待办都处理完了）：done 写「…都已处理」，自动给「查看全部」，不让人以为数据丢了；
  *   页面只在当前条件等于默认条件时传 done；
  * - 有筛选条件：「没有符合条件的…」加「清空筛选」；filtered 用 hasFilter(条件, 默认条件) 算，默认条件不算筛选；
- *   说明按生效的条件写：传了 keyword（当前关键词）才提「换个关键词」，否则写「换个条件」（UI-139 第 6 批：没有关键词框的页面也写换个关键词）；
+ *   说明按生效的条件写：传了 keyword（当前关键词）才提「换个关键词」，否则写「换个条件」（UI-139 第 6 批更正：原来没有关键词框的页面也写「换个关键词」）；
  * - 否则为首次为空：empty 写原因，有能做的操作时 action 放按钮（如「新建运费账单」，用默认按钮，页头已有主按钮）。
  * 用法：`locale={{ emptyText: listEmpty({ loading, error, onRetry: load, done: isDefault && {…}, filtered, noun: '订单', empty: {…} }) }}`
  */

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { App, Checkbox, DatePicker, Input, Space } from 'antd';
+import { App, Checkbox, DatePicker, Input, Space, Tooltip } from 'antd';
 import React, { useState } from 'react';
 import {
   FILTER_CELL,
@@ -727,6 +727,35 @@ describe('即查（2026-12-05 用户决定 5）', () => {
     rerender(h(App, null, h(Page, { withKeyword: false })));
     expect(screen.queryByRole('button', { name: /查\s*询/ })).toBeNull();
     expect(screen.getByRole('button', { name: /重\s*置/ })).toBeTruthy();
+  });
+
+  it('穿过 Space、Tooltip：带说明的复选框也即查，不因它留下「查询」（UI-139 第 6 批复审）', () => {
+    const onSearch = jest.fn();
+    render(
+      h(
+        App,
+        null,
+        h(FilterCard, {
+          instant: true,
+          onSearch,
+          children: h(FilterField, {
+            label: '图片视频',
+            children: h(
+              Space,
+              null,
+              h(
+                Tooltip,
+                { title: '已设主图的商品' },
+                h(Checkbox, null, '有图'),
+              ),
+            ),
+          }),
+        }),
+      ),
+    );
+    expect(screen.queryByRole('button', { name: /查\s*询/ })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
   it('没写 instant 的筛选卡照旧：改了不查，点「查询」才查', () => {

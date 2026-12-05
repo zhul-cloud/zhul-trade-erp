@@ -396,8 +396,6 @@ const IndexTasksPage: React.FC = () => {
                     onClick: () => onMore(r, 'indexed'),
                   }
                 : tab === 'failed' &&
-                  // 已是本页签主动作的不在「更多」里重复
-                  tab !== 'failed' &&
                   canRepush(r) && {
                     key: 'repush',
                     label: '重新推送',
@@ -434,11 +432,13 @@ const IndexTasksPage: React.FC = () => {
           more={
             canEdit
               ? [
-                  canRepush(r) && {
-                    key: 'repush',
-                    label: '重新推送',
-                    icon: <Send size={16} />,
-                  },
+                  // 已是本页签主动作的不在「更多」里重复
+                  tab !== 'failed' &&
+                    canRepush(r) && {
+                      key: 'repush',
+                      label: '重新推送',
+                      icon: <Send size={16} />,
+                    },
                   tab !== 'confirm' &&
                     canIndex(r) && {
                       key: 'indexed',

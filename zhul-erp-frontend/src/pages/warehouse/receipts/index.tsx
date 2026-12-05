@@ -1,4 +1,4 @@
-import { history, Link, useAccess } from '@umijs/max';
+import { history, Link, useAccess, useLocation } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Table } from 'antd';
 import { Eye, Inbox, PackageCheck, Search } from 'lucide-react';
@@ -55,6 +55,7 @@ const Receipts: React.FC = () => {
   const access = useAccess();
   const canEdit = !!access['warehouse:receipt:create'];
   const url = useUrlFilter();
+  const location = useLocation();
   const [tab, setTab] = useState<Tab>(
     url.tab === 'received' ? 'received' : 'pending',
   );
@@ -361,9 +362,10 @@ const Receipts: React.FC = () => {
   const changeTab = (t: Tab) => {
     setTab(t);
     setPage(1);
-    const u = new URLSearchParams(window.location.search);
+    // 和库存台账等页一样用 useLocation，不直接读 window.location（UI-139 第 6 批复审）
+    const u = new URLSearchParams(location.search);
     u.set('tab', t);
-    history.replace(`${window.location.pathname}?${u.toString()}`);
+    history.replace(`${location.pathname}?${u.toString()}`);
   };
   const pagination = {
     ...PAGER_STYLE,

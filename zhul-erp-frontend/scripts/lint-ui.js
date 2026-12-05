@@ -105,6 +105,37 @@ const RULE_NAMES = new Set([
   'swallow-error',
   'filter-instant',
   'status-select',
+  'filter-unmarked',
+]);
+
+/**
+ * FilterCard 即查认得的筛选控件（ListLayout 的 INSTANT_CONTROLS 和带 filterPrefix / filterInstant 标记的组件），
+ * 以及本就要输入的控件（文本、数字、数字范围）。给自定义选择器加了标记后把名字加进来（lint:ui filter-unmarked）
+ */
+const FILTER_CONTROLS = new Set([
+  // 选中即确定
+  'Select',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'RangePicker',
+  'Cascader',
+  'TreeSelect',
+  'Checkbox',
+  'Checkbox.Group',
+  'Radio.Group',
+  'Segmented',
+  'Switch',
+  'StatusSelect',
+  'BrandSelect',
+  'ProvinceSelect',
+  'SupplierPicker',
+  // 要输入、回车或点「查询」
+  'Input',
+  'Input.Search',
+  'InputNumber',
+  'AutoComplete',
+  'KeywordInput',
+  'RangeInput',
 ]);
 
 /**
@@ -461,6 +492,8 @@ const MSG = {
     '取数失败不能吞掉（UI-139 第 6 批，C5、C6）：.catch(() => {}) 和 catch 里只把数据设成空值，会让失败显示成「没有数据」或骨架屏一直不消失。记下错误（readBizError(e).message）就地显示错误态加「重试」（列表 listEmpty 的 error、整块 ErrorHint / ErrorState、抽屉弹窗同样）；下拉选项、计数这类取不到也不影响主流程的，写 lint-ui-ignore swallow-error 说明',
   filterInstant:
     '列表的搜索条件区写 instant（2026-12-05 用户决定 5）：下拉、日期选中即查，只有关键词回车或点「查询」，全是即查条件时自动去掉「查询」。页面不要再在下拉的 onChange 里自己查一次（会查两遍）；确需例外写 lint-ui-ignore filter-instant 说明',
+  filterUnmarked:
+    '写了 instant 的搜索条件区里，FilterField 下是没登记的自定义控件：FilterCard 只认得 antd 的下拉、日期、复选等和带 filterPrefix / filterInstant 标记的组件（只穿过 Form.Item、Space、Tooltip），这个控件改了不会即查，还会被当成要输入的条件而留下「查询」（UI-139 第 6 批复审）。选中即确定的选择器给组件加 Object.assign(X, { filterInstant: true })（转交 prefix 的用 filterPrefix），再把名字加进 lint-ui.js 的 FILTER_CONTROLS；本就要输入的（如数字范围）也加进去或写 lint-ui-ignore filter-unmarked 说明',
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   linkButton:
@@ -1221,6 +1254,50 @@ function checkSource(src, rel) {
             lineOf(n.expression.name.getStart(sf)),
           );
       }
+    });
+  }
+
+  // 即查的搜索条件区里，FilterField 下的控件要是 FilterCard 认得的（UI-139 第 6 批复审）：
+  // 没登记的自定义控件改了不会即查，还会被当成要输入的条件而留下「查询」
+  if (isPage) {
+    const inInstantCard = (n) => {
+      for (let p = n.parent; p; p = p.parent) {
+        const el = ts.isJsxElement(p)
+          ? p.openingElement
+          : ts.isJsxSelfClosingElement(p) || ts.isJsxOpeningElement(p)
+            ? p
+            : null;
+        if (el && tagName(el) === 'FilterCard')
+          return attrs(el).some((a) => attrName(a) === 'instant');
+      }
+      return false;
+    };
+    const checkControls = (children) => {
+      for (const c of children) {
+        if (!ts.isJsxElement(c) && !ts.isJsxSelfClosingElement(c)) continue;
+        const el = ts.isJsxElement(c) ? c.openingElement : c;
+        const tag = tagName(el);
+        if (!/^[A-Z]/.test(tag)) continue;
+        if (tag === 'Form.Item' || tag === 'Space' || tag === 'Tooltip') {
+          if (ts.isJsxElement(c)) checkControls(c.children);
+          continue;
+        }
+        if (!FILTER_CONTROLS.has(tag))
+          push(
+            'filter-unmarked',
+            'warn',
+            MSG.filterUnmarked,
+            lineOf(el.getStart(sf)),
+          );
+      }
+    };
+    walk(sf, (n) => {
+      if (
+        ts.isJsxElement(n) &&
+        tagName(n.openingElement) === 'FilterField' &&
+        inInstantCard(n)
+      )
+        checkControls(n.children);
     });
   }
 

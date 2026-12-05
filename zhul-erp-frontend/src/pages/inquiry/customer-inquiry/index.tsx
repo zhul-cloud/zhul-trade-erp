@@ -204,7 +204,10 @@ const CustomerInquiryPage: React.FC = () => {
   const [busyId, setBusyId] = useState<number>();
   const [viewing, setViewing] = useState<CustomerInquiry>();
   const canQuote = !!(useAccess() as Record<string, boolean>).quotationList;
-  /** 可报价的行直接「去报价」：和详情页一样按整张询盘建报价单，还在询价的型号回价后再报（UI-139 第 6 批 C9） */
+  /**
+   * 可报价的行直接「去报价」，按整张询盘建报价单（UI-139 第 6 批 C9）。只在「可报价」时出现，相当于详情页「型号都已回价」那一支；
+   * 列表里没有型号明细，不走详情页「有型号还在询价时先选型号」的弹窗，万一还有在询价的，提示回价后再报
+   */
   const goQuote = async (r: CustomerInquiry) => {
     setBusyId(r.id);
     try {

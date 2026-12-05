@@ -940,7 +940,11 @@ const isInstantControl = (node: React.ReactElement) => {
   );
 };
 
-/** 穿过 Form.Item、Space 找到每个控件：选中即确定的，在原 onChange 之后查一次；其余（文本框、数字框）原样返回 */
+/**
+ * 穿过 Form.Item、Space、Tooltip 找到每个控件：选中即确定的，在原 onChange 之后查一次；其余（文本框、数字框）原样返回。
+ * 包在其他容器里、或没挂 filterPrefix / filterInstant 标记的自定义选择器不会即查，且算作要输入的条件（留下「查询」），
+ * lint:ui filter-unmarked 会提示（UI-139 第 6 批复审）
+ */
 const withInstant = (
   node: React.ReactNode,
   request: () => void,
@@ -952,6 +956,9 @@ const withInstant = (
   };
   // Form.Item 带 name 时只能有一个子元素，不能换成数组
   if (node.type === Form.Item)
+    return React.cloneElement(node, {}, withInstant(props.children, request));
+  // Tooltip 只包一个子元素（如带说明的复选框）
+  if (node.type === Tooltip)
     return React.cloneElement(node, {}, withInstant(props.children, request));
   if (node.type === Space) {
     return React.cloneElement(
@@ -970,11 +977,11 @@ const withInstant = (
   });
 };
 
-/** 这一项里是不是全是选中即确定的控件（穿过 Form.Item、Space） */
+/** 这一项里是不是全是选中即确定的控件（穿过 Form.Item、Space、Tooltip） */
 const allInstant = (node: React.ReactNode): boolean =>
   React.Children.toArray(node).every((c) => {
     if (!React.isValidElement(c)) return true;
-    if (c.type === Form.Item || c.type === Space)
+    if (c.type === Form.Item || c.type === Space || c.type === Tooltip)
       return allInstant((c.props as { children?: React.ReactNode }).children);
     return isInstantControl(c);
   });

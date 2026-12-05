@@ -41,6 +41,12 @@ import {
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const nowrap: React.CSSProperties = { whiteSpace: 'nowrap' };
+/** 悬停、聚焦看拆分的数字：与 <b> 的全局字重一致（600），光标表示有说明 */
+const splitNum: React.CSSProperties = {
+  ...num,
+  fontWeight: 600,
+  cursor: 'help',
+};
 const cny = (v?: number | null) => formatAmount(v ?? 0, 'CNY');
 const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
 
@@ -160,8 +166,10 @@ const ProfitStatsPage: React.FC = () => {
       align: 'right',
       sorter: (a, b) => a.totals.revenue - b.totals.revenue,
       // 新老客户、线上线下是收入的次要拆分：悬停看，不单占列（统计页分组表各列合起来看、不接列设置，用户决定 6）
+      // 数字放在原生 button 里（表格中是墨色、不像链接）：键盘 Tab 到它、触屏点它也能看到拆分（复审：<b> 原来拿不到焦点）
       render: (_, g) => (
         <Tooltip
+          trigger={['hover', 'focus']}
           title={
             <div style={{ ...num, ...nowrap }}>
               <div>
@@ -178,7 +186,9 @@ const ProfitStatsPage: React.FC = () => {
             </div>
           }
         >
-          <b style={num}>{cny(g.totals.revenue)}</b>
+          <button type="button" className="zhul-link" style={splitNum}>
+            {cny(g.totals.revenue)}
+          </button>
         </Tooltip>
       ),
     },
@@ -211,6 +221,7 @@ const ProfitStatsPage: React.FC = () => {
       sorter: (a, b) => a.totals.profit - b.totals.profit,
       render: (_, g) => (
         <Tooltip
+          trigger={['hover', 'focus']}
           title={
             <div style={{ ...num, ...nowrap }}>
               新客户 {cny(g.totals.newProfit)} · 老客户{' '}
@@ -218,14 +229,13 @@ const ProfitStatsPage: React.FC = () => {
             </div>
           }
         >
-          <b
-            style={{
-              ...num,
-              color: profitOf(g.totals.profit),
-            }}
+          <button
+            type="button"
+            className="zhul-link"
+            style={{ ...splitNum, color: profitOf(g.totals.profit) }}
           >
             {cny(g.totals.profit)}
-          </b>
+          </button>
         </Tooltip>
       ),
     },

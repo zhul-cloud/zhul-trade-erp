@@ -343,6 +343,9 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
 
   /** 资料模式下能核对资料：资料待核的行放主动作「资料已核」 */
   const canVerify = facts && !!access['product:content:edit'];
+  /** 只有「全部」「资料待核」页签会出现资料待核的行，其余页签不为「资料已核」留宽度（UI-139 第 6 批复审） */
+  const verifySlot =
+    canVerify && (tab === 'all' || tab === '2') ? '资料已核' : undefined;
   const columns: TableColumnsType<ContentTask> = [
     {
       title: '商品',
@@ -454,7 +457,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
       key: 'actions',
       // 行内两个常用操作，其余收进「更多」（ui-redesign S6：原来一行 6 个文字链接）；
       // 资料待核的行，这一步要做的「资料已核」是带文字的主动作，不藏在「更多」里（UI-139 第 6 批 C9）
-      width: rowActionsWidth(3, canVerify ? '资料已核' : undefined),
+      width: rowActionsWidth(3, verifySlot),
       fixed: 'right',
       render: (_, t) => {
         const name = label(t);
@@ -468,7 +471,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
                 onClick: () => verifyFacts(t.productId, name, load),
               }
             }
-            primarySlot={canVerify ? '资料已核' : undefined}
+            primarySlot={verifySlot}
             inline={[
               // 失败的行在「AI 生成」列里有「重新生成」，这里不再放第二个入口（UI-139 C9）
               canAi &&

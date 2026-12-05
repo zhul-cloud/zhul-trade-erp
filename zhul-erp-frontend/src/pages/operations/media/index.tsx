@@ -6,7 +6,7 @@ import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -246,12 +246,18 @@ const MediaLibraryPage: React.FC = () => {
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
               // 只用营销实拍、发品素材筛空时也是「无结果」，给「清空筛选」（UI-139 第 6 批 C5）
-              emptyText: tableEmpty(
-                query || marketing !== 'all' || listing !== 'all'
-                  ? '没有符合条件的型号，换个条件或清空筛选再看'
-                  : '还没有素材；询盘、回价、到货、实拍、打包时上传的图片和视频会自动汇总到这里',
+              // 有关键词时说明写「没有找到「…」」，只有下拉条件时写「换个条件」（复审：说明按生效的条件写）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: !!query || marketing !== 'all' || listing !== 'all',
+                keyword: query,
+                noun: '型号',
+                empty: {
+                  title: '还没有素材',
+                  description:
+                    '询盘、回价、到货、实拍、打包时上传的图片和视频会自动汇总到这里',
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

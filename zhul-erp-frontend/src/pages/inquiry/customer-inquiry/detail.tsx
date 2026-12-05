@@ -31,7 +31,7 @@ import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
 import {
   useOnReactivate,
@@ -133,6 +133,8 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [appendOpen, setAppendOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [quotations, setQuotations] = useState<QuotationListItem[]>();
+  /** 报价单取失败：就地说明加重试，不当作「还没有报价单」（UI-139 第 6 批复审 C6） */
+  const [quotationsError, setQuotationsError] = useState<string>();
   /** 采购以型号存疑退回、等业务员核实的任务（12-04 反馈第 3 条） */
   const [returned, setReturned] = useState<ReturnedTask[]>([]);
   const [verifying, setVerifying] = useState<ReturnedTask>();
@@ -153,13 +155,14 @@ const CustomerInquiryDetailPage: React.FC = () => {
     } catch (e) {
       setError(readBizError(e).message);
     }
-    if (canQuote) {
-      quotationApi
-        .byInquiry(inquiryId)
-        .then(setQuotations)
-        // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
-        .catch(() => setQuotations([]));
-    }
+    if (canQuote) loadQuotations();
+  };
+  const loadQuotations = () => {
+    setQuotationsError(undefined);
+    quotationApi
+      .byInquiry(inquiryId)
+      .then(setQuotations)
+      .catch((e) => setQuotationsError(readBizError(e).message));
   };
 
   /**
@@ -1037,7 +1040,15 @@ const CustomerInquiryDetailPage: React.FC = () => {
               >
                 报价单
               </h2>
-              {!quotations ? (
+              {quotationsError ? (
+                <Card style={{ padding: 0 }}>
+                  <ErrorState
+                    compact
+                    message={`报价单没能加载：${quotationsError}`}
+                    onRetry={loadQuotations}
+                  />
+                </Card>
+              ) : !quotations ? (
                 <Skeleton active paragraph={{ rows: 2 }} />
               ) : quotations.length === 0 ? (
                 <Card style={{ padding: 16 }}>
