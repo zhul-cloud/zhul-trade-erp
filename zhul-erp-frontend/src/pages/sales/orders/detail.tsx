@@ -124,6 +124,7 @@ import {
   GOODS_LABELS,
   GoodsBar,
   ProgressPill,
+  progressSummary,
   ReceiptProgress,
   useGoodsColors,
 } from './parts';
@@ -2068,6 +2069,15 @@ const OrderDetail: React.FC = () => {
           <>
             <MigratedPill migrated={o.migrated} />
             <ProgressPill code={o.progressCode} name={o.progressName} />
+            {/* 主状态是最慢的型号，旁边写已先走一步的件数（用户决定 9） */}
+            {active && progressSummary(goods) && (
+              <span
+                className="num"
+                style={{ fontSize: 13, color: palette.sub }}
+              >
+                {progressSummary(goods)}
+              </span>
+            )}
           </>
         }
         sub={

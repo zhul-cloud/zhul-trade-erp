@@ -64,6 +64,25 @@ export const INCOTERMS = [
   'DDP',
 ];
 
+/**
+ * C 组（CFR、CIF、CPT、CIP）、D 组（DAP、DPU、DDP）术语的地点就是目的港 / 目的地，客户档案不再另填目的港；
+ * E、F 组（EXW、FCA、FOB）的地点是起运地，目的港才单独填（2026-12-05 用户决定 10，UI-139 第 6 批）。
+ * 报价单、PI、装箱单读的是术语地点；目的港只在客户档案、单证主体上显示和导出，不进单据。
+ */
+export const placeIsDestination = (incoterm?: string | null) =>
+  !!incoterm && /^[CD]/.test(incoterm);
+
+/** 客户的默认目的港：C、D 组为术语地点，其余为单独填的目的港 */
+export const defaultDestination = (v: {
+  incoterm?: string | null;
+  incotermPlace?: string | null;
+  destinationPort?: string | null;
+}) =>
+  (placeIsDestination(v.incoterm)
+    ? v.incotermPlace
+    : v.destinationPort
+  )?.trim() || undefined;
+
 export const CURRENCY_OPTIONS = [
   { value: 'USD', label: 'USD 美元' },
   { value: 'EUR', label: 'EUR 欧元' },

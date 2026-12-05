@@ -441,6 +441,7 @@ public class SalesReturnService {
         rows.stream().map(SalesReturnDO::getConfirmedBy).filter(Objects::nonNull).forEach(userIds::add);
         afterSales.values().stream().map(AfterSalesDO::getOwnerId).filter(Objects::nonNull).forEach(userIds::add);
         Map<Long, String> users = lookups.userNames(userIds.stream().distinct().toList());
+        Map<String, String> reasons = afterSalesService.reasonNames();
         List<ReturnVO> out = new ArrayList<>();
         for (SalesReturnDO r : rows) {
             ReturnVO v = new ReturnVO();
@@ -450,6 +451,11 @@ public class SalesReturnService {
             v.setReturnNo(r.getReturnNo());
             v.setAfterSalesId(r.getAfterSalesId());
             v.setAsNo(a == null ? null : a.getAsNo());
+            if (a != null) {
+                v.setReasonName(a.getReasonCode() == null || a.getReasonCode().isBlank() ? null
+                        : reasons.getOrDefault(a.getReasonCode(), a.getReasonCode()));
+                v.setSymptom(a.getSymptom());
+            }
             v.setSoId(r.getSoId());
             v.setSoNo(o == null ? null : o.getSoNo());
             v.setCurrencyCode(o == null ? null : o.getCurrencyCode());

@@ -47,6 +47,7 @@ import {
   CURRENCY_OPTIONS,
   labelOf,
   PAYMENT_OPTIONS,
+  placeIsDestination,
   SHIPPING_OPTIONS,
 } from './constants';
 import {
@@ -750,7 +751,10 @@ const CustomerDetailPage: React.FC = () => {
                 <Field label="运输方式">
                   {labelOf(SHIPPING_OPTIONS, r.shippingMethod)}
                 </Field>
-                <Field label="目的港">{r.destinationPort}</Field>
+                {/* C、D 组术语的地点就是目的港，不重复显示（用户决定 10） */}
+                {!placeIsDestination(r.incoterm) && (
+                  <Field label="目的港">{r.destinationPort}</Field>
+                )}
               </Grid>
             </SectionCard>
             <SectionCard icon={<FileText size="1em" />} title="收货与单证信息">

@@ -297,6 +297,8 @@ export const PartyDrawer: React.FC<{
   initial?: CustomerParty;
   /** 当前客户表单里的注册信息，用于「从注册信息复制」 */
   registration: () => Partial<CustomerParty>;
+  /** 客户默认交易条件里的目的港（C、D 组为术语地点），收货人目的港为空时用它 */
+  defaultPort?: string;
   /** 打开时直接填入注册信息（新增抽屉的「从注册信息复制」入口） */
   copyOnOpen?: boolean;
   onCopied?: () => void;
@@ -306,6 +308,7 @@ export const PartyDrawer: React.FC<{
   open,
   initial,
   registration,
+  defaultPort,
   copyOnOpen,
   onCopied,
   onClose,
@@ -472,10 +475,17 @@ export const PartyDrawer: React.FC<{
           <Form.Item
             name="destinationPort"
             label="目的港"
-            extra="为空时取默认交易条件中的目的港"
+            extra={
+              defaultPort
+                ? `为空时用默认交易条件的目的港 ${defaultPort}`
+                : '为空时用默认交易条件的目的港（还没填）'
+            }
             rules={[{ max: 100 }]}
           >
-            <Input placeholder="如 Hamburg" maxLength={100} />
+            <Input
+              placeholder={defaultPort ? `默认 ${defaultPort}` : '如 Hamburg'}
+              maxLength={100}
+            />
           </Form.Item>
         )}
         <div

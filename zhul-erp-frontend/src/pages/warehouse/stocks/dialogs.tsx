@@ -37,7 +37,27 @@ export interface StockTarget {
   warehouseId: number;
   warehouseName: string;
   warehouseType: number;
+  /** 可出数量（合格 + 不良 − 订单预占 − 退货预占），选商品时显示，为 0 的置灰排后 */
+  free?: number;
 }
+
+/**
+ * 其他出库能出的数量：在库（合格 + 不良）减去订单、退货预占（UI-139 第 6 批：原来会列出可出 0 的商品，
+ * 选中后才写「没有可出的库存」）
+ */
+export const freeOf = (r: {
+  good: number;
+  defective: number;
+  orderReserved: number;
+  returnReserved: number;
+}) =>
+  Math.max(
+    0,
+    (r.good ?? 0) +
+      (r.defective ?? 0) -
+      (r.orderReserved ?? 0) -
+      (r.returnReserved ?? 0),
+  );
 
 const key = (b: StockBatch) => `${b.batchId}:${b.stockStatus}`;
 
@@ -193,6 +213,7 @@ export const OtherOutboundModal: React.FC<{
         warehouseId: r.warehouseId,
         warehouseName: w?.label ?? r.warehouseName,
         warehouseType: r.warehouseType,
+        free: freeOf(r),
       })),
     );
   };
@@ -203,6 +224,8 @@ export const OtherOutboundModal: React.FC<{
   }, [whId]);
 
   const lines = linesOf(batches, qty);
+  // 批次已加载、没有一个可出的：「出库」不可点，原因写在批次区（「没有可出的库存」）
+  const nothingFree = !!batches && !batches.some((b) => b.free > 0);
   const amount = lines.reduce((s, x) => s + x.q * Number(x.b.unitPriceCny), 0);
 
   const errs = useFieldErrors(
@@ -253,6 +276,7 @@ export const OtherOutboundModal: React.FC<{
         </span>
       }
       okText="出库"
+      okButtonProps={{ disabled: !!t && nothingFree }}
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}
@@ -288,10 +312,18 @@ export const OtherOutboundModal: React.FC<{
               placeholder={whId ? '搜索型号、品牌' : '先选仓库'}
               disabled={!whId}
               value={picked?.productId}
-              options={products.map((p) => ({
-                value: p.productId,
-                label: [p.model, p.brand].filter(Boolean).join(' · '),
-              }))}
+              // 写上可出数量；可出为 0 的（都被订单或退货预占）置灰、排到最后
+              options={[...products]
+                .sort((a, b) => Number(!a.free) - Number(!b.free))
+                .map((p) => ({
+                  value: p.productId,
+                  label: `${[p.model, p.brand].filter(Boolean).join(' · ')} · 可出 ${p.free ?? 0}`,
+                  disabled: p.free === 0,
+                  title:
+                    p.free === 0
+                      ? '库存都被订单或退货预占，不能出库'
+                      : undefined,
+                }))}
               showSearch={{
                 filterOption: false,
                 onSearch: (v) =>

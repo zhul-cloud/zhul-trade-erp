@@ -944,6 +944,11 @@ public class AfterSalesService {
         mapper.updateById(a);
     }
 
+    /** 售后原因字典：编码 → 名称（销售退货单显示退货原因用） */
+    public Map<String, String> reasonNames() {
+        return dictNames(AfterSalesConstants.DICT_REASON);
+    }
+
     private Map<String, String> dictNames(String type) {
         Map<String, String> m = new LinkedHashMap<>();
         dictItemService.listByDictType(type).stream().filter(d -> Objects.equals(d.getStatus(), 1))
