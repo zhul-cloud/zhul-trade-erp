@@ -649,7 +649,8 @@ export interface SummaryItem {
   /**
    * 汇总按算式排（规范「汇总数字按算式排」，UI-139 第 7 批）：本项前面的运算符，第一项不写，减号写半角「-」。
    * 有任一项写了 op 时整条按算式显示：运算符代替分隔线，最后一个带 op 的是结论（字号最大）；
-   * 第一项之后没写 op 的是不进算式的参考数，放在算式右边、竖线隔开、次要色（只对 3 个及以上的白卡生效）
+   * 结论之后的项是不进算式的参考数，放在算式右边、竖线隔开、次要色（只对 3 个及以上的白卡生效）。
+   * 结论之前的项除第一项外都要写 op，漏写的不会被当成参考数
    */
   op?: FormulaOp;
 }
@@ -808,9 +809,9 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
         {items.map((it, i) => {
           // 数值还没回来时副文字先不放进帮助图标，不让人悬停看到「无货 0」一类的 0 值（UI-139 C7）
           const sub = summaryPending(it) ? undefined : it.sub;
-          // 算式：运算符代替分隔线；第一项之后没写 op 的是参考数，竖线隔开、次要色
+          // 算式：运算符代替分隔线；结论之后的是参考数，竖线隔开、次要色（与 Formula 的 refs 同义）
           const op = formula && i > 0 ? it.op : undefined;
-          const reference = formula && i > 0 && !it.op;
+          const reference = formula && i > result;
           const tip =
             it.help && sub ? (
               <>

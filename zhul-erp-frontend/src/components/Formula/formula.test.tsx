@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { SummaryBar } from '@/components/ListLayout';
+import { useAppTheme } from '@/theme/AppTheme';
 import Formula, { signedAmount } from './index';
 
 jest.mock('@umijs/max', () => ({
@@ -96,5 +97,58 @@ describe('Formula', () => {
     expect(ref.style.fontWeight).toBe('400');
     // 参考数前面是竖线，不是运算符
     expect((ref.parentElement as HTMLElement).style.borderLeft).not.toBe('');
+  });
+
+  it('常规字重位置的状态原色换成 Ink：参考数、inline 非结论项、strip 参考数；加粗的结论保持原色（复打决定 2）', () => {
+    let p: Record<string, string> = {};
+    const Grab = () => {
+      p = useAppTheme().palette as unknown as Record<string, string>;
+      return null;
+    };
+    render(h(Grab));
+    const rgb = (c: string) => {
+      const el = document.createElement('span');
+      el.style.color = c;
+      return el.style.color;
+    };
+    const { unmount } = render(
+      h(Formula, {
+        items: [
+          { label: '期初', value: 10, currency: 'CNY' },
+          { op: '+', label: '调整', value: 1, currency: 'CNY', color: p.red },
+          { op: '=', label: '期末', value: 11, currency: 'CNY', color: p.red },
+        ],
+        refs: [{ label: '调整单', value: 2, currency: 'CNY', color: p.green }],
+      }),
+    );
+    expect(screen.getByText('CNY 1.00').style.color).toBe(rgb(p.redInk));
+    expect(screen.getByText('CNY 11.00').style.color).toBe(rgb(p.red));
+    expect(screen.getByText('CNY 2.00').style.color).toBe(rgb(p.greenInk));
+    unmount();
+    render(
+      h(Formula, {
+        variant: 'strip',
+        items: [
+          { label: '毛利', value: 5, currency: 'CNY' },
+          { op: '-', label: '退款', value: 1, currency: 'CNY' },
+          { op: '=', label: '盈亏', value: 4, currency: 'CNY' },
+        ],
+        refs: [{ label: '收入', value: 9, currency: 'CNY', color: p.info }],
+      }),
+    );
+    expect(screen.getByText('CNY 9.00').style.color).toBe(rgb(p.infoInk));
+  });
+
+  it('汇总条：结论之前漏写 op 的项不当成参考数', () => {
+    render(
+      h(SummaryBar, {
+        items: [
+          { label: '公司对公', value: 100, currency: 'CNY' },
+          { label: '员工垫付', value: 20, currency: 'CNY' },
+          { op: '=', label: '付款合计', value: 120, currency: 'CNY' },
+        ],
+      }),
+    );
+    expect(screen.getByText('CNY 20.00').style.fontWeight).toBe('600');
   });
 });
