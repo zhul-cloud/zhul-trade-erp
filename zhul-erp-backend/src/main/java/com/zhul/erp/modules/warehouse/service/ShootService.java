@@ -7,6 +7,8 @@ import com.zhul.erp.modules.attachment.dto.AttachmentVO;
 import com.zhul.erp.modules.attachment.entity.BizAttachmentDO;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.media.service.MediaIndexer;
+import com.zhul.erp.modules.media.service.MediaLibraryService;
+import com.zhul.erp.modules.media.support.MediaCategory;
 import com.zhul.erp.modules.video.service.ShootVideoSync;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -18,6 +20,7 @@ import com.zhul.erp.modules.warehouse.constants.WarehouseConstants;
 import com.zhul.erp.modules.warehouse.dto.AddMediaRequest;
 import com.zhul.erp.modules.warehouse.dto.ShootListVO;
 import com.zhul.erp.modules.warehouse.dto.ShootPageQuery;
+import com.zhul.erp.modules.warehouse.dto.ShootReusableVO;
 import com.zhul.erp.modules.warehouse.dto.ShootVO;
 import com.zhul.erp.modules.warehouse.entity.PurchaseReceiptDO;
 import com.zhul.erp.modules.warehouse.entity.PurchaseReceiptItemDO;
@@ -61,6 +64,7 @@ public class ShootService {
     private final LogService logService;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final ShootVideoSync videoSync;
+    private final MediaLibraryService mediaLibrary;
 
     /** 采购入库确认时调用（调用方事务内）：还没有营销实拍、也没有待拍摄任务的合格入库型号，每个型号一条任务 */
     void createForReceipt(PurchaseReceiptDO receipt, List<PurchaseReceiptItemDO> items, Map<Long, Long> soIdByPoItem) {
@@ -254,6 +258,58 @@ public class ShootService {
         // 已完成的营销实拍进入视频任务，删掉的同时移出（同一事务）
         videoSync.syncShoot(t.getId());
         followupHooks.orderChanged(t.getSoId());
+        return detail(id);
+    }
+
+    /** 这个型号已有的、可以引用为营销图的图片（验货照片、商品档案图片等），已在本任务里的标出 */
+    public List<ShootReusableVO> reusable(Long id) {
+        ShootTaskDO t = visible(id);
+        Set<String> mine = attachments.listOf(AttachmentService.SHOOT, mediaOwner(t)).stream()
+                .map(AttachmentVO::getId).map(attachments::require).map(a -> a.getStorage() + "|" + a.getFileKey())
+                .collect(Collectors.toSet());
+        return mediaLibrary.reusableImages(t.getBrand(), t.getModel()).stream().map(r -> {
+            ShootReusableVO vo = new ShootReusableVO();
+            vo.setItemId(r.item().getId());
+            vo.setCategory(r.item().getCategory());
+            vo.setCategoryName(MediaCategory.of(r.item().getCategory()).map(MediaCategory::label).orElse(""));
+            vo.setFileName(r.file().getFileName());
+            vo.setUrl(r.link().url());
+            vo.setAdded(mine.contains(r.file().getStorage() + "|" + r.file().getFileKey()));
+            vo.setCreateTime(r.item().getCreateTime());
+            return vo;
+        }).toList();
+    }
+
+    /**
+     * 引用已有图片作为营销图（12-04 反馈第 1 条）：每张新建一条实拍附件，与原图共用存储文件；已在本任务里的跳过。
+     * 事务边界：附件、素材索引、任务状态、视频任务同步在同一事务，与上传一张营销图一致。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ShootVO reuse(Long id, List<Long> itemIds) {
+        ShootTaskDO t = lock(id);
+        requireEditable(t);
+        if (itemIds == null || itemIds.isEmpty()) {
+            throw new BizException("请选择图片");
+        }
+        Set<String> mine = attachments.listOf(AttachmentService.SHOOT, t.getId()).stream()
+                .map(AttachmentVO::getId).map(attachments::require).map(a -> a.getStorage() + "|" + a.getFileKey())
+                .collect(Collectors.toCollection(HashSet::new));
+        int added = 0;
+        for (Long itemId : itemIds.stream().distinct().toList()) {
+            BizAttachmentDO f = mediaLibrary.reusableFile(itemId, t.getBrand(), t.getModel());
+            if (mine.add(f.getStorage() + "|" + f.getFileKey())) {
+                attachments.attachShared(f, AttachmentService.SHOOT, t.getId());
+                added++;
+            }
+        }
+        if (added > 0) {
+            media.indexShoot(t.getId(), t.getTenantId(), t.getBrand(), t.getModel());
+            refreshStatus(t);
+            videoSync.syncShoot(t.getId());
+            followupHooks.orderChanged(t.getSoId());
+            logService.recordOperateLog(WarehouseConstants.MENU_SHOOT, "引用已有图片", null,
+                    Map.of("model", t.getBrand() + " " + t.getModel(), "count", added));
+        }
         return detail(id);
     }
 

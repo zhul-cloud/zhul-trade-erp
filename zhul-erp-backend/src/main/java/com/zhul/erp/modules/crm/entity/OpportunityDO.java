@@ -37,6 +37,8 @@ public class OpportunityDO {
     private String closeNote;
     @TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
     private LocalDateTime closedAt;
+    /** 超期自动结束的起算日：空表示从首次接触日起算；重新打开时记为当天 */
+    private LocalDate autoCloseFrom;
     /** 是否曾进入有效阶段（0/1），只会从 0 变 1 */
     private Integer reachedValid;
     private String demandSummary;

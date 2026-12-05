@@ -133,7 +133,7 @@ public class PiEditor {
             v.setBankAccountId(null);
             v.setBankAccountJson(null);
         } else if (!req.getBankAccountId().equals(v.getBankAccountId())) {
-            BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
+            BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
             if (!bank.getCurrencyCode().equals(pi.getCurrencyCode())) {
                 throw new BizException("收款账户币种（" + bank.getCurrencyCode() + "）与 PI 币种（" + pi.getCurrencyCode() + "）不同");
             }

@@ -49,6 +49,7 @@ import {
   type ShootTask,
   shootApi,
 } from '../service';
+import ReusePicker, { ReuseTile } from './ReusePicker';
 
 /** 帮助文字：help-texts.md「实拍任务」，关键词范围以 search-scope.md 为准 */
 /** 拍好的营销图去了哪里：素材库的营销实拍、这个商品的视频任务（openspec shoot-to-video） */
@@ -422,6 +423,7 @@ const ShootDrawer: React.FC<{
   const [error, setError] = useState<string>();
   const [skipping, setSkipping] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
+  const [reusing, setReusing] = useState(false);
   const access = useAccess();
   /** 素材库菜单：拍摄时参考这个型号已有的验货记录、供方实拍等 */
   const canViewMedia = !!access.operationsMedia;
@@ -587,6 +589,7 @@ const ShootDrawer: React.FC<{
                       }}
                     />
                   )}
+                  {editable && <ReuseTile onClick={() => setReusing(true)} />}
                   {!editable && list.length === 0 && (
                     <span style={{ fontSize: 12, color: palette.mute }}>
                       没有
@@ -606,11 +609,24 @@ const ShootDrawer: React.FC<{
           <Callout>
             拍 6 张带公司 Logo 摆台的营销图，够了任务自动完成。图片归到「
             {t.brand} {t.model}
-            」名下，进素材库「营销实拍」并用于发品，同时加入这个商品的视频任务。
+            」名下，进素材库「营销实拍」并用于发品，同时加入这个商品的视频任务。验收入库的照片、商品档案里的图片可以「选已有图片」直接引用，不用重拍。
           </Callout>
         </div>
       )}
       {preview.node}
+      {t && (
+        <ReusePicker
+          open={reusing}
+          taskId={t.id}
+          subtitle={[`${t.brand} ${t.model}`, missingText(t)]
+            .filter(Boolean)
+            .join(' · ')}
+          count={of(3).length}
+          need={NEED_PHOTOS}
+          onClose={() => setReusing(false)}
+          onDone={update}
+        />
+      )}
       <MediaDrawer
         open={showMedia}
         brand={t?.brand}

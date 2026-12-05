@@ -22,7 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 每日下单（openspec feedback-1202-insights）：今天有没有下单、下了多少、大概赚多少，及近 30 天每天的下单金额。
+ * 每日下单（openspec feedback-1202-insights）：今天有没有下单、下了多少、大概赚多少，及每天的下单金额。
+ * 柱图覆盖近 30 天与本月（月底 31 号时多一天），前端默认显示本月、可切到近 30 天（12-04 反馈第 12 条）。
  * 老板看板与业务负责人看板共用，数据按销售订单的数据范围（老板看板另按所选事业部）。
  */
 @Configuration
@@ -34,7 +35,8 @@ public class DailyOrdersWidgets {
     public WorkbenchWidget dailyOrdersWidget(SalesOrderMapper orders, DataScopeResolver scope, OrderCostService orderCost) {
         return W.unitWidget("daily-orders", List.of(SalesWidgets.ORDERS), unit -> {
             LocalDate today = LocalDate.now();
-            LocalDate from = today.minusDays(DAYS - 1L);
+            int n = Math.max(DAYS, today.getDayOfMonth());
+            LocalDate from = today.minusDays(n - 1L);
             // 口径同销售统计的成交订单：有效订单按销售日期计入，不含售后补发、已取消
             LambdaQueryWrapper<SalesOrderDO> w = new LambdaQueryWrapper<SalesOrderDO>()
                     .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
@@ -49,8 +51,8 @@ public class DailyOrdersWidgets {
             // 预计毛利与订单详情「订单毛利」同一口径：采购、运费没结算时按估算成本
             Map<Long, OrderCostVO> costs = list.isEmpty() ? Map.of() : orderCost.of(list);
 
-            Day[] days = new Day[DAYS];
-            for (int i = 0; i < DAYS; i++) {
+            Day[] days = new Day[n];
+            for (int i = 0; i < n; i++) {
                 days[i] = new Day();
             }
             for (SalesOrderDO o : list) {
@@ -63,8 +65,8 @@ public class DailyOrdersWidgets {
                 }
             }
 
-            Day t = days[DAYS - 1];
-            Day y = days[DAYS - 2];
+            Day t = days[n - 1];
+            Day y = days[n - 2];
             WidgetData.Block metrics = W.metrics(
                     W.metric("今天下单", t.count, "count", null),
                     // 今天还没下单时写「昨天 N 单 · 金额」（原型 P1c），金额取下单金额的 previous
@@ -75,12 +77,12 @@ public class DailyOrdersWidgets {
 
             WidgetData.Bars bars = new WidgetData.Bars();
             bars.setFormat("money");
-            bars.setTips(new ArrayList<>(DAYS));
-            for (int i = 0; i < DAYS; i++) {
+            bars.setTips(new ArrayList<>(n));
+            for (int i = 0; i < n; i++) {
                 LocalDate date = from.plusDays(i);
                 Day d = days[i];
                 String md = String.format("%02d-%02d", date.getMonthValue(), date.getDayOfMonth());
-                bars.getLabels().add(i == DAYS - 1 ? "今天" : md);
+                bars.getLabels().add(i == n - 1 ? "今天" : md);
                 bars.getValues().add(money(d.amount));
                 String head = md + " " + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.CHINA);
                 bars.getTips().add(d.count == 0 ? head + " · 没有下单"

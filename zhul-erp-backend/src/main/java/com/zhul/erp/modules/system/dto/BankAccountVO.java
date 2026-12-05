@@ -12,6 +12,8 @@ public class BankAccountVO {
     private Integer accountType;
     /** 付款渠道：1-银行卡、2-支付宝、3-微信 */
     private Integer payChannel;
+    /** 收款平台：平台账户的线上付款方式编码，其他渠道为空 */
+    private String platformMethod;
     private String currencyCode;
     private String bankName;
     private String accountName;

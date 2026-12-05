@@ -336,6 +336,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO confirmOrder(Long soId, ConfirmReceiptRequest req) {
         doConfirm(Owner.of(requireOrder(soId, true)), req);
+        followupHooks.orderReceiptConfirmed(orderMapper.selectById(soId));
         return orderService.detail(soId);
     }
 
@@ -345,7 +346,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             throw new BizException("到账金额需要大于 0");
         }
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
-        BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
+        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
         // 外币单据可以用人民币账户收款（openspec rmb-wallet-receipt）：amount 是抵扣金额，另填实收人民币
         boolean rmb = !CNY.equals(o.currency()) && CNY.equals(bank.getCurrencyCode());
         if (!rmb && !bank.getCurrencyCode().equals(o.currency())) {
@@ -494,6 +495,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PiVO platformReceipt(Long piId, PlatformReceiptRequest req) {
         doPlatform(Owner.of(requireReceivable(piId)), req);
+        followupHooks.receiptConfirmed(piMapper.selectById(piId), req.getAmount());
         return piService.detail(piId, null);
     }
 
@@ -501,6 +503,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO orderPlatformReceipt(Long soId, PlatformReceiptRequest req) {
         doPlatform(Owner.of(requireOrder(soId, true)), req);
+        followupHooks.orderReceiptConfirmed(orderMapper.selectById(soId));
         return orderService.detail(soId);
     }
 
@@ -524,6 +527,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             String other = ownerNo(dup);
             throw new BizException("平台订单号 " + orderNo + " 已登记过" + (other == null ? "" : "（" + other + "）"));
         }
+        BankAccountDO account = bankAccountService.requirePlatform(req.getBankAccountId(), method.code(), method.name(), o.currency());
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
         PaymentReceiptDO r = new PaymentReceiptDO();
         r.setTenantId(o.tenantId());
@@ -531,6 +535,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setKind(SalesConstants.KIND_RECEIPT);
         r.setCurrencyCode(o.currency());
         setMethod(r, method);
+        r.setBankAccountId(account.getId());
         r.setPlatformOrderNo(orderNo);
         ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.estimate(o.unitId(), o.currency()));
         r.setFeeDiff(BigDecimal.ZERO);
@@ -584,6 +589,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PiVO claim(Long piId, ClaimReceiptRequest req) {
         doClaim(Owner.of(requireReceivable(piId)), req);
+        PaymentReceiptDO claimedReceipt = receiptMapper.selectById(req.getReceiptId());
+        followupHooks.receiptConfirmed(piMapper.selectById(piId), claimedReceipt == null ? null : claimedReceipt.getAmount());
         return piService.detail(piId, null);
     }
 
@@ -591,6 +598,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO claimToOrder(Long soId, ClaimReceiptRequest req) {
         doClaim(Owner.of(requireOrder(soId, true)), req);
+        followupHooks.orderReceiptConfirmed(orderMapper.selectById(soId));
         return orderService.detail(soId);
     }
 

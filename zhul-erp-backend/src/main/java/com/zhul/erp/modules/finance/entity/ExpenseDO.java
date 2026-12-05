@@ -30,6 +30,8 @@ public class ExpenseDO {
     private Long afterSalesId;
     /** 分摊月数（1–36） */
     private Integer amortizeMonths;
+    /** 获客渠道（字典 source_channel，0 为不是获客投入），商机统计「投入产出」按它算渠道投入 */
+    private Integer sourceChannel;
     private LocalDate occurDate;
     /** 1-供应商、2-线上店铺、3-货代、4-其他 */
     private Integer payeeType;

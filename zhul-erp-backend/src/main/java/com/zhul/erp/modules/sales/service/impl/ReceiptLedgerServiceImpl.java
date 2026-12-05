@@ -106,7 +106,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         if (req.getAmount().setScale(2, java.math.RoundingMode.HALF_UP).signum() <= 0) {
             throw new BizException("到账金额需要大于 0");
         }
-        BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
+        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
         if (!bank.getCurrencyCode().equals(currency)) {
             throw new BizException("收款账户币种（" + bank.getCurrencyCode() + "）与到账币种（" + currency + "）不同");
         }

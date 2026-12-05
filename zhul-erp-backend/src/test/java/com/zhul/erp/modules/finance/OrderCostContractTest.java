@@ -147,6 +147,7 @@ class OrderCostContractTest extends SalesContractSupport {
         body.put("amount", "309.19");
         body.put("platformFee", "9.19");
         body.put("receiptDate", LocalDate.now().toString());
+        body.put("bankAccountId", platformAccount("proforma_invoice", pi, "ALIBABA_TA"));
         ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin));
         long so = convert(pi);
         long poId = orderPo(sup, "800");

@@ -537,4 +537,20 @@ export const shootApi = {
     send<ShootDetail>('DELETE', `${SHOOT}/${id}/media/${attachmentId}`),
   skip: (id: number, reason: string) =>
     send<ShootDetail>('POST', `${SHOOT}/${id}/skip`, { reason }),
+  /** 这个型号已有、可以引用为营销图的图片 */
+  reusable: (id: number) => get<ShootReusable[]>(`${SHOOT}/${id}/reusable`),
+  reuse: (id: number, itemIds: number[]) =>
+    send<ShootDetail>('POST', `${SHOOT}/${id}/reuse`, { itemIds }),
+};
+
+/** 实拍任务可以引用的一张已有图片（素材库里同型号的验货照片、商品档案图片等） */
+export type ShootReusable = {
+  itemId: number;
+  category: number;
+  categoryName: string;
+  fileName: string;
+  url: string;
+  /** 已在这个任务的营销图里 */
+  added: boolean;
+  createTime: string;
 };

@@ -32,6 +32,14 @@ export interface OpportunityItem {
   stageName: string;
   stageCategory: number;
   demandSummary: string;
+  /** 结束原因；24 为超期未确认（系统自动结束） */
+  closeReason?: number;
+  closeReasonLabel?: string;
+  /** 系统超期自动结束、还没补真实原因 */
+  pendingReason?: boolean;
+  /** 进行中：到这天还没赢单或输单，系统自动结束 */
+  autoCloseOn?: string;
+  closedAt?: string;
   createTime: string;
   createBy: string;
   updateTime: string;
@@ -78,8 +86,6 @@ export interface OpportunityDetail extends OpportunityItem {
   phone: string;
   website: string;
   reopenStageCode: string;
-  closeReason: number;
-  closeReasonLabel: string;
   closeNote: string;
   /** 输单转培育时默认多少天后提醒重新激活（租户参数） */
   nurtureDefaultDays?: number;
@@ -91,7 +97,7 @@ export interface OpportunityDetail extends OpportunityItem {
 export interface OpportunityQuery {
   keyword?: string;
   sourceChannel?: number;
-  /** 具体阶段编码，或 ACTIVE（进行中）、CLOSED（已结束） */
+  /** 具体阶段编码，或 ACTIVE（进行中）、CLOSED（已结束）、PENDING_REASON（超期自动结束待补原因） */
   stage?: string;
   ownerId?: number;
   from?: string;
@@ -107,6 +113,8 @@ export interface OpportunitySummary {
   firstStageStale: number;
   monthNew: number;
   monthValid: number;
+  /** 超期自动结束、待补原因的商机数 */
+  pendingReason: number;
 }
 
 export interface StatRow {
@@ -123,6 +131,33 @@ export interface OpportunityStats {
   groupBy: 'channel' | 'owner' | 'date';
   rows: StatRow[];
   summary: StatRow;
+}
+
+/** 渠道投入产出的一行（渠道或月份），金额均为人民币 */
+export interface RoiCell {
+  /** 渠道编码；unassigned 为未分渠道，0 为未设置渠道的商机 */
+  key: string;
+  label: string;
+  month?: number;
+  cost: number;
+  opportunities: number;
+  valid: number;
+  won: number;
+  orders: number;
+  revenue: number;
+  profit: number;
+  /** 毛利 − 投入 */
+  net: number;
+  /** 毛利 ÷ 投入；没有投入时为空 */
+  roi?: number | null;
+  costPerOpportunity?: number | null;
+  months?: RoiCell[];
+}
+
+export interface ChannelRoi {
+  year: number;
+  summary: RoiCell;
+  rows: RoiCell[];
 }
 
 export interface UploadedFile {
@@ -216,6 +251,8 @@ export const opportunityApi = {
   summary: () => get<OpportunitySummary>(`${BASE}/summary`),
   stats: (from: string, to: string, groupBy: string) =>
     get<OpportunityStats>(`${BASE}/stats`, { from, to, groupBy }),
+  /** 渠道投入产出（按年） */
+  roi: (year: number) => get<ChannelRoi>(`${BASE}/roi`, { year }),
   detail: (id: number) => get<OpportunityDetail>(`${BASE}/${id}`),
   register: (data: RegisterPayload) => post<{ id: number }>(BASE, data),
   update: (id: number, data: UpdatePayload) =>
@@ -229,6 +266,15 @@ export const opportunityApi = {
     note?: string,
     nurture?: boolean,
   ) => post<void>(`${BASE}/${id}/close`, { result, reason, note, nurture }),
+  /** 补填超期自动结束的原因 */
+  fillReason: (
+    id: number,
+    result: string,
+    reason: number,
+    note?: string,
+    nurture?: boolean,
+  ) =>
+    post<void>(`${BASE}/${id}/fill-reason`, { result, reason, note, nurture }),
   reopen: (id: number) => post<void>(`${BASE}/${id}/reopen`),
   remove: (id: number) =>
     request(`${BASE}/${id}`, { method: 'DELETE', ...quiet }),

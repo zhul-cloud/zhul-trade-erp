@@ -294,6 +294,11 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
      * kind 为 1-询盘附件、2-铭牌图片（铭牌图片先未对应型号，确认时再对应）
      */
     private void saveAttachments(CustomerInquiryDO inquiry, List<AttachmentRef> refs, long appendId, int kind) {
+        saveAttachments(inquiry, refs, appendId, kind, 0L);
+    }
+
+    /** inquiryItemId：铭牌图片对应的型号，0 为未对应 */
+    private void saveAttachments(CustomerInquiryDO inquiry, List<AttachmentRef> refs, long appendId, int kind, long inquiryItemId) {
         int sort = Math.toIntExact(attachmentMapper.selectCount(new LambdaQueryWrapper<CustomerInquiryAttachmentDO>()
                 .eq(CustomerInquiryAttachmentDO::getCustomerInquiryId, inquiry.getId())));
         for (AttachmentRef ref : refs) {
@@ -303,7 +308,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             a.setCustomerInquiryId(inquiry.getId());
             a.setAppendId(appendId);
             a.setKind(kind);
-            a.setInquiryItemId(0L);
+            a.setInquiryItemId(inquiryItemId);
             a.setFileKey(ref.getFileKey());
             a.setStorage(storage);
             a.setFileName(UploadRules.cleanFileName(ref.getFileName(), UploadRules.extOf(ref.getFileKey())));
@@ -444,7 +449,19 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             }
             w.in(CustomerInquiryDO::getId, ids);
         }
-        // 排序字段只认白名单，避免拼接任意列；不排序或同值时按更新时间倒序（列表页统一规范）
+        int size = Math.min(Math.max(q.getPageSize() == null ? 10 : q.getPageSize(), 1), 100);
+        int pageNo = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        if (q.getSortField() == null || q.getSortField().isBlank()) {
+            // 不排序时：可报价在前，再按创建时间倒序（12-04 反馈第 4 条；列表页统一规范的例外，见 ui-design-patterns「列表页统一规范」）
+            long total = inquiryMapper.selectCount(w);
+            if (total == 0) {
+                return PageResult.of(0L, List.of());
+            }
+            w.last("ORDER BY status = " + InquiryConstants.STATUS_READY_TO_QUOTE + " DESC, create_time DESC, id DESC LIMIT "
+                    + (long) (pageNo - 1) * size + ", " + size);
+            return PageResult.of(total, toVos(inquiryMapper.selectList(w)));
+        }
+        // 排序字段只认白名单，避免拼接任意列；同值时按更新时间倒序（列表页统一规范）
         boolean asc = "asc".equalsIgnoreCase(q.getSortOrder());
         if ("level".equals(q.getSortField())) {
             // 码值越小等级越高：「从高到低」对应码值升序
@@ -455,8 +472,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             w.orderBy(true, asc, CustomerInquiryDO::getTotalQuantity);
         }
         w.orderByDesc(CustomerInquiryDO::getUpdateTime).orderByDesc(CustomerInquiryDO::getId);
-        int size = Math.min(Math.max(q.getPageSize() == null ? 10 : q.getPageSize(), 1), 100);
-        Page<CustomerInquiryDO> page = inquiryMapper.selectPage(new Page<>(q.getPage() == null ? 1 : q.getPage(), size), w);
+        Page<CustomerInquiryDO> page = inquiryMapper.selectPage(new Page<>(pageNo, size), w);
         return PageResult.of(page.getTotal(), toVos(page.getRecords()));
     }
 
@@ -1604,6 +1620,134 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 .isNull(SourcingTaskDO::getDeletedAt));
         logService.recordOperateLog("询盘单", "删除询盘", Map.of("inquiryCode", inquiry.getInquiryCode(),
                 "customerId", String.valueOf(inquiry.getCustomerId())), null);
+    }
+
+    @Override
+    public List<com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO> returnedTasks(Long id) {
+        CustomerInquiryDO inquiry = getVisible(id);
+        List<SourcingTaskDO> tasks = awaitingTasks(inquiry.getId());
+        Map<Long, String> names = lookups.userNames(tasks.stream().map(SourcingTaskDO::getReturnedBy).filter(Objects::nonNull).distinct().toList());
+        List<com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO> out = new ArrayList<>(tasks.size());
+        for (SourcingTaskDO t : tasks) {
+            com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO vo = new com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO();
+            vo.setTaskId(t.getId());
+            vo.setTaskCode(t.getTaskCode());
+            vo.setBrand(t.getBrand());
+            vo.setCategory(t.getCategory());
+            vo.setReturnedByName(names.get(t.getReturnedBy()));
+            vo.setReturnedAt(t.getReturnedAt());
+            vo.setReturnNote(t.getReturnNote());
+            List<InquiryItemDO> items = verifyItems(t.getId());
+            Map<Long, List<CustomerInquiryAttachmentDO>> plates = nameplatesOf(items);
+            for (InquiryItemDO i : items) {
+                com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO.Item r = new com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO.Item();
+                r.setItemId(i.getId());
+                r.setModel(i.getConfirmedModel());
+                r.setActualModel(i.getActualModel());
+                r.setQuantity(i.getQuantity());
+                for (CustomerInquiryAttachmentDO a : plates.getOrDefault(i.getId(), List.of())) {
+                    com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO.Plate p = new com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO.Plate();
+                    p.setId(a.getId());
+                    p.setFileName(a.getFileName());
+                    r.getNameplates().add(p);
+                }
+                vo.getItems().add(r);
+            }
+            out.add(vo);
+        }
+        return out;
+    }
+
+    /**
+     * 业务员核实采购以型号存疑退回的任务（12-04 反馈第 3 条）：逐个型号可填真实型号，每个型号至少一张铭牌照片；
+     * 核实后任务回到待分配。事务边界：先锁询盘单，铭牌照片、真实型号、任务状态与流转记录、询盘待核实标记同一事务。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void verifyReturned(Long id, com.zhul.erp.modules.inquiry.customerinquiry.dto.VerifyReturnedRequest req) {
+        CustomerInquiryDO inquiry = getEditable(id);
+        if (InquiryConstants.STATUS_CANCELLED == inquiry.getStatus()) {
+            throw new BizException("已取消的询盘不能修改");
+        }
+        progress.lock(id);
+        SourcingTaskDO task = taskMapper.selectById(req.getTaskId());
+        if (task == null || task.getDeletedAt() != null || !Objects.equals(task.getCustomerInquiryId(), id)
+                || task.getStatus() != InquiryConstants.TASK_UNASSIGNED || !Objects.equals(task.getAwaitingVerify(), 1)) {
+            throw new BizException("任务已不在「已退回」，请刷新后再试");
+        }
+        List<InquiryItemDO> items = verifyItems(task.getId());
+        Map<Long, InquiryItemDO> byId = items.stream().collect(Collectors.toMap(InquiryItemDO::getId, i -> i));
+        Map<Long, String> actual = new HashMap<>();
+        for (com.zhul.erp.modules.inquiry.customerinquiry.dto.VerifyReturnedRequest.Item r : req.getItems()) {
+            InquiryItemDO item = byId.get(r.getItemId());
+            if (item == null) {
+                throw new BizException("型号不属于这个任务，请刷新后再试");
+            }
+            if (r.getNameplates() != null && !r.getNameplates().isEmpty()) {
+                List<AttachmentRef> claimed = claimAttachments(0, r.getNameplates(), inquiry.getTenantId());
+                saveAttachments(inquiry, claimed, 0L, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE, item.getId());
+            }
+            if (r.getActualModel() != null) {
+                actual.put(item.getId(), r.getActualModel());
+            }
+        }
+        Map<Long, List<CustomerInquiryAttachmentDO>> plates = nameplatesOf(items);
+        List<String> missing = items.stream().filter(i -> plates.getOrDefault(i.getId(), List.of()).isEmpty())
+                .map(InquiryItemDO::getConfirmedModel).toList();
+        if (!missing.isEmpty()) {
+            throw new BizException("请给 " + String.join("、", missing) + " 上传铭牌照片");
+        }
+        List<Long> changed = actual.isEmpty() ? List.of() : actualModels.save(items, actual);
+        indexMedia(id);
+        List<String> parts = new ArrayList<>();
+        for (InquiryItemDO i : items) {
+            String v = actual.get(i.getId());
+            if (changed.contains(i.getId()) && v != null && !v.isBlank()) {
+                parts.add(i.getConfirmedModel() + " 真实型号为 " + v.trim());
+            }
+        }
+        String summary = (parts.isEmpty() ? "型号没问题" : String.join("；", parts)) + "；铭牌照片 "
+                + items.stream().mapToInt(i -> plates.getOrDefault(i.getId(), List.of()).size()).sum() + " 张";
+        sourcingTaskService.releaseVerified(task.getId(), summary, req.getNote());
+        if (awaitingTasks(id).isEmpty()) {
+            CustomerInquiryDO patch = new CustomerInquiryDO();
+            patch.setId(id);
+            patch.setNeedsReview(0);
+            inquiryMapper.updateById(patch);
+        }
+        logService.recordOperateLog("询盘单", "核实退回的型号", null, Map.of("inquiryCode", inquiry.getInquiryCode(),
+                "taskCode", task.getTaskCode(), "summary", summary));
+    }
+
+    /** 询盘里等业务员核实的任务 */
+    private List<SourcingTaskDO> awaitingTasks(Long inquiryId) {
+        return taskMapper.selectList(new LambdaQueryWrapper<SourcingTaskDO>()
+                .eq(SourcingTaskDO::getCustomerInquiryId, inquiryId)
+                .eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_UNASSIGNED)
+                .eq(SourcingTaskDO::getAwaitingVerify, 1)
+                .isNull(SourcingTaskDO::getDeletedAt)
+                .orderByAsc(SourcingTaskDO::getId));
+    }
+
+    /** 要核实的型号：任务里待询价的型号（退回时交出的） */
+    private List<InquiryItemDO> verifyItems(Long taskId) {
+        return itemMapper.selectList(new LambdaQueryWrapper<InquiryItemDO>()
+                .eq(InquiryItemDO::getSourcingTaskId, taskId)
+                .eq(InquiryItemDO::getQuoteStatus, InquiryConstants.ITEM_PENDING)
+                .isNull(InquiryItemDO::getDeletedAt)
+                .orderByAsc(InquiryItemDO::getLineNo));
+    }
+
+    private Map<Long, List<CustomerInquiryAttachmentDO>> nameplatesOf(List<InquiryItemDO> items) {
+        if (items.isEmpty()) {
+            return Map.of();
+        }
+        return attachmentMapper.selectList(new LambdaQueryWrapper<CustomerInquiryAttachmentDO>()
+                        .in(CustomerInquiryAttachmentDO::getInquiryItemId, items.stream().map(InquiryItemDO::getId).toList())
+                        .eq(CustomerInquiryAttachmentDO::getKind, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)
+                        .isNull(CustomerInquiryAttachmentDO::getDeletedAt)
+                        .orderByAsc(CustomerInquiryAttachmentDO::getId))
+                .stream().collect(Collectors.groupingBy(CustomerInquiryAttachmentDO::getInquiryItemId));
     }
 
     @Override

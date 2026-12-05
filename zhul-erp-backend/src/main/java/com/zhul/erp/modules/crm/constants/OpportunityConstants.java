@@ -57,6 +57,26 @@ public final class OpportunityConstants {
         return java.util.Collections.unmodifiableMap(m);
     }
 
+    /**
+     * 超期自动结束（12-04 反馈第 6 条）：首次接触满 {@link #AUTO_CLOSE_DAYS} 天还在进行中的商机，系统自动结束——
+     * 到过有效阶段的记为输单、没到过的记为无效，原因都是「超期未确认」，由业务员在「待补原因」里补真实原因。
+     * 这个码值不在输单、无效原因的可选项里，只由系统写入。
+     */
+    public static final int REASON_AUTO_CLOSED = 24;
+    public static final String REASON_AUTO_CLOSED_LABEL = "超期未确认";
+    public static final int AUTO_CLOSE_DAYS = 20;
+    /**
+     * 历史商机：起算日超过这么多天才自动结束的（上线首次运行时积压的老商机），原因记为「历史超期」，
+     * 不进「待补原因」、不改客户的跟进状态——业务员已记不清原因，补填只会是负担。客户之后付款照样自动赢单。
+     */
+    public static final int AUTO_CLOSE_HISTORY_DAYS = 60;
+    public static final int REASON_HISTORY_CLOSED = 25;
+    public static final String REASON_HISTORY_CLOSED_LABEL = "历史超期";
+    /** 首次接触满这么多天时提醒负责人（离自动结束还有 3 天） */
+    public static final int AUTO_CLOSE_REMIND_DAYS = 17;
+    /** 列表筛选：待补原因（超期自动结束、还没补真实原因） */
+    public static final String STAGE_PENDING_REASON = "PENDING_REASON";
+
     /** 自动推进、自动赢单的阶段记录操作人 */
     public static final String OPERATOR_SYSTEM = "系统";
 

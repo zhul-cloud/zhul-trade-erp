@@ -43,7 +43,7 @@ import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
-  CARRIERS,
+  CARRIER_GROUPS,
   FORWARDER_TONE,
   type ForwarderQuery,
   type ForwarderRow,
@@ -305,9 +305,9 @@ export const ForwarderDrawer: React.FC<{
                     ]}
                   >
                     <AutoComplete
-                      options={CARRIERS.map((value) => ({ value }))}
+                      options={CARRIER_GROUPS}
                       maxLength={32}
-                      placeholder="如 DHL、FedEx"
+                      placeholder="如 DHL、FedEx、顺丰"
                     />
                   </Form.Item>
                   <Form.Item

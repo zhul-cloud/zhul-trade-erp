@@ -146,18 +146,25 @@ public class PiServiceImpl implements PiService {
 
     @Override
     public List<PiCandidateCustomerVO> candidateCustomers(String keyword) {
-        List<QuotationDO> rows = quotationMapper.selectList(scopedQuotations().select(QuotationDO::getCustomerId));
+        List<QuotationDO> rows = quotationMapper.selectList(scopedQuotations().select(QuotationDO::getId, QuotationDO::getCustomerId));
         Map<Long, Long> counts = rows.stream().collect(Collectors.groupingBy(QuotationDO::getCustomerId, LinkedHashMap::new, Collectors.counting()));
         if (counts.isEmpty()) {
             return List.of();
         }
         Map<Long, CustomerDO> customers = lookups.customers(counts.keySet());
         String kw = keyword == null ? "" : keyword.trim().toLowerCase();
+        // 按型号搜（12-04 反馈第 8 条）：客户名称没匹配上时，再看报价单里有没有这个型号
+        Map<Long, Long> customerOf = rows.stream().collect(Collectors.toMap(QuotationDO::getId, QuotationDO::getCustomerId));
+        Map<Long, Long> modelCounts = kw.isEmpty() ? Map.of() : quotationsWithModel(kw).stream()
+                .map(customerOf::get).filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
         List<PiCandidateCustomerVO> list = new ArrayList<>();
         counts.forEach((id, count) -> {
             CustomerDO c = customers.get(id);
             String name = InquiryLookups.customerName(c);
-            if (!kw.isEmpty() && (name == null || !name.toLowerCase().contains(kw))) {
+            boolean nameHit = kw.isEmpty() || (name != null && name.toLowerCase().contains(kw));
+            Long modelCount = nameHit ? null : modelCounts.get(id);
+            if (!nameHit && modelCount == null) {
                 return;
             }
             PiCandidateCustomerVO vo = new PiCandidateCustomerVO();
@@ -165,6 +172,7 @@ public class PiServiceImpl implements PiService {
             vo.setCustomerName(name);
             vo.setCountry(c == null ? null : c.getCountry());
             vo.setQuotationCount(count);
+            vo.setModelQuotationCount(modelCount);
             list.add(vo);
         });
         list.sort(Comparator.comparing(PiCandidateCustomerVO::getCustomerName, Comparator.nullsLast(String::compareTo)));
@@ -172,12 +180,31 @@ public class PiServiceImpl implements PiService {
     }
 
     @Override
-    public List<PiCandidateQuotationVO> candidateQuotations(Long customerId) {
-        List<QuotationDO> rows = quotationMapper.selectList(scopedQuotations()
+    public List<PiCandidateQuotationVO> candidateQuotations(Long customerId, String model) {
+        LambdaQueryWrapper<QuotationDO> w = scopedQuotations()
                 .eq(QuotationDO::getCustomerId, customerId)
                 .orderByDesc(QuotationDO::getSentAt)
-                .orderByDesc(QuotationDO::getId));
-        return toCandidates(rows);
+                .orderByDesc(QuotationDO::getId);
+        String kw = model == null ? "" : model.trim().toLowerCase();
+        if (!kw.isEmpty()) {
+            List<Long> ids = quotationsWithModel(kw);
+            if (ids.isEmpty()) {
+                return List.of();
+            }
+            w.in(QuotationDO::getId, ids);
+        }
+        return toCandidates(quotationMapper.selectList(w));
+    }
+
+    /** 当前版本里有这个型号（能开 PI 的行）的报价单 ID */
+    private List<Long> quotationsWithModel(String kw) {
+        return quotationItemMapper.selectList(new LambdaQueryWrapper<QuotationItemDO>()
+                        .select(QuotationItemDO::getQuotationId)
+                        .like(QuotationItemDO::getModel, kw)
+                        .eq(QuotationItemDO::getIsCurrent, 1)
+                        .gt(QuotationItemDO::getUnitPrice, 0)
+                        .isNull(QuotationItemDO::getDeletedAt))
+                .stream().map(QuotationItemDO::getQuotationId).distinct().toList();
     }
 
     @Override

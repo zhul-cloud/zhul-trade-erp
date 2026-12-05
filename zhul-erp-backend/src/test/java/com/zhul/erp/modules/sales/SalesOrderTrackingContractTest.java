@@ -424,6 +424,7 @@ class SalesOrderTrackingContractTest extends SalesContractSupport {
         platform.put("amount", "300");
         platform.put("platformFee", "7.50");
         platform.put("receiptDate", LocalDate.now().toString());
+        platform.put("bankAccountId", platformAccount("sales_order", id, "ALIBABA_TA"));
         so = ok(call(json(post(SO + "/" + id + "/platform-receipts"), write(platform)), admin));
         assertEquals("部分到账", so.path("receiptStatusName").asText());
         assertTrue(so.path("margin").path("estimated").asBoolean());
@@ -459,6 +460,7 @@ class SalesOrderTrackingContractTest extends SalesContractSupport {
 
         ok(call(json(post(SO + "/" + id + "/cancel"), "{\"reason\":\"客户取消\"}"), admin));
         platform.put("platformOrderNo", "SO-TA-2");
+        platform.put("bankAccountId", platformAccount("sales_order", id, "ALIBABA_TA"));
         assertEquals("订单已取消，不能登记收款", fail(call(json(post(SO + "/" + id + "/platform-receipts"), write(platform)), admin))
                 .path("message").asText());
         assertEquals(1, order(id).path("methodTotals").size(), "已有收款保留在已取消的订单上");
@@ -475,6 +477,7 @@ class SalesOrderTrackingContractTest extends SalesContractSupport {
         platform.put("platformOrderNo", "PI-TA-1");
         platform.put("amount", "100");
         platform.put("receiptDate", LocalDate.now().toString());
+        platform.put("bankAccountId", platformAccount("sales_order", id, "ALIBABA_TA"));
         assertEquals("这张订单由 PI 转成，收款请在 PI 上登记", fail(call(json(post(SO + "/" + id + "/platform-receipts"), write(platform)), admin))
                 .path("message").asText());
     }

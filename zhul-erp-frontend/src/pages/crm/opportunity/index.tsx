@@ -25,8 +25,9 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { MigratedPill, Pill, StagePill } from './components';
-import { CATEGORY_ACTIVE, LIST_PATH } from './constants';
+import { AutoCloseHint, MigratedPill, Pill, StagePill } from './components';
+import { CATEGORY_ACTIVE, CATEGORY_INVALID, LIST_PATH } from './constants';
+import { CloseModal } from './dialogs';
 import RegisterDrawer from './RegisterDrawer';
 import { rate } from './StatsPanel';
 import {
@@ -56,6 +57,9 @@ const toQuery = (f: FilterState): OpportunityQuery => ({
 });
 
 const QUICK_TODAY = 'today';
+/** 超期自动结束、待补原因（12-04 反馈第 6 条） */
+const QUICK_PENDING = 'pending';
+const PENDING_REASON = 'PENDING_REASON';
 
 /** 帮助文字：help-texts.md「商机管理列表」，关键词范围以 search-scope.md 为准，口径取自 OpportunityServiceImpl.summary() */
 export const HELP = {
@@ -89,6 +93,9 @@ const OpportunityPage: React.FC = () => {
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [todayOnly, setTodayOnly] = useState(false);
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [filling, setFilling] = useState<OpportunityItem | null>(null);
+  const canEdit = !!access['crm:opportunity:edit'];
 
   useEffect(() => {
     opportunityApi
@@ -119,6 +126,7 @@ const OpportunityPage: React.FC = () => {
       const res = await opportunityApi.page({
         ...query,
         ...(todayOnly ? { from: today, to: today } : {}),
+        ...(pendingOnly ? { stage: PENDING_REASON } : {}),
         page,
         pageSize,
       });
@@ -129,7 +137,7 @@ const OpportunityPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [query, todayOnly, page, pageSize]);
+  }, [query, todayOnly, pendingOnly, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -157,6 +165,7 @@ const OpportunityPage: React.FC = () => {
   const reset = () => {
     form.resetFields();
     setTodayOnly(false);
+    setPendingOnly(false);
     setPage(1);
     setQuery({});
   };
@@ -227,12 +236,29 @@ const OpportunityPage: React.FC = () => {
       dataIndex: 'stageCode',
       width: 140,
       render: (_, r) => (
-        <StagePill
-          code={r.stageCode}
-          name={r.stageName}
-          category={r.stageCategory}
-          index={activeIndex(r.stageCode)}
-        />
+        <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
+          <StagePill
+            code={r.stageCode}
+            name={r.stageName}
+            category={r.stageCategory}
+            index={activeIndex(r.stageCode)}
+          />
+          {r.autoCloseOn && <AutoCloseHint on={r.autoCloseOn} />}
+          {r.pendingReason && <Pill tone="orange">超期未确认</Pill>}
+          {r.pendingReason && canEdit && (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto', fontSize: 12 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setFilling(r);
+              }}
+            >
+              补填原因
+            </Button>
+          )}
+        </div>
       ),
     },
     {
@@ -291,7 +317,7 @@ const OpportunityPage: React.FC = () => {
     </FilterField>
   );
 
-  const noQuery = JSON.stringify(query) === '{}' && !todayOnly;
+  const noQuery = JSON.stringify(query) === '{}' && !todayOnly && !pendingOnly;
 
   return (
     <div>
@@ -403,10 +429,19 @@ const OpportunityPage: React.FC = () => {
                   label: '今日新增',
                   count: summary?.todayNew,
                 },
+                {
+                  value: QUICK_PENDING,
+                  label: '待补原因',
+                  count: summary?.pendingReason,
+                },
               ]}
-              value={todayOnly ? [QUICK_TODAY] : []}
+              value={[
+                ...(todayOnly ? [QUICK_TODAY] : []),
+                ...(pendingOnly ? [QUICK_PENDING] : []),
+              ]}
               onChange={(v) => {
                 setTodayOnly(v.includes(QUICK_TODAY));
+                setPendingOnly(v.includes(QUICK_PENDING));
                 setPage(1);
               }}
             />
@@ -441,6 +476,23 @@ const OpportunityPage: React.FC = () => {
           />
         </MainCard>
       )}
+      <CloseModal
+        detail={filling ?? ({} as OpportunityItem)}
+        fill
+        kind={
+          filling
+            ? filling.stageCategory === CATEGORY_INVALID
+              ? 'INVALID'
+              : 'LOST'
+            : null
+        }
+        onClose={() => setFilling(null)}
+        onDone={() => {
+          setFilling(null);
+          load();
+          loadSummary();
+        }}
+      />
       <RegisterDrawer
         open={drawerOpen}
         ownerName={initialState?.currentUser?.name}

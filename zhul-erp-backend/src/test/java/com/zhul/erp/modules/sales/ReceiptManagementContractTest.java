@@ -41,6 +41,7 @@ class ReceiptManagementContractTest extends SalesContractSupport {
         body.put("amount", amount);
         body.put("platformFee", fee);
         body.put("receiptDate", LocalDate.now().toString());
+        body.put("bankAccountId", platformAccount("proforma_invoice", piId, method));
         return call(json(post(PI + "/" + piId + "/platform-receipts"), write(body)), token);
     }
 
@@ -108,8 +109,23 @@ class ReceiptManagementContractTest extends SalesContractSupport {
         assertEquals(2, r.path("channel").asInt());
         money("975", r.path("netAmount"));
         money("6971.25", r.path("netAmountCny"));
+        assertEquals(platformAccount("proforma_invoice", id, "ALIBABA_TA"), jdbc.queryForObject(
+                "select bank_account_id from payment_receipt where id = ?", Integer.class, r.path("id").asLong()), "平台收款记到平台账户（BUS-115）");
 
         long other = pi1000("Siam Automation");
+        // 收款账户必须是这个收款平台的平台账户
+        Map<String, Object> wrong = new LinkedHashMap<>();
+        wrong.put("paymentMethod", "ALIBABA_TA");
+        wrong.put("platformOrderNo", "WRONG-1");
+        wrong.put("amount", "100");
+        wrong.put("receiptDate", LocalDate.now().toString());
+        assertEquals("请选择收款账户", fail(call(json(post(PI + "/" + other + "/platform-receipts"), write(wrong)), admin)).path("message").asText());
+        wrong.put("bankAccountId", platformAccount("proforma_invoice", other, "MIC"));
+        assertEquals("收款账户需要是「阿里巴巴信用保障」的平台账户",
+                fail(call(json(post(PI + "/" + other + "/platform-receipts"), write(wrong)), admin)).path("message").asText());
+        wrong.put("bankAccountId", bank());
+        assertTrue(fail(call(json(post(PI + "/" + other + "/platform-receipts"), write(wrong)), admin)).path("message").asText()
+                .startsWith("收款账户"), "银行账户不能登记平台收款");
         assertEquals("平台订单号 241009001234 已登记过（" + piNo + "）",
                 fail(platform(other, "ALIBABA_TA", "241009001234", "100", "0", admin)).path("message").asText());
         assertEquals("平台收款只能选择线上付款方式", fail(platform(other, "TT", "X1", "100", "0", admin)).path("message").asText());

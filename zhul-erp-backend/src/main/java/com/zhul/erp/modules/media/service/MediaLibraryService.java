@@ -55,11 +55,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -517,6 +519,92 @@ public class MediaLibraryService {
             throw new BizException("素材不存在");
         }
         return new FileLink(url, item.getModel(), null);
+    }
+
+    // ================================================================ 实拍任务引用已有图片
+
+    /** 实拍任务可以引用的类别：官方图片、供方实拍与发货、网络图片、验货、营销实拍、图片素材、打包；客户来图、到货异常、客户反馈不用于营销 */
+    private static final Set<Integer> SHOOT_REUSABLE = Set.of(MediaCategory.OFFICIAL_IMAGE.code(), MediaCategory.SUPPLIER_PHOTO.code(),
+            MediaCategory.NETWORK_IMAGE.code(), MediaCategory.SUPPLIER_SHIPMENT.code(), MediaCategory.INSPECTION.code(),
+            MediaCategory.MARKETING.code(), MediaCategory.IMAGE_ASSET.code(), MediaCategory.PACKING.code());
+
+    /** 一张可引用的图片：素材索引行、复制用的附件模板（共用存储文件）、预览链接 */
+    public record ReusableImage(MediaItemDO item, BizAttachmentDO file, FileLink link) {
+    }
+
+    /**
+     * 这个型号已有的、可以引用进实拍任务的图片（openspec feedback-1204-batch2）：只取有存储位置的文件，
+     * 外部链接的官方图片和网络图片之外的文件类型不列；同一个存储文件只列一次。调用方已校验实拍任务的权限。
+     */
+    public List<ReusableImage> reusableImages(String brand, String model) {
+        List<MediaItemDO> items = itemMapper.selectList(new LambdaQueryWrapper<MediaItemDO>()
+                .eq(MediaItemDO::getTenantId, PiStore.tenantId())
+                .eq(MediaItemDO::getAssetKey, MediaIndexer.key(brand, model))
+                .eq(MediaItemDO::getKind, 1)
+                .in(MediaItemDO::getCategory, SHOOT_REUSABLE)
+                .in(MediaItemDO::getSourceTable, List.of(MediaCategory.BIZ_ATTACHMENT, MediaCategory.PRODUCT_MEDIA))
+                .isNull(MediaItemDO::getDeletedAt)
+                .orderByAsc(MediaItemDO::getCategory)
+                .orderByDesc(MediaItemDO::getId));
+        // 引用过的图片会再以「营销实拍」登记一次（共用同一个文件）：去重时先看原图，留在原来的类别里
+        List<MediaItemDO> ordered = new ArrayList<>(items);
+        ordered.sort(Comparator.comparing((MediaItemDO i) -> Objects.equals(MediaCategory.MARKETING.code(), i.getCategory())));
+        Set<String> seen = new HashSet<>();
+        Set<Long> keep = new HashSet<>();
+        Map<Long, BizAttachmentDO> fileOf = new HashMap<>();
+        for (MediaItemDO i : ordered) {
+            BizAttachmentDO f = shareable(i);
+            if (f != null && seen.add(f.getStorage() + "|" + f.getFileKey())) {
+                keep.add(i.getId());
+                fileOf.put(i.getId(), f);
+            }
+        }
+        List<ReusableImage> out = new ArrayList<>(keep.size());
+        for (MediaItemDO i : items) {
+            BizAttachmentDO f = fileOf.get(i.getId());
+            if (f != null) {
+                out.add(new ReusableImage(i, f, files.link(f.getStorage(), f.getFileKey(), f.getFileName(), false)));
+            }
+        }
+        return out;
+    }
+
+    /** 引用一张图片：按素材 ID 取复制用的附件模板，型号不符或文件不可用时报错 */
+    public BizAttachmentDO reusableFile(Long itemId, String brand, String model) {
+        MediaItemDO i = itemId == null ? null : itemMapper.selectById(itemId);
+        BizAttachmentDO f = i == null || i.getDeletedAt() != null || !Objects.equals(i.getTenantId(), PiStore.tenantId())
+                || !MediaIndexer.key(brand, model).equals(i.getAssetKey()) || !Objects.equals(i.getKind(), 1)
+                || !SHOOT_REUSABLE.contains(i.getCategory()) ? null : shareable(i);
+        if (f == null) {
+            throw new BizException("图片不存在或不能引用，请刷新后再选");
+        }
+        return f;
+    }
+
+    /** 素材对应的存储文件，组装成附件模板（不入库）；没有存储位置的返回 null */
+    private BizAttachmentDO shareable(MediaItemDO i) {
+        if (MediaCategory.BIZ_ATTACHMENT.equals(i.getSourceTable())) {
+            BizAttachmentDO a = attachmentMapper.selectById(i.getSourceId());
+            return a == null || a.getDeletedAt() != null || !Objects.equals(a.getKind(), AttachmentService.IMAGE)
+                    || !StringUtils.hasText(a.getFileKey()) ? null : a;
+        }
+        ProductMediaDO m = productMediaMapper.selectById(i.getSourceId());
+        if (m == null || m.getDeletedAt() != null || !StringUtils.hasText(m.getStorage()) || !StringUtils.hasText(m.getFileKey())) {
+            return null;
+        }
+        String key = m.getFileKey();
+        String ext = key.substring(key.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        BizAttachmentDO a = new BizAttachmentDO();
+        a.setTenantId(PiStore.tenantId());
+        a.setKind(AttachmentService.IMAGE);
+        a.setStorage(m.getStorage());
+        a.setFileKey(key);
+        a.setUrl(m.getFileUrl());
+        a.setFileName(key.substring(key.lastIndexOf('/') + 1));
+        a.setFileSize(m.getFileSize() == null ? 0L : m.getFileSize());
+        a.setContentType("jpg".equals(ext) ? "image/jpeg" : "image/" + ext);
+        a.setProcessingStatus(0);
+        return a;
     }
 
     // ================================================================ 网络图片

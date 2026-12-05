@@ -9,4 +9,6 @@ public class PiCandidateCustomerVO {
     private String customerName;
     private String country;
     private Long quotationCount;
+    /** 按型号搜到的客户：含这个型号的报价单张数；按客户名称搜到或没搜时为空 */
+    private Long modelQuotationCount;
 }

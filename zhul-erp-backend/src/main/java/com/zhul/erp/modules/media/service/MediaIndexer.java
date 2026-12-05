@@ -5,6 +5,8 @@ import com.zhul.erp.modules.website.support.SiteContentChanged;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
+import com.zhul.erp.framework.tenant.TenantContext;
+import com.zhul.erp.framework.tenant.TenantScope;
 import com.zhul.erp.modules.attachment.entity.BizAttachmentDO;
 import com.zhul.erp.modules.attachment.entity.BizAttachmentModelDO;
 import com.zhul.erp.modules.attachment.repository.BizAttachmentMapper;
@@ -43,6 +45,8 @@ public class MediaIndexer {
 
     /** 视频任务的图片附件归属类型（与 VideoConstants.OWNER_TASK 一致；素材模块不依赖视频模块） */
     public static final String VIDEO_TASK = "VIDEO_TASK";
+    /** 导入老站点时从站点下载的图片、视频（归属为站点商品 website_product.id，BUS-117） */
+    public static final String SITE_IMPORT = "SITE_IMPORT";
 
     /** 需要型号标注的单据附件 → 素材类别 */
     private static final Map<String, MediaCategory> DOCUMENT_CATEGORIES = Map.of(
@@ -191,6 +195,19 @@ public class MediaIndexer {
         events.publishEvent(SiteContentChanged.assets(k));
     }
 
+    /** 老站点导入的图片、视频：归「图片素材」「视频素材」，默认用于发品（BUS-117） */
+    public void indexSiteImport(Long siteProductId, int tenantId, String brand, String model) {
+        String k = key(brand, model);
+        List<BizAttachmentDO> all = ownerAttachments(SITE_IMPORT, siteProductId, tenantId);
+        List<Desired> desired = all.stream().filter(a -> a.getDeletedAt() == null)
+                .map(a -> Objects.equals(a.getKind(), 2)
+                        ? new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.VIDEO_ASSET, 2)
+                        : new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.IMAGE_ASSET, 1))
+                .toList();
+        sync(tenantId, MediaCategory.BIZ_ATTACHMENT, all.stream().map(BizAttachmentDO::getId).toList(), desired);
+        events.publishEvent(SiteContentChanged.assets(k));
+    }
+
     /** 询价回价：图片归回价型号的「供方实拍」（PDF 报价单不算素材） */
     public void indexSourcingQuote(Long quoteId, int tenantId, String brand, String model) {
         List<BizAttachmentDO> all = ownerAttachments(AttachmentService.SOURCING_QUOTE, quoteId, tenantId);
@@ -258,6 +275,32 @@ public class MediaIndexer {
     // ================================================================ 同步
 
     private record Desired(Long sourceId, String assetKey, String brand, String model, MediaCategory category, int kind) {
+    }
+
+    // ================================================================ 商品档案的官方素材
+
+    /**
+     * 商品档案上传图片、视频后，在上传公司的素材库登记（BUS-116）；没有公司的平台账号不登记。
+     * 已登记的（含标记过的）不动。kind：1-图片、2-视频。产品资料（多为批量导入的规格书）不登记，仍只在型号详情里显示。
+     */
+    public void indexOfficial(String sourceTable, Long sourceId, String brand, String model, int kind) {
+        Integer tenant = TenantContext.getTenantId();
+        if (tenant == null || tenant <= 0 || sourceId == null || model == null || model.isBlank()) {
+            return;
+        }
+        MediaCategory c = MediaCategory.OFFICIAL_IMAGE;
+        String b = brand == null ? "" : brand.trim();
+        sync(tenant, sourceTable, List.of(sourceId), List.of(new Desired(sourceId, key(b, model), b, model.trim(), c, kind)));
+        events.publishEvent(SiteContentChanged.assets(key(b, model)));
+    }
+
+    /** 商品档案删除图片、视频：各公司素材库里对应的行一并移出（平台范围，按来源记录定位） */
+    public void retireOfficial(String sourceTable, Long sourceId) {
+        TenantScope.platform(() -> itemMapper.update(null, new LambdaUpdateWrapper<MediaItemDO>()
+                .set(MediaItemDO::getDeletedAt, LocalDateTime.now())
+                .eq(MediaItemDO::getSourceTable, sourceTable)
+                .eq(MediaItemDO::getSourceId, sourceId)
+                .isNull(MediaItemDO::getDeletedAt)));
     }
 
     /** 让 sourceIds 这些来源记录的索引行恰好等于 desired：新增、恢复、移出；已有行的标记不动 */

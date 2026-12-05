@@ -41,6 +41,8 @@ class ProductMediaServiceImplTest {
     @Mock
     private ProductMediaMapper mediaMapper;
     @Mock
+    private com.zhul.erp.modules.media.service.MediaIndexer mediaIndexer;
+    @Mock
     private ProductMediaStorageService storage;
     @Mock
     private ProductFinder productFinder;
@@ -67,7 +69,7 @@ class ProductMediaServiceImplTest {
         product.setBrandId(9L);
         product.setMpnRaw("6ES7214-1AG40-0XB0");
         when(productFinder.active(1L)).thenReturn(product);
-        service = new ProductMediaServiceImpl(mediaMapper, storage, productFinder, brandMapper, transcoder, com.zhul.erp.modules.product.support.TestProductWriteGuards.ownedBy(0), redis);
+        service = new ProductMediaServiceImpl(mediaMapper, storage, productFinder, brandMapper, transcoder, com.zhul.erp.modules.product.support.TestProductWriteGuards.ownedBy(0), redis, mediaIndexer);
     }
 
     @AfterEach

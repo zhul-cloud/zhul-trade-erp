@@ -17,4 +17,6 @@ public class OpportunitySummaryVO {
     /** 本月新增与其中有效数，前端算有效率 */
     private long monthNew;
     private long monthValid;
+    /** 超期自动结束、待补原因的商机数 */
+    private long pendingReason;
 }

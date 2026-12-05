@@ -194,7 +194,7 @@ export interface VoucherBankAccount {
   accountName: string;
   /** 1 对公、2 对私 */
   accountType: number;
-  /** 1 银行卡、2 支付宝、3 微信 */
+  /** 1 银行卡、2 支付宝、3 微信、4 平台 */
   payChannel: number;
   currencyCode: string;
   accountNoMasked: string;

@@ -64,10 +64,24 @@ class FollowupHooksTest {
 
     @Test
     void autoWinThrows_receiptStillSucceeds() {
-        when(opportunityService.autoWin(7L, "FWPI1")).thenThrow(new IllegalStateException("boom"));
+        when(opportunityService.autoWin(7L, "PI FWPI1")).thenThrow(new IllegalStateException("boom"));
         assertThatCode(() -> hooks.receiptConfirmed(pi("150"), new BigDecimal("150"))).doesNotThrowAnyException();
         verify(sync).event(eq(7L), anyInt(), eq(1L), anyString());
         verify(sync, never()).writeSystemRecord(anyLong(), anyInt(), anyLong(), eq("PI FWPI1 收款到账，商机自动赢单"));
+    }
+
+    /** 12-04 反馈第 6 条：订单收款到账也自动赢单，赢单出错不影响收款 */
+    @Test
+    void orderReceipt_autoWins_andErrorsDoNotPropagate() {
+        com.zhul.erp.modules.sales.entity.SalesOrderDO so = new com.zhul.erp.modules.sales.entity.SalesOrderDO();
+        so.setCustomerId(7L);
+        so.setSoNo("SO1");
+        when(opportunityService.autoWin(7L, "订单 SO1")).thenReturn(3L);
+        hooks.orderReceiptConfirmed(so);
+        verify(sync).writeSystemRecord(eq(7L), anyInt(), eq(3L), eq("订单 SO1 收款到账，商机自动赢单"));
+        when(opportunityService.autoWin(7L, "订单 SO1")).thenThrow(new IllegalStateException("boom"));
+        assertThatCode(() -> hooks.orderReceiptConfirmed(so)).doesNotThrowAnyException();
+        assertThatCode(() -> hooks.orderReceiptConfirmed(null)).doesNotThrowAnyException();
     }
 
     @Test

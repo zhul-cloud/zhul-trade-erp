@@ -35,6 +35,7 @@ public class SourcingNotices {
                 .eq(SourcingTaskDO::getCustomerInquiryId, inquiryId)
                 .eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_UNASSIGNED)
                 .and(w -> w.isNull(SourcingTaskDO::getDeferUntil).or().le(SourcingTaskDO::getDeferUntil, java.time.LocalDate.now()))
+                .eq(SourcingTaskDO::getAwaitingVerify, 0)
                 .isNull(SourcingTaskDO::getDeletedAt));
         CustomerInquiryDO inquiry = inquiryMapper.selectById(inquiryId);
         if (waiting.isEmpty() || inquiry == null) {

@@ -1,6 +1,7 @@
 import { history } from '@umijs/max';
 import {
   App,
+  Button,
   Checkbox,
   DatePicker,
   Form,
@@ -11,7 +12,7 @@ import {
   Upload,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { LoaderCircle, UploadIcon, X } from 'lucide-react';
+import { LoaderCircle, Undo2, UploadIcon, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -27,6 +28,7 @@ import {
   ALI_LEVEL_OPTIONS,
   ATTACHMENT_ACCEPT,
   ATTACHMENT_MAX_BYTES,
+  AUTO_CLOSE_DAYS,
   CHANNEL_ALIBABA,
   INVALID_REASONS,
   LOST_REASONS,
@@ -35,23 +37,30 @@ import {
 } from './constants';
 import {
   type OpportunityDetail,
+  type OpportunityItem,
   type OpportunityStage,
   opportunityApi,
   readBizError,
 } from './service';
 
-/** 标记无效 / 输单：必须选原因；写明对统计的影响 */
+/**
+ * 标记无效 / 输单：必须选原因；写明对统计的影响。
+ * fill 为补填模式（12-04 反馈第 6 条）：系统超期自动结束的商机补上真实原因，结果不变；客户还在谈可以直接重新打开。
+ */
 export const CloseModal: React.FC<{
-  detail: OpportunityDetail;
+  detail: OpportunityItem &
+    Partial<Pick<OpportunityDetail, 'nurtureDefaultDays'>>;
   kind: 'INVALID' | 'LOST' | null;
+  fill?: boolean;
   onClose: () => void;
   onDone: () => void;
-}> = ({ detail, kind, onClose, onDone }) => {
+}> = ({ detail, kind, fill, onClose, onDone }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [reason, setReason] = useState<number>();
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [nurture, setNurture] = useState(true);
   const [recommend, setRecommend] = useState<{
     reasons: number[];
@@ -98,9 +107,57 @@ export const CloseModal: React.FC<{
   return (
     <Modal
       open={!!kind}
-      title={invalid ? '标记为无效' : '标记为输单'}
-      okText={invalid ? '标记无效' : '标记输单'}
-      okButtonProps={{ danger: true, disabled: !reason, loading: saving }}
+      title={
+        fill ? (
+          <div style={{ display: 'grid', gap: 2 }}>
+            <span>{invalid ? '补填无效原因' : '补填输单原因'}</span>
+            <span style={{ fontSize: 13, fontWeight: 400, color: palette.sub }}>
+              {detail.opportunityCode} · {detail.customerName}
+            </span>
+          </div>
+        ) : invalid ? (
+          '标记为无效'
+        ) : (
+          '标记为输单'
+        )
+      }
+      okText={fill ? '保存原因' : invalid ? '标记无效' : '标记输单'}
+      okButtonProps={{ danger: !fill, disabled: !reason, loading: saving }}
+      footer={(origin) =>
+        fill ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Button
+              type="text"
+              icon={<Undo2 size="1em" />}
+              loading={reopening}
+              onClick={async () => {
+                setReopening(true);
+                try {
+                  await opportunityApi.reopen(detail.id);
+                  message.success('已重新打开');
+                  onDone();
+                } catch (e) {
+                  message.error(readBizError(e).message);
+                } finally {
+                  setReopening(false);
+                }
+              }}
+            >
+              客户还在谈，重新打开
+            </Button>
+            <div style={{ display: 'flex', gap: 8 }}>{origin}</div>
+          </div>
+        ) : (
+          origin
+        )
+      }
       cancelText="取消"
       width={520}
       destroyOnHidden
@@ -114,14 +171,25 @@ export const CloseModal: React.FC<{
       onOk={async () => {
         setSaving(true);
         try {
-          await opportunityApi.close(
-            detail.id,
-            kind as string,
-            reason,
-            note.trim(),
-            invalid ? undefined : nurture,
-          );
-          message.success(invalid ? '已标记为无效' : '已标记为输单');
+          if (fill) {
+            await opportunityApi.fillReason(
+              detail.id,
+              kind as string,
+              reason as number,
+              note.trim(),
+              invalid ? undefined : nurture,
+            );
+            message.success('原因已保存');
+          } else {
+            await opportunityApi.close(
+              detail.id,
+              kind as string,
+              reason,
+              note.trim(),
+              invalid ? undefined : nurture,
+            );
+            message.success(invalid ? '已标记为无效' : '已标记为输单');
+          }
           onDone();
         } catch (e) {
           message.error(readBizError(e).message);
@@ -131,9 +199,11 @@ export const CloseModal: React.FC<{
       }}
     >
       <p style={{ color: palette.mute, lineHeight: 1.6 }}>
-        {invalid
-          ? '无效商机不再出现在进行中，但会计入当天该渠道的「无效」统计。之后可以重新打开。'
-          : `输单后商机结束，仍计入「有效」统计。之后可以重新打开，回到 ${detail.stageCode} ${detail.stageName}。`}
+        {fill
+          ? `满 ${AUTO_CLOSE_DAYS} 天还没有赢单或输单，系统自动记为${invalid ? '无效' : '输单'}。补上真实原因，统计才准。`
+          : invalid
+            ? '无效商机不再出现在进行中，但会计入当天该渠道的「无效」统计。之后可以重新打开。'
+            : `输单后商机结束，仍计入「有效」统计。之后可以重新打开，回到 ${detail.stageCode} ${detail.stageName}。`}
       </p>
       <FieldLabel required>原因</FieldLabel>
       <Radio.Group
