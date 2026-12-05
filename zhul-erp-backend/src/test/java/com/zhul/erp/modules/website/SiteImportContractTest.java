@@ -51,6 +51,8 @@ class SiteImportContractTest extends TenantContractSupport {
     private SitePublisherClient publisher;
     @Autowired
     private SiteImportService imports;
+    @Autowired
+    private com.zhul.erp.modules.website.service.SiteImportMediaService importMedia;
 
     private long brand;
     private long p1;
@@ -85,7 +87,8 @@ class SiteImportContractTest extends TenantContractSupport {
 
     @AfterEach
     void cleanup() {
-        for (String t : List.of("website_site_job", "website_product", "website_category_map", "website_site", "listing_task")) {
+        for (String t : List.of("website_site_job", "website_product", "website_category_map", "website_site", "listing_task",
+                "media_item", "biz_attachment")) {
             jdbc.update("delete from " + t + " where tenant_id = ?", A);
         }
         jdbc.update("delete from product where brand_id in (select id from product_brand where brand_name = ?)", BRAND);
@@ -162,6 +165,53 @@ class SiteImportContractTest extends TenantContractSupport {
         assertEquals(2, jdbc.queryForObject("select count(*) from website_product where tenant_id = ? and deleted_at is null", Integer.class, A));
         // 旧的导入结果不能再确认
         fail(call(post("/api/v1/websites/jobs/" + job2.path("id").asLong() + "/confirm-import"), a));
+    }
+
+    /** BUS-117：导入后标为已发布的商品，站点上的图片下载登记为本型号的发品素材，保持站点顺序；处理过的不再下载 */
+    @Test
+    void importedPublished_siteMediaBecomesListingMedia() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", png);
+        byte[] bytes = png.toByteArray();
+        java.util.concurrent.atomic.AtomicInteger hits = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/p/", ex -> {
+            hits.incrementAndGet();
+            boolean missing = ex.getRequestURI().getPath().endsWith("gone.png");
+            ex.sendResponseHeaders(missing ? 404 : 200, missing ? -1 : bytes.length);
+            if (!missing) {
+                ex.getResponseBody().write(bytes);
+            }
+            ex.close();
+        });
+        server.start();
+        try {
+            Map<String, Object> im1 = siteProduct(BRAND, "IM-1", "itimbrand-im-1", "Overview A");
+            im1.put("photos", List.of(Map.of("src", "/p/main.png", "tag", "Photo"), Map.of("src", "/p/second.png", "tag", "Photo"),
+                    Map.of("src", "/p/gone.png", "tag", "Photo")));
+            JsonNode job = ok(call(post("/api/v1/websites/" + siteId + "/import"), a));
+            done(job, Map.of("exported", Map.of("products", List.of(im1))));
+            ok(call(post("/api/v1/websites/jobs/" + job.path("id").asLong() + "/confirm-import"), a));
+            jdbc.update("update website_site set url = ? where id = ?", "http://127.0.0.1:" + server.getAddress().getPort(), siteId);
+
+            importMedia.run();
+            assertEquals(2, jdbc.queryForObject("select count(*) from biz_attachment where tenant_id = ? and owner_type = 'SITE_IMPORT' "
+                    + "and deleted_at is null", Integer.class, A), "下载失败的跳过，其余照常登记");
+            List<Map<String, Object>> items = jdbc.queryForList("select a.file_name, m.category, m.for_listing + 0 as fl from media_item m "
+                    + "join biz_attachment a on a.id = m.source_id where m.tenant_id = ? and m.deleted_at is null order by m.id desc", A);
+            assertEquals(2, items.size());
+            assertTrue(((String) items.get(0).get("file_name")).startsWith("main"), "站点第一张仍排第一：" + items);
+            assertEquals(12, ((Number) items.get(0).get("category")).intValue(), "图片素材");
+            assertEquals(1, ((Number) items.get(0).get("fl")).intValue(), "默认用于发品");
+
+            int before = hits.get();
+            importMedia.run();
+            assertEquals(before, hits.get(), "处理过的不再下载");
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

@@ -345,7 +345,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             throw new BizException("到账金额需要大于 0");
         }
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
-        BankAccountDO bank = bankAccountService.requireEnabled(req.getBankAccountId());
+        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
         // 外币单据可以用人民币账户收款（openspec rmb-wallet-receipt）：amount 是抵扣金额，另填实收人民币
         boolean rmb = !CNY.equals(o.currency()) && CNY.equals(bank.getCurrencyCode());
         if (!rmb && !bank.getCurrencyCode().equals(o.currency())) {
@@ -524,6 +524,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             String other = ownerNo(dup);
             throw new BizException("平台订单号 " + orderNo + " 已登记过" + (other == null ? "" : "（" + other + "）"));
         }
+        BankAccountDO account = bankAccountService.requirePlatform(req.getBankAccountId(), method.code(), method.name(), o.currency());
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
         PaymentReceiptDO r = new PaymentReceiptDO();
         r.setTenantId(o.tenantId());
@@ -531,6 +532,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setKind(SalesConstants.KIND_RECEIPT);
         r.setCurrencyCode(o.currency());
         setMethod(r, method);
+        r.setBankAccountId(account.getId());
         r.setPlatformOrderNo(orderNo);
         ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.estimate(o.unitId(), o.currency()));
         r.setFeeDiff(BigDecimal.ZERO);

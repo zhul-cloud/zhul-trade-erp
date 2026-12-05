@@ -57,8 +57,9 @@ public class PiController {
 
     @GetMapping("/candidates/quotations")
     @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
-    public Result<List<PiCandidateQuotationVO>> candidateQuotations(@RequestParam Long customerId) {
-        return Result.ok(service.candidateQuotations(customerId));
+    public Result<List<PiCandidateQuotationVO>> candidateQuotations(@RequestParam Long customerId,
+                                                                @RequestParam(required = false) String model) {
+        return Result.ok(service.candidateQuotations(customerId, model));
     }
 
     @GetMapping("/candidates/quotations/{quotationId}")

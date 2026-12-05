@@ -236,6 +236,14 @@ class IndexTrackingContractTest extends TenantContractSupport {
         assertTrue(first.path("inspectUrl").asText().startsWith("https://"), first.toString());
     }
 
+    /** UI-142：Search Console 网址检查不支持按网址深链接（404），Google 只打开资源首页 */
+    @Test
+    void googleInspectOpensPropertyHome() {
+        assertEquals("https://search.google.com/search-console?resource_id=sc-domain%3Afouwell.com",
+                IndexRecordService.inspectUrl("google", "https://fouwell.com", "sc-domain:fouwell.com",
+                        "https://fouwell.com/products/x/"));
+    }
+
     // ---------------------------------------------------------------- 4.4 超期
 
     @Test

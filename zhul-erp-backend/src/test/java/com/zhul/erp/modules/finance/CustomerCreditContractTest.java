@@ -93,6 +93,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         body.put("amount", amount);
         body.put("platformFee", fee);
         body.put("receiptDate", LocalDate.now().toString());
+        body.put("bankAccountId", platformAccount("proforma_invoice", pi, "ALIBABA_TA"));
         ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin));
     }
 

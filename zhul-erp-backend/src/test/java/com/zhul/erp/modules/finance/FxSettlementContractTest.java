@@ -146,6 +146,7 @@ class FxSettlementContractTest extends SalesContractSupport {
         body.put("amount", "1000");
         body.put("platformFee", "25");
         body.put("receiptDate", LocalDate.now().toString());
+        body.put("bankAccountId", platformAccount("proforma_invoice", pi, "ALIBABA_TA"));
         ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin));
         long id = jdbc.queryForObject("select id from payment_receipt where pi_id = ? and kind = 2", Long.class, pi);
 

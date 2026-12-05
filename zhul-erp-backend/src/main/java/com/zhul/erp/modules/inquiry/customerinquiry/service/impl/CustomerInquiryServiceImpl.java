@@ -444,7 +444,19 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             }
             w.in(CustomerInquiryDO::getId, ids);
         }
-        // 排序字段只认白名单，避免拼接任意列；不排序或同值时按更新时间倒序（列表页统一规范）
+        int size = Math.min(Math.max(q.getPageSize() == null ? 10 : q.getPageSize(), 1), 100);
+        int pageNo = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        if (q.getSortField() == null || q.getSortField().isBlank()) {
+            // 不排序时：可报价在前，再按创建时间倒序（12-04 反馈第 4 条；列表页统一规范的例外，见 ui-design-patterns「列表页统一规范」）
+            long total = inquiryMapper.selectCount(w);
+            if (total == 0) {
+                return PageResult.of(0L, List.of());
+            }
+            w.last("ORDER BY status = " + InquiryConstants.STATUS_READY_TO_QUOTE + " DESC, create_time DESC, id DESC LIMIT "
+                    + (long) (pageNo - 1) * size + ", " + size);
+            return PageResult.of(total, toVos(inquiryMapper.selectList(w)));
+        }
+        // 排序字段只认白名单，避免拼接任意列；同值时按更新时间倒序（列表页统一规范）
         boolean asc = "asc".equalsIgnoreCase(q.getSortOrder());
         if ("level".equals(q.getSortField())) {
             // 码值越小等级越高：「从高到低」对应码值升序
@@ -455,8 +467,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             w.orderBy(true, asc, CustomerInquiryDO::getTotalQuantity);
         }
         w.orderByDesc(CustomerInquiryDO::getUpdateTime).orderByDesc(CustomerInquiryDO::getId);
-        int size = Math.min(Math.max(q.getPageSize() == null ? 10 : q.getPageSize(), 1), 100);
-        Page<CustomerInquiryDO> page = inquiryMapper.selectPage(new Page<>(q.getPage() == null ? 1 : q.getPage(), size), w);
+        Page<CustomerInquiryDO> page = inquiryMapper.selectPage(new Page<>(pageNo, size), w);
         return PageResult.of(page.getTotal(), toVos(page.getRecords()));
     }
 

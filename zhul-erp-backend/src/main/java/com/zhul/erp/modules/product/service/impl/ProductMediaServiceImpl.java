@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.security.SecurityUtils;
 import com.zhul.erp.framework.tenant.TenantScope;
+import com.zhul.erp.modules.media.service.MediaIndexer;
+import com.zhul.erp.modules.media.support.MediaCategory;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.constants.ProductErrorCodes;
 import com.zhul.erp.modules.product.dto.MediaVO;
@@ -57,6 +59,7 @@ public class ProductMediaServiceImpl implements ProductMediaService {
     private final VideoTranscoder transcoder;
     private final ProductWriteGuard productWriteGuard;
     private final StringRedisTemplate redis;
+    private final MediaIndexer mediaIndexer;
 
     @Override
     public List<MediaVO> list(Long productId) {
@@ -79,7 +82,7 @@ public class ProductMediaServiceImpl implements ProductMediaService {
     @Transactional(rollbackFor = Exception.class)
     public MediaVO register(Long productId, RegisterMediaRequest req) {
         productWriteGuard.require(productId);
-        productFinder.lockActive(productId);
+        ProductDO product = productFinder.lockActive(productId);
         int type = mediaType(req.getMediaType());
         String fileUrl = TextRules.required(req.getFileUrl(), "文件地址", 512);
         requireSafeUrl(fileUrl);
@@ -93,6 +96,7 @@ public class ProductMediaServiceImpl implements ProductMediaService {
         row.setCoverUrl(coverUrl);
         row.setSource(TextRules.optional(req.getSource(), "来源", 128));
         mediaMapper.insert(row);
+        indexInMediaLibrary(product, row);
         if (Boolean.TRUE.equals(req.getSetMain())) {
             applyMain(productId, row.getId(), type);
             row.setIsMain(1);
@@ -125,6 +129,8 @@ public class ProductMediaServiceImpl implements ProductMediaService {
             boolean video = type == ProductMediaStorageService.MEDIA_VIDEO;
             row.setProcessingStatus(video ? VideoTranscoder.PROCESSING : VideoTranscoder.NONE);
             mediaMapper.insert(row);
+            mediaIndexer.indexOfficial(MediaCategory.PRODUCT_MEDIA, row.getId(),
+                    brand == null ? "" : brand.getBrandName(), product.getMpnRaw(), type);
             if (video) {
                 transcodeAfterCommit(row);
             }
@@ -234,6 +240,14 @@ public class ProductMediaServiceImpl implements ProductMediaService {
                 .eq(ProductMediaDO::getId, itemId)
                 .set(ProductMediaDO::getDeletedAt, LocalDateTime.now())
                 .set(ProductMediaDO::getIsMain, 0));
+        mediaIndexer.retireOfficial(MediaCategory.PRODUCT_MEDIA, itemId);
+    }
+
+    /** 上传公司的素材库登记这条官方素材（BUS-116） */
+    private void indexInMediaLibrary(ProductDO product, ProductMediaDO row) {
+        ProductBrandDO brand = product.getBrandId() == null ? null : brandMapper.selectById(product.getBrandId());
+        mediaIndexer.indexOfficial(MediaCategory.PRODUCT_MEDIA, row.getId(),
+                brand == null ? "" : brand.getBrandName(), product.getMpnRaw(), row.getMediaType());
     }
 
     @Override

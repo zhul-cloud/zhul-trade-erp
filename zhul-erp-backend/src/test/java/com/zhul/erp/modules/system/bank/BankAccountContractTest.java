@@ -70,6 +70,34 @@ class BankAccountContractTest extends TenantContractSupport {
         assertTrue(list.get(1).path("isDefault").asBoolean());
     }
 
+    /** BUS-115：平台账户按收款平台另成一组默认，不占银行默认；开单选项默认不含平台账户；平台账户不能当银行账户用 */
+    @Test
+    void platformAccount_ownDefaultGroup_hiddenFromBankOptions() throws Exception {
+        String a = token("it_bank_admin", TENANT_A);
+        JsonNode bank = ok(call(json(post(API), write(account("USD", "JPMorgan", "10141740757803"))), a));
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("currencyCode", "USD");
+        p.put("payChannel", 4);
+        p.put("platformMethod", "ALIBABA_TA");
+        p.put("accountName", "阿里巴巴国际站 · 福唯");
+        p.put("accountNo", "fouwell@alibaba");
+        JsonNode plat = ok(call(json(post(API), write(p)), a));
+        assertTrue(plat.path("isDefault").asBoolean(), "平台账户在自己的分组里成为默认");
+        assertEquals("阿里巴巴信用保障", plat.path("bankName").asText(), "银行名称取收款平台名称");
+        assertTrue(ok(call(get(API), a)).get(0).path("isDefault").asBoolean(), "银行默认不受影响");
+        assertEquals(bank.path("id").asInt(), ok(call(get(API + "/options"), a)).get(0).path("id").asInt());
+        assertEquals(1, ok(call(get(API + "/options"), a)).size(), "开单选项不含平台账户");
+        assertEquals(2, ok(call(get(API + "/options").param("includePlatform", "true"), a)).size());
+
+        p.put("accountType", 2);
+        assertEquals("平台账户只能是对公账户", fail(call(json(post(API), write(p)), a)).path("message").asText());
+        p.put("accountType", 1);
+        p.put("platformMethod", "TT");
+        assertEquals("平台收款只能选择线上付款方式", fail(call(json(post(API), write(p)), a)).path("message").asText());
+        Map<String, Object> noBank = account("USD", "", "123456");
+        assertEquals("请填写银行名称", fail(call(json(post(API), write(noBank)), a)).path("message").asText());
+    }
+
     @Test
     void cannotDisableDefaultWhileAnotherEnabled() throws Exception {
         String a = token("it_bank_admin", TENANT_A);

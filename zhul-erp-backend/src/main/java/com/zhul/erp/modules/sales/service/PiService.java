@@ -24,7 +24,7 @@ public interface PiService {
     List<PiCandidateCustomerVO> candidateCustomers(String keyword);
 
     /** 客户可开 PI 的报价单（已发送 / 部分成交），按发送时间从新到旧 */
-    List<PiCandidateQuotationVO> candidateQuotations(Long customerId);
+    List<PiCandidateQuotationVO> candidateQuotations(Long customerId, String model);
 
     /** 单张报价单的型号（报价单详情「开 PI」） */
     PiCandidateQuotationVO candidateQuotation(Long quotationId);

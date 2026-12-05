@@ -114,6 +114,7 @@ class BusinessUnitContractTest extends SalesContractSupport {
         r.put("amount", "1000.00");
         r.put("platformFee", "0");
         r.put("receiptDate", LocalDate.now().toString());
+        r.put("bankAccountId", platformAccount("proforma_invoice", id, "ALIBABA_TA"));
         ok(call(json(post(PI + "/" + id + "/platform-receipts"), write(r)), admin));
         ok(call(json(post(PI + "/" + id + "/convert"), "{}"), admin));
         return jdbc.queryForObject("select id from sales_order where pi_id = ?", Long.class, id);
@@ -249,7 +250,8 @@ class BusinessUnitContractTest extends SalesContractSupport {
         assertEquals(0, metric(dailyA, "昨天下单").path("value").asInt());
         money(jdbc.queryForObject("select total_amount_cny from sales_order where id = ?", BigDecimal.class, soA)
                 .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), metric(dailyA, "下单金额").path("value"));
-        assertEquals(30, dailyA.path("blocks").get(1).path("bars").path("tips").size(), "近 30 天每天一根柱子");
+        assertEquals(Math.max(30, LocalDate.now().getDayOfMonth()), dailyA.path("blocks").get(1).path("bars").path("tips").size(),
+                "近 30 天与本月每天一根柱子（31 号时 31 根）");
         assertFalse(metric(ok(call(get(WIDGETS + "cash"), admin)), "本月到期应付").hasNonNull("scope"), "全公司时不标口径");
         assertEquals("company", metric(ok(call(get(WIDGETS + "cash").param("businessUnitId", String.valueOf(deptA)), admin)),
                 "本月到期应付").path("scope").asText());

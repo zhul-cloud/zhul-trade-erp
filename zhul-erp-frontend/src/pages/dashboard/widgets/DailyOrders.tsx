@@ -1,6 +1,7 @@
 import { history } from '@umijs/max';
+import { Segmented } from 'antd';
 import dayjs from 'dayjs';
-import React from 'react';
+import React, { useState } from 'react';
 import { DeltaPill } from '@/components/MetricCard';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
@@ -17,7 +18,8 @@ const short = (v: number) =>
 
 /**
  * 每日下单（openspec feedback-1202-insights，原型 P1）：左边今天的单数、下单金额（较昨天）、预计毛利与毛利率，
- * 右边近 30 天每天的下单金额，悬停看当天单数、金额与预计毛利。老板看板按所选事业部，业务负责人看板按团队范围。
+ * 右边每天的下单金额（默认本月，可切到近 30 天，12-04 反馈第 12 条），悬停看当天单数、金额与预计毛利。
+ * 老板看板按所选事业部，业务负责人看板按团队范围。
  */
 const DailyOrdersWidget: React.FC = () => {
   const { palette } = useAppTheme();
@@ -33,6 +35,11 @@ const DailyOrdersWidget: React.FC = () => {
   const profit = pick('预计毛利');
   const rate = pick('预计毛利率');
   const bars = blocks.find((b) => b.type === 'bars')?.bars;
+  const [range, setRange] = useState<'month' | '30d'>('month');
+  // 接口返回近 30 天与本月的并集，最后一根是今天：按所选范围取末尾的天数
+  const n = range === 'month' ? dayjs().date() : 30;
+  const tail = <T,>(list?: T[]) => (list ?? []).slice(-n);
+  const rangeName = range === 'month' ? '本月' : '近 30 天';
   const today = dayjs().format('YYYY-MM-DD');
   const label: React.CSSProperties = { fontSize: 13, color: palette.mute };
   const money: React.CSSProperties = {
@@ -164,15 +171,35 @@ const DailyOrdersWidget: React.FC = () => {
             flexDirection: 'column',
           }}
         >
-          <div style={{ ...label, marginBottom: 8 }}>近 30 天下单金额</div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 8,
+            }}
+          >
+            <span style={label}>{rangeName}下单金额</span>
+            <Segmented<'month' | '30d'>
+              size="small"
+              value={range}
+              onChange={setRange}
+              aria-label="统计范围"
+              options={[
+                { value: 'month', label: '本月' },
+                { value: '30d', label: '近 30 天' },
+              ]}
+            />
+          </div>
           <TrendBars
-            name="近 30 天下单金额"
-            labels={bars?.labels ?? []}
-            values={(bars?.values ?? []).map(Number)}
-            tips={bars?.tips}
+            name={`${rangeName}下单金额`}
+            labels={tail(bars?.labels)}
+            values={tail(bars?.values).map(Number)}
+            tips={bars?.tips ? tail(bars.tips) : undefined}
             short={short}
             full={(v) => fmt(v, 'money')}
-            emptyText="近 30 天还没有下单"
+            emptyText={`${rangeName}还没有下单`}
             ends
           />
         </div>

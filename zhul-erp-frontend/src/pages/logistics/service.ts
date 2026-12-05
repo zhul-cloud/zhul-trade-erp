@@ -84,6 +84,13 @@ export const pickupText = (carrier?: string | null, account?: string | null) =>
 
 /** 承运商候选（登记出运、上门取件的货代共用） */
 export const CARRIERS = ['DHL', 'FedEx', 'UPS', 'TNT', 'EMS'];
+/** 国内快递：客户指定国内快递上门取件（如送到客户在国内的货代仓库，12-04 反馈第 5 条） */
+export const DOMESTIC_CARRIERS = ['顺丰', '跨越', '京东', '德邦'];
+/** 上门取件承运商候选：国际、国内分组 */
+export const CARRIER_GROUPS = [
+  { label: '国际快递', options: CARRIERS.map((value) => ({ value })) },
+  { label: '国内快递', options: DOMESTIC_CARRIERS.map((value) => ({ value })) },
+];
 
 export interface SaveForwarderBody {
   name: string;

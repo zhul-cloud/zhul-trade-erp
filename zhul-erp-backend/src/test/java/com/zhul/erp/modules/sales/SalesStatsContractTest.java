@@ -48,6 +48,7 @@ class SalesStatsContractTest extends SalesContractSupport {
         body.put("amount", amount);
         body.put("platformFee", "0");
         body.put("receiptDate", today.toString());
+        body.put("bankAccountId", platformAccount("proforma_invoice", pi, "ALIBABA_TA"));
         ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin));
         ok(call(json(post(PI + "/" + pi + "/convert"), "{}"), admin));
         return jdbc.queryForObject("select max(id) from sales_order where tenant_id = 0", Long.class);
