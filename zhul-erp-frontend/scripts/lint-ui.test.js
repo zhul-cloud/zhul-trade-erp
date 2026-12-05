@@ -1467,6 +1467,10 @@ const x = <X size="1em" />;`,
       `const x = <span style={{ color: palette.green, fontSize: 12 }}>已到账</span>;`,
       `const x = <div style={{ fontSize: 12, color: ok ? palette.red : palette.mute }}>{msg}</div>;`,
       `const x = <span style={{ color: p.info, fontWeight: 400 }}>{t}</span>;`,
+      // 文字在没写颜色的子元素里，继承容器的状态色
+      `const x = <div style={{ fontSize: 12, color: palette.red }}><span style={{ flex: 1 }}>阻断 {n}</span><Link to="/a">去处理</Link></div>;`,
+      // 颜色、字重写在对象里再交给 style
+      'const gap = ok ? { text: t, color: palette.info, weight: 400 } : { text: t, color: palette.mute, weight: 400 };',
     ])
       expect(rules(bad)).toContain('status-ink:error');
     for (const ok of [
@@ -1476,7 +1480,12 @@ const x = <X size="1em" />;`,
       `const x = <span style={{ color: palette.green }}><Check size={12} /></span>;`,
       `const x = <button type="button" style={{ color: palette.red }}>删除</button>;`,
       `const x = <span style={{ color: palette.red }}>*</span>;`,
+      `const x = <span style={{ color: palette.green }}>●</span>;`,
       `const x = <span style={{ background: palette.greenSoft, color: palette.ink }}>{t}</span>;`,
+      // 子元素自己定了颜色、或只有链接
+      `const x = <div style={{ color: palette.red }}><span style={{ color: palette.ink }}>{t}</span></div>;`,
+      `const x = <div style={{ color: palette.red }}><CircleX size={12} /><Link to="/a">去处理</Link></div>;`,
+      'const gap = { text: t, color: palette.red, weight: 600 };',
     ])
       expect(rules(ok)).not.toContain('status-ink:error');
   });

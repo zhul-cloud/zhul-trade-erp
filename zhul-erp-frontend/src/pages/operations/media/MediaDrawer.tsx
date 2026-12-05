@@ -743,14 +743,14 @@ export const MediaDrawer: React.FC<{
                   />
                 </section>
               ))}
-            {emptyGroups.length > 0 && (
-              <div style={{ fontSize: 13, color: palette.mute }}>
-                {emptyGroups.length === detail.groups.length
-                  ? '各分组都还没有素材：'
-                  : '以下分组暂无素材：'}
-                {emptyGroups.map((g) => g.name).join('、')}
-              </div>
-            )}
+            {/* 全部分组都空时上面已写「还没有可发给客户的图片或视频」，不再重复一行 */}
+            {emptyGroups.length > 0 &&
+              emptyGroups.length < detail.groups.length && (
+                <div style={{ fontSize: 13, color: palette.mute }}>
+                  以下分组暂无素材：
+                  {emptyGroups.map((g) => g.name).join('、')}
+                </div>
+              )}
           </div>
         )
       )}

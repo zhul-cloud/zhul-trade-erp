@@ -42,7 +42,7 @@ const CoverCell: React.FC<{ c: Cell; drill: Drill }> = ({ c, drill }) => {
       : c.coverage[3] > 0
         ? { text: `需确认 ${c.coverage[3]}`, color: palette.orange, weight: 400 }
         : c.coverage[2] > 0
-          ? { text: `未验证 ${c.coverage[2]}`, color: palette.info, weight: 400 }
+          ? { text: `未验证 ${c.coverage[2]}`, color: palette.infoInk, weight: 400 }
           : { text: `可报价 ${c.coverage[4] ?? 0}`, color: palette.mute, weight: 400 };
   return (
     <Link

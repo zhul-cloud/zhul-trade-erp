@@ -1036,7 +1036,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   ) => (
     <div style={{ minWidth: 0 }}>
       <FieldLabel required={opts?.required}>
-        {name} {opts?.help && <HelpTip title={opts.help} />}
+        {name} {opts?.help && <HelpTip title={opts.help} heading={name} />}
       </FieldLabel>
       {input}
       {opts?.below}

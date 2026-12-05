@@ -1279,11 +1279,23 @@ function checkSource(src, rel) {
     if (['b', 'strong', 'button', 'a', 'Button'].includes(tagName(el))) return;
     if (!ts.isJsxOpeningElement(el)) return;
     const kids = el.parent.children;
-    const text = kids.some(
-      (c) =>
-        (ts.isJsxText(c) && c.getText(sf).trim()) ||
-        (ts.isJsxExpression(c) && c.expression),
-    );
+    // 子元素没写自己的 color 时文字继承容器颜色，也算（复审发现 PreviewParts「阻断 N」写在子 span 里漏过）
+    const ownColor = (o) =>
+      attrs(o).some(
+        (x) =>
+          attrName(x) === 'style' &&
+          /\bcolor\s*:/.test(x.initializer?.getText(sf) ?? ''),
+      );
+    const hasText = (c) =>
+      (ts.isJsxText(c) && c.getText(sf).trim()) ||
+      (ts.isJsxExpression(c) && c.expression) ||
+      (ts.isJsxElement(c) &&
+        !['b', 'strong', 'button', 'a', 'Button', 'Link'].includes(
+          tagName(c.openingElement),
+        ) &&
+        !ownColor(c.openingElement) &&
+        c.children.some(hasText));
+    const text = kids.some(hasText);
     const onlyIcons = kids.every(
       (c) =>
         (ts.isJsxText(c) && !c.getText(sf).trim()) ||
@@ -1293,8 +1305,30 @@ function checkSource(src, rel) {
       .map((c) => c.getText(sf))
       .join('')
       .replace(/[{}'\s]/g, '');
-    if (!text || onlyIcons || plain === '*') return;
+    // 只有必填星号、圆点这类符号的不算文字：圆点、进度、角标用原色
+    if (!text || onlyIcons || /^[*●•]$/.test(plain)) return;
     push('status-ink', 'error', MSG.statusInk, lineOf(n.getStart(sf)));
+  });
+  // 颜色和字重写在对象里再交给 style 时（如 { color: palette.info, weight: 400 }），字重明写 400 的同样要用深一档
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    if (ts.isJsxExpression(n.parent) && ts.isJsxAttribute(n.parent.parent))
+      return; // style={{…}} 由上面的规则检查
+    let color;
+    let weight;
+    for (const x of n.properties) {
+      if (!ts.isPropertyAssignment(x)) continue;
+      const k = x.name.getText(sf);
+      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'fontWeight' || k === 'weight')
+        weight = x.initializer.getText(sf);
+    }
+    if (
+      color &&
+      STATUS_TEXT.test(color) &&
+      /^['"]?(400|normal)['"]?$/.test(weight ?? '')
+    )
+      push('status-ink', 'error', MSG.statusInk, lineOf(n.getStart(sf)));
   });
 
   // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton

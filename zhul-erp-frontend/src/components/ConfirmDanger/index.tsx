@@ -74,12 +74,14 @@ export const useConfirmDanger = () => {
 
 /**
  * 抽屉、弹窗关闭前保护已填内容（UI-139 第 6 批 N3，规范「表单弹窗结构 · 关闭」）：
- * 按 Esc、点 ×、点遮罩或「取消」时，表单动过（isFieldsTouched）或 dirty 为真（已上传附件、已录的箱子等）就先确认，
+ * 按 Esc、点 × 或「取消」时，表单动过（isFieldsTouched）或 dirty 为真（已上传附件、已录的箱子等）就先确认，
  * 统一文案「放弃填写的{what}？」，按钮「放弃」/「继续填写」，默认焦点在「继续填写」；没动过直接关。
  * 打开且有改动时同时登记 useTabDirty：关所在标签、刷新、点返回也会先确认。
  *
  * 用法：`const close = useDirtyClose({ open, onClose, form, dirty: files.length > 0, what: '商机' })`，
  * 把 close 交给 Drawer 的 onClose / Modal 的 onCancel 和页脚「取消」。保存成功后直接调原来的 onClose，不经过它。
+ * ModalForm 不要为此传页面级 form：表单实例跨次打开保留，上一条的值会盖过新的 initialValues（复审发现岗位页带出上一条）；
+ * 改用 onValuesChange 记改动（打开时清零）传 dirty，见岗位管理。
  */
 export const useDirtyClose = ({
   open,
@@ -98,7 +100,7 @@ export const useDirtyClose = ({
   what?: string;
 }) => {
   const confirm = useConfirmDanger();
-  // 没传表单时用一个空表单占位，useWatch 必须无条件调用
+  // 没传表单时用一个空表单占位，useWatch 必须无条件调用；useWatch 渲染时就取了内部钩子，空表单不会报「not connected」
   const [own] = Form.useForm();
   const target = form ?? own;
   // 订阅表单变化：字段一改就重算，useTabDirty 能及时登记

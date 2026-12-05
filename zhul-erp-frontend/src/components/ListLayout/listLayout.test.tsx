@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { App, Checkbox, DatePicker, Input, Space } from 'antd';
+import { App, Checkbox, DatePicker, Input, Space, Table } from 'antd';
 import React, { useState } from 'react';
 import {
   FILTER_CELL,
   FilterCard,
   FilterField,
+  HeadHelp,
   HelpTip,
   MainCard,
   MoreActions,
@@ -295,6 +296,36 @@ describe('帮助图标', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('可排序列的表头帮助：按 Enter、空格不触发排序，表头自己按 Enter 照常排序（UI-139 第 6 批复审）', () => {
+    const onChange = jest.fn();
+    render(
+      h(Table, {
+        rowKey: 'id',
+        dataSource: [{ id: 1, profit: 10 }],
+        onChange,
+        columns: [
+          {
+            key: 'profit',
+            dataIndex: 'profit',
+            sorter: true,
+            title: h(HeadHelp, { title: '毛利', help: '按人民币折算' }),
+          },
+        ],
+      }),
+    );
+    const btn = screen.getByRole('button', { name: '毛利说明' });
+    // antd 表头按 keyCode 判断 Enter
+    fireEvent.keyDown(btn, { key: 'Enter', keyCode: 13 });
+    fireEvent.keyDown(btn, { key: ' ', keyCode: 32 });
+    fireEvent.click(btn);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(btn.closest('th') as HTMLElement, {
+      key: 'Enter',
+      keyCode: 13,
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
 

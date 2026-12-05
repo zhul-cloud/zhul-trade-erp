@@ -538,7 +538,8 @@ export const DocFilesCard: React.FC<{
   const uploadable = list.filter(canUpload);
   const uploadEntry =
     uploadable.length === 1 ? (
-      <Tooltip title={uploadHint(uploadable[0])}>
+      // 支持格式说明键盘聚焦时也显示，与 ReasonButton、HelpTip 一致
+      <Tooltip title={uploadHint(uploadable[0])} trigger={['hover', 'focus']}>
         <span>
           {uploadOf(
             uploadable[0],

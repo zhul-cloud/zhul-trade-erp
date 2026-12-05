@@ -117,6 +117,8 @@ describe('设计令牌', () => {
     for (const c of [l.greenInk, l.redInk, l.infoInk])
       expect(contrast(c, l.card)).toBeGreaterThanOrEqual(4.5);
     const d = buildPalette('dark');
+    for (const c of [d.greenInk, d.redInk, d.infoInk])
+      expect(contrast(c, d.card)).toBeGreaterThanOrEqual(4.5);
     expect(d.greenInk).toBe(d.green);
     expect(d.redInk).toBe(d.red);
     expect(d.infoInk).toBe(d.info);

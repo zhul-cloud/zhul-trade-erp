@@ -8,7 +8,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Form, Input, Select } from 'antd';
+import { App, Button, Input, Select } from 'antd';
 import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -42,8 +42,14 @@ const PositionPage: React.FC = () => {
   const access = useAccess();
   const [modalOpen, setModalOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<PositionItem | undefined>();
-  const [editForm] = Form.useForm();
+  /** 弹窗打开后动过表单：ModalForm 每次打开新建表单，不传页面级 form，改动靠 onValuesChange 记 */
+  const [touched, setTouched] = useState(false);
   const saved = useRef(false);
+  const openEdit = (record?: PositionItem) => {
+    setEditRecord(record);
+    setTouched(false);
+    setModalOpen(true);
+  };
   const closeEdit = () => {
     setModalOpen(false);
     setEditRecord(undefined);
@@ -52,7 +58,7 @@ const PositionPage: React.FC = () => {
   const requestClose = useDirtyClose({
     open: modalOpen,
     onClose: closeEdit,
-    form: editForm,
+    dirty: touched,
     what: '岗位',
   });
   /** 搜索条件：状态切换后立即查询，岗位名称点「查询」才生效 */
@@ -179,10 +185,7 @@ const PositionPage: React.FC = () => {
                 key: 'edit',
                 label: '编辑',
                 icon: <Pencil size={18} />,
-                onClick: () => {
-                  setEditRecord(record);
-                  setModalOpen(true);
-                },
+                onClick: () => openEdit(record),
               },
             ]}
             more={[
@@ -233,10 +236,7 @@ const PositionPage: React.FC = () => {
   ];
   const columnsSet = useColumnSettings('system-position', columns);
   const canAdd = !!(access as Record<string, unknown>)['system:position:add'];
-  const openCreate = () => {
-    setEditRecord(undefined);
-    setModalOpen(true);
-  };
+  const openCreate = () => openEdit();
 
   return (
     <>
@@ -330,8 +330,8 @@ const PositionPage: React.FC = () => {
         name="positionEdit"
         title={editRecord ? '编辑岗位' : '新增岗位'}
         width={480}
-        form={editForm}
         open={modalOpen}
+        onValuesChange={() => setTouched(true)}
         onOpenChange={(open) => {
           if (open) setModalOpen(true);
           else if (saved.current) {

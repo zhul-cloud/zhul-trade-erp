@@ -102,7 +102,7 @@ export const SectionCard: React.FC<{
           >
             {title}
           </h2>
-          {description && <HelpTip title={description} />}
+          {description && <HelpTip title={description} heading={title} />}
           {anchor.badge}
         </div>
         {extra}

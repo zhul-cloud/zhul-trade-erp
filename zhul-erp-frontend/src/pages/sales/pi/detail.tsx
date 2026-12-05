@@ -2308,7 +2308,10 @@ const PiDetail: React.FC = () => {
               label={
                 <>
                   实收人民币{' '}
-                  <HelpTip title="按每笔到账的汇率折算（已结汇的按结汇汇率，未结汇的按最近一次结汇汇率估算）" />
+                  <HelpTip
+                    heading="实收人民币"
+                    title="按每笔到账的汇率折算（已结汇的按结汇汇率，未结汇的按最近一次结汇汇率估算）"
+                  />
                 </>
               }
               value={formatAmount(pi.netAmountCny ?? 0, 'CNY')}

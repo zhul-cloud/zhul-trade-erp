@@ -90,3 +90,34 @@ describe('useDirtyClose（UI-139 第 6 批 N3）', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('useDirtyClose 不传表单', () => {
+  const OnlyDirty = ({ onClose }: { onClose: () => void }) => {
+    const close = useDirtyClose({ open: true, onClose, dirty: false });
+    return h(Button, { onClick: close }, '关掉');
+  };
+
+  it('只看 dirty，占位的空表单不报「not connected」', async () => {
+    const spy = jest.spyOn(console, 'error');
+    const onClose = jest.fn();
+    render(
+      h(
+        App,
+        null,
+        h(
+          PaneContext.Provider,
+          { value: { entryKey: 'e1', active: true } },
+          h(OnlyDirty, { onClose }),
+        ),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /关\s*掉/ }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // rc-field-form 的未连接告警在 setTimeout 里发出
+    await new Promise((r) => setTimeout(r, 20));
+    expect(
+      spy.mock.calls.some((c) => String(c[0]).includes('not connected')),
+    ).toBe(false);
+    spy.mockRestore();
+  });
+});

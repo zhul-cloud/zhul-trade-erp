@@ -166,6 +166,8 @@ export const HelpTip: React.FC<{
         // 在表头、可点的行里时，点帮助图标不触发排序、不打开行
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          // Enter、空格不冒泡：可排序表头的 th 按 Enter 会排序（复审发现），按钮自己的点击照常
+          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
           if (e.key === 'Escape' && open) {
             e.stopPropagation();
             setOpen(false);
@@ -329,7 +331,7 @@ export const HeadHelp: React.FC<{ title: string; help: React.ReactNode }> = ({
 }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
     {title}
-    {/* 只拦截冒泡：点帮助图标不排序；图标本身靠悬停 */}
+    {/* 只拦截冒泡：点帮助图标不排序（HelpTip 自己也拦了点击和 Enter、空格，键盘聚焦时显示说明） */}
     <span onClick={(e) => e.stopPropagation()}>
       <HelpTip title={help} heading={title} />
     </span>
@@ -969,12 +971,14 @@ const isKeywordControl = (node?: React.ReactElement) =>
 const withSuffix = (
   node: React.ReactNode,
   help: React.ReactNode,
+  heading?: React.ReactNode,
 ): React.ReactNode | undefined => {
   if (!React.isValidElement(node)) return undefined;
   if (node.type === Form.Item) {
     const inner = withSuffix(
       (node.props as { children?: React.ReactNode }).children,
       help,
+      heading,
     );
     return inner === undefined
       ? undefined
@@ -987,7 +991,7 @@ const withSuffix = (
     return undefined;
   return React.cloneElement(
     node as React.ReactElement<{ suffix?: React.ReactNode }>,
-    { suffix: <HelpTip title={help} /> },
+    { suffix: <HelpTip title={help} heading={heading} /> },
   );
 };
 
@@ -1124,7 +1128,9 @@ export const FilterField: React.FC<{
         );
     // 自带前缀的文本框（关键词）：帮助图标放进框内右侧，不夹在两个输入框之间
     const withHelp =
-      own && help ? withSuffix(React.Children.only(children), help) : undefined;
+      own && help
+        ? withSuffix(React.Children.only(children), help, label)
+        : undefined;
     return (
       <div
         style={{

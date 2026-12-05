@@ -191,7 +191,7 @@ export const PartsPanel: React.FC<{ item: FollowupItem }> = ({ item }) => {
                   flexWrap: 'wrap',
                 }}
               >
-                <span style={{ color: palette.greenInk }}>●</span>
+                <span style={{ color: palette.green }}>●</span>
                 <span style={{ color: palette.sub }}>{fmtDate(t.date)}</span>
                 <b style={{ color: palette.ink }}>{t.node}</b>
                 <span style={{ color: palette.sub }}>{t.content}</span>

@@ -287,7 +287,7 @@ export const Checks: React.FC<{ p: Preview }> = ({ p }) => {
     <div style={{ display: 'grid', gap: 8 }}>
       {p.blockers.length > 0 && (
         <>
-          <div style={{ display: 'flex', fontSize: 12, color: palette.red }}>
+          <div style={{ display: 'flex', fontSize: 12, color: palette.redInk }}>
             <span style={{ flex: 1 }}>
               阻断 {p.blockers.length} · 处理后才能发布
             </span>

@@ -155,7 +155,7 @@ export const WidgetCard: React.FC<{
       {period && (
         <span style={{ fontSize: 13, color: palette.mute }}>{period}</span>
       )}
-      {help && <HelpTip title={help} />}
+      {help && <HelpTip title={help} heading={title} />}
       <span style={{ flex: 1 }} />
       {note && (
         <span

@@ -464,7 +464,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 display: 'flex',
                 gap: 4,
                 alignItems: 'flex-start',
-                color: palette.red,
+                color: palette.redInk,
                 fontSize: 12,
                 fontWeight: 400,
                 lineHeight: 1.5,
