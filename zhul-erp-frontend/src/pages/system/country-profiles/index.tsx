@@ -359,6 +359,7 @@ const CountryProfilesPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={() => setQuery(keyword.trim())}
         onReset={() => {
           setKeyword('');

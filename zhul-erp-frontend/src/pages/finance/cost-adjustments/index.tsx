@@ -259,6 +259,7 @@ const CostAdjustmentsPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         form={form}
         initialValues={{ range: filters.range }}
         onSearch={(v) => {

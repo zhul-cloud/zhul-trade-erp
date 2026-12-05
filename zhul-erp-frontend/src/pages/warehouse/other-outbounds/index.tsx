@@ -8,6 +8,7 @@ import { CopyText } from '@/components/CopyText';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
@@ -211,6 +212,7 @@ const OtherOutboundsPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         form={form}
         initialValues={initial()}
         onSearch={(v) => {
@@ -237,14 +239,10 @@ const OtherOutboundsPage: React.FC = () => {
             />
           </Form.Item>
         </FilterField>
-        {/* 状态紧跟关键词，切换即查（规范「搜索条件区」） */}
+        {/* 状态紧跟关键词，选中即查（规范「搜索条件区」） */}
         <FilterField label="状态">
           <Form.Item name="status" noStyle>
-            <Select
-              aria-label="状态"
-              allowClear
-              placeholder="全部"
-              onChange={() => form.submit()}
+            <StatusSelect<number>
               options={[
                 { value: 1, label: '已出库' },
                 { value: 2, label: '已作废' },

@@ -1,12 +1,12 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Segmented, Select, Table } from 'antd';
+import { Segmented, Select, Table, Tooltip } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -29,6 +29,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   type ProfitGroup,
@@ -52,7 +53,6 @@ export const HELP = {
 
 /** 财务管理 → 利润统计：按销售日期汇总订单的收入、实际成本与毛利（只读） */
 const ProfitStatsPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const profitOf = useProfitColor();
   const users = useUserOptions();
@@ -81,9 +81,14 @@ const ProfitStatsPage: React.FC = () => {
   const [summary, setSummary] = useState<ProfitTotals>();
   const [groups, setGroups] = useState<ProfitGroup[]>([]);
   const [loading, setLoading] = useState(true);
+  /** 取失败的原因：表格里写原因加重试，汇总回到「—」，不当成「这段时间没有订单」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
       const res = await profitApi.stats({
         dateFrom: range[0].format('YYYY-MM-DD'),
@@ -94,14 +99,18 @@ const ProfitStatsPage: React.FC = () => {
         groupBy,
         businessUnitId: unit,
       });
+      if (!current()) return;
       setSummary(res.summary);
       setGroups(res.groups);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setSummary(undefined);
+      setGroups([]);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [range, unit, ownerId, customerType, settledOnly, groupBy, message]);
+  }, [range, unit, ownerId, customerType, settledOnly, groupBy, latest]);
 
   useEffect(() => {
     load();
@@ -150,35 +159,27 @@ const ProfitStatsPage: React.FC = () => {
       width: 150,
       align: 'right',
       sorter: (a, b) => a.totals.revenue - b.totals.revenue,
-      render: (_, g) => <b style={num}>{cny(g.totals.revenue)}</b>,
-    },
-    {
-      title: '新客户 / 老客户收入',
-      key: 'newOld',
-      width: 200,
-      align: 'right',
+      // 新老客户、线上线下是收入的次要拆分：悬停看，不单占列（统计页分组表各列合起来看、不接列设置，用户决定 6）
       render: (_, g) => (
-        <div style={{ ...num, ...nowrap, color: palette.sub }}>
-          <div>新 {cny(g.totals.newRevenue)}</div>
-          <div>老 {cny(g.totals.oldRevenue)}</div>
-        </div>
-      ),
-    },
-    {
-      title: '线上 / 线下收入',
-      key: 'channel',
-      width: 210,
-      align: 'right',
-      render: (_, g) => (
-        <div style={{ ...num, ...nowrap, color: palette.sub }}>
-          <div>线上 {cny(g.totals.onlineRevenue)}</div>
-          <div>线下 {cny(g.totals.offlineRevenue)}</div>
-          {g.totals.unreceivedRevenue > 0 && (
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              未到账 {cny(g.totals.unreceivedRevenue)}
+        <Tooltip
+          title={
+            <div style={{ ...num, ...nowrap }}>
+              <div>
+                新客户 {cny(g.totals.newRevenue)} · 老客户{' '}
+                {cny(g.totals.oldRevenue)}
+              </div>
+              <div>
+                线上 {cny(g.totals.onlineRevenue)} · 线下{' '}
+                {cny(g.totals.offlineRevenue)}
+              </div>
+              {g.totals.unreceivedRevenue > 0 && (
+                <div>未到账 {cny(g.totals.unreceivedRevenue)}</div>
+              )}
             </div>
-          )}
-        </div>
+          }
+        >
+          <b style={num}>{cny(g.totals.revenue)}</b>
+        </Tooltip>
       ),
     },
     {
@@ -187,39 +188,6 @@ const ProfitStatsPage: React.FC = () => {
       width: 150,
       align: 'right',
       render: (_, g) => <span style={num}>{cny(g.totals.cost)}</span>,
-    },
-    {
-      title: '毛利',
-      key: 'profit',
-      width: 180,
-      align: 'right',
-      sorter: (a, b) => a.totals.profit - b.totals.profit,
-      render: (_, g) => (
-        <div>
-          <b
-            style={{
-              ...num,
-              color: profitOf(g.totals.profit),
-            }}
-          >
-            {cny(g.totals.profit)}
-          </b>
-          <div
-            style={{ fontSize: 12, color: palette.mute, whiteSpace: 'nowrap' }}
-          >
-            <div>新 {cny(g.totals.newProfit)}</div>
-            <div>老 {cny(g.totals.oldProfit)}</div>
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: '毛利率',
-      key: 'rate',
-      width: 90,
-      align: 'right',
-      sorter: (a, b) => (a.totals.profitRate ?? 0) - (b.totals.profitRate ?? 0),
-      render: (_, g) => rateText(g.totals.profitRate),
     },
     {
       title: '未结算',
@@ -232,6 +200,43 @@ const ProfitStatsPage: React.FC = () => {
         ) : (
           <span style={{ color: palette.mute }}>0</span>
         ),
+    },
+    // 结论列（毛利、毛利率）固定在右：放不下横向滚动时也看得到（用户决定 6）
+    {
+      title: '毛利',
+      key: 'profit',
+      width: 150,
+      align: 'right',
+      fixed: 'right',
+      sorter: (a, b) => a.totals.profit - b.totals.profit,
+      render: (_, g) => (
+        <Tooltip
+          title={
+            <div style={{ ...num, ...nowrap }}>
+              新客户 {cny(g.totals.newProfit)} · 老客户{' '}
+              {cny(g.totals.oldProfit)}
+            </div>
+          }
+        >
+          <b
+            style={{
+              ...num,
+              color: profitOf(g.totals.profit),
+            }}
+          >
+            {cny(g.totals.profit)}
+          </b>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '毛利率',
+      key: 'rate',
+      width: 90,
+      align: 'right',
+      fixed: 'right',
+      sorter: (a, b) => (a.totals.profitRate ?? 0) - (b.totals.profitRate ?? 0),
+      render: (_, g) => rateText(g.totals.profitRate),
     },
   ];
 
@@ -315,11 +320,6 @@ const ProfitStatsPage: React.FC = () => {
     },
   ];
 
-  // 1366 宽放不下全部列：新老客户、线上线下的拆分默认收起（汇总条里也有），宽屏自动补上
-  const columnsSet = useColumnSettings('finance-profit-stats', columns, {
-    hidden: ['新客户 / 老客户收入', '线上 / 线下收入'],
-  });
-
   return (
     <div>
       <PageHeader help={HELP.page} />
@@ -363,55 +363,55 @@ const ProfitStatsPage: React.FC = () => {
           </FilterField>
         )}
       </FilterCard>
-      {summary && (
-        <SummaryBar
-          items={[
-            {
-              key: 'orders',
-              label: '订单数',
-              value: summary.orderCount,
-              sub: `成交客户 ${summary.customerCount}`,
-            },
-            {
-              key: 'revenue',
-              label: '收入',
-              value: summary.revenue,
-              currency: 'CNY',
-              sub: `线上 ${cny(summary.onlineRevenue)} · 线下 ${cny(summary.offlineRevenue)}`,
-            },
-            {
-              key: 'cost',
-              label: '实际成本',
-              value: summary.cost,
-              currency: 'CNY',
-            },
-            {
-              key: 'profit',
-              label: '毛利',
-              value: (
-                <span style={{ color: profitOf(summary.profit) }}>
-                  {cny(summary.profit)}
-                </span>
-              ),
-              sub: `毛利率 ${rateText(summary.profitRate)}`,
-            },
-            {
-              key: 'unsettled',
-              label: '未结算',
-              help: HELP.unsettled,
-              value: summary.unsettledCount ? (
-                <Pill tone="orange">
-                  <TriangleAlert size="1em" /> {summary.unsettledCount} 单
-                </Pill>
-              ) : (
-                '0 单'
-              ),
-            },
-          ]}
-        />
-      )}
+      {/* 汇总条始终渲染，数据未到或取失败时显示「—」，不晚出现把表格顶下去（UI-139 C15） */}
+      <SummaryBar
+        items={[
+          {
+            key: 'orders',
+            label: '订单数',
+            value: summary?.orderCount,
+            sub: summary && `成交客户 ${summary.customerCount}`,
+          },
+          {
+            key: 'revenue',
+            label: '收入',
+            value: summary?.revenue,
+            currency: 'CNY',
+            sub:
+              summary &&
+              `线上 ${cny(summary.onlineRevenue)} · 线下 ${cny(summary.offlineRevenue)}`,
+          },
+          {
+            key: 'cost',
+            label: '实际成本',
+            value: summary?.cost,
+            currency: 'CNY',
+          },
+          {
+            key: 'profit',
+            label: '毛利',
+            value: summary && (
+              <span style={{ color: profitOf(summary.profit) }}>
+                {cny(summary.profit)}
+              </span>
+            ),
+            sub: summary && `毛利率 ${rateText(summary.profitRate)}`,
+          },
+          {
+            key: 'unsettled',
+            label: '未结算',
+            help: HELP.unsettled,
+            value: !summary ? undefined : summary.unsettledCount ? (
+              <Pill tone="orange">
+                <TriangleAlert size="1em" /> {summary.unsettledCount} 单
+              </Pill>
+            ) : (
+              '0 单'
+            ),
+          },
+        ]}
+      />
       <MainCard
-        settings={columnsSet.settings}
         left={
           <>
             <span>分组</span>
@@ -440,12 +440,14 @@ const ProfitStatsPage: React.FC = () => {
         <Table<ProfitGroup>
           rowKey="key"
           loading={loading}
-          columns={columnsSet.columns}
+          columns={columns}
           dataSource={groups}
           pagination={false}
-          scroll={{ x: tableScrollX(columnsSet.columns) }}
+          scroll={{ x: tableScrollX(columns) }}
           locale={{
-            emptyText: statsEmpty('这段时间没有订单', loading, range, setRange),
+            emptyText: error
+              ? listEmpty({ error, onRetry: load })
+              : statsEmpty('这段时间没有订单', loading, range, setRange),
           }}
           expandable={{
             expandRowByClick: true,

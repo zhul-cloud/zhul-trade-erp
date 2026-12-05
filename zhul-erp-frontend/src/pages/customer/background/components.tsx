@@ -209,6 +209,7 @@ export const useBackgroundReports = (customerId?: number) => {
           .map((r) => r.id);
         setReports(rows);
       })
+      // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
       .catch(() => setReports([]));
   }, [customerId, message]);
   useEffect(load, [load]);

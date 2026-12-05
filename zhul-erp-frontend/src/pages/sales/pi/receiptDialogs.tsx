@@ -434,6 +434,7 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
         setRows(list);
         setSelected(list[0]?.id);
       })
+      // lint-ui-ignore swallow-error: 失败时已按后端原因弹提示，可认领列表为空
       .catch((e) => {
         setRows([]);
         message.error(readBizError(e).message);

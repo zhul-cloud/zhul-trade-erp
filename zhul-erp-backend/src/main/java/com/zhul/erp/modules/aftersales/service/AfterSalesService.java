@@ -499,8 +499,28 @@ public class AfterSalesService {
         if (total == 0) {
             return PageResult.of(0L, List.of());
         }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        w.last("ORDER BY " + (isQueueView(q) ? QUEUE_ORDER : "") + "update_time DESC, id DESC LIMIT "
+                + (long) (page - 1) * size + ", " + size);
         return PageResult.of(total, toVos(mapper.selectList(w)));
+    }
+
+    /**
+     * 工作队列视图（只看处理中、待客户确认）的默认排序（2026-12-05 用户决定 13，UI-139 第 6 批）：
+     * 已逾期（过了截止时间还没处理完）在最前，其次 S1、S2 等级，最后按更新时间倒序。普通列表（含已结案、已撤销）仍按更新时间。
+     * 状态值、等级编码都是常量，不来自用户输入。
+     */
+    static final String QUEUE_ORDER = "CASE WHEN status IN (" + AfterSalesConstants.AS_OPEN + ", "
+            + AfterSalesConstants.AS_WAITING + ") AND due_at IS NOT NULL AND due_at < NOW() THEN 0 ELSE 1 END, "
+            + "CASE level_code WHEN 'S1' THEN 0 WHEN 'S2' THEN 1 ELSE 2 END, ";
+
+    /** 查询只含处理中、待客户确认（默认的「未结案」视图或单选其一）时按工作队列排 */
+    static boolean isQueueView(AfterSalesQuery q) {
+        Set<Integer> open = Set.of(AfterSalesConstants.AS_OPEN, AfterSalesConstants.AS_WAITING);
+        if (q.getStatuses() != null && !q.getStatuses().isEmpty()) {
+            return open.containsAll(q.getStatuses())
+                    && (q.getStatus() == null || open.contains(q.getStatus()));
+        }
+        return q.getStatus() != null && open.contains(q.getStatus());
     }
 
     /** 顶部卡片：处理中、待客户确认、需要更新客户（已过截止时间）与快到期、本月结案 */

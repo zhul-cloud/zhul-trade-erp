@@ -52,6 +52,7 @@ export const useQuickResults = () => {
         throw e;
       });
     let alive = true;
+    // lint-ui-ignore swallow-error: 快捷结果字典是选项，取不到时选项为空
     resultsCache.then((m) => alive && setMap(m)).catch(() => {});
     return () => {
       alive = false;

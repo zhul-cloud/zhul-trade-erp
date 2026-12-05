@@ -5,9 +5,7 @@ import dayjs from 'dayjs';
 import {
   Camera,
   FolderPlus,
-  ListMinus,
   ListPlus,
-  RotateCcw,
   Search,
   Settings,
   Upload,
@@ -15,6 +13,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -25,7 +24,11 @@ import {
 import { AlertLabel } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { auditColumns } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -37,6 +40,7 @@ import {
 } from '@/pages/product/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { categoryLabel } from '@/utils/categoryName';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { isPlatformAccount } from '@/utils/platform';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -249,8 +253,15 @@ const VideoTasksPage: React.FC = () => {
   }, [load]);
   useOnReactivate(load);
 
+  // 状态改了自己就生效，即查再调一次时条件没变不重复取数
   const apply = () => {
-    setQuery({ keyword: keyword.trim() || undefined, brandId, categoryId });
+    setQuery((q) =>
+      keepIfSame(q, {
+        keyword: keyword.trim() || undefined,
+        brandId,
+        categoryId,
+      }),
+    );
     setPage(1);
   };
 
@@ -341,18 +352,19 @@ const VideoTasksPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(1),
+      // 加入队列 / 重新生成 / 移出队列按状态三选一，是这一行的主动作：带文字的小按钮，不只给一个图标（UI-139 第 6 批 C9）；
+      // 点商品名打开详情。没有上传权限时整列不显示
+      width: rowActionsWidth(0, '加入队列'),
+      ...actionsColumnHidden(canUpload),
       fixed: 'right',
-      // 加入队列 / 重新生成 / 移出队列按状态三选一，占一个图标位；点商品名打开详情
       render: (_, r) => (
         <RowActions
-          inline={[
+          primary={
             canUpload && r.status === 2
               ? {
                   key: 'dequeue',
                   label: '移出队列',
-                  icon: <ListMinus size={18} />,
-                  disabledReason: acting === r.id ? '处理中' : undefined,
+                  loading: acting === r.id,
                   onClick: () =>
                     act(r, () => videoApi.dequeue(r.id), '已移出队列'),
                 }
@@ -360,17 +372,11 @@ const VideoTasksPage: React.FC = () => {
                 QUEUEABLE.includes(r.status) && {
                   key: 'queue',
                   label: r.status === 5 ? '重新生成' : '加入队列',
-                  icon:
-                    r.status === 5 ? (
-                      <RotateCcw size={18} />
-                    ) : (
-                      <ListPlus size={18} />
-                    ),
-                  disabledReason: acting === r.id ? '处理中' : undefined,
+                  loading: acting === r.id,
                   onClick: () =>
                     act(r, () => videoApi.queue(r.id), '已加入队列'),
-                },
-          ]}
+                }
+          }
         />
       ),
     },
@@ -437,7 +443,7 @@ const VideoTasksPage: React.FC = () => {
           },
         ]}
       />
-      <FilterCard onSearch={apply} onReset={reset}>
+      <FilterCard instant onSearch={apply} onReset={reset}>
         <FilterField label="关键词" span={2}>
           <Input
             allowClear
@@ -451,21 +457,18 @@ const VideoTasksPage: React.FC = () => {
         </FilterField>
         {/* 全部、待生成……生成失败是同一种工作按进度筛：状态下拉，选项带数量（D61） */}
         <FilterField label="状态">
-          <Select<VideoTab>
-            value={tab}
+          <StatusSelect<VideoTab>
+            value={tab === 'all' ? undefined : tab}
             onChange={(v) => {
-              setTab(v);
+              setTab(v ?? 'all');
               setPage(1);
               setSelected([]);
             }}
-            options={TABS.map((t) => {
-              const n = t.key === 'all' ? undefined : counts[t.key];
-              return {
-                value: t.key,
-                label: n ? `${t.label} · ${n}` : t.label,
-              };
-            })}
-            aria-label="状态"
+            options={TABS.filter((t) => t.key !== 'all').map((t) => ({
+              value: t.key,
+              label: t.label,
+              count: counts[t.key],
+            }))}
           />
         </FilterField>
         <FilterField label="品牌">

@@ -19,6 +19,7 @@ import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -681,6 +682,7 @@ const OrderList: React.FC = () => {
 
       <Form form={form} initialValues={initial()} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();
@@ -742,20 +744,22 @@ const OrderList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select(
-            'progressCode',
-            '订单状态',
-            [
-              ...(stats?.progressCounts ?? []).map((c) => ({
-                value: c.code,
-                label: c.count ? `${c.name} · ${c.count}` : c.name,
-              })),
-              { value: 'COMPLETED', label: '已完成' },
-              { value: 'CANCELLED', label: '已取消' },
-            ],
-            // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => search(), listHeight: 320 },
-          )}
+          <FilterField label="订单状态">
+            <Form.Item name="progressCode" noStyle>
+              <StatusSelect<string>
+                aria-label="订单状态"
+                options={[
+                  ...(stats?.progressCounts ?? []).map((c) => ({
+                    value: c.code,
+                    label: c.name,
+                    count: c.count,
+                  })),
+                  { value: 'COMPLETED', label: '已完成' },
+                  { value: 'CANCELLED', label: '已取消' },
+                ]}
+              />
+            </Form.Item>
+          </FilterField>
           <FilterField
             label="销售日期"
             span={2}

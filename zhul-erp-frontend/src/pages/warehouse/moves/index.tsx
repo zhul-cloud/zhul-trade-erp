@@ -255,6 +255,7 @@ const MovesPage: React.FC = () => {
     <div>
       <PageHeader help="流水只增不改；作废、冲销会生成一笔反向流水" />
       <FilterCard
+        instant
         form={form}
         initialValues={initial()}
         onSearch={(v) => apply(v as unknown as Filters)}

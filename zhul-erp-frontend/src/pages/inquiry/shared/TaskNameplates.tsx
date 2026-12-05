@@ -30,6 +30,7 @@ export const useTaskNameplates = (
     api
       .nameplates(taskId)
       .then((d) => alive && setData(d))
+      // lint-ui-ignore swallow-error: 铭牌照片是附加参考，取不到时这块不显示，不影响任务主体
       .catch(() => alive && setData(null));
     return () => {
       alive = false;

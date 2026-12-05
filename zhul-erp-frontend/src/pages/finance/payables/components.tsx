@@ -80,7 +80,7 @@ import {
 
 export const ACCEPT_PROOF = 'image/jpeg,image/png,image/webp,application/pdf';
 
-const STATUS_META: Record<number, { label: string; tone: Tone }> = {
+export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   [PAY_STATUS.UNPAID]: { label: '未付', tone: 'gray' },
   [PAY_STATUS.PARTIAL]: { label: '部分付款', tone: 'info' },
   [PAY_STATUS.PAID]: { label: '已付清', tone: 'green' },

@@ -222,13 +222,16 @@ const WizardInner: React.FC = () => {
     brandApi
       .options()
       .then(setBrands)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
     loadAllTopCategories()
       .then(setCategories)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
     categoryApi
       .options(2)
       .then(setSubCategories)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
   }, []);
 
@@ -240,6 +243,7 @@ const WizardInner: React.FC = () => {
     seriesApi
       .options(draft.brandId)
       .then(setSeriesList)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => setSeriesList([]));
   }, [draft.brandId]);
 

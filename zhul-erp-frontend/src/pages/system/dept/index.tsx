@@ -15,6 +15,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Skeleton,
   Space,
   Tooltip,
   Tree,
@@ -30,13 +31,14 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { EmptyState } from '@/components/EmptyState';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { useBusy } from '@/utils/useBusy';
 import type { DeptItem } from './service';
 import {
@@ -144,7 +146,11 @@ const DeptPage: React.FC = () => {
   const access = useAccess();
 
   const [treeData, setTreeData] = useState<DeptItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  // 首次加载中：左栏骨架、右栏不先闪「请选择左侧部门」
+  const [loading, setLoading] = useState(true);
+  /** 部门树取失败：左栏写原因加重试，不说成「暂无部门数据」（UI-139 第 6 批 C6） */
+  const [treeError, setTreeError] = useState<string>();
+  const latestTree = useLatestRequest();
   const [keyword, setKeyword] = useState('');
   const [expandedKeys, setExpandedKeys] = useState<number[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -204,13 +210,18 @@ const DeptPage: React.FC = () => {
   const antdTreeData = useMemo(() => toAntdTree(displayTree), [displayTree]);
 
   const loadTree = async () => {
+    const current = latestTree();
     setLoading(true);
+    setTreeError(undefined);
     try {
       const data = await getDeptTree();
+      if (!current()) return;
       setTreeData(data);
       setExpandedKeys(flattenParentKeys(data));
+    } catch (e) {
+      if (current()) setTreeError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -492,7 +503,11 @@ const DeptPage: React.FC = () => {
               </Tooltip>
             )}
           </div>
-          {!loading && treeData.length === 0 ? (
+          {treeError ? (
+            <ErrorState compact message={treeError} onRetry={loadTree} />
+          ) : loading && treeData.length === 0 ? (
+            <Skeleton active paragraph={{ rows: 6 }} title={false} />
+          ) : !loading && treeData.length === 0 ? (
             <EmptyState title="暂无部门数据" />
           ) : !loading && displayTree.length === 0 ? (
             <EmptyState kind="noResult" title="未找到相关部门" />
@@ -669,7 +684,7 @@ const DeptPage: React.FC = () => {
                   </Button>
                 )}
             </div>
-          ) : (
+          ) : loading || treeError ? null : (
             <EmptyState title="请选择左侧部门查看详情" />
           )}
         </div>

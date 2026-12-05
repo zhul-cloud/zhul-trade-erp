@@ -102,6 +102,9 @@ const RULE_NAMES = new Set([
   'protable-pager',
   'icon-click',
   'break-all',
+  'swallow-error',
+  'filter-instant',
+  'status-select',
 ]);
 
 /**
@@ -454,6 +457,12 @@ const MSG = {
     '图标不直接当按钮：lucide 图标上写 onClick 时键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 Button 的 icon（type="text"，点击区不小于 24×24）并写 aria-label；确需例外写 lint-ui-ignore icon-click 说明',
   breakAll:
     '长文字不用 wordBreak 的 break-all：它在任意字符处断开，域名、单词、单号被拆成两半。网址用公共 UrlText（只在 / ? # & 后换行），其余用 overflowWrap 的 anywhere（放不下时才断）；确需例外写 lint-ui-ignore break-all 说明',
+  swallowError:
+    '取数失败不能吞掉（UI-139 第 6 批，C5、C6）：.catch(() => {}) 和 catch 里只把数据设成空值，会让失败显示成「没有数据」或骨架屏一直不消失。记下错误（readBizError(e).message）就地显示错误态加「重试」（列表 listEmpty 的 error、整块 ErrorHint / ErrorState、抽屉弹窗同样）；下拉选项、计数这类取不到也不影响主流程的，写 lint-ui-ignore swallow-error 说明',
+  filterInstant:
+    '列表的搜索条件区写 instant（2026-12-05 用户决定 5）：下拉、日期选中即查，只有关键词回车或点「查询」，全是即查条件时自动去掉「查询」。页面不要再在下拉的 onChange 里自己查一次（会查两遍）；确需例外写 lint-ui-ignore filter-instant 说明',
+  statusSelect:
+    '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -1146,6 +1155,123 @@ function checkSource(src, rel) {
     )
       push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
   });
+
+  // 取数失败不能吞掉（UI-139 第 6 批，C5、C6）：.catch(() => {})；catch 里只把列表、详情、汇总这类数据设成空值、没有记下错误
+  {
+    const DATA_SETTER =
+      /^set\w*(Rows|Data|List|Items|Records|Logs|Detail|Groups|Tree|Reports|Overview|Today|Pieces|History|Releases|Quotations|Summary)$/;
+    const emptyValue = (e) => {
+      if (!e) return false;
+      if (ts.isArrayLiteralExpression(e)) return e.elements.length === 0;
+      if (ts.isObjectLiteralExpression(e)) return e.properties.length === 0;
+      const t = e.getText(sf);
+      return ['null', 'undefined', '0', "''", '""', 'false'].includes(t);
+    };
+    // 函数体（或箭头的表达式体）里有没有「把数据设成空值」、有没有记下错误
+    const scan = (body) => {
+      let empties = false;
+      let recorded = false;
+      walk(body, (x) => {
+        if (!ts.isCallExpression(x)) return;
+        const name = x.expression.getText(sf);
+        if (/^set\w*(Error|Err|Fail|Failed)$/.test(name)) recorded = true;
+        if (DATA_SETTER.test(name) && emptyValue(x.arguments[0]))
+          empties = true;
+      });
+      return empties && !recorded;
+    };
+    walk(sf, (n) => {
+      if (ts.isCatchClause(n)) {
+        // 空的 catch 只查取数（try 里有 await）：JSON 解析、本地存储读不到用默认值的不算
+        let fetches = false;
+        walk(n.parent.tryBlock, (x) => {
+          if (ts.isAwaitExpression(x)) fetches = true;
+        });
+        // 空块里写了注释（如「请求层已按后端原因提示」）算写明了原因，不报
+        const silent =
+          n.block.statements.length === 0 &&
+          !/\/\/|\/\*/.test(n.block.getText(sf));
+        if ((fetches && silent) || scan(n.block))
+          push(
+            'swallow-error',
+            'error',
+            MSG.swallowError,
+            lineOf(n.getStart(sf)),
+          );
+        return;
+      }
+      if (
+        ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        n.expression.name.getText(sf) === 'catch'
+      ) {
+        const [fn] = n.arguments;
+        if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)))
+          return;
+        const body = fn.body;
+        const empty =
+          ts.isBlock(body) &&
+          body.statements.length === 0 &&
+          !/\/\/|\/\*/.test(body.getText(sf));
+        if (empty || scan(body))
+          push(
+            'swallow-error',
+            'error',
+            MSG.swallowError,
+            lineOf(n.expression.name.getStart(sf)),
+          );
+      }
+    });
+  }
+
+  // 列表筛选即查（用户决定 5）：传了 onSearch 的 FilterCard 要写 instant；状态筛选用 StatusSelect
+  if (isPage) {
+    walk(sf, (n) => {
+      const el = ts.isJsxElement(n)
+        ? n.openingElement
+        : ts.isJsxSelfClosingElement(n)
+          ? n
+          : null;
+      if (!el) return;
+      const tag = tagName(el);
+      const names = attrs(el).map(attrName);
+      if (
+        tag === 'FilterCard' &&
+        names.includes('onSearch') &&
+        !names.includes('instant')
+      )
+        push(
+          'filter-instant',
+          'error',
+          MSG.filterInstant,
+          lineOf(el.getStart(sf)),
+        );
+      if (tag === 'FilterField' && ts.isJsxElement(n)) {
+        const label = attrs(el).find((a) => attrName(a) === 'label');
+        const text = label && stringOf(label.initializer);
+        if (!text || !/状态$/.test(text)) return;
+        const inner = n.children.find(
+          (c) => ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c),
+        );
+        let ctl =
+          inner && (ts.isJsxElement(inner) ? inner.openingElement : inner);
+        // 穿过 Form.Item
+        if (ctl && tagName(ctl) === 'Form.Item' && ts.isJsxElement(inner)) {
+          const c2 = inner.children.find(
+            (c) => ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c),
+          );
+          ctl = c2 && (ts.isJsxElement(c2) ? c2.openingElement : c2);
+        }
+        if (ctl && tagName(ctl) === 'Select')
+          push(
+            'status-select',
+            'error',
+            MSG.statusSelect,
+            lineOf(ctl.getStart(sf)),
+          );
+      }
+    });
+  }
 
   // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
   const isButtonWith = (el, prop) =>

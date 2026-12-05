@@ -1,4 +1,5 @@
 import { Button } from 'antd';
+import dayjs from 'dayjs';
 import {
   CircleCheck,
   Inbox,
@@ -283,7 +284,8 @@ export const TableSkeleton: React.FC<{ compact?: boolean }> = ({ compact }) => {
  * - 出错：error 传后端原因（readBizError(e).message），显示原因加「重试」；只传 true 时写「网络或服务出错」；
  * - 默认视图为空（默认只看待办，待办都处理完了）：done 写「…都已处理」，自动给「查看全部」，不让人以为数据丢了；
  *   页面只在当前条件等于默认条件时传 done；
- * - 有筛选条件：「没有符合条件的…」加「清空筛选」；
+ * - 有筛选条件：「没有符合条件的…」加「清空筛选」；filtered 用 hasFilter(条件, 默认条件) 算，默认条件不算筛选；
+ *   说明按生效的条件写：传了 keyword（当前关键词）才提「换个关键词」，否则写「换个条件」（UI-139 第 6 批：没有关键词框的页面也写换个关键词）；
  * - 否则为首次为空：empty 写原因，有能做的操作时 action 放按钮（如「新建运费账单」，用默认按钮，页头已有主按钮）。
  * 用法：`locale={{ emptyText: listEmpty({ loading, error, onRetry: load, done: isDefault && {…}, filtered, noun: '订单', empty: {…} }) }}`
  */
@@ -291,6 +293,8 @@ export const listEmpty = (o: {
   loading?: boolean;
   error?: boolean | string;
   filtered?: boolean;
+  /** 当前生效的关键词：有值时说明写「没有找到「…」」并提示换个关键词 */
+  keyword?: string;
   onRetry?: () => void;
   onClear?: () => void;
   /** 无结果时的对象名，如「订单」→「没有符合条件的订单」 */
@@ -356,7 +360,7 @@ export const listEmpty = (o: {
         kind="noResult"
         compact={o.compact}
         title={o.noun ? `没有符合条件的${o.noun}` : undefined}
-        description="换个关键词，或清空筛选再看"
+        description={filteredHint(o.keyword)}
         action={o.onClear && <Button onClick={o.onClear}>清空筛选</Button>}
       />
     );
@@ -364,17 +368,38 @@ export const listEmpty = (o: {
   return <EmptyState compact={o.compact} {...o.empty} />;
 };
 
+/** 无结果时的说明：有关键词才提关键词，没有关键词框或没填时写「换个条件」 */
+export const filteredHint = (keyword?: string) => {
+  const kw = keyword?.trim();
+  return kw
+    ? `没有找到「${kw}」，换个关键词或清空筛选再看`
+    : '换个条件，或清空筛选再看';
+};
+
+/** 空值：null、空串、false、空数组，以及每项都空的数组（数字范围两头都没填的 [null, null]） */
+const blank = (v: unknown): boolean =>
+  v == null || v === '' || v === false || (Array.isArray(v) && v.every(blank));
+
+/** 两个条件值是否相同：日期按天比，数组逐项比，其余按值比（地址栏带来的 '1' 和 1 算相同） */
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (blank(a) && blank(b)) return true;
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((x, i) => sameValue(x, b[i]));
+  if (dayjs.isDayjs(a) && dayjs.isDayjs(b)) return a.isSame(b, 'day');
+  if (a == null || b == null) return false;
+  return String(a) === String(b);
+};
+
 /**
  * 搜索条件里有没有生效的条件（listEmpty 的 filtered 用）：有任一项不是空值、空串、空数组、false。
- * 默认视图（如默认只看待办状态）的判断由页面自己写，传给 done。
+ * defaults 传默认条件（默认只看待寄出、默认近 30 天等）：和默认值相同的不算筛选（UI-139 第 6 批：
+ * 默认视图为空时显示「没有符合条件的…」，点「清空筛选」又回到同样的默认条件，画面不变）。
+ * 默认视图为空（待办都处理完了）的写法由页面传给 done。
  */
-export const hasFilter = (filters: object) =>
-  Object.values(filters).some(
-    (v) =>
-      v != null &&
-      v !== '' &&
-      v !== false &&
-      !(Array.isArray(v) && v.length === 0),
+export const hasFilter = (filters: object, defaults: object = {}) =>
+  Object.entries(filters).some(
+    ([k, v]) =>
+      !blank(v) && !sameValue(v, (defaults as Record<string, unknown>)[k]),
   );
 
 /** 给 ConfigProvider 的 renderEmpty：表格、列表用完整空状态，下拉等小地方用一行 */

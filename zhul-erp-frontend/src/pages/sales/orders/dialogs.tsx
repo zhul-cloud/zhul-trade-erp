@@ -1327,6 +1327,7 @@ export const NewOrderDrawer: React.FC<{
     const t = window.setTimeout(() => {
       live(orderApi.candidatePis(keyword.trim() || undefined))
         .then(setList)
+        // lint-ui-ignore swallow-error: 失败时已按后端原因弹提示，候选 PI 下拉为空
         .catch((e) => {
           setList([]);
           message.error(readBizError(e).message);

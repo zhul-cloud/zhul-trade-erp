@@ -16,7 +16,7 @@ import { Receipt } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { ACCEPT_PROOF } from '@/pages/finance/payables/components';
@@ -100,13 +100,21 @@ export const PiecesTable: React.FC<{
   const { palette } = useAppTheme();
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; records: PtPiece[] }>();
+  /** 取失败时写原因加重试，不显示成「没有计件」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const { live, cancel } = liveRequests();
+    setError(undefined);
     live(ptApi.pieces({ userId, from, to, page, pageSize: 10 }))
       .then(setData)
-      .catch(() => setData({ total: 0, records: [] }));
+      .catch((e) => {
+        setData({ total: 0, records: [] });
+        setError(readBizError(e).message);
+      });
     return cancel;
-  }, [userId, from, to, page]);
+    // retry 只用来触发重新取数
+  }, [userId, from, to, page, retry]);
   const cols = pieceColumns(palette.mute);
   return (
     <Table<PtPiece>
@@ -115,7 +123,18 @@ export const PiecesTable: React.FC<{
       loading={!data}
       columns={cols}
       dataSource={data?.records ?? []}
-      locale={{ emptyText: tableEmpty('没有计件', !data, true) }}
+      locale={{
+        emptyText: listEmpty({
+          loading: !data,
+          error,
+          onRetry: () => {
+            setData(undefined);
+            setRetry((n) => n + 1);
+          },
+          compact: true,
+          empty: { title: '没有计件' },
+        }),
+      }}
       pagination={
         (data?.total ?? 0) > 10 && {
           current: page,
@@ -198,6 +217,10 @@ export const SettleModal: React.FC<{
   const open = !!person;
   const [cutoff, setCutoff] = useState(dayjs());
   const [summary, setSummary] = useState<PtPending | null>();
+  /** 计件、付款账户取失败的原因：就地写原因加重试，不说成「没有计件」「没有账户，去添加」（UI-139 第 6 批 C6） */
+  const [summaryError, setSummaryError] = useState<string>();
+  const [accountsError, setAccountsError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const [payDate, setPayDate] = useState(dayjs());
   const [accounts, setAccounts] = useState<BankOption[]>([]);
   const [bankId, setBankId] = useState<number>();
@@ -221,6 +244,7 @@ export const SettleModal: React.FC<{
     setName(person.userName);
     setNo('');
     setFromNo(undefined);
+    setAccountsError(undefined);
     live(bankOptionsApi.options())
       .then((list) => {
         const priv = list.filter(
@@ -228,7 +252,8 @@ export const SettleModal: React.FC<{
         );
         setAccounts(priv);
         setBankId((priv.find((a) => a.isDefault) ?? priv[0])?.id);
-        return live(ptApi.lastPayee(person.userId));
+        // 上次的收款人只用来预填，取不到照常手填
+        return live(ptApi.lastPayee(person.userId)).catch(() => undefined);
       })
       .then((last) => {
         if (!last) return;
@@ -238,22 +263,25 @@ export const SettleModal: React.FC<{
         setFromNo(last.settleNo);
         if (last.bankAccountId) setBankId(last.bankAccountId);
       })
-      .catch(() => {});
+      .catch((e) => setAccountsError(readBizError(e).message));
     return cancel;
-  }, [person]);
+    // retry 只用来触发重新取数
+  }, [person, retry]);
 
   // 截止日变化时重算件数与金额
   useEffect(() => {
     if (!person) return undefined;
     const { live, cancel } = liveRequests();
     setSummary(undefined);
+    setSummaryError(undefined);
     live(
       ptApi.pending({ userId: person.userId, to: cutoff.format('YYYY-MM-DD') }),
     )
       .then((list) => setSummary(list[0] ?? null))
-      .catch(() => setSummary(null));
+      .catch((e) => setSummaryError(readBizError(e).message));
     return cancel;
-  }, [person, cutoff]);
+    // retry 只用来触发重新取数
+  }, [person, cutoff, retry]);
 
   const errs = useFieldErrors(
     {
@@ -360,7 +388,13 @@ export const SettleModal: React.FC<{
               whiteSpace: 'nowrap',
             }}
           >
-            {summary === undefined ? (
+            {summaryError ? (
+              <ErrorState
+                compact
+                message={`计件没能算出：${summaryError}`}
+                onRetry={() => setRetry((n) => n + 1)}
+              />
+            ) : summary === undefined ? (
               <span style={{ color: palette.mute }}>计算中…</span>
             ) : summary === null ? (
               <span style={{ color: palette.mute }}>
@@ -415,7 +449,17 @@ export const SettleModal: React.FC<{
                 value: a.id,
                 label: <BankAccountLabel account={a} name />,
               }))}
-              notFoundContent="没有人民币对私账户，请先在「收款账户」里添加"
+              notFoundContent={
+                accountsError ? (
+                  <ErrorState
+                    compact
+                    message={`付款账户没能加载：${accountsError}`}
+                    onRetry={() => setRetry((n) => n + 1)}
+                  />
+                ) : (
+                  '没有人民币对私账户，请先在「收款账户」里添加'
+                )
+              }
             />
             {errs.error('bank')}
           </div>

@@ -250,6 +250,8 @@ export interface PoStats {
   /** 其中已过预计发货日期 */
   overdueShip: number;
   orderCancelled: number;
+  /** 各状态的采购订单数（状态值 → 张数） */
+  statusCounts?: Record<number, number>;
 }
 
 export interface PoItem {

@@ -1,13 +1,14 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Input, Select, Space, Table } from 'antd';
+import { App, Button, Input, Space, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import { FilterCard, FilterField, MainCard } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { fillWidth } from '@/components/TableColumns';
@@ -19,6 +20,7 @@ import { readBizError } from '@/pages/sales/service';
 import { ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import RefundModal from './RefundModal';
@@ -73,27 +75,38 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
     approver: boolean;
   }>();
 
+  /** 列表取失败的原因：表格里显示原因加重试，不弹一条提示后显示「没有待处理的退款申请」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
+    // 状态下拉的数量单独取：取不到只是不带数，不让整张表跟着失败
+    refundRequestApi
+      .counts()
+      .then((c) => current() && setCounts(c))
+      // 数量只是下拉里的附加信息，取不到时下拉只写名称
+      .catch(() => current() && setCounts(undefined));
     try {
-      const [res, c] = await Promise.all([
-        refundRequestApi.page({
-          page,
-          pageSize,
-          status: status === 'all' ? undefined : status,
-          keyword: query || undefined,
-        }),
-        refundRequestApi.counts(),
-      ]);
+      const res = await refundRequestApi.page({
+        page,
+        pageSize,
+        status: status === 'all' ? undefined : status,
+        keyword: query || undefined,
+      });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
-      setCounts(c);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setRows([]);
+      setTotal(0);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [page, pageSize, status, query, message]);
+  }, [page, pageSize, status, query, latest]);
 
   useEffect(() => {
     load();
@@ -302,6 +315,7 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
   return (
     <>
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           // 重置回默认视图：待财务处理
@@ -323,12 +337,8 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={status === 'all' ? undefined : status}
-            // 状态下拉切换后立即查询
             onChange={(v) => {
               setStatus(v ?? 'all');
               setPage(1);
@@ -339,7 +349,7 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
       </FilterCard>
       <MainCard
         settings={columnsSet.settings}
-        count={total}
+        count={error ? undefined : total}
         unit="张"
         loading={loading}
       >
@@ -350,14 +360,51 @@ const RequestsTab: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: tableEmpty(
-              status === RQ_STATUS.PENDING_RECEIPT
-                ? '没有待验收的退款申请；退货退款没勾选「先退款」时，仓库验收前在这里'
-                : status === RQ_STATUS.PENDING_FINANCE
-                  ? '没有待处理的退款申请；业务员在售后单或订单详情提出'
-                  : '没有符合条件的退款申请',
+            // 默认视图（待财务处理）为空写结论，给「查看全部」和别的待办；其余按生效的条件写（UI-139 C5）
+            emptyText: listEmpty({
               loading,
-            ),
+              error,
+              onRetry: load,
+              done: status === RQ_STATUS.PENDING_FINANCE &&
+                !query && {
+                  title: '待财务处理的申请都办完了',
+                  onShowAll: () => {
+                    setStatus('all');
+                    setPage(1);
+                  },
+                  action: (
+                    <>
+                      {showApproval && !!counts?.pendingApproval && (
+                        <Button
+                          onClick={() => {
+                            setStatus(RQ_STATUS.PENDING_APPROVAL);
+                            setPage(1);
+                          }}
+                        >
+                          看待审批 · {counts.pendingApproval}
+                        </Button>
+                      )}
+                      {!!counts?.pendingReceipt && (
+                        <Button
+                          onClick={() => {
+                            setStatus(RQ_STATUS.PENDING_RECEIPT);
+                            setPage(1);
+                          }}
+                        >
+                          看待验收 · {counts.pendingReceipt}
+                        </Button>
+                      )}
+                    </>
+                  ),
+                },
+              filtered: !!query || status !== 'all',
+              keyword: query,
+              noun: '退款申请',
+              empty: {
+                title: '还没有退款申请',
+                description: '业务员在售后单或订单详情提出',
+              },
+            }),
           }}
           pagination={{
             ...PAGER_STYLE,

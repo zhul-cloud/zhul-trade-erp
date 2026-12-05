@@ -404,6 +404,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         vo.setMonthBargainRate(PurchaseCalc.rate(bargain, month.stream().map(PurchaseOrderDO::getTargetAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)));
         vo.setDrafts(orderMapper.selectCount(scoped().eq(PurchaseOrderDO::getStatus, PurchaseConstants.PO_DRAFT)));
+        vo.setStatusCounts(orderMapper.selectList(scoped().select(PurchaseOrderDO::getStatus)).stream()
+                .filter(o -> o.getStatus() != null)
+                .collect(java.util.stream.Collectors.groupingBy(PurchaseOrderDO::getStatus,
+                        java.util.stream.Collectors.counting())));
         vo.setPendingShip(orderMapper.selectCount(scoped().apply(ShipProgress.pendingCondition())));
         vo.setOverdueShip(orderMapper.selectCount(scoped().apply(ShipProgress.condition(ShipProgress.OVERDUE))));
         vo.setStaleDrafts(orderMapper.selectCount(scoped().eq(PurchaseOrderDO::getStatus, PurchaseConstants.PO_DRAFT)

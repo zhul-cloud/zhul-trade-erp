@@ -148,6 +148,8 @@ export interface PayableStats {
   creditCount: number;
   /** 其中待退款的应付单数 */
   refundExpectedCount?: number;
+  /** 各状态的应付单数（状态值 → 张数） */
+  statusCounts?: Record<number, number>;
 }
 
 export interface PayableQuery {

@@ -230,6 +230,7 @@ export const useBlockers = (board = 2) => {
       blockerCache.set(board, cached);
     }
     let alive = true;
+    // lint-ui-ignore swallow-error: 卡点字典是选项，取不到时选项为空
     cached.then((l) => alive && setList(l)).catch(() => alive && setList([]));
     return () => {
       alive = false;

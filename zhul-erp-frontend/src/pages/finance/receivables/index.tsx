@@ -336,6 +336,7 @@ const ReceivablesPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setDraft({});
@@ -460,6 +461,7 @@ const ReceivablesPage: React.FC = () => {
                 error,
                 onRetry: load,
                 filtered: hasFilter(filters),
+                keyword: filters.keyword,
                 noun: '应收',
                 empty: { title: '没有未收的款' },
               }),
@@ -483,6 +485,7 @@ const ReceivablesPage: React.FC = () => {
                 error,
                 onRetry: load,
                 filtered: hasFilter(filters),
+                keyword: filters.keyword,
                 noun: '应收',
                 empty: { title: '没有未收的款' },
               }),

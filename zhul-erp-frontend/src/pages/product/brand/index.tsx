@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -396,6 +397,7 @@ const BrandPage: React.FC = () => {
       ) : (
         <>
           <FilterCard
+            instant
             onSearch={apply}
             onReset={() => {
               setKeywordInput('');
@@ -461,16 +463,13 @@ const BrandPage: React.FC = () => {
               />
             </FilterField>
             <FilterField label="状态">
-              <Select
-                allowClear
-                placeholder="全部"
+              <StatusSelect<number>
                 value={status}
                 onChange={setStatus}
                 options={[
                   { value: 1, label: '启用' },
                   { value: 0, label: '已停用' },
                 ]}
-                aria-label="状态"
               />
             </FilterField>
           </FilterCard>

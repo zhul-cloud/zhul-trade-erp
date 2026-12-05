@@ -91,6 +91,8 @@ export const PackDrawer: React.FC<{
   const [photos, setPhotos] = useState<Attachment[]>([]);
   const [tags, setTags] = useState<ModelTagMap>({});
 
+  /** 取失败时「重试」重新取，不是关掉抽屉（UI-139 第 6 批 C6） */
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (key === undefined) return;
     // 关闭或换单后，上一单迟到的回包作废，不能改写当前抽屉（UI-017）
@@ -126,7 +128,8 @@ export const PackDrawer: React.FC<{
     return () => {
       alive = false;
     };
-  }, [key]);
+    // retry 只用来触发重新取数
+  }, [key, retry]);
 
   const obs = loaded && loaded.key === key ? loaded.obs : undefined;
   const head = obs?.find((o) => o.id === (mergeIds?.[0] ?? id)) ?? obs?.[0];
@@ -223,7 +226,7 @@ export const PackDrawer: React.FC<{
       }
     >
       {error ? (
-        <ErrorHint message={error} onRetry={onClose} />
+        <ErrorHint message={error} onRetry={() => setRetry((n) => n + 1)} />
       ) : !obs ? (
         <Skeleton active />
       ) : (

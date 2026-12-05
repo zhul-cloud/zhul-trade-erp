@@ -417,6 +417,8 @@ export const TodayView: React.FC<{
         <>
           {/* 只看一段：单选，再点取消 */}
           <QuickFilters
+            // 待办队列：今天 0 也写出来，表示今天的都处理完了（用户决定 7）
+            queue
             value={filter ? [filter] : []}
             onChange={(v) => setFilter(v.at(-1) as 'overdue' | 'today')}
             options={[
@@ -429,9 +431,12 @@ export const TodayView: React.FC<{
               { value: 'today', label: '今天', count: today.dueToday },
             ]}
           />
-          <span style={{ fontSize: 12, color: palette.mute }}>
-            本周还有 {today.weekRest}
-          </span>
+          {/* 为 0 时不写孤零零的「本周还有 0」 */}
+          {today.weekRest > 0 && (
+            <span style={{ fontSize: 12, color: palette.mute }}>
+              本周还有 {today.weekRest} 个型号到期
+            </span>
+          )}
         </>,
       )}
       {filter !== 'today' && section('已逾期', today.overdueCards, true)}

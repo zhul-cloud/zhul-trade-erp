@@ -12,6 +12,7 @@ import {
   QuickFilters,
   Section,
   SummaryBar,
+  ViewTabs,
 } from './index';
 
 jest.mock('@umijs/max', () => ({
@@ -657,6 +658,137 @@ it('主卡里的「无结果」空状态自动给「清空筛选」，点了调�
   });
   fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
   expect(onReset).toHaveBeenCalledTimes(1);
+});
+
+it('「无结果」在第一次渲染就出现时也有「清空筛选」，点了调用最新的重置（UI-139 第 6 批：应收点了没变化）', () => {
+  const { EmptyState } = jest.requireActual('@/components/EmptyState');
+  const first = jest.fn();
+  const second = jest.fn();
+  const Page = ({ onReset }: { onReset: () => void }) =>
+    h('div', null, [
+      h(FilterCard, {
+        key: 'f',
+        onSearch: () => undefined,
+        onReset,
+        children: h(Input, { 'aria-label': 'kw' }),
+      }),
+      h(MainCard, { key: 'm', count: 0 }, h(EmptyState, { kind: 'noResult' })),
+    ]);
+  const { rerender } = render(h(App, null, h(Page, { onReset: first })));
+  rerender(h(App, null, h(Page, { onReset: second })));
+  fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
+  expect(first).not.toHaveBeenCalled();
+  expect(second).toHaveBeenCalledTimes(1);
+});
+
+describe('即查（2026-12-05 用户决定 5）', () => {
+  const Page = ({ withKeyword }: { withKeyword: boolean }) => {
+    const [ok, setOk] = useState<boolean>(false);
+    const [applied, setApplied] = useState('');
+    return h('div', null, [
+      h(FilterCard, {
+        key: 'f',
+        instant: true,
+        // 读的是页面重渲染后的新值，不是旧闭包
+        onSearch: () => setApplied(`ok=${ok}`),
+        onReset: () => setOk(false),
+        children: [
+          withKeyword &&
+            h(FilterField, {
+              key: 'k',
+              label: '关键词',
+              span: 2,
+              children: h(Input, { 'aria-label': 'kw' }),
+            }),
+          h(FilterField, {
+            key: 'c',
+            label: '只看可用',
+            children: h(Checkbox, {
+              checked: ok,
+              onChange: (e: { target: { checked: boolean } }) =>
+                setOk(e.target.checked),
+            }),
+          }),
+        ],
+      }),
+      h('output', { key: 'o' }, applied),
+    ]);
+  };
+
+  it('复选、下拉改了就用新值查，不等「查询」', () => {
+    render(h(App, null, h(Page, { withKeyword: true })));
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByText('ok=true')).toBeTruthy();
+  });
+
+  it('有关键词时保留「查询」；全是选中即查的条件时只留「重置」', () => {
+    const { rerender } = render(h(App, null, h(Page, { withKeyword: true })));
+    expect(screen.getByRole('button', { name: /查\s*询/ })).toBeTruthy();
+    rerender(h(App, null, h(Page, { withKeyword: false })));
+    expect(screen.queryByRole('button', { name: /查\s*询/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /重\s*置/ })).toBeTruthy();
+  });
+
+  it('没写 instant 的筛选卡照旧：改了不查，点「查询」才查', () => {
+    const onSearch = jest.fn();
+    render(
+      h(
+        App,
+        null,
+        h(FilterCard, {
+          onSearch,
+          children: h(FilterField, {
+            label: '只看可用',
+            children: h(Checkbox, null, '只看可用'),
+          }),
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(onSearch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('工作队列显示 0（2026-12-05 用户决定 7）', () => {
+  it('快捷筛选：queue 时 0 也写，其余 0 不写', () => {
+    const opts = [{ value: 'today', label: '今天', count: 0 }];
+    const { rerender } = render(
+      h(QuickFilters, { options: opts, value: [], onChange: () => undefined }),
+    );
+    expect(screen.getByRole('button').textContent).toBe('今天');
+    rerender(
+      h(QuickFilters, {
+        options: opts,
+        value: [],
+        onChange: () => undefined,
+        queue: true,
+      }),
+    );
+    expect(screen.getByRole('button').textContent).toBe('今天 0');
+  });
+
+  it('视图页签：queue 时 0 也写，数量没取到时只写名称', () => {
+    const items = [
+      { key: 'a', label: '待认领', count: 0 },
+      { key: 'b', label: '待处理' },
+    ];
+    const { rerender } = render(
+      h(ViewTabs, { items, activeKey: 'a', onChange: () => undefined }),
+    );
+    expect(screen.getByRole('tab', { name: '待认领' })).toBeTruthy();
+    rerender(
+      h(ViewTabs, {
+        items,
+        activeKey: 'a',
+        onChange: () => undefined,
+        queue: true,
+      }),
+    );
+    expect(screen.getByRole('tab', { name: '待认领 0' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '待处理' })).toBeTruthy();
+  });
 });
 
 it('没有配对搜索区时，「无结果」不出现清空按钮', () => {

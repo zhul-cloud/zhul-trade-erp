@@ -756,6 +756,7 @@ const WebsiteDetailPage: React.FC = () => {
     if (!id) return;
     try {
       setMapRows(await siteApi.categoryMap(id));
+      // lint-ui-ignore swallow-error: 附属弹窗，待补错误态（UI-139 第 6 批跳过项）
     } catch {
       setMapRows([]);
     }

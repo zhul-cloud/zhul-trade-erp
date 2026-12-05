@@ -1,6 +1,6 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Button, Input, Select, Table } from 'antd';
+import { Button, Input, Table } from 'antd';
 import { Eye, Inbox, PackageCheck, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -14,6 +14,7 @@ import {
   FilterField,
   MainCard,
   PageHeader,
+  ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -356,9 +357,13 @@ const Receipts: React.FC = () => {
     setSupplierQuery(supplierId);
     setPage(1);
   };
+  /** 待收货（发货单）、已入库（入库单）是两种对象：用视图页签，当前视图记在地址里（UI-139 第 6 批） */
   const changeTab = (t: Tab) => {
     setTab(t);
     setPage(1);
+    const u = new URLSearchParams(window.location.search);
+    u.set('tab', t);
+    history.replace(`${window.location.pathname}?${u.toString()}`);
   };
   const pagination = {
     ...PAGER_STYLE,
@@ -387,14 +392,25 @@ const Receipts: React.FC = () => {
           )
         }
       />
+      <ViewTabs
+        queue
+        activeKey={tab}
+        onChange={(k) => changeTab(k as Tab)}
+        items={[
+          { key: 'pending', label: '待收货', count: pending },
+          { key: 'received', label: '已入库' },
+        ]}
+      />
+      {/* 重置只清关键词和供应商，不改视图 */}
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setKeyword('');
           setQuery(undefined);
           setSupplierId(undefined);
           setSupplierQuery(undefined);
-          changeTab('pending');
+          setPage(1);
         }}
       >
         <FilterField
@@ -418,20 +434,6 @@ const Receipts: React.FC = () => {
                 : '采购入库单号、发货单号、快递单号'
             }
             aria-label="关键词"
-          />
-        </FilterField>
-        <FilterField label="状态">
-          <Select<Tab>
-            value={tab}
-            onChange={changeTab}
-            options={[
-              {
-                value: 'pending',
-                label: pending ? `待收货 · ${pending}` : '待收货',
-              },
-              { value: 'received', label: '已入库' },
-            ]}
-            aria-label="状态"
           />
         </FilterField>
         <FilterField label="供应商">
@@ -467,7 +469,7 @@ const Receipts: React.FC = () => {
               locale={{
                 emptyText: tableEmpty(
                   query || supplierQuery
-                    ? '没有匹配的在途发货单；货到了但没有发货单，点「直接收货」'
+                    ? '没有符合条件的在途发货单，换个条件或清空筛选再看'
                     : '没有待收货的发货单；货到了但没有发货单，点「直接收货」',
                   loading,
                 ),
@@ -481,7 +483,14 @@ const Receipts: React.FC = () => {
               dataSource={receipts}
               loading={loading}
               scroll={{ x: tableScrollX(receiptColumnsSet.columns) }}
-              locale={{ emptyText: tableEmpty('还没有采购入库单', loading) }}
+              locale={{
+                emptyText: tableEmpty(
+                  query || supplierQuery
+                    ? '没有符合条件的采购入库单，换个条件或清空筛选再看'
+                    : '还没有采购入库单',
+                  loading,
+                ),
+              }}
               pagination={pagination}
             />
           )}

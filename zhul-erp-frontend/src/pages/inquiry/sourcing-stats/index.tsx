@@ -1,9 +1,9 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Table } from 'antd';
+import { Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import {
   CardTitle,
   FilterCard,
@@ -22,6 +22,7 @@ import StatsRangeFilter, {
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import BrandCategoryPanel from './BrandCategoryPanel';
 import NoStockPanel from './NoStockPanel';
@@ -47,7 +48,6 @@ export const HELP = {
 
 /** 采购管理 → 询价统计：按月份（询盘单、询价工作量）与按人员（型号）的询价情况（只读） */
 const SourcingStatsPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
     presetRange('month'),
@@ -60,21 +60,31 @@ const SourcingStatsPage: React.FC = () => {
   /** 无货分析、品牌品类自带周期选择，不用日期范围与询盘单汇总 */
   const ownPeriod = view === 'nostock' || view === 'brand';
 
+  /** 取失败的原因：表格里写原因加重试，不说成「期间内没有…」；切期间只认最后一次请求（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
-      setData(
-        await sourcingStatsApi.stats({
-          dateFrom: range[0].format('YYYY-MM-DD'),
-          dateTo: range[1].format('YYYY-MM-DD'),
-        }),
-      );
+      const res = await sourcingStatsApi.stats({
+        dateFrom: range[0].format('YYYY-MM-DD'),
+        dateTo: range[1].format('YYYY-MM-DD'),
+      });
+      if (current()) setData(res);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      // 不留上一期的数
+      setData(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [range, message]);
+  }, [range, latest]);
+  const errorEmpty = error
+    ? listEmpty({ error, onRetry: load, compact: true })
+    : undefined;
 
   useEffect(() => {
     load();
@@ -99,9 +109,11 @@ const SourcingStatsPage: React.FC = () => {
     );
   };
   // 询盘单表的空态：上面工作量表也为空时已给出期间出口，这里只留一行，不叠两个大空态（UI-139 C4）
-  const monthEmpty = data?.workload?.length
-    ? statsEmpty('期间内没有进入询价的询盘单', loading, range, setRange)
-    : tableEmpty('期间内没有进入询价的询盘单', loading, true);
+  const monthEmpty = errorEmpty
+    ? errorEmpty
+    : data?.workload?.length
+      ? statsEmpty('期间内没有进入询价的询盘单', loading, range, setRange)
+      : tableEmpty('期间内没有进入询价的询盘单', loading, true);
   // 零值约定：计数 0 写 0（次要色），比率没有分母才写「—」（rateText）
   const n = (v: number, color?: string) => (
     <span style={{ ...num, color: v ? color : palette.mute }}>{v}</span>
@@ -334,12 +346,14 @@ const SourcingStatsPage: React.FC = () => {
             dataSource={data?.workload ?? []}
             pagination={false}
             locale={{
-              emptyText: statsEmpty(
-                '期间内没有分配或认领的型号',
-                loading,
-                range,
-                setRange,
-              ),
+              emptyText:
+                errorEmpty ??
+                statsEmpty(
+                  '期间内没有分配或认领的型号',
+                  loading,
+                  range,
+                  setRange,
+                ),
             }}
             summary={() => {
               const w = data?.workloadTotal;
@@ -435,12 +449,14 @@ const SourcingStatsPage: React.FC = () => {
                 pagination={false}
                 scroll={{ x: tableScrollX(purchaserColumns) }}
                 locale={{
-                  emptyText: statsEmpty(
-                    '期间内没有分配出去的型号',
-                    loading,
-                    range,
-                    setRange,
-                  ),
+                  emptyText:
+                    errorEmpty ??
+                    statsEmpty(
+                      '期间内没有分配出去的型号',
+                      loading,
+                      range,
+                      setRange,
+                    ),
                 }}
               />
             </MainCard>

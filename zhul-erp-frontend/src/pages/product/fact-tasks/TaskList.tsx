@@ -17,6 +17,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -36,6 +37,7 @@ import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime } from '@/utils/format';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ImportRecordsDrawer } from '../products/cards/ImportRecords';
@@ -295,13 +297,16 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     (r) => r.ai?.status === AI_PENDING,
   ).length;
 
+  // 状态、AI 生成改了自己就生效，即查再调一次时条件没变不重复取数
   const apply = () => {
-    setQuery((q) => ({
-      keyword: keyword.trim() || undefined,
-      brandId,
-      categoryId,
-      ai: q.ai,
-    }));
+    setQuery((q) =>
+      keepIfSame(q, {
+        keyword: keyword.trim() || undefined,
+        brandId,
+        categoryId,
+        ai: q.ai,
+      }),
+    );
     setPage(1);
   };
 
@@ -336,6 +341,8 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     );
   };
 
+  /** 资料模式下能核对资料：资料待核的行放主动作「资料已核」 */
+  const canVerify = facts && !!access['product:content:edit'];
   const columns: TableColumnsType<ContentTask> = [
     {
       title: '商品',
@@ -445,13 +452,23 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     {
       title: '操作',
       key: 'actions',
-      // 行内两个常用操作，其余收进「更多」（ui-redesign S6：原来一行 6 个文字链接）
-      width: rowActionsWidth(3),
+      // 行内两个常用操作，其余收进「更多」（ui-redesign S6：原来一行 6 个文字链接）；
+      // 资料待核的行，这一步要做的「资料已核」是带文字的主动作，不藏在「更多」里（UI-139 第 6 批 C9）
+      width: rowActionsWidth(3, canVerify ? '资料已核' : undefined),
       fixed: 'right',
       render: (_, t) => {
         const name = label(t);
+        const verifyNow = canVerify && t.status === 2;
         return (
           <RowActions
+            primary={
+              verifyNow && {
+                key: 'verify',
+                label: '资料已核',
+                onClick: () => verifyFacts(t.productId, name, load),
+              }
+            }
+            primarySlot={canVerify ? '资料已核' : undefined}
             inline={[
               // 失败的行在「AI 生成」列里有「重新生成」，这里不再放第二个入口（UI-139 C9）
               canAi &&
@@ -480,6 +497,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
             more={[
               facts &&
                 !factsVerified(t.status) &&
+                !verifyNow &&
                 access['product:content:edit'] && {
                   key: 'verify',
                   label: '资料已核',
@@ -579,6 +597,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
         }
       />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setKeyword('');
@@ -637,23 +656,21 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
           />
         </FilterField>
         <FilterField label="状态">
-          {/* 原来的状态页签，选项带数量，切换后立即查询 */}
-          <Select<string>
-            value={tab}
+          {/* 原来的状态页签，选项带数量；「全部」作第一项、不带数量 */}
+          <StatusSelect<string>
+            value={tab === 'all' ? undefined : tab}
             onChange={(t) => {
-              setTab(t);
+              setTab(t ?? 'all');
               setPage(1);
               setSelected([]);
             }}
-            options={tabs.map((t) => ({
-              value: t.key,
-              // 为 0 时只写名称；「全部」不是状态，不带数量
-              label:
-                counts[t.key] && t.key !== 'all'
-                  ? `${t.label} · ${counts[t.key]}`
-                  : t.label,
-            }))}
-            aria-label="状态"
+            options={tabs
+              .filter((t) => t.key !== 'all')
+              .map((t) => ({
+                value: t.key,
+                label: t.label,
+                count: counts[t.key],
+              }))}
           />
         </FilterField>
         <FilterField label="AI 生成">

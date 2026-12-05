@@ -527,6 +527,7 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
     <>
       {/* 照「候选审核」视图套列表骨架：搜索条件区 + 主卡（结果数 / 已选、批量操作）；是否已标记是状态，放状态下拉 */}
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -548,6 +549,7 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
           />
         </FilterField>
         <FilterField label="状态">
+          {/* lint-ui-ignore status-select: 待关联、已标为不是商品是两堆互不相交的数据，后端分开取，没有「全部」 */}
           <Select<'open' | 'marked'>
             value={marked ? 'marked' : 'open'}
             onChange={(v) => {

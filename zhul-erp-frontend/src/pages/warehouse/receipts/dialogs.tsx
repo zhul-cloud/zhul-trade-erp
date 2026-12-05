@@ -11,6 +11,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Camera, Check, Info, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { ErrorState } from '@/components/EmptyState';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
   ACCEPT_IMAGE,
@@ -265,9 +266,13 @@ export const AcceptDrawer: React.FC<{
   const [tags, setTags] = useState<ModelTagMap>({});
   const [busy, setBusy] = useState(false);
 
+  /** 发货单取失败：抽屉里写原因加重试，不一直停在骨架屏；「入库」保持不可点（UI-139 第 6 批 C6） */
+  const [loadError, setLoadError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (shipmentId === undefined) return;
     setShip(undefined);
+    setLoadError(undefined);
     setDate(dayjs());
     setNote('');
     setFiles([]);
@@ -292,8 +297,9 @@ export const AcceptDrawer: React.FC<{
           })),
         );
       })
-      .catch((e) => message.error(readBizError(e).message));
-  }, [shipmentId, message]);
+      .catch((e) => setLoadError(readBizError(e).message));
+    // retry 只用来触发重新取数
+  }, [shipmentId, retry]);
 
   const s = ship?.shipment;
   return (
@@ -356,7 +362,12 @@ export const AcceptDrawer: React.FC<{
         />
       }
     >
-      {!s || !ship ? (
+      {loadError ? (
+        <ErrorState
+          message={`发货单没能加载：${loadError}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      ) : !s || !ship ? (
         <Skeleton active />
       ) : (
         <>

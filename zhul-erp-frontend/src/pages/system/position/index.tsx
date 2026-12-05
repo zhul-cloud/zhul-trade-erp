@@ -8,12 +8,13 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Select } from 'antd';
+import { App, Button, Input } from 'antd';
 import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { EmptyState } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -23,6 +24,7 @@ import {
 import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { PositionItem } from './service';
@@ -50,7 +52,9 @@ const PositionPage: React.FC = () => {
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
   const search = () =>
-    setFilters({ ...filters, name: keyword.trim() || undefined });
+    setFilters((f) =>
+      keepIfSame(f, { ...f, name: keyword.trim() || undefined }),
+    );
 
   const canEdit = !!(access as Record<string, unknown>)['system:position:edit'];
   const canDelete = !!(access as Record<string, unknown>)[
@@ -239,6 +243,7 @@ const PositionPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -259,12 +264,8 @@ const PositionPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
               { value: 1, label: '启用' },

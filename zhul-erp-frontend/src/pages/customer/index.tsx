@@ -642,6 +642,7 @@ const CustomerListPage: React.FC = () => {
         <>
           <Form form={form} component={false}>
             <FilterCard
+              instant
               onSearch={() => search()}
               onReset={reset}
               // 列宽 110：客户名称、客户编码、主要联系人、建档状态排一行
@@ -669,10 +670,7 @@ const CustomerListPage: React.FC = () => {
                       })),
                       { showSearch: { optionFilterProp: 'label' } },
                     )}
-                  {select('status', '状态', STATUS_OPTIONS, {
-                    // 状态下拉切换后立即查询（interface-style）
-                    onChange: () => search(),
-                  })}
+                  {select('status', '状态', STATUS_OPTIONS)}
                 </>
               }
             >
@@ -689,19 +687,13 @@ const CustomerListPage: React.FC = () => {
               </FilterField>
               {input('customerCode', '客户编码', '客户编码')}
               {input('contactName', '主要联系人', '联系人姓名')}
-              {select(
-                'profileStatus',
-                '建档状态',
-                [
-                  { value: 'done', label: withCount('已建档', counts?.done) },
-                  {
-                    value: 'pending',
-                    label: withCount('待完善', counts?.pending),
-                  },
-                ],
-                // 切换建档状态立即查询（doc-list-unify 状态下拉的写法）
-                { onChange: () => search() },
-              )}
+              {select('profileStatus', '建档状态', [
+                { value: 'done', label: withCount('已建档', counts?.done) },
+                {
+                  value: 'pending',
+                  label: withCount('待完善', counts?.pending),
+                },
+              ])}
             </FilterCard>
           </Form>
 

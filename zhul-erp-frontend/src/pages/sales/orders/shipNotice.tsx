@@ -396,6 +396,7 @@ export const OrderOutbounds: React.FC<{
     outboundApi
       .byOrder(soId)
       .then(setRows)
+      // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
       .catch(() => setRows([]));
   }, [soId]);
   useEffect(load, [load, version]);

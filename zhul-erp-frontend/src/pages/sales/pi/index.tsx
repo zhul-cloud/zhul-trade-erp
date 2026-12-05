@@ -12,7 +12,7 @@ import {
   Tooltip,
 } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Eye, Plus, Search, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
@@ -20,6 +20,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -397,22 +398,13 @@ const PiList: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      // 行内只有查看（草稿在详情里编辑），草稿的删除收进「更多」（ui-redesign S6）
-      width: rowActionsWidth(2),
+      // PI 编号已能点进详情（草稿在详情里编辑），不再放重复的「查看」（用户决定 4）；草稿的删除收进「更多」
+      width: rowActionsWidth(1),
       fixed: 'right',
       render: (_, r) => {
         const draft = r.status === PI_STATUS.DRAFT;
         return (
           <RowActions
-            // 草稿也是打开详情（详情里可编辑）：图标、文字每行一致（UI-118）
-            inline={[
-              {
-                key: 'view',
-                label: '查看',
-                icon: <Eye size={18} />,
-                onClick: () => history.push(PATHS.pi(r.id)),
-              },
-            ]}
             more={[
               draft && {
                 key: 'delete',
@@ -516,6 +508,7 @@ const PiList: React.FC = () => {
         component={false}
       >
         <FilterCard
+          instant
           onSearch={searchNow}
           onReset={() => {
             form.resetFields();
@@ -528,7 +521,7 @@ const PiList: React.FC = () => {
           }
           more={
             <>
-              {/* 1366 下第一行只放得下 5 格；创建日期有默认范围要露在外面，收款状态收进更多筛选、点「查询」生效（UI-139 第 3 批） */}
+              {/* 1366 下第一行只放得下 5 格；创建日期有默认范围要露在外面，收款状态收进更多筛选（UI-139 第 3 批），选中即查（用户决定 5） */}
               {select(
                 'receiptStatus',
                 '收款状态',
@@ -557,19 +550,21 @@ const PiList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select(
-            'status',
-            'PI 状态',
-            Object.entries(PI_STATUS_META).map(([k, v]) => ({
-              value: Number(k),
-              label:
-                Number(k) === PI_STATUS.DRAFT
-                  ? withCount(v.label, stats?.draftCount)
-                  : v.label,
-            })),
-            // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => searchNow() },
-          )}
+          <FilterField label="PI 状态">
+            <Form.Item name="status" noStyle>
+              <StatusSelect<number>
+                aria-label="PI 状态"
+                options={Object.entries(PI_STATUS_META).map(([k, v]) => ({
+                  value: Number(k),
+                  label: v.label,
+                  count:
+                    Number(k) === PI_STATUS.DRAFT
+                      ? stats?.draftCount
+                      : undefined,
+                }))}
+              />
+            </Form.Item>
+          </FilterField>
           <FilterField
             label="创建日期"
             span={2}

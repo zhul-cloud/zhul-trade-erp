@@ -323,6 +323,7 @@ export const FollowupTimeline: React.FC<{
           setTotal(r.total ?? 0);
           setRecords((old) => (p === 1 ? r.records : [...old, ...r.records]));
         })
+        // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
         .catch(() => req === reqRef.current && p === 1 && setRecords([]))
         .finally(() => req === reqRef.current && setLoading(false));
     },

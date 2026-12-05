@@ -117,6 +117,7 @@ const StrategyDrawer: React.FC<{
           ),
         );
       })
+      // lint-ui-ignore swallow-error: 附属抽屉，待补错误态（UI-139 第 6 批跳过项）
       .catch(() => setHistory([]));
     return cancel;
   }, [open, quotationId, versionNo, currency]);

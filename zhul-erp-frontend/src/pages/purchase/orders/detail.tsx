@@ -2182,6 +2182,7 @@ const PurchaseReturnsCard: React.FC<{ poId: number }> = ({ poId }) => {
     purchaseReturnApi
       .ofOrder(poId)
       .then(setList)
+      // lint-ui-ignore swallow-error: 附属卡片，待补错误态（UI-139 第 6 批跳过项）
       .catch(() => setList([]));
   }, [poId]);
   if (list.length === 0) return null;

@@ -517,6 +517,8 @@ export const TodayList: React.FC<{
       >
         {/* 只看一段：单选，再点取消 */}
         <QuickFilters
+          // 待办队列：今天 0 也写出来，表示今天的都处理完了（用户决定 7）
+          queue
           value={only ? [only] : []}
           onChange={(v) => {
             setOnly(v.at(-1) as Section | undefined);

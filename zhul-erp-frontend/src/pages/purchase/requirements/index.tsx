@@ -44,6 +44,7 @@ import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
 import { hasFilter, listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { StatusSelect } from '@/components/FilterInputs';
 import { FoldToggle } from '@/components/FoldToggle';
 import {
   FilterCard,
@@ -705,6 +706,7 @@ const RequirementList: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={searchNow}
         onReset={() =>
           reset(() => {
@@ -768,14 +770,14 @@ const RequirementList: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            value={draftFilters.status}
-            onChange={(v) => applyNow({ status: v })}
+          <StatusSelect<'open'>
+            value={draftFilters.status === 'open' ? 'open' : undefined}
+            onChange={(v) =>
+              setDraftFilters((f) => ({ ...f, status: v ?? 'all' }))
+            }
             options={[
-              { value: 'open', label: withCount('还有没下单的', stats?.open) },
-              { value: 'all', label: '全部状态' },
+              { value: 'open', label: '还有没下单的', count: stats?.open },
             ]}
-            aria-label="状态"
           />
         </FilterField>
         <FilterField label="向谁买" help={HELP.source}>
@@ -783,7 +785,7 @@ const RequirementList: React.FC = () => {
             allowClear
             placeholder="全部"
             value={draftFilters.sourceType}
-            onChange={(v) => applyNow({ sourceType: v })}
+            onChange={(v) => setDraftFilters((f) => ({ ...f, sourceType: v }))}
             options={[
               { value: 'supplier', label: COUNTERPARTY_LABEL.supplier },
               { value: 'shop', label: COUNTERPARTY_LABEL.shop },

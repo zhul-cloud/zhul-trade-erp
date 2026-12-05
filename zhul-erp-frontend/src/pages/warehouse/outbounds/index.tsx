@@ -1,15 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Input, Select, Table } from 'antd';
-import {
-  Car,
-  CircleCheck,
-  Eye,
-  Inbox,
-  Info,
-  PackageOpen,
-  Search,
-} from 'lucide-react';
+import { App, Button, Input, Table } from 'antd';
+import { Car, CircleCheck, Inbox, Info, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -17,7 +9,8 @@ import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -27,7 +20,11 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import {
@@ -168,14 +165,9 @@ const Outbounds: React.FC = () => {
   };
 
   /** 待打包、已打包页签的行内主操作：打包、修改装箱 */
-  const action = (r: Outbound) =>
-    canPack &&
-    (tab === 'pending' || tab === 'packed') && {
-      key: 'pack',
-      label: tab === 'pending' ? '打包' : '修改装箱',
-      icon: <PackageOpen size={18} />,
-      onClick: () => setPacking(r.id),
-    };
+  /** 待打包、待交货代的主动作：带文字的小按钮（工作队列，UI-139 C9） */
+  const packLabel = tab === 'pending' ? '打包' : '修改装箱';
+  const canPackHere = canPack && (tab === 'pending' || tab === 'packed');
 
   const columns: TableColumnsType<Outbound> = [
     {
@@ -309,19 +301,19 @@ const Outbounds: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(2),
+      // 单号已能点进详情，不再放重复的「查看」（用户决定 4）；已交货代、全部视图没有行内动作时整列不显示
+      width: rowActionsWidth(0, packLabel),
+      ...actionsColumnHidden(canPackHere),
       fixed: 'right',
       render: (_, r) => (
         <RowActions
-          inline={[
-            action(r),
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(DOC_PATHS.outbound(r.id)),
-            },
-          ]}
+          primary={
+            canPackHere && {
+              key: 'pack',
+              label: packLabel,
+              onClick: () => setPacking(r.id),
+            }
+          }
         />
       ),
     },
@@ -345,6 +337,7 @@ const Outbounds: React.FC = () => {
     <div>
       <PageHeader help="按业务员的发货通知打包：逐箱登记尺寸、重量和箱内型号，交国内快递发往深圳货代；同一客户、同一货代的几张单可以合并打包" />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setKeyword('');
@@ -373,26 +366,14 @@ const Outbounds: React.FC = () => {
           // 合并打包只留一句入口说明，分摊规则在勾选后的提示里
           help="待交货代可勾选同一家货代的销售出库单合成一票快递；已交货代、还没放进出运单的，可以在详情里撤销交货代；「全部」含已撤回的发货通知"
         >
-          <Select<Tab>
-            value={tab}
-            onChange={changeTab}
+          <StatusSelect<Tab>
+            value={tab === 'all' ? undefined : tab}
+            onChange={(t) => changeTab(t ?? 'all')}
             options={[
-              {
-                value: 'pending',
-                label: counts?.pending
-                  ? `待打包 · ${counts.pending}`
-                  : '待打包',
-              },
-              {
-                value: 'packed',
-                label: counts?.packed
-                  ? `待交货代 · ${counts.packed}`
-                  : '待交货代',
-              },
+              { value: 'pending', label: '待打包', count: counts?.pending },
+              { value: 'packed', label: '待交货代', count: counts?.packed },
               { value: 'handed', label: '已交货代' },
-              { value: 'all', label: '全部' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
       </FilterCard>
@@ -482,16 +463,32 @@ const Outbounds: React.FC = () => {
                 : undefined
             }
             locale={{
-              emptyText: tableEmpty(
-                tab === 'pending'
-                  ? '没有待打包的销售出库单'
-                  : tab === 'packed'
-                    ? '没有待交货代的销售出库单'
-                    : tab === 'handed'
-                      ? '还没有已交货代的销售出库单'
-                      : '还没有销售出库单',
-                loading,
-              ),
+              // 有关键词时说明是被搜索条件挡住的，给「清空筛选」；待打包为空而待交货代还有时给去处（UI-139 第 6 批 C5）
+              emptyText:
+                !query && tab === 'pending' && !loading && counts?.packed ? (
+                  <EmptyState
+                    kind="done"
+                    title="没有待打包的销售出库单"
+                    action={
+                      <Button onClick={() => changeTab('packed')}>
+                        看待交货代 · {counts.packed}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  tableEmpty(
+                    query
+                      ? `没有符合条件的销售出库单，没有找到「${query}」，换个关键词或清空筛选再看`
+                      : tab === 'pending'
+                        ? '没有待打包的销售出库单'
+                        : tab === 'packed'
+                          ? '没有待交货代的销售出库单'
+                          : tab === 'handed'
+                            ? '还没有已交货代的销售出库单'
+                            : '还没有销售出库单',
+                    loading,
+                  )
+                ),
             }}
             pagination={{
               ...PAGER_STYLE,

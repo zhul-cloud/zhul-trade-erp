@@ -1,13 +1,14 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Form, Input, Select, Table } from 'antd';
+import { Button, Form, Input, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
-import { hasFilter, listEmpty } from '@/components/EmptyState';
+import { EmptyState, hasFilter, listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -58,10 +59,6 @@ export const HELP = {
   keyword:
     '可搜：退货单号、快递单号、型号、退货入库单号、采购入库单号；采购订单编号、店铺、供应商、采购订单型号',
 } as const;
-
-/** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
-const withCount = (label: string, n?: number) =>
-  n ? `${label} · ${n}` : label;
 
 /** 采购管理 → 采购退货（spec purchase/purchase-return） */
 const PurchaseReturnsPage: React.FC = () => {
@@ -293,6 +290,7 @@ const PurchaseReturnsPage: React.FC = () => {
       <PageHeader help={HELP.page} />
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
+          instant
           onSearch={searchNow}
           onReset={() => {
             // 重置回默认视图：待寄出
@@ -351,24 +349,21 @@ const PurchaseReturnsPage: React.FC = () => {
           </FilterField>
           <FilterField label="状态">
             <Form.Item name="status" noStyle>
-              <Select<number>
-                allowClear
-                placeholder="全部"
-                aria-label="状态"
+              <StatusSelect<number>
                 options={[
                   {
                     value: PR_STATUS.PENDING,
-                    label: withCount('待寄出', counts?.pending),
+                    label: '待寄出',
+                    count: counts?.pending,
                   },
                   {
                     value: PR_STATUS.SHIPPED,
-                    label: withCount('已寄出', counts?.shipped),
+                    label: '已寄出',
+                    count: counts?.shipped,
                   },
                   { value: PR_STATUS.DONE, label: '已完成' },
                   { value: PR_STATUS.VOID, label: '已作废' },
                 ]}
-                // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-                onChange={() => searchNow()}
               />
             </Form.Item>
           </FilterField>
@@ -408,30 +403,54 @@ const PurchaseReturnsPage: React.FC = () => {
           dataSource={rows}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           locale={{
-            emptyText: listEmpty({
-              loading,
-              error,
-              onRetry: load,
-              // 默认视图（只看待寄出、没有别的条件）为空：都寄出了，给「查看全部」（UI-117、UI-139 C5）
-              done: filters.status === PR_STATUS.PENDING &&
-                !hasFilter({ ...filters, status: undefined }) && {
-                  title: '采购退货都已寄出',
-                  description:
-                    '退货入库去向选「退回供应商」或到货差异选择退货后会出现在这里',
-                  onShowAll: () => {
-                    form.setFieldValue('status', undefined);
-                    setFilters((f) => ({ ...f, status: undefined }));
-                    setPage(1);
+            // 在默认的「待寄出」里搜单号没搜到：说明是在哪个状态里没找到，给「在全部状态中查找」（UI-139 第 6 批）
+            emptyText:
+              !loading &&
+              !error &&
+              filters.keyword &&
+              filters.status === PR_STATUS.PENDING ? (
+                <EmptyState
+                  kind="noResult"
+                  title={`在「待寄出」里没找到「${filters.keyword}」`}
+                  action={
+                    <Button
+                      onClick={() => {
+                        form.setFieldValue('status', undefined);
+                        setFilters((f) => ({ ...f, status: undefined }));
+                        setPage(1);
+                      }}
+                    >
+                      在全部状态中查找
+                    </Button>
+                  }
+                />
+              ) : (
+                listEmpty({
+                  loading,
+                  error,
+                  onRetry: load,
+                  // 默认视图（只看待寄出、没有别的条件）为空：都寄出了，给「查看全部」（UI-117、UI-139 C5）
+                  done: filters.status === PR_STATUS.PENDING &&
+                    !hasFilter({ ...filters, status: undefined }) && {
+                      title: '采购退货都已寄出',
+                      description:
+                        '退货入库去向选「退回供应商」或到货差异选择退货后会出现在这里',
+                      onShowAll: () => {
+                        form.setFieldValue('status', undefined);
+                        setFilters((f) => ({ ...f, status: undefined }));
+                        setPage(1);
+                      },
+                    },
+                  filtered: hasFilter(filters),
+                  keyword: filters.keyword,
+                  noun: '采购退货单',
+                  empty: {
+                    title: '还没有采购退货单',
+                    description:
+                      '退货入库去向选「退回供应商」或到货差异选择退货后生成',
                   },
-                },
-              filtered: hasFilter(filters),
-              noun: '采购退货单',
-              empty: {
-                title: '还没有采购退货单',
-                description:
-                  '退货入库去向选「退回供应商」或到货差异选择退货后生成',
-              },
-            }),
+                })
+              ),
           }}
           pagination={{
             ...PAGER_STYLE,

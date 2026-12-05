@@ -1,6 +1,6 @@
 import { history, Link, useAccess, useLocation } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Input, Select, Table } from 'antd';
+import { App, Button, Input, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -8,7 +8,8 @@ import { CopyText } from '@/components/CopyText';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -265,6 +266,7 @@ const ShipmentsTab: React.FC = () => {
   return (
     <>
       <FilterCard
+        instant
         onSearch={searchShipments}
         onReset={() => {
           setKeyword('');
@@ -287,26 +289,14 @@ const ShipmentsTab: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
+          <StatusSelect<number>
             value={status}
-            onChange={(v) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-              setStatus(v);
-              setQuery({
-                keyword: keyword.trim() || undefined,
-                status: v,
-                supplierId,
-              });
-              setPage(1);
-            }}
+            onChange={setStatus}
             options={[
               { value: 1, label: '在途' },
               { value: 2, label: '已入库' },
               { value: 3, label: '已作废' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
         <FilterField label="供应商">
@@ -334,10 +324,22 @@ const ShipmentsTab: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '还没有发货记录；在采购订单详情点「登记发货」',
+              // 有条件时写「没有符合条件的发货记录」并给「清空筛选」，首次使用才说去哪登记（UI-139 第 6 批 C5）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: hasFilter(query),
+                keyword: query.keyword,
+                noun: '发货记录',
+                empty: {
+                  title: '还没有发货记录',
+                  description: '在采购订单详情点「登记发货」',
+                  action: (
+                    <Button onClick={() => history.push('/purchase/orders')}>
+                      去采购订单
+                    </Button>
+                  ),
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,
@@ -567,6 +569,7 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
   return (
     <>
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           // 重置回默认视图：待处理
@@ -590,25 +593,13 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
+          <StatusSelect<number>
             value={status}
-            onChange={(v) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-              setStatus(v);
-              setQuery({
-                keyword: keyword.trim() || undefined,
-                type,
-                status: v,
-              });
-              setPage(1);
-            }}
+            onChange={setStatus}
             options={[
-              { value: 1, label: pending ? `待处理 · ${pending}` : '待处理' },
+              { value: 1, label: '待处理', count: pending },
               { value: 2, label: '已处理' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
         <FilterField label="差异类型">
@@ -641,12 +632,23 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                query.status === 1
-                  ? '没有待处理的到货差异'
-                  : '没有符合条件的到货差异',
+              // 默认视图（待处理、没有别的条件）为空写结论，给「查看全部」（UI-139 第 6 批 C5）
+              emptyText: listEmpty({
                 loading,
-              ),
+                done: query.status === 1 &&
+                  !hasFilter({ ...query, status: undefined }) && {
+                    title: '到货差异都已处理',
+                    onShowAll: () => {
+                      setStatus(undefined);
+                      setQuery((q) => ({ ...q, status: undefined }));
+                      setPage(1);
+                    },
+                  },
+                filtered: hasFilter(query, { status: 1 }),
+                keyword: query.keyword,
+                noun: '到货差异',
+                empty: { title: '还没有到货差异' },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

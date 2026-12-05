@@ -580,6 +580,7 @@ export const useBankOptions = (
     bankOptionsApi
       .options()
       .then(setList)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => setList([]));
   }, []);
   return useMemo(
@@ -1572,6 +1573,7 @@ export const AddItemsModal: React.FC<{
       .then((list) =>
         setQuotations(list.filter((q) => q.currencyCode === pi.currencyCode)),
       )
+      // lint-ui-ignore swallow-error: 附属弹窗，待补错误态（UI-139 第 6 批跳过项）
       .catch(() => setQuotations([]));
     return cancel;
   }, [open, pi]);

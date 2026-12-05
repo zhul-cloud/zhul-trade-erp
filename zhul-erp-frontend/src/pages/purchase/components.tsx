@@ -144,6 +144,7 @@ export const useSupplierName = (id?: number) => {
         supplierNames.set(id, s.name);
         setName(s.name);
       })
+      // lint-ui-ignore swallow-error: 供应商名称只用来回显，取不到时显示原值
       .catch(() => {});
     return () => {
       alive = false;
