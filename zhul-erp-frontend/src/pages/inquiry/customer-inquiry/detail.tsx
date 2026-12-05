@@ -30,6 +30,7 @@ import DocModelCell, {
   DocDescription,
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
+import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
@@ -66,7 +67,6 @@ import {
   TaskStatusPill,
   useLevels,
   useLifecycles,
-  useWide,
 } from '../shared/components';
 import {
   CHANNEL_SUPPLIER,
@@ -116,7 +116,6 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const { levelOptions } = useLevels();
   const { lifecycleLabel } = useLifecycles();
   const { labelOf: sourceLabel } = useDictOptions(DICT_SOURCE_CHANNEL);
-  const wide = useWide();
   const { id } = useParams<{ id: string }>();
   const inquiryId = Number(id);
   const { palette } = useAppTheme();
@@ -382,6 +381,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
         : { verticalAlign: 'top' as const },
     }),
   };
+  // lint-ui-ignore detail-width: 询盘单型号明细不在带内边距的卡片里（D81），1366 主栏约 711，列宽 704 放得下，UI-128 实测不横滚
   const columns: TableColumnsType<InquiryItem> = [
     docModelColumn<InquiryItem>((r) => r, {
       ...top,
@@ -550,6 +550,214 @@ const CustomerInquiryDetailPage: React.FC = () => {
     </Button>
   );
 
+  // 右栏：报价单、来源 / 去向与询价任务（D81），报价单要一直看得见
+  const side = (
+    <div style={{ display: 'grid', gap: 12 }}>
+      {canQuote && inq.status >= STATUS.SOURCING && (
+        <>
+          <h2
+            style={{
+              margin: 0,
+              // 落在页面底上的分组标题离上方卡片 24（16 + 8），比卡片间距大一档（S18）
+              marginTop: 8,
+              fontSize: 16,
+              fontWeight: 600,
+              color: palette.ink,
+            }}
+          >
+            报价单
+          </h2>
+          {quotationsError ? (
+            <Card style={{ padding: 0 }}>
+              <ErrorState
+                compact
+                message={`报价单没能加载：${quotationsError}`}
+                onRetry={loadQuotations}
+              />
+            </Card>
+          ) : !quotations ? (
+            <Skeleton active paragraph={{ rows: 2 }} />
+          ) : quotations.length === 0 ? (
+            <Card style={{ padding: 16 }}>
+              <span style={{ color: palette.mute }}>
+                {pricedCount > 0
+                  ? '还没有报价单。点右上角「去报价」，带入已回价的型号，定价后发给客户。'
+                  : '型号回价后就可以报价，询价中的询盘可以先报已回价的型号。'}
+              </span>
+            </Card>
+          ) : (
+            quotations.map((qt) => (
+              <Card key={qt.id} style={{ padding: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Link
+                    className="zhul-link zhul-link-doc"
+                    to={QUOTATION_PATHS.detail(qt.id)}
+                  >
+                    {qt.quotationNo}
+                  </Link>
+                  <span style={{ marginLeft: 'auto' }}>
+                    <QuotationStatusPill status={qt.status} />
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 8,
+                    marginTop: 8,
+                    color: palette.sub,
+                    fontSize: 12,
+                  }}
+                >
+                  <span>{qt.itemCount} 个型号</span>
+                  <b
+                    style={{
+                      marginLeft: 'auto',
+                      color: palette.ink,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {formatAmount(qt.totalAmount, qt.currencyCode)}
+                  </b>
+                </div>
+                <div
+                  style={{
+                    color: palette.mute,
+                    fontSize: 12,
+                    marginTop: 4,
+                  }}
+                >
+                  {qt.ownerName ?? '—'} ·{' '}
+                  {formatDateTime(qt.sentAt ?? qt.createTime).slice(0, 16)}
+                  {qt.sentAt ? ' 发送' : ' 创建'}
+                </div>
+              </Card>
+            ))
+          )}
+          {quotations && quotations.length > 0 && (
+            <ChainCard type="inquiry" id={inquiryId} />
+          )}
+        </>
+      )}
+      <h2
+        style={{
+          margin: 0,
+          fontSize: 16,
+          fontWeight: 600,
+          color: palette.ink,
+        }}
+      >
+        询价任务
+      </h2>
+      {detail.tasks.length === 0 && (
+        <Card>
+          <span style={{ color: palette.mute }}>
+            {inq.status >= STATUS.SOURCING
+              ? '全部型号复用了历史价，不需要询价。'
+              : '确认型号后，待询价的型号会按品牌拆成询价任务。'}
+          </span>
+        </Card>
+      )}
+      {detail.tasks.map((t) => (
+        <Card key={t.id} style={{ padding: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ color: palette.ink, fontWeight: 600 }}>
+              {t.taskCode}
+            </span>
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+              {t.selfSourcing && <Pill tone="gray">业务员自询</Pill>}
+              <TaskStatusPill status={t.status} timeout={t.timeout} />
+              {t.deferUntil && (
+                <Tooltip title={t.deferReason || undefined}>
+                  <Pill tone="gray">延后到 {t.deferUntil.slice(5)}</Pill>
+                </Tooltip>
+              )}
+            </span>
+          </div>
+          <div style={{ color: palette.ink, margin: '8px 0' }}>
+            {t.brand}
+            {t.category ? ` · ${t.category}` : ''}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              color: palette.sub,
+              fontSize: 12,
+            }}
+          >
+            <User size="1em" />
+            {t.assigneeNames.length ? t.assigneeNames.join(' + ') : '待分配'}
+            {t.assigneeNames.length > 1 && (
+              <span style={{ color: palette.mute }}>（比价）</span>
+            )}
+            <span style={{ marginLeft: 'auto', color: palette.mute }}>
+              已回价 {t.pricedCount}/{t.itemCount}
+            </span>
+          </div>
+          {t.salesRemainingMinutes != null && (
+            <div
+              style={{
+                color: palette.orange,
+                fontSize: 12,
+                marginTop: 6,
+              }}
+            >
+              {formatMinutes(t.salesRemainingMinutes)}后转给采购
+            </div>
+          )}
+          {t.status !== 1 && t.returnReason > 0 && t.returnNote && (
+            <div style={{ color: palette.mute, fontSize: 12, marginTop: 6 }}>
+              退回备注：{t.returnNote}
+            </div>
+          )}
+          {t.status === 1 && t.returnReason > 0 && (
+            <div style={{ color: palette.orange, fontSize: 12, marginTop: 6 }}>
+              已退回等待分配{t.returnNote ? `：${t.returnNote}` : ''}
+            </div>
+          )}
+          {t.canTransfer && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 8,
+                marginTop: 10,
+              }}
+            >
+              <Button
+                size="small"
+                disabled={busy}
+                onClick={() =>
+                  run(() => inquiryApi.transferTasks([t.id]), '已转给采购')
+                }
+              >
+                转采购
+              </Button>
+              {t.canClaim && (
+                <Button
+                  size="small"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() => myTaskApi.claim([t.id]), '已领走，去我的询价填价')
+                  }
+                >
+                  我来询价
+                </Button>
+              )}
+            </div>
+          )}
+          {t.timeout && t.firstAssignedAt && (
+            <div style={{ color: palette.redInk, fontSize: 12, marginTop: 6 }}>
+              分配于 {formatDateTime(t.firstAssignedAt).slice(5, 16)}
+              ，已超过回价时限
+            </div>
+          )}
+        </Card>
+      ))}
+    </div>
+  );
+
   return (
     <div>
       <PageHeader
@@ -561,7 +769,17 @@ const CustomerInquiryDetailPage: React.FC = () => {
             <MigratedPill migrated={inq.migrated} />
           </>
         }
-        sub={`${inq.customerName} · ${inq.customerType === 2 ? '老客户' : '新客户'} · 询盘日期 ${inq.inquiryDate}`}
+        // 说明行照单据页规范：客户 · 负责人 · 创建时间；询盘日期只留在下方信息卡（UI-139 第 6 批 C14）
+        sub={
+          <>
+            <Link className="zhul-link" to={`/customer/list/${inq.customerId}`}>
+              {inq.customerName}
+            </Link>
+            {` · ${inq.customerType === 2 ? '老客户' : '新客户'}`}
+            {inq.ownerName ? ` · ${inq.ownerName}` : ''}
+            {` · 创建于 ${formatDateTime(inq.createTime).slice(0, 16)}`}
+          </>
+        }
         // 照原型 B1：文字按钮 →「更多」→ 主按钮；主按钮按询盘状态切换，同一时刻只有一个（UI-139 C8）
         extra={
           <>
@@ -739,13 +957,11 @@ const CustomerInquiryDetailPage: React.FC = () => {
               />
             )}
           </Meta>
-          <Meta label="负责人">{inq.ownerName || '—'}</Meta>
           <Meta label="来源">{sourceLabel(inq.source)}</Meta>
           <Meta label="询盘日期">{inq.inquiryDate}</Meta>
           <Meta label="报价截止">
             <DeadlineText date={inq.quoteDeadline} status={inq.status} />
           </Meta>
-          <Meta label="创建时间">{formatDateTime(inq.createTime)}</Meta>
           {detail.remark && <Meta label="备注">{detail.remark}</Meta>}
           {detail.opportunityCode && (
             <Meta label={`来源商机 · ${detail.opportunityStageName ?? ''}`}>
@@ -907,14 +1123,8 @@ const CustomerInquiryDetailPage: React.FC = () => {
           />
         )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : 'minmax(0, 1fr)',
-          gap: 20,
-          alignItems: 'start',
-        }}
-      >
+      {/* 两栏用公共 DocColumns：按版面宽度在 1000 处改单栏（用户决定 7，UI-139 第 6 批） */}
+      <DocColumns side={side}>
         <div
           style={{
             display: 'grid',
@@ -978,46 +1188,47 @@ const CustomerInquiryDetailPage: React.FC = () => {
               ),
             }}
           />
-          <Card title="原始内容">
-            <div
-              style={{
-                whiteSpace: 'pre-wrap',
-                overflowWrap: 'anywhere',
-                color: palette.sub,
-                lineHeight: 1.7,
-              }}
-            >
-              {detail.rawContent || (
-                <span style={{ color: palette.mute }}>没有正文</span>
-              )}
-            </div>
-            {detail.attachments.length > 0 && (
+          {/* 原始内容只在有正文或附件时显示，不写「没有正文」占位（UI-139 第 6 批 C14） */}
+          {(detail.rawContent || detail.attachments.length > 0) && (
+            <Card title="原始内容">
               <div
                 style={{
-                  display: 'flex',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  marginTop: 12,
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere',
+                  color: palette.sub,
+                  lineHeight: 1.7,
                 }}
               >
-                {detail.attachments.map((a, i) => (
-                  <FileTile
-                    key={a.id}
-                    file={a}
-                    endpoint={inquiryApi.attachmentEndpoint(inquiryId, a.id)}
-                    onOpen={() =>
-                      preview.open(
-                        detail.attachments,
-                        i,
-                        (f) => inquiryApi.attachmentEndpoint(inquiryId, f.id),
-                        () => '询盘附件 · 采购看不到',
-                      )
-                    }
-                  />
-                ))}
+                {detail.rawContent}
               </div>
-            )}
-          </Card>
+              {detail.attachments.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    marginTop: 12,
+                  }}
+                >
+                  {detail.attachments.map((a, i) => (
+                    <FileTile
+                      key={a.id}
+                      file={a}
+                      endpoint={inquiryApi.attachmentEndpoint(inquiryId, a.id)}
+                      onOpen={() =>
+                        preview.open(
+                          detail.attachments,
+                          i,
+                          (f) => inquiryApi.attachmentEndpoint(inquiryId, f.id),
+                          () => '询盘附件 · 采购看不到',
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
           <NameplateCard
             detail={detail}
             editable={inq.status !== STATUS.CANCELLED && !inq.migrated}
@@ -1025,224 +1236,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
           />
           {preview.node}
         </div>
-        <div style={{ display: 'grid', gap: 12 }}>
-          {canQuote && inq.status >= STATUS.SOURCING && (
-            <>
-              <h2
-                style={{
-                  margin: 0,
-                  // 落在页面底上的分组标题离上方卡片 24（16 + 8），比卡片间距大一档（S18）
-                  marginTop: 8,
-                  fontSize: 16,
-                  fontWeight: 600,
-                  color: palette.ink,
-                }}
-              >
-                报价单
-              </h2>
-              {quotationsError ? (
-                <Card style={{ padding: 0 }}>
-                  <ErrorState
-                    compact
-                    message={`报价单没能加载：${quotationsError}`}
-                    onRetry={loadQuotations}
-                  />
-                </Card>
-              ) : !quotations ? (
-                <Skeleton active paragraph={{ rows: 2 }} />
-              ) : quotations.length === 0 ? (
-                <Card style={{ padding: 16 }}>
-                  <span style={{ color: palette.mute }}>
-                    {pricedCount > 0
-                      ? '还没有报价单。点右上角「去报价」，带入已回价的型号，定价后发给客户。'
-                      : '型号回价后就可以报价，询价中的询盘可以先报已回价的型号。'}
-                  </span>
-                </Card>
-              ) : (
-                quotations.map((qt) => (
-                  <Card key={qt.id} style={{ padding: 16 }}>
-                    <div
-                      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                    >
-                      <Link
-                        className="zhul-link zhul-link-doc"
-                        to={QUOTATION_PATHS.detail(qt.id)}
-                      >
-                        {qt.quotationNo}
-                      </Link>
-                      <span style={{ marginLeft: 'auto' }}>
-                        <QuotationStatusPill status={qt.status} />
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 8,
-                        marginTop: 8,
-                        color: palette.sub,
-                        fontSize: 12,
-                      }}
-                    >
-                      <span>{qt.itemCount} 个型号</span>
-                      <b
-                        style={{
-                          marginLeft: 'auto',
-                          color: palette.ink,
-                          fontVariantNumeric: 'tabular-nums',
-                        }}
-                      >
-                        {formatAmount(qt.totalAmount, qt.currencyCode)}
-                      </b>
-                    </div>
-                    <div
-                      style={{
-                        color: palette.mute,
-                        fontSize: 12,
-                        marginTop: 4,
-                      }}
-                    >
-                      {qt.ownerName ?? '—'} ·{' '}
-                      {formatDateTime(qt.sentAt ?? qt.createTime).slice(0, 16)}
-                      {qt.sentAt ? ' 发送' : ' 创建'}
-                    </div>
-                  </Card>
-                ))
-              )}
-              {quotations && quotations.length > 0 && (
-                <ChainCard type="inquiry" id={inquiryId} />
-              )}
-            </>
-          )}
-          <h2
-            style={{
-              margin: 0,
-              fontSize: 16,
-              fontWeight: 600,
-              color: palette.ink,
-            }}
-          >
-            询价任务
-          </h2>
-          {detail.tasks.length === 0 && (
-            <Card>
-              <span style={{ color: palette.mute }}>
-                {inq.status >= STATUS.SOURCING
-                  ? '全部型号复用了历史价，不需要询价。'
-                  : '确认型号后，待询价的型号会按品牌拆成询价任务。'}
-              </span>
-            </Card>
-          )}
-          {detail.tasks.map((t) => (
-            <Card key={t.id} style={{ padding: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ color: palette.ink, fontWeight: 600 }}>
-                  {t.taskCode}
-                </span>
-                <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                  {t.selfSourcing && <Pill tone="gray">业务员自询</Pill>}
-                  <TaskStatusPill status={t.status} timeout={t.timeout} />
-                  {t.deferUntil && (
-                    <Tooltip title={t.deferReason || undefined}>
-                      <Pill tone="gray">延后到 {t.deferUntil.slice(5)}</Pill>
-                    </Tooltip>
-                  )}
-                </span>
-              </div>
-              <div style={{ color: palette.ink, margin: '8px 0' }}>
-                {t.brand}
-                {t.category ? ` · ${t.category}` : ''}
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  color: palette.sub,
-                  fontSize: 12,
-                }}
-              >
-                <User size="1em" />
-                {t.assigneeNames.length
-                  ? t.assigneeNames.join(' + ')
-                  : '待分配'}
-                {t.assigneeNames.length > 1 && (
-                  <span style={{ color: palette.mute }}>（比价）</span>
-                )}
-                <span style={{ marginLeft: 'auto', color: palette.mute }}>
-                  已回价 {t.pricedCount}/{t.itemCount}
-                </span>
-              </div>
-              {t.salesRemainingMinutes != null && (
-                <div
-                  style={{
-                    color: palette.orange,
-                    fontSize: 12,
-                    marginTop: 6,
-                  }}
-                >
-                  {formatMinutes(t.salesRemainingMinutes)}后转给采购
-                </div>
-              )}
-              {t.status !== 1 && t.returnReason > 0 && t.returnNote && (
-                <div
-                  style={{ color: palette.mute, fontSize: 12, marginTop: 6 }}
-                >
-                  退回备注：{t.returnNote}
-                </div>
-              )}
-              {t.status === 1 && t.returnReason > 0 && (
-                <div
-                  style={{ color: palette.orange, fontSize: 12, marginTop: 6 }}
-                >
-                  已退回等待分配{t.returnNote ? `：${t.returnNote}` : ''}
-                </div>
-              )}
-              {t.canTransfer && (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    gap: 8,
-                    marginTop: 10,
-                  }}
-                >
-                  <Button
-                    size="small"
-                    disabled={busy}
-                    onClick={() =>
-                      run(() => inquiryApi.transferTasks([t.id]), '已转给采购')
-                    }
-                  >
-                    转采购
-                  </Button>
-                  {t.canClaim && (
-                    <Button
-                      size="small"
-                      disabled={busy}
-                      onClick={() =>
-                        run(
-                          () => myTaskApi.claim([t.id]),
-                          '已领走，去我的询价填价',
-                        )
-                      }
-                    >
-                      我来询价
-                    </Button>
-                  )}
-                </div>
-              )}
-              {t.timeout && t.firstAssignedAt && (
-                <div
-                  style={{ color: palette.redInk, fontSize: 12, marginTop: 6 }}
-                >
-                  分配于 {formatDateTime(t.firstAssignedAt).slice(5, 16)}
-                  ，已超过回价时限
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      </div>
+      </DocColumns>
     </div>
   );
 };

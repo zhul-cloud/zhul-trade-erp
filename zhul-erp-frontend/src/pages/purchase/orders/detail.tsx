@@ -5,7 +5,6 @@ import {
   App,
   Button,
   DatePicker,
-  Dropdown,
   Input,
   InputNumber,
   Modal,
@@ -24,7 +23,6 @@ import {
   Car,
   Check,
   CircleX,
-  Ellipsis,
   Eye,
   FileLock,
   FileText,
@@ -61,7 +59,13 @@ import EllipsisText from '@/components/EllipsisText';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
-import { HelpTip, PageHeader, STICKY_TABLE } from '@/components/ListLayout';
+import {
+  HelpTip,
+  type MoreAction,
+  MoreActions,
+  PageHeader,
+  STICKY_TABLE,
+} from '@/components/ListLayout';
 import { MetricCard } from '@/components/MetricCard';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
@@ -762,7 +766,7 @@ const PurchaseOrderDetail: React.FC = () => {
       },
     });
   /** 「更多」里的危险操作：删除草稿、取消采购订单 */
-  const moreItems = [
+  const moreItems: MoreAction[] = [
     ...(isDraft && canCancel
       ? [
           {
@@ -779,6 +783,11 @@ const PurchaseOrderDetail: React.FC = () => {
             key: 'cancel',
             icon: <CircleX size={16} />,
             label: '取消采购订单',
+            // 已有发货时置灰写原因，与后端 cancel 的 hasShipments 校验同口径（UI-139 第 6 批 C8）；
+            // 走公共 MoreActions 的 disabledReason，原因行样式与其他页一致
+            disabledReason: po.hasShipments
+              ? '已有发货不能取消，少发、退货在到货差异里处理'
+              : undefined,
             danger: true,
           },
         ]
@@ -878,30 +887,12 @@ const PurchaseOrderDetail: React.FC = () => {
                 {isDraft ? '保存草稿' : '保存修改'}
               </ReasonButton>
             )}
-            {moreItems.length > 0 && (
-              <Dropdown
-                trigger={['click']}
-                placement="bottomRight"
-                menu={{
-                  items: moreItems,
-                  onClick: ({ key }) =>
-                    key === 'delete'
-                      ? deleteDraft()
-                      : po.hasShipments
-                        ? message.warning(
-                            '已有发货，请在到货差异里处理少发或退货',
-                          )
-                        : setCancelOpen(true),
-                }}
-              >
-                <Button
-                  type="text"
-                  shape="circle"
-                  icon={<Ellipsis size={18} />}
-                  aria-label="更多操作"
-                />
-              </Dropdown>
-            )}
+            <MoreActions
+              items={moreItems}
+              onClick={(key) =>
+                key === 'delete' ? deleteDraft() : setCancelOpen(true)
+              }
+            />
             {/* 主按钮按状态切换：草稿「下单」，已下单「登记发货」（发完置灰写原因） */}
             {isDraft
               ? canEdit && (

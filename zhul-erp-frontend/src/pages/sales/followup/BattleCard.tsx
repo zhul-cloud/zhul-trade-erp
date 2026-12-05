@@ -248,7 +248,7 @@ const BattleCard: React.FC<{
         }}
       >
         <span style={{ fontWeight: 600, fontSize: 16, color: palette.ink }}>
-          作战卡 · {sop.stageCode} {sop.name}
+          作战卡 · {sop.name}
         </span>
         <StageAdjust
           item={item}

@@ -107,7 +107,7 @@ const LedgerTab: React.FC<{ month: string }> = ({ month }) => {
     {
       title: '型号 · 品牌',
       dataIndex: 'model',
-      width: 220,
+      width: 180,
       fixed: 'left' as const,
       render: (_, r) => (
         <ModelCell model={r.model} brand={r.brand} category={r.category} />
@@ -164,6 +164,8 @@ const LedgerTab: React.FC<{ month: string }> = ({ month }) => {
       dataIndex: 'closingQty',
       align: 'right' as const,
       width: 90,
+      // 期末是本页签的结果，固定在右，1366 下不用横滚就看得到（UI-139 第 6 批 C10）
+      fixed: 'right' as const,
       render: (v: number) => <b>{v}</b>,
     },
     {
@@ -171,6 +173,7 @@ const LedgerTab: React.FC<{ month: string }> = ({ month }) => {
       dataIndex: 'closingAmount',
       align: 'right' as const,
       width: 120,
+      fixed: 'right' as const,
       render: plain,
     },
   ];
@@ -240,7 +243,7 @@ const CogsTab: React.FC<{ month: string }> = ({ month }) => {
     {
       title: '型号行',
       dataIndex: 'model',
-      width: 220,
+      width: 180,
       render: (_, r) => (
         <ModelCell model={r.model} brand={r.brand} category={r.category} />
       ),
@@ -248,11 +251,12 @@ const CogsTab: React.FC<{ month: string }> = ({ month }) => {
     {
       title: '出运单号 / 调整单号',
       dataIndex: 'docNo',
-      width: 170,
+      width: 150,
       render: (v: string, r) => {
         const href = docHref(r.docType, r.docId);
+        // 单号不折行（UI-139 第 6 批 C10）
         return (
-          <div>
+          <div style={{ whiteSpace: 'nowrap' }}>
             {href ? (
               <CopyText text={v}>
                 <Link to={href}>{v}</Link>
@@ -309,6 +313,8 @@ const CogsTab: React.FC<{ month: string }> = ({ month }) => {
       dataIndex: 'amountCny',
       align: 'right' as const,
       width: 120,
+      // 销售成本是本页签的结果，固定在右（UI-139 第 6 批 C10）
+      fixed: 'right' as const,
       render: (v: number) => <b>{plain(v)}</b>,
     },
   ];
@@ -431,7 +437,7 @@ const AdjustTab: React.FC<{ month: string }> = ({ month }) => {
         return v ? href ? <Link to={href}>{v}</Link> : v : '—';
       },
     },
-    { title: '型号', dataIndex: 'firstModel', width: 180 },
+    { title: '型号', dataIndex: 'firstModel', width: 140 },
     {
       title: '在库调整',
       dataIndex: 'stockAmount',

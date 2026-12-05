@@ -75,12 +75,10 @@ export const BOARD_LABEL: Record<number, string> = {
   5: '客户经营',
 };
 
-/** 板块 · 阶段：中性标签（板块不再各用一种颜色，R10 方案 B） */
+/** 板块 · 阶段：中性标签（板块不再各用一种颜色，R10 方案 B）；只写阶段名，不露阶段码（UI-139 第 6 批 C17） */
 export const StageTag: React.FC<{
   item: Pick<FollowupItem, 'board' | 'stageName'> & { stageCode?: string };
-  /** 阶段名前带阶段码，如「S4 已报价」 */
-  withCode?: boolean;
-}> = ({ item, withCode }) => {
+}> = ({ item }) => {
   const { palette } = useAppTheme();
   return (
     <span
@@ -95,9 +93,7 @@ export const StageTag: React.FC<{
         whiteSpace: 'nowrap',
       }}
     >
-      {BOARD_LABEL[item.board] ?? '商机成交'} ·{' '}
-      {withCode && item.stageCode ? `${item.stageCode} ` : ''}
-      {item.stageName}
+      {BOARD_LABEL[item.board] ?? '商机成交'} · {item.stageName}
     </span>
   );
 };

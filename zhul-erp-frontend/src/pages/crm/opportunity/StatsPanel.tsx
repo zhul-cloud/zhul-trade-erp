@@ -38,7 +38,8 @@ const LINK_PRESETS: RangePreset[] = [
 
 /** 帮助文字：help-texts.md「商机统计」 */
 const HELP = {
-  valid: '曾进入 S3 及以后的商机，之后输单仍计入有效；有效率 = 有效 ÷ 新增',
+  valid:
+    '曾进入「有效商机」及以后阶段的商机，之后输单仍计入有效；有效率 = 有效 ÷ 新增',
   table: '按首次接触日期归属；数据范围随你的数据权限',
 };
 
@@ -98,7 +99,7 @@ const StatsPanel: React.FC = () => {
   const max = Math.max(1, ...rows.map((r) => r.total));
   const legend: [string, string][] = [
     ['有效', palette.chart],
-    ['跟进中（未到 S3）', palette.primaryLine],
+    ['跟进中（未到有效商机）', palette.primaryLine],
     ['无效', palette.control],
   ];
 

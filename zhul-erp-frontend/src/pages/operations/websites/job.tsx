@@ -20,6 +20,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useTabActive } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
@@ -599,6 +600,7 @@ const ImportView: React.FC<{
       <div
         style={{
           display: 'grid',
+          // lint-ui-ignore doc-columns: 导入结果的分区页签加右侧未匹配清单，是任务结果页，不是单据详情两栏
           gridTemplateColumns: wide ? 'minmax(0, 1fr) 380px' : '1fr',
           gap: 16,
           alignItems: 'start',
@@ -1123,7 +1125,8 @@ const SiteJobPage: React.FC = () => {
   }, [running, active, load]);
 
   const isImport = job ? job.jobType === 'import' : true;
-  const title = isImport ? '导入现有商品' : '一致性比对';
+  // 任务还没取到（或不存在）时用中性的「站点任务」，不先写成「导入现有商品」（UI-139 第 6 批）
+  const title = !job ? '站点任务' : isImport ? '导入现有商品' : '一致性比对';
   usePageTitle(site ? `${title} · ${site.name}` : title);
 
   const pendingTakeover = site?.takeoverStatus === TAKEOVER_PENDING;
@@ -1185,14 +1188,48 @@ const SiteJobPage: React.FC = () => {
       </Card>
     );
   else if (job.status === FAILED)
+    // 失败就地写原因、时间和下一步，恢复操作放在原因旁边（UI-139 第 6 批 C3：原来只有一句原因，「重新读取」远在页头右上角）
     body = (
-      <Card style={{ padding: 32 }}>
-        <div style={{ fontSize: 16, fontWeight: 600, color: palette.red }}>
-          <CircleAlert size="1em" /> {isImport ? '读取失败' : '比对失败'}
-        </div>
-        <div style={{ fontSize: 13, color: palette.sub, marginTop: 8 }}>
-          {job.error || '发布服务没有返回原因'}
-        </div>
+      <Card>
+        <EmptyState
+          kind="error"
+          title={isImport ? '读取失败' : '比对失败'}
+          description={
+            <>
+              {job.error || '发布服务没有返回原因'}
+              <br />
+              {formatDateTime(job.startedAt).slice(0, 16)} 开始
+              {job.endedAt
+                ? ` · 用时 ${duration(job.startedAt, job.endedAt)}`
+                : ''}
+              {/* 后端不给失败分类（看门狗超时、发布服务停用、仓库连接都会失败），不猜原因，只写下一步（复审补，业务文案不凭空编） */}
+              {canEdit &&
+                `。可以先在站点配置里检测连接${pendingTakeover ? `，再${isImport ? '重新读取' : '重新比对'}` : ''}`}
+            </>
+          }
+          action={
+            canEdit && (
+              <span
+                style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}
+              >
+                <Button
+                  onClick={() => history.push(`${WEBSITE_PATH}/${site.id}`)}
+                >
+                  去站点配置检测连接
+                </Button>
+                {pendingTakeover && (
+                  <Button
+                    icon={<RefreshCw size="1em" />}
+                    loading={starting}
+                    onClick={rerun}
+                  >
+                    {isImport ? '重新读取' : '重新比对'}
+                  </Button>
+                )}
+              </span>
+            )
+          }
+        />
       </Card>
     );
   else if (isImport)
@@ -1236,7 +1273,8 @@ const SiteJobPage: React.FC = () => {
           canEdit &&
           pendingTakeover &&
           job &&
-          !running && (
+          !running &&
+          job.status !== FAILED && (
             <Button
               icon={<RefreshCw size="1em" />}
               loading={starting}

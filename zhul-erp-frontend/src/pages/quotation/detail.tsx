@@ -64,6 +64,7 @@ import {
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
+import { InfoGrid } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
@@ -1706,7 +1707,14 @@ const QuotationDetail: React.FC = () => {
         </div>
         <div>
           <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-            报价币种
+            报价币种{' '}
+            <HelpTip
+              title={
+                revising
+                  ? '新版本不能改币种，要换币种请复制为新报价单'
+                  : '默认取客户币种'
+              }
+            />
           </div>
           <Select
             style={{ width: '100%' }}
@@ -1722,15 +1730,13 @@ const QuotationDetail: React.FC = () => {
             }}
             aria-label="报价币种"
           />
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
-            {revising
-              ? '新版本不能改币种，要换币种请复制为新报价单'
-              : '默认取客户币种'}
-          </div>
         </div>
         <div>
           <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-            汇率（1 {currency} = CNY）
+            汇率（1 {currency} = CNY）{' '}
+            <HelpTip
+              title={`系统汇率，在系统管理中维护${q.rateTime ? `；${formatDateTime(q.rateTime).slice(0, 16)} 更新` : ''}`}
+            />
           </div>
           <Input
             value={formatRate(rate)}
@@ -1743,12 +1749,6 @@ const QuotationDetail: React.FC = () => {
             }
             aria-label="汇率"
           />
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
-            {q.rateTime
-              ? `${formatDateTime(q.rateTime).slice(0, 16)} 更新 · `
-              : ''}
-            在系统管理中维护
-          </div>
         </div>
         <div>
           <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
@@ -1765,7 +1765,7 @@ const QuotationDetail: React.FC = () => {
         </div>
         <div>
           <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-            有效期至
+            有效期至 <HelpTip title="新建时默认 15 天" />
           </div>
           <DatePicker
             style={{ width: '100%' }}
@@ -1778,9 +1778,6 @@ const QuotationDetail: React.FC = () => {
             }
             aria-label="有效期至"
           />
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
-            默认 15 天
-          </div>
         </div>
       </div>
       <div style={{ marginTop: 12 }}>
@@ -1795,6 +1792,54 @@ const QuotationDetail: React.FC = () => {
         />
       </div>
     </Card>
+  );
+
+  // 已发送、锁定等只读状态：用 InfoGrid 显示同一组表头字段，位置和编辑态一致（UI-139 第 6 批 C14，原来只读态完全看不到）
+  // 已发送、等客户回复的才提示过期；成交、作废后有效期不再有意义
+  const expiredDays =
+    q.validUntil && q.status === STATUS.SENT
+      ? dayjs().startOf('day').diff(dayjs(q.validUntil), 'day')
+      : 0;
+  const readonlyHeader = (
+    <InfoGrid
+      title="报价信息"
+      items={[
+        // rateTime 是取用的系统汇率的更新时间（不是锁定时间），与编辑态帮助一致写「更新」；
+        // 人民币报价汇率恒为 1，不显示（本位币不显示与金额相同的字段，复审补）
+        q.currencyCode === 'CNY'
+          ? { label: '币种', value: q.currencyCode }
+          : {
+              label: '币种 · 汇率',
+              value: `${q.currencyCode} · ${formatRate(rate)}${q.rateTime ? `（${formatDateTime(q.rateTime).slice(0, 16)} 更新）` : ''}`,
+            },
+        {
+          label: '贸易术语',
+          value: q.incoterm
+            ? [q.incoterm, q.incotermPlace].filter(Boolean).join(' ')
+            : undefined,
+        },
+        {
+          label: '有效期至',
+          value: q.validUntil && (
+            <>
+              {q.validUntil}
+              {expiredDays > 0 && (
+                <span style={{ color: palette.orange }}>
+                  {' '}
+                  · 已过期 {expiredDays} 天
+                </span>
+              )}
+            </>
+          ),
+        },
+        {
+          label: '备注（显示在报价单上）',
+          value: q.remark,
+          full: true,
+          hidden: !q.remark,
+        },
+      ]}
+    />
   );
 
   const banners = (
@@ -2163,7 +2208,9 @@ const QuotationDetail: React.FC = () => {
           }))
       ).length === 0 && (
         <div style={{ color: palette.mute, fontSize: 13 }}>
-          没有费用。需要另收运费或银行手续费时加一行，会单独列在报价单上
+          {editable
+            ? '没有费用。需要另收运费或银行手续费时加一行，会单独列在报价单上'
+            : '没有费用'}
         </div>
       )}
       {editable
@@ -2316,7 +2363,7 @@ const QuotationDetail: React.FC = () => {
   const main = (
     <div style={{ minWidth: 0 }}>
       {banners}
-      {editable && header}
+      {editable ? header : readonlyHeader}
       {itemsCard}
       <div
         style={{

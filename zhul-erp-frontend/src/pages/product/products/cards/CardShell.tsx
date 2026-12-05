@@ -1,12 +1,14 @@
 import { CircleCheck, Clock } from 'lucide-react';
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react';
+import { MissingFields } from '@/components/MissingFields';
 import { Pill } from '../../components/Pills';
 import { useProductTheme } from '../../theme';
 
@@ -71,6 +73,65 @@ export function useUnsaved(key: string, entry: UnsavedEntry | null) {
 /** 卡片里的只读空状态（CardEmpty 不带操作）通知外壳折成一行 */
 const EmptyContext = createContext<(empty: boolean) => void>(() => {});
 
+/** 一组卡片的空卡登记：组里只读又没内容的卡不各占一行，合成组末一行「暂未提供：…」 */
+const EmptyGroupContext = createContext<
+  ((id: string, title?: string) => void) | null
+>(null);
+
+/** 组末「暂未提供」一行的标记（下面 section 的 data-empty-cards）：从链接定位到被合并的空卡时滚到这一行（一页只有一组） */
+export const EMPTY_GROUP_ROW_ATTR = 'data-empty-cards';
+
+/**
+ * 把一组档案卡片里只读的空卡合成一行「暂未提供：规格参数、物流信息、…」（UI-139 第 6 批 C14：
+ * 只读商品原来 8 张空卡各占一行、约 520 高，加上完整度卡和上传记录，整页一半是「没有」）。
+ * 空卡仍然挂载（只是隐藏），数据回来有内容时自动显示回原位。
+ */
+export const EmptyCardsGroup: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const [empties, setEmpties] = useState<Record<string, string>>({});
+  const report = useCallback((id: string, title?: string) => {
+    setEmpties((m) => {
+      if (m[id] === title) return m;
+      const next = { ...m };
+      if (title === undefined) delete next[id];
+      else next[id] = title;
+      return next;
+    });
+  }, []);
+  // 按卡片在页面上的先后排，不按数据回来的先后
+  const ids = Object.keys(empties).sort((a, b) => {
+    const ea = document.getElementById(a);
+    const eb = document.getElementById(b);
+    if (!ea || !eb) return 0;
+    return ea.compareDocumentPosition(eb) & Node.DOCUMENT_POSITION_FOLLOWING
+      ? -1
+      : 1;
+  });
+  return (
+    <EmptyGroupContext.Provider value={report}>
+      {children}
+      {ids.length > 0 && (
+        <section
+          className="zhul-card"
+          aria-label="暂未提供的资料"
+          data-empty-cards=""
+          style={{
+            padding: '6px 24px 12px',
+            marginBottom: 20,
+            scrollMarginTop: 24,
+          }}
+        >
+          <MissingFields
+            prefix="暂未提供"
+            labels={ids.map((id) => empties[id])}
+          />
+        </section>
+      )}
+    </EmptyGroupContext.Provider>
+  );
+};
+
 /**
  * 档案页的一张卡片：图标 + 标题 + 状态徽章 + 操作；空卡片写明"填了有什么用"并给一个主操作。
  * 只读又没有内容时（里面的 CardEmpty 没有操作），整张卡折成一行「标题 · 暂未提供」，
@@ -86,10 +147,18 @@ export const CardShell: React.FC<{
 }> = ({ id, title, done, actions, children }) => {
   const { palette } = useProductTheme();
   const [empty, setEmpty] = useState(false);
+  const group = useContext(EmptyGroupContext);
+  // 在 EmptyCardsGroup 里：空卡登记到组里、自己隐藏（仍挂载，有内容时 CardEmpty 卸载、自动显示回来）
+  useLayoutEffect(() => {
+    if (!group) return undefined;
+    group(id, empty ? title : undefined);
+    return () => group(id, undefined);
+  }, [group, id, title, empty]);
   return (
     <section
       className="zhul-card"
       id={id}
+      hidden={!!group && empty}
       aria-labelledby={`${id}-title`}
       style={{
         padding: empty ? '14px 24px' : 24,

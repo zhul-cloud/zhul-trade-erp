@@ -47,7 +47,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
@@ -957,18 +957,14 @@ const AiSettingsPage: React.FC = () => {
       >
         <span style={{ fontSize: 16, fontWeight: 600, color: palette.ink }}>
           连接方式
-        </span>
-        {canEdit && (
-          <span
-            style={{ marginLeft: 'auto', fontSize: 12, color: palette.mute }}
-          >
-            拖动卡片调整顺序
-          </span>
-        )}
+        </span>{' '}
+        {/* 顺序规则状态卡已写过，这里只在帮助里留一份；卡片有拖动手柄，不再写「拖动卡片调整顺序」（UI-139 第 6 批 N4） */}
+        <HelpTip
+          title={`按顺序使用，排在前面的出问题时自动改用下一个${canEdit ? '；拖动卡片调整顺序' : ''}`}
+        />
       </div>
       <div style={{ fontSize: 12, color: palette.mute, marginBottom: 14 }}>
-        按顺序使用；排在前面的出问题时自动改用下一个，改用 API Key 时按该 Key
-        计费
+        改用 API Key 时按该 Key 计费
       </div>
       {/* 一个拖动区域：API Key 与平台订阅可以互相穿插；按重叠判断放置位置 */}
       <DndContext

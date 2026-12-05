@@ -95,9 +95,7 @@ const DueDocs: React.FC<{ items: FollowupItem[] }> = ({ items }) => {
           <span className="num" style={{ color: palette.ink, minWidth: 130 }}>
             {i.docNo ?? '—'}
           </span>
-          <Pill tone="gray">
-            {i.stageCode} {i.stageName}
-          </Pill>
+          <Pill tone="gray">{i.stageName}</Pill>
           <span
             style={{
               flex: 1,
@@ -326,7 +324,7 @@ const TodayCard: React.FC<{
               flexWrap: 'wrap',
             }}
           >
-            <StageTag item={tagOf(b)} withCode />
+            <StageTag item={tagOf(b)} />
             <StageAdjust
               item={b.lead}
               canRecord={canRecord}

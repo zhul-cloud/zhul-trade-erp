@@ -74,12 +74,12 @@ const HINTS: {
   {
     key: 'premiumBrand',
     title: '现货优势品牌',
-    desc: '我们有同行普遍缺货的现货渠道，可按稀缺型号报价（SOP 4.2.1）',
+    desc: '我们有同行普遍缺货的现货渠道，可按稀缺型号报价',
   },
   {
     key: 'returningCustomer',
     title: '老客户',
-    desc: '报价单顶部提示参考该客户最近 3 次成交毛利率（SOP 4.3）',
+    desc: '报价单顶部提示参考该客户最近 3 次成交毛利率',
   },
   {
     key: 'toConfirm',
@@ -304,11 +304,12 @@ const PricingStrategyPage: React.FC = () => {
       >
         <div style={{ display: 'grid', gap: 16 }}>
           <Card
-            title="品相毛利率与红线"
-            extra={
-              <span style={{ fontSize: 12, color: palette.mute }}>
-                低于红线的报价行标出提醒，不拦截发送
-              </span>
+            // 常显的口径说明收进标题旁的帮助图标（UI-139 第 6 批 N4）
+            title={
+              <>
+                品相毛利率与红线{' '}
+                <HelpTip title="低于红线的报价行标出提醒，只提示，不拦截发送" />
+              </>
             }
           >
             <Table
@@ -390,7 +391,14 @@ const PricingStrategyPage: React.FC = () => {
           </Card>
 
           <Card
-            title="低值耗材金额分层"
+            title={
+              <>
+                低值耗材金额分层{' '}
+                <HelpTip
+                  title={`仅用于没有品相区分、采购成本价不超过 CNY ${tierMax ?? '—'} 的耗材（端子、按钮、传感器附件等）`}
+                />
+              </>
+            }
             extra={
               canEdit && (
                 <button
@@ -407,17 +415,6 @@ const PricingStrategyPage: React.FC = () => {
               )
             }
           >
-            <div
-              style={{
-                fontSize: 12,
-                color: palette.mute,
-                marginTop: -8,
-                marginBottom: 12,
-              }}
-            >
-              仅用于没有品相区分、采购成本价不超过 CNY {tierMax ?? '—'}{' '}
-              的耗材（端子、按钮、传感器附件等）
-            </div>
             {data.tiers.length === 0 ? (
               <div style={{ color: palette.mute }}>
                 没有设置分层：品相待确认的型号都提示「品相待查，建议主管核价」
@@ -462,11 +459,11 @@ const PricingStrategyPage: React.FC = () => {
 
         <div style={{ display: 'grid', gap: 16 }}>
           <Card
-            title="建议主管核价"
-            extra={
-              <span style={{ fontSize: 12, color: palette.mute }}>
-                只提示不拦截
-              </span>
+            title={
+              <>
+                建议主管核价{' '}
+                <HelpTip title="命中时报价行提示「建议主管核价」，只提示，不拦截发送" />
+              </>
             }
           >
             <div style={{ display: 'grid', gap: 10 }}>
@@ -723,7 +720,7 @@ const PricingStrategyPage: React.FC = () => {
                   style={{
                     fontSize: 12,
                     marginTop: 4,
-                    color: dup ? palette.red : palette.mute,
+                    color: dup ? palette.redInk : palette.mute,
                   }}
                 >
                   {dup

@@ -73,6 +73,7 @@ import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
   CardTitle,
   HelpTip,
+  moreMenuItems,
   PageHeader,
   Panel,
   STICKY_TABLE,
@@ -733,10 +734,14 @@ const PiDetail: React.FC = () => {
 
   const convert = () => setConvertOpen(true);
 
+  const receiptCount = pi.receipts.filter(
+    (r) =>
+      r.kind === KIND.RECEIPT && r.paymentMethod !== 'CREDIT' && r.status === 1,
+  ).length;
   const voidPi = () =>
     confirmDanger({
       title: '作废这张 PI？',
-      content: '作废后不能恢复，水单记录保留；已有到账记录的 PI 不能作废。',
+      content: '作废后不能恢复，水单记录保留。',
       okText: '作废',
       onOk: () => act(() => piApi.voidPi(pi.id), 'PI 已作废'),
     });
@@ -794,6 +799,8 @@ const PiDetail: React.FC = () => {
       label: string;
       icon: React.ReactNode;
       danger?: boolean;
+      /** 有权限但被业务条件挡住：置灰，原因写在名称下一行（UI-139 第 6 批 C8） */
+      disabledReason?: string;
       onClick: () => void;
     }[],
   ) =>
@@ -802,7 +809,7 @@ const PiDetail: React.FC = () => {
         trigger={['click']}
         placement="bottomRight"
         menu={{
-          items: items.map(({ onClick: _, ...it }) => it),
+          items: moreMenuItems(items.map(({ onClick: _, ...it }) => it)),
           onClick: ({ key }) => items.find((x) => x.key === key)?.onClick(),
         }}
       >
@@ -923,6 +930,10 @@ const PiDetail: React.FC = () => {
               label: '作废',
               icon: <Ban size={16} />,
               danger: true,
+              // 与后端 voidPi 同口径：有效的到账记录（不含水单、余额抵扣）挡住作废
+              disabledReason: receiptCount
+                ? `已有 ${receiptCount} 笔到账，不能作废；要作废先在下方收款记录里作废这些到账`
+                : undefined,
               onClick: voidPi,
             },
           ])}

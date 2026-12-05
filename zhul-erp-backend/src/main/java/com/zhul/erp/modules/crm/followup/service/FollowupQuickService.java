@@ -104,10 +104,11 @@ public class FollowupQuickService {
 
     /** 各阶段可选的快速跟进结果：阶段 → 结果列表，按定义顺序 */
     public Map<String, List<QuickResultVO>> results() {
+        Map<String, String> names = followupService.stageNames();
         Map<String, List<QuickResultVO>> out = new LinkedHashMap<>(64);
         for (QuickResult q : QuickResult.values()) {
             for (String stage : q.stages()) {
-                out.computeIfAbsent(stage, s -> QuickResult.of(s).stream().map(FollowupQuickService::vo).toList());
+                out.computeIfAbsent(stage, s -> QuickResult.of(s).stream().map(r -> vo(r, names)).toList());
             }
         }
         return out;
@@ -129,11 +130,12 @@ public class FollowupQuickService {
                 .findFirst().orElseThrow(() -> new BizException("跟进结果不正确，请刷新后重试"));
     }
 
-    private static QuickResultVO vo(QuickResult q) {
+    private static QuickResultVO vo(QuickResult q, Map<String, String> names) {
         QuickResultVO vo = new QuickResultVO();
         vo.setCode(q.name());
         vo.setLabel(q.label());
         vo.setAdvanceTo(q.advanceTo());
+        vo.setAdvanceToName(q.advanceTo() == null ? null : names.getOrDefault(q.advanceTo(), q.advanceTo()));
         vo.setDateRule(q.dateRule().name());
         return vo;
     }

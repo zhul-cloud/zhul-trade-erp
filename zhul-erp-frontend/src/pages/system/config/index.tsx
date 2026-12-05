@@ -38,7 +38,7 @@ import { APPEARANCE_IMAGE_KEYS } from '@/utils/appearance';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { CONFIG_KEY_MESSAGE, CONFIG_KEY_PATTERN } from './configKey';
-import { GradeValueField, isGradeKey } from './gradeConfig';
+import { formatGradeValue, GradeValueField, isGradeKey } from './gradeConfig';
 import { GROUP_OPTIONS, groupLabel } from './groupLabel';
 import type { ConfigGroupCount, ConfigItem, ConfigType } from './service';
 import {
@@ -282,10 +282,18 @@ const ConfigPage: React.FC = () => {
       // 开关显示「开启 / 关闭」，不显示 true / false（S9）
       return record.configValue === 'true' ? '开启' : '关闭';
     }
+    // 空值写「未设置」，经营等级参数按段写成读得懂的一行；其余用正文字体单行省略、悬停看全文，
+    // 等宽字体只留给 JSON 这类代码值（UI-139 第 6 批 C17）
+    if (record.configValue == null || record.configValue === '') {
+      return <span style={{ color: p.mute }}>未设置</span>;
+    }
+    const grade = formatGradeValue(record.configKey, record.configValue);
     return (
       <EllipsisText
-        text={record.configValue}
-        style={{ fontFamily: MONO_FONT }}
+        text={grade ?? record.configValue}
+        style={
+          record.configType === 'JSON' ? { fontFamily: MONO_FONT } : undefined
+        }
       />
     );
   };

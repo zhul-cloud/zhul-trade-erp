@@ -74,6 +74,9 @@ import DeferredList from './DeferredList';
 import ReviewDrawer from './ReviewDrawer';
 import TaskDetailDrawer from './TaskDetailDrawer';
 
+// lint-ui-ignore doc-columns: 询价看板的任务列表加右侧分配面板，是工作台布局，不是单据详情两栏
+const BOARD_COLUMNS = 'minmax(0, 1fr) 360px';
+
 const UNASSIGNED = 1;
 const SOURCING = 2;
 /** 已回价、业务员还没报价：可以看修改记录、调整采购成本价 */
@@ -418,9 +421,7 @@ const SourcingBoardPage: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: wide
-                ? 'minmax(0, 1fr) 360px'
-                : 'minmax(0, 1fr)',
+              gridTemplateColumns: wide ? BOARD_COLUMNS : 'minmax(0, 1fr)',
               gap: 20,
               alignItems: 'start',
             }}

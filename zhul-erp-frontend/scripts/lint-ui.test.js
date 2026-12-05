@@ -437,6 +437,24 @@ describe('lint:ui', () => {
     for (const [bad] of GLOSSARY) expect(section).toContain(bad);
   });
 
+  it('阶段只写名称，不写阶段码（UI-139 第 6 批 C17）', () => {
+    expect(rules("return '进入 A2 使用确认';")).toContain('stage-code:error');
+    expect(rules('<p>新建 S1 商机</p>')).toContain('stage-code:error');
+    expect(
+      rules("message.success('已记录，推进到「商务谈判」');"),
+    ).not.toContain('stage-code:error');
+    expect(rules("return '进入「使用确认」';")).not.toContain(
+      'stage-code:error',
+    );
+    // 售后等级、型号里的 S7 不是阶段
+    expect(
+      rules("PENDING: '等级待定时按 S2：首次 2 个工作小时',"),
+    ).not.toContain('stage-code:error');
+    expect(rules("placeholder: '官网写明 Siemens S7 维修服务',")).not.toContain(
+      'stage-code:error',
+    );
+  });
+
   it('内部名称与技术枚举不外露（UI-139 C17）', () => {
     expect(rules('<p>支持 llm-wiki 商品文件</p>')).toContain(
       'internal-name:error',
@@ -1201,6 +1219,26 @@ describe('lint:ui 复审补充', () => {
     expect(
       rules("gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',"),
     ).toContain('doc-columns:error');
+    // 固定宽侧栏的手写写法也拦（UI-139 第 6 批：询盘、商机、供应链专项）
+    expect(
+      rules(
+        "gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : 'minmax(0, 1fr)',",
+      ),
+    ).toContain('doc-columns:error');
+    expect(rules("gridTemplateColumns: 'minmax(0, 1fr) 380px',")).toContain(
+      'doc-columns:error',
+    );
+    // 没写 minmax 的固定侧栏也拦（复审补）
+    expect(rules("gridTemplateColumns: '1fr 360px',")).toContain(
+      'doc-columns:error',
+    );
+    // 不是侧栏的普通栅格不管
+    expect(rules("gridTemplateColumns: '1fr 120px',")).not.toContain(
+      'doc-columns:error',
+    );
+    expect(rules("gridTemplateColumns: 'minmax(0, 1fr) 120px',")).not.toContain(
+      'doc-columns:error',
+    );
     expect(rules('<DocColumns side={side}>{main}</DocColumns>')).not.toContain(
       'doc-columns:error',
     );
