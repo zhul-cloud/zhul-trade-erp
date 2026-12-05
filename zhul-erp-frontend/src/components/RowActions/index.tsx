@@ -20,6 +20,7 @@ export interface RowPrimary {
   key: string;
   label: string;
   onClick: () => void;
+  /** 主动作按钮只显示文字，不渲染图标；保留这个字段是为了同一个动作对象也能放进「更多」菜单 */
   icon?: React.ReactNode;
   loading?: boolean;
   /** 有值时按钮置灰，悬停显示原因 */
@@ -85,9 +86,10 @@ const PrimarySlot: React.FC<{ action: RowPrimary | Falsy; slot?: string }> = ({
     ) : null;
   // 处理中只显示转圈、不显示文字：转圈占的宽度不另加，按钮宽度不变，后面的图标不挪位
   const btn = (
+    // 主动作只写文字、不带图标：宽度按文字估算（primaryWidth），带图标会多出约 24 把操作列撑出横向滚动
+    // （PI 列表 1366 下实测溢出 12，UI-139 第 7 批）；同一动作收进「更多」时菜单项照样带图标
     <Button
       size="small"
-      icon={a.icon}
       loading={a.loading}
       aria-label={a.loading ? a.label : undefined}
       disabled={!!a.disabledReason}

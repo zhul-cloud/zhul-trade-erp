@@ -342,7 +342,8 @@ const PiList: React.FC = () => {
     {
       title: 'PI 状态',
       dataIndex: 'status',
-      width: 180,
+      // 加了操作列后默认列要放进 1366 的 1043 宽（UI-139 第 7 批）：状态标签多时换行，不加宽
+      width: 160,
       render: (v: number, r) => (
         <Space size={6} wrap>
           <PiStatusPill status={v} />
@@ -374,7 +375,7 @@ const PiList: React.FC = () => {
       dataIndex: 'totalAmount',
       sorter: true,
       sortOrder: sortOf('totalAmount'),
-      width: 150,
+      width: 140,
       align: 'right',
       render: (v: number, r) => (
         <b style={{ fontVariantNumeric: 'tabular-nums' }}>

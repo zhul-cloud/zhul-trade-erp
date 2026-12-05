@@ -76,8 +76,17 @@ const PayableDetail: React.FC = () => {
           {
             label: '收款方',
             value: (
-              <span style={{ display: 'inline-flex', gap: 6 }}>
-                {p.payeeName || '—'} <PayeeTypePill type={p.payeeType} />
+              // 名称长时标签换到下一行，不被挤成「供…」（UI-139 第 7 批实测）
+              <span
+                style={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <span>{p.payeeName || '—'}</span>
+                <PayeeTypePill type={p.payeeType} />
               </span>
             ),
           },
