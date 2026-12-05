@@ -77,3 +77,40 @@ it('默认都不勾；单独勾一张就只放这一张，合并打包的同组�
   );
   expect(screen.getAllByText(/只能一起出运/).length).toBe(2);
 });
+
+it('改出运单列表的筛选（状态即查）不清掉待出运面板里的勾选，也不重取面板（UI-139 第 6 批复审）', async () => {
+  (logisticsApi.pending as jest.Mock).mockClear();
+  (logisticsApi.pending as jest.Mock).mockResolvedValue([
+    {
+      customerId: 1,
+      customerName: 'Acme',
+      forwarderId: 9,
+      forwarderName: '货代',
+      outbounds: [ob(21, 'OB21')],
+      directs: [],
+    },
+  ]);
+  render(React.createElement(App, null, React.createElement(Shipments)));
+  await screen.findByLabelText('选择 OB21');
+  await act(async () => {
+    fireEvent.click(screen.getByLabelText('选择 OB21'));
+  });
+  const pageCalls = (logisticsApi.page as jest.Mock).mock.calls.length;
+
+  await act(async () => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '状态' }));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByTitle('已出运'));
+  });
+
+  // 列表按新状态重查了
+  const calls = (logisticsApi.page as jest.Mock).mock.calls;
+  expect(calls.length).toBeGreaterThan(pageCalls);
+  expect(calls[calls.length - 1][0]).toMatchObject({ status: 2 });
+  // 面板没重取，勾选还在
+  expect(logisticsApi.pending).toHaveBeenCalledTimes(1);
+  expect((screen.getByLabelText('选择 OB21') as HTMLInputElement).checked).toBe(
+    true,
+  );
+});

@@ -334,7 +334,7 @@ export const UploadModal: React.FC<{
                     {f.problem && (
                       <span
                         role="alert"
-                        style={{ color: palette.red, marginLeft: 8 }}
+                        style={{ color: palette.redInk, marginLeft: 8 }}
                       >
                         {f.problem}
                       </span>
@@ -342,7 +342,7 @@ export const UploadModal: React.FC<{
                     {f.status === 'error' && (
                       <span
                         role="alert"
-                        style={{ color: palette.red, marginLeft: 8 }}
+                        style={{ color: palette.redInk, marginLeft: 8 }}
                       >
                         {f.error}
                       </span>

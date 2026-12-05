@@ -102,6 +102,46 @@ const RULE_NAMES = new Set([
   'protable-pager',
   'icon-click',
   'break-all',
+  'segmented-label',
+  'selection-label',
+  'reason-danger',
+  'protable-alert',
+  'status-ink',
+  'swallow-error',
+  'filter-instant',
+  'status-select',
+  'filter-unmarked',
+  'stage-code',
+]);
+
+/**
+ * FilterCard 即查认得的筛选控件（ListLayout 的 INSTANT_CONTROLS 和带 filterPrefix / filterInstant 标记的组件），
+ * 以及本就要输入的控件（文本、数字、数字范围）。给自定义选择器加了标记后把名字加进来（lint:ui filter-unmarked）
+ */
+const FILTER_CONTROLS = new Set([
+  // 选中即确定
+  'Select',
+  'DatePicker',
+  'DatePicker.RangePicker',
+  'RangePicker',
+  'Cascader',
+  'TreeSelect',
+  'Checkbox',
+  'Checkbox.Group',
+  'Radio.Group',
+  'Segmented',
+  'Switch',
+  'StatusSelect',
+  'BrandSelect',
+  'ProvinceSelect',
+  'SupplierPicker',
+  // 要输入、回车或点「查询」
+  'Input',
+  'Input.Search',
+  'InputNumber',
+  'AutoComplete',
+  'KeywordInput',
+  'RangeInput',
 ]);
 
 /**
@@ -393,8 +433,10 @@ const LINE_RULES = [
     level: 'error',
     pages: true,
     message:
-      '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 栅格配 useWide（UI-139 第 4 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
-    re: /minmax\(0,\s*2\.\d+fr\)\s+minmax\(340px,\s*1fr\)/,
+      '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 或 minmax(0, 1fr) 340px 栅格配 useWide（UI-139 第 4、6 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
+    // 2026-12-05 UI-139 第 6 批：也拦固定宽的侧栏写法 'minmax(0, 1fr) 340px'（询盘、商机、供应链专项原来这样手写，复打时漏网）
+    // 复审补（同日）：没写 minmax 的 '1fr 360px' 也拦
+    re: /(?:minmax\(0,\s*[\d.]+fr\)|\b[\d.]+fr)\s+(?:minmax\((?:3[4-9]\d|400)px,\s*1fr\)|(?:3[4-9]\d|400)px)/,
   },
   {
     id: 'empty-source',
@@ -418,6 +460,13 @@ const LINE_RULES = [
       '未上线的功能不预置入口：不放「即将上线」「即将推出」的按钮、卡片、页签，上线时再加（规范「命名」末条，UI-139）',
     text: true,
     re: /即将(上线|推出)/,
+  },
+  {
+    id: 'stage-code',
+    level: 'error',
+    message:
+      '阶段只写名称，不写阶段码（UI-139 第 6 批 C17）：「进入 A2 使用确认」写「进入「使用确认」」，「新建 S1 商机」写「新建商机」；接口给的码用对应的名称字段（如 advanceToName）',
+    re: /(?:进入过?|推进到|回到|留在|仍在|停在|新建|未到)\s*[SADFG][1-9](?![\w])/,
   },
   {
     id: 'filler-maybe',
@@ -452,8 +501,26 @@ const MSG = {
     '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
   iconClick:
     '图标不直接当按钮：lucide 图标上写 onClick 时键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 Button 的 icon（type="text"，点击区不小于 24×24）并写 aria-label；确需例外写 lint-ui-ignore icon-click 说明',
+  segmentedLabel:
+    '分段控件（Segmented）要写 aria-label：antd 的读屏名写死为英文「segmented control」，不跟中文语言包（UI-139 第 6 批 N2）。写它在选什么，如「统计期间」「付款方式」',
+  selectionLabel:
+    '表格勾选列用 selectionLabels（src/components/TableColumns）展开到 rowSelection 里：antd 把全选框写死为英文「Select all」，行勾选框没有名称（UI-139 第 6 批 N2）。原来的 getCheckboxProps 作为第二个参数传入',
+  reasonDanger:
+    '作废、删除、冲销、撤销、撤回、取消订单、反结账这类确认用 ReasonModal 时要写 danger：确认按钮用错误色，不和「寄出」「完成」这类主按钮一样（UI-139 第 6 批 C18，采购退货、其他出库的作废原来是琥珀色）',
+  protableAlert:
+    'ProTable 带勾选时写 tableAlertRender={false}：已选数由操作行的 SelectionCount 写，ProTable 自带的「已选择 N 项」提示条会成为第二条选择栏，量词还不一致（UI-139 第 6 批 C9，登录日志）',
+  statusInk:
+    '常规字重（400）的状态色文字用 greenInk / redInk / infoInk（深一档）：R18 接受绿、红、蓝原色低对比度的前提是加粗的短标签与金额（UI-139 复打决定 2，销售订单「已到账」12 号常规绿字只有 2.3:1）。加粗（fontWeight 600）的可以继续用原色；确需例外写 lint-ui-ignore status-ink 说明',
   breakAll:
     '长文字不用 wordBreak 的 break-all：它在任意字符处断开，域名、单词、单号被拆成两半。网址用公共 UrlText（只在 / ? # & 后换行），其余用 overflowWrap 的 anywhere（放不下时才断）；确需例外写 lint-ui-ignore break-all 说明',
+  swallowError:
+    '取数失败不能吞掉（UI-139 第 6 批，C5、C6）：.catch(() => {}) 和 catch 里只把数据设成空值，会让失败显示成「没有数据」或骨架屏一直不消失。记下错误（readBizError(e).message）就地显示错误态加「重试」（列表 listEmpty 的 error、整块 ErrorHint / ErrorState、抽屉弹窗同样）；下拉选项、计数这类取不到也不影响主流程的，写 lint-ui-ignore swallow-error 说明',
+  filterInstant:
+    '列表的搜索条件区写 instant（2026-12-05 用户决定 5）：下拉、日期选中即查，只有关键词回车或点「查询」，全是即查条件时自动去掉「查询」。页面不要再在下拉的 onChange 里自己查一次（会查两遍）；确需例外写 lint-ui-ignore filter-instant 说明',
+  filterUnmarked:
+    '写了 instant 的搜索条件区里，FilterField 下是没登记的自定义控件：FilterCard 只认得 antd 的下拉、日期、复选等和带 filterPrefix / filterInstant 标记的组件（只穿过 Form.Item、Space、Tooltip），这个控件改了不会即查，还会被当成要输入的条件而留下「查询」（UI-139 第 6 批复审）。选中即确定的选择器给组件加 Object.assign(X, { filterInstant: true })（转交 prefix 的用 filterPrefix），再把名字加进 lint-ui.js 的 FILTER_CONTROLS；本就要输入的（如数字范围）也加进去或写 lint-ui-ignore filter-unmarked 说明',
+  statusSelect:
+    '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -1146,6 +1213,336 @@ function checkSource(src, rel) {
     )
       push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
   });
+
+  // 公共可达性（UI-139 第 6 批 N2、C18、C9）：分段控件读屏名、勾选列读屏名、作废类确认用危险色、ProTable 不出第二条选择栏
+  const DESTRUCTIVE = /作废|删除|冲销|撤销|撤回|取消订单|反结账/;
+  const exprOf = (a) =>
+    a?.initializer && ts.isJsxExpression(a.initializer)
+      ? a.initializer.expression
+      : a?.initializer;
+  const textsIn = (node) => {
+    const out = [];
+    if (!node) return out;
+    const visit = (x) => {
+      if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x))
+        out.push(x.text);
+      else if (ts.isTemplateExpression(x)) out.push(x.head.text);
+      ts.forEachChild(x, visit);
+    };
+    visit(node);
+    return out;
+  };
+  walk(sf, (n) => {
+    const el =
+      ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+    if (!el) return;
+    const name = tagName(el).replace(/<.*$/, '');
+    const list = attrs(el);
+    const has = (k) => list.some((a) => attrName(a) === k);
+    const spread = list.some((a) => ts.isJsxSpreadAttribute(a));
+    if (
+      name === 'Segmented' &&
+      !spread &&
+      !has('aria-label') &&
+      !has('aria-labelledby')
+    )
+      push(
+        'segmented-label',
+        'error',
+        MSG.segmentedLabel,
+        lineOf(el.getStart(sf)),
+      );
+    if (name === 'ReasonModal' && !has('danger')) {
+      const ok = list.find((a) => attrName(a) === 'okText');
+      if (textsIn(exprOf(ok)).some((t) => DESTRUCTIVE.test(t)))
+        push(
+          'reason-danger',
+          'error',
+          MSG.reasonDanger,
+          lineOf(el.getStart(sf)),
+        );
+    }
+    if (name === 'ProTable' && has('rowSelection') && !has('tableAlertRender'))
+      push(
+        'protable-alert',
+        'error',
+        MSG.protableAlert,
+        lineOf(el.getStart(sf)),
+      );
+    // rowSelection 写成对象字面量（含条件表达式的分支）时，要展开 selectionLabels 或自己写 getTitleCheckboxProps
+    const rs = list.find((a) => attrName(a) === 'rowSelection');
+    if (!rs) return;
+    const objs = [];
+    const collect = (x) => {
+      if (!x) return;
+      if (ts.isParenthesizedExpression(x)) collect(x.expression);
+      else if (ts.isConditionalExpression(x)) {
+        collect(x.whenTrue);
+        collect(x.whenFalse);
+      } else if (ts.isObjectLiteralExpression(x)) objs.push(x);
+    };
+    collect(exprOf(rs));
+    for (const o of objs) {
+      const labelled = o.properties.some(
+        (x) =>
+          (ts.isSpreadAssignment(x) &&
+            /^selectionLabels\b/.test(x.expression.getText(sf))) ||
+          (!ts.isSpreadAssignment(x) &&
+            x.name?.getText(sf) === 'getTitleCheckboxProps'),
+      );
+      if (!labelled)
+        push(
+          'selection-label',
+          'error',
+          MSG.selectionLabel,
+          lineOf(o.getStart(sf)),
+        );
+    }
+  });
+
+  // 常规字重的状态色文字（UI-139 复打决定 2）：style 里 color 是 palette.green / red / info（或 p.），同一个 style 没有加粗，
+  // 元素不是 b、strong、按钮、链接，且直接包着文字
+  const STATUS_TEXT = /\b(palette|p)\.(green|red|info)\b(?!Ink|Soft|Main)/;
+  walk(sf, (n) => {
+    if (
+      !ts.isJsxAttribute(n) ||
+      attrName(n) !== 'style' ||
+      !n.initializer ||
+      !ts.isJsxExpression(n.initializer) ||
+      !n.initializer.expression ||
+      !ts.isObjectLiteralExpression(n.initializer.expression)
+    )
+      return;
+    let color;
+    let weight;
+    for (const x of n.initializer.expression.properties) {
+      if (!ts.isPropertyAssignment(x)) continue;
+      const k = x.name.getText(sf);
+      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'fontWeight') weight = x.initializer.getText(sf);
+    }
+    if (!color || !STATUS_TEXT.test(color)) return;
+    if (
+      weight &&
+      (/\?/.test(weight) || /^['"]?([5-9]\d\d|bold)['"]?$/.test(weight))
+    )
+      return;
+    const el = n.parent.parent;
+    // 危险操作的文字按钮（删除、移除、作废）同样要用深一档：2026-12-05 用户决定，按钮不再豁免（UI-139 第 6 批）
+    if (['b', 'strong'].includes(tagName(el))) return;
+    if (!ts.isJsxOpeningElement(el)) return;
+    const kids = el.parent.children;
+    // 子元素没写自己的 color 时文字继承容器颜色，也算（复审发现 PreviewParts「阻断 N」写在子 span 里漏过）
+    const ownColor = (o) =>
+      attrs(o).some(
+        (x) =>
+          attrName(x) === 'style' &&
+          /\bcolor\s*:/.test(x.initializer?.getText(sf) ?? ''),
+      );
+    const hasText = (c) =>
+      (ts.isJsxText(c) && c.getText(sf).trim()) ||
+      (ts.isJsxExpression(c) && c.expression) ||
+      (ts.isJsxElement(c) &&
+        !['b', 'strong', 'button', 'a', 'Button', 'Link'].includes(
+          tagName(c.openingElement),
+        ) &&
+        !ownColor(c.openingElement) &&
+        c.children.some(hasText));
+    const text = kids.some(hasText);
+    const onlyIcons = kids.every(
+      (c) =>
+        (ts.isJsxText(c) && !c.getText(sf).trim()) ||
+        (ts.isJsxSelfClosingElement(c) && /^[A-Z]/.test(tagName(c))),
+    );
+    const plain = kids
+      .map((c) => c.getText(sf))
+      .join('')
+      .replace(/[{}'\s]/g, '');
+    // 只有必填星号、圆点这类符号的不算文字：圆点、进度、角标用原色
+    if (!text || onlyIcons || /^[*●•]$/.test(plain)) return;
+    push('status-ink', 'error', MSG.statusInk, lineOf(n.getStart(sf)));
+  });
+  // 颜色和字重写在对象里再交给 style 时（如 { color: palette.info, weight: 400 }），字重明写 400 的同样要用深一档
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    if (ts.isJsxExpression(n.parent) && ts.isJsxAttribute(n.parent.parent))
+      return; // style={{…}} 由上面的规则检查
+    let color;
+    let weight;
+    for (const x of n.properties) {
+      if (!ts.isPropertyAssignment(x)) continue;
+      const k = x.name.getText(sf);
+      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'fontWeight' || k === 'weight')
+        weight = x.initializer.getText(sf);
+    }
+    if (
+      color &&
+      STATUS_TEXT.test(color) &&
+      /^['"]?(400|normal)['"]?$/.test(weight ?? '')
+    )
+      push('status-ink', 'error', MSG.statusInk, lineOf(n.getStart(sf)));
+  });
+  // 取数失败不能吞掉（UI-139 第 6 批，C5、C6）：.catch(() => {})；catch 里只把列表、详情、汇总这类数据设成空值、没有记下错误
+  {
+    const DATA_SETTER =
+      /^set\w*(Rows|Data|List|Items|Records|Logs|Detail|Groups|Tree|Reports|Overview|Today|Pieces|History|Releases|Quotations|Summary)$/;
+    const emptyValue = (e) => {
+      if (!e) return false;
+      if (ts.isArrayLiteralExpression(e)) return e.elements.length === 0;
+      if (ts.isObjectLiteralExpression(e)) return e.properties.length === 0;
+      const t = e.getText(sf);
+      return ['null', 'undefined', '0', "''", '""', 'false'].includes(t);
+    };
+    // 函数体（或箭头的表达式体）里有没有「把数据设成空值」、有没有记下错误
+    const scan = (body) => {
+      let empties = false;
+      let recorded = false;
+      walk(body, (x) => {
+        if (!ts.isCallExpression(x)) return;
+        const name = x.expression.getText(sf);
+        if (/^set\w*(Error|Err|Fail|Failed)$/.test(name)) recorded = true;
+        if (DATA_SETTER.test(name) && emptyValue(x.arguments[0]))
+          empties = true;
+      });
+      return empties && !recorded;
+    };
+    walk(sf, (n) => {
+      if (ts.isCatchClause(n)) {
+        // 空的 catch 只查取数（try 里有 await）：JSON 解析、本地存储读不到用默认值的不算
+        let fetches = false;
+        walk(n.parent.tryBlock, (x) => {
+          if (ts.isAwaitExpression(x)) fetches = true;
+        });
+        // 空块里写了注释（如「请求层已按后端原因提示」）算写明了原因，不报
+        const silent =
+          n.block.statements.length === 0 &&
+          !/\/\/|\/\*/.test(n.block.getText(sf));
+        if ((fetches && silent) || scan(n.block))
+          push(
+            'swallow-error',
+            'error',
+            MSG.swallowError,
+            lineOf(n.getStart(sf)),
+          );
+        return;
+      }
+      if (
+        ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        n.expression.name.getText(sf) === 'catch'
+      ) {
+        const [fn] = n.arguments;
+        if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)))
+          return;
+        const body = fn.body;
+        const empty =
+          ts.isBlock(body) &&
+          body.statements.length === 0 &&
+          !/\/\/|\/\*/.test(body.getText(sf));
+        if (empty || scan(body))
+          push(
+            'swallow-error',
+            'error',
+            MSG.swallowError,
+            lineOf(n.expression.name.getStart(sf)),
+          );
+      }
+    });
+  }
+
+  // 即查的搜索条件区里，FilterField 下的控件要是 FilterCard 认得的（UI-139 第 6 批复审）：
+  // 没登记的自定义控件改了不会即查，还会被当成要输入的条件而留下「查询」
+  if (isPage) {
+    const inInstantCard = (n) => {
+      for (let p = n.parent; p; p = p.parent) {
+        const el = ts.isJsxElement(p)
+          ? p.openingElement
+          : ts.isJsxSelfClosingElement(p) || ts.isJsxOpeningElement(p)
+            ? p
+            : null;
+        if (el && tagName(el) === 'FilterCard')
+          return attrs(el).some((a) => attrName(a) === 'instant');
+      }
+      return false;
+    };
+    const checkControls = (children) => {
+      for (const c of children) {
+        if (!ts.isJsxElement(c) && !ts.isJsxSelfClosingElement(c)) continue;
+        const el = ts.isJsxElement(c) ? c.openingElement : c;
+        const tag = tagName(el);
+        if (!/^[A-Z]/.test(tag)) continue;
+        if (tag === 'Form.Item' || tag === 'Space' || tag === 'Tooltip') {
+          if (ts.isJsxElement(c)) checkControls(c.children);
+          continue;
+        }
+        if (!FILTER_CONTROLS.has(tag))
+          push(
+            'filter-unmarked',
+            'warn',
+            MSG.filterUnmarked,
+            lineOf(el.getStart(sf)),
+          );
+      }
+    };
+    walk(sf, (n) => {
+      if (
+        ts.isJsxElement(n) &&
+        tagName(n.openingElement) === 'FilterField' &&
+        inInstantCard(n)
+      )
+        checkControls(n.children);
+    });
+  }
+
+  // 列表筛选即查（用户决定 5）：传了 onSearch 的 FilterCard 要写 instant；状态筛选用 StatusSelect
+  if (isPage) {
+    walk(sf, (n) => {
+      const el = ts.isJsxElement(n)
+        ? n.openingElement
+        : ts.isJsxSelfClosingElement(n)
+          ? n
+          : null;
+      if (!el) return;
+      const tag = tagName(el);
+      const names = attrs(el).map(attrName);
+      if (
+        tag === 'FilterCard' &&
+        names.includes('onSearch') &&
+        !names.includes('instant')
+      )
+        push(
+          'filter-instant',
+          'error',
+          MSG.filterInstant,
+          lineOf(el.getStart(sf)),
+        );
+      if (tag === 'FilterField' && ts.isJsxElement(n)) {
+        const label = attrs(el).find((a) => attrName(a) === 'label');
+        const text = label && stringOf(label.initializer);
+        if (!text || !/状态$/.test(text)) return;
+        const inner = n.children.find(
+          (c) => ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c),
+        );
+        let ctl =
+          inner && (ts.isJsxElement(inner) ? inner.openingElement : inner);
+        // 穿过 Form.Item
+        if (ctl && tagName(ctl) === 'Form.Item' && ts.isJsxElement(inner)) {
+          const c2 = inner.children.find(
+            (c) => ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c),
+          );
+          ctl = c2 && (ts.isJsxElement(c2) ? c2.openingElement : c2);
+        }
+        if (ctl && tagName(ctl) === 'Select')
+          push(
+            'status-select',
+            'error',
+            MSG.statusSelect,
+            lineOf(ctl.getStart(sf)),
+          );
+      }
+    });
+  }
 
   // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton
   const isButtonWith = (el, prop) =>

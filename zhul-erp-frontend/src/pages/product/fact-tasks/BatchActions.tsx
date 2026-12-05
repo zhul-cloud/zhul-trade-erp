@@ -170,7 +170,7 @@ export const BatchConfirmModal: React.FC<{
               资料写入后为「资料待核」，可以再勾选批量「资料已核」。
             </span>
           </div>
-          {error && <span style={{ color: palette.red }}>{error}</span>}
+          {error && <span style={{ color: palette.redInk }}>{error}</span>}
         </Space>
       )}
     </Modal>
@@ -246,7 +246,7 @@ export const BatchVerifyModal: React.FC<{
               </Pill>
             ))}
           </Space>
-          {error && <span style={{ color: palette.red }}>{error}</span>}
+          {error && <span style={{ color: palette.redInk }}>{error}</span>}
         </Space>
       )}
     </Modal>

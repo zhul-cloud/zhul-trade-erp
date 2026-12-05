@@ -7,13 +7,14 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { Link, useAccess } from '@umijs/max';
-import { App, Button, Input, Select } from 'antd';
-import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { App, Button, Select } from 'antd';
+import { Ban, CircleCheck, Pencil, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, tableEmpty } from '@/components/EmptyState';
+import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -22,6 +23,7 @@ import {
 } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { Pill } from '../components/Pills';
@@ -234,12 +236,15 @@ const SeriesPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={() =>
-          setFilters({
-            ...filters,
-            keyword: keyword.trim(),
-            brandId: draftBrand,
-          })
+          setFilters((f) =>
+            keepIfSame(f, {
+              ...f,
+              keyword: keyword.trim(),
+              brandId: draftBrand,
+            }),
+          )
         }
         onReset={() => {
           setKeyword('');
@@ -248,9 +253,7 @@ const SeriesPage: React.FC = () => {
         }}
       >
         <FilterField label="系列名称" span={2}>
-          <Input
-            allowClear
-            prefix={<Search size={16} />}
+          <KeywordInput
             placeholder="系列名称"
             aria-label="系列名称"
             value={keyword}
@@ -265,16 +268,12 @@ const SeriesPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
               { value: 1, label: '启用' },
-              { value: 0, label: '停用' },
+              { value: 0, label: '已停用' },
             ]}
           />
         </FilterField>
@@ -313,9 +312,12 @@ const SeriesPage: React.FC = () => {
             return { data: res.records, total: res.total, success: true };
           }}
           pagination={pager}
+          // 有条件时是「无结果」并给「清空筛选」，不显示首次使用的说明（UI-139 第 6 批 C5）
           locale={{
             emptyText: tableEmpty(
-              '还没有系列。系列是可选的，商品可以不属于任何系列。',
+              hasFilter(filters)
+                ? '没有符合条件的系列，换个条件或清空筛选再看'
+                : '还没有系列。系列是可选的，商品可以不属于任何系列。',
             ),
           }}
         />

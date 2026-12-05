@@ -307,6 +307,7 @@ export const RecordModal: React.FC<{
       {errs.error('content')}
       <Label>结果（选填）</Label>
       <Segmented
+        aria-label="结果"
         value={coverage}
         onChange={(v) => setCoverage(v as number)}
         options={[
@@ -1144,6 +1145,7 @@ export const SignalModal: React.FC<{
       okButtonProps={{ loading: saving }}
     >
       <Segmented
+        aria-label="来源类型"
         style={{ marginTop: 8 }}
         value={type}
         onChange={(v) => setType(v as number)}
@@ -1324,6 +1326,7 @@ export const PriorityModal: React.FC<{
         {d.priorityRule ? `（${d.priorityRule}）` : ''}
       </Label>
       <Segmented
+        aria-label="优先级"
         value={value}
         onChange={(v) => setValue(v as number)}
         options={[3, 2, 1].map((k) => ({ value: k, label: PRIORITY_NAMES[k] }))}
@@ -1555,25 +1558,40 @@ export const ProjectItemsModal: React.FC<{
   );
 };
 
-/** 结束专项：标为已完成或取消 */
+/**
+ * 结束专项：标为已完成或取消。
+ * 开发供应商专项显示「合格候选 x / 目标 y」，没达到目标时用警告色写明；说明必填，空着提交时就地标红（UI-139 第 6 批 C8）。
+ */
 export const CloseProjectModal: React.FC<{
-  target?: { id: number; done: boolean; solved: number; total: number };
+  target?: {
+    id: number;
+    done: boolean;
+    solved: number;
+    total: number;
+    /** 开发供应商专项的合格候选与目标 */
+    dev?: { qualified: number; target: number };
+  };
   onClose: () => void;
   onDone: () => void;
 }> = ({ target: t, onClose, onDone }) => {
   const { message } = App.useApp();
+  const { palette } = useAppTheme();
   const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setNote(''), [t]);
+  useEffect(() => {
+    setNote('');
+    setTried(false);
+  }, [t]);
   if (!t) return null;
+  const noteName = t.done ? '结果说明' : '取消原因';
+  const missing = !note.trim();
   const submit = async () => {
-    if (!note.trim()) {
-      message.warning(t.done ? '请填写结果说明' : '请填写取消原因');
-      return;
-    }
+    setTried(true);
+    if (missing) return;
     setSaving(true);
     try {
-      await supplyApi.closeProject(t.id, t.done, note.trim() || undefined);
+      await supplyApi.closeProject(t.id, t.done, note.trim());
       message.success(t.done ? '专项已完成' : '专项已取消');
       onDone();
     } catch (e) {
@@ -1582,6 +1600,8 @@ export const CloseProjectModal: React.FC<{
       setSaving(false);
     }
   };
+  const devShort = t.dev && t.dev.qualified < t.dev.target;
+  const modelShort = t.total > 0 && t.solved < t.total;
   return (
     <Modal
       title={t.done ? '标为已完成' : '取消专项'}
@@ -1592,19 +1612,52 @@ export const CloseProjectModal: React.FC<{
       okText={t.done ? '标为已完成' : '取消专项'}
       okButtonProps={{ loading: saving, danger: !t.done }}
     >
-      <Label>
-        已解决 {t.solved} / {t.total}
-        {t.done && t.solved < t.total ? '，还有型号没解决' : ''}
-      </Label>
+      {t.total > 0 && (
+        <div
+          style={{
+            marginTop: 8,
+            color: modelShort && t.done ? palette.orange : palette.sub,
+          }}
+        >
+          已解决 {t.solved} / {t.total}
+          {t.done && modelShort ? '，还有型号没解决' : ''}
+        </div>
+      )}
+      {t.dev && (
+        <div
+          style={{
+            marginTop: 8,
+            color: devShort && t.done ? palette.orange : palette.sub,
+          }}
+        >
+          合格候选 {t.dev.qualified} / 目标 {t.dev.target}
+          {t.done && devShort ? '，还没达到目标' : ''}
+        </div>
+      )}
+      <Label required>{noteName}</Label>
       <Input.TextArea
         autoSize={{ minRows: 2 }}
         maxLength={200}
         value={note}
+        status={tried && missing ? 'error' : undefined}
+        aria-label={noteName}
         onChange={(e) => setNote(e.target.value)}
         placeholder={
-          t.done ? '结果说明，如：4 个找到现货渠道，2 个确认停产' : '取消原因'
+          t.done
+            ? devShort
+              ? '为什么提前结束，如：已找到 2 家，够用了'
+              : '如：4 个找到现货渠道，2 个确认停产'
+            : '如：客户不再需要'
         }
       />
+      {tried && missing && (
+        <div
+          role="alert"
+          style={{ marginTop: 4, fontSize: 12, color: palette.redInk }}
+        >
+          请填写{noteName}
+        </div>
+      )}
     </Modal>
   );
 };

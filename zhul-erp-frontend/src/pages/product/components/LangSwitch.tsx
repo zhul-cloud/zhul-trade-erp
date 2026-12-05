@@ -14,6 +14,7 @@ export const LangSwitch: React.FC<{
   disabled?: boolean;
 }> = ({ value, onChange, disabled }) => (
   <Segmented<ContentLang>
+    aria-label="内容语言"
     size="small"
     options={LANG_OPTIONS}
     value={value}

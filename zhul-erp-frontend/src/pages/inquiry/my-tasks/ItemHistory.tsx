@@ -34,7 +34,7 @@ const ItemHistory: React.FC<{ taskId: number; item: MyTaskItem }> = ({
     </div>
   );
   const content = error ? (
-    <span style={{ color: palette.red }}>{error}</span>
+    <span style={{ color: palette.redInk }}>{error}</span>
   ) : !detail ? (
     <Spin size="small" />
   ) : (

@@ -437,6 +437,24 @@ describe('lint:ui', () => {
     for (const [bad] of GLOSSARY) expect(section).toContain(bad);
   });
 
+  it('阶段只写名称，不写阶段码（UI-139 第 6 批 C17）', () => {
+    expect(rules("return '进入 A2 使用确认';")).toContain('stage-code:error');
+    expect(rules('<p>新建 S1 商机</p>')).toContain('stage-code:error');
+    expect(
+      rules("message.success('已记录，推进到「商务谈判」');"),
+    ).not.toContain('stage-code:error');
+    expect(rules("return '进入「使用确认」';")).not.toContain(
+      'stage-code:error',
+    );
+    // 售后等级、型号里的 S7 不是阶段
+    expect(
+      rules("PENDING: '等级待定时按 S2：首次 2 个工作小时',"),
+    ).not.toContain('stage-code:error');
+    expect(rules("placeholder: '官网写明 Siemens S7 维修服务',")).not.toContain(
+      'stage-code:error',
+    );
+  });
+
   it('内部名称与技术枚举不外露（UI-139 C17）', () => {
     expect(rules('<p>支持 llm-wiki 商品文件</p>')).toContain(
       'internal-name:error',
@@ -1201,6 +1219,26 @@ describe('lint:ui 复审补充', () => {
     expect(
       rules("gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',"),
     ).toContain('doc-columns:error');
+    // 固定宽侧栏的手写写法也拦（UI-139 第 6 批：询盘、商机、供应链专项）
+    expect(
+      rules(
+        "gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : 'minmax(0, 1fr)',",
+      ),
+    ).toContain('doc-columns:error');
+    expect(rules("gridTemplateColumns: 'minmax(0, 1fr) 380px',")).toContain(
+      'doc-columns:error',
+    );
+    // 没写 minmax 的固定侧栏也拦（复审补）
+    expect(rules("gridTemplateColumns: '1fr 360px',")).toContain(
+      'doc-columns:error',
+    );
+    // 不是侧栏的普通栅格不管
+    expect(rules("gridTemplateColumns: '1fr 120px',")).not.toContain(
+      'doc-columns:error',
+    );
+    expect(rules("gridTemplateColumns: 'minmax(0, 1fr) 120px',")).not.toContain(
+      'doc-columns:error',
+    );
     expect(rules('<DocColumns side={side}>{main}</DocColumns>')).not.toContain(
       'doc-columns:error',
     );
@@ -1409,5 +1447,161 @@ const x = <X size="1em" />;`,
     expect(
       rules(`const x = <Form form={form}>${cards(4)}</Form>;`, COMP),
     ).not.toContain('form-sections:error');
+  });
+
+  it('分段控件要写中文读屏名（UI-139 第 6 批 N2）', () => {
+    expect(
+      rules(`const x = <Segmented value={v} options={OPTS} onChange={set} />;`),
+    ).toContain('segmented-label:error');
+    expect(
+      rules(`const x = <Segmented<string> value={v} options={OPTS} />;`),
+    ).toContain('segmented-label:error');
+    for (const ok of [
+      `const x = <Segmented aria-label="统计期间" value={v} options={OPTS} />;`,
+      `const x = <Segmented<string> aria-labelledby="t" options={OPTS} />;`,
+      `const x = <Segmented {...props} />;`,
+    ])
+      expect(rules(ok)).not.toContain('segmented-label:error');
+  });
+  it('勾选列用 selectionLabels 写读屏名（UI-139 第 6 批 N2）', () => {
+    for (const bad of [
+      `const x = <Table rowSelection={{ selectedRowKeys: k, onChange: set }} />;`,
+      `const x = <Table rowSelection={can ? { selectedRowKeys: k, onChange: set } : undefined} />;`,
+    ])
+      expect(rules(bad)).toContain('selection-label:error');
+    for (const ok of [
+      `const x = <Table rowSelection={{ ...selectionLabels((r) => r.no), selectedRowKeys: k }} />;`,
+      `const x = <Table rowSelection={can ? { ...selectionLabels((r) => r.no, (r) => ({ disabled: !r.ok })), selectedRowKeys: k } : undefined} />;`,
+      `const x = <Table rowSelection={{ getTitleCheckboxProps: () => ({}), selectedRowKeys: k }} />;`,
+      `const x = <Table rowSelection={rowSelection(rows)} />;`,
+    ])
+      expect(rules(ok)).not.toContain('selection-label:error');
+  });
+  it('作废、删除类 ReasonModal 要写 danger（UI-139 第 6 批 C18）', () => {
+    for (const bad of [
+      `const x = <ReasonModal open title="作废 · PR1" okText="作废" onCancel={c} onOk={o} />;`,
+      `const x = <ReasonModal open title="t" okText={k === 'u' ? '取消认领' : '作废'} onCancel={c} onOk={o} />;`,
+    ])
+      expect(rules(bad)).toContain('reason-danger:error');
+    for (const ok of [
+      `const x = <ReasonModal open danger title="作废 · PR1" okText="作废" onCancel={c} onOk={o} />;`,
+      `const x = <ReasonModal open title="重新打开" okText="重新打开" onCancel={c} onOk={o} />;`,
+      `const x = <ReasonModal open title="跳过拍摄" okText="跳过" onCancel={c} onOk={o} />;`,
+    ])
+      expect(rules(ok)).not.toContain('reason-danger:error');
+  });
+  it('带勾选的 ProTable 关掉自带的选择提示条（UI-139 第 6 批 C9）', () => {
+    expect(
+      rules(`const x = <ProTable rowKey="id" rowSelection={sel} />;`),
+    ).toContain('protable-alert:error');
+    for (const ok of [
+      `const x = <ProTable rowKey="id" rowSelection={sel} tableAlertRender={false} />;`,
+      `const x = <ProTable rowKey="id" />;`,
+    ])
+      expect(rules(ok)).not.toContain('protable-alert:error');
+  });
+  it('常规字重的状态色文字用深一档（UI-139 复打决定 2）', () => {
+    for (const bad of [
+      `const x = <span style={{ color: palette.green, fontSize: 12 }}>已到账</span>;`,
+      `const x = <div style={{ fontSize: 12, color: ok ? palette.red : palette.mute }}>{msg}</div>;`,
+      `const x = <span style={{ color: p.info, fontWeight: 400 }}>{t}</span>;`,
+      // 文字在没写颜色的子元素里，继承容器的状态色
+      `const x = <div style={{ fontSize: 12, color: palette.red }}><span style={{ flex: 1 }}>阻断 {n}</span><Link to="/a">去处理</Link></div>;`,
+      // 颜色、字重写在对象里再交给 style
+      'const gap = ok ? { text: t, color: palette.info, weight: 400 } : { text: t, color: palette.mute, weight: 400 };',
+      // 红色的删除、移除文字按钮不再豁免（2026-12-05 用户决定）
+      `const x = <button type="button" className="zhul-link" style={{ color: palette.red }}>删除</button>;`,
+    ])
+      expect(rules(bad)).toContain('status-ink:error');
+    for (const ok of [
+      `const x = <span style={{ color: palette.greenInk, fontSize: 12 }}>已到账</span>;`,
+      `const x = <span style={{ color: palette.green, fontWeight: 600 }}>已到账</span>;`,
+      `const x = <b style={{ color: palette.red }}>{amount}</b>;`,
+      `const x = <span style={{ color: palette.green }}><Check size={12} /></span>;`,
+      // 危险文字按钮用深一档（2026-12-05 用户决定）
+      `const x = <button type="button" style={{ color: palette.redInk }}>删除</button>;`,
+      `const x = <span style={{ color: palette.red }}>*</span>;`,
+      `const x = <span style={{ color: palette.green }}>●</span>;`,
+      `const x = <span style={{ background: palette.greenSoft, color: palette.ink }}>{t}</span>;`,
+      // 子元素自己定了颜色、或只有链接
+      `const x = <div style={{ color: palette.red }}><span style={{ color: palette.ink }}>{t}</span></div>;`,
+      `const x = <div style={{ color: palette.red }}><CircleX size={12} /><Link to="/a">去处理</Link></div>;`,
+      'const gap = { text: t, color: palette.red, weight: 600 };',
+    ])
+      expect(rules(ok)).not.toContain('status-ink:error');
+  });
+  it('取数失败不能吞掉（UI-139 第 6 批 C5、C6）', () => {
+    for (const bad of [
+      'api.list().then(setRows).catch(() => {});',
+      'api.list().then(setRows).catch(() => setRows([]));',
+      'api.detail().then(setDetail).catch(() => alive && setDetail(undefined));',
+      'async function f() { try { setRows(await api.list()); } catch {} }',
+      'async function f() { try { setRows(await api.list()); } catch (e) { message.error(readBizError(e).message); setRows([]); } }',
+    ])
+      expect(rules(bad)).toContain('swallow-error:error');
+    for (const ok of [
+      // 记下错误、就地显示错误态
+      'api.list().then(setRows).catch((e) => { setRows([]); setError(readBizError(e).message); });',
+      'async function f() { try { setRows(await api.list()); } catch (e) { setRows([]); setLoadError(String(e)); } }',
+      // 空块里写了原因（请求层已提示）
+      'async function f() { try { await api.save(); } catch { /* 请求层已按后端原因提示 */ } }',
+      // 不是取数的 try（JSON 解析）
+      'function f() { try { JSON.parse(s); } catch {} }',
+      // 选项、计数不算主数据
+      'api.options().then(setOptions).catch(() => setOptions([]));',
+      'api.stats().then(setStats).catch(() => setStats(undefined));',
+      // 写了例外说明
+      '// lint-ui-ignore swallow-error: 下拉选项取不到时为空\napi.list().then(setRows).catch(() => setRows([]));',
+    ])
+      expect(rules(ok)).not.toContain('swallow-error:error');
+  });
+
+  it('搜索条件区写 instant；状态筛选用 StatusSelect（用户决定 5，UI-139 第 6 批）', () => {
+    expect(
+      rules(
+        'const x = <FilterCard onSearch={search}><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      ),
+    ).toContain('filter-instant:error');
+    for (const ok of [
+      'const x = <FilterCard instant onSearch={search}><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      // 统计页、本页过滤的不传 onSearch
+      'const x = <FilterCard onReset={reset}><FilterField label="月份"><DatePicker /></FilterField></FilterCard>;',
+    ])
+      expect(rules(ok)).not.toContain('filter-instant:error');
+    // 组件目录不查
+    expect(
+      rules('const x = <FilterCard onSearch={search}>{c}</FilterCard>;', COMP),
+    ).not.toContain('filter-instant:error');
+
+    for (const bad of [
+      'const x = <FilterField label="状态"><Select options={o} /></FilterField>;',
+      'const x = <FilterField label="收款状态"><Form.Item name="s" noStyle><Select options={o} /></Form.Item></FilterField>;',
+    ])
+      expect(rules(bad)).toContain('status-select:error');
+    for (const ok of [
+      'const x = <FilterField label="状态"><StatusSelect options={o} /></FilterField>;',
+      'const x = <FilterField label="币种"><Select options={o} /></FilterField>;',
+      'const x = <FilterField label="状态">\n{/* lint-ui-ignore status-select: 后端按状态分开取 */}\n<Select options={o} /></FilterField>;',
+    ])
+      expect(rules(ok)).not.toContain('status-select:error');
+  });
+
+  it('filter-unmarked：即查的搜索条件区里，FilterField 下没登记的自定义控件给提示（UI-139 第 6 批复审）', () => {
+    for (const bad of [
+      'const x = <FilterCard instant onSearch={s}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',
+      // 穿过 Form.Item；放在 more 里的也查
+      'const x = <FilterCard instant onSearch={s} more={<FilterField label="客户"><Form.Item name="c" noStyle><CustomerPicker /></Form.Item></FilterField>} />;',
+    ])
+      expect(rules(bad)).toContain('filter-unmarked:warn');
+    for (const ok of [
+      'const x = <FilterCard instant onSearch={s}><FilterField label="状态"><StatusSelect options={o} /></FilterField><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      'const x = <FilterCard instant onSearch={s}><FilterField label="日期"><DatePicker.RangePicker /></FilterField></FilterCard>;',
+      // 穿过 Space、Tooltip
+      'const x = <FilterCard instant onSearch={s}><FilterField label="图片"><Space><Tooltip title="t"><Checkbox /></Tooltip></Space></FilterField></FilterCard>;',
+      // 没写 instant 的不查
+      'const x = <FilterCard onReset={r}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',
+      'const x = <FilterCard instant onSearch={s}><FilterField label="客户">\n{/* lint-ui-ignore filter-unmarked: 本就要输入 */}\n<CustomerPicker /></FilterField></FilterCard>;',
+    ])
+      expect(rules(ok)).not.toContain('filter-unmarked:warn');
   });
 });

@@ -16,9 +16,10 @@ import {
 import { Ban, CircleCheck, Info, Pencil, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -182,6 +183,9 @@ export const ForwarderDrawer: React.FC<{
       .finally(() => setLoading(false));
   }, [open, id, form, message]);
 
+  // 按 Esc、点 ×、「取消」时有已填内容先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({ open, onClose, form, what: '货代' });
+
   const pickupOn = (v: FormValues) =>
     !!(customerId ?? v.customerId) && v.handoverMode === HANDOVER.PICKUP;
 
@@ -228,13 +232,13 @@ export const ForwarderDrawer: React.FC<{
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       size="min(760px, 96vw)"
       destroyOnHidden
       title={id ? '编辑货代' : customerId ? '新增客户指定货代' : '新建货代'}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
           <Button type="primary" loading={saving} onClick={save}>
             保存
           </Button>
@@ -284,6 +288,7 @@ export const ForwarderDrawer: React.FC<{
                 }}
               >
                 <Segmented<number>
+                  aria-label="交接方式"
                   options={[
                     { label: '送到货代', value: HANDOVER.DELIVER },
                     { label: '上门取件', value: HANDOVER.PICKUP },
@@ -627,6 +632,7 @@ const ForwarderPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={() => {
           setKeyword(kw.trim());
           setPage(1);
@@ -659,13 +665,9 @@ const ForwarderPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            aria-label="状态"
-            placeholder="全部"
+          <StatusSelect<number>
             value={status}
-            onChange={(v?: number) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
+            onChange={(v) => {
               setStatus(v);
               setPage(1);
             }}
@@ -692,12 +694,23 @@ const ForwarderPage: React.FC = () => {
               loading,
               error,
               onRetry: load,
-              // 默认只看启用的全部货代；其他条件下为空是筛选无结果
-              filtered: !!keyword || tab !== 'all' || status !== 1,
+              // 默认只看启用；关键词或状态改过才算筛选。页签本身为空按页签写（「清空筛选」不切页签，
+              // 原来页签为空也给「清空筛选」，点了没变化，UI-139 第 6 批）
+              filtered: !!keyword || status !== 1,
+              keyword,
               noun: '货代',
               empty: {
-                title: '还没有货代',
-                action: canAdd && (
+                title:
+                  tab === 'customer'
+                    ? '还没有客户指定货代'
+                    : tab === 'company'
+                      ? '还没有公司货代'
+                      : '还没有货代',
+                description:
+                  tab === 'customer'
+                    ? '在客户详情的「客户指定货代」里添加'
+                    : undefined,
+                action: tab !== 'customer' && canAdd && (
                   <Button
                     icon={<Plus size="1em" />}
                     onClick={() => setDrawer({ open: true })}

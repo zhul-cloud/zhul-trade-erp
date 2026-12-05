@@ -416,7 +416,7 @@ const AdviceCell: React.FC<{ item: FollowupItem }> = ({ item }) => {
     <div style={{ display: 'grid', gap: 2, maxWidth: 240 }}>
       <span
         style={{
-          color: item.accountNeed === 1 ? palette.green : palette.ink,
+          color: item.accountNeed === 1 ? palette.greenInk : palette.ink,
         }}
       >
         {item.accountReason || '—'}
@@ -424,7 +424,7 @@ const AdviceCell: React.FC<{ item: FollowupItem }> = ({ item }) => {
       <span style={{ fontSize: 12, color: palette.mute }}>
         {item.dormantSince
           ? `沉睡${item.dormantDays != null ? ` ${item.dormantDays} 天` : ''}`
-          : `${item.stageCode} ${item.stageName}`}
+          : `${item.stageName}`}
       </span>
     </div>
   );
@@ -935,9 +935,7 @@ export const FollowupTable: React.FC<{
         render: (_, r) => (
           <div style={{ display: 'grid', gap: 4 }}>
             <span>
-              <Pill tone="violet">
-                {r.stageCode} {r.stageName}
-              </Pill>
+              <Pill tone="violet">{r.stageName}</Pill>
             </span>
             {r.afterSalesNo && (
               <button
@@ -1090,7 +1088,6 @@ export const FollowupTable: React.FC<{
         render: (_, r) => (
           <div style={{ display: 'grid', gap: 2 }}>
             <span>
-              <Pill tone="violet">{r.stageCode}</Pill>{' '}
               <b style={{ fontWeight: 600 }}>{r.stageName}</b>
             </span>
             <span style={muted}>{developSub(r)}</span>
@@ -1336,10 +1333,7 @@ export const FollowupTable: React.FC<{
         owner={showOwner ? g.ownerName : undefined}
       />
       <span>
-        <StageTag
-          item={{ ...g, board: boardNo, stageName: g.stageName }}
-          withCode
-        />
+        <StageTag item={{ ...g, board: boardNo, stageName: g.stageName }} />
       </span>
     </div>
   );
@@ -1426,7 +1420,7 @@ export const FollowupTable: React.FC<{
           if (key === 'customer')
             return (
               <span style={{ paddingLeft: 20 }}>
-                <StageTag item={r} withCode />
+                <StageTag item={r} />
               </span>
             );
           if (key === 'value') return null;

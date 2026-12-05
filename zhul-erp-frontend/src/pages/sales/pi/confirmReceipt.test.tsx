@@ -179,8 +179,76 @@ it('已收齐还有待确认水单：标题为核对水单，提醒可能重复'
   expect(screen.getByText(/PI20261118001 的收款记录里删除/)).toBeTruthy();
 });
 
+/** 用户决定 12（UI-139 第 6 批）：疑似重复水单不预填金额，主按钮是「关闭」，「仍要登记」降为次按钮 */
+it('已收齐还有待确认水单：不预填金额，主按钮关闭，仍要登记是次按钮', async () => {
+  const confirm = jest.fn();
+  const onClose = jest.fn();
+  (piApi.receiptSettings as jest.Mock).mockResolvedValue({ feeTolerance: 50 });
+  (bankOptionsApi.options as jest.Mock).mockResolvedValue([]);
+  await act(async () => {
+    render(
+      React.createElement(
+        App,
+        null,
+        React.createElement(ConfirmReceiptModal, {
+          owner: owner(confirm, { receivedAmount: 532, remainingAmount: 0 }),
+          open: true,
+          review: true,
+          onClose,
+          onDone: jest.fn(),
+        }),
+      ),
+    );
+  });
+  const input = screen.getByRole('spinbutton', {
+    name: '到账金额',
+  }) as HTMLInputElement;
+  expect(input.value).toBe('');
+  const close = screen.getByRole('button', { name: /关\s*闭/ });
+  expect(close.className).toContain('ant-btn-primary');
+  const still = screen.getByRole('button', { name: '仍要登记' });
+  expect(still.className).not.toContain('ant-btn-primary');
+  expect(screen.queryByRole('button', { name: /^登\s*记$/ })).toBeNull();
+  await act(async () => {
+    fireEvent.click(close);
+  });
+  expect(onClose).toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
 it('没收齐时不提醒重复', async () => {
   await renderModal(jest.fn());
   expect(screen.getByText('登记到账')).toBeTruthy();
   expect(screen.queryByText('已收齐，待确认水单可能是重复上传')).toBeNull();
+});
+
+/** 复审（UI-139 第 6 批）：弹窗开着时 PI 被重新拉取，已填的金额不被重置 */
+it('打开期间 PI 重新拉取时不重置已填的金额', async () => {
+  (piApi.receiptSettings as jest.Mock).mockResolvedValue({ feeTolerance: 50 });
+  (bankOptionsApi.options as jest.Mock).mockResolvedValue([]);
+  const modal = (extra?: object) =>
+    React.createElement(
+      App,
+      null,
+      React.createElement(ConfirmReceiptModal, {
+        owner: owner(jest.fn(), extra),
+        open: true,
+        onClose: () => undefined,
+        onDone: () => undefined,
+      }),
+    );
+  const view = render(modal());
+  await act(async () => {});
+  await act(async () => {
+    fireEvent.change(screen.getByRole('spinbutton', { name: '到账金额' }), {
+      target: { value: '500' },
+    });
+  });
+  await act(async () => {
+    view.rerender(modal({ receivedAmount: 100, remainingAmount: 432 }));
+  });
+  const input = screen.getByRole('spinbutton', {
+    name: '到账金额',
+  }) as HTMLInputElement;
+  expect(input.value).toBe('500.00');
 });

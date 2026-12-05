@@ -151,7 +151,7 @@ const PickOrderModal: React.FC<{
                 style={{
                   padding: '6px 12px',
                   fontSize: 12,
-                  color: error ? palette.red : palette.mute,
+                  color: error ? palette.redInk : palette.mute,
                 }}
               >
                 {error

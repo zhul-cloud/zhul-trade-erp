@@ -80,7 +80,7 @@ import {
 
 export const ACCEPT_PROOF = 'image/jpeg,image/png,image/webp,application/pdf';
 
-const STATUS_META: Record<number, { label: string; tone: Tone }> = {
+export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   [PAY_STATUS.UNPAID]: { label: '未付', tone: 'gray' },
   [PAY_STATUS.PARTIAL]: { label: '部分付款', tone: 'info' },
   [PAY_STATUS.PAID]: { label: '已付清', tone: 'green' },
@@ -670,7 +670,7 @@ export const RegisterPaymentDrawer: React.FC<{
       title="登记付款"
       footer={
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ color: balanced ? palette.green : palette.orange }}>
+          <span style={{ color: balanced ? palette.greenInk : palette.orange }}>
             核销合计 {formatAmount(allocTotal, currency)}
             <span style={{ color: palette.mute }}>
               {' '}
@@ -718,6 +718,7 @@ export const RegisterPaymentDrawer: React.FC<{
         )}
         <Field label="付款方式" required>
           <Segmented<number>
+            aria-label="付款方式"
             value={method}
             onChange={setMethod}
             options={[
@@ -768,6 +769,7 @@ export const RegisterPaymentDrawer: React.FC<{
         {method === METHOD.PRIVATE && (
           <Field label="付款渠道" required>
             <Segmented<number>
+              aria-label="付款渠道"
               value={payChannel}
               onChange={setPayChannel}
               options={[1, 2, 3].map((v) => ({
@@ -1679,7 +1681,7 @@ export const PayablePanel: React.FC<{
   if (error) {
     return (
       <Card style={{ marginBottom: 16 }}>
-        <span style={{ color: palette.red }}>付款信息加载失败：{error}</span>{' '}
+        <span style={{ color: palette.redInk }}>付款信息加载失败：{error}</span>{' '}
         <button type="button" className="zhul-link" onClick={load}>
           重试
         </button>

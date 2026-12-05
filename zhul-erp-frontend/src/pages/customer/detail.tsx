@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { ErrorState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
+import { MissingFields } from '@/components/MissingFields';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { UserName } from '@/components/UserName';
@@ -47,6 +49,7 @@ import {
   CURRENCY_OPTIONS,
   labelOf,
   PAYMENT_OPTIONS,
+  placeIsDestination,
   SHIPPING_OPTIONS,
 } from './constants';
 import {
@@ -75,7 +78,7 @@ const Field: React.FC<{
   mono?: boolean;
 }> = ({ label, children, full, mono }) => {
   const { palette } = useAppTheme();
-  const empty = children === undefined || children === null || children === '';
+  const empty = isEmptyField(children);
   return (
     <div style={{ gridColumn: full ? '1 / -1' : undefined, minWidth: 0 }}>
       <dt style={{ fontSize: 13, color: palette.mute, marginBottom: 6 }}>
@@ -97,19 +100,44 @@ const Field: React.FC<{
   );
 };
 
-const Grid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <dl
-    style={{
-      display: 'grid',
-      gridTemplateColumns:
-        'repeat(auto-fit, minmax(max(240px, calc(50% - 12px)), 1fr))',
-      gap: '20px 24px',
-      margin: 0,
-    }}
-  >
-    {children}
-  </dl>
-);
+const isEmptyField = (v: React.ReactNode) =>
+  v === undefined || v === null || v === '' || v === false;
+
+/**
+ * 字段网格：有值的字段照常排，空字段合成末尾一行「未填：… · 去补全」（UI-139 第 6 批 C14：客户详情原来约 3900px，
+ * 一半是「—」）；onFill 给能编辑的人打开编辑页。
+ */
+const Grid: React.FC<{ children: React.ReactNode; onFill?: () => void }> = ({
+  children,
+  onFill,
+}) => {
+  const rows = React.Children.toArray(children).filter(React.isValidElement);
+  const emptyRow = (r: React.ReactElement) =>
+    r.type === Field &&
+    isEmptyField((r.props as { children?: React.ReactNode }).children);
+  const filled = rows.filter((r) => !emptyRow(r));
+  const empty = rows
+    .filter(emptyRow)
+    .map((r) => (r.props as { label: string }).label);
+  return (
+    <>
+      {filled.length > 0 && (
+        <dl
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(max(240px, calc(50% - 12px)), 1fr))',
+            gap: '20px 24px',
+            margin: 0,
+          }}
+        >
+          {filled}
+        </dl>
+      )}
+      <MissingFields labels={empty} onFill={onFill} />
+    </>
+  );
+};
 
 /** 客户当地时间（每分钟刷新） */
 const LocalTimeCard: React.FC<{ timezone: string }> = ({ timezone }) => {
@@ -226,12 +254,31 @@ const CreditCard: React.FC<{ customerId: number; customerName: string }> = ({
   const { palette } = useAppTheme();
   const [rows, setRows] = useState<CreditAccount[]>([]);
   const [viewing, setViewing] = useState<CreditAccount>();
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  // retry 只用来触发重新取数
   useEffect(() => {
+    let live = true;
+    setError(undefined);
     creditApi
       .ofCustomer(customerId)
-      .then(setRows)
-      .catch(() => setRows([]));
-  }, [customerId]);
+      .then((v) => live && setRows(v))
+      .catch((e) => live && setError(readBizError(e).message));
+    return () => {
+      live = false;
+    };
+  }, [customerId, retry]);
+  // 取失败就地说明加重试，不当作「没有余额」整块消失（UI-139 第 6 批复审 C6）
+  if (error)
+    return (
+      <SideCard title="客户余额">
+        <ErrorState
+          compact
+          message={`客户余额没能加载：${error}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      </SideCard>
+    );
   if (rows.length === 0) return null;
   return (
     <SideCard title="客户余额">
@@ -687,7 +734,7 @@ const CustomerDetailPage: React.FC = () => {
               />
             )}
             <SectionCard icon={<Info size="1em" />} title="基本信息">
-              <Grid>
+              <Grid onFill={canEdit ? goEdit : undefined}>
                 <Field label="客户编码" mono>
                   {r.customerCode}
                 </Field>
@@ -700,7 +747,7 @@ const CustomerDetailPage: React.FC = () => {
               </Grid>
             </SectionCard>
             <SectionCard icon={<MapPin size="1em" />} title="注册地址与税务">
-              <Grid>
+              <Grid onFill={canEdit ? goEdit : undefined}>
                 <Field label="国家/地区">{countryLabel(r.country)}</Field>
                 <Field label="州/省">{r.state}</Field>
                 <Field label="城市">{r.city}</Field>
@@ -729,7 +776,7 @@ const CustomerDetailPage: React.FC = () => {
               >
                 {summary}
               </div>
-              <Grid>
+              <Grid onFill={canEdit ? goEdit : undefined}>
                 <Field label="默认币种">
                   {CURRENCY_OPTIONS.find((c) => c.value === r.currency)?.label}
                 </Field>
@@ -750,7 +797,10 @@ const CustomerDetailPage: React.FC = () => {
                 <Field label="运输方式">
                   {labelOf(SHIPPING_OPTIONS, r.shippingMethod)}
                 </Field>
-                <Field label="目的港">{r.destinationPort}</Field>
+                {/* C、D 组术语的地点就是目的港，不重复显示（用户决定 10） */}
+                {!placeIsDestination(r.incoterm) && (
+                  <Field label="目的港">{r.destinationPort}</Field>
+                )}
               </Grid>
             </SectionCard>
             <SectionCard icon={<FileText size="1em" />} title="收货与单证信息">
@@ -769,13 +819,24 @@ const CustomerDetailPage: React.FC = () => {
           >
             {showFollowup && <FollowupChainCard data={followup.data} />}
             {showFollowup && <SopStageCard data={followup.data} />}
-            {bg.reports && (
+            {bg.reports ? (
               <BackgroundCard
                 customerId={r.id}
                 reports={bg.reports}
                 precheck={precheck.data}
                 onFix={fixPrecheck}
               />
+            ) : (
+              // 取失败就地说明加重试，不当作「还没有背调」（UI-139 第 6 批复审 C6）
+              bg.error && (
+                <SideCard title="背调报告">
+                  <ErrorState
+                    compact
+                    message={`背调报告没能加载：${bg.error}`}
+                    onRetry={bg.reload}
+                  />
+                </SideCard>
+              )
             )}
             {profile && (
               <ContactsCard

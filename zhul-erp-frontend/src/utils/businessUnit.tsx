@@ -199,6 +199,7 @@ export const StatsUnitSwitch: React.FC<{
   ];
   return (
     <Segmented
+      aria-label="事业部"
       value={value ?? (info.statsTotal ? 0 : allowed[0]?.id)}
       onChange={(v) => onChange(v === 0 ? undefined : (v as number))}
       options={options}

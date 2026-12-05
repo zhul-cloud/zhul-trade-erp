@@ -114,7 +114,7 @@ const ReceiptDetailPage: React.FC = () => {
       width: 90,
       render: (v: number, x) => (
         <div>
-          <span style={{ color: v ? palette.red : undefined }}>{v}</span>
+          <span style={{ color: v ? palette.redInk : undefined }}>{v}</span>
           {x.note && (
             <div style={{ color: palette.mute, fontSize: 12 }}>{x.note}</div>
           )}
@@ -131,7 +131,7 @@ const ReceiptDetailPage: React.FC = () => {
         if (gap > 0)
           return <span style={{ color: palette.orange }}>少 {gap}</span>;
         if (gap < 0)
-          return <span style={{ color: palette.info }}>多 {-gap}</span>;
+          return <span style={{ color: palette.infoInk }}>多 {-gap}</span>;
         return 0;
       },
     },

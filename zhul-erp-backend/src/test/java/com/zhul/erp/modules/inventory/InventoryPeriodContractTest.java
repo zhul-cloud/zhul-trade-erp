@@ -92,6 +92,37 @@ class InventoryPeriodContractTest extends SalesContractSupport {
         ok(close(m1));
     }
 
+    /** 2026-12-05 用户决定 8（UI-139 第 6 批）：台账与调整单在库部分不一致时，勾选「已核对差异，仍要结账」才能结 */
+    @Test
+    void 台账与调整单不一致_须确认才能结账() throws Exception {
+        // 只有调整单、没有对应的台账成本调整流水：调整单在库 +3.50，台账 0
+        jdbc.update("insert into inv_cost_adjust (tenant_id, adjust_no, adjust_date, period_month, reason, stock_amount) "
+                + "values (0, 'CA-GAP-1', ?, ?, 7, 3.50)", m1.atDay(20), m1.toString());
+        JsonNode d = ok(call(get(P + "/" + m1), admin));
+        assertTrue(d.path("stockGap").asBoolean(), d.toString());
+        assertTrue(d.path("closable").asBoolean(), "差异不算前提条件，按钮仍可点，由确认框拦");
+
+        String msg = fail(close(m1)).path("message").asText();
+        // 金额带正负号，和前端 signedCny 同一写法
+        assertTrue(msg.contains("CNY +3.50") && msg.contains("CNY 0.00") && msg.contains("已核对差异，仍要结账"), msg);
+        assertEquals("未结账", ok(call(get(P + "/" + m1), admin)).path("statusName").asText());
+        assertTrue(fail(call(json(post(P + "/" + m1 + "/close"), "{\"stockGapChecked\":false}"), admin))
+                .path("message").asText().contains("不一致"));
+
+        JsonNode closed = ok(call(json(post(P + "/" + m1 + "/close"), "{\"stockGapChecked\":true}"), admin));
+        assertEquals("已结账", closed.path("statusName").asText());
+        String logged = jdbc.queryForObject("select content from sys_log where operation = '结账' order by id desc limit 1",
+                String.class);
+        assertTrue(logged != null && logged.contains("stockGapChecked"), "带差异结账留痕：" + logged);
+    }
+
+    @Test
+    void 台账与调整单一致_不用确认() throws Exception {
+        JsonNode d = ok(call(get(P + "/" + m1), admin));
+        assertFalse(d.path("stockGap").asBoolean(), d.toString());
+        ok(close(m1));
+    }
+
     @Test
     void 结账锁定_结账后的调整记当前月_已结月份台账读快照() throws Exception {
         ok(close(m1));

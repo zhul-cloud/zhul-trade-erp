@@ -56,10 +56,12 @@ export const BasicCard: React.FC<{
     brandApi
       .options()
       .then(setBrands)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
     categoryApi
       .options(0)
       .then(setCategories)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
   }, [editing]);
 
@@ -68,6 +70,7 @@ export const BasicCard: React.FC<{
     seriesApi
       .options(brandId)
       .then(setSeriesList)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => setSeriesList([]));
   }, [editing, brandId]);
 

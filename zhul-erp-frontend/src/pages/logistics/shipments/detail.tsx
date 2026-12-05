@@ -23,7 +23,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { fillWidth } from '@/components/TableColumns';
@@ -239,31 +239,32 @@ const ShipmentDetail: React.FC = () => {
       dataIndex: 'quantity',
       width: 80,
     },
+    // 出库单与销售订单是成对的来源，合成一列「来源单号」两行（单据页规范，UI-139 第 6 批 C14）
     {
-      title: '销售出库单',
+      title: '来源单号',
       key: 'src',
-      width: 152,
+      width: 160,
       render: (_, x) => (
-        <Link to={x.srcHref} className="zhul-link zhul-link-doc">
-          {x.srcNo}
-        </Link>
-      ),
-    },
-    {
-      title: '销售订单',
-      key: 'so',
-      width: 152,
-      render: (_, x) =>
-        x.soId ? (
-          <Link
-            to={LOGISTICS_PATHS.salesOrder(x.soId)}
-            className="zhul-link zhul-link-doc"
-          >
-            {x.soNo}
+        <div style={{ whiteSpace: 'nowrap' }}>
+          <Link to={x.srcHref} className="zhul-link zhul-link-doc">
+            {x.srcNo}
           </Link>
-        ) : (
-          (x.soNo ?? '—')
-        ),
+          {x.soNo && (
+            <div style={{ fontSize: 12 }}>
+              {x.soId ? (
+                <Link
+                  to={LOGISTICS_PATHS.salesOrder(x.soId)}
+                  className="zhul-link zhul-link-doc"
+                >
+                  {x.soNo}
+                </Link>
+              ) : (
+                x.soNo
+              )}
+            </div>
+          )}
+        </div>
+      ),
     },
   ];
   const sectionHint = (text: React.ReactNode) => (
@@ -307,7 +308,7 @@ const ShipmentDetail: React.FC = () => {
                 style={{
                   marginLeft: 6,
                   fontSize: 12,
-                  color: palette.info,
+                  color: palette.infoInk,
                 }}
               >
                 直发
@@ -355,23 +356,24 @@ const ShipmentDetail: React.FC = () => {
           label: '货代',
           value: `${sh.forwarderName ?? '—'}（体积系数 ${sh.volumeDivisor}）`,
         },
+        // 箱数、计费重只在装箱卡标题写一次；没有装箱明细时才放这里（信息分工，UI-139 第 6 批 C14）
         {
           label: '箱数',
           value: sh.boxCount ? `${sh.boxCount} 箱` : undefined,
+          hidden: boxes.length > 0,
         },
         {
           label: '计费重',
           value: sh.boxCount ? kg(sh.chargeableWeight) : undefined,
+          hidden: boxes.length > 0,
         },
         {
           label: '承运商 · 运单号',
           value: sh.waybillNo
             ? `${sh.carrier ?? ''} ${sh.waybillNo}`
-            : sh.customerForwarder && sh.status === 2
-              ? sh.pickup
-                ? '客户安排取件'
-                : '客户安排'
-              : undefined,
+            : undefined,
+          // 交客户指定货代的没有运单号，说明行已写客户指定货代，这格不再写「客户安排」
+          hidden: !sh.waybillNo && sh.customerForwarder,
         },
         {
           label: sh.pickup
@@ -395,13 +397,9 @@ const ShipmentDetail: React.FC = () => {
         {
           label: '对账',
           value:
-            sh.status === 2
-              ? sh.customerForwarder
-                ? '不对账（交客户指定货代）'
-                : sh.reconciled
-                  ? '已对账'
-                  : '未对账'
-              : undefined,
+            sh.status === 2 ? (sh.reconciled ? '已对账' : '未对账') : undefined,
+          // 交客户指定货代的不对账，不再单占一格
+          hidden: sh.customerForwarder,
         },
         { label: '作废原因', value: sh.voidReason, hidden: !voided },
         // 原「出运信息」卡并入（运单号、日期、运费上面已有，只差面单与 CI / PL；P10、R25 方案 B）
@@ -519,14 +517,8 @@ const ShipmentDetail: React.FC = () => {
       </Card>
       {boxes.length > 0 && (
         <Card style={{ padding: 20, marginBottom: 16 }}>
-          <SectionTitle
-            extra={
-              <span style={{ fontSize: 12, color: palette.mute }}>
-                国际运费按计费重分到箱，再按货值分到型号行
-              </span>
-            }
-          >
-            装箱
+          <SectionTitle>
+            装箱 <HelpTip title="国际运费按计费重分到箱，再按货值分到型号行" />
             {sectionHint(
               `${sh.boxCount} 箱 · 计费重 ${kg(sh.chargeableWeight)}`,
             )}
@@ -572,7 +564,6 @@ const ShipmentDetail: React.FC = () => {
         }
         sub={
           <>
-            {sh.reconciled && '已对账 · '}
             {sh.pickup
               ? `客户指定货代 · ${sh.pickupLabel ?? '上门取件'} · `
               : sh.customerForwarder && '客户指定货代 · '}

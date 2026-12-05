@@ -26,6 +26,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -58,6 +59,7 @@ import {
   QuotationStatusPill,
   STATUS,
   STATUS_META,
+  STATUS_ORDER,
 } from './components';
 import { ListTextQuote } from './dialogs';
 import NewQuotationModal from './NewQuotationModal';
@@ -400,15 +402,6 @@ const QuotationList: React.FC = () => {
     </FilterField>
   );
 
-  /** 下拉选项后面带数量（统计卡片并入状态下拉，stat-cards.md） */
-  const withCount = (label: string, n?: number) =>
-    n ? `${label} · ${n}` : label;
-
-  const counts: Record<number, number | undefined> = {
-    [STATUS.DRAFT]: stats?.draftCount,
-    [STATUS.SENT]: stats?.sentCount,
-  };
-
   return (
     <div>
       {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」 */}
@@ -459,6 +452,7 @@ const QuotationList: React.FC = () => {
 
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
+          instant
           onSearch={searchNow}
           onReset={() => {
             form.resetFields();
@@ -494,16 +488,17 @@ const QuotationList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select(
-            'status',
-            '状态',
-            Object.entries(STATUS_META).map(([k, v]) => ({
-              value: Number(k),
-              label: withCount(v.label, counts[Number(k)]),
-            })),
-            // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => searchNow() },
-          )}
+          <FilterField label="状态">
+            <Form.Item name="status" noStyle>
+              <StatusSelect<number>
+                options={STATUS_ORDER.map((k) => ({
+                  value: k,
+                  label: STATUS_META[k].label,
+                  count: stats?.statusCounts?.[k],
+                }))}
+              />
+            </Form.Item>
+          </FilterField>
           <FilterField
             label="创建日期"
             span={2}

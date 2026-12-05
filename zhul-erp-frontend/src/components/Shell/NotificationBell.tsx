@@ -361,6 +361,7 @@ export const NotificationBell: React.FC = () => {
         styles={{ body: { paddingTop: 12 } }}
       >
         <Segmented<Tab>
+          aria-label="通知分类"
           value={tab}
           onChange={setTab}
           options={[

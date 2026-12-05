@@ -176,7 +176,7 @@ export const DeleteOrderModal: React.FC<{
             ? `先处理下面的单据，再回来删除${order.status === 1 ? '；或者改用「取消订单」' : ''}`
             : summary}
         </div>
-        {error && <div style={{ color: palette.red }}>{error}</div>}
+        {error && <div style={{ color: palette.redInk }}>{error}</div>}
         {!check && !error && <Skeleton active paragraph={{ rows: 2 }} />}
         {check?.level === 'DIRECT' && (
           <div

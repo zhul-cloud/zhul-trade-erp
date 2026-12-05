@@ -74,6 +74,9 @@ import DeferredList from './DeferredList';
 import ReviewDrawer from './ReviewDrawer';
 import TaskDetailDrawer from './TaskDetailDrawer';
 
+// lint-ui-ignore doc-columns: 询价看板的任务列表加右侧分配面板，是工作台布局，不是单据详情两栏
+const BOARD_COLUMNS = 'minmax(0, 1fr) 360px';
+
 const UNASSIGNED = 1;
 const SOURCING = 2;
 /** 已回价、业务员还没报价：可以看修改记录、调整采购成本价 */
@@ -311,6 +314,8 @@ const SourcingBoardPage: React.FC = () => {
 
           {/* 任务队列：各队列的操作不同，用视图页签（复审 S3） */}
           <ViewTabs
+            // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+            queue
             activeKey={String(tab)}
             onChange={(k) => {
               setTab(Number(k));
@@ -348,6 +353,7 @@ const SourcingBoardPage: React.FC = () => {
           />
           {/* 搜索区用公共 FilterCard，紧接视图页签拼成一张卡（D72，UI-117） */}
           <FilterCard
+            instant
             onSearch={() => setSearch(keyword.trim())}
             onReset={() => {
               setKeyword('');
@@ -415,9 +421,7 @@ const SourcingBoardPage: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: wide
-                ? 'minmax(0, 1fr) 360px'
-                : 'minmax(0, 1fr)',
+              gridTemplateColumns: wide ? BOARD_COLUMNS : 'minmax(0, 1fr)',
               gap: 20,
               alignItems: 'start',
             }}

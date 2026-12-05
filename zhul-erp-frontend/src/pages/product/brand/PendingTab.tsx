@@ -13,6 +13,7 @@ import { Lightbulb, Search } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { tableEmpty } from '@/components/EmptyState';
 import { SelectionCount } from '@/components/ListLayout';
+import { selectionLabels } from '@/components/TableColumns';
 import { formatDateTime } from '@/utils/format';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -292,6 +293,7 @@ const PendingTab: React.FC<{
         }}
       >
         <Segmented<Source>
+          aria-label="来源"
           value={source}
           onChange={setSource}
           options={[
@@ -330,6 +332,7 @@ const PendingTab: React.FC<{
         dataSource={rows}
         pagination={pager}
         rowSelection={{
+          ...selectionLabels((r: PendingBrand) => r.name),
           selectedRowKeys: selected,
           onChange: (keys) => setSelected(keys as string[]),
         }}

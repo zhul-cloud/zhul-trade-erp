@@ -67,7 +67,7 @@ export const HELP = {
   keyword:
     '可搜：商机编号；客户编号、名称、联系人、邮箱、WhatsApp。包含匹配，整段文字一起匹配',
   weekNew: '本周（周一起）首次接触的商机数',
-  monthValid: '本月首次接触的商机里，进入过 S3（有效）的比例',
+  monthValid: '本月首次接触的商机里，进入过「有效商机」阶段的比例',
 } as const;
 
 const OpportunityPage: React.FC = () => {
@@ -114,6 +114,7 @@ const OpportunityPage: React.FC = () => {
     opportunityApi
       .summary()
       .then(setSummary)
+      // lint-ui-ignore swallow-error: 页头汇总取不到时显示「—」，不影响列表
       .catch(() => setSummary(null));
   }, []);
 
@@ -356,6 +357,7 @@ const OpportunityPage: React.FC = () => {
       />
       <Form<FilterState> form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={reset}
           // 列宽 110：关键词、阶段、首次接触日期排一行
@@ -384,10 +386,7 @@ const OpportunityPage: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select('stage', '阶段', stageOptions, {
-            // 切换阶段立即查询（doc-list-unify 状态下拉的写法）
-            onChange: () => search(),
-          })}
+          {select('stage', '阶段', stageOptions)}
           <FilterField
             label="首次接触日期"
             span={2}

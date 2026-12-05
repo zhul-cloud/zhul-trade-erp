@@ -98,21 +98,24 @@ it('汇总行：本月实收、进行中（含各阶段）、本月订单、未�
   expect(summaryItem('进行中')).toContain('18');
   // 副文字收进帮助图标（D76，R35 方案 B）
   expect(
-    screen.getByRole('img', {
+    screen.getByRole('button', {
       name: /线上 CNY 120,300\.00 · 线下 CNY 266,120\.00/,
     }),
   ).toBeTruthy();
   expect(
-    screen.getByRole('img', {
+    screen.getByRole('button', {
       name: /待采购 5 · 已下单 7 · 已入库 3 · 已交货代 2 · 已出运 1 · 待验货 0/,
     }),
   ).toBeTruthy();
   expect(summaryItem('本月订单')).toMatch(/本月订单\s*26$/);
   expect(summaryItem('未指定采购员')).toMatch(/未指定采购员\s*3$/);
   // 口径放进帮助图标
-  expect(screen.getByRole('img', { name: HELP.monthCount })).toBeTruthy();
-  expect(screen.getByRole('img', { name: HELP.unassigned })).toBeTruthy();
-  expect(screen.getByRole('img', { name: HELP.keyword })).toBeTruthy();
+  expect(screen.getByRole('button', { name: HELP.monthCount })).toBeTruthy();
+  expect(screen.getByRole('button', { name: HELP.unassigned })).toBeTruthy();
+  // 搜索条件的帮助图标名称是「关键词说明」这类，口径正文是它的描述（UI-139 第 6 批）
+  expect(
+    screen.getByRole('button', { description: HELP.keyword }),
+  ).toBeTruthy();
 });
 
 /** 「进行中」各阶段的数量并入订单状态下拉；选了立即按该状态查询 */

@@ -323,11 +323,7 @@ describe('AiSettingsPage', () => {
     );
     renderPage();
     await screen.findByText('AI 可用');
-    expect(
-      screen.getByText(
-        '按顺序使用；排在前面的出问题时自动改用下一个，改用 API Key 时按该 Key 计费',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('改用 API Key 时按该 Key 计费')).toBeTruthy();
     expect(within(card('subscription:claude')).getByText('可用')).toBeTruthy();
     expect(
       within(card('subscription:openai')).getByText('不可用'),

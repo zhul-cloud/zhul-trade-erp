@@ -169,7 +169,8 @@ export const PayModal: React.FC<{
           ? `批量登记已付 · ${target?.length} 张 · ${formatAmount(sum, 'CNY')}`
           : `登记已付 · ${target?.[0].reimburseNo ?? ''} · ${formatAmount(target?.[0].totalAmount, 'CNY')}`
       }
-      okText={batch ? `确认已付（${target?.length} 张）` : '确认已付'}
+      // 按钮与打开它的「登记已付」同名（UI-139 第 6 批 C16）
+      okText={batch ? `登记已付（${target?.length} 张）` : '登记已付'}
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}
@@ -216,6 +217,7 @@ export const PayModal: React.FC<{
         <div>
           <FieldLabel required>付款方式</FieldLabel>
           <Segmented<number>
+            aria-label="付款方式"
             value={method}
             onChange={(m) => {
               setMethod(m);

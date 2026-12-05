@@ -12,7 +12,11 @@ import {
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
 import { classifyError, tableEmpty } from '@/components/EmptyState';
-import { MoreActions, PageHeader } from '@/components/ListLayout';
+import {
+  MoreActions,
+  PageHeader,
+  SummaryInline,
+} from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -20,7 +24,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { UnitPill, unitName, useBusinessUnits } from '@/utils/businessUnit';
+import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import {
   formatAmount,
   formatDateTime,
@@ -161,6 +165,8 @@ const FxSettlementDetail: React.FC = () => {
       : []),
   ];
 
+  // 折人民币（含手续费）= 入账 + 手续费，两项都是后端已按 HALF_UP 两位入库的数，这里只相加显示，不再舍入
+  const grossCny = Number(s.amountCny) + Number(s.feeAmountCny ?? 0);
   const info = (
     <>
       <InfoGrid
@@ -171,25 +177,30 @@ const FxSettlementDetail: React.FC = () => {
             value: unitName(bu, s.businessUnitId),
             hidden: !bu.enabled,
           },
-          { label: '币种', value: cur },
-          { label: '结汇金额', value: <b>{formatAmount(s.amount, cur)}</b> },
+          // 金额按算式排、结论放最后：结汇金额 × 汇率 ≈ 折人民币 − 手续费 = 入账；
+          // 精度：后端按 汇率 = 入账 ÷（结汇金额 − 手续费）算，汇率保留 6 位 HALF_UP，手续费折人民币按该汇率另行 HALF_UP 两位，
+          // 所以「结汇金额 × 汇率」只作参考、可能差几分，用约等号；后一个等号（折人民币 = 入账 + 手续费人民币）是精确的（复审补）
+          // 币种、入账账户、分摊笔数已在页头和分摊明细标题，不再重复（UI-139 第 6 批 C14、C1）
           {
-            label: '手续费',
-            value: `${formatAmount(s.feeAmount, cur)} · ${formatAmount(s.feeAmountCny, 'CNY')}`,
-            hidden: !hasFee,
+            label: '金额',
+            full: true,
+            value: (
+              <span style={num}>
+                {formatAmount(s.amount, cur)} × {formatRate(s.exchangeRate)}
+                {' ≈ '}
+                {hasFee && (
+                  <>
+                    {formatAmount(grossCny, 'CNY')} − 手续费{' '}
+                    {formatAmount(s.feeAmountCny, 'CNY')}
+                    {' = '}
+                  </>
+                )}
+                <b>入账 {formatAmount(s.amountCny, 'CNY')}</b>
+              </span>
+            ),
           },
-          { label: '结汇汇率', value: formatRate(s.exchangeRate) },
           {
-            label: '入账人民币',
-            value: <b>{formatAmount(s.amountCny, 'CNY')}</b>,
-          },
-          { label: '入账账户', value: s.bankAccountName },
-          {
-            label: '分摊',
-            value: `${allocations.length} 笔收款单`,
-          },
-          {
-            label: '作废',
+            label: '作废原因',
             value: (
               <>
                 {s.voidReason ?? ''}
@@ -214,15 +225,12 @@ const FxSettlementDetail: React.FC = () => {
         <SectionTitle
           extra={
             <b style={num}>
-              合计 {formatAmount(s.amount, cur)} ·{' '}
-              {formatAmount(
-                Number(s.amountCny) + Number(s.feeAmountCny ?? 0),
-                'CNY',
-              )}
+              合计{hasFee ? '（含手续费）' : ''} {formatAmount(s.amount, cur)} ·{' '}
+              {formatAmount(grossCny, 'CNY')}
             </b>
           }
         >
-          {valid ? '分摊明细' : '分摊明细（作废前）'}
+          {valid ? '分摊明细' : '分摊明细（作废前）'} {allocations.length} 笔
         </SectionTitle>
         <Table<Allocation>
           rowKey={(a) => a.receipt?.id ?? 0}
@@ -258,31 +266,39 @@ const FxSettlementDetail: React.FC = () => {
         }
         sub={
           <>
-            {bu.enabled && (
-              <>
-                <UnitPill info={bu} id={s.businessUnitId} /> ·{' '}
-              </>
-            )}
             {s.bankAccountName ?? '—'} · <UserName value={s.createBy} /> ·{' '}
             {formatDateTime(s.createTime).slice(0, 16)} 创建
           </>
         }
+        // 入账人民币放页头 SummaryInline 作视觉重心（UI-139 第 6 批 C14）
         extra={
-          valid &&
-          !!access['finance:fx:settle'] && (
-            <MoreActions
+          <>
+            <SummaryInline
               items={[
                 {
-                  key: 'void',
-                  label: '作废',
-                  icon: <CircleX size={16} />,
-                  danger: true,
-                  disabledReason: blocked || undefined,
+                  label: '入账人民币',
+                  value: s.amountCny,
+                  currency: 'CNY',
+                  sub: `结汇 ${formatAmount(s.amount, cur)}`,
                 },
               ]}
-              onClick={() => setVoiding(true)}
+              style={{ marginRight: 12 }}
             />
-          )
+            {valid && !!access['finance:fx:settle'] && (
+              <MoreActions
+                items={[
+                  {
+                    key: 'void',
+                    label: '作废',
+                    icon: <CircleX size={16} />,
+                    danger: true,
+                    disabledReason: blocked || undefined,
+                  },
+                ]}
+                onClick={() => setVoiding(true)}
+              />
+            )}
+          </>
         }
       />
       <DocColumns

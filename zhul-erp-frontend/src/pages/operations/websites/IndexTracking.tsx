@@ -360,7 +360,7 @@ export const IndexCardBody: React.FC<{
                 gap: 6,
                 marginTop: 4,
                 fontSize: 13,
-                color: palette.red,
+                color: palette.redInk,
               }}
             >
               <CircleAlert size={14} style={{ flex: 'none', marginTop: 3 }} />

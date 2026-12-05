@@ -263,6 +263,8 @@ export interface QuotationStats {
   monthWonNetProfitCny: number;
   monthAvgMargin?: number | null;
   monthBelowFloorCount: number;
+  /** 各状态的张数（状态值 → 张数） */
+  statusCounts?: Record<number, number>;
 }
 
 export interface QuotationQuery {

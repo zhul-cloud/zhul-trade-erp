@@ -803,11 +803,12 @@ export interface Team {
   exceptions: { total: number; items: TeamException[] };
 }
 
-/** 快速跟进结果：dateRule 为 NORMAL / TOMORROW / NO_REPLY */
+/** 快速跟进结果：dateRule 为 NORMAL / TOMORROW / NO_REPLY；界面只显示 advanceToName，advanceTo 码只做判断 */
 export interface QuickResult {
   code: string;
   label: string;
   advanceTo?: string;
+  advanceToName?: string;
   dateRule: 'NORMAL' | 'TOMORROW' | 'NO_REPLY';
 }
 

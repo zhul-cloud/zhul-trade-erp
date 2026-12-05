@@ -23,6 +23,9 @@ export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   6: { label: '部分成交', tone: 'green' },
 };
 
+/** 状态下拉的顺序：按业务先后，不按枚举值（部分成交在已成交前、已作废最后） */
+export const STATUS_ORDER = [1, 2, 6, 3, 4, 5] as const;
+
 export const CHANNEL = { TEXT: 1, EXCEL: 2, PDF: 3, IMAGE: 4 } as const;
 
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'RUB', 'CNY'];

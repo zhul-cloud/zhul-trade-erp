@@ -15,7 +15,11 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
-import { MoreActions, PageHeader } from '@/components/ListLayout';
+import {
+  MoreActions,
+  PageHeader,
+  SummaryInline,
+} from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -140,16 +144,6 @@ const RefundDetail: React.FC = () => {
             hidden: !f.payeeAccount,
           },
           {
-            label: '金额',
-            value: formatAmount(f.amount, cur),
-          },
-          // 原币是人民币时和「金额」相同，不再显示（UI-139 C14）
-          {
-            label: '人民币',
-            value: `${formatAmount(f.amountCny, 'CNY')} · 汇率 ${formatRate(f.exchangeRate)}`,
-            hidden: cur === 'CNY',
-          },
-          {
             label: '所属事业部',
             value: unitName(bu, f.businessUnitId),
             hidden: !bu.enabled,
@@ -164,9 +158,7 @@ const RefundDetail: React.FC = () => {
     <>
       {showItems && (
         <Card style={{ padding: 20, marginBottom: 16 }}>
-          <SectionTitle extra={<b>合计 {formatAmount(f.amount, cur)}</b>}>
-            明细
-          </SectionTitle>
+          <SectionTitle>明细</SectionTitle>
           <Table<RefundRequestItem>
             rowKey={(x) => `${x.id}`}
             size="middle"
@@ -212,25 +204,42 @@ const RefundDetail: React.FC = () => {
             {formatDateTime(f.createTime).slice(0, 16)} 创建
           </>
         }
+        // 退款金额放页头 SummaryInline 作视觉重心，基本信息和明细标题不再重复（UI-139 第 6 批 C14）；
         // 作废收进「更多」；迁移数据不能作废，原因写在菜单项里
         extra={
-          valid &&
-          !!access['finance:refund:edit'] && (
-            <MoreActions
+          <>
+            <SummaryInline
               items={[
                 {
-                  key: 'void',
-                  label: '作废',
-                  icon: <CircleX size={16} />,
-                  danger: true,
-                  disabledReason: f.migrated
-                    ? '历史迁移数据不能修改'
-                    : undefined,
+                  label: withdraw ? '提现金额' : '退款金额',
+                  value: f.amount,
+                  currency: cur,
+                  // 原币是人民币时和金额相同，不写（UI-139 C14）
+                  sub:
+                    cur === 'CNY'
+                      ? undefined
+                      : `折 ${formatAmount(f.amountCny, 'CNY')} · 汇率 ${formatRate(f.exchangeRate)}`,
                 },
               ]}
-              onClick={() => setVoiding(true)}
+              style={{ marginRight: 12 }}
             />
-          )
+            {valid && !!access['finance:refund:edit'] && (
+              <MoreActions
+                items={[
+                  {
+                    key: 'void',
+                    label: '作废',
+                    icon: <CircleX size={16} />,
+                    danger: true,
+                    disabledReason: f.migrated
+                      ? '历史迁移数据不能修改'
+                      : undefined,
+                  },
+                ]}
+                onClick={() => setVoiding(true)}
+              />
+            )}
+          </>
         }
       />
       <DocColumns

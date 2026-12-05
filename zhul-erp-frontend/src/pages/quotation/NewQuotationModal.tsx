@@ -298,7 +298,7 @@ const ByInquiryPanel: React.FC<{
       )}
 
       {error && (
-        <div style={{ color: palette.red, margin: '16px 0' }}>
+        <div style={{ color: palette.redInk, margin: '16px 0' }}>
           {error}{' '}
           <button
             type="button"
@@ -399,7 +399,7 @@ const ByInquiryPanel: React.FC<{
                       fontSize: 13,
                       color:
                         r.pricedCount >= r.itemCount
-                          ? palette.green
+                          ? palette.greenInk
                           : palette.sub,
                       fontVariantNumeric: 'tabular-nums',
                     }}
@@ -412,7 +412,7 @@ const ByInquiryPanel: React.FC<{
                       fontSize: 12,
                       color:
                         dl.tone === 'red'
-                          ? palette.red
+                          ? palette.redInk
                           : dl.tone === 'orange'
                             ? palette.orange
                             : palette.mute,
@@ -571,7 +571,7 @@ const ItemRow: React.FC<{
             已在报价单 {item.draftQuotationNo} 草稿中
           </span>
         ) : item.quoted ? (
-          <span style={{ color: palette.info }}>已报过价</span>
+          <span style={{ color: palette.infoInk }}>已报过价</span>
         ) : item.noStock ? (
           <span style={{ color: palette.orange }}>无货，报价单上标明无货</span>
         ) : item.pendingAsNoStock ? (
@@ -747,7 +747,7 @@ export const PickItemsPanel: React.FC<{
       )}
 
       {error && (
-        <div style={{ color: palette.red, margin: '16px 0' }}>
+        <div style={{ color: palette.redInk, margin: '16px 0' }}>
           {error}
           <button
             type="button"
@@ -1164,6 +1164,7 @@ const NewQuotationModal: React.FC<{
           {step === 'pick' && (
             <>
               <Segmented<Mode>
+                aria-label="新建方式"
                 value={mode}
                 onChange={switchMode}
                 options={[
@@ -1197,9 +1198,6 @@ const NewQuotationModal: React.FC<{
           </div>
         ) : step === 'choose' ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 12, color: palette.mute }}>
-              从询盘单详情点「去报价」时不经过这一步，直接按询盘报价（有型号还在询价时先选型号）
-            </span>
             <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
               <Button onClick={onClose}>取消</Button>
               <Button type="primary" onClick={() => setStep('pick')}>
@@ -1217,7 +1215,9 @@ const NewQuotationModal: React.FC<{
                     : '先选客户，再勾选要报价的型号')}
               </div>
               {overLimit && (
-                <div style={{ fontSize: 12, color: palette.red, marginTop: 2 }}>
+                <div
+                  style={{ fontSize: 12, color: palette.redInk, marginTop: 2 }}
+                >
                   一次最多生成 {BATCH_LIMIT} 张，请分批生成
                 </div>
               )}
@@ -1243,6 +1243,7 @@ const NewQuotationModal: React.FC<{
             >
               {mode === 'inquiry' && inquiries.length > 1 && (
                 <Segmented<'split' | 'merge'>
+                  aria-label="多张询盘的报价方式"
                   value={split ? 'split' : 'merge'}
                   onChange={(v) => setSplit(v === 'split')}
                   options={[
@@ -1286,25 +1287,14 @@ const NewQuotationModal: React.FC<{
                 key: 'inquiry',
                 icon: <Inbox size="1em" />,
                 title: '按询盘报价',
-                description:
-                  '从还没报价的询盘里选，带入询盘里全部已回价的型号。适合把待报价的询盘一个个报掉。',
-                points: [
-                  '可报价的询盘排在最前，其次是询价中',
-                  '同一客户的多个询盘可以一次各生成一张，也可以合并成一张',
-                  '询价中的询盘先报已回价的型号，其余回价后再报',
-                ],
+                // 每个选项只留一句话，细节在下一步里自然看得到（UI-139 第 6 批 N4：原来每项一段说明加 3 条要点）
+                description: '把待报价的询盘逐个报掉，同一客户可合并成一张',
               },
               {
                 key: 'items',
                 icon: <List size="1em" />,
                 title: '挑选型号报价',
-                description:
-                  '先选客户，再从他的多个询盘里挑型号组合成一张报价单。适合客户只要其中几个型号，或要跨询盘合并。',
-                points: [
-                  '按型号或询盘编号搜索',
-                  '询盘多时分批加载、折叠展示',
-                  '已报过、已在草稿里的型号会提示',
-                ],
+                description: '只报客户要的几个型号，可跨询盘合并',
               },
             ]}
           />

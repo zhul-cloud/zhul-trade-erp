@@ -155,12 +155,12 @@ export const DueText: React.FC<{ date?: string; prefix?: boolean }> = ({
   prefix,
 }) => {
   const { palette } = useAppTheme();
-  if (!date) return <span style={{ color: palette.red }}>未安排</span>;
+  if (!date) return <span style={{ color: palette.redInk }}>未安排</span>;
   const days = dayjs().startOf('day').diff(dayjs(date), 'day');
   const md = dayjs(date).format('MM-DD');
   if (days > 0)
     return (
-      <span style={{ color: palette.red }}>
+      <span style={{ color: palette.redInk }}>
         {prefix ? `${md} · ` : ''}逾期 {days} 天
       </span>
     );

@@ -46,7 +46,7 @@ const Block: React.FC<{ label: string; value?: string }> = ({
         style={{
           marginTop: 4,
           fontSize: 13,
-          color: value ? palette.ink : palette.red,
+          color: value ? palette.ink : palette.redInk,
           wordBreak: 'break-word',
         }}
       >
@@ -63,6 +63,7 @@ export const LangSwitch: React.FC<{
 }> = ({ langs, value, onChange }) =>
   langs.length > 1 ? (
     <Segmented<string>
+      aria-label="预览语言"
       value={value}
       onChange={onChange}
       options={langs.map((l) => ({
@@ -81,7 +82,9 @@ export const MediaStrip: React.FC<{ p: Preview; size?: number }> = ({
   const photos = p.data.photos ?? [];
   const videos = p.data.videos ?? [];
   if (!photos.length && !videos.length)
-    return <div style={{ fontSize: 13, color: palette.red }}>没有任何图片</div>;
+    return (
+      <div style={{ fontSize: 13, color: palette.redInk }}>没有任何图片</div>
+    );
   const box: React.CSSProperties = {
     width: size,
     height: size,
@@ -261,7 +264,7 @@ export const Checks: React.FC<{ p: Preview }> = ({ p }) => {
   const { palette } = useAppTheme();
   if (!p.blockers.length && !p.warnings.length)
     return (
-      <div style={{ color: palette.green, fontSize: 13 }}>
+      <div style={{ color: palette.greenInk, fontSize: 13 }}>
         <CircleCheck size="1em" /> 检查通过
       </div>
     );
@@ -284,7 +287,7 @@ export const Checks: React.FC<{ p: Preview }> = ({ p }) => {
     <div style={{ display: 'grid', gap: 8 }}>
       {p.blockers.length > 0 && (
         <>
-          <div style={{ display: 'flex', fontSize: 12, color: palette.red }}>
+          <div style={{ display: 'flex', fontSize: 12, color: palette.redInk }}>
             <span style={{ flex: 1 }}>
               阻断 {p.blockers.length} · 处理后才能发布
             </span>
@@ -442,7 +445,7 @@ export const SiteDataCard: React.FC<{
         {label('站点品类')}
         <span style={value}>
           {p.siteCategory || (
-            <span style={{ fontFamily: 'inherit', color: palette.red }}>
+            <span style={{ fontFamily: 'inherit', color: palette.redInk }}>
               没有对照
             </span>
           )}
@@ -553,7 +556,7 @@ export const ChangeTable: React.FC<{ changes: Change[] }> = ({ changes }) => {
             style={{
               fontFamily: MONO,
               fontSize: 12,
-              color: palette.red,
+              color: palette.redInk,
               overflowWrap: 'anywhere',
             }}
           >
@@ -564,7 +567,7 @@ export const ChangeTable: React.FC<{ changes: Change[] }> = ({ changes }) => {
             style={{
               fontFamily: MONO,
               fontSize: 12,
-              color: palette.green,
+              color: palette.greenInk,
               overflowWrap: 'anywhere',
             }}
           >

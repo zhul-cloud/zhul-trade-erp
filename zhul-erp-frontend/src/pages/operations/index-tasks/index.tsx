@@ -26,6 +26,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/components/UserName';
 import {
   LANGUAGES,
@@ -83,6 +84,13 @@ const canRepush = (r: IndexRecord) =>
 const canIndex = (r: IndexRecord) => r.status !== ST.indexed;
 
 /** 运营管理 → 收录任务：独立站链接在 Google、Bing、Yandex 的提交与收录 */
+/** 工作队列页签每行的主动作文字（操作列按它留宽度） */
+const QUEUE_PRIMARY: Partial<Record<string, string>> = {
+  google_pending: '标为已提交',
+  confirm: '标为已收录',
+  failed: '重新推送',
+};
+
 const IndexTasksPage: React.FC = () => {
   const { message, modal } = App.useApp();
   const { palette } = useAppTheme();
@@ -366,29 +374,36 @@ const IndexTasksPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      // 「Google 待提交」是工作队列（复制链接 → 去 Search Console 提交 → 回来标记）：
-      // 每行的主要动作「标为已提交」用带文字的按钮，不用先勾选再点批量按钮（UI-139 C9）
-      width: rowActionsWidth(
-        3,
-        tab === 'google_pending' && canEdit ? '标为已提交' : undefined,
-      ),
+      // 工作队列页签每行的主要动作用带文字的按钮，不藏进「更多」、不用先勾选再点批量（UI-139 C9、第 6 批）：
+      // Google 待提交「标为已提交」，待确认收录「标为已收录」，推送失败「重新推送」
+      width: rowActionsWidth(3, (canEdit && QUEUE_PRIMARY[tab]) || undefined),
       fixed: 'right',
       render: (_, r) => (
         <RowActions
           primary={
-            tab === 'google_pending' &&
             canEdit &&
-            r.engine === 'google' &&
-            r.status === ST.pending && {
-              key: 'submit',
-              label: '标为已提交',
-              loading: submitting === r.id,
-              onClick: () => submitOne(r),
-            }
+            (tab === 'google_pending'
+              ? r.engine === 'google' &&
+                r.status === ST.pending && {
+                  key: 'submit',
+                  label: '标为已提交',
+                  loading: submitting === r.id,
+                  onClick: () => submitOne(r),
+                }
+              : tab === 'confirm'
+                ? canIndex(r) && {
+                    key: 'indexed',
+                    label: '标为已收录',
+                    onClick: () => onMore(r, 'indexed'),
+                  }
+                : tab === 'failed' &&
+                  canRepush(r) && {
+                    key: 'repush',
+                    label: '重新推送',
+                    onClick: () => onMore(r, 'repush'),
+                  })
           }
-          primarySlot={
-            tab === 'google_pending' && canEdit ? '标为已提交' : undefined
-          }
+          primarySlot={(canEdit && QUEUE_PRIMARY[tab]) || undefined}
           inline={[
             {
               key: 'copy',
@@ -418,16 +433,19 @@ const IndexTasksPage: React.FC = () => {
           more={
             canEdit
               ? [
-                  canRepush(r) && {
-                    key: 'repush',
-                    label: '重新推送',
-                    icon: <Send size={16} />,
-                  },
-                  canIndex(r) && {
-                    key: 'indexed',
-                    label: '标为已收录',
-                    icon: <CircleCheck size={16} />,
-                  },
+                  // 已是本页签主动作的不在「更多」里重复
+                  tab !== 'failed' &&
+                    canRepush(r) && {
+                      key: 'repush',
+                      label: '重新推送',
+                      icon: <Send size={16} />,
+                    },
+                  tab !== 'confirm' &&
+                    canIndex(r) && {
+                      key: 'indexed',
+                      label: '标为已收录',
+                      icon: <CircleCheck size={16} />,
+                    },
                   (r.status === ST.indexed ||
                     (r.engine === 'google' && r.status === ST.submitted)) && {
                     key: 'undo',
@@ -499,6 +517,8 @@ const IndexTasksPage: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={tab}
         onChange={(k) => {
           setTab(k as IndexTab);
@@ -512,6 +532,7 @@ const IndexTasksPage: React.FC = () => {
         }))}
       />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={reset}
         moreCount={[query.lang, query.pageType].filter(Boolean).length}
@@ -668,6 +689,7 @@ const IndexTasksPage: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             rowSelection={{
+              ...selectionLabels((r: IndexRecord) => r.url),
               selectedRowKeys: selected.map((s) => s.id),
               onChange: (_, rs) => setSelected(rs),
             }}

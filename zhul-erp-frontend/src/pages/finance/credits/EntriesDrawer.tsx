@@ -1,8 +1,8 @@
 import { history } from '@umijs/max';
-import { App, Button, Drawer, Skeleton } from 'antd';
+import { Button, Drawer, Skeleton } from 'antd';
 import { Pencil, Send } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { EmptyState } from '@/components/EmptyState';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/sales/service';
@@ -38,14 +38,17 @@ const EntriesDrawer: React.FC<{
   /** 刷新计数：外部操作完成后递增以重新加载 */
   version?: number;
 }> = ({ account, open, onClose, readOnly, onWithdraw, onAdjust, version }) => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [rows, setRows] = useState<CreditEntry[] | null>(null);
+  /** 流水取失败：抽屉里写原因加重试，不弹提示后显示「还没有流水」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!open || !account) return undefined;
     const { live, cancel } = liveRequests();
     setRows(null);
+    setError(undefined);
     live(
       creditApi.entries(
         account.customerId,
@@ -55,11 +58,12 @@ const EntriesDrawer: React.FC<{
     )
       .then(setRows)
       .catch((e) => {
-        message.error(readBizError(e).message);
         setRows([]);
+        setError(readBizError(e).message);
       });
     return cancel;
-  }, [open, account, message, version]);
+    // retry 只用来触发重新取数
+  }, [open, account, version, retry]);
 
   const cur = account?.currencyCode ?? 'USD';
   const box = (label: string, value: React.ReactNode, color: string) => (
@@ -139,7 +143,13 @@ const EntriesDrawer: React.FC<{
             </div>
           )}
           <div style={{ fontWeight: 600, color: palette.ink }}>流水</div>
-          {!rows ? (
+          {error ? (
+            <ErrorState
+              compact
+              message={error}
+              onRetry={() => setRetry((n) => n + 1)}
+            />
+          ) : !rows ? (
             <Skeleton active />
           ) : rows.length === 0 ? (
             <EmptyState compact title="还没有流水" />

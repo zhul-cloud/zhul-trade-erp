@@ -1,11 +1,12 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Button, Input, Select, Table } from 'antd';
+import { Button, Input, Table } from 'antd';
 import { Eye, History, Plus, Search, Settings } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -291,16 +292,21 @@ const WebsitesPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
+          <StatusSelect<number>
             value={status}
             onChange={setStatus}
-            placeholder="全部"
             options={[
-              { value: 1, label: '启用' },
-              { value: 0, label: '停用' },
+              {
+                value: 1,
+                label: '启用',
+                count: rows.filter((r) => r.status === 1).length,
+              },
+              {
+                value: 0,
+                label: '停用',
+                count: rows.filter((r) => r.status === 0).length,
+              },
             ]}
-            aria-label="状态"
           />
         </FilterField>
       </FilterCard>

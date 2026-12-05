@@ -11,6 +11,7 @@ export const FoldToggle: React.FC<{
   onChange: (m: 'open' | 'fold') => void;
 }> = ({ mode, onChange }) => (
   <Segmented
+    aria-label="展开方式"
     size="small"
     value={mode}
     onChange={(v) => onChange(v as 'open' | 'fold')}

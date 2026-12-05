@@ -25,7 +25,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { FormSections, useFormMissing } from '@/components/FormSections';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { ReasonButton } from '@/components/ReasonButton';
@@ -45,6 +45,7 @@ import {
   CJK_PATTERN,
   CURRENCY_OPTIONS,
   CUSTOMER_CODE_PATTERN,
+  defaultDestination,
   ENGLISH_ONLY_MESSAGE,
   INCOTERMS,
   INDUSTRY_OPTIONS,
@@ -53,6 +54,7 @@ import {
   PAYMENT_WITH_DAYS,
   PAYMENT_WITH_DEPOSIT,
   PHONE_PATTERN,
+  placeIsDestination,
   ROLE_OPTIONS,
   SHIPPING_OPTIONS,
 } from './constants';
@@ -212,7 +214,8 @@ const toPayload = (
   creditLimit: v.creditLimit || null,
   creditCurrency: v.creditLimit ? (v.creditCurrency ?? '') : '',
   shippingMethod: v.shippingMethod ?? 0,
-  destinationPort: text(v.destinationPort),
+  // C、D 组术语时目的港就是术语地点（用户决定 10），两处不再各存一份
+  destinationPort: text(defaultDestination(v) ?? ''),
   status: v.status,
   parties,
 });
@@ -631,9 +634,10 @@ const CustomerFormPage: React.FC = () => {
                 <Form.Item
                   name="customerCode"
                   label="客户编码"
+                  // 编辑时锁形图标已说明不能改，不再写「创建后不可修改」（UI-139 第 6 批 N4）
                   extra={
                     editing
-                      ? '创建后不可修改'
+                      ? undefined
                       : '仅字母和数字，最多 20 位；留空则自动生成'
                   }
                   rules={
@@ -642,7 +646,7 @@ const CustomerFormPage: React.FC = () => {
                       : [
                           {
                             pattern: CUSTOMER_CODE_PATTERN,
-                            message: '客户编码只能包含字母和数字，最多20位',
+                            message: '客户编码只能包含字母和数字，最多 20 位',
                           },
                         ]
                   }
@@ -795,8 +799,12 @@ const CustomerFormPage: React.FC = () => {
                   bu.units.length > 1 && (
                     <Form.Item
                       name="businessUnitId"
-                      label="所属事业部"
-                      extra="负责人属于事业部时按负责人的事业部；负责人在共享中台或总经办时按这里的选择"
+                      label={
+                        <>
+                          所属事业部
+                          <HelpTip title="负责人属于事业部时按负责人的事业部；负责人在共享中台或总经办时按这里的选择" />
+                        </>
+                      }
                       rules={[{ required: true, message: '请选择所属事业部' }]}
                     >
                       <UnitSelect info={bu} />
@@ -909,9 +917,13 @@ const CustomerFormPage: React.FC = () => {
                 </Form.Item>
                 <Form.Item
                   name="contactNameCn"
-                  label="中文名"
+                  label={
+                    <>
+                      中文名
+                      <HelpTip title="可点「AI 翻译」当场翻译；留空保存后也会自动翻译，只在系统内显示" />
+                    </>
+                  }
                   rules={[{ max: 100 }]}
-                  extra="可点「AI 翻译」当场翻译；留空保存后也会自动翻译，只在系统内显示"
                 >
                   <Input
                     placeholder="留空自动翻译"
@@ -989,7 +1001,11 @@ const CustomerFormPage: React.FC = () => {
                 <Form.Item
                   name="incotermPlace"
                   label="术语地点"
-                  extra="FOB 填装运港；CIF、DAP 等填目的港或目的地"
+                  extra={
+                    placeIsDestination(incoterm)
+                      ? '就是目的港或目的地，不用另填目的港'
+                      : 'FOB 填装运港，FCA 填交货地点，EXW 填工厂所在地'
+                  }
                   rules={[
                     {
                       required: !!incoterm,
@@ -1043,8 +1059,13 @@ const CustomerFormPage: React.FC = () => {
                   </Form.Item>
                 )}
                 <Form.Item
-                  label="信用额度"
-                  extra="金额和币种需同时填写；当前只做记录，不做超限管控"
+                  // 「金额和币种需同时填写」交给校验；「只做记录」是背景口径，收进帮助图标（UI-139 第 6 批 N4）
+                  label={
+                    <>
+                      信用额度
+                      <HelpTip title="当前只做记录，不做超限管控" />
+                    </>
+                  }
                 >
                   <Space.Compact block>
                     <Form.Item name="creditLimit" noStyle>
@@ -1077,13 +1098,16 @@ const CustomerFormPage: React.FC = () => {
                     </Form.Item>
                   </Space.Compact>
                 </Form.Item>
-                <Form.Item
-                  name="destinationPort"
-                  label="目的港"
-                  rules={[{ max: 100 }]}
-                >
-                  <Input placeholder="如 Hamburg" maxLength={100} />
-                </Form.Item>
+                {/* C、D 组术语的地点就是目的港，只在 E、F 组时单独填（用户决定 10） */}
+                {!placeIsDestination(incoterm) && (
+                  <Form.Item
+                    name="destinationPort"
+                    label="目的港"
+                    rules={[{ max: 100 }]}
+                  >
+                    <Input placeholder="如 Hamburg" maxLength={100} />
+                  </Form.Item>
+                )}
               </div>
               <Callout>
                 以上为默认值，创建报价单、PI、合同时自动带出，可在单据上修改；修改这里不影响已生成的单据。
@@ -1177,6 +1201,7 @@ const CustomerFormPage: React.FC = () => {
         open={drawer.open}
         initial={drawer.index !== undefined ? parties[drawer.index] : undefined}
         registration={registration}
+        defaultPort={defaultDestination(form.getFieldsValue(true))}
         copyOnOpen={copyOnOpen}
         onCopied={() => setCopyOnOpen(false)}
         onClose={() => {

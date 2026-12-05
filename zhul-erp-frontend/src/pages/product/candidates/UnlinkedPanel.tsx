@@ -15,6 +15,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
@@ -527,6 +528,7 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
     <>
       {/* 照「候选审核」视图套列表骨架：搜索条件区 + 主卡（结果数 / 已选、批量操作）；是否已标记是状态，放状态下拉 */}
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -548,6 +550,7 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
           />
         </FilterField>
         <FilterField label="状态">
+          {/* lint-ui-ignore status-select: 待关联、已标为不是商品是两堆互不相交的数据，后端分开取，没有「全部」 */}
           <Select<'open' | 'marked'>
             value={marked ? 'marked' : 'open'}
             onChange={(v) => {
@@ -657,6 +660,9 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             rowSelection={{
+              ...selectionLabels(
+                (g: UnlinkedGroup) => `${g.brand ?? ''} ${g.model}`,
+              ),
               selectedRowKeys: selected.map((g) => g.key),
               preserveSelectedRowKeys: true,
               onChange: (_, picked) => setSelected(picked),

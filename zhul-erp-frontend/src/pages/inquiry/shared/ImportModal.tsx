@@ -284,7 +284,7 @@ const ImportModal: React.FC<{
                       fontSize: 12,
                       color: f.rows.some(unresolved)
                         ? palette.orange
-                        : palette.green,
+                        : palette.greenInk,
                     }}
                   >
                     {f.rows.filter((r) => !unresolved(r) && !r.ignored).length}{' '}
@@ -481,7 +481,7 @@ const ImportModal: React.FC<{
                 padding: '10px 12px',
                 borderRadius: 10,
                 background: palette.redSoft,
-                color: palette.red,
+                color: palette.redInk,
                 fontSize: 12,
               }}
             >

@@ -339,7 +339,7 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
             aria-label="平台手续费"
           />
           {feeError && (
-            <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: palette.redInk, marginTop: 4 }}>
               平台手续费不能超过付款金额
             </div>
           )}
@@ -434,6 +434,7 @@ export const ClaimReceiptModal = <T extends ReceiptResult>({
         setRows(list);
         setSelected(list[0]?.id);
       })
+      // lint-ui-ignore swallow-error: 失败时已按后端原因弹提示，可认领列表为空
       .catch((e) => {
         setRows([]);
         message.error(readBizError(e).message);

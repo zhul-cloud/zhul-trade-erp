@@ -1,9 +1,9 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, DatePicker, Segmented, Table } from 'antd';
+import { DatePicker, Segmented, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import {
   CardTitle,
   FilterCard,
@@ -16,6 +16,7 @@ import { PATHS } from '@/pages/inquiry/shared/constants';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import { type NoStockGroup, type NoStockStats, noStockApi } from './service';
 
@@ -40,25 +41,33 @@ const delta = (cur?: number | null, prev?: number | null, points = false) => {
 
 /** 询价统计 → 无货分析：按周 / 按月看询价过的型号里无货的品牌、品类与走势（原型 V3） */
 const NoStockPanel: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [period, setPeriod] = useState<'WEEK' | 'MONTH'>('WEEK');
   const [day, setDay] = useState<Dayjs>(dayjs());
   const [data, setData] = useState<NoStockStats>();
   const [loading, setLoading] = useState(true);
 
+  /** 取失败的原因：表格里写原因加重试，不说成「期间内没有…」；切期间只认最后一次请求（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
-      setData(
-        await noStockApi.stats({ period, date: day.format('YYYY-MM-DD') }),
-      );
+      const res = await noStockApi.stats({
+        period,
+        date: day.format('YYYY-MM-DD'),
+      });
+      if (current()) setData(res);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setData(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [period, day, message]);
+  }, [period, day, latest]);
 
   useEffect(() => {
     load();
@@ -189,7 +198,9 @@ const NoStockPanel: React.FC = () => {
             pagination={false}
             scroll={{ x: tableScrollX(cols), y: 400 }}
             locale={{
-              emptyText: tableEmpty(`这${unit}没有无货的型号`, loading),
+              emptyText: error
+                ? listEmpty({ error, onRetry: load })
+                : tableEmpty(`这${unit}没有无货的型号`, loading),
             }}
           />
         </MainCard>
@@ -203,6 +214,7 @@ const NoStockPanel: React.FC = () => {
       <FilterCard>
         <FilterField label="周期">
           <Segmented
+            aria-label="周期"
             value={period}
             onChange={(v) => setPeriod(v as 'WEEK' | 'MONTH')}
             options={[

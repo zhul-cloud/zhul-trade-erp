@@ -398,6 +398,7 @@ const PaymentRecords: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={() => apply({})}
         onReset={() => {
           const f = initial();

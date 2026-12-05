@@ -5,8 +5,12 @@ import { createContext, useContext } from 'react';
  * 高度档含卡外标题：S 180（卡 144，等于一排数字卡）、M 340（卡 304，等于两排数字卡）；
  * 组件按自己的档设计内容（列表限条数加「查看全部」，卡内不滚动）。
  */
-export type Tier = 'S' | 'M';
-export const TIER_HEIGHT: Record<Tier, number> = { S: 180, M: 340 };
+export type Tier = 'S' | 'M' | 'E';
+/**
+ * E 为整块没有数据、折成一行空态的组件（用户决定 4，UI-139 第 6 批）：高度随内容，
+ * 和有数据的组件档位不同，不同行；相邻的空组件配成一行。
+ */
+export const TIER_HEIGHT: Record<Tier, number> = { S: 180, M: 340, E: 0 };
 
 type Size = { span: number; tier?: Tier };
 
@@ -81,8 +85,12 @@ const sizeOf = (w: BoardWidget, keys: Set<string>): Size => {
 
 /**
  * 按模板顺序装行：放不下或高度档不同就换行；一行没占满时最后一个组件补满整行（落单的组件改整行宽，不留空洞）。
+ * empty 为整块没有数据的组件，按 E 档装行（折成一行空态，不占原档高度）。
  */
-export const layoutRows = (widgets: BoardWidget[]): LaidOut[][] => {
+export const layoutRows = (
+  widgets: BoardWidget[],
+  empty?: ReadonlySet<string>,
+): LaidOut[][] => {
   const keys = new Set(widgets.map((w) => w.key));
   const rows: LaidOut[][] = [];
   let row: LaidOut[] = [];
@@ -95,7 +103,8 @@ export const layoutRows = (widgets: BoardWidget[]): LaidOut[][] => {
     used = 0;
   };
   for (const w of widgets) {
-    const s = sizeOf(w, keys);
+    const own = sizeOf(w, keys);
+    const s: Size = empty?.has(w.key) ? { ...own, tier: 'E' } : own;
     const span = Math.min(12, Math.max(1, s.span));
     // 放不下，或高度档不同（同档才配成一行，D18），就换行
     const rowTier = row.find((x) => x.tier)?.tier;
@@ -117,6 +126,11 @@ export const rowMinHeight = (row: LaidOut[]) =>
  */
 export const UnitContext = createContext<number | undefined>(undefined);
 export const useBoardUnit = () => useContext(UnitContext);
+
+/** 组件告诉看板自己是不是整块没有数据（WidgetCard 的 empty），看板据此重新装行 */
+export const WidgetEmptyContext = createContext<
+  ((empty: boolean) => void) | undefined
+>(undefined);
 
 /** 当前看板上有哪些组件（经营概览要知道有没有主角卡） */
 export const BoardContext = createContext<Set<string>>(new Set());
