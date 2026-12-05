@@ -103,7 +103,8 @@ class InventoryPeriodContractTest extends SalesContractSupport {
         assertTrue(d.path("closable").asBoolean(), "差异不算前提条件，按钮仍可点，由确认框拦");
 
         String msg = fail(close(m1)).path("message").asText();
-        assertTrue(msg.contains("CNY 3.50") && msg.contains("CNY 0.00") && msg.contains("已核对差异，仍要结账"), msg);
+        // 金额带正负号，和前端 signedCny 同一写法
+        assertTrue(msg.contains("CNY +3.50") && msg.contains("CNY 0.00") && msg.contains("已核对差异，仍要结账"), msg);
         assertEquals("未结账", ok(call(get(P + "/" + m1), admin)).path("statusName").asText());
         assertTrue(fail(call(json(post(P + "/" + m1 + "/close"), "{\"stockGapChecked\":false}"), admin))
                 .path("message").asText().contains("不一致"));
