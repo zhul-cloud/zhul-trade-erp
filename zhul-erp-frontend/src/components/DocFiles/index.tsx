@@ -436,6 +436,10 @@ export const DocFilesCard: React.FC<{
   onChanged: () => void;
   groups?: DocFileGroup[];
   filesLockedReason?: string;
+  /** 备注在这张单据上的叫法（如其他收入叫「说明」），标题、读屏名、提示都跟着用（UI-139 第 7 批） */
+  remarkLabel?: string;
+  /** 备注必填：内容为空时「保存」置灰并就地提示 */
+  remarkRequired?: boolean;
   style?: React.CSSProperties;
 }> = ({
   ownerType,
@@ -449,6 +453,8 @@ export const DocFilesCard: React.FC<{
   onChanged,
   groups,
   filesLockedReason,
+  remarkLabel = '备注',
+  remarkRequired,
   style,
 }) => {
   const { palette } = useAppTheme();
@@ -528,9 +534,13 @@ export const DocFilesCard: React.FC<{
   );
   const canUpload = (g: DocFileGroup) =>
     g.editable && g.files.length < DOC_FILE_MAX;
+  const remarkEmpty =
+    !!remarkRequired && editing !== undefined && !editing.trim();
   const saveRemark = async () => {
     setSaving(true);
-    if (await run(() => onRemark((editing ?? '').trim()), '备注已保存'))
+    if (
+      await run(() => onRemark((editing ?? '').trim()), `${remarkLabel}已保存`)
+    )
       setEditing(undefined);
     setSaving(false);
   };
@@ -595,7 +605,7 @@ export const DocFilesCard: React.FC<{
   return (
     <Card style={{ padding: 20, marginBottom: 16, ...style }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
-        <b style={{ color: palette.ink, fontSize: 16 }}>备注与附件</b>
+        <b style={{ color: palette.ink, fontSize: 16 }}>{remarkLabel}与附件</b>
         {total > 0 && (
           <span style={{ color: palette.mute, marginLeft: 8 }}>{total}</span>
         )}
@@ -616,13 +626,13 @@ export const DocFilesCard: React.FC<{
           }}
         >
           <span style={{ flex: 1, color: remark ? palette.ink : palette.mute }}>
-            {remark || '没有备注'}
+            {remark || `没有${remarkLabel}`}
           </span>
           {editable && (
             <Button
               type="text"
               size="small"
-              aria-label="编辑备注"
+              aria-label={`编辑${remarkLabel}`}
               icon={<Pencil size="1em" />}
               onClick={() => setEditing(remark ?? '')}
             />
@@ -636,7 +646,8 @@ export const DocFilesCard: React.FC<{
             maxLength={REMARK_MAX}
             value={editing}
             onChange={(e) => setEditing(e.target.value)}
-            aria-label="备注"
+            aria-label={remarkLabel}
+            status={remarkEmpty ? 'error' : undefined}
           />
           {/* 字数放在按钮行左侧、和按钮同一行：antd 的 showCount 绝对定位在输入框下方，压在「保存」上约 13px（UI-139 第 6 批 C18，7 页实测） */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -649,7 +660,13 @@ export const DocFilesCard: React.FC<{
                 fontVariantNumeric: 'tabular-nums',
               }}
             >
-              {editing.length} / {REMARK_MAX}
+              {remarkEmpty ? (
+                <span style={{ color: palette.redInk }}>
+                  请填写{remarkLabel}
+                </span>
+              ) : (
+                `${editing.length} / ${REMARK_MAX}`
+              )}
             </span>
             <Button size="small" onClick={() => setEditing(undefined)}>
               取消
@@ -658,6 +675,7 @@ export const DocFilesCard: React.FC<{
               size="small"
               type="primary"
               loading={saving}
+              disabled={remarkEmpty}
               onClick={saveRemark}
             >
               保存

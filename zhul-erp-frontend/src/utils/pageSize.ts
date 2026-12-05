@@ -1,5 +1,6 @@
 import { useLocation } from '@umijs/max';
-import { useCallback, useState } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { cloneElement, isValidElement, useCallback, useState } from 'react';
 
 const KEY_PREFIX = 'zhul:pageSize:';
 
@@ -50,6 +51,13 @@ export const PAGER_STYLE = {
   // 总数只写在主卡左上角：ProTable 没传 showTotal 时会自己加「第 1-20 条/总共 N 条」，这里明确不显示
   showTotal: () => null,
   locale: { items_per_page: '条' },
+  // 上一页、下一页按钮里只有箭头图标，读屏会念图标名「left / right」，补中文名（UI-139 第 7 批）
+  itemRender: (_: number, type: string, el: ReactNode) =>
+    (type === 'prev' || type === 'next') && isValidElement(el)
+      ? cloneElement(el as ReactElement<{ 'aria-label'?: string }>, {
+          'aria-label': type === 'prev' ? '上一页' : '下一页',
+        })
+      : el,
 } as const;
 
 /**

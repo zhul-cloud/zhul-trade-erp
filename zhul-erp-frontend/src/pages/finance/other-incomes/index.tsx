@@ -194,17 +194,20 @@ export const IncomeModal: React.FC<{
             />
           </div>
         )}
-        <div>
-          {label('说明')}
-          <Input
-            status={errs.status('remark')}
-            maxLength={500}
-            placeholder="如 信保 9 月返点"
-            value={remark}
-            onChange={(e) => setRemark(e.target.value)}
-          />
-          {errs.error('remark')}
-        </div>
+        {/* 修改时说明只在详情页「说明与附件」卡里改，一个字段一个入口（UI-139 第 7 批） */}
+        {!editing && (
+          <div>
+            {label('说明')}
+            <Input
+              status={errs.status('remark')}
+              maxLength={500}
+              placeholder="如 信保 9 月返点"
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+            />
+            {errs.error('remark')}
+          </div>
+        )}
         {editing ? (
           <div style={{ fontSize: 12, color: palette.mute }}>
             日期与金额不能修改，录错请作废后重新登记

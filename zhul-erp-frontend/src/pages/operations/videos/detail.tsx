@@ -13,7 +13,13 @@ import {
   Undo2,
   Zap,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
@@ -147,6 +153,7 @@ const VideoTaskDetailPage: React.FC = () => {
   const [busy, setBusy] = useState<string>();
   const [uploading, setUploading] = useState(0);
   const [dragIndex, setDragIndex] = useState<number>();
+  const thumbRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
   // 标签短名带模块前缀：只写型号时和同型号的发品、营销详情同名（UI-139）
@@ -279,15 +286,27 @@ const VideoTaskDetailPage: React.FC = () => {
       true,
     );
 
-  const onDrop = (to: number) => {
-    if (dragIndex === undefined || dragIndex === to) return;
+  const move = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= data.materials.length) return;
     const list = [...data.materials];
-    const [m] = list.splice(dragIndex, 1);
+    const [m] = list.splice(from, 1);
     list.splice(to, 0, m);
-    setDragIndex(undefined);
     setData({ ...data, materials: list });
     saveMaterials(list);
+    // 键盘调整顺序后焦点跟着这张图走，可以连续按方向键
+    requestAnimationFrame(() => thumbRefs.current[m.attachmentId]?.focus());
   };
+  const onDrop = (to: number) => {
+    if (dragIndex === undefined) return;
+    setDragIndex(undefined);
+    move(dragIndex, to);
+  };
+  const toggleUsed = (id: number) =>
+    saveMaterials(
+      data.materials.map((x) =>
+        x.attachmentId === id ? { ...x, used: !x.used } : x,
+      ),
+    );
 
   const addImages = async (files: File[]) => {
     const room = LIMITS.maxImages - data.materials.length;
@@ -549,7 +568,7 @@ const VideoTaskDetailPage: React.FC = () => {
               <span style={{ fontSize: 12, color: palette.mute }}>
                 {locked
                   ? '排队中和生成中不能修改'
-                  : `选用 ${used.length} / 共 ${data.materials.length} 张 · 拖动调整顺序，点图片切换是否选用`}
+                  : `选用 ${used.length} / 共 ${data.materials.length} 张 · 点图片或按空格切换是否选用，拖动或按左右方向键调整顺序`}
               </span>
             }
           >
@@ -565,27 +584,43 @@ const VideoTaskDetailPage: React.FC = () => {
                     position: 'relative',
                     width: 96,
                     height: 96,
-                    opacity: m.used ? 1 : 0.45,
                     cursor: editable ? 'grab' : undefined,
                   }}
                 >
-                  <Thumb
-                    url={links[m.attachmentId]?.url}
-                    size={96}
-                    title={m.fileName}
-                    onClick={
-                      editable
-                        ? () =>
-                            saveMaterials(
-                              data.materials.map((x) =>
-                                x.attachmentId === m.attachmentId
-                                  ? { ...x, used: !x.used }
-                                  : x,
-                              ),
-                            )
-                        : undefined
-                    }
-                  />
+                  {/* 切换按钮：空格、回车切换是否选用，左右方向键调整顺序（UI-139 第 7 批）；
+                      未选用用灰阶表示，角标和按钮保持原色 */}
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      thumbRefs.current[m.attachmentId] = el;
+                    }}
+                    aria-pressed={m.used}
+                    aria-label={`第 ${i + 1} 张：${m.fileName}，用于视频`}
+                    disabled={!editable}
+                    onClick={() => toggleUsed(m.attachmentId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        move(i, e.key === 'ArrowLeft' ? i - 1 : i + 1);
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      padding: 0,
+                      border: 'none',
+                      background: 'none',
+                      borderRadius: 6,
+                      cursor: editable ? 'pointer' : 'default',
+                      filter: m.used ? undefined : 'grayscale(1)',
+                      opacity: m.used ? 1 : 0.6,
+                    }}
+                  >
+                    <Thumb
+                      url={links[m.attachmentId]?.url}
+                      size={96}
+                      title={m.fileName}
+                    />
+                  </button>
                   <span
                     style={{
                       position: 'absolute',
@@ -611,16 +646,23 @@ const VideoTaskDetailPage: React.FC = () => {
                     {m.used ? usedIndex.get(m.attachmentId) : '—'}
                   </span>
                   {!m.used && (
+                    // 卡片底配次要色字，照片深浅都看得清，不写死白色
                     <span
+                      aria-hidden
                       style={{
                         position: 'absolute',
                         bottom: 6,
                         left: 6,
+                        padding: '0 4px',
+                        borderRadius: 4,
                         fontSize: 12,
-                        color: '#fff',
+                        lineHeight: '18px',
+                        color: palette.sub,
+                        background: palette.card,
+                        border: `1px solid ${palette.hairline}`,
                       }}
                     >
-                      不用于视频
+                      未选用
                     </span>
                   )}
                   {m.fromShoot && <ShotTag />}
@@ -632,9 +674,12 @@ const VideoTaskDetailPage: React.FC = () => {
                       icon={<Trash2 size="1em" />}
                       style={{
                         position: 'absolute',
-                        top: 2,
-                        right: 2,
-                        color: '#fff',
+                        top: 4,
+                        right: 4,
+                        // 卡片底小圆配正文色图标，做法同播放标记，浅色商品图上也看得见
+                        color: palette.ink,
+                        background: palette.card,
+                        borderRadius: '50%',
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
