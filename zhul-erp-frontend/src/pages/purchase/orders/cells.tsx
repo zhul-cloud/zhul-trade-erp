@@ -84,7 +84,24 @@ export const PoStatusCell: React.FC<{ row: PoListItem }> = ({ row: r }) => {
             : '在途',
         )}
       {(r.shipProgress === 'UNSHIPPED' || r.shipProgress === 'PARTIAL') &&
-        sub(palette.mute, `已发 ${r.shippedQty ?? 0} / ${r.totalQty ?? 0} 件`)}
+        (r.overdueDays ? (
+          // 逾期未发：第二行接「逾期 N 天」，一眼看出哪单逾期、逾期多久（UI-139 第 7 批，C11 并到被解释的列第二行）
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              whiteSpace: 'nowrap',
+              fontSize: 12,
+              color: palette.mute,
+            }}
+          >
+            已发 {r.shippedQty ?? 0} / {r.totalQty ?? 0} 件
+            <CellAlert tone="error">逾期 {r.overdueDays} 天</CellAlert>
+          </div>
+        ) : (
+          sub(palette.mute, `已发 ${r.shippedQty ?? 0} / ${r.totalQty ?? 0} 件`)
+        ))}
     </div>
   );
 };

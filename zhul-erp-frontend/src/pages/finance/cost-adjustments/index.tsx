@@ -201,9 +201,24 @@ const CostAdjustmentsPage: React.FC = () => {
     },
     ...auditColumns<CostAdjust>(),
     // 成本调整单由系统生成，行上没有可做的动作；操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
+    {
+      // 结论列固定在右（UI-139 第 7 批）：三项拆分可能被收起，一张单整体调了多少看这一列，与详情页「合计」同一字段
+      title: '调整合计',
+      align: 'right' as const,
+      dataIndex: 'totalAmount',
+      width: 120,
+      fixed: 'right' as const,
+      render: (v: number) => (
+        <b>
+          <SignedMoney value={v} />
+        </b>
+      ),
+    },
   ];
+  // 其他出库调整按数据显示（UI-139 C11）：本页有非 0 的才显示，全为 0 才收起
+  const hasOther = rows.some((r) => Number(r.otherAmount) !== 0);
   const columnsSet = useColumnSettings('finance-cost-adjustments', columns, {
-    hidden: ['其他出库调整'],
+    hidden: hasOther ? [] : ['其他出库调整'],
   });
 
   const parsed = JSON.parse(queryKey);

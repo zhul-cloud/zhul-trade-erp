@@ -335,25 +335,22 @@ const OpportunityPage: React.FC = () => {
             </Button>
           )
         }
-        summary={
-          summary
-            ? [
-                {
-                  key: 'week',
-                  label: '本周新增',
-                  help: HELP.weekNew,
-                  value: summary.weekNew,
-                  sub: `上周 ${summary.lastWeekNew}`,
-                },
-                {
-                  key: 'valid',
-                  label: '本月有效率',
-                  help: HELP.monthValid,
-                  value: rate(summary.monthValid, summary.monthNew),
-                },
-              ]
-            : undefined
-        }
+        // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现（UI-139 C15）
+        summary={[
+          {
+            key: 'week',
+            label: '本周新增',
+            help: HELP.weekNew,
+            value: summary?.weekNew,
+            sub: summary && `上周 ${summary.lastWeekNew}`,
+          },
+          {
+            key: 'valid',
+            label: '本月有效率',
+            help: HELP.monthValid,
+            value: summary && rate(summary.monthValid, summary.monthNew),
+          },
+        ]}
       />
       <Form<FilterState> form={form} component={false}>
         <FilterCard

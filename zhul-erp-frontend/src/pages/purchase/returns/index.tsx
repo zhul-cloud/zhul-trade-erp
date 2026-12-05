@@ -273,6 +273,7 @@ const PurchaseReturnsPage: React.FC = () => {
       ),
     },
   ];
+  // 待寄出视图要知道寄什么：默认显示「型号 · 数量」（UI-139 C11 按视图定默认列，第 7 批）
   const columnsSet = useColumnSettings('purchase-returns', columns, {
     hidden: [
       '运费',
@@ -280,7 +281,7 @@ const PurchaseReturnsPage: React.FC = () => {
       '品类',
       '来源类型',
       '采购订单',
-      '型号 · 数量',
+      ...(filters.status === PR_STATUS.PENDING ? [] : ['型号 · 数量']),
       '负责人',
     ],
   });

@@ -592,6 +592,54 @@ it('科目设置：公司账户的 T+ 科目，未设置的个数显示在页签
   );
 });
 
+it('科目设置：一个页签取数失败不影响其他页签，失败的页签就地重试只重取这一个', async () => {
+  mockAccess = { 'finance:voucher:account': true };
+  const accounts = [
+    {
+      itemKey: 'STOCK',
+      group: '库存与成本',
+      itemName: '库存商品',
+      accountCode: '1405',
+      accountName: '库存商品',
+    },
+  ];
+  let bankCalls = 0;
+  const calls: string[] = [];
+  (request as jest.Mock).mockImplementation((url: string) => {
+    calls.push(url);
+    if (url.endsWith('/bank-accounts')) {
+      bankCalls += 1;
+      return bankCalls === 1
+        ? Promise.reject(new Error('网络连接失败'))
+        : Promise.resolve({ data: [] });
+    }
+    if (url.endsWith('/accounts')) return Promise.resolve({ data: accounts });
+    if (url.endsWith('/suppliers') || url.endsWith('/customers'))
+      return Promise.resolve({ data: [] });
+    return Promise.resolve({ data: months });
+  });
+  mount(Vouchers);
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /科目设置/ }));
+  });
+  // 业务科目照常显示，可以编辑
+  expect(await screen.findByLabelText('库存商品科目编码')).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: /公司账户/ }));
+  });
+  expect(await screen.findByText(/公司账户没能加载/)).toBeTruthy();
+  const accountCalls = calls.filter((u) => u.endsWith('/accounts')).length;
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+  });
+  expect(await screen.findByText('还没有启用的公司账户')).toBeTruthy();
+  expect(bankCalls).toBe(2);
+  // 只重取失败的页签
+  expect(calls.filter((u) => u.endsWith('/accounts')).length).toBe(
+    accountCalls,
+  );
+});
+
 // ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview 3.1–3.2）
 
 it('月份列表：未结账月份的预览行显示问题数，点「预览」进入；预览失败显示原因', async () => {

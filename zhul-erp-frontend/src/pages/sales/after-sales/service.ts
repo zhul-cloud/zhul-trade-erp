@@ -311,6 +311,16 @@ export interface PlanBody {
 export const afterSalesApi = {
   page: (q: AfterSalesQuery) =>
     send<{ total: number; records: AfterSales[] }>('POST', `${AS}/page`, q),
+  /**
+   * 快捷筛选的数量（UI-139 第 7 批）：按列表同样的条件只取总数，和点开后的条数一致；
+   * 页码、条数由这里定，调用方传筛选条件和 overdue / dueSoon
+   */
+  dueCount: (q: Omit<AfterSalesQuery, 'page' | 'pageSize'>) =>
+    send<{ total: number }>('POST', `${AS}/page`, {
+      ...q,
+      page: 1,
+      pageSize: 1,
+    }).then((r) => r.total),
   counts: () =>
     get<{
       open: number;

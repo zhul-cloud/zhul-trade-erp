@@ -122,6 +122,12 @@ const CategoryPage: React.FC = () => {
   const [draftIndustry, setDraftIndustry] = useState<string>();
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
+  /**
+   * 展开的一级品类（UI-139 第 7 批）：关键词命中细分品类时自动展开它的一级品类，命中项不藏在收起的行里；
+   * 清掉关键词后回到用户自己展开的那些
+   */
+  const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
+  const manualExpanded = useRef<readonly React.Key[]>([]);
 
   const columns: ProColumns<Category>[] = [
     {
@@ -450,9 +456,21 @@ const CategoryPage: React.FC = () => {
               data.push(children.length ? { ...rest, children } : rest);
             }
             setTotal(data.length);
+            // 有关键词时留下的细分品类都是命中项：展开带命中子项的一级品类
+            setExpandedKeys(
+              keyword
+                ? data.filter((c) => c.children?.length).map((c) => c.id)
+                : manualExpanded.current,
+            );
             return { data, total: data.length, success: true };
           }}
-          expandable={{ defaultExpandAllRows: false }}
+          expandable={{
+            expandedRowKeys: expandedKeys,
+            onExpandedRowsChange: (keys) => {
+              setExpandedKeys(keys);
+              if (!filters.keyword) manualExpanded.current = keys;
+            },
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={pager}
           locale={{

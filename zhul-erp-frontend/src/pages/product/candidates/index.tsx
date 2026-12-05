@@ -1720,13 +1720,16 @@ const Candidates: React.FC = () => {
       <PageHeader
         help={HELP.page}
         extra={
-          <Button
-            type="primary"
-            icon={<Plus size="1em" />}
-            onClick={() => setImportOpen(true)}
-          >
-            添加候选
-          </Button>
+          // 「添加候选」只属于候选审核：待关联单据页签的事是关联、AI 识别（页签里的按钮），不放这个主按钮（UI-139 第 7 批）
+          view === 'list' && (
+            <Button
+              type="primary"
+              icon={<Plus size="1em" />}
+              onClick={() => setImportOpen(true)}
+            >
+              添加候选
+            </Button>
+          )
         }
       />
       {/* 待关联单据是另一类内容，用页签；候选状态放搜索区的状态下拉（复审 S3），待审核的列和操作随状态变 */}

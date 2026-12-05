@@ -112,6 +112,8 @@ const RULE_NAMES = new Set([
   'status-select',
   'filter-unmarked',
   'stage-code',
+  'retry-close',
+  'summary-late',
 ]);
 
 /**
@@ -469,6 +471,13 @@ const LINE_RULES = [
     re: /(?:进入过?|推进到|回到|留在|仍在|停在|新建|未到)\s*[SADFG][1-9](?![\w])/,
   },
   {
+    id: 'retry-close',
+    level: 'error',
+    message:
+      '「重试」要真的重新取数（UI-139 第 7 批）：onRetry 不指向关闭、取消或空函数（销售出库的打包抽屉、实拍任务的拍摄抽屉原来写 onRetry={onClose}，点重试只是关掉抽屉）。把取数抽成 load / reload，或用 setRetry((n) => n + 1) 触发取数的 effect 重跑',
+    re: /onRetry(?:=\{|:)\s*(?:\(\)\s*=>\s*(?:\{\s*\}|(?:undefined|null)\b|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\(\))|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\s*[},]|noop\b)/,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -519,6 +528,8 @@ const MSG = {
     '列表的搜索条件区写 instant（2026-12-05 用户决定 5）：下拉、日期选中即查，只有关键词回车或点「查询」，全是即查条件时自动去掉「查询」。页面不要再在下拉的 onChange 里自己查一次（会查两遍）；确需例外写 lint-ui-ignore filter-instant 说明',
   filterUnmarked:
     '写了 instant 的搜索条件区里，FilterField 下是没登记的自定义控件：FilterCard 只认得 antd 的下拉、日期、复选等和带 filterPrefix / filterInstant 标记的组件（只穿过 Form.Item、Space、Tooltip），这个控件改了不会即查，还会被当成要输入的条件而留下「查询」（UI-139 第 6 批复审）。选中即确定的选择器给组件加 Object.assign(X, { filterInstant: true })（转交 prefix 的用 filterPrefix），再把名字加进 lint-ui.js 的 FILTER_CONTROLS；本就要输入的（如数字范围）也加进去或写 lint-ui-ignore filter-unmarked 说明',
+  summaryLate:
+    '页头指标（PageHeader 的 summary）始终渲染（UI-139 C15）：不写 `stats && [...]`、`stats ? [...] : undefined`，数据未到时整排晚出现，会把下面的搜索区、表格顶下去。数组照常传，值写 `stats?.total`（未到时 undefined 显示「—」），副文字写 `stats && …`；确需例外写 lint-ui-ignore summary-late 说明',
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   linkButton:
@@ -1269,6 +1280,34 @@ function checkSource(src, rel) {
         MSG.protableAlert,
         lineOf(el.getStart(sf)),
       );
+    if (name === 'PageHeader') {
+      let x = exprOf(list.find((a) => attrName(a) === 'summary'));
+      while (x && ts.isParenthesizedExpression(x)) x = x.expression;
+      const blank = (y) =>
+        y &&
+        (y.kind === ts.SyntaxKind.NullKeyword ||
+          (ts.isIdentifier(y) && y.text === 'undefined'));
+      // 数据到了才给数组：`a && [...]`，或 `a ? [...] : undefined`。出错时不给的 `error ? undefined : [...]`、
+      // 按页签给的 `view === 'x' ? [...] : undefined`（条件是比较，不是等数据）不算
+      const compare = (y) =>
+        ts.isBinaryExpression(y) &&
+        [
+          ts.SyntaxKind.EqualsEqualsEqualsToken,
+          ts.SyntaxKind.ExclamationEqualsEqualsToken,
+          ts.SyntaxKind.EqualsEqualsToken,
+          ts.SyntaxKind.ExclamationEqualsToken,
+        ].includes(y.operatorToken.kind);
+      const late =
+        x &&
+        ((ts.isBinaryExpression(x) &&
+          x.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          !compare(x.left)) ||
+          (ts.isConditionalExpression(x) &&
+            blank(x.whenFalse) &&
+            !compare(x.condition)));
+      if (late)
+        push('summary-late', 'error', MSG.summaryLate, lineOf(x.getStart(sf)));
+    }
     // rowSelection 写成对象字面量（含条件表达式的分支）时，要展开 selectionLabels 或自己写 getTitleCheckboxProps
     const rs = list.find((a) => attrName(a) === 'rowSelection');
     if (!rs) return;

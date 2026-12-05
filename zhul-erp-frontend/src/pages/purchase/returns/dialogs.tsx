@@ -12,6 +12,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { TriangleAlert } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { parseSummary } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -71,6 +72,20 @@ export const ShipModal: React.FC<{
   );
   if (!data) return null;
   const hasFreight = (freight ?? 0) > 0;
+  // 寄什么：供应商 · 第一个型号 ×数量，等 N 项（UI-139 第 7 批）。详情带明细，列表行只有摘要「A × 2、B × 3」
+  const lines = data.items?.length
+    ? data.items.map((i) => ({ model: i.model, quantity: i.quantity }))
+    : parseSummary(data.itemSummary);
+  const first = lines[0];
+  const what = [
+    data.supplierName,
+    first &&
+      `${first.model}${first.quantity ? ` ×${first.quantity}` : ''}${
+        lines.length > 1 ? `，等 ${lines.length} 项` : ''
+      }`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Modal
       open
@@ -103,6 +118,18 @@ export const ShipModal: React.FC<{
       destroyOnHidden
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+        {what && (
+          <div
+            data-testid="ship-what"
+            style={{
+              color: palette.sub,
+              fontSize: 13,
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {what}
+          </div>
+        )}
         <div
           style={{
             display: 'grid',

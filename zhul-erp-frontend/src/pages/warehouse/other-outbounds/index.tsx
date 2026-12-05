@@ -187,10 +187,12 @@ const OtherOutboundsPage: React.FC = () => {
     ...auditColumns<OtherOutbound>(),
     // 操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
   ];
+  // 其他出库多数没有来源单：本页来源单号整列为空时收起，默认显示「原因」（UI-139 C11 整列为空按数据收起，第 7 批）。
+  // 有来源单号时照常显示（单据页规范优先于 D55，用户决定 3），原因是长文本，收进「列」
+  const noSource = rows.length > 0 && rows.every((r) => !r.sourceDocNo);
   const columnsSet = useColumnSettings('warehouse-other-outbounds', columns, {
-    // 出库类型（报废 / 转样品 / 货代丢失）默认显示，一眼分得出是哪一类；原因是长文本，收进「列」。
-    // 来源单号默认显示（单据页规范优先于 D55，用户决定 3）
-    hidden: ['品牌', '品类', '原因'],
+    // 出库类型（报废 / 转样品 / 货代丢失）默认显示，一眼分得出是哪一类
+    hidden: noSource ? ['品牌', '品类', '来源单号'] : ['品牌', '品类', '原因'],
   });
 
   const noFilter = Object.values(JSON.parse(queryKey)).every((v) => v == null);

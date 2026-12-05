@@ -254,7 +254,7 @@ export interface ModelQtyLine {
 }
 
 /** 摘要「A × 2、B × 3」拆成型号行（退货类列表只返回摘要） */
-const parseSummary = (summary?: string): ModelQtyLine[] =>
+export const parseSummary = (summary?: string): ModelQtyLine[] =>
   (summary ?? '')
     .split('、')
     .map((p) => p.trim())

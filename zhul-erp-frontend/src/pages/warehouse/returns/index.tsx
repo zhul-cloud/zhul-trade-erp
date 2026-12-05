@@ -262,8 +262,13 @@ const ReturnsPage: React.FC = () => {
       ),
     },
   ];
+  // 默认列按视图定（UI-139 C11，第 7 批）：待处理、已处理时客户寄回的快递已没用，处理去向要看型号和数量
+  const afterReceived =
+    status === RT_STATUS.RECEIVED || status === RT_STATUS.DONE;
   const columnsSet = useColumnSettings('warehouse-returns', columns, {
-    hidden: ['型号 · 数量', '品牌', '品类', '负责人'],
+    hidden: afterReceived
+      ? ['客户寄回', '品牌', '品类', '负责人']
+      : ['型号 · 数量', '品牌', '品类', '负责人'],
   });
 
   const search = () => {
@@ -348,8 +353,10 @@ const ReturnsPage: React.FC = () => {
                     setStatus('all');
                     setPage(1);
                   },
+                  // 待入库清空、待处理还有：去处理就是这一步要做的事，用主按钮（第 7 批）
                   action: counts?.received ? (
                     <Button
+                      type="primary"
                       onClick={() => {
                         setStatus(RT_STATUS.RECEIVED);
                         setPage(1);
