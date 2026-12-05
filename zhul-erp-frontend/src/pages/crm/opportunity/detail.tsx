@@ -423,7 +423,7 @@ const OpportunityDetailPage: React.FC = () => {
             {d.closeReasonLabel ? `（${d.closeReasonLabel}）` : ''}
             {d.closeNote ? `，${d.closeNote}` : ''}
             {d.pendingReason &&
-              `。首次接触满 ${AUTO_CLOSE_DAYS} 天没有赢单或输单，系统自动结束，请补上真实原因`}
+              `。满 ${AUTO_CLOSE_DAYS} 天没有赢单或输单，系统自动结束，请补上真实原因`}
           </div>
         )}
         {isActive && d.autoCloseOn && (

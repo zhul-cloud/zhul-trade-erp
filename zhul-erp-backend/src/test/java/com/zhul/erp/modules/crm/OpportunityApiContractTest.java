@@ -358,6 +358,47 @@ class OpportunityApiContractTest extends IntegrationTestBase {
     }
 
     /**
+     * 起算超过 60 天的历史商机记「历史超期」，不进待补原因，付款照样自动赢单；
+     * 重新打开的商机从重新打开当天重新算 20 天，当晚不会又被自动结束。
+     */
+    @Test
+    void autoClose_historyNotPending_reopenRestartsClock() throws Exception {
+        loginAsAdmin("opp_admin");
+        String admin = token("opp_admin");
+        LocalDate today = LocalDate.now();
+        long hist = register(admin, lead("H", 2, today.minusDays(61).toString(), ",\"email\":\"h@x.com\""));
+        long edge = register(admin, lead("G", 2, today.minusDays(60).toString(), ",\"email\":\"g@x.com\""));
+        long paid = register(admin, lead("HP", 2, today.minusDays(200).toString(), ",\"email\":\"hp@x.com\""));
+        ok(call(json(post(BASE + "/" + hist + "/stage"), "{\"toStage\":\"S4\"}"), admin));
+
+        int[] closed = new int[1];
+        TenantContext.runAs(0, () -> closed[0] = opportunityService.autoCloseDue(today, null));
+        assertEquals(3, closed[0]);
+        JsonNode hd = ok(call(get(BASE + "/" + hist), admin));
+        assertEquals("LOST", hd.path("stageCode").asText());
+        assertEquals("历史超期", hd.path("closeReasonLabel").asText());
+        assertFalse(hd.path("pendingReason").asBoolean());
+        assertTrue(ok(call(get(BASE + "/" + edge), admin)).path("pendingReason").asBoolean(), "满 60 天的仍要补原因");
+        assertEquals(1, ok(call(get(BASE + "/summary"), admin)).path("pendingReason").asInt());
+
+        long hpCustomer = jdbc.queryForObject("select customer_id from opportunity where id = ?", Long.class, paid);
+        TenantContext.runAs(0, () -> opportunityService.autoWin(hpCustomer, "订单 SO-IT-2"));
+        assertEquals("WON", ok(call(get(BASE + "/" + paid), admin)).path("stageCode").asText());
+
+        // 业务员说客户还在谈，重新打开：从今天起算，当晚不再自动结束
+        ok(call(post(BASE + "/" + hist + "/reopen"), admin));
+        TenantContext.runAs(0, () -> closed[0] = opportunityService.autoCloseDue(today, null));
+        assertEquals(0, closed[0]);
+        JsonNode rd = ok(call(get(BASE + "/" + hist), admin));
+        assertEquals("S4", rd.path("stageCode").asText());
+        assertEquals(today.plusDays(20).toString(), rd.path("autoCloseOn").asText());
+        TenantContext.runAs(0, () -> closed[0] = opportunityService.autoCloseDue(today.plusDays(20), null));
+        assertEquals(1, closed[0]);
+        JsonNode rd2 = ok(call(get(BASE + "/" + hist), admin));
+        assertTrue(rd2.path("pendingReason").asBoolean(), "重新打开后再超期的要补原因");
+    }
+
+    /**
      * 12-04 反馈第 7 条：渠道投入产出。年费按分摊月数平摊（尾差在最后一个月），平台费没指定渠道的列「未分渠道」；
      * 商机按首次接触月份归属；客户首次接触起 12 个月内的订单（含复购）算这个渠道，超过 12 个月的不算。
      */

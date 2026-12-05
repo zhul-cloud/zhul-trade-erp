@@ -200,7 +200,7 @@ export const CloseModal: React.FC<{
     >
       <p style={{ color: palette.mute, lineHeight: 1.6 }}>
         {fill
-          ? `首次接触 ${detail.firstContactDate} 满 ${AUTO_CLOSE_DAYS} 天还没有赢单或输单，系统自动记为${invalid ? '无效' : '输单'}。补上真实原因，统计才准。`
+          ? `满 ${AUTO_CLOSE_DAYS} 天还没有赢单或输单，系统自动记为${invalid ? '无效' : '输单'}。补上真实原因，统计才准。`
           : invalid
             ? '无效商机不再出现在进行中，但会计入当天该渠道的「无效」统计。之后可以重新打开。'
             : `输单后商机结束，仍计入「有效」统计。之后可以重新打开，回到 ${detail.stageCode} ${detail.stageName}。`}

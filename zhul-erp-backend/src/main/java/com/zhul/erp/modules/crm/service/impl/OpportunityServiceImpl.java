@@ -318,6 +318,8 @@ public class OpportunityServiceImpl implements OpportunityService {
         o.setCloseReason(0);
         o.setCloseNote("");
         o.setClosedAt(null);
+        // 重新打开后从今天重新算 20 天，否则首次接触早的商机当晚又会被自动结束
+        o.setAutoCloseFrom(LocalDate.now());
         moveTo(o, to, stages);
         opportunityMapper.updateById(o);
         log(o, from, to, OpportunityConstants.ACTION_REOPEN, 0, "");
@@ -700,7 +702,8 @@ public class OpportunityServiceImpl implements OpportunityService {
         }
         OpportunityDO found = opportunityMapper.selectList(new LambdaQueryWrapper<OpportunityDO>()
                         .eq(OpportunityDO::getCustomerId, customerId)
-                        .eq(OpportunityDO::getCloseReason, OpportunityConstants.REASON_AUTO_CLOSED)
+                        .in(OpportunityDO::getCloseReason, OpportunityConstants.REASON_AUTO_CLOSED,
+                                OpportunityConstants.REASON_HISTORY_CLOSED)
                         .isNull(OpportunityDO::getDeletedAt)).stream()
                 .filter(x -> !stages.isActive(x.getStageCode()))
                 .max(java.util.Comparator.comparing(OpportunityDO::getId)).orElse(null);
@@ -709,7 +712,8 @@ public class OpportunityServiceImpl implements OpportunityService {
         }
         OpportunityDO o = lockedRow(found.getId());
         return o != null && o.getDeletedAt() == null && !stages.isActive(o.getStageCode())
-                && Objects.equals(o.getCloseReason(), OpportunityConstants.REASON_AUTO_CLOSED) ? o : null;
+                && (Objects.equals(o.getCloseReason(), OpportunityConstants.REASON_AUTO_CLOSED)
+                || Objects.equals(o.getCloseReason(), OpportunityConstants.REASON_HISTORY_CLOSED)) ? o : null;
     }
 
     @Override
@@ -743,7 +747,7 @@ public class OpportunityServiceImpl implements OpportunityService {
         OpportunityStageRules.Stages stages = stageRules.load();
         for (OpportunityDO o : opportunityMapper.selectList(new LambdaQueryWrapper<OpportunityDO>()
                 .eq(OpportunityDO::getTenantId, currentTenantId())
-                .eq(OpportunityDO::getFirstContactDate, today.minusDays(OpportunityConstants.AUTO_CLOSE_REMIND_DAYS))
+                .and(clockOn(today.minusDays(OpportunityConstants.AUTO_CLOSE_REMIND_DAYS), true))
                 .isNull(OpportunityDO::getDeletedAt))) {
             if (stages.isActive(o.getStageCode())) {
                 notifier.send(com.zhul.erp.modules.system.notification.support.Notice.of(com.zhul.erp.modules.system.notification.constants.NotificationNode.OPPORTUNITY_DUE, o.getOpportunityCode(), "/crm/opportunities/" + o.getId())
@@ -757,7 +761,7 @@ public class OpportunityServiceImpl implements OpportunityService {
         OpportunityStageRules.Stages stages = stageRules.load();
         LambdaQueryWrapper<OpportunityDO> w = new LambdaQueryWrapper<OpportunityDO>()
                 .eq(OpportunityDO::getTenantId, currentTenantId())
-                .le(OpportunityDO::getFirstContactDate, today.minusDays(OpportunityConstants.AUTO_CLOSE_DAYS))
+                .and(clockOn(today.minusDays(OpportunityConstants.AUTO_CLOSE_DAYS), false))
                 .ge(since != null, OpportunityDO::getFirstContactDate, since)
                 .isNull(OpportunityDO::getDeletedAt)
                 .select(OpportunityDO::getId, OpportunityDO::getStageCode);
@@ -777,25 +781,54 @@ public class OpportunityServiceImpl implements OpportunityService {
         return closed;
     }
 
-    /** 一条商机超期自动结束：到过有效阶段的记输单，没到过的记无效，原因「超期未确认」；客户的跟进对象转入培育 */
+    /** 起算日（重新打开过的从重新打开当天，否则从首次接触日）等于 {@code day}，或 {@code exact=false} 时不晚于它 */
+    private static java.util.function.Consumer<LambdaQueryWrapper<OpportunityDO>> clockOn(LocalDate day, boolean exact) {
+        return q -> {
+            if (exact) {
+                q.and(a -> a.isNull(OpportunityDO::getAutoCloseFrom).eq(OpportunityDO::getFirstContactDate, day))
+                        .or().eq(OpportunityDO::getAutoCloseFrom, day);
+            } else {
+                q.and(a -> a.isNull(OpportunityDO::getAutoCloseFrom).le(OpportunityDO::getFirstContactDate, day))
+                        .or().le(OpportunityDO::getAutoCloseFrom, day);
+            }
+        };
+    }
+
+    private static LocalDate clockOf(OpportunityDO o) {
+        return o.getAutoCloseFrom() != null ? o.getAutoCloseFrom() : o.getFirstContactDate();
+    }
+
+    /**
+     * 一条商机超期自动结束：到过有效阶段的记输单，没到过的记无效。起算 60 天内的原因「超期未确认」，进待补原因，
+     * 客户的跟进对象转入培育；更早的历史商机原因「历史超期」，不用补原因，也不动客户的跟进状态。
+     */
     private boolean autoCloseOne(Long id, LocalDate today, OpportunityStageRules.Stages stages) {
         OpportunityDO o = lockedRow(id);
-        if (o == null || o.getDeletedAt() != null || !stages.isActive(o.getStageCode()) || o.getFirstContactDate() == null
-                || o.getFirstContactDate().plusDays(OpportunityConstants.AUTO_CLOSE_DAYS).isAfter(today)) {
+        LocalDate clock = o == null ? null : clockOf(o);
+        if (o == null || o.getDeletedAt() != null || !stages.isActive(o.getStageCode()) || clock == null
+                || clock.plusDays(OpportunityConstants.AUTO_CLOSE_DAYS).isAfter(today)) {
             return false;
         }
+        boolean history = clock.plusDays(OpportunityConstants.AUTO_CLOSE_HISTORY_DAYS).isBefore(today);
+        int reason = history ? OpportunityConstants.REASON_HISTORY_CLOSED : OpportunityConstants.REASON_AUTO_CLOSED;
         String from = o.getStageCode();
         String result = stages.countsAsValid(from) || Objects.equals(o.getReachedValid(), 1)
                 ? OpportunityConstants.STAGE_LOST : OpportunityConstants.STAGE_INVALID;
-        String note = "首次接触 " + o.getFirstContactDate() + " 满 " + OpportunityConstants.AUTO_CLOSE_DAYS + " 天没有赢单或输单，系统自动结束";
+        String note = (o.getAutoCloseFrom() != null ? "重新打开（" + clock + "）后" : "首次接触 " + clock + " ")
+                + "满 " + OpportunityConstants.AUTO_CLOSE_DAYS + " 天没有赢单或输单，系统自动结束"
+                + (history ? "；超过 " + OpportunityConstants.AUTO_CLOSE_HISTORY_DAYS + " 天的历史商机，不用补原因" : "");
         o.setReopenStageCode(from);
-        o.setCloseReason(OpportunityConstants.REASON_AUTO_CLOSED);
+        o.setCloseReason(reason);
         o.setCloseNote("");
         o.setClosedAt(LocalDateTime.now());
         moveTo(o, result, stages);
         opportunityMapper.updateById(o);
-        log(o, from, result, OpportunityConstants.ACTION_CLOSE, OpportunityConstants.REASON_AUTO_CLOSED, note, true);
-        followupSync.onOpportunityClosed(o.getCustomerId(), true, 0, null, OpportunityConstants.REASON_AUTO_CLOSED_LABEL);
+        log(o, from, result, OpportunityConstants.ACTION_CLOSE, reason, note, true);
+        if (history) {
+            followupSync.customerChanged(o.getCustomerId());
+        } else {
+            followupSync.onOpportunityClosed(o.getCustomerId(), true, 0, null, OpportunityConstants.REASON_AUTO_CLOSED_LABEL);
+        }
         return true;
     }
 
@@ -956,8 +989,8 @@ public class OpportunityServiceImpl implements OpportunityService {
         vo.setClosedAt(o.getClosedAt());
         boolean active = stages.isActive(o.getStageCode());
         vo.setPendingReason(!active && Objects.equals(o.getCloseReason(), OpportunityConstants.REASON_AUTO_CLOSED));
-        vo.setAutoCloseOn(active && o.getFirstContactDate() != null
-                ? o.getFirstContactDate().plusDays(OpportunityConstants.AUTO_CLOSE_DAYS) : null);
+        vo.setAutoCloseOn(active && clockOf(o) != null
+                ? clockOf(o).plusDays(OpportunityConstants.AUTO_CLOSE_DAYS) : null);
         vo.setCreateTime(o.getCreateTime());
         vo.setCreateBy(o.getCreateBy());
         vo.setUpdateTime(o.getUpdateTime());
