@@ -1530,6 +1530,44 @@ const x = <X size="1em" />;`,
     ])
       expect(rules(ok)).not.toContain('status-ink:error');
   });
+  it('状态色先存进变量、或经小函数参数传进来的常规字重文字也要深一档（UI-139 第 7 批）', () => {
+    for (const bad of [
+      // 颜色先存变量
+      `function C() { const color = overdue ? palette.red : palette.ink; return <span style={{ color }}>{days} 天前</span>; }`,
+      `function C() { const tone = palette.green; return <span style={{ fontSize: 12, color: tone }}>已装箱</span>; }`,
+      // 经本文件的小函数参数传进来
+      `const sub = (t, color) => <div style={{ fontSize: 12, color }}>{t}</div>;
+const x = sub('AI 没有返回结果', palette.red);`,
+      // 颜色来自本文件的取色函数
+      `function C() { const chainColor = (c) => (c.ok ? palette.ink : palette.red); return <span style={{ color: chainColor(c) }}>{c.name}</span>; }`,
+    ])
+      expect(rules(bad)).toContain('status-ink:error');
+    for (const ok of [
+      `function C() { const color = overdue ? palette.redInk : palette.ink; return <span style={{ color }}>{days} 天前</span>; }`,
+      `const sub = (t, color) => <div style={{ fontSize: 12, color }}>{t}</div>;
+const x = sub('AI 没有返回结果', palette.redInk);`,
+      // 只包着图标变量
+      `function C() { const fg = palette.red; return <span style={{ fontSize: 20, color: fg }}>{icon}</span>; }`,
+      // 加粗
+      `function C() { const fg = palette.green; return <span style={{ color: fg, fontWeight: 600 }}>{t}</span>; }`,
+    ])
+      expect(rules(ok)).not.toContain('status-ink:error');
+  });
+  it('有加减关系的数不平铺，用算式组件（UI-139 第 7 批 C1）', () => {
+    for (const bad of [
+      `const x = <InfoGrid items={[{ label: '应付', value: a }, { label: '已付', value: b }, { label: '未付', value: c }]} />;`,
+      `const items = [{ label: '期初库存金额', value: a }, { label: '本月入库', value: b }, { label: '期末库存金额', value: c }];`,
+    ])
+      expect(rules(bad)).toContain('formula-flat:error');
+    for (const ok of [
+      // 写了 op 的是算式
+      `const x = <Formula items={[{ label: '应付', value: a }, { op: '-', label: '已付', value: b }, { op: '=', label: '未付', value: c }]} />;`,
+      `const x = <SummaryBar items={[{ label: '销售毛利', value: a }, { op: '=', label: '预计盈亏', value: b }]} />;`,
+      // 不成一组算式
+      `const x = <InfoGrid items={[{ label: '应付', value: a }, { label: '已付', value: b }]} />;`,
+    ])
+      expect(rules(ok)).not.toContain('formula-flat:error');
+  });
   it('取数失败不能吞掉（UI-139 第 6 批 C5、C6）', () => {
     for (const bad of [
       'api.list().then(setRows).catch(() => {});',

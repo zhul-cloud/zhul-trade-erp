@@ -361,15 +361,9 @@ const PaymentRecords: React.FC = () => {
             </Button>
           )
         }
+        // 汇总按算式排（UI-139 第 7 批 C1）：公司对公 + 员工垫付 + 私对私 = 付款合计（后端按付款方式分三类相加，三类合起来就是合计）；
+        // 报销付款不计入合计，作参考数放在右边、竖线隔开
         summary={[
-          {
-            key: 'total',
-            // 没选日期（清空日期、从供应商详情带供应商来）时后端按本月统计，列表却是全部日期，名称写明（同费用管理「本月费用」）
-            label: filters.range ? '付款合计' : '本月付款合计',
-            help: filters.range ? undefined : HELP.month,
-            value: stats?.total,
-            currency: 'CNY',
-          },
           {
             key: 'company',
             label: '公司对公',
@@ -378,14 +372,25 @@ const PaymentRecords: React.FC = () => {
           },
           {
             key: 'advance',
+            op: '+',
             label: '员工垫付',
             value: stats?.advance,
             currency: 'CNY',
           },
           {
             key: 'personal',
+            op: '+',
             label: '私对私',
             value: stats?.personal,
+            currency: 'CNY',
+          },
+          {
+            key: 'total',
+            op: '=',
+            // 没选日期（清空日期、从供应商详情带供应商来）时后端按本月统计，列表却是全部日期，名称写明（同费用管理「本月费用」）
+            label: filters.range ? '付款合计' : '本月付款合计',
+            help: filters.range ? undefined : HELP.month,
+            value: stats?.total,
             currency: 'CNY',
           },
           {

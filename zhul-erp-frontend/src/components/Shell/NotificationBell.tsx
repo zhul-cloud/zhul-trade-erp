@@ -163,7 +163,7 @@ const Row: React.FC<{
               : chip('待办', palette.orange, palette.orangeSoft))}
           {item.urgent &&
             !item.done &&
-            chip('紧急', palette.red, palette.redSoft)}
+            chip('紧急', palette.redInk, palette.redSoft)}
           <span style={{ flex: 1 }} />
           <span>{timeText(item.time)}</span>
           {!settled && (

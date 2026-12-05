@@ -297,7 +297,7 @@ const StocksPage: React.FC = () => {
       align: 'right' as const,
       dataIndex: 'defective',
       width: 70,
-      render: (v: number) => num(v, palette.red),
+      render: (v: number) => num(v, palette.redInk),
     },
     {
       title: '订单预占',
@@ -317,7 +317,7 @@ const StocksPage: React.FC = () => {
       width: 110,
       render: (v: number, r) => (
         <div>
-          {num(v, palette.green)}
+          {num(v, palette.greenInk)}
           {r.returnReserved > 0 && (
             <div
               style={{

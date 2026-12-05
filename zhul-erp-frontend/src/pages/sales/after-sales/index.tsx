@@ -221,7 +221,7 @@ const AfterSalesPage: React.FC = () => {
         const tone = r.dueState ? DUE_TONE[r.dueState] : 'gray';
         const color =
           tone === 'red'
-            ? palette.red
+            ? palette.redInk
             : tone === 'orange'
               ? palette.orange
               : undefined;

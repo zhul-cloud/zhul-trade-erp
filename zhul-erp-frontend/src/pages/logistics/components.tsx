@@ -204,9 +204,9 @@ export const BoxEditor: React.FC<{
   const tone = (l: PackLine) => {
     const n = packed.get(l.key) ?? 0;
     return n === l.quantity
-      ? palette.green
+      ? palette.greenInk
       : n > l.quantity
-        ? palette.red
+        ? palette.redInk
         : palette.orange;
   };
   const progress = (l: PackLine) => (

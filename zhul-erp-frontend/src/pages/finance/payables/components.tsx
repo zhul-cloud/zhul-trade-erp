@@ -104,8 +104,8 @@ export const PayStatusText: React.FC<{ status?: number; title?: string }> = ({
   const m = status ? STATUS_META[status] : undefined;
   if (!m) return null;
   const color: Partial<Record<string, string>> = {
-    green: palette.green,
-    info: palette.info,
+    green: palette.greenInk,
+    info: palette.infoInk,
     mute: palette.mute,
   };
   return (
