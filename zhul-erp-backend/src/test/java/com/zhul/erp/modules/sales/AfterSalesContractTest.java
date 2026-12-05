@@ -756,6 +756,19 @@ class AfterSalesContractTest extends SalesContractSupport {
 
         // 有待处理申请时不能结案；撤回后结案；已结案不能再申请
         JsonNode q2 = ok(apply(so, asId, "10", 3));
+        // 同订单已有退款或进行中的申请时带出单号与金额，提出、执行前提示可能重复（UI-139 第 7 批）
+        JsonNode avail = ok(call(get(RQ + "/refundable/" + so), admin));
+        assertEquals(1, avail.path("refunds").size());
+        assertEquals(executed.path("refundNo").asText(), avail.path("refunds").get(0).path("no").asText());
+        money("40", avail.path("refunds").get(0).path("amount"));
+        assertEquals(q.path("id").asLong(), avail.path("refunds").get(0).path("requestId").asLong(), "执行生成的退款单记着来源申请");
+        assertEquals(q2.path("requestNo").asText(), avail.path("pendingRequests").get(0).path("no").asText());
+        assertEquals("待财务处理", avail.path("pendingRequests").get(0).path("statusName").asText());
+        JsonNode q2Detail = ok(call(get(RQ + "/" + q2.path("id").asLong()), admin));
+        assertEquals(executed.path("refundNo").asText(), q2Detail.path("otherRefunds").get(0).path("no").asText());
+        assertTrue(q2Detail.path("otherRequests").isEmpty(), "不把自己算成其他申请");
+        JsonNode qDone = ok(call(get(RQ + "/" + q.path("id").asLong()), admin)).path("otherRefunds");
+        assertTrue(qDone.isMissingNode() || qDone.isNull(), "已执行的申请不再提示");
         assertEquals("退款申请 " + q2.path("requestNo").asText() + " 还没处理完", msg(call(json(post(AS + "/" + asId + "/close"),
                 write(Map.of("reasonCode", "QUALITY", "result", "好了"))), admin)));
         ok(call(json(post(RQ + "/" + q2.path("id").asLong() + "/withdraw"), "{}"), admin));

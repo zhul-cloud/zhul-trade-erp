@@ -21,6 +21,7 @@ import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.aftersales.service.AfterSalesService;
 import com.zhul.erp.modules.aftersales.support.AfterSalesLogs;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
+import com.zhul.erp.modules.finance.dto.RefundBriefVO;
 import com.zhul.erp.modules.finance.dto.RefundRequestQuery;
 import com.zhul.erp.modules.finance.dto.RefundRequestVO;
 import com.zhul.erp.modules.finance.dto.RefundVO;
@@ -81,6 +82,9 @@ import java.util.stream.Stream;
 public class RefundRequestService {
 
     private static final String MENU = "退款管理";
+    /** 还没处理完的申请：待验收、待审批、待财务处理 */
+    private static final Set<Integer> PENDING_STATUSES = Set.of(FinanceConstants.RQ_PENDING_RECEIPT, FinanceConstants.RQ_PENDING_APPROVAL,
+            FinanceConstants.RQ_PENDING_FINANCE);
 
     private final RefundRequestMapper mapper;
     private final RefundRequestItemMapper itemMapper;
@@ -528,14 +532,38 @@ public class RefundRequestService {
 
     // ---------------------------------------------------------------- 内部
 
-    private RequestRefundableVO refundableOf(SalesOrderDO o, Long excludeId) {
-        RefundableVO r = refundService.refundable(o.getId());
-        BigDecimal pending = mapper.selectList(new LambdaQueryWrapper<RefundRequestDO>()
-                        .eq(RefundRequestDO::getSoId, o.getId())
+    /** 订单上进行中的退款申请（待验收、待审批、待财务处理），按提出先后；excludeId 为要排除的申请 */
+    private List<RefundRequestDO> pendingOf(Long soId, Long excludeId) {
+        return mapper.selectList(new LambdaQueryWrapper<RefundRequestDO>()
+                        .eq(RefundRequestDO::getSoId, soId)
                         .in(RefundRequestDO::getStatus, FinanceConstants.RQ_PENDING_RECEIPT, FinanceConstants.RQ_PENDING_APPROVAL,
                                 FinanceConstants.RQ_PENDING_FINANCE)
-                        .isNull(RefundRequestDO::getDeletedAt))
-                .stream().filter(q -> !q.getId().equals(excludeId)).map(RefundRequestDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                        .isNull(RefundRequestDO::getDeletedAt)
+                        .orderByAsc(RefundRequestDO::getId))
+                .stream().filter(q -> !q.getId().equals(excludeId)).toList();
+    }
+
+    private List<RefundBriefVO> requestBriefs(List<RefundRequestDO> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> reasons = refundService.reasonNames();
+        return rows.stream().map(q -> {
+            RefundBriefVO b = new RefundBriefVO();
+            b.setId(q.getId());
+            b.setNo(q.getRequestNo());
+            b.setAmount(q.getAmount());
+            b.setDate(q.getCreateTime() == null ? null : q.getCreateTime().toLocalDate());
+            b.setReasonName(reasons.getOrDefault(q.getReason(), q.getReason()));
+            b.setStatusName(FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()));
+            return b;
+        }).toList();
+    }
+
+    private RequestRefundableVO refundableOf(SalesOrderDO o, Long excludeId) {
+        RefundableVO r = refundService.refundable(o.getId());
+        List<RefundRequestDO> pendingRows = pendingOf(o.getId(), excludeId);
+        BigDecimal pending = pendingRows.stream().map(RefundRequestDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         RequestRefundableVO v = new RequestRefundableVO();
         v.setSoId(o.getId());
         v.setSoNo(o.getSoNo());
@@ -546,6 +574,8 @@ public class RefundRequestService {
         v.setAvailable(r.getRefundable().subtract(pending).max(BigDecimal.ZERO));
         v.setPlatformOnly(r.getPlatformOnly());
         v.setApprovalRequired(approvalRequired());
+        v.setRefunds(r.getRefunds());
+        v.setPendingRequests(requestBriefs(pendingRows));
         return v;
     }
 
@@ -618,6 +648,12 @@ public class RefundRequestService {
                 v.setReceivedHint(q.getSalesReturnId() == null ? null : receivedHint(q.getSalesReturnId()));
                 v.setAttachments(attachments.listOf(AttachmentService.REFUND_REQUEST, q.getId()));
                 v.setLogs(docLogs.list(DocumentType.RA, q.getId()));
+                // 还没处理完的申请：带出同订单已有的其他退款单与进行中的申请，执行前提示可能重复退款（UI-139 第 7 批）
+                if (o != null && PENDING_STATUSES.contains(q.getStatus())) {
+                    v.setOtherRefunds(refundService.afterSalesRefundBriefs(o).stream()
+                            .filter(b -> !q.getId().equals(b.getRequestId())).toList());
+                    v.setOtherRequests(requestBriefs(pendingOf(o.getId(), q.getId())));
+                }
             }
             v.setCreateTime(q.getCreateTime());
             v.setCreateBy(q.getCreateBy());

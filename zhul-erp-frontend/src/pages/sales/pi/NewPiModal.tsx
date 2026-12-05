@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { EmptyState } from '@/components/EmptyState';
 import { ReasonButton } from '@/components/ReasonButton';
 import { useCountries } from '@/pages/product/components/useCountries';
@@ -41,6 +42,24 @@ const QUOTATION_PAGE = 4;
 
 /** 选中的报价行 → 数量 */
 type Picked = Map<number, number>;
+
+/**
+ * 选中的型号里已在其他 PI 中的：PI 号 → 型号（UI-139 第 7 批 N7：全选不再勾这类型号，
+ * 手动勾上的在页脚写明，生成前再确认一次）
+ */
+export const pickedDuplicates = (
+  quotations: CandidateQuotation[],
+  picked: Picked,
+) => {
+  const out = new Map<string, string[]>();
+  for (const q of quotations) {
+    for (const i of q.items) {
+      if (!i.inPiNo || !picked.has(i.quotationItemId)) continue;
+      out.set(i.inPiNo, [...(out.get(i.inPiNo) ?? []), i.model]);
+    }
+  }
+  return out;
+};
 
 export const QuotationLines: React.FC<{
   q: CandidateQuotation;
@@ -164,7 +183,7 @@ const NewPiModal: React.FC<{
   onClose: () => void;
   onCreated: (pi: Pi) => void;
 }> = ({ open, quotationId, onClose, onCreated }) => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { palette } = useAppTheme();
   const { zhOf } = useCountries();
   const [customers, setCustomers] = useState<CandidateCustomer[]>();
@@ -278,6 +297,35 @@ const NewPiModal: React.FC<{
     }
   };
 
+  const dupes = pickedDuplicates(quotations ?? [], picked);
+  const dupeCount = [...dupes.values()].reduce((n, m) => n + m.length, 0);
+  const dupeNos = [...dupes.keys()].join('、');
+  /** 勾了已在其他 PI 中的型号：先确认，写明会和哪张 PI 重复 */
+  const submit = () => {
+    if (dupeCount === 0) {
+      create();
+      return;
+    }
+    modal.confirm({
+      title: `其中 ${dupeCount} 个型号已在 ${dupeNos} 中，仍要生成？`,
+      content: (
+        <div style={{ display: 'grid', gap: 4 }}>
+          {[...dupes.entries()].map(([no, models]) => (
+            <div key={no}>
+              {no}：{models.join('、')}
+            </div>
+          ))}
+          <div style={{ color: palette.sub }}>
+            生成后这些型号会同时出现在两张 PI 上；客户只要一份时，先取消勾选。
+          </div>
+        </div>
+      ),
+      okText: '仍要生成',
+      cancelText: '回去修改',
+      onOk: create,
+    });
+  };
+
   const mixed = currencies.length > 1;
   const single = quotationId ? quotations?.[0] : undefined;
   // 按报价单开：未成交的型号都已在别的 PI 里
@@ -369,6 +417,13 @@ const NewPiModal: React.FC<{
               {formatAmount(pickedTotal, currencies[0])}
             </b>
           )}
+          {dupeCount > 0 && (
+            <span style={{ marginLeft: 12 }}>
+              <CellAlert>
+                其中 {dupeCount} 个会和 {dupeNos} 重复
+              </CellAlert>
+            </span>
+          )}
         </span>,
         <Button key="cancel" onClick={onClose}>
           取消
@@ -386,7 +441,7 @@ const NewPiModal: React.FC<{
                   : '先勾选要开 PI 的型号'
                 : undefined
           }
-          onClick={create}
+          onClick={submit}
         >
           生成草稿 PI
         </ReasonButton>,

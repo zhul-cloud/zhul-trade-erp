@@ -61,6 +61,18 @@ public final class OrderTotals {
         return d.min(itemAmount).setScale(2, RoundingMode.HALF_UP);
     }
 
+    /**
+     * 按算式核对合计：型号小计 + 各费用行（含代收）− 折扣，空值按 0，HALF_UP 两位。
+     * 与 applyTotals、PiCalculator 写入的合计同一口径，详情用它核对存下的合计（UI-139 第 7 批）
+     */
+    public static BigDecimal formulaTotal(BigDecimal itemAmount, List<BigDecimal> fees, BigDecimal discount) {
+        BigDecimal sum = itemAmount == null ? BigDecimal.ZERO : itemAmount;
+        for (BigDecimal f : fees) {
+            sum = sum.add(f == null ? BigDecimal.ZERO : f);
+        }
+        return sum.subtract(discount == null ? BigDecimal.ZERO : discount).setScale(2, RoundingMode.HALF_UP);
+    }
+
     /** 重算订单合计；discountType / discountValue 取 PI 版本（手动订单为无折扣） */
     public static void applyTotals(SalesOrderDO o, List<SalesOrderItemDO> items, Integer discountType, BigDecimal discountValue) {
         BigDecimal rate = o.getExchangeRate();

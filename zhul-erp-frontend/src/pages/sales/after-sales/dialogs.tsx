@@ -16,6 +16,7 @@ import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import DuplicateRefundAlert from '@/pages/finance/refunds/DuplicateRefundAlert';
 import {
   DICT_REFUND_REASON,
   REFUND_METHODS,
@@ -974,6 +975,14 @@ export const RefundRequestModal: React.FC<{
               最多还能申请 {formatAmount(info.available, cur)}
             </b>
           </div>
+        )}
+        {info && (
+          <DuplicateRefundAlert
+            refunds={info.refunds}
+            requests={info.pendingRequests}
+            currency={cur}
+            verb="提交"
+          />
         )}
         <div
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}

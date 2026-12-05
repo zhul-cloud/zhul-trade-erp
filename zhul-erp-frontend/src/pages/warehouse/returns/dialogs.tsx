@@ -12,6 +12,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { FileText, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { SupplierPicker } from '@/pages/purchase/components';
 import {
   DISP,
@@ -340,8 +341,34 @@ export const DisposeModal: React.FC<{
       destroyOnHidden
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+        {/* 决策依据：验收说明与验收照片放在弹窗顶部，不用回详情页看（UI-139 第 7 批 N7） */}
+        {(data.receiveNote || (data.attachments?.length ?? 0) > 0) && (
+          <div
+            style={{
+              display: 'grid',
+              gap: 8,
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: palette.inset,
+            }}
+          >
+            <div style={{ fontSize: 13, color: palette.sub }}>
+              验收说明：
+              <span style={{ color: palette.ink }}>
+                {data.receiveNote || '未填'}
+              </span>
+            </div>
+            {(data.attachments?.length ?? 0) > 0 && (
+              <AttachmentWall
+                ownerType="RETURN_RECEIPT"
+                value={data.attachments ?? []}
+              />
+            )}
+          </div>
+        )}
         {open.map((i) => {
           const c = check.get(i.id);
+          const bad = (i.receivedQty ?? 0) - (i.qualifiedQty ?? 0);
           const mine = rows.filter((r) => r.itemId === i.id);
           return (
             <div key={i.id}>
@@ -374,6 +401,21 @@ export const DisposeModal: React.FC<{
                   {c?.error && ` · ${c.error}`}
                 </span>
               </div>
+              {/* 这一行的验收结论：有不良时用警告提示，和验收弹窗里不良的橙色一致 */}
+              {(bad > 0 || i.note) && (
+                <div style={{ marginTop: -4, marginBottom: 8 }}>
+                  {bad > 0 ? (
+                    <CellAlert>
+                      不良 {bad}
+                      {i.note ? ` · ${i.note}` : ''}
+                    </CellAlert>
+                  ) : (
+                    <span style={{ fontSize: 12, color: palette.sub }}>
+                      {i.note}
+                    </span>
+                  )}
+                </div>
+              )}
               {/* 每行同一套列：去向、数量、供应商、关联采购订单、说明。上方一行列名（UI-139：原来每行都没有字段名，
                 数量框里一个「1」看不出是件数）；供应商下拉占满自己的格子，不再盖住后面的采购订单号 */}
               <div

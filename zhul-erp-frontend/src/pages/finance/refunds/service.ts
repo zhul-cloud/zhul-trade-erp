@@ -82,6 +82,21 @@ export interface Refund {
   editable?: boolean;
 }
 
+/** 同一订单上已有的退款单或进行中的退款申请（提出、执行前提示可能重复，UI-139 第 7 批） */
+export interface RefundBrief {
+  id: number;
+  /** 退款单号或申请编号 */
+  no: string;
+  amount: number;
+  /** 退款日期或提出日期 */
+  date?: string;
+  reasonName?: string;
+  /** 申请的状态；退款单为空 */
+  statusName?: string;
+  /** 退款单由哪张申请执行生成 */
+  requestId?: number | null;
+}
+
 export interface Refundable {
   soId: number;
   soNo: string;
@@ -96,6 +111,8 @@ export interface Refundable {
   platformOnly: boolean;
   /** 原路退回平台时默认的退款账户：最近一笔平台到账的收款账户 */
   defaultBankAccountId?: number;
+  /** 已有的有效售后退款单（同一 PI 的订单一起算） */
+  refunds?: RefundBrief[];
 }
 
 /** 登记退款时可选的订单：有效且已有到账；refundable 为 0 表示已全部退完 */
@@ -243,6 +260,9 @@ export interface RefundRequest {
   rejectReason?: string;
   refundId?: number | null;
   refundNo?: string;
+  /** 详情、还没处理完时：同订单其他有效退款单与进行中的申请 */
+  otherRefunds?: RefundBrief[];
+  otherRequests?: RefundBrief[];
   createTime?: string;
   createBy?: string;
   updateTime?: string;
@@ -259,6 +279,9 @@ export interface RequestRefundable {
   available: number;
   platformOnly: boolean;
   approvalRequired: boolean;
+  refunds?: RefundBrief[];
+  /** 这张订单上进行中的退款申请 */
+  pendingRequests?: RefundBrief[];
 }
 
 export const refundRequestApi = {

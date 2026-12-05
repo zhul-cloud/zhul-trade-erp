@@ -20,4 +20,6 @@ public class RefundableVO {
     private Boolean platformOnly;
     /** 原路退回平台时默认的退款账户：最近一笔平台到账的收款账户 */
     private Integer defaultBankAccountId;
+    /** 可退口径下已有的有效售后退款单（同一 PI 的订单一起算），按退款日期先后；提出、执行退款前提示可能重复 */
+    private java.util.List<RefundBriefVO> refunds;
 }

@@ -41,6 +41,8 @@ public class CandidateVO {
     /** 询盘次数（来源中的询盘型号数）、成交次数（来源中的订单数）；租户只统计本公司 */
     private Integer inquiryCount;
     private Integer dealCount;
+    /** 来源中的历史单据条数（上线前的订单、采购、仓库单据，可信度按「已成交」算，但没有订单号，不计入成交次数）；租户只统计本公司 */
+    private Integer historyCount;
     private LocalDateTime firstSeenAt;
     private LocalDateTime lastSeenAt;
     private Long productId;

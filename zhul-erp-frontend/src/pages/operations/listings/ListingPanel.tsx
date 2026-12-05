@@ -137,15 +137,40 @@ const socialSections = (c?: PlatformContent): Section[] => {
   );
 };
 
-const CopySections: React.FC<{ sections: Section[] }> = ({ sections }) => {
+/**
+ * 复制助手。这个平台还没写营销内容时（营销内容只含本公司启用且写过的平台），说明去哪补，
+ * 不只写一句「还没有营销内容」让人停在这里（UI-139 第 7 批 N6）
+ */
+const CopySections: React.FC<{
+  sections: Section[];
+  platformLabel: string;
+  productId: number;
+  platform: string;
+}> = ({ sections, platformLabel, productId, platform }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
+  const access = useAccess() as Record<string, boolean>;
   const shown = sections.filter((s) => s.text?.trim());
   if (shown.length === 0) {
     return (
-      <div style={{ color: palette.mute, fontSize: 13 }}>
-        这个平台还没有营销内容。
-      </div>
+      <EmptyState
+        compact
+        title={`${platformLabel}还没有营销内容`}
+        description="在营销任务里上传营销包后，这里就能复制"
+        action={
+          access.operationsProducts && (
+            <Button
+              onClick={() =>
+                history.push(
+                  `/operations/products/${productId}?tab=${platform}`,
+                )
+              }
+            >
+              去营销任务
+            </Button>
+          )
+        }
+      />
     );
   }
   return (
@@ -988,7 +1013,12 @@ const ListingPanel: React.FC<{
                 />
               )}
             </div>
-            <CopySections sections={sections()} />
+            <CopySections
+              sections={sections()}
+              platformLabel={t.platformLabel}
+              productId={t.productId}
+              platform={t.platform}
+            />
           </section>
         </div>
       )}

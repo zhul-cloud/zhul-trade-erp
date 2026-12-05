@@ -28,6 +28,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { CustomerSubLine } from '@/components/DocFields';
 import DocModelCell, {
   DocDescription,
@@ -1218,10 +1219,11 @@ const OrderDetail: React.FC = () => {
         >
           {!fee &&
             termRow('小计', formatAmount(o.itemAmount, cur), { amount: true })}
-          {/* 代收款和 PI 详情一样标出来、金额用信息色（计入合计，收到后转回给客户） */}
-          {o.fees.map((f) =>
+          {/* 按算式排：小计、+ 各费用、− 折扣、= 合计（规范「汇总数字按算式排」，UI-139 第 7 批 N6）。
+              代收款和 PI 详情一样标出来、金额用信息色（计入合计，收到后转回给客户）；费用订单没有小计，第一行费用不带加号 */}
+          {o.fees.map((f, k) =>
             termRow(
-              f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName,
+              `${!fee || k > 0 ? '+ ' : ''}${f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName}`,
               formatAmount(f.amount, cur),
               {
                 amount: true,
@@ -1230,7 +1232,7 @@ const OrderDetail: React.FC = () => {
             ),
           )}
           {o.discountAmount > 0 &&
-            termRow('折扣', formatAmount(-o.discountAmount, cur), {
+            termRow('− 折扣', formatAmount(o.discountAmount, cur), {
               amount: true,
               color: palette.orange,
             })}
@@ -1245,13 +1247,23 @@ const OrderDetail: React.FC = () => {
           >
             <b style={{ fontSize: 16, color: palette.ink }}>
               {(o.partialCancels?.length ?? 0) > 0
-                ? '订单合计（部分取消后）'
-                : '合计'}
+                ? '= 订单合计（部分取消后）'
+                : '= 合计'}
             </b>
             <b style={{ ...num, fontSize: 20, color: palette.ink }}>
               {formatAmount(o.totalAmount, cur)}
             </b>
           </div>
+          {/* 后端按算式核对：存下的合计和「小计 + 费用 − 折扣」对不上时提示，不默默显示一个算不平的合计 */}
+          {o.formulaTotal != null &&
+            Number(o.formulaTotal) !== Number(o.totalAmount) && (
+              <div style={{ textAlign: 'right' }}>
+                <CellAlert>
+                  按明细算应为 {formatAmount(o.formulaTotal, cur)}
+                  ，和合计对不上，请核对订单金额
+                </CellAlert>
+              </div>
+            )}
           {cur !== 'CNY' && (
             <div
               style={{ textAlign: 'right', fontSize: 12, color: palette.mute }}

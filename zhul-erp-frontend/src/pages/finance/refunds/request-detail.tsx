@@ -37,6 +37,7 @@ import { ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import DuplicateRefundAlert from './DuplicateRefundAlert';
 import RefundModal from './RefundModal';
 import { refundSourceRef } from './RequestsTab';
 import {
@@ -413,6 +414,15 @@ const RefundRequestDetail: React.FC = () => {
         }
       />
       <BlockerCallout step="执行" blockers={receiptBlockers} />
+      {/* 同订单已有其他退款或进行中的申请：和挡住执行的单据放在同一位置，执行前先核对（UI-139 第 7 批 N7） */}
+      <DuplicateRefundAlert
+        refunds={q.otherRefunds}
+        requests={q.otherRequests}
+        currency={cur}
+        verb="执行"
+        links
+        style={{ marginBottom: 16 }}
+      />
       <DocColumns
         side={
           <>

@@ -22,4 +22,8 @@ public class RequestRefundableVO {
     private Boolean platformOnly;
     /** 系统设置打开了审批 */
     private Boolean approvalRequired;
+    /** 已有的有效售后退款单（口径同 RefundableVO.refunds） */
+    private java.util.List<RefundBriefVO> refunds;
+    /** 这张订单上进行中的退款申请（待验收、待审批、待财务处理） */
+    private java.util.List<RefundBriefVO> pendingRequests;
 }

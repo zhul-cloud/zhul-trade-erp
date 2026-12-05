@@ -766,6 +766,8 @@ export interface Order {
   partialCancelable?: boolean;
   /** PI 合计（PI 转成的订单；部分取消后与订单合计不同） */
   piTotalAmount?: number | null;
+  /** 详情：后端按算式核对的合计 = 型号小计 + 各费用行 − 折扣；和 totalAmount 不等时页面提示核对 */
+  formulaTotal?: number | null;
   /** 部分取消记录（新的在前） */
   partialCancels?: PartialCancelRecord[];
   steps: OrderStep[];

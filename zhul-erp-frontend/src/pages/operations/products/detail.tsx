@@ -170,7 +170,12 @@ const OperationsProductDetail: React.FC = () => {
   );
   const [error, setError] = useState<string>();
   const content = useProductContent(id);
-  const [tab, setTab] = useState<Tab>('keywords');
+  // 从发品任务的复制助手跳来时带 ?tab=平台，直接打开那个平台（UI-139 第 7 批）；不是本公司启用的平台时下面回到关键词
+  const [tab, setTab] = useState<Tab>(
+    () =>
+      (new URLSearchParams(window.location.search).get('tab') as Tab | null) ??
+      'keywords',
+  );
   const [uploadOpen, setUploadOpen] = useState(false);
   const { download, downloading } = useDownloadPackage();
   const data = content.data;

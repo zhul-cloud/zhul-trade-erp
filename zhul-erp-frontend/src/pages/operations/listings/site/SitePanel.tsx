@@ -282,7 +282,13 @@ const SitePanel: React.FC<{
           showHeader={false}
           pagination={false}
           dataSource={releases}
-          locale={{ emptyText: '还没有发布过' }}
+          // 任务已发布却没有发布单：上线不是经系统发布的，不写「还没有发布过」和状态打架（UI-139 第 7 批 N6）
+          locale={{
+            emptyText:
+              t.status === 2
+                ? '已上线，但不是经系统发布的，没有发布记录'
+                : '还没有发布过',
+          }}
           columns={[
             {
               key: 'no',
