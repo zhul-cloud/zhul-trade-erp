@@ -270,6 +270,7 @@ const OperateLogPage: React.FC = () => {
       )}
       <PageHeader />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           const d = { range: defaultRange() };
@@ -288,7 +289,6 @@ const OperateLogPage: React.FC = () => {
                 allowClear
                 placeholder="全部"
                 aria-label="操作结果"
-                // 收进更多筛选后和其他更多条件一样点「查询」生效，收起后的条件胶囊才和实际查询一致
                 value={draft.result}
                 onChange={(v) => setDraft({ ...draft, result: v })}
                 options={[

@@ -875,6 +875,8 @@ const MyTasksPage: React.FC = () => {
       />
       {/* 任务队列：各队列的操作不同，用视图页签（复审 S3） */}
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={view}
         onChange={(k) =>
           leave(() => {
@@ -894,6 +896,7 @@ const MyTasksPage: React.FC = () => {
       {/* 搜索区用公共 FilterCard，紧接视图页签拼成一张卡（D72，UI-117） */}
       {view !== 'sales' && (
         <FilterCard
+          instant
           onSearch={() =>
             leave(() => {
               setSearch(keyword.trim());

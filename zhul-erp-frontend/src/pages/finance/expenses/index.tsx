@@ -1151,6 +1151,7 @@ const ExpensePage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={() => apply({})}
         onReset={() => {
           const f: Filters = {

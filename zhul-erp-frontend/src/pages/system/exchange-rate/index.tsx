@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
 import { PageHeader } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -16,6 +16,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { CURRENT_ROW } from '@/theme/selection';
 import { formatDateTime, formatRate } from '@/utils/format';
+import { liveRequests } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   type ExchangeRate,
@@ -62,14 +63,20 @@ const ExchangeRatePage: React.FC = () => {
     load();
   }, [load]);
 
+  /** 变更记录取失败：卡片里写原因加重试，不说成「还没有变更记录」；快速切币种只认最后一次（UI-139 第 6 批 C6） */
+  const [logsError, setLogsError] = useState<string>();
+  const [logsRetry, setLogsRetry] = useState(0);
   useEffect(() => {
-    if (!logCurrency) return;
+    if (!logCurrency) return undefined;
+    const { live, cancel } = liveRequests();
     setLogs(undefined);
-    exchangeRateApi
-      .logs(logCurrency)
+    setLogsError(undefined);
+    live(exchangeRateApi.logs(logCurrency))
       .then(setLogs)
-      .catch(() => setLogs([]));
-  }, [logCurrency]);
+      .catch((e) => setLogsError(readBizError(e).message));
+    return cancel;
+    // logsRetry 只用来触发重新取数
+  }, [logCurrency, logsRetry]);
 
   const openEdit = (r: ExchangeRate) => {
     setEditing(r);
@@ -215,7 +222,13 @@ const ExchangeRatePage: React.FC = () => {
         </div>
 
         <Card title={`变更记录 · ${logCurrency ?? ''}`}>
-          {!logs ? (
+          {logsError ? (
+            <ErrorState
+              compact
+              message={logsError}
+              onRetry={() => setLogsRetry((n) => n + 1)}
+            />
+          ) : !logs ? (
             <Skeleton active />
           ) : logs.length === 0 ? (
             <div style={{ color: palette.mute }}>还没有变更记录</div>

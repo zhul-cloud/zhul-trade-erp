@@ -57,7 +57,6 @@ const LoginLogPage: React.FC = () => {
       ...draft,
       operatorName: draft.operatorName?.trim() || undefined,
       ip: draft.ip?.trim() || undefined,
-      result: filters.result,
     });
   const { palette: p } = useAppTheme();
   const actionRef = useRef<ActionType>(undefined);
@@ -255,6 +254,7 @@ const LoginLogPage: React.FC = () => {
       )}
       <PageHeader />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           const d = { range: defaultRange() };
@@ -294,12 +294,8 @@ const LoginLogPage: React.FC = () => {
             allowClear
             placeholder="全部"
             aria-label="登录结果"
-            value={filters.result}
-            // 和状态一样，切换后立即查询
-            onChange={(v) => {
-              setFilters({ ...filters, result: v });
-              setDraft({ ...draft, result: v });
-            }}
+            value={draft.result}
+            onChange={(v) => setDraft({ ...draft, result: v })}
             options={[
               { value: 1, label: '成功' },
               { value: 0, label: '失败' },

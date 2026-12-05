@@ -6,7 +6,7 @@ import { Settings2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { listEmpty } from '@/components/EmptyState';
-import { KeywordInput } from '@/components/FilterInputs';
+import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -433,6 +433,8 @@ const PartTimeSettlements: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={tab}
         onChange={setTab}
         items={[
@@ -443,6 +445,7 @@ const PartTimeSettlements: React.FC = () => {
             children: (
               <>
                 <FilterCard
+                  instant
                   onSearch={() => setPQuery(pDraft)}
                   onReset={() => {
                     setPDraft({ range: null });
@@ -502,6 +505,7 @@ const PartTimeSettlements: React.FC = () => {
             children: (
               <>
                 <FilterCard
+                  instant
                   onSearch={() => setDQuery(dDraft)}
                   onReset={() => {
                     setDDraft({ range: week() });
@@ -596,6 +600,7 @@ const PartTimeSettlements: React.FC = () => {
             children: (
               <>
                 <FilterCard
+                  instant
                   onSearch={() => {
                     setSQuery(sDraft);
                     setPage(1);
@@ -620,10 +625,7 @@ const PartTimeSettlements: React.FC = () => {
                     />
                   </FilterField>
                   <FilterField label="状态">
-                    <Select
-                      allowClear
-                      placeholder="全部"
-                      aria-label="状态"
+                    <StatusSelect<number>
                       value={sDraft.status}
                       onChange={(v) => setSDraft({ ...sDraft, status: v })}
                       options={[

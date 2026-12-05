@@ -1,6 +1,6 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Drawer, Input, Select, Skeleton, Table } from 'antd';
+import { App, Button, Drawer, Input, Skeleton, Table } from 'antd';
 import {
   ArrowUpRight,
   Camera,
@@ -15,6 +15,7 @@ import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -316,6 +317,7 @@ const Shoots: React.FC = () => {
     <div>
       <PageHeader help={HELP.page} />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           // 重置回默认视图：待拍摄
@@ -338,21 +340,17 @@ const Shoots: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
+          <StatusSelect<number>
             value={status === 'all' ? undefined : status}
             onChange={(v) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
               setStatus(v ?? 'all');
               setPage(1);
             }}
             options={[
-              { value: 1, label: pending ? `待拍摄 · ${pending}` : '待拍摄' },
+              { value: 1, label: '待拍摄', count: pending },
               { value: 2, label: '已完成' },
               { value: 3, label: '已跳过' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
       </FilterCard>
@@ -430,6 +428,8 @@ const ShootDrawer: React.FC<{
   /** 多个文件同时上传完时，挂到任务上的请求排队发，界面按最后一次结果显示 */
   const queue = useRef<Promise<void>>(Promise.resolve());
 
+  /** 取失败时「重试」重新取，不是关掉抽屉（UI-139 第 6 批 C6） */
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (id === undefined) return;
     // 换任务或关闭后，上一个任务迟到的回包作废（UI-017 同型）
@@ -447,7 +447,8 @@ const ShootDrawer: React.FC<{
     return () => {
       alive = false;
     };
-  }, [id]);
+    // retry 只用来触发重新取数
+  }, [id, retry]);
 
   /** 抽屉当前打开的任务：上传、删除完成时已换了任务，就只刷新列表、不改写抽屉（UI-017） */
   const current = useRef(id);
@@ -536,7 +537,7 @@ const ShootDrawer: React.FC<{
       }
     >
       {error ? (
-        <ErrorHint message={error} onRetry={onClose} />
+        <ErrorHint message={error} onRetry={() => setRetry((n) => n + 1)} />
       ) : !t || !d ? (
         <Skeleton active />
       ) : (

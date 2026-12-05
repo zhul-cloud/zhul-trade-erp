@@ -33,8 +33,9 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { listEmpty } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
-import { MainCard, PageHeader, SummaryBar } from '@/components/ListLayout';
+import { MainCard, PageHeader } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import {
   actionsColumnHidden,
@@ -42,9 +43,11 @@ import {
   rowActionsWidth,
 } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
+import { readBizError } from '@/pages/crm/opportunity/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { type AttrTone, attrTone } from '@/theme/palette';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { MenuItem } from './service';
 import {
@@ -105,23 +108,6 @@ const flattenByType = (
 const countDescendants = (node: MenuItem): number => {
   if (!node.children) return 0;
   return node.children.reduce((sum, c) => sum + 1 + countDescendants(c), 0);
-};
-
-const computeStats = (list: MenuItem[]) => {
-  let total = 0;
-  let dir = 0;
-  let menu = 0;
-  let button = 0;
-  const walk = (nodes: MenuItem[]) =>
-    nodes.forEach((n) => {
-      total += 1;
-      if (n.type === 1) dir += 1;
-      else if (n.type === 2) menu += 1;
-      else if (n.type === 3) button += 1;
-      if (n.children) walk(n.children);
-    });
-  walk(list);
-  return { total, dir, menu, button };
 };
 
 const filterTree = (list: MenuItem[], keyword: string): MenuItem[] => {
@@ -211,15 +197,29 @@ const MenuPage: React.FC = () => {
     () => filterTree(rawTree, keyword),
     [rawTree, keyword],
   );
-  const stats = useMemo(() => computeStats(rawTree), [rawTree]);
-
+  /** 首次加载用骨架，取失败写原因加重试，不显示成空树（UI-139 第 6 批 C6、C7） */
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const loadTree = async () => {
-    const data = await getMenuTree();
-    setRawTree(data);
-    // 首次只展开一级（全部展开有一万多像素高）；增删改后重新取数保留当前展开状态（UI-126）
-    setExpandedKeys((prev) =>
-      prev.length ? prev : data.map((n: MenuItem) => n.id),
-    );
+    const current = latest();
+    setLoading(true);
+    setError(undefined);
+    try {
+      const data = await getMenuTree();
+      if (!current()) return;
+      setRawTree(data);
+      // 首次只展开一级（全部展开有一万多像素高）；增删改后重新取数保留当前展开状态（UI-126）
+      setExpandedKeys((prev) =>
+        prev.length ? prev : data.map((n: MenuItem) => n.id),
+      );
+    } catch (e) {
+      if (!current()) return;
+      setRawTree([]);
+      setError(readBizError(e).message);
+    } finally {
+      if (current()) setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -694,29 +694,7 @@ const MenuPage: React.FC = () => {
           )
         }
       />
-      <SummaryBar
-        items={[
-          {
-            key: 'total',
-            label: '节点总数',
-            value: stats.total,
-            sub: '3 级树形结构',
-          },
-          { key: 'dir', label: '目录', help: '第一级节点', value: stats.dir },
-          {
-            key: 'menu',
-            label: '菜单',
-            help: '对应前端页面',
-            value: stats.menu,
-          },
-          {
-            key: 'button',
-            label: '按钮',
-            help: '页面操作权限点',
-            value: stats.button,
-          },
-        ]}
-      />
+      {/* 节点总数、目录、菜单、按钮这几个计数对做事没帮助，按「无用指标不放」删掉（UI-139 C15） */}
       <MainCard
         settings={columnsSet.settings}
         left={
@@ -754,6 +732,16 @@ const MenuPage: React.FC = () => {
           rowKey="id"
           columns={columnsSet.columns}
           dataSource={displayTree}
+          loading={loading}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: loadTree,
+              filtered: !!keyword.trim(),
+              noun: '菜单',
+            }),
+          }}
           search={false}
           options={false}
           pagination={false}

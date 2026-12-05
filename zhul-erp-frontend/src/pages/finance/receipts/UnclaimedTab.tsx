@@ -698,6 +698,7 @@ const UnclaimedTab: React.FC<{
     <div>
       <Form form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();

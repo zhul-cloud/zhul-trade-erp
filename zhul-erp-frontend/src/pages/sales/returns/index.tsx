@@ -9,6 +9,7 @@ import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -260,14 +261,12 @@ const SalesReturnsPage: React.FC = () => {
   });
 
   /** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
-  const withCount = (label: string, n?: number) =>
-    n ? `${label} · ${n}` : label;
-
   return (
     <div>
       <PageHeader help={HELP.page} />
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
+          instant
           onSearch={searchNow}
           onReset={() => {
             // 重置回默认视图：待确认
@@ -293,24 +292,21 @@ const SalesReturnsPage: React.FC = () => {
           </FilterField>
           <FilterField label="状态">
             <Form.Item name="status" noStyle>
-              <Select<number>
-                allowClear
-                placeholder="全部"
-                aria-label="状态"
+              <StatusSelect<number>
                 options={[
                   {
                     value: TH_STATUS.CONFIRMING,
-                    label: withCount('待确认', counts?.confirming),
+                    label: '待确认',
+                    count: counts?.confirming,
                   },
                   {
                     value: TH_STATUS.PENDING,
-                    label: withCount('待入库', counts?.pending),
+                    label: '待入库',
+                    count: counts?.pending,
                   },
                   { value: TH_STATUS.RECEIVED, label: '已入库' },
                   { value: TH_STATUS.VOID, label: '已作废' },
                 ]}
-                // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-                onChange={() => searchNow()}
               />
             </Form.Item>
           </FilterField>

@@ -32,7 +32,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Dropzone, limitFiles } from '@/components/Dropzone';
-import { EmptyState } from '@/components/EmptyState';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip } from '@/components/ListLayout';
@@ -580,6 +580,7 @@ export const useBankOptions = (
     bankOptionsApi
       .options()
       .then(setList)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => setList([]));
   }, []);
   return useMemo(
@@ -1571,21 +1572,26 @@ export const AddItemsModal: React.FC<{
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [quotations, setQuotations] = useState<CandidateQuotation[]>();
+  /** 取失败就地说明加重试，不当作「没有可添加的报价单」（UI-139 第 6 批复审 C6） */
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
 
+  // retry 只用来触发重新取数
   useEffect(() => {
     if (!open || !pi) return undefined;
     const { live, cancel } = liveRequests();
     setPicked(new Set());
     setQuotations(undefined);
+    setError(undefined);
     live(piApi.candidateQuotations(pi.customerId))
       .then((list) =>
         setQuotations(list.filter((q) => q.currencyCode === pi.currencyCode)),
       )
-      .catch(() => setQuotations([]));
+      .catch((e) => setError(readBizError(e).message));
     return cancel;
-  }, [open, pi]);
+  }, [open, pi, retry]);
 
   const present = new Set(pi?.version.items.map((i) => i.quotationItemId));
 
@@ -1626,7 +1632,13 @@ export const AddItemsModal: React.FC<{
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
         只列出同一客户、币种为 {pi?.currencyCode} 的已发送 / 部分成交报价单。
       </div>
-      {!quotations ? (
+      {error ? (
+        <ErrorState
+          compact
+          message={`报价单没能加载：${error}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      ) : !quotations ? (
         <Skeleton active paragraph={{ rows: 6 }} />
       ) : quotations.length === 0 ? (
         <EmptyState compact title="没有可添加的报价单" />

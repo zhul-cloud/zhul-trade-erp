@@ -3,7 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, InputNumber, Modal, Segmented, Table } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CustomerCell } from '@/components/DocFields';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip, MainCard } from '@/components/ListLayout';
@@ -12,6 +12,7 @@ import { personColumn } from '@/components/TableColumns';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatRate } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   emptyPayout,
@@ -34,7 +35,6 @@ const OVERPAID_HELP = {
 const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
   onCount,
 }) => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canProcess = !!access['sales:pi:receipt-confirm'];
@@ -44,16 +44,23 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
     mode: 'CREDIT' | 'REFUND';
   }>();
 
+  /** 取失败时表格里写原因加重试，不弹一条提示后显示「没有待处理的多收」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
+    setError(undefined);
     try {
       const list = await creditApi.overpaid();
+      if (!current()) return;
       setRows(list);
       onCount?.(list.length);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
       setRows([]);
+      setError(readBizError(e).message);
     }
-  }, [message, onCount]);
+  }, [latest, onCount]);
 
   useEffect(() => {
     load();
@@ -188,7 +195,14 @@ const OverpaidTab: React.FC<{ onCount?: (n: number) => void }> = ({
         dataSource={rows ?? []}
         pagination={false}
         scroll={{ x: tableScrollX(columns) }}
-        locale={{ emptyText: tableEmpty('没有待处理的多收', rows === null) }}
+        locale={{
+          emptyText: listEmpty({
+            loading: rows === null,
+            error,
+            onRetry: load,
+            empty: { title: '没有待处理的多收' },
+          }),
+        }}
       />
       <ProcessModal
         target={processing}

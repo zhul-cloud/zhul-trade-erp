@@ -41,6 +41,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { useFieldErrors } from '@/components/FieldErrors';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -53,6 +54,7 @@ import { proAuditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useIndustryOptions } from '@/utils/dict';
 import { formatDateTime } from '@/utils/format';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type {
@@ -278,11 +280,13 @@ const TenantListPage: React.FC = () => {
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
   const search = () =>
-    setFilters({
-      ...draft,
-      name: draft.name?.trim() || undefined,
-      status: filters.status,
-    });
+    setFilters((f) =>
+      keepIfSame(f, {
+        ...draft,
+        name: draft.name?.trim() || undefined,
+        status: f.status,
+      }),
+    );
 
   const columns: ProColumns<TenantItem>[] = [
     {
@@ -460,6 +464,7 @@ const TenantListPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setDraft({});
@@ -496,12 +501,8 @@ const TenantListPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => {
               setFilters({ ...filters, status: v });
               setDraft({ ...draft, status: v });

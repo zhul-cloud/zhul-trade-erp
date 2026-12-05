@@ -1,4 +1,4 @@
-import { history, useSearchParams } from '@umijs/max';
+import { history, useAccess, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   App,
@@ -19,7 +19,8 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -32,6 +33,8 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
+import { PATHS as QUOTATION_PATHS } from '@/pages/quotation/components';
+import { quotationApi } from '@/pages/quotation/service';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
@@ -200,6 +203,25 @@ const CustomerInquiryPage: React.FC = () => {
   const [presetCustomer, setPresetCustomer] = useState<number>();
   const [busyId, setBusyId] = useState<number>();
   const [viewing, setViewing] = useState<CustomerInquiry>();
+  const canQuote = !!(useAccess() as Record<string, boolean>).quotationList;
+  /**
+   * 可报价的行直接「去报价」，按整张询盘建报价单（UI-139 第 6 批 C9）。只在「可报价」时出现，相当于详情页「型号都已回价」那一支；
+   * 列表里没有型号明细，不走详情页「有型号还在询价时先选型号」的弹窗，万一还有在询价的，提示回价后再报
+   */
+  const goQuote = async (r: CustomerInquiry) => {
+    setBusyId(r.id);
+    try {
+      const q = await quotationApi.create({ inquiryIds: [r.id] });
+      if (q.pendingItemCount) {
+        message.info(`还有 ${q.pendingItemCount} 个型号在询价，回价后可以再报`);
+      }
+      history.push(QUOTATION_PATHS.detail(q.id));
+    } catch (e) {
+      message.error(readBizError(e).message);
+    } finally {
+      setBusyId(undefined);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -538,6 +560,18 @@ const CustomerInquiryPage: React.FC = () => {
             />
           );
         }
+        // 可报价的行：工作队列的主动作「去报价」写成带文字的按钮，不藏进详情页（UI-139 第 6 批 C9）
+        if (r.status === STATUS.READY && canQuote)
+          return (
+            <RowActions
+              primary={{
+                key: 'quote',
+                label: '去报价',
+                loading: busy,
+                onClick: () => goQuote(r),
+              }}
+            />
+          );
         // 待确认的行只有一个要做的事：带文字的主动作「去确认」（UI-139 第 4 批）。
         // 其余状态没有行内动作，询盘编号本身能点进详情，不再放和它重复的「查看」（用户决定 4）
         if (r.status !== STATUS.PENDING_CONFIRM) return null;
@@ -557,9 +591,12 @@ const CustomerInquiryPage: React.FC = () => {
     hidden: ['报价截止', '等级', '总数量', '品牌', '品类', '来源', '负责人'],
   });
 
+  // 更多筛选里的等级、型号数、总数量也算条件，否则筛空时显示成首次使用的引导（UI-139 第 6 批）
   const noFilter =
     !filters.keyword &&
     !filters.status &&
+    !filters.level &&
+    !hasFilter({ i: filters.itemCount, q: filters.totalQuantity }) &&
     !filters.source &&
     !filters.ownerId &&
     !filters.customerType &&
@@ -589,8 +626,6 @@ const CustomerInquiryPage: React.FC = () => {
   );
 
   /** 下拉选项后面带数量（统计卡片并入状态下拉，stat-cards.md） */
-  const withCount = (label: string, n?: number) =>
-    n ? `${label} · ${n}` : label;
   const counts: Record<number, number | undefined> = {
     [STATUS.SOURCING]: stats?.sourcing,
     [STATUS.READY]: stats?.ready,
@@ -625,6 +660,7 @@ const CustomerInquiryPage: React.FC = () => {
 
       <Form form={form} initialValues={initialFilters()} component={false}>
         <FilterCard
+          instant
           onSearch={applyFilters}
           onReset={() => {
             // 恢复默认：最近 3 个月；看得到哪些询盘由数据权限决定
@@ -679,16 +715,17 @@ const CustomerInquiryPage: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select(
-            'status',
-            '状态',
-            Object.entries(STATUS_META).map(([k, v]) => ({
-              value: Number(k),
-              label: withCount(v.label, counts[Number(k)]),
-            })),
-            // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => applyFilters() },
-          )}
+          <FilterField label="状态">
+            <Form.Item name="status" noStyle>
+              <StatusSelect<number>
+                options={Object.entries(STATUS_META).map(([k, v]) => ({
+                  value: Number(k),
+                  label: v.label,
+                  count: counts[Number(k)],
+                }))}
+              />
+            </Form.Item>
+          </FilterField>
           <FilterField
             label="询盘日期"
             span={2}
@@ -769,7 +806,9 @@ const CustomerInquiryPage: React.FC = () => {
             }}
             locale={{
               emptyText: tableEmpty(
-                '没有符合条件的询盘，换个筛选条件试试',
+                filters.keyword
+                  ? `没有符合条件的询盘，没有找到「${filters.keyword}」，换个关键词或清空筛选再看`
+                  : '没有符合条件的询盘，换个条件或清空筛选再看',
                 loading,
               ),
             }}

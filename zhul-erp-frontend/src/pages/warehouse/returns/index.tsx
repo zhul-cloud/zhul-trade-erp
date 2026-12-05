@@ -275,6 +275,7 @@ const ReturnsPage: React.FC = () => {
     <div>
       <PageHeader help={HELP.page} />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           // 重置回默认视图：待入库
@@ -301,7 +302,6 @@ const ReturnsPage: React.FC = () => {
           <StatusSelect<number>
             value={status === 'all' ? undefined : status}
             onChange={(v) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
               setStatus(v ?? 'all');
               setPage(1);
             }}

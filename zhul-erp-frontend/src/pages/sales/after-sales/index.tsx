@@ -9,6 +9,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -325,9 +326,6 @@ const AfterSalesPage: React.FC = () => {
     </FilterField>
   );
   /** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
-  const withCount = (label: string, n?: number) =>
-    n ? `${label} · ${n}` : label;
-
   return (
     <div>
       <PageHeader
@@ -356,6 +354,7 @@ const AfterSalesPage: React.FC = () => {
       />
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
+          instant
           onSearch={searchNow}
           onReset={() => {
             // 重置回默认视图：未结案，不带逾期条件
@@ -402,31 +401,31 @@ const AfterSalesPage: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select(
-            'status',
-            '状态',
-            [
-              {
-                value: AS_UNCLOSED,
-                label: withCount(
-                  '未结案',
-                  counts && (counts.open ?? 0) + (counts.waiting ?? 0),
-                ),
-              },
-              {
-                value: AS_STATUS.OPEN,
-                label: withCount('处理中', counts?.open),
-              },
-              {
-                value: AS_STATUS.WAITING,
-                label: withCount('待客户确认', counts?.waiting),
-              },
-              { value: AS_STATUS.CLOSED, label: '已结案' },
-              { value: AS_STATUS.CANCELLED, label: '已撤销' },
-            ],
-            // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => searchNow() },
-          )}
+          <FilterField label="状态">
+            <Form.Item name="status" noStyle>
+              <StatusSelect<number>
+                options={[
+                  {
+                    value: AS_UNCLOSED,
+                    label: '未结案',
+                    count: counts && (counts.open ?? 0) + (counts.waiting ?? 0),
+                  },
+                  {
+                    value: AS_STATUS.OPEN,
+                    label: '处理中',
+                    count: counts?.open,
+                  },
+                  {
+                    value: AS_STATUS.WAITING,
+                    label: '待客户确认',
+                    count: counts?.waiting,
+                  },
+                  { value: AS_STATUS.CLOSED, label: '已结案' },
+                  { value: AS_STATUS.CANCELLED, label: '已撤销' },
+                ]}
+              />
+            </Form.Item>
+          </FilterField>
           <FilterField label="客户">
             <Form.Item name="customerId" noStyle>
               <Select<number>
@@ -500,6 +499,7 @@ const AfterSalesPage: React.FC = () => {
                   },
                 },
               filtered: hasFilter(filters) || !!due,
+              keyword: filters.keyword,
               noun: '售后单',
               empty: {
                 title: '还没有售后单',

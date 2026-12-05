@@ -387,6 +387,7 @@ const RefundPage: React.FC = () => {
       ) : (
         <>
           <FilterCard
+            instant
             onSearch={apply}
             onReset={reset}
             moreCount={

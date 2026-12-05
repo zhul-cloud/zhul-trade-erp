@@ -10,17 +10,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import {
-  App,
-  Button,
-  Form,
-  Input,
-  Radio,
-  Select,
-  Space,
-  Spin,
-  Tree,
-} from 'antd';
+import { App, Button, Form, Input, Radio, Space, Spin, Tree } from 'antd';
 import {
   Ban,
   CircleCheck,
@@ -36,6 +26,7 @@ import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -64,6 +55,7 @@ import type { DeptTreeOption } from '@/pages/system/user/service';
 import { getDeptTreeOptions } from '@/pages/system/user/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { type AttrTone, attrTone } from '@/theme/palette';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { isPlatformAccount } from '@/utils/platform';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -526,10 +518,9 @@ const RolePage: React.FC = () => {
   });
 
   const search = () =>
-    setFilters({
-      ...filters,
-      name: draft.name?.trim() || undefined,
-    });
+    setFilters((f) =>
+      keepIfSame(f, { ...f, name: draft.name?.trim() || undefined }),
+    );
 
   const permCheckedCount = checkedKeys.length;
 
@@ -572,6 +563,7 @@ const RolePage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setDraft({});
@@ -593,26 +585,16 @@ const RolePage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          {/* 启用数量取原「启用角色」卡片 */}
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询；启用数量取原「启用角色」卡片
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
-              {
-                value: 1,
-                label: stats?.enabledCount
-                  ? `启用 · ${stats.enabledCount}`
-                  : '启用',
-              },
+              { value: 1, label: '启用', count: stats?.enabledCount },
               {
                 value: 0,
-                label:
-                  stats && stats.total - stats.enabledCount
-                    ? `禁用 · ${stats.total - stats.enabledCount}`
-                    : '禁用',
+                label: '禁用',
+                count: stats ? stats.total - stats.enabledCount : undefined,
               },
             ]}
           />

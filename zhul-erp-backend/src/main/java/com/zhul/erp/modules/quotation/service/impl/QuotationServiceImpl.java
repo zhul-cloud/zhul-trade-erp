@@ -1247,6 +1247,10 @@ public class QuotationServiceImpl implements QuotationService {
         LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
         QuotationStatsVO vo = new QuotationStatsVO();
         vo.setDraftCount(quotationMapper.selectCount(scoped().eq(QuotationDO::getStatus, QuotationConstants.STATUS_DRAFT)));
+        vo.setStatusCounts(quotationMapper.selectList(scoped().select(QuotationDO::getStatus)).stream()
+                .filter(q -> q.getStatus() != null)
+                .collect(java.util.stream.Collectors.groupingBy(QuotationDO::getStatus,
+                        java.util.stream.Collectors.counting())));
         List<QuotationDO> sent = quotationMapper.selectList(scoped().select(QuotationDO::getSentAt)
                 .eq(QuotationDO::getStatus, QuotationConstants.STATUS_SENT));
         vo.setSentCount((long) sent.size());

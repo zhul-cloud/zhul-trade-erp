@@ -16,6 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorState } from '@/components/EmptyState';
 import { MetricGrid } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import {
@@ -299,6 +300,8 @@ export const FollowupTimeline: React.FC<{
   const [total, setTotal] = useState(first.total ?? 0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  /** 取失败：原因和失败的是第几页（第 1 页失败替换列表，加载更早的失败只在下方说明），重试按原页码重取 */
+  const [error, setError] = useState<{ message: string; page: number }>();
   /** 请求序号：切换筛选后，之前发出的请求迟到时丢弃（audit UI-072） */
   const reqRef = useRef(0);
 
@@ -307,6 +310,7 @@ export const FollowupTimeline: React.FC<{
     (p: number, pages = 1) => {
       const req = ++reqRef.current;
       setLoading(true);
+      setError(undefined);
       followupApi
         .customerRecords(customerId, {
           type,
@@ -323,7 +327,11 @@ export const FollowupTimeline: React.FC<{
           setTotal(r.total ?? 0);
           setRecords((old) => (p === 1 ? r.records : [...old, ...r.records]));
         })
-        .catch(() => req === reqRef.current && p === 1 && setRecords([]))
+        .catch((e) => {
+          if (req !== reqRef.current) return;
+          if (p === 1) setRecords([]);
+          setError({ message: readBizError(e).message, page: p });
+        })
         .finally(() => req === reqRef.current && setLoading(false));
     },
     [customerId, type, blockerOnly],
@@ -365,7 +373,14 @@ export const FollowupTimeline: React.FC<{
           <span style={{ fontSize: 12, color: palette.sub }}>只看有卡点的</span>
         </Checkbox>
       </div>
-      {records.length === 0 ? (
+      {error?.page === 1 ? (
+        // 取失败就地说明加重试，不当作「还没有跟进记录」（UI-139 第 6 批复审 C6）
+        <ErrorState
+          compact
+          message={`跟进记录没能加载：${error.message}`}
+          onRetry={() => load(1)}
+        />
+      ) : records.length === 0 ? (
         <div style={{ padding: '12px 0', color: palette.mute, fontSize: 13 }}>
           {loading ? '加载中…' : '还没有跟进记录'}
         </div>
@@ -374,12 +389,24 @@ export const FollowupTimeline: React.FC<{
           <RecordRow key={r.id} r={r} last={i === records.length - 1} />
         ))
       )}
-      {records.length < total && (
-        <div style={{ textAlign: 'center' }}>
-          <Button type="link" loading={loading} onClick={() => load(page + 1)}>
-            加载更早的 {total - records.length} 条
-          </Button>
-        </div>
+      {error && error.page > 1 ? (
+        <ErrorState
+          compact
+          message={`更早的记录没能加载：${error.message}`}
+          onRetry={() => load(error.page)}
+        />
+      ) : (
+        records.length < total && (
+          <div style={{ textAlign: 'center' }}>
+            <Button
+              type="link"
+              loading={loading}
+              onClick={() => load(page + 1)}
+            >
+              加载更早的 {total - records.length} 条
+            </Button>
+          </div>
+        )
       )}
     </>
   );

@@ -1489,4 +1489,78 @@ const x = <X size="1em" />;`,
     ])
       expect(rules(ok)).not.toContain('status-ink:error');
   });
+  it('取数失败不能吞掉（UI-139 第 6 批 C5、C6）', () => {
+    for (const bad of [
+      'api.list().then(setRows).catch(() => {});',
+      'api.list().then(setRows).catch(() => setRows([]));',
+      'api.detail().then(setDetail).catch(() => alive && setDetail(undefined));',
+      'async function f() { try { setRows(await api.list()); } catch {} }',
+      'async function f() { try { setRows(await api.list()); } catch (e) { message.error(readBizError(e).message); setRows([]); } }',
+    ])
+      expect(rules(bad)).toContain('swallow-error:error');
+    for (const ok of [
+      // 记下错误、就地显示错误态
+      'api.list().then(setRows).catch((e) => { setRows([]); setError(readBizError(e).message); });',
+      'async function f() { try { setRows(await api.list()); } catch (e) { setRows([]); setLoadError(String(e)); } }',
+      // 空块里写了原因（请求层已提示）
+      'async function f() { try { await api.save(); } catch { /* 请求层已按后端原因提示 */ } }',
+      // 不是取数的 try（JSON 解析）
+      'function f() { try { JSON.parse(s); } catch {} }',
+      // 选项、计数不算主数据
+      'api.options().then(setOptions).catch(() => setOptions([]));',
+      'api.stats().then(setStats).catch(() => setStats(undefined));',
+      // 写了例外说明
+      '// lint-ui-ignore swallow-error: 下拉选项取不到时为空\napi.list().then(setRows).catch(() => setRows([]));',
+    ])
+      expect(rules(ok)).not.toContain('swallow-error:error');
+  });
+
+  it('搜索条件区写 instant；状态筛选用 StatusSelect（用户决定 5，UI-139 第 6 批）', () => {
+    expect(
+      rules(
+        'const x = <FilterCard onSearch={search}><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      ),
+    ).toContain('filter-instant:error');
+    for (const ok of [
+      'const x = <FilterCard instant onSearch={search}><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      // 统计页、本页过滤的不传 onSearch
+      'const x = <FilterCard onReset={reset}><FilterField label="月份"><DatePicker /></FilterField></FilterCard>;',
+    ])
+      expect(rules(ok)).not.toContain('filter-instant:error');
+    // 组件目录不查
+    expect(
+      rules('const x = <FilterCard onSearch={search}>{c}</FilterCard>;', COMP),
+    ).not.toContain('filter-instant:error');
+
+    for (const bad of [
+      'const x = <FilterField label="状态"><Select options={o} /></FilterField>;',
+      'const x = <FilterField label="收款状态"><Form.Item name="s" noStyle><Select options={o} /></Form.Item></FilterField>;',
+    ])
+      expect(rules(bad)).toContain('status-select:error');
+    for (const ok of [
+      'const x = <FilterField label="状态"><StatusSelect options={o} /></FilterField>;',
+      'const x = <FilterField label="币种"><Select options={o} /></FilterField>;',
+      'const x = <FilterField label="状态">\n{/* lint-ui-ignore status-select: 后端按状态分开取 */}\n<Select options={o} /></FilterField>;',
+    ])
+      expect(rules(ok)).not.toContain('status-select:error');
+  });
+
+  it('filter-unmarked：即查的搜索条件区里，FilterField 下没登记的自定义控件给提示（UI-139 第 6 批复审）', () => {
+    for (const bad of [
+      'const x = <FilterCard instant onSearch={s}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',
+      // 穿过 Form.Item；放在 more 里的也查
+      'const x = <FilterCard instant onSearch={s} more={<FilterField label="客户"><Form.Item name="c" noStyle><CustomerPicker /></Form.Item></FilterField>} />;',
+    ])
+      expect(rules(bad)).toContain('filter-unmarked:warn');
+    for (const ok of [
+      'const x = <FilterCard instant onSearch={s}><FilterField label="状态"><StatusSelect options={o} /></FilterField><FilterField label="关键词"><Input /></FilterField></FilterCard>;',
+      'const x = <FilterCard instant onSearch={s}><FilterField label="日期"><DatePicker.RangePicker /></FilterField></FilterCard>;',
+      // 穿过 Space、Tooltip
+      'const x = <FilterCard instant onSearch={s}><FilterField label="图片"><Space><Tooltip title="t"><Checkbox /></Tooltip></Space></FilterField></FilterCard>;',
+      // 没写 instant 的不查
+      'const x = <FilterCard onReset={r}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',
+      'const x = <FilterCard instant onSearch={s}><FilterField label="客户">\n{/* lint-ui-ignore filter-unmarked: 本就要输入 */}\n<CustomerPicker /></FilterField></FilterCard>;',
+    ])
+      expect(rules(ok)).not.toContain('filter-unmarked:warn');
+  });
 });

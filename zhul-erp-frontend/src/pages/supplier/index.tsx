@@ -1,11 +1,12 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Form, Input, Select, Skeleton, Table } from 'antd';
-import { Download, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -14,7 +15,11 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
 import { selectionLabels } from '@/components/TableColumns';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -308,18 +313,13 @@ const SupplierListPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      // 查看、编辑放行内，删除收进「更多」（ui-redesign S6）
-      width: rowActionsWidth(canDelete ? 3 : 2),
+      // 编辑放行内，删除收进「更多」（ui-redesign S6）；名称已能点进详情，不再放重复的「查看」（用户决定 4）
+      width: rowActionsWidth(canDelete ? 2 : 1),
+      ...actionsColumnHidden(canEdit, canDelete),
       fixed: 'right',
       render: (_, record) => (
         <RowActions
           inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(`${LIST_PATH}/${record.id}`),
-            },
             canEdit && {
               key: 'edit',
               label: '编辑',
@@ -399,6 +399,7 @@ const SupplierListPage: React.FC = () => {
 
       <Form form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={reset}
           minColumn={150}
@@ -476,14 +477,7 @@ const SupplierListPage: React.FC = () => {
           {input('supplierCode', '供应商编码', '供应商编码')}
           <FilterField label="状态">
             <Form.Item name="status" noStyle>
-              <Select
-                placeholder="全部"
-                allowClear
-                aria-label="状态"
-                options={STATUS_OPTIONS}
-                // 状态下拉切换后立即查询（interface-style）
-                onChange={() => search()}
-              />
+              <StatusSelect<number> options={STATUS_OPTIONS} />
             </Form.Item>
           </FilterField>
         </FilterCard>

@@ -19,6 +19,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -631,6 +632,7 @@ const ForwarderPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={() => {
           setKeyword(kw.trim());
           setPage(1);
@@ -663,13 +665,9 @@ const ForwarderPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            aria-label="状态"
-            placeholder="全部"
+          <StatusSelect<number>
             value={status}
-            onChange={(v?: number) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
+            onChange={(v) => {
               setStatus(v);
               setPage(1);
             }}
@@ -696,12 +694,23 @@ const ForwarderPage: React.FC = () => {
               loading,
               error,
               onRetry: load,
-              // 默认只看启用的全部货代；其他条件下为空是筛选无结果
-              filtered: !!keyword || tab !== 'all' || status !== 1,
+              // 默认只看启用；关键词或状态改过才算筛选。页签本身为空按页签写（「清空筛选」不切页签，
+              // 原来页签为空也给「清空筛选」，点了没变化，UI-139 第 6 批）
+              filtered: !!keyword || status !== 1,
+              keyword,
               noun: '货代',
               empty: {
-                title: '还没有货代',
-                action: canAdd && (
+                title:
+                  tab === 'customer'
+                    ? '还没有客户指定货代'
+                    : tab === 'company'
+                      ? '还没有公司货代'
+                      : '还没有货代',
+                description:
+                  tab === 'customer'
+                    ? '在客户详情的「客户指定货代」里添加'
+                    : undefined,
+                action: tab !== 'customer' && canAdd && (
                   <Button
                     icon={<Plus size="1em" />}
                     onClick={() => setDrawer({ open: true })}

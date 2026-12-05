@@ -37,6 +37,7 @@ import {
   transitApi,
 } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 
@@ -243,7 +244,8 @@ const TransitTimes: React.FC = () => {
         ]}
       />
       <FilterCard
-        onSearch={() => setQuery({ carrier, province })}
+        instant
+        onSearch={() => setQuery((q) => keepIfSame(q, { carrier, province }))}
         onReset={() => {
           setCarrier(undefined);
           setProvince(undefined);

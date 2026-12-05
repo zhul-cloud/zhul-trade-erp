@@ -16,7 +16,6 @@ import {
   Form,
   Input,
   Modal,
-  Select,
   Space,
   TreeSelect,
 } from 'antd';
@@ -35,6 +34,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -46,6 +46,7 @@ import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { seriesFor, textOn } from '@/theme/palette';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { useBusy } from '@/utils/useBusy';
@@ -109,6 +110,7 @@ const UserPage: React.FC = () => {
   useEffect(() => {
     getDeptTreeOptions()
       .then(setDeptTree)
+      // lint-ui-ignore swallow-error: 部门树只是筛选和表单的选项，取不到时选项为空
       .catch(() => setDeptTree([]));
   }, []);
 
@@ -455,15 +457,14 @@ const UserPage: React.FC = () => {
     hidden: ['岗位'],
   });
 
-  /** 状态数量并入状态下拉（stat-cards.md：用户管理） */
-  const withCount = (label: string, n?: number) =>
-    n ? `${label} · ${n}` : label;
   const search = () => {
-    setFilters({
-      ...filters,
-      keyword: keyword.trim() || undefined,
-      deptId: draftDept,
-    });
+    setFilters((f) =>
+      keepIfSame(f, {
+        ...f,
+        keyword: keyword.trim() || undefined,
+        deptId: draftDept,
+      }),
+    );
   };
 
   return (
@@ -496,6 +497,7 @@ const UserPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -518,16 +520,12 @@ const UserPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
-              { value: 1, label: withCount('启用', stats?.enabled) },
-              { value: 0, label: withCount('禁用', stats?.disabled) },
+              { value: 1, label: '启用', count: stats?.enabled },
+              { value: 0, label: '禁用', count: stats?.disabled },
             ]}
           />
         </FilterField>

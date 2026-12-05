@@ -30,6 +30,7 @@ import React, {
   useState,
 } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { ErrorState } from '@/components/EmptyState';
 import { FoldSection } from '@/components/FoldSection';
 import {
   FormSections,
@@ -588,8 +589,11 @@ const TakeoverCard: React.FC<{
 const CategoryCard: React.FC<{
   site: Site;
   rows?: CategoryMapRow[];
+  /** 取失败的原因：就地说明加重试，不一直显示骨架屏（UI-139 第 6 批复审 C6） */
+  error?: string;
+  onRetry: () => void;
   onOpen: () => void;
-}> = ({ site, rows, onOpen }) => {
+}> = ({ site, rows, error, onRetry, onOpen }) => {
   const { palette } = useAppTheme();
   const missing = rows ? unmappedRows(rows) : [];
   const mappedTop = rows?.filter((r) => r.siteCategory).length ?? 0;
@@ -612,7 +616,13 @@ const CategoryCard: React.FC<{
         </Button>
       }
     >
-      {!rows ? (
+      {error ? (
+        <ErrorState
+          compact
+          message={`品类对照没能加载：${error}`}
+          onRetry={onRetry}
+        />
+      ) : !rows ? (
         <Skeleton active paragraph={{ rows: 1 }} title={false} />
       ) : (
         <>
@@ -661,6 +671,7 @@ const WebsiteDetailPage: React.FC = () => {
   const [brands, setBrands] = useState<BrandOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [mapRows, setMapRows] = useState<CategoryMapRow[]>();
+  const [mapError, setMapError] = useState<string>();
   const [mapOpen, setMapOpen] = useState(false);
   const [idx, setIdx] = useState<IndexSetting>();
   const [idxForm, setIdxForm] = useState<IndexForm>();
@@ -754,10 +765,11 @@ const WebsiteDetailPage: React.FC = () => {
   }, [id, apply]);
   const loadMap = useCallback(async () => {
     if (!id) return;
+    setMapError(undefined);
     try {
       setMapRows(await siteApi.categoryMap(id));
-    } catch {
-      setMapRows([]);
+    } catch (e) {
+      setMapError(readBizError(e).message);
     }
   }, [id]);
   const loadIndex = useCallback(async () => {
@@ -1429,6 +1441,8 @@ const WebsiteDetailPage: React.FC = () => {
       <CategoryCard
         site={site}
         rows={mapRows}
+        error={mapError}
+        onRetry={loadMap}
         onOpen={() => setMapOpen(true)}
       />
     </div>
@@ -1515,7 +1529,10 @@ const WebsiteDetailPage: React.FC = () => {
           readOnly={readOnly}
           onClose={(saved) => {
             setMapOpen(false);
-            if (saved) setMapRows(saved);
+            if (saved) {
+              setMapRows(saved);
+              setMapError(undefined);
+            }
           }}
         />
       )}

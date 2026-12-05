@@ -1,10 +1,10 @@
-import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Select, Table } from 'antd';
 import { Eye, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -14,7 +14,6 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { selectionLabels } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -27,6 +26,7 @@ import {
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { categoryLabel } from '@/utils/categoryName';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { usePermission } from '@/utils/permission';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -138,13 +138,16 @@ const ListingTasksPage: React.FC = () => {
 
   useOnReactivate(load);
 
+  // 状态、发品方式改了自己就生效，即查再调一次时条件没变不重复取数
   const apply = () => {
-    setQuery({
-      keyword: keyword.trim() || undefined,
-      brandId,
-      categoryId,
-      mode: query.mode,
-    });
+    setQuery((q) =>
+      keepIfSame(q, {
+        keyword: keyword.trim() || undefined,
+        brandId,
+        categoryId,
+        mode: q.mode,
+      }),
+    );
     setPage(1);
   };
 
@@ -203,25 +206,7 @@ const ListingTasksPage: React.FC = () => {
       ),
     },
     ...auditColumns<ListingProduct>(),
-    {
-      title: '操作',
-      key: 'actions',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '详情',
-              icon: <Eye size={18} />,
-              onClick: () =>
-                history.push(`/operations/listings/${r.productId}`),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列原来只有「详情」，和点商品型号进的是同一页：去掉（用户决定 4，UI-139 第 6 批 C9）
   ];
   // 品牌已写在商品名里，默认收进「列」设置，给各平台标签留出位置
   const columnsSet = useColumnSettings('operations-listings', columns, {
@@ -232,6 +217,7 @@ const ListingTasksPage: React.FC = () => {
     <div>
       <PageHeader help={HELP.page} />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setKeyword('');
@@ -289,26 +275,21 @@ const ListingTasksPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          {/* 原来的页签，选项带按商品计的数量，切换后立即查询 */}
-          <Select<ListingTab>
-            value={tab}
+          {/* 原来的页签，选项带按商品计的数量；「全部」作第一项、不带数量 */}
+          <StatusSelect<ListingTab>
+            value={tab === 'all' ? undefined : tab}
             onChange={(t) => {
-              setTab(t);
+              setTab(t ?? 'all');
               setPage(1);
             }}
-            options={TABS.map((t) => ({
+            options={TABS.filter((t) => t.key !== 'all').map((t) => ({
               value: t.key,
-              // 为 0 时只写名称；「全部」不是状态，不带数量
-              label:
-                counts[t.key] && t.key !== 'all'
-                  ? `${t.label} · ${counts[t.key]}`
-                  : t.label,
+              label: t.label,
+              count: counts[t.key],
             }))}
-            aria-label="状态"
           />
         </FilterField>
         <FilterField label="发品方式">
-          {/* 与状态一样切换后立即查询 */}
           <Select<ListingMode>
             allowClear
             value={query.mode}
