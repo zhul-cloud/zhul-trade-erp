@@ -38,6 +38,9 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
     @Autowired private StringRedisTemplate redis;
     @Autowired private ObjectMapper objectMapper;
 
+    /** 另一个租户：同名同状态的数据不能算进来 */
+    private static final int OTHER_TENANT = 9071;
+
     private String admin;
 
     @BeforeEach
@@ -55,14 +58,14 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
 
     private void cleanup() {
         jdbc.update("delete from logistics_shipment where tenant_id = 0 and sh_no like 'ITSC%'");
-        jdbc.update("delete from supplier_shipment where tenant_id = 0 and sd_no like 'ITSC%'");
+        jdbc.update("delete from supplier_shipment where tenant_id in (0, ?) and sd_no like 'ITSC%'", OTHER_TENANT);
         jdbc.update("delete from inv_warehouse where tenant_id = 0 and forwarder_id in (select id from supplier where tenant_id = 0 and name like 'ITSC%')");
         jdbc.update("delete from supplier_bank_account where supplier_id in (select id from supplier where tenant_id = 0 and name like 'ITSC%')");
         jdbc.update("delete from supplier where tenant_id = 0 and name like 'ITSC%'");
         jdbc.update("delete from inv_other_outbound where tenant_id = 0 and outbound_no like 'ITSC%'");
         jdbc.update("delete from product_series where tenant_id = 0 and series_name like 'ITSC%'");
         jdbc.update("delete from product_brand where tenant_id = 0 and brand_name like 'ITSC%'");
-        jdbc.update("delete from `position` where tenant_id = 0 and name like 'ITSC%'");
+        jdbc.update("delete from `position` where tenant_id in (0, ?) and name like 'ITSC%'", OTHER_TENANT);
         jdbc.update("delete from fin_reimbursement where tenant_id = 0 and reimburse_no like 'ITSC%'");
         jdbc.update("delete from fin_part_time_settlement where tenant_id = 0 and settle_no like 'ITSC%'");
         jdbc.update("delete from purchase_return where tenant_id = 0 and return_no like 'ITSC%'");
@@ -110,6 +113,9 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
         jdbc.update("insert into supplier_shipment (tenant_id, sd_no, po_id, status, ship_date) values "
                 + "(0, 'ITSC-SD1', 0, 1, ?), (0, 'ITSC-SD2', 0, 1, ?), (0, 'ITSC-SD3', 0, 2, ?)",
                 today, today.minusDays(40), today);
+        // 另一个租户的同类数据不算（发货记录的租户条件是代码里手写的）
+        jdbc.update("insert into supplier_shipment (tenant_id, sd_no, po_id, status, ship_date) values (?, 'ITSC-SD9', 0, 2, ?)",
+                OTHER_TENANT, today);
         JsonNode voided = postJson("/api/v1/purchase/shipments/page", Map.of("keyword", "ITSC-SD", "status", 3));
         assertEquals(0, voided.path("total").asInt());
         assertCounts(voided, 1, 2, 2, 1);
@@ -178,6 +184,9 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
     void positions() throws Exception {
         // 状态（0-禁用、1-启用）
         jdbc.update("insert into `position` (tenant_id, name, status) values (0, 'ITSC 采购', 1), (0, 'ITSC 采购主管', 0), (0, 'ITSC 跟单', 1)");
+        // 另一个租户的同名岗位不算（岗位经租户拦截器）
+        jdbc.update("insert into `position` (tenant_id, name, status) values (?, 'ITSC 采购', 0), (?, 'ITSC 跟单', 1)",
+                OTHER_TENANT, OTHER_TENANT);
         JsonNode disabled = call(get("/api/v1/system/positions").param("name", "ITSC").param("status", "0"));
         assertEquals(1, disabled.path("total").asInt());
         assertCounts(disabled, 1, 2, 0, 1);
@@ -228,7 +237,8 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
 
     @Test
     void opportunityStages() throws Exception {
-        // 阶段编码 → 条数；一条赢单的首次接触在 40 天前
+        // 阶段编码 → 条数，另带整组合计 ACTIVE / CLOSED；一条赢单的首次接触在 40 天前；
+        // 一条的阶段已不在阶段配置里（历史阶段），按「不在进行中阶段」算进已结束
         LocalDate today = LocalDate.now();
         String sql = "insert into opportunity (tenant_id, opportunity_code, customer_id, owner_id, stage_code, source_channel, "
                 + "first_contact_date) values (0, ?, 0, 1, ?, 1, ?)";
@@ -236,12 +246,14 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
         jdbc.update(sql, "OPPITSC002", "S1", today);
         jdbc.update(sql, "OPPITSC003", "S2", today);
         jdbc.update(sql, "OPPITSC004", "WON", today.minusDays(40));
+        jdbc.update(sql, "OPPITSC005", "ITSCOLD", today.minusDays(40));
         String page = "/api/v1/crm/opportunities/page";
         JsonNode lost = call(get(page).param("keyword", "OPPITSC").param("stage", "LOST"));
         assertEquals(0, lost.path("total").asInt());
-        assertCounts(lost, "S1", 2, "S2", 1, "WON", 1);
+        assertCounts(lost, "S1", 2, "S2", 1, "WON", 1, "ITSCOLD", 1, "ACTIVE", 3, "CLOSED", 2);
         // 「进行中」这种合并的阶段也不影响数量；首次接触日期变了，数量跟着变
         assertCounts(call(get(page).param("keyword", "OPPITSC").param("stage", "ACTIVE")
-                .param("from", today.minusDays(7).toString()).param("to", today.toString())), "S1", 2, "S2", 1);
+                .param("from", today.minusDays(7).toString()).param("to", today.toString())),
+                "S1", 2, "S2", 1, "ACTIVE", 3, "CLOSED", 0);
     }
 }

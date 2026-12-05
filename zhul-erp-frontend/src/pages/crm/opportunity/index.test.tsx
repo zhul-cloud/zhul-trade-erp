@@ -21,7 +21,6 @@ jest.mock('./service', () => ({
       todayInvalid: 0,
       weekNew: 1,
       lastWeekNew: 0,
-      firstStageCount: 1,
       firstStageStale: 0,
       monthNew: 1,
       monthValid: 1,
@@ -83,7 +82,8 @@ it('阶段下拉分组显示名称与数量，整组为组内之和', async () =
   page.mockResolvedValue({
     records: [],
     total: 0,
-    statusCounts: { S1: 2, S2: 1 },
+    // 整组合计由后端给：已结束含阶段配置里已删除的历史阶段（OLD），组内各项相加对不上
+    statusCounts: { S1: 2, S2: 1, OLD: 1, ACTIVE: 3, CLOSED: 1 },
   });
   const view = render(h(Pane, { active: true }));
   await waitFor(() => expect(page).toHaveBeenCalled());
@@ -101,7 +101,7 @@ it('阶段下拉分组显示名称与数量，整组为组内之和', async () =
       '全部进行中 · 3',
       '新商机 · 2',
       '需求确认 · 1',
-      '全部已结束',
+      '全部已结束 · 1',
       '赢单',
     ]),
   );

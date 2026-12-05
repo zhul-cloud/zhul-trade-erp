@@ -295,7 +295,8 @@ const OpportunityPage: React.FC = () => {
 
   /**
    * 阶段下拉：按「进行中 / 已结束」分组，每组第一项是整组，后面是各阶段；只写阶段名称、不写阶段编码，
-   * 数量取列表返回的各阶段条数，整组为组内之和（UI-139 第 7 批）
+   * 数量取列表返回的各阶段条数；整组取后端的 ACTIVE / CLOSED 合计，和整组筛选同一口径
+   * （已结束含阶段配置里已删除的历史阶段，组内各项相加可能少几条；UI-139 第 7 批）
    */
   const stageGroup = (active: boolean, group: string) => {
     const list = stages.filter(
@@ -307,14 +308,12 @@ const OpportunityPage: React.FC = () => {
       count: stageCounts?.[s.code],
       group,
     }));
-    const sum = stageCounts
-      ? list.reduce((n, s) => n + (stageCounts[s.code] ?? 0), 0)
-      : undefined;
+    const all = active ? 'ACTIVE' : 'CLOSED';
     return [
       {
-        value: active ? 'ACTIVE' : 'CLOSED',
+        value: all,
         label: `全部${group}`,
-        count: sum,
+        count: stageCounts?.[all],
         group,
       },
       ...options,

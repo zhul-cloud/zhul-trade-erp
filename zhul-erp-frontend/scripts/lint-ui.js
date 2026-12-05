@@ -596,6 +596,87 @@ const tagName = (el) => el.tagName.getText();
 const attrs = (el) => (el.attributes ? el.attributes.properties : []);
 const attrName = (a) => (ts.isJsxAttribute(a) ? a.name.getText() : '');
 
+/** el 所在各层作用域里，离它最近的同名 const / let 声明的初始值 */
+const nearestDecl = (el, name) => {
+  for (let p = el.parent; p; p = p.parent) {
+    if (!p.statements) continue;
+    for (const st of p.statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      const d = st.declarationList.declarations.find(
+        (x) => ts.isIdentifier(x.name) && x.name.text === name,
+      );
+      if (d) return d.initializer;
+    }
+  }
+  return undefined;
+};
+
+/** 去掉括号、as、!，条件表达式取两支 */
+const leafExprs = (e) => {
+  if (!e) return [];
+  if (
+    ts.isParenthesizedExpression(e) ||
+    ts.isAsExpression(e) ||
+    ts.isNonNullExpression(e) ||
+    ts.isSatisfiesExpression?.(e)
+  )
+    return leafExprs(e.expression);
+  if (ts.isConditionalExpression(e))
+    return [...leafExprs(e.whenTrue), ...leafExprs(e.whenFalse)];
+  return [e];
+};
+
+/**
+ * 状态下拉的选项对象：全是对象的数组取各元素，.map(回调) 取回调返回的对象；
+ * 看不清的写法（拼接、函数生成、别处传进来的、回调返回的不是对象）返回 undefined，不查
+ */
+const optionObjects = (expr) => {
+  const [e, ...rest] = leafExprs(expr);
+  if (!e || rest.length) return undefined;
+  if (ts.isArrayLiteralExpression(e))
+    return e.elements.every((x) => ts.isObjectLiteralExpression(x))
+      ? [...e.elements]
+      : undefined;
+  if (
+    !ts.isCallExpression(e) ||
+    !ts.isPropertyAccessExpression(e.expression) ||
+    e.expression.name.text !== 'map'
+  )
+    return undefined;
+  const fn = e.arguments[0];
+  if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)))
+    return undefined;
+  const returned = [];
+  if (ts.isBlock(fn.body))
+    walk(fn.body, (n) => {
+      if (ts.isReturnStatement(n)) returned.push(...leafExprs(n.expression));
+    });
+  else returned.push(...leafExprs(fn.body));
+  return returned.length &&
+    returned.every((x) => ts.isObjectLiteralExpression(x))
+    ? returned
+    : undefined;
+};
+
+/** 选项带了数量：有 count 属性，或 label 用 withCount(...) 拼好；有展开（...x）的看不清，算带了 */
+const optionHasCount = (obj) =>
+  obj.properties.some((pr) => {
+    if (ts.isSpreadAssignment(pr)) return true;
+    const key = pr.name && ts.isIdentifier(pr.name) ? pr.name.text : '';
+    if (key === 'count') return true;
+    if (key !== 'label' || !ts.isPropertyAssignment(pr)) return false;
+    let hit = false;
+    walk(pr.initializer, (n) => {
+      if (
+        ts.isCallExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === 'withCount'
+      )
+        hit = true;
+    });
+    return hit;
+  });
+
 /** 字符串常量：'…'、"…"、`…`（不含插值时）以及 JSX 属性里的字面量 */
 const stringOf = (n) => {
   if (!n) return null;
@@ -1551,28 +1632,12 @@ function checkSource(src, rel) {
           opt?.initializer && ts.isJsxExpression(opt.initializer)
             ? opt.initializer.expression
             : undefined;
-        if (expr && ts.isIdentifier(expr)) {
-          const name = expr.text;
-          expr = undefined;
-          walk(sf, (d) => {
-            if (
-              ts.isVariableDeclaration(d) &&
-              ts.isIdentifier(d.name) &&
-              d.name.text === name &&
-              d.initializer
-            )
-              expr = d.initializer;
-          });
-        }
-        // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查
-        const plain =
-          expr &&
-          ((ts.isArrayLiteralExpression(expr) &&
-            expr.elements.every((x) => ts.isObjectLiteralExpression(x))) ||
-            (ts.isCallExpression(expr) &&
-              ts.isPropertyAccessExpression(expr.expression) &&
-              expr.expression.name.text === 'map'));
-        if (plain && !/count/i.test(expr.getText(sf)))
+        // 变量取离用处最近的那一层作用域里的声明（同名变量在别的函数里也有时，不取错）
+        if (expr && ts.isIdentifier(expr)) expr = nearestDecl(el, expr.text);
+        // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查。
+        // 至少一项带数量即可：有的页只给待办状态的数量（发货差异「待处理」、拍摄「待拍摄」）
+        const objs = optionObjects(expr);
+        if (objs && !objs.some(optionHasCount))
           push(
             'status-count',
             'error',

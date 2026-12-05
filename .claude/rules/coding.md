@@ -69,7 +69,8 @@ PRIMARY KEY (`id`)
 - 所有金额在 API 响应中附带 currency_code
 - 带状态下拉的列表分页接口随结果返回 `statusCounts`（状态值 → 条数）：列表查询与计数共用一个「除状态外的条件」方法，
   计数用 `StatusCounts.of(mapper, 条件, 状态列)`，结果用 `PageResult.withStatusCounts` 带上，口径与列表一致（租户、数据范围、
-  其他筛选都带上），不另写一套计数 SQL（2026-12-05，UI-139 第 7 批，见 ui-design-patterns「状态一律放在搜索条件区的下拉里」）
+  其他筛选都带上），不另写一套计数 SQL；报价、采购订单、应付放在 stats 接口里只按数据范围数是待统一的旧写法，新接口不要照抄
+  （2026-12-05，UI-139 第 7 批，见 ui-design-patterns「状态一律放在搜索条件区的下拉里」）
 
 ## 安全规范（阿里规约）
 

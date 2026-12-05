@@ -110,7 +110,6 @@ export interface OpportunitySummary {
   todayInvalid: number;
   weekNew: number;
   lastWeekNew: number;
-  firstStageCount: number;
   firstStageStale: number;
   monthNew: number;
   monthValid: number;

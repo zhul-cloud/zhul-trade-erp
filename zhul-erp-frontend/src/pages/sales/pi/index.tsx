@@ -20,7 +20,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
@@ -238,6 +238,8 @@ const PiList: React.FC = () => {
   const confirmDanger = useConfirmDanger();
 
   const openAction = async (r: PiListItem, kind: RowKind) => {
+    // 正在取详情时不再响应（「更多」里的项连点会取两次、开两次）
+    if (opening) return;
     setOpening(`${r.id}:${kind}`);
     try {
       setActing({ kind, pi: await piApi.detail(r.id) });
@@ -248,7 +250,11 @@ const PiList: React.FC = () => {
     }
   };
   const closeAction = () => setActing(undefined);
-  const receiptOwner = acting ? piReceiptOwner(acting.pi) : undefined;
+  /** 收款弹窗的操作对象：保持引用稳定，弹窗按它重置表单，列表重新渲染时不能清掉已填的内容 */
+  const receiptOwner = useMemo(
+    () => (acting ? piReceiptOwner(acting.pi) : undefined),
+    [acting],
+  );
 
   /**
    * 这一行能做的动作，可用条件同详情页：已发送、已转订单的能收款（上传水单、登记到账，按权限）；

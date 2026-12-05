@@ -13,6 +13,10 @@ import java.util.stream.Collectors;
  * 列表状态下拉的数量（{@link PageResult#getStatusCounts()}，UI-139 第 7 批）。
  * 口径与列表一致：传入的条件是列表除状态外的全部条件（租户、数据范围、关键词、其他筛选），由列表查询和计数共用同一个方法建，
  * 不另写一套；切到某个状态时其他状态的数量不变。
+ * <p>
+ * 只取状态一列、在内存里分组，每次翻页都会把符合条件的行的状态取回一遍，适合小到中等数据量的列表。
+ * 数据量大的表要改成数据库里 GROUP BY 计数：LambdaQueryWrapper 不能在查询列里写 COUNT(*)，
+ * 需要调用方改用 QueryWrapper 建条件，或按状态逐个 selectCount（UI-139 第 7 批复审）。
  */
 public final class StatusCounts {
 

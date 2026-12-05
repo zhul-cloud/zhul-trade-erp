@@ -444,10 +444,16 @@ const CategoryPage: React.FC = () => {
               );
             const hit = (c: Category) =>
               keywordHit(c) && (status === undefined || c.status === status);
+            // 状态的数量同主卡「共 N 个一级品类」：选了这个状态会列出几个一级品类（自己命中，或有细分品类命中）
             const nextCounts: StatusCounts = {};
-            for (const c of tree.flatMap((t) => [t, ...(t.children ?? [])])) {
-              if (keywordHit(c))
-                nextCounts[c.status] = (nextCounts[c.status] ?? 0) + 1;
+            for (const top of tree) {
+              const statuses = new Set(
+                [top, ...(top.children ?? [])]
+                  .filter(keywordHit)
+                  .map((c) => c.status),
+              );
+              for (const st of statuses)
+                nextCounts[st] = (nextCounts[st] ?? 0) + 1;
             }
             setCounts(nextCounts);
             const data: Category[] = [];
