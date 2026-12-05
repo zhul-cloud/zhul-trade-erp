@@ -1,4 +1,4 @@
-import { Link } from '@umijs/max';
+import { history } from '@umijs/max';
 import { App, Button, Image, Segmented } from 'antd';
 import {
   CircleCheck,
@@ -105,13 +105,17 @@ export const CompanyMediaCard: React.FC<{
       title="本公司素材"
       actions={
         data && (
-          <Link
-            to={`/operations/media?keyword=${encodeURIComponent(data.model)}`}
+          <Button
+            type="link"
+            icon={<ExternalLink size="1em" />}
+            onClick={() =>
+              history.push(
+                `/operations/media?keyword=${encodeURIComponent(data.model)}`,
+              )
+            }
           >
-            <Button type="link" icon={<ExternalLink size="1em" />}>
-              去素材库
-            </Button>
-          </Link>
+            去素材库
+          </Button>
         )
       }
     >

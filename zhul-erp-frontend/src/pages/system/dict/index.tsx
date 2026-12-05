@@ -51,6 +51,10 @@ const CSS_CLASS_OPTIONS = Object.entries(CSS_CLASS_META).map(([value, m]) => ({
   label: <Pill tone={m.tone}>{m.label}</Pill>,
 }));
 
+/** 默认选中第一个有字典项的类型；都没有时选第一个 */
+const firstWithItems = (list: DictTypeItem[]): DictTypeItem | null =>
+  list.find((t) => (t.itemCount ?? 0) > 0) ?? list[0] ?? null;
+
 type TypeDrawerMode = 'create' | 'edit';
 type ItemDrawerMode = 'create' | 'edit';
 
@@ -89,9 +93,9 @@ const DictPage: React.FC = () => {
 
   useEffect(() => {
     loadTypes().then((list) => {
-      // 默认选中第一个类型，右侧不空着；当前类型被搜索过滤掉时改选第一项（ui-redesign R8-1）
+      // 默认选中第一个有字典项的类型，右侧第一屏不是空态；当前类型被搜索过滤掉时同样改选（ui-redesign R8-1）
       setSelectedType((cur) =>
-        cur && list.some((t) => t.id === cur.id) ? cur : (list[0] ?? null),
+        cur && list.some((t) => t.id === cur.id) ? cur : firstWithItems(list),
       );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,6 +115,14 @@ const DictPage: React.FC = () => {
     else setItemList([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedType?.id]);
+
+  /** 同名的类型（如两个「付款方式」）在名称后带上编码区分 */
+  const dupNames = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const t of typeList)
+      seen.set(t.dictName, (seen.get(t.dictName) ?? 0) + 1);
+    return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
+  }, [typeList]);
 
   const builtinTypes = useMemo(
     () => typeList.filter((t) => t.isBuiltin === 1),
@@ -183,7 +195,8 @@ const DictPage: React.FC = () => {
           await deleteDictType(record.id);
           message.success('删除成功');
           const list = await loadTypes();
-          if (selectedType?.id === record.id) setSelectedType(list[0] ?? null);
+          if (selectedType?.id === record.id)
+            setSelectedType(firstWithItems(list));
         } catch {
           // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
@@ -214,7 +227,8 @@ const DictPage: React.FC = () => {
           : values.itemCode,
       itemName: values.itemName,
       itemNameEn: values.itemNameEn,
-      itemValue: values.itemValue,
+      // 不填时后端按编码存（多数字典的值就是编码）
+      itemValue: values.itemValue?.trim() || undefined,
       cssClass: values.cssClass,
       sortOrder: values.sortOrder ?? 0,
       isDefault: values.isDefault ? 1 : 0,
@@ -232,6 +246,8 @@ const DictPage: React.FC = () => {
       setItemModalOpen(false);
       setEditingItem(null);
       loadItems(selectedType.id);
+      // 左侧类型的字典项数跟着变
+      loadTypes();
       return true;
     } catch {
       message.error(itemDrawerMode === 'edit' ? '编辑失败' : '新增失败');
@@ -247,6 +263,7 @@ const DictPage: React.FC = () => {
           await deleteDictItem(record.id);
           message.success('删除成功');
           if (selectedType) loadItems(selectedType.id);
+          loadTypes();
         } catch {
           // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
@@ -260,6 +277,7 @@ const DictPage: React.FC = () => {
     const selected = selectedType?.id === t.id;
     const showMore = selected || hoverRow === t.id || focusRow === t.id;
     const builtin = t.isBuiltin === 1;
+    const dup = dupNames.has(t.dictName);
     return (
       <div
         key={t.id}
@@ -290,7 +308,7 @@ const DictPage: React.FC = () => {
         <button
           type="button"
           aria-current={selected || undefined}
-          title={t.dictName}
+          title={dup ? `${t.dictName}（${t.dictType}）` : t.dictName}
           style={{
             flex: 1,
             minWidth: 0,
@@ -309,7 +327,35 @@ const DictPage: React.FC = () => {
           }}
         >
           {t.dictName}
+          {dup && (
+            <span
+              className="num"
+              style={{
+                marginLeft: 6,
+                fontSize: 12,
+                fontWeight: 400,
+                color: p.mute,
+              }}
+            >
+              {t.dictType}
+            </span>
+          )}
         </button>
+        {/* 字典项数：0 显示为浅色，一眼看出哪些类型是空的 */}
+        {t.itemCount !== undefined && (
+          <span
+            className="num"
+            title={`${t.itemCount} 个字典项`}
+            style={{
+              flex: 'none',
+              fontSize: 12,
+              color: t.itemCount > 0 ? p.mute : p.faint,
+              padding: '0 4px',
+            }}
+          >
+            {t.itemCount}
+          </span>
+        )}
         {(canEdit || canDelete) && (
           <div style={{ opacity: showMore ? 1 : 0 }}>
             <RowActions
@@ -464,7 +510,7 @@ const DictPage: React.FC = () => {
             )}
           </div>
           <Input
-            placeholder="搜索字典名称"
+            placeholder="搜索名称或编码"
             prefix={<Search size="1em" />}
             allowClear
             value={keyword}
@@ -740,12 +786,12 @@ const DictPage: React.FC = () => {
           placeholder="对外单据与文字报价使用，如 original new；可不填"
           fieldProps={{ maxLength: 64 }}
         />
+        {/* 多数字典的值就是编码：不必填，留空按编码存；状态类等用数字值的字典才需要填 */}
         <ProFormText
           name="itemValue"
           label="字典值"
-          placeholder="请输入字典值，最多256字符"
+          placeholder="不填时与编码相同"
           fieldProps={{ maxLength: 256 }}
-          rules={[{ required: true, message: '请输入字典值' }]}
         />
         <ProFormSelect
           name="cssClass"

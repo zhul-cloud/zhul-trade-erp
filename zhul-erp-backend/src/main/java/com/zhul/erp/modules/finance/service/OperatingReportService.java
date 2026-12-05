@@ -87,13 +87,7 @@ public class OperatingReportService {
         Map<Integer, BigDecimal[]> unitRevenue = new HashMap<>();
 
         // 订单：销售日期归月，收入与毛利不扣退款
-        List<SalesOrderDO> orders = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
-                .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
-                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
-                .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
-                .isNull(SalesOrderDO::getDeletedAt)
-                .ge(SalesOrderDO::getSalesDate, from)
-                .le(SalesOrderDO::getSalesDate, to));
+        List<SalesOrderDO> orders = orderMapper.selectList(ordersBetween(from, to));
         Map<Long, OrderCostVO> costs = orderCostService.of(orders);
         for (SalesOrderDO o : orders) {
             OrderCostVO c = costs.get(o.getId());
@@ -216,6 +210,40 @@ public class OperatingReportService {
         vo.setRows(rows);
         vo.setTotal(row(0, "全年", total, categories));
         return vo;
+    }
+
+    /**
+     * 一段日期内订单的成交额、成本与毛利（工作台「较上月同期」用，UI-139）：订单口径同 {@link #year}——有效、非补发、按销售日期，
+     * 不扣退款；不含退款、其他收入和运营成本（运营成本按月分摊，没有按天的口径），这几项在返回值里为 0。
+     */
+    public OperatingReportVO.Row orders(LocalDate from, LocalDate to, Integer businessUnitId) {
+        Integer unit = businessUnitService.statsUnit(businessUnitId);
+        List<SalesOrderDO> orders = orderMapper.selectList(ordersBetween(from, to)
+                .eq(unit != null, SalesOrderDO::getBusinessUnitId, unit));
+        Map<Long, OrderCostVO> costs = orderCostService.of(orders);
+        Acc a = new Acc();
+        for (SalesOrderDO o : orders) {
+            OrderCostVO c = costs.get(o.getId());
+            if (c == null) {
+                continue;
+            }
+            a.orders++;
+            a.unsettled += Boolean.TRUE.equals(c.getSettled()) ? 0 : 1;
+            a.revenue = a.revenue.add(c.getRevenue());
+            a.cost = a.cost.add(c.getCost());
+        }
+        return row(0, from + " 至 " + to, a, List.of());
+    }
+
+    /** 计入经营统计的订单：有效、非补发、销售日期在期间内 */
+    private LambdaQueryWrapper<SalesOrderDO> ordersBetween(LocalDate from, LocalDate to) {
+        return new LambdaQueryWrapper<SalesOrderDO>()
+                .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
+                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
+                .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
+                .isNull(SalesOrderDO::getDeletedAt)
+                .ge(SalesOrderDO::getSalesDate, from)
+                .le(SalesOrderDO::getSalesDate, to);
     }
 
     /**

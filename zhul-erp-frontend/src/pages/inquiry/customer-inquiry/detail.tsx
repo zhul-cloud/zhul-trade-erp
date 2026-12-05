@@ -38,6 +38,7 @@ import {
   usePageTitle,
   useTabActive,
 } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
   PATHS as QUOTATION_PATHS,
@@ -548,11 +549,29 @@ const CustomerInquiryDetailPage: React.FC = () => {
           </>
         }
         sub={`${inq.customerName} · ${inq.customerType === 2 ? '老客户' : '新客户'} · 询盘日期 ${inq.inquiryDate}`}
+        // 照原型 B1：文字按钮 →「更多」→ 主按钮；主按钮按询盘状态切换，同一时刻只有一个（UI-139 C8）
         extra={
           <>
             {inq.status !== STATUS.CANCELLED &&
               !inq.migrated &&
               textBtn('编辑', () => setEditOpen(true), <Pencil size={16} />)}
+            {inq.status === STATUS.PENDING_PARSE &&
+              textBtn('手动录入', () =>
+                history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
+              )}
+            {inq.status === STATUS.PARSE_FAILED &&
+              textBtn('改为手动录入', () =>
+                history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
+              )}
+            {!detail.openAppend &&
+              (
+                [STATUS.SOURCING, STATUS.READY, STATUS.QUOTED] as number[]
+              ).includes(inq.status) &&
+              textBtn(
+                '追加型号',
+                () => setAppendOpen(true),
+                <Plus size={16} />,
+              )}
             {((canDelete && !inq.migrated) || cancellable) && (
               <Dropdown
                 trigger={['click']}
@@ -605,45 +624,30 @@ const CustomerInquiryDetailPage: React.FC = () => {
                 />
               </Dropdown>
             )}
-            {inq.status === STATUS.PENDING_PARSE && (
-              <>
-                {textBtn('手动录入', () =>
-                  history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
-                )}
-                <Button
-                  type="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => inquiryApi.startParse(inquiryId),
-                      '已开始 AI 解析',
-                    )
-                  }
-                >
-                  AI 解析
-                </Button>
-              </>
-            )}
-            {inq.status === STATUS.PARSE_FAILED && (
-              <>
-                {textBtn('改为手动录入', () =>
-                  history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
-                )}
-                <Button
-                  type="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => inquiryApi.retryParse(inquiryId),
-                      '已重新发起 AI 解析',
-                    )
-                  }
-                >
-                  重新解析
-                </Button>
-              </>
-            )}
-            {inq.status === STATUS.PENDING_CONFIRM && (
+            {inq.status === STATUS.PENDING_PARSE ? (
+              <Button
+                type="primary"
+                disabled={busy}
+                onClick={() =>
+                  run(() => inquiryApi.startParse(inquiryId), '已开始 AI 解析')
+                }
+              >
+                AI 解析
+              </Button>
+            ) : inq.status === STATUS.PARSE_FAILED ? (
+              <Button
+                type="primary"
+                disabled={busy}
+                onClick={() =>
+                  run(
+                    () => inquiryApi.retryParse(inquiryId),
+                    '已重新发起 AI 解析',
+                  )
+                }
+              >
+                重新解析
+              </Button>
+            ) : inq.status === STATUS.PENDING_CONFIRM ? (
               <Button
                 type="primary"
                 onClick={() =>
@@ -652,19 +656,20 @@ const CustomerInquiryDetailPage: React.FC = () => {
               >
                 去确认型号
               </Button>
-            )}
-            {!detail.openAppend &&
-              (
-                [STATUS.SOURCING, STATUS.READY, STATUS.QUOTED] as number[]
-              ).includes(inq.status) &&
-              textBtn(
-                '追加型号',
-                () => setAppendOpen(true),
-                <Plus size={16} />,
-              )}
-            {canQuote &&
+            ) : (
+              canQuote &&
               inq.status >= STATUS.SOURCING &&
-              inq.status !== STATUS.CANCELLED && (
+              inq.status !== STATUS.CANCELLED &&
+              (detail.items.length === 0 ? (
+                <ReasonButton
+                  type="primary"
+                  icon={<FileText size="1em" />}
+                  disabledReason="还没有型号，先追加型号再报价"
+                >
+                  {inq.status >= STATUS.QUOTED ? '再报一张' : '去报价'}
+                </ReasonButton>
+              ) : (
+                // lint-ui-ignore disabled-reason: 提示写的是按钮可用时的说明，disabled 只在提交中短暂生效，不需要原因
                 <Tooltip
                   title={
                     detail.items.some((i) => i.quoteStatus === ITEM_PENDING)
@@ -675,13 +680,14 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   <Button
                     type="primary"
                     icon={<FileText size="1em" />}
-                    disabled={busy || detail.items.length === 0}
+                    disabled={busy}
                     onClick={() => goQuote()}
                   >
                     {inq.status >= STATUS.QUOTED ? '再报一张' : '去报价'}
                   </Button>
                 </Tooltip>
-              )}
+              ))
+            )}
           </>
         }
       />
@@ -1166,7 +1172,6 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   {t.canClaim && (
                     <Button
                       size="small"
-                      type="primary"
                       disabled={busy}
                       onClick={() =>
                         run(
@@ -1236,7 +1241,6 @@ const AppendBanner: React.FC<{
           <Space orientation="vertical">
             <Button
               size="small"
-              type="primary"
               disabled={busy}
               onClick={() =>
                 run(
@@ -1267,7 +1271,7 @@ const AppendBanner: React.FC<{
       }
       action={
         <Space>
-          <Button size="small" type="primary" onClick={toConfirm}>
+          <Button size="small" onClick={toConfirm}>
             去确认
           </Button>
           {discard}

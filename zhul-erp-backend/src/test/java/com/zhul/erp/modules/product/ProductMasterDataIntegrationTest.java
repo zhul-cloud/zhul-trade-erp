@@ -20,6 +20,8 @@ import com.zhul.erp.modules.product.dto.ProductVO;
 import com.zhul.erp.modules.product.dto.SaveBrandRequest;
 import com.zhul.erp.modules.product.dto.SaveCategoryRequest;
 import com.zhul.erp.modules.product.dto.SeriesOptionVO;
+import com.zhul.erp.modules.product.dto.SeriesQuery;
+import com.zhul.erp.modules.product.dto.SeriesVO;
 import com.zhul.erp.modules.product.service.BrandService;
 import com.zhul.erp.modules.product.service.CategoryService;
 import com.zhul.erp.modules.product.service.ProductService;
@@ -136,6 +138,28 @@ class ProductMasterDataIntegrationTest extends IntegrationTestBase {
         assertEquals(1, seriesService.options(siemens).size());
         assertEquals(1, seriesService.options(abb).size());
         assertEquals(2, seriesService.options(null).size());
+    }
+
+    @Test
+    void seriesPageSortsByBrandNameThenSeriesName() {
+        // 先建的品牌 id 小：按 id 排时 Siemens 会排在 ABB 前面，按品牌名排才是 ABB 在前
+        long siemens = brandService.create(brandRequest("Siemens")).getId();
+        long abb = brandService.create(brandRequest("ABB")).getId();
+        seriesService.create(seriesRequest(siemens, "SITOP"));
+        seriesService.create(seriesRequest(siemens, "S7-1200"));
+        seriesService.create(seriesRequest(abb, "Tmax"));
+        seriesService.create(seriesRequest(abb, "AF"));
+
+        List<String> names = seriesService.page(new SeriesQuery()).getRecords().stream()
+                .map(v -> v.getBrandName() + " " + v.getSeriesName()).toList();
+        assertEquals(List.of("ABB AF", "ABB Tmax", "Siemens S7-1200", "Siemens SITOP"), names);
+
+        SeriesQuery second = new SeriesQuery();
+        second.setPage(2);
+        second.setPageSize(3);
+        PageResult<SeriesVO> page2 = seriesService.page(second);
+        assertEquals(4L, page2.getTotal());
+        assertEquals("SITOP", page2.getRecords().get(0).getSeriesName());
     }
 
     private static CreateSeriesRequest seriesRequest(long brandId, String name) {

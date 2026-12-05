@@ -814,9 +814,12 @@ const TenantListPage: React.FC = () => {
                   {resetResult.tempPassword}
                 </span>
                 <Tooltip title={copied ? '已复制' : '复制'}>
-                  <Copy
-                    size="1em"
-                    style={{ cursor: 'pointer' }}
+                  {/* 真按钮：键盘能聚焦、读屏能念出（lint:ui icon-click） */}
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label="复制临时密码"
+                    icon={<Copy size={14} />}
                     onClick={copyTempPassword}
                   />
                 </Tooltip>

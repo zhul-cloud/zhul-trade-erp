@@ -1,12 +1,20 @@
-import { history, Link } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Checkbox, DatePicker, Input, Popover, Select, Table } from 'antd';
+import {
+  Button,
+  Checkbox,
+  DatePicker,
+  Input,
+  Popover,
+  Select,
+  Table,
+} from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
 import {
@@ -18,18 +26,21 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { dateColumn, partyColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
-import { auditColumns } from '@/pages/purchase/components';
+import {
+  auditColumns,
+  SupplierPicker,
+  useSupplierName,
+} from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
 import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { PAY_WAY_TONE } from '../payables/payMethod';
-import { PAY_CHANNEL_NAMES } from '../payables/payQr';
+import { RegisterPaymentDrawer } from '../payables/components';
 import {
   METHOD,
   type Payment,
@@ -37,6 +48,7 @@ import {
   type PaymentStats,
   paymentApi,
 } from '../payables/service';
+import { PaymentMethodCell, PaymentStatusCell } from './cells';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
@@ -48,12 +60,15 @@ interface Filters {
   currencyCode?: string;
   kind?: number;
   showVoid: boolean;
+  /** 收款方为该供应商 */
+  supplierId?: number;
 }
 
 /** 帮助文字：help-texts.md「付款管理」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
   page: '公司对公、私对私由财务登记，员工垫付由付款的员工本人登记（进入待报销）；供应商退款也在这里。登记错了由登记人或财务在详情里作废，应付随之恢复',
   reimburse: '不计入付款合计',
+  month: '没选付款日期时，汇总各项都按本月统计',
 } as const;
 
 const initial = (): Filters => ({
@@ -67,8 +82,20 @@ const initial = (): Filters => ({
 /** 财务管理 → 付款单：公司对公与员工垫付的付款、供应商退款；登记人或财务可以作废 */
 const PaymentRecords: React.FC = () => {
   const { palette } = useAppTheme();
-  const [draft, setDraft] = useState<Filters>(initial);
-  const [filters, setFilters] = useState<Filters>(initial);
+  const access = useAccess() as Record<string, boolean>;
+  // 付款从应付单核销：这里打开与应付管理同一个「登记付款」抽屉（先选收款方，再分配到应付单），不另造流程（UI-139）
+  const canRegister = !!access['finance:payment:register'];
+  const [registering, setRegistering] = useState(false);
+  // 从供应商详情「在列表中打开」带供应商来：按供应商看全部日期（与详情页签的张数一致），重置回默认视图
+  const url = useUrlFilter();
+  const [start] = useState<Filters>(() =>
+    url.supplierId
+      ? { ...initial(), range: null, supplierId: url.supplierId }
+      : initial(),
+  );
+  useSupplierName(url.supplierId);
+  const [draft, setDraft] = useState<Filters>(start);
+  const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Payment[]>([]);
@@ -92,6 +119,7 @@ const PaymentRecords: React.FC = () => {
       currencyCode: filters.currencyCode,
       kind: filters.kind,
       showVoid: filters.showVoid || undefined,
+      supplierId: filters.supplierId,
     };
     try {
       const [res, s] = await Promise.all([
@@ -173,17 +201,7 @@ const PaymentRecords: React.FC = () => {
       title: '状态',
       key: 'status',
       width: 140,
-      render: (_, r) =>
-        r.voided ? (
-          <div>
-            <Pill tone="mute">已作废</Pill>
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              {r.voidReason}
-            </div>
-          </div>
-        ) : (
-          <Pill tone="green">有效</Pill>
-        ),
+      render: (_, r) => <PaymentStatusCell row={r} />,
     },
     {
       title: '金额',
@@ -206,16 +224,20 @@ const PaymentRecords: React.FC = () => {
       dataIndex: 'amountCny',
       width: 130,
       align: 'right',
-      render: (v: number, r) => (
-        <span style={num}>
-          {formatAmount(v, 'CNY')}
-          {r.currencyCode !== 'CNY' && (
+      // 人民币付款的实付人民币就是金额，写「—」不再重复（UI-139 C14）；外币付款下面一行写汇率（6 位）
+      render: (v: number, r) =>
+        r.currencyCode === 'CNY' ? (
+          <span style={{ color: palette.mute }} title="人民币付款，同金额">
+            —
+          </span>
+        ) : (
+          <span style={num}>
+            {formatAmount(v, 'CNY')}
             <div style={{ fontSize: 12, color: palette.mute }}>
-              汇率 {r.actualRate}
+              汇率 {formatRate(r.actualRate)}
             </div>
-          )}
-        </span>
-      ),
+          </span>
+        ),
     },
     dateColumn<Payment>({ title: '付款日期', dataIndex: 'payDate' }),
     {
@@ -289,21 +311,7 @@ const PaymentRecords: React.FC = () => {
       title: '付款方式',
       key: 'method',
       width: 110,
-      render: (_, r) =>
-        r.kind === 2 ? (
-          '—'
-        ) : r.method === METHOD.ADVANCE ? (
-          <Pill tone={PAY_WAY_TONE.advance}>员工垫付</Pill>
-        ) : r.method === METHOD.PRIVATE ? (
-          <Pill tone={PAY_WAY_TONE.private}>
-            私对私
-            {r.payChannel && r.payChannel !== 1
-              ? ` · ${PAY_CHANNEL_NAMES[r.payChannel]}`
-              : ''}
-          </Pill>
-        ) : (
-          <Pill tone={PAY_WAY_TONE.public}>公司对公</Pill>
-        ),
+      render: (_, r) => <PaymentMethodCell row={r} />,
     },
     {
       title: '账户 / 垫付人',
@@ -342,10 +350,23 @@ const PaymentRecords: React.FC = () => {
       {/* 列表指标只走 PageHeader 的 summary（UI-139 C15）；按当前搜索条件统计 */}
       <PageHeader
         help={HELP.page}
+        extra={
+          canRegister && (
+            <Button
+              type="primary"
+              icon={<Plus size="1em" />}
+              onClick={() => setRegistering(true)}
+            >
+              登记付款
+            </Button>
+          )
+        }
         summary={[
           {
             key: 'total',
-            label: '付款合计',
+            // 没选日期（清空日期、从供应商详情带供应商来）时后端按本月统计，列表却是全部日期，名称写明（同费用管理「本月费用」）
+            label: filters.range ? '付款合计' : '本月付款合计',
+            help: filters.range ? undefined : HELP.month,
             value: stats?.total,
             currency: 'CNY',
           },
@@ -390,10 +411,19 @@ const PaymentRecords: React.FC = () => {
             filters.kind,
             filters.currencyCode,
             filters.showVoid || undefined,
+            filters.supplierId,
           ].filter((v) => v != null).length
         }
         more={
           <>
+            <FilterField label="供应商">
+              <SupplierPicker
+                aria-label="供应商"
+                placeholder="全部"
+                value={draft.supplierId}
+                onChange={(id) => setDraft({ ...draft, supplierId: id })}
+              />
+            </FilterField>
             <FilterField label="垫付人账号">
               <Input
                 allowClear
@@ -515,6 +545,11 @@ const PaymentRecords: React.FC = () => {
           }}
         />
       </MainCard>
+      <RegisterPaymentDrawer
+        open={registering}
+        onClose={() => setRegistering(false)}
+        onDone={load}
+      />
     </div>
   );
 };

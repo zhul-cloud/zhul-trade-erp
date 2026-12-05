@@ -60,6 +60,11 @@ public class UserServiceImpl implements UserService {
         if (tenantId != null) {
             wrapper.eq(UserBasicDO::getTenantId, tenantId);
         }
+        if (StringUtils.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            wrapper.and(w -> w.like(UserBasicDO::getName, kw).or().like(UserBasicDO::getUsername, kw)
+                    .or().like(UserBasicDO::getPhone, kw));
+        }
         if (StringUtils.hasText(query.getName())) {
             wrapper.like(UserBasicDO::getName, query.getName());
         }

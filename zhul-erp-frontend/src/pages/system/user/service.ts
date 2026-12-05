@@ -36,8 +36,8 @@ export interface UserStats {
 export async function getUserList(params: {
   current?: number;
   pageSize?: number;
-  name?: string;
-  phone?: string;
+  /** 姓名、用户名、手机号任一包含即可 */
+  keyword?: string;
   deptId?: number;
   status?: number;
 }): Promise<{ data: UserPageResult }> {
@@ -46,8 +46,7 @@ export async function getUserList(params: {
     params: {
       page: params.current,
       pageSize: params.pageSize,
-      name: params.name,
-      phone: params.phone,
+      keyword: params.keyword,
       deptId: params.deptId,
       status: params.status,
     },

@@ -8,6 +8,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import UrlText from '@/components/UrlText';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
@@ -126,10 +127,9 @@ export const ConfirmLiveModal: React.FC<{
                     style={{
                       fontFamily: MONO,
                       fontSize: 12,
-                      wordBreak: 'break-all',
                     }}
                   >
-                    {url}
+                    <UrlText>{url}</UrlText>
                   </div>
                   {c && !c.ok && (
                     <div style={{ fontSize: 12, color: palette.orange }}>

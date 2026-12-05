@@ -47,6 +47,15 @@ class TenantInterceptorTest {
         assertThat(sql).contains("u.tenant_id = 7").contains("r.tenant_id IN (0, 7)");
     }
 
+    /** 发货单、入库单按供应商筛（ReceivingSupport.PO_OF_SUPPLIER_SQL）：子查询里的采购订单也带租户条件 */
+    @Test
+    void inSubqueryGetsItsOwnCondition() {
+        String sql = rewrite("SELECT id FROM supplier_shipment WHERE (deleted_at IS NULL AND "
+                + "po_id IN (SELECT id FROM purchase_order WHERE supplier_id = ? AND tenant_id = ?))");
+        assertThat(sql).contains("FROM purchase_order WHERE supplier_id = ? AND tenant_id = ? AND tenant_id = 7)")
+                .endsWith(") AND tenant_id = 7");
+    }
+
     @Test
     void untouchedOutsideEnforcedTablesOrPlatformScope() {
         assertThat(TenantTables.mentions("SELECT id FROM tenant_package ORDER BY id LIMIT 1 FOR UPDATE")).isFalse();

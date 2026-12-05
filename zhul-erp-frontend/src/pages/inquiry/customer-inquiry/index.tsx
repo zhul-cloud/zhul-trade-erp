@@ -13,15 +13,7 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import {
-  ClipboardCheck,
-  Eye,
-  PencilLine,
-  Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
-} from 'lucide-react';
+import { PencilLine, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -178,9 +170,9 @@ export const HELP = {
     '可搜：询盘编号、客户名称或联系人、型号（规范化后匹配）。包含匹配，整段文字一起匹配',
   inquiryDate: '默认最近 3 个月，清空后看全部',
   models:
-    '显示第一个型号；「共 N 个」是询盘里有几个不同的型号，不是件数，也不是询价任务数（一个询价任务可能包含多个型号）',
+    '显示第一个型号。\n「共 N 个」是询盘里有几个不同的型号，不是件数，也不是询价任务数\n（一个询价任务可能包含多个型号）',
   quantity:
-    '所有型号的数量直接相加（不区分单位），和型号数一起判断询盘价值：多型号、多数量的询盘通常更值得优先跟进',
+    '所有型号的数量直接相加（不区分单位）。\n和型号数一起判断询盘价值：多型号、多数量的询盘通常更值得优先跟进',
 } as const;
 
 const CustomerInquiryPage: React.FC = () => {
@@ -501,7 +493,8 @@ const CustomerInquiryPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: rowActionsWidth(2),
+      // 两种行取宽者：解析、手动录入两个图标位（96），或「去确认」一个文字按钮（82）
+      width: Math.max(rowActionsWidth(2), rowActionsWidth(0, '去确认')),
       fixed: 'right',
       render: (_, r) => {
         const busy = busyId === r.id;
@@ -545,23 +538,16 @@ const CustomerInquiryPage: React.FC = () => {
             />
           );
         }
+        // 待确认的行只有一个要做的事：带文字的主动作「去确认」（UI-139 第 4 批）。
+        // 其余状态没有行内动作，询盘编号本身能点进详情，不再放和它重复的「查看」（用户决定 4）
+        if (r.status !== STATUS.PENDING_CONFIRM) return null;
         return (
           <RowActions
-            inline={[
-              {
-                key: 'view',
-                label: '查看',
-                icon: <Eye size={18} />,
-                onClick: () => history.push(`${PATHS.inquiries}/${r.id}`),
-              },
-              r.status === STATUS.PENDING_CONFIRM && {
-                key: 'confirm',
-                label: '去确认',
-                icon: <ClipboardCheck size={18} color={palette.link} />,
-                onClick: () =>
-                  history.push(`${PATHS.inquiries}/${r.id}/confirm`),
-              },
-            ]}
+            primary={{
+              key: 'confirm',
+              label: '去确认',
+              onClick: () => history.push(`${PATHS.inquiries}/${r.id}/confirm`),
+            }}
           />
         );
       },

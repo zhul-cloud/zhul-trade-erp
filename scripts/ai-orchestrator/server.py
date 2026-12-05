@@ -163,17 +163,30 @@ class JobTimeout(Exception):
 _JOB = threading.local()
 
 
-def start_job(seconds=None):
+def start_job(seconds=None, split_hint=""):
     """任务开始计时：下载附件、排队、每轮模型请求和续传共用这一个期限，
     保证编排服务在后端超时扫描（默认 20 分钟）判失败之前就停下（audit AI-005）。
-    大附件分批解析改用 MAX_SECONDS，期间定期报告进度，后端按最近一次进度计时"""
+    大附件分批解析改用 MAX_SECONDS，期间定期报告进度，后端按最近一次进度计时。
+    split_hint：内容太多（输出超过长度上限）时给用户的下一步，只有能拆的任务才给（询盘、报价识别）；
+    背调、资料等任务拆不了，不写「拆分」（UI-139 第 4 批）。线程会被下一个任务复用，每次都重设"""
     _JOB.deadline = time.monotonic() + (seconds or TIMEOUT_SECONDS)
+    _JOB.split_hint = split_hint
+
+
+def too_long_error() -> RuntimeError:
+    """输出超过长度上限：按当前任务类型带上适用的下一步"""
+    hint = getattr(_JOB, "split_hint", "")
+    return RuntimeError("输出超过长度上限，内容可能过多" + (f"，{hint}" if hint else ""))
 
 
 def _call_deadline_propagator(job_deadline):
-    """给工作线程设置本次调用的期限：不超过整个任务的期限，单次调用最长 TIMEOUT_SECONDS"""
+    """给工作线程设置本次调用的期限：不超过整个任务的期限，单次调用最长 TIMEOUT_SECONDS；
+    内容太多时的提示（split_hint）跟着任务走"""
+    hint = getattr(_JOB, "split_hint", "")
+
     def propagate():
         _JOB.deadline = min(job_deadline, time.monotonic() + TIMEOUT_SECONDS)
+        _JOB.split_hint = hint
         _usage.value = None
     return propagate
 
@@ -610,7 +623,7 @@ def _call_claude(cfg, system_prompt, text, attachments, schema, model, effort, w
     if response.stop_reason == "refusal":
         raise RuntimeError("模型拒绝处理这条内容")
     if response.stop_reason == "max_tokens":
-        raise RuntimeError("输出超过长度上限，内容可能过多，请拆分后重试")
+        raise too_long_error()
     texts = [b.text for b in response.content if b.type == "text"]
     if not texts:
         raise RuntimeError("AI 未返回结果")
@@ -683,7 +696,7 @@ def _call_openai(cfg, system_prompt, text, attachments, schema, model, effort, w
     if response.status == "incomplete":
         reason = getattr(response.incomplete_details, "reason", None)
         if reason == "max_output_tokens":
-            raise RuntimeError("输出超过长度上限，内容可能过多，请拆分后重试")
+            raise too_long_error()
         if reason == "content_filter":
             raise RuntimeError("模型拒绝处理这条内容")
         raise RuntimeError(f"AI 未完成处理（{reason}）")
@@ -1675,7 +1688,7 @@ def call_quote_parse(cfg: AiConfig, input_data: dict) -> dict:
 
 
 def process_quote_parse(payload: dict, callback_url: str):
-    start_job()
+    start_job(split_hint="请把报价分几次识别")
     key = _api_key_of(payload)
     try:
         cfg = parse_chain(payload, callback_url)
@@ -2004,8 +2017,11 @@ def _parse_large(cfg, raw_content, refs, categories, work, progress, usages) -> 
     return output
 
 
+SPLIT_INQUIRY = "请拆分询盘后重试"
+
+
 def process_job(payload: dict, callback_url: str):
-    start_job()
+    start_job(split_hint=SPLIT_INQUIRY)
     limit = TIMEOUT_SECONDS
     key = _api_key_of(payload)
     try:
@@ -2034,7 +2050,7 @@ def process_job(payload: dict, callback_url: str):
                 output = _call_parse_degrading(cfg, text, loaded, categories, nos)
             else:
                 limit = MAX_SECONDS
-                start_job(limit)
+                start_job(limit, split_hint=SPLIT_INQUIRY)
                 output = parse_large(cfg, raw_content, refs, categories, callback_url, work)
         send_callback(callback_url, "success", output=output)
     except ConfigError as e:

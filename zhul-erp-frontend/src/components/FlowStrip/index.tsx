@@ -16,7 +16,10 @@ export interface FlowStripItem {
   icon: React.ReactNode;
   /** 第几步；今日待办这类入口卡不写 */
   step?: number;
-  /** 数字；不传表示未上线，显示「—」和「即将上线」 */
+  /**
+   * 数字；不传表示未上线，这张卡不显示（规范「未上线功能不预置入口」，UI-139：
+   * 原先显示「—」和「即将上线」，供应链跟进 6 张卡里 2 张不能点，占了三分之一版面）
+   */
   value?: React.ReactNode;
   /** 数字后的单位，如「位客户」 */
   unit?: string;
@@ -47,7 +50,6 @@ const StripCard: React.FC<{
   const { palette, mode, preset } = useAppTheme();
   const [hover, setHover] = useState(false);
   const light = mode === 'light';
-  const open = it.value !== undefined;
   /**
    * 第 1–5 步的颜色（R11 方案 B）：步骤是不同的工作阶段（类别），按步骤给图标块着色，颜色只用在图标块。
    * 用跟主题走的图表系列（第 1 步是主题色，和主题色太像的那个系列色去掉）：换主题时一起换，
@@ -64,9 +66,7 @@ const StripCard: React.FC<{
   return (
     <button
       type="button"
-      disabled={!open}
-      aria-pressed={open ? active : undefined}
-      title={open ? undefined : '即将上线'}
+      aria-pressed={active}
       onClick={onSelect}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
@@ -85,11 +85,11 @@ const StripCard: React.FC<{
         boxShadow:
           [
             active && `inset 0 0 0 2px ${palette.primary}`,
-            light && (hover && open ? CARD_SHADOW_HOVER : CARD_SHADOW),
+            light && (hover ? CARD_SHADOW_HOVER : CARD_SHADOW),
           ]
             .filter(Boolean)
             .join(', ') || 'none',
-        cursor: open ? 'pointer' : 'not-allowed',
+        cursor: 'pointer',
         textAlign: 'left',
         font: 'inherit',
         color: palette.ink,
@@ -169,19 +169,19 @@ const StripCard: React.FC<{
             fontSize: 24,
             fontWeight: 600,
             lineHeight: '30px',
-            color: open ? palette.ink : palette.faint,
+            color: palette.ink,
           }}
         >
-          {open ? it.value : '—'}
+          {it.value}
         </span>
-        {open && it.unit && (
+        {it.unit && (
           <span
             style={{ fontSize: 12, color: palette.mute, whiteSpace: 'nowrap' }}
           >
             {it.unit}
           </span>
         )}
-        {open && it.badge && (
+        {it.badge && (
           <span
             style={{ marginLeft: 'auto', flex: 'none', alignSelf: 'center' }}
           >
@@ -190,7 +190,7 @@ const StripCard: React.FC<{
         )}
       </span>
       <span
-        title={open ? it.sub : undefined}
+        title={it.sub}
         style={{
           fontSize: 12,
           lineHeight: '18px',
@@ -201,7 +201,7 @@ const StripCard: React.FC<{
           textOverflow: 'ellipsis',
         }}
       >
-        {open ? it.sub : '即将上线'}
+        {it.sub}
       </span>
     </button>
   );
@@ -223,7 +223,8 @@ export const FlowStrip: React.FC<{
   onSelect: (key: string) => void;
 }> = ({ title, loop, lead, steps, active, onSelect }) => {
   const { palette } = useAppTheme();
-  const all = [lead, ...steps];
+  // 未上线的步骤（没有数字）不显示；步骤号保留原值，链路上看得出中间还有未开放的阶段
+  const all = [lead, ...steps.filter((s) => s.value !== undefined)];
   const { ref, balanced } = useBalancedCols(
     all.length,
     all.length,

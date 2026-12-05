@@ -9,6 +9,8 @@ export interface DictTypeItem {
   status: number;
   remark: string;
   createTime: string;
+  /** 未删除的字典项数（含停用） */
+  itemCount?: number;
 }
 
 export interface DictTypeDeleteCheck {

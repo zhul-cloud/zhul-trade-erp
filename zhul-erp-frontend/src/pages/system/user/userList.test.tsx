@@ -40,7 +40,7 @@ beforeEach(() => {
   });
 });
 
-it('状态下拉带启用、禁用数量，切换后立即查询；姓名点「查询」才生效', async () => {
+it('状态下拉带启用、禁用数量，切换后立即查询；关键词点「查询」才生效', async () => {
   render(React.createElement(App, null, React.createElement(UserPage)));
   await waitFor(() => expect(listCalls().length).toBeGreaterThan(0));
   expect(await screen.findByText('本月新增')).toBeTruthy();
@@ -57,11 +57,11 @@ it('状态下拉带启用、禁用数量，切换后立即查询；姓名点「�
   fireEvent.change(screen.getByLabelText('用户'), {
     target: { value: '张三' },
   });
-  expect(lastParams().name).toBeUndefined();
+  expect(lastParams().keyword).toBeUndefined();
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
   });
   await waitFor(() =>
-    expect(lastParams()).toMatchObject({ name: '张三', status: 0 }),
+    expect(lastParams()).toMatchObject({ keyword: '张三', status: 0 }),
   );
 });

@@ -319,11 +319,7 @@ export const layout: RunTimeLayoutConfig = ({
           kind="forbidden"
           title="没有这个页面的权限"
           description="需要管理员给你的角色开通这个页面"
-          action={
-            <Link to="/">
-              <Button>回到首页</Button>
-            </Link>
-          }
+          action={<Button onClick={() => history.push('/')}>回到首页</Button>}
         />
       </Panel>,
     ),

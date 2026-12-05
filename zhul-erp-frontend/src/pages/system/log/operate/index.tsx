@@ -10,10 +10,12 @@ import {
   Modal,
   Select,
   Skeleton,
+  Tooltip,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Download, Eye, Search } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { CopyText } from '@/components/CopyText';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
@@ -31,6 +33,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import { ContentDiff, diffRows } from './contentDiff';
 import type { OperateLogDetail, OperateLogItem } from './service';
 import {
   exportOperateLogs,
@@ -124,6 +127,8 @@ const OperateLogPage: React.FC = () => {
   /** 详情取失败：弹窗里显示原因加重试，不关弹窗、不只弹提示 */
   const [detailError, setDetailError] = useState<string>();
   const detailId = useRef<number>(undefined);
+  /** 详情里是否展开原始 JSON；换一条日志时收起 */
+  const [showRaw, setShowRaw] = useState(false);
 
   useEffect(() => {
     getOperateModules()
@@ -147,6 +152,7 @@ const OperateLogPage: React.FC = () => {
   };
 
   const openDetail = (record: OperateLogItem) => {
+    setShowRaw(false);
     setDetailOpen(true);
     loadDetail(record.id);
   };
@@ -167,7 +173,7 @@ const OperateLogPage: React.FC = () => {
     {
       title: '操作人',
       dataIndex: 'operatorName',
-      width: 160,
+      width: 150,
       search: false,
       // 日志里记的是登录账号：显示姓名，不露出邮箱（原则 13，UI-117）
       render: (_, r) => ellipsisRender(<UserName value={r.operatorName} />),
@@ -186,10 +192,35 @@ const OperateLogPage: React.FC = () => {
       ellipsis: true,
       search: false,
     },
+    // 看出作用在哪张单据上（UI-139 第 5 批）；日志只记了单号、没有单据类型和 id，所以只显示、可复制，不跳转
+    {
+      title: '单据',
+      dataIndex: 'docNos',
+      width: 150,
+      search: false,
+      render: (_, r) =>
+        r.docNos?.length ? (
+          <span style={{ whiteSpace: 'nowrap' }}>
+            <CopyText text={r.docNos[0]}>
+              <span className="num">{r.docNos[0]}</span>
+            </CopyText>
+            {/* 一条操作涉及多张单据（如退货单和原订单）时只列第一张，其余悬停看 */}
+            {r.docNos.length > 1 && (
+              <Tooltip title={r.docNos.slice(1).join('、')}>
+                <span style={{ marginLeft: 4, color: p.mute }}>
+                  +{r.docNos.length - 1}
+                </span>
+              </Tooltip>
+            )}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
     {
       title: '操作结果',
       dataIndex: 'result',
-      width: 100,
+      width: 90,
       align: 'center',
       search: false,
       render: (_, r) => (
@@ -205,7 +236,7 @@ const OperateLogPage: React.FC = () => {
       search: false,
       valueType: 'dateTime',
     },
-    { title: 'IP地址', dataIndex: 'ip', width: 140, search: false },
+    { title: 'IP地址', dataIndex: 'ip', width: 130, search: false },
     {
       title: '操作',
       fixed: 'right',
@@ -465,7 +496,7 @@ const OperateLogPage: React.FC = () => {
                     fontFamily: MONO_FONT,
                     fontSize: 12,
                     whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {detail.rawContent}
@@ -473,36 +504,56 @@ const OperateLogPage: React.FC = () => {
               </>
             )}
 
-            {!detail.contentEmpty && !detail.contentBroken && (
-              <div style={{ display: 'flex', gap: 20 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: p.mute,
-                      marginBottom: 8,
-                    }}
+            {/* 先给字段对照，原始 JSON 收进「查看原始数据」；对不上字段的形状（数组等）直接显示原始数据 */}
+            {!detail.contentEmpty &&
+              !detail.contentBroken &&
+              diffRows(detail.before, detail.after) && (
+                <>
+                  <ContentDiff before={detail.before} after={detail.after} />
+                  <button
+                    type="button"
+                    className="zhul-link"
+                    style={{ marginTop: 12 }}
+                    aria-expanded={showRaw}
+                    onClick={() => setShowRaw((v) => !v)}
                   >
-                    操作前（Before）
+                    {showRaw ? '收起原始数据' : '查看原始数据'}
+                  </button>
+                </>
+              )}
+
+            {!detail.contentEmpty &&
+              !detail.contentBroken &&
+              (showRaw || !diffRows(detail.before, detail.after)) && (
+                <div style={{ display: 'flex', gap: 20, marginTop: 12 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: p.mute,
+                        marginBottom: 8,
+                      }}
+                    >
+                      操作前（Before）
+                    </div>
+                    {renderJsonPanel(detail.before, '新增操作，无操作前数据')}
                   </div>
-                  {renderJsonPanel(detail.before, '新增操作，无操作前数据')}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: p.mute,
-                      marginBottom: 8,
-                    }}
-                  >
-                    操作后（After）
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: p.mute,
+                        marginBottom: 8,
+                      }}
+                    >
+                      操作后（After）
+                    </div>
+                    {renderJsonPanel(detail.after, '删除操作，无操作后数据')}
                   </div>
-                  {renderJsonPanel(detail.after, '删除操作，无操作后数据')}
                 </div>
-              </div>
-            )}
+              )}
           </>
         )}
       </Modal>

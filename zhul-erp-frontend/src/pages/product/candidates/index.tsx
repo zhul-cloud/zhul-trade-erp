@@ -29,6 +29,7 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { groupedCategoryOptions } from '@/pages/product/components/categoryOptions';
@@ -96,6 +97,14 @@ const AiTag: React.FC<{ text?: string }> = ({ text = 'AI 建议' }) => (
     <Bot size="1em" /> {text}
   </Pill>
 );
+
+/** 后端给的相近已有品牌；只在待审核、且在可选品牌里（按行业可见）时才用 */
+const similarBrandOf = (c: Candidate, brands: BrandOption[]) =>
+  c.status === 1 &&
+  c.similarBrandId &&
+  brands.some((b) => b.id === c.similarBrandId)
+    ? c.similarBrandId
+    : undefined;
 
 /** 跑完的结果提示 */
 const aiSummary = (j: AiFill) => {
@@ -387,10 +396,15 @@ export const ReviewDrawer: React.FC<{
         setC(d);
         setBrands(b);
         setCategories(cats);
+        // 品牌没认出时，品牌库里有相近的已有品牌（如 Schneider → Schneider Electric）就默认选它，
+        // 不默认「新建品牌」，免得建出重复品牌；不在可选品牌里的建议不用
+        const similar = similarBrandOf(d, b);
+        const unresolved = !d.brandId;
         setForm({
-          brandMode: d.brandId ? 'EXISTING' : 'NEW',
-          brandId: d.brandId ?? undefined,
-          brandName: d.brandId ? undefined : d.aiBrandName || d.brandText,
+          brandMode: unresolved ? (similar ? 'ALIAS' : 'NEW') : 'EXISTING',
+          brandId: similar ?? d.brandId ?? undefined,
+          brandName:
+            unresolved && !similar ? d.aiBrandName || d.brandText : undefined,
           categoryId: d.categoryId ?? undefined,
           mpnRaw: d.mpnRaw,
           mpnDisplay: d.mpnRaw,
@@ -419,6 +433,21 @@ export const ReviewDrawer: React.FC<{
 
   const pending = c?.status === 1;
   const editable = pending && canReview;
+  const similarId = c ? similarBrandOf(c, brands) : undefined;
+  // 「相近：Schneider Electric（名称包含）」；建议不明确时后端只给这句提示、不给品牌。
+  // 仍选着它时说明是默认选的；原文为空时设为别名不会加别名，只说「已默认选中」
+  const similarHint =
+    pending && c?.similarBrandText ? (
+      <>
+        {'；'}
+        {c.similarBrandText}
+        {similarId && form.brandMode !== 'NEW' && form.brandId === similarId
+          ? form.brandMode === 'ALIAS' && c.brandText
+            ? '，已默认设为它的别名'
+            : '，已默认选中'
+          : ''}
+      </>
+    ) : null;
   const patch = (p: Partial<ApproveBody>) => setForm((f) => ({ ...f, ...p }));
   const finalProblem = !c
     ? '加载中'
@@ -539,14 +568,15 @@ export const ReviewDrawer: React.FC<{
         ) : (
           editable && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Button
+              <ReasonButton
                 icon={<X size="1em" />}
-                disabled={!!c?.usedByOrders}
-                title={c?.usedByOrders ? '已成交，不能驳回' : undefined}
+                disabledReason={
+                  c?.usedByOrders ? '已成交，不能驳回' : undefined
+                }
                 onClick={() => setRejecting(true)}
               >
                 驳回
-              </Button>
+              </ReasonButton>
               <Button
                 icon={<Merge size="1em" />}
                 onClick={() => setMerging(true)}
@@ -620,7 +650,7 @@ export const ReviewDrawer: React.FC<{
                 {c.brandId && c.aiBrand === 2 ? (
                   // AI 认不出、记为 Others 的：可以保留 Others，或按 AI 给出的名称新建品牌
                   <div style={{ display: 'grid', gap: 10 }}>
-                    <div>
+                    <div style={{ color: palette.sub }}>
                       <AiTag
                         text={
                           c.aiBrandName
@@ -628,6 +658,7 @@ export const ReviewDrawer: React.FC<{
                             : 'AI 未识别'
                         }
                       />
+                      {similarHint}
                     </div>
                     <Radio.Group
                       value={form.brandMode === 'NEW' ? 'NEW' : 'EXISTING'}
@@ -641,7 +672,7 @@ export const ReviewDrawer: React.FC<{
                               }
                             : {
                                 brandMode: 'EXISTING',
-                                brandId: c.brandId ?? undefined,
+                                brandId: similarId ?? c.brandId ?? undefined,
                                 brandName: undefined,
                                 seriesId: undefined,
                               },
@@ -712,7 +743,10 @@ export const ReviewDrawer: React.FC<{
                       <Pill tone="orange">
                         待确认品牌：{c.brandText || '（空）'}
                       </Pill>{' '}
-                      品牌库里没有，也不是任何品牌的别名
+                      {similarHint && c.brandText
+                        ? '品牌库里没有这个写法'
+                        : '品牌库里没有，也不是任何品牌的别名'}
+                      {similarHint}
                       {c.aiBrand === 2 && c.aiBrandName && (
                         <div style={{ marginTop: 6 }}>
                           <AiTag text={`AI 未识别：${c.aiBrandName}`} />{' '}
@@ -725,7 +759,9 @@ export const ReviewDrawer: React.FC<{
                       onChange={(e) =>
                         patch({
                           brandMode: e.target.value,
-                          brandId: undefined,
+                          // 切回「设为别名」时重新选中相近品牌，与 Others 分支一致
+                          brandId:
+                            e.target.value === 'ALIAS' ? similarId : undefined,
                           brandName:
                             e.target.value === 'NEW'
                               ? c.aiBrandName || c.brandText
@@ -1534,19 +1570,22 @@ const Candidates: React.FC = () => {
       </div>
     ) : (
       <div style={{ minWidth: 0 }}>
+        {/* 名称用墨色，「待确认品牌」作为状态标签放第二行：整行标题不再染成警告色 */}
         <EllipsisText
-          text={`待确认品牌：${c.brandText || '（空）'} · ${c.mpnRaw}`}
-          style={{ color: palette.orange, fontWeight: 600 }}
+          text={`${c.brandText || '（空）'} · ${c.mpnRaw}`}
+          style={{ color: palette.ink, fontWeight: 600 }}
         />
         {/* 第二行同样单行省略，截断时悬停看全文（订货号、商品编号不会丢） */}
         <EllipsisText
           style={{ fontSize: 12, lineHeight: '18px', color: palette.mute }}
           text={
             <>
-              {c.aiBrand === 2 && c.aiBrandName ? (
-                <AiTag text={`AI 未识别：${c.aiBrandName}`} />
-              ) : (
-                '品牌未识别'
+              <Pill tone="orange">待确认品牌</Pill>
+              {c.aiBrand === 2 && c.aiBrandName && (
+                <>
+                  {' '}
+                  <AiTag text={`AI 未识别：${c.aiBrandName}`} />
+                </>
               )}
               {c.orderCode ? ` · 订货号 ${c.orderCode}` : ''}
               {c.status === 1 && c.productId
@@ -1871,22 +1910,27 @@ const Candidates: React.FC = () => {
               <>
                 {(selected.length > 0 || aiJob) &&
                   (['category', 'brand'] as AiFillMode[]).map((mode) => (
-                    <Button
+                    <ReasonButton
                       key={mode}
                       icon={<Bot size="1em" />}
-                      disabled={!aiJob && selected.length === 0}
                       loading={aiJob?.mode === mode}
+                      // 正在跑的那个按钮显示加载中；另一个置灰写原因（原来不置灰、点了没反应）
+                      disabledReason={
+                        aiJob && aiJob.mode !== mode
+                          ? '上一次 AI 解析跑完后才能再提交'
+                          : undefined
+                      }
                       onClick={() => (aiJob ? undefined : aiFill(mode))}
                       title={
                         aiJob
-                          ? '上一次 AI 解析跑完后才能再提交'
+                          ? undefined
                           : `勾选候选后由 AI 补全${AI_MODE_NAME[mode]}，每次最多 ${AI_FILL_MAX} 条`
                       }
                     >
                       {aiJob?.mode === mode
                         ? `AI 解析${AI_MODE_NAME[mode]}中…`
                         : `AI 解析${AI_MODE_NAME[mode]}`}
-                    </Button>
+                    </ReasonButton>
                   ))}
                 {selected.length > 0 && (
                   <>

@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis } from 'lucide-react';
@@ -7,8 +7,10 @@ import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import {
+  DocColumns,
   DocLogCard,
   InfoGrid,
+  RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import SourceNos from '@/components/DocFields/SourceNos';
@@ -17,12 +19,12 @@ import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UnitPrice } from '@/components/UnitPrice';
 import { UserName } from '@/components/UserName';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
-import { ReasonModal } from '../components';
+import { ReasonModal, relatedRows } from '../components';
 import {
   BatchLink,
   bizText,
@@ -45,7 +47,6 @@ const OtherOutboundDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
-  const wide = useWide();
   const [r, setR] = useState<OtherOutbound>();
   const [error, setError] = useState<string>();
   const [voiding, setVoiding] = useState(false);
@@ -122,18 +123,18 @@ const OtherOutboundDetail: React.FC = () => {
   ];
 
   const moveColumns: TableColumnsType<InvMove> = [
+    // 发生时间并到业务类型下面一行：明细移到主栏后表格可用约 624（D77，原来 5 列合计 660）
     {
-      title: '发生时间',
-      dataIndex: 'moveTime',
-      width: 150,
-      render: (v: string) => formatDateTime(v).slice(0, 16),
-    },
-    {
-      title: '业务类型',
+      title: '业务类型 · 时间',
       dataIndex: 'bizName',
-      width: 150,
+      width: 160,
       render: (_: string, m) => (
-        <Pill tone={m.reversal ? 'gray' : 'red'}>{bizText(m)}</Pill>
+        <div>
+          <Pill tone={m.reversal ? 'gray' : 'red'}>{bizText(m)}</Pill>
+          <div style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}>
+            {formatDateTime(m.moveTime).slice(0, 16)}
+          </div>
+        </div>
       ),
     },
     {
@@ -167,25 +168,11 @@ const OtherOutboundDetail: React.FC = () => {
 
   const main = (
     <>
+      {/* 出库类型、来源单号在页头说明行，来源单据在关联单据卡，基本信息不再重复（UI-139 C14） */}
       <InfoGrid
         items={[
-          { label: '出库类型', value: r.outboundTypeName },
           { label: '仓库', value: r.warehouseName },
           { label: '出库日期', value: r.outboundDate },
-          {
-            label: '来源单号',
-            value: r.sourceDocNo ? (
-              sourceHref ? (
-                <Link to={sourceHref} className="zhul-link zhul-link-doc">
-                  {r.sourceDocNo}
-                </Link>
-              ) : (
-                r.sourceDocNo
-              )
-            ) : (
-              '—'
-            ),
-          },
           { label: '金额', value: formatAmount(r.amountCny, 'CNY') },
           { label: '原因', value: r.reason },
           { label: '作废原因', value: r.voidReason, hidden: done },
@@ -213,11 +200,7 @@ const OtherOutboundDetail: React.FC = () => {
           scroll={{ x: tableScrollX(moveColumns) }}
         />
       </Card>
-    </>
-  );
-
-  const side = (
-    <>
+      {/* 备注与附件固定在主栏底部（单据页统一规范；原来放在右栏，和其他单据不一致） */}
       <DocFilesCard
         ownerType="OTHER_OUTBOUND"
         files={r.attachments ?? []}
@@ -227,6 +210,24 @@ const OtherOutboundDetail: React.FC = () => {
         onRemove={(fid) => otherOutboundApi.removeAttachment(r.id, fid)}
         onRemark={(text) => otherOutboundApi.remark(r.id, text)}
         onChanged={load}
+      />
+    </>
+  );
+
+  const side = (
+    <>
+      <RelatedDocsCard
+        docs={relatedRows(
+          r.sourceDocNo && r.sourceDocType && r.sourceDocId
+            ? [
+                {
+                  type: r.sourceDocType,
+                  id: r.sourceDocId,
+                  no: r.sourceDocNo,
+                },
+              ]
+            : [],
+        )}
       />
       <DocLogCard logs={r.logs} />
     </>
@@ -242,10 +243,10 @@ const OtherOutboundDetail: React.FC = () => {
             <Pill tone={done ? 'green' : 'mute'}>{r.statusName}</Pill>
           </>
         }
+        // 说明行照单据页统一规范的顺序：类型 · 来源单号 · 创建人 · 创建时间
         sub={
           <>
-            {r.outboundTypeName} · {r.warehouseName} · {r.outboundDate} 出库 ·{' '}
-            <UserName value={r.createBy} /> 创建
+            {r.outboundTypeName}
             {r.sourceDocNo && (
               <>
                 {' · '}
@@ -254,7 +255,9 @@ const OtherOutboundDetail: React.FC = () => {
                   refs={[{ no: r.sourceDocNo, href: sourceHref }]}
                 />
               </>
-            )}
+            )}{' '}
+            · <UserName value={r.createBy} /> ·{' '}
+            {formatDateTime(r.createTime).slice(0, 16)} 创建
           </>
         }
         // 作废属危险操作，收进「更多」；报废生成的不能单独作废，菜单项置灰并说明
@@ -298,19 +301,7 @@ const OtherOutboundDetail: React.FC = () => {
           )
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide
-            ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-            : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
-      >
-        <div style={{ minWidth: 0 }}>{main}</div>
-        <div style={{ minWidth: 0 }}>{side}</div>
-      </div>
+      <DocColumns side={side}>{main}</DocColumns>
       <ReasonModal
         open={voiding}
         title={`作废 ${r.outboundNo}`}

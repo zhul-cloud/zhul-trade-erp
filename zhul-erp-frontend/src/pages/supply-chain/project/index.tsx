@@ -188,6 +188,7 @@ const ProjectDetailPage: React.FC = () => {
     );
 
   const active = p.status === PROJECT.ACTIVE;
+  const allSolved = p.total > 0 && p.solved >= p.total;
   const left = dayjs(p.dueDate)
     .startOf('day')
     .diff(dayjs().startOf('day'), 'day');
@@ -393,7 +394,8 @@ const ProjectDetailPage: React.FC = () => {
         ]
           .filter(Boolean)
           .join(' · ')}
-        // 页头操作（照销售订单详情）：一个主按钮，其余为文字按钮，取消专项收进「更多」
+        // 页头操作（照销售订单详情）：一个主按钮，其余为文字按钮，取消专项收进「更多」。
+        // 主按钮按进度切换（UI-139 C8）：型号都解决了才是「标为已完成」，之前是「增减型号」，提前结案降为文字按钮
         extra={
           active &&
           p.canClose && (
@@ -405,13 +407,23 @@ const ProjectDetailPage: React.FC = () => {
               >
                 {devTask ? '改目标' : '加开发目标'}
               </Button>
-              <Button
-                type="text"
-                style={{ color: palette.link }}
-                onClick={() => setItems(true)}
-              >
-                增减型号
-              </Button>
+              {allSolved ? (
+                <Button
+                  type="text"
+                  style={{ color: palette.link }}
+                  onClick={() => setItems(true)}
+                >
+                  增减型号
+                </Button>
+              ) : (
+                <Button
+                  type="text"
+                  style={{ color: palette.link }}
+                  onClick={() => setClose(true)}
+                >
+                  标为已完成
+                </Button>
+              )}
               <Dropdown
                 trigger={['click']}
                 placement="bottomRight"
@@ -434,9 +446,15 @@ const ProjectDetailPage: React.FC = () => {
                   aria-label="更多操作"
                 />
               </Dropdown>
-              <Button type="primary" onClick={() => setClose(true)}>
-                标为已完成
-              </Button>
+              {allSolved ? (
+                <Button type="primary" onClick={() => setClose(true)}>
+                  标为已完成
+                </Button>
+              ) : (
+                <Button type="primary" onClick={() => setItems(true)}>
+                  增减型号
+                </Button>
+              )}
             </>
           )
         }
@@ -567,7 +585,6 @@ const ProjectDetailPage: React.FC = () => {
                       记一次处理
                     </Button>
                     <Button
-                      type="primary"
                       icon={<Plus size="1em" />}
                       onClick={() =>
                         setCandidate({

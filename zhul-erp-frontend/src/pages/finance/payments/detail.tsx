@@ -17,7 +17,7 @@ import { tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import {
@@ -26,7 +26,12 @@ import {
   relatedRows,
 } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatMoney,
+  formatRate,
+} from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { PAY_CHANNEL_NAMES } from '../payables/payQr';
 import { METHOD, type Payment, paymentApi } from '../payables/service';
@@ -60,7 +65,6 @@ const PaymentDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const wide = useWide();
   const [p, setP] = useState<Payment>();
   const [error, setError] = useState<string>();
   const [voiding, setVoiding] = useState(false);
@@ -174,9 +178,11 @@ const PaymentDetail: React.FC = () => {
             hidden: !p.payeeAccount,
           },
           { label: '金额', value: formatAmount(p.amount, cur) },
+          // 人民币付款时和「金额」相同，不再显示（UI-139 C14）
           {
             label: '实付人民币',
-            value: `${formatAmount(p.amountCny, 'CNY')}${cur === 'CNY' ? '' : ` · 汇率 ${p.actualRate}`}`,
+            value: `${formatAmount(p.amountCny, 'CNY')} · 汇率 ${formatRate(p.actualRate)}`,
+            hidden: cur === 'CNY',
           },
           {
             label: '欠款抵扣',
@@ -255,12 +261,13 @@ const PaymentDetail: React.FC = () => {
         sub={
           <>
             {p.payeeName} ·{' '}
-            {sources.length ? (
-              <SourceNos mode="inline" refs={sources.map((no) => ({ no }))} />
-            ) : (
-              '—'
-            )}{' '}
-            · {p.advanceUser || <UserName value={p.createBy} />} ·{' '}
+            {sources.length > 0 && (
+              <>
+                <SourceNos mode="inline" refs={sources.map((no) => ({ no }))} />{' '}
+                ·{' '}
+              </>
+            )}
+            {p.advanceUser || <UserName value={p.createBy} />} ·{' '}
             {formatDateTime(p.createTime).slice(0, 16)} 创建
           </>
         }
@@ -283,7 +290,6 @@ const PaymentDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(p.related)} />

@@ -16,7 +16,7 @@ public class SaveDictItemRequest {
     private String itemName;
     @jakarta.validation.constraints.Size(max = 64, message = "英文名称不能超过 64 个字符")
     private String itemNameEn;
-    @NotBlank(message = "字典值不能为空")
+    /** 字典值：不填时与字典项编码相同（多数字典的值就是编码，不再重复录入） */
     private String itemValue;
     private String cssClass;
     private Integer sortOrder = 0;

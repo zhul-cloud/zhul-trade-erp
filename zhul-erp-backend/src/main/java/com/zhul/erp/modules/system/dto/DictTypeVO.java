@@ -12,6 +12,8 @@ public class DictTypeVO {
     private Integer isBuiltin;
     private Integer status;
     private String remark;
+    /** 未删除的字典项数（含停用）：类型列表显示数量，进页默认选第一个有字典项的类型 */
+    private Integer itemCount;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

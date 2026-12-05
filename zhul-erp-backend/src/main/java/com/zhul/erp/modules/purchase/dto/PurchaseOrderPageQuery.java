@@ -13,7 +13,7 @@ public class PurchaseOrderPageQuery {
     private String keyword;
     /** 1-草稿、2-已下单、3-已取消 */
     private Integer status;
-    /** 发货进度：UNSHIPPED、PARTIAL、SHIPPED、RECEIVED、OVERDUE（逾期未发） */
+    /** 发货进度：UNSHIPPED、PARTIAL、SHIPPED、RECEIVED、OVERDUE（逾期未发）、OPEN（未完成：已下单、货还没全部入库） */
     private String shipProgress;
     private Long supplierId;
     private Long purchaserId;

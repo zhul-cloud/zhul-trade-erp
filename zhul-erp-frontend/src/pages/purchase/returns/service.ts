@@ -49,6 +49,9 @@ export interface PurchaseReturnItem {
   batchId?: number;
   batchNo?: string;
   stockStatusName?: string;
+  /** 采购单价（原币，同单据币种）与退货金额 = 单价 × 数量（HALF_UP 2 位）；详情才有，没有采购订单行时为空 */
+  unitPrice?: number;
+  amount?: number;
 }
 
 export interface PurchaseReturn {

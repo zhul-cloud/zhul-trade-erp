@@ -128,7 +128,7 @@ export const WIDGETS: Record<string, React.FC> = {
     key: 'biz-overview',
     title: '经营概览',
     period: '本月 · 人民币',
-    help: '口径同经营统计、利润统计',
+    help: '口径同经营统计、利润统计\n成交额、毛利、实收和上月同期比，月初前 5 天只写上月同期的数\n费用按月分摊，和上月全月比',
     group: { cols: (n) => (n <= 4 ? 2 : n) },
     omit: { label: '成交额', whenBoardHas: 'revenue-trend' },
   }),
@@ -136,7 +136,7 @@ export const WIDGETS: Record<string, React.FC> = {
     key: 'cash',
     title: '资金',
     period: '截至今天',
-    help: '应收未收与应收管理同口径',
+    help: '应收未收与应收管理同口径\n应付的「累计已逾期」含往月到期没付的，不是本月到期的一部分',
     group: {},
   }),
   'sales-funnel': blockWidget({

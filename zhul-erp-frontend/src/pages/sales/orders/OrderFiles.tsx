@@ -2,6 +2,7 @@ import { App, Button, Input, Popconfirm, Upload } from 'antd';
 import { FileImage, FileSpreadsheet, FileText, UploadIcon } from 'lucide-react';
 import React, { useState } from 'react';
 import { useDocPreview } from '@/components/DocFiles';
+import { Dropzone } from '@/components/Dropzone';
 import { CardTitle } from '@/components/ListLayout';
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { type Attachment, attachmentApi } from '@/pages/warehouse/service';
@@ -141,7 +142,6 @@ export const OrderFileUpload: React.FC<{
   onUploaded: (a: Attachment) => void;
   dragger?: boolean;
 }> = ({ count, onUploaded, dragger }) => {
-  const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [uploading, setUploading] = useState(0);
   const beforeUpload = (file: File) => {
@@ -161,21 +161,20 @@ export const OrderFileUpload: React.FC<{
       .finally(() => setUploading((n) => n - 1));
     return Upload.LIST_IGNORE;
   };
-  const text =
-    uploading > 0
-      ? `正在上传 ${uploading} 个文件…`
-      : `上传附件（PDF、图片、Excel，单个不超过 10MB，最多 ${ORDER_FILE_MAX} 个，可直接粘贴）`;
   return dragger ? (
-    <Upload.Dragger
+    <Dropzone
+      compact
       multiple
       accept={ORDER_FILE_ACCEPT}
-      showUploadList={false}
       beforeUpload={beforeUpload}
-    >
-      <span style={{ color: palette.sub }}>
-        <UploadIcon size="1em" style={{ color: palette.link }} /> {text}
-      </span>
-    </Upload.Dragger>
+      icon={<UploadIcon size="1em" />}
+      title={
+        uploading > 0
+          ? `正在上传 ${uploading} 个文件…`
+          : '点击或拖入附件，也可直接粘贴'
+      }
+      hint={`PDF、图片、Excel，单个不超过 10MB，最多 ${ORDER_FILE_MAX} 个`}
+    />
   ) : (
     <Upload
       multiple

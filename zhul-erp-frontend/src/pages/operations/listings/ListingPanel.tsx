@@ -1,14 +1,5 @@
-import { history, Link, useAccess } from '@umijs/max';
-import {
-  App,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Segmented,
-  Skeleton,
-  Tooltip,
-} from 'antd';
+import { history, useAccess } from '@umijs/max';
+import { App, Button, Form, Input, Modal, Segmented, Skeleton } from 'antd';
 import {
   Check,
   Copy,
@@ -22,6 +13,8 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
+import { ReasonButton } from '@/components/ReasonButton';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import {
@@ -638,6 +631,16 @@ const ListingPanel: React.FC<{
   const showRef = !!t?.refModel && (t.status === 2 || own.length === 0);
   const showOwn = own.length > 0;
   const pending = t?.status === 1;
+  // 没有发品素材时，「去素材库」在新标签页打开；切回本页时重新取一次，勾选「用于发品」后不用手动刷新（UI-139）
+  const noMedia = !!t && !showOwn && !showRef;
+  useEffect(() => {
+    if (!noMedia) return undefined;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [noMedia, load]);
 
   const sections = (): Section[] => {
     if (!t || !data) return [];
@@ -688,29 +691,22 @@ const ListingPanel: React.FC<{
           <span style={{ flex: 1 }} />
           {t &&
             canEdit &&
-            (t.status === TASK_NEED_CONTENT ? (
-              <Tooltip title="资料待补，补齐后才能发布">
-                <Button type="primary" icon={<Check size="1em" />} disabled>
-                  标记已发布
-                </Button>
-              </Tooltip>
-            ) : pending ? (
-              <Tooltip
-                title={
-                  t.needMedia
-                    ? '还没有发品素材，先补素材或选择参考素材'
-                    : undefined
+            (t.status === TASK_NEED_CONTENT || pending ? (
+              // 置灰时原因写在悬停提示里，键盘聚焦也能看到（UI-139 C8）
+              <ReasonButton
+                type="primary"
+                icon={<Check size="1em" />}
+                disabledReason={
+                  t.status === TASK_NEED_CONTENT
+                    ? '资料待补，补齐后才能发布'
+                    : t.needMedia
+                      ? '还没有发品素材，先补素材或选择参考素材'
+                      : undefined
                 }
+                onClick={() => setPublishMode('publish')}
               >
-                <Button
-                  type="primary"
-                  icon={<Check size="1em" />}
-                  disabled={t.needMedia}
-                  onClick={() => setPublishMode('publish')}
-                >
-                  标记已发布
-                </Button>
-              </Tooltip>
+                标记已发布
+              </ReasonButton>
             ) : (
               t.status === 2 && (
                 <Button
@@ -797,11 +793,11 @@ const ListingPanel: React.FC<{
               {t.listingUrl && (
                 <a
                   href={t.listingUrl}
+                  aria-label={t.listingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ wordBreak: 'break-all' }}
                 >
-                  <ExternalLink size="1em" /> {t.listingUrl}
+                  <ExternalLink size="1em" /> <UrlText>{t.listingUrl}</UrlText>
                 </a>
               )}
               <div style={{ color: palette.sub }}>
@@ -887,22 +883,40 @@ const ListingPanel: React.FC<{
                 action={
                   <>
                     {access.operationsMedia && (
-                      <Link
-                        to={`/operations/media?keyword=${encodeURIComponent(model)}`}
-                        target="_blank"
+                      <Button
+                        size="small"
+                        // 原来就在新窗口打开，发品页的进度不丢
+                        onClick={() =>
+                          window.open(
+                            `/operations/media?keyword=${encodeURIComponent(model)}`,
+                            '_blank',
+                            'noopener',
+                          )
+                        }
                       >
-                        <Button size="small">去素材库</Button>
-                      </Link>
+                        去素材库
+                      </Button>
                     )}
                     {pending && canEdit && (
                       <Button size="small" onClick={() => setPicking(true)}>
                         用参考素材发布
                       </Button>
                     )}
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<RefreshCw size="1em" />}
+                      onClick={() => {
+                        load();
+                        onChanged();
+                      }}
+                    >
+                      刷新
+                    </Button>
                   </>
                 }
               >
-                这个型号还没有用于发品的素材。在素材库勾选「用于发品」后，刷新任务即可看到。
+                这个型号还没有用于发品的素材。在素材库勾选「用于发品」后，回到这里或点「刷新」即可看到。
               </Banner>
             )}
           </section>

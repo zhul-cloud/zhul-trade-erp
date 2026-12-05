@@ -72,6 +72,7 @@ public class ShipmentService {
     private final com.zhul.erp.modules.sales.repository.SalesOrderItemMapper soItemMapper;
     private final ReceivingSupport support;
     private final ReceivingQty receivingQty;
+    private final com.zhul.erp.modules.warehouse.support.ShipProgress shipProgress;
     private final AttachmentService attachments;
     private final MediaIndexer media;
     private final DocumentNumberService documentNumberService;
@@ -92,6 +93,25 @@ public class ShipmentService {
 
     /** scoped：采购员侧按数据权限；pendingOnly：仓库「待收货」，只看在途、按发货日期从早到晚 */
     public PageResult<ShipmentListVO> page(ShipmentPageQuery q, boolean scoped, boolean pendingOnly) {
+        LambdaQueryWrapper<SupplierShipmentDO> w = pageWrapper(q, scoped, pendingOnly);
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = shipmentMapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.of(0L, List.of());
+        }
+        // 待收货按发货日期从早到晚；其余按列表页统一规范，更新时间倒序
+        String order = pendingOnly ? "ORDER BY ship_date ASC, id ASC" : "ORDER BY update_time DESC, id DESC";
+        w.last(order + " LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toListVos(shipmentMapper.selectList(w)));
+    }
+
+    /** 采购员侧（按数据权限）符合列表条件的张数，口径同 page(q, true, false) */
+    public long count(ShipmentPageQuery q) {
+        return shipmentMapper.selectCount(pageWrapper(q, true, false));
+    }
+
+    private LambdaQueryWrapper<SupplierShipmentDO> pageWrapper(ShipmentPageQuery q, boolean scoped, boolean pendingOnly) {
         LambdaQueryWrapper<SupplierShipmentDO> w = new LambdaQueryWrapper<SupplierShipmentDO>()
                 .eq(SupplierShipmentDO::getTenantId, PiStore.tenantId())
                 .isNull(SupplierShipmentDO::getDeletedAt);
@@ -111,6 +131,9 @@ public class ShipmentService {
         if (q.getShipTo() != null) {
             w.le(SupplierShipmentDO::getShipDate, q.getShipTo());
         }
+        if (q.getSupplierId() != null) {
+            w.apply(ReceivingSupport.PO_OF_SUPPLIER_SQL, q.getSupplierId(), PiStore.tenantId());
+        }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
             Set<Long> poIds = support.poIdsByKeyword(kw);
@@ -121,16 +144,7 @@ public class ShipmentService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = shipmentMapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        // 待收货按发货日期从早到晚；其余按列表页统一规范，更新时间倒序
-        String order = pendingOnly ? "ORDER BY ship_date ASC, id ASC" : "ORDER BY update_time DESC, id DESC";
-        w.last(order + " LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toListVos(shipmentMapper.selectList(w)));
+        return w;
     }
 
     /** 采购员侧（按数据权限）在途发货单数与其中已过预计到货日的数；口径与发货跟踪列表「在途」筛选一致，统计全部而非一页 */
@@ -280,7 +294,8 @@ public class ShipmentService {
         });
         List<DocRefVO> out = new ArrayList<>(8);
         PurchaseOrderDO p = support.po(s.getPoId(), false);
-        out.add(new DocRefVO(DocumentType.PO.name(), p.getId(), p.getPoNo(), p.getStatus(), PurchaseConstants.PO_STATUS_NAMES.get(p.getStatus())));
+        // 采购订单写综合状态（发货进度），和采购订单详情页头一致（UI-139 C14）
+        out.add(shipProgress.poRef(p, p.getPoNo()));
         receipts.forEach(r -> out.add(new DocRefVO(DocumentType.GR.name(), r.getId(), r.getGrNo(), r.getStatus(),
                 WarehouseConstants.GR_STATUS_NAMES.get(r.getStatus()))));
         LogisticsShipmentDO sh = s.getLogisticsId() == null ? null : logisticsShipmentMapper.selectById(s.getLogisticsId());

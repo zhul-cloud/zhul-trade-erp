@@ -56,12 +56,19 @@ const Reminder: React.FC<{ item: FollowupItem }> = ({ item }) => {
   );
 };
 
+/** 本阶段的 SOP 建议；和上一行的提醒文字相同（系统提醒多半就取自 SOP）时不重复显示（UI-139） */
+export const sopLine = (item: Pick<FollowupItem, 'nextAction' | 'sopHint'>) => {
+  const hint = item.sopHint?.trim();
+  return hint && hint !== item.nextAction?.trim() ? hint : undefined;
+};
+
 const Sop: React.FC<{ item: FollowupItem }> = ({ item }) => {
   const { palette } = useAppTheme();
-  return item.sopHint ? (
+  const hint = sopLine(item);
+  return hint ? (
     <div style={{ fontSize: 12, color: palette.mute }}>
       <Lightbulb size="1em" style={{ marginRight: 6, color: palette.faint }} />
-      SOP 建议：{item.sopHint}
+      SOP 建议：{hint}
     </div>
   ) : null;
 };

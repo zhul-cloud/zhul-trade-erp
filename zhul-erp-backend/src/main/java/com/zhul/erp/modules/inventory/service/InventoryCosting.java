@@ -1,10 +1,12 @@
 package com.zhul.erp.modules.inventory.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.entity.PayableDO;
 import com.zhul.erp.modules.finance.repository.PayableMapper;
 import com.zhul.erp.modules.finance.service.OrderCostService;
+import com.zhul.erp.modules.finance.support.FxRates;
 import com.zhul.erp.modules.finance.support.OrderCostCalc;
 import com.zhul.erp.modules.inventory.constants.InvConstants;
 import com.zhul.erp.modules.inventory.entity.InvBalanceDO;
@@ -353,7 +355,8 @@ public class InventoryCosting {
         String reason = InvConstants.CA_REASON_NAMES.getOrDefault(trigger.reason(), "");
         docLogs.addBySystem(DocumentType.CA, a.getId(), "生成", reason
                 + (a.getSourceDocNo().isEmpty() ? "" : " " + a.getSourceDocNo()) + "，" + changed.size() + " 个批次，在库 "
-                + a.getStockAmount() + "，销售成本 " + a.getCogsAmount() + "，其他出库 " + a.getOtherAmount());
+                + MoneyText.of(FxRates.CNY, a.getStockAmount()) + "，销售成本 " + MoneyText.of(FxRates.CNY, a.getCogsAmount())
+                + "，其他出库 " + MoneyText.of(FxRates.CNY, a.getOtherAmount()));
         log.info("生成成本调整单，adjustNo={}, reason={}, batches={}", a.getAdjustNo(), reason, changed.size());
         return a;
     }

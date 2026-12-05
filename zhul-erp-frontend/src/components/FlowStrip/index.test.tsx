@@ -48,14 +48,11 @@ describe('流程卡片条', () => {
     ).toBe('false');
   });
 
-  it('没有数字的步骤显示「即将上线」且不能点', () => {
-    const onSelect = jest.fn();
-    renderStrip(onSelect);
-    const card = screen.getByRole('button', { name: /订单履约/ });
-    expect((card as HTMLButtonElement).disabled).toBe(true);
-    expect(card.textContent).toContain('即将上线');
-    fireEvent.click(card);
-    expect(onSelect).not.toHaveBeenCalled();
+  it('没有数字的步骤（未上线）不显示', () => {
+    renderStrip();
+    expect(screen.queryByRole('button', { name: /订单履约/ })).toBeNull();
+    expect(screen.queryByText('即将上线')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 
   it('点卡片回传它的 key', () => {
@@ -67,9 +64,9 @@ describe('流程卡片条', () => {
 
   it('箭头只画在步骤之间：入口卡与第 1 步之间、每行第一张不画', () => {
     const { container } = renderStrip();
-    // 测试环境量不到宽度，四张排一行：第 2、3 步前各一个箭头
+    // 测试环境量不到宽度，三张排一行（未上线的第 3 步不显示）：只有第 2 步前一个箭头
     expect(container.querySelectorAll('svg.lucide-chevron-right')).toHaveLength(
-      2,
+      1,
     );
     expect(screen.getByText('复购回到第 2 步')).toBeTruthy();
   });

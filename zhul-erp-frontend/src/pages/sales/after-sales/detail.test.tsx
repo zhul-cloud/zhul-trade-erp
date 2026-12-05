@@ -121,3 +121,48 @@ it('跟进记录草稿登记未保存', async () => {
   fireEvent.change(box, { target: { value: '' } });
   expect(lastDirty()).toBe(false);
 });
+
+/** UI-139 第 4 批：有没办完的单据时「结案」置灰，页头下列出这些单据并可点进去 */
+it('有挡住结案的单据时禁用结案并列出', async () => {
+  (afterSalesApi.detail as jest.Mock).mockResolvedValue({
+    ...data,
+    closeBlockers: [
+      {
+        type: 'RETURN_RECEIPT',
+        id: 21,
+        no: 'RR20261115001',
+        state: '还有数量没处理去向',
+        text: '退货入库单 RR20261115001 还有数量没处理去向',
+      },
+      {
+        type: 'REFUND_REQUEST',
+        id: 31,
+        no: 'RQ20261115001',
+        state: '待财务处理',
+        text: '退款申请 RQ20261115001 还没处理完',
+      },
+    ],
+  });
+  render(page(true));
+  await screen.findAllByText('AS20261115001');
+  const close = screen.getByRole('button', { name: /结案/ });
+  expect((close as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(close);
+  expect(screen.queryByText('结案弹窗')).toBeNull();
+  // 置灰写原因用 ReasonButton：读屏能念出原因
+  expect(screen.getByText('先办完下面 2 张单据才能结案')).toBeTruthy();
+
+  expect(screen.getByRole('status').textContent).toBe(
+    '结案前先办完：退货入库单 RR20261115001（还有数量没处理去向）、退款申请 RQ20261115001（待财务处理）',
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: '退款申请 RQ20261115001' }),
+  );
+  const { history } = jest.requireMock('@umijs/max') as {
+    history: { push: jest.Mock };
+  };
+  expect(history.push).toHaveBeenCalledWith('/finance/refunds/requests/31');
+  expect(
+    screen.getByRole('button', { name: '退货入库单 RR20261115001' }),
+  ).toBeTruthy();
+});

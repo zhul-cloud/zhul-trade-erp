@@ -698,7 +698,7 @@ const CompareView: React.FC<{
         WebkitLineClamp: 2,
         WebkitBoxOrient: 'vertical',
         overflow: 'hidden',
-        wordBreak: 'break-all',
+        overflowWrap: 'anywhere',
       }}
     >
       {showValue(v)}
@@ -1062,7 +1062,7 @@ const CompareView: React.FC<{
                     fontFamily: MONO,
                     fontSize: 12,
                     whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                     maxHeight: 460,
                     overflow: 'auto',
                   }}

@@ -32,6 +32,8 @@ import {
   type AfterSales,
   AS_STATUS,
   AS_STATUS_TONE,
+  AS_UNCLOSED,
+  AS_UNCLOSED_STATUSES,
   afterSalesApi,
   DICT_LEVEL,
   DICT_REASON,
@@ -73,12 +75,12 @@ const AfterSalesPage: React.FC = () => {
     const v = search.get('overdue');
     return v === '1' ? 'overdue' : v === 'soon' ? 'soon' : undefined;
   });
-  // 默认看处理中；从工作台带逾期条件跳来时看全部状态。
+  // 默认看未结案（处理中 + 待客户确认）；从工作台带逾期条件跳来时看全部状态。
   // 工作台「售后要更新客户」带上本人，列表与待办数字同口径（audit UI-081）
   const [defaults] = useState<Filters>(() => {
     const owner = Number(search.get('ownerId'));
     return {
-      status: search.get('overdue') ? undefined : AS_STATUS.OPEN,
+      status: search.get('overdue') ? undefined : AS_UNCLOSED,
       ownerId: Number.isInteger(owner) && owner > 0 ? owner : undefined,
     };
   });
@@ -116,7 +118,9 @@ const AfterSalesPage: React.FC = () => {
       const res = await afterSalesApi.page({
         page,
         pageSize,
-        status: filters.status,
+        ...(filters.status === AS_UNCLOSED
+          ? { statuses: AS_UNCLOSED_STATUSES }
+          : { status: filters.status }),
         keyword: filters.keyword?.trim() || undefined,
         customerId: filters.customerId,
         levelCode: filters.levelCode,
@@ -242,9 +246,10 @@ const AfterSalesPage: React.FC = () => {
     {
       title: '等级',
       dataIndex: 'levelCode',
-      width: 80,
-      render: (v: string, r) => (
-        <Pill tone={LEVEL_TONE[v] ?? 'gray'}>{levelShort(v, r.levelName)}</Pill>
+      // 「等级待定」四个字的标签要 96 才放得下
+      width: 96,
+      render: (v: string) => (
+        <Pill tone={LEVEL_TONE[v] ?? 'gray'}>{levelShort(v)}</Pill>
       ),
     },
     {
@@ -353,8 +358,8 @@ const AfterSalesPage: React.FC = () => {
         <FilterCard
           onSearch={searchNow}
           onReset={() => {
-            // 重置回默认视图：处理中，不带逾期条件
-            const d = { status: AS_STATUS.OPEN };
+            // 重置回默认视图：未结案，不带逾期条件
+            const d = { status: AS_UNCLOSED };
             form.resetFields();
             form.setFieldsValue({ ...d, ownerId: undefined });
             setFilters(d);
@@ -401,6 +406,13 @@ const AfterSalesPage: React.FC = () => {
             'status',
             '状态',
             [
+              {
+                value: AS_UNCLOSED,
+                label: withCount(
+                  '未结案',
+                  counts && (counts.open ?? 0) + (counts.waiting ?? 0),
+                ),
+              },
               {
                 value: AS_STATUS.OPEN,
                 label: withCount('处理中', counts?.open),
@@ -475,33 +487,17 @@ const AfterSalesPage: React.FC = () => {
               loading,
               error,
               onRetry: load,
-              // 默认视图（只看处理中、没有别的条件）为空：给「查看全部」（UI-117、UI-139 C5）。
-              // 默认改「未结案」（含待客户确认）要后端支持多状态查询，见 UI-139 后端跟进
-              done: filters.status === AS_STATUS.OPEN &&
+              // 默认视图（未结案、没有别的条件）为空：都结案或撤销了，给「查看全部」（UI-117、UI-139 C5）
+              done: filters.status === AS_UNCLOSED &&
                 !due &&
                 !hasFilter({ ...filters, status: undefined }) && {
-                  title: '没有处理中的售后单',
+                  title: '没有未结案的售后单',
                   description: '客户反馈问题时新建，或在订单详情点「售后」',
                   onShowAll: () => {
                     form.setFieldValue('status', undefined);
                     setFilters((f) => ({ ...f, status: undefined }));
                     setPage(1);
                   },
-                  // 处理中为空但还有等客户确认的：直接给去看的入口，不让人以为都结案了
-                  action: counts?.waiting ? (
-                    <Button
-                      onClick={() => {
-                        form.setFieldValue('status', AS_STATUS.WAITING);
-                        setFilters((f) => ({
-                          ...f,
-                          status: AS_STATUS.WAITING,
-                        }));
-                        setPage(1);
-                      }}
-                    >
-                      看待客户确认 · {counts.waiting}
-                    </Button>
-                  ) : undefined,
                 },
               filtered: hasFilter(filters) || !!due,
               noun: '售后单',

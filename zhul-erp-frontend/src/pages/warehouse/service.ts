@@ -193,6 +193,8 @@ export interface ShipmentQuery {
   pageSize: number;
   keyword?: string;
   status?: number;
+  /** 供应商：按发货单所属采购订单的供应商筛 */
+  supplierId?: number;
 }
 
 export interface Discrepancy extends Audit {
@@ -477,8 +479,13 @@ export const receiptApi = {
     send<PageResult<Shipment>>('POST', `${GR}/pending`, q),
   counts: () => get<{ pending: number }>(`${GR}/counts`),
   shipment: (id: number) => get<ShipmentDetail>(`${GR}/shipments/${id}`),
-  page: (q: { page: number; pageSize: number; keyword?: string }) =>
-    send<PageResult<Receipt>>('POST', `${GR}/page`, q),
+  page: (q: {
+    page: number;
+    pageSize: number;
+    keyword?: string;
+    /** 供应商：按入库单所属采购订单的供应商筛 */
+    supplierId?: number;
+  }) => send<PageResult<Receipt>>('POST', `${GR}/page`, q),
   detail: (id: number) => get<ReceiptDetail>(`${GR}/${id}`),
   accept: (body: {
     shipmentId: number;

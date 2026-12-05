@@ -23,7 +23,6 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
-  Inbox,
   Info,
   LoaderCircle,
   Lock,
@@ -32,6 +31,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { Dropzone, limitFiles } from '@/components/Dropzone';
 import { EmptyState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -683,8 +683,9 @@ export const SlipModal = <T extends ReceiptResult>({
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
         水单只表示客户说已经付款，不计入到账金额；财务确认到账后才算收到钱。有水单即可转成销售订单。
       </div>
-      <Upload.Dragger
+      <Dropzone
         multiple
+        showUploadList
         fileList={files}
         accept=".jpg,.jpeg,.png,.pdf"
         beforeUpload={(f) => {
@@ -698,16 +699,12 @@ export const SlipModal = <T extends ReceiptResult>({
           }
           return false;
         }}
-        onChange={({ fileList }) => setFiles(fileList.slice(0, 5))}
-      >
-        <p className="ant-upload-drag-icon">
-          <Inbox size="1em" />
-        </p>
-        <p className="ant-upload-text">把客户发来的水单截图或 PDF 拖到这里</p>
-        <p className="ant-upload-hint">
-          JPG、PNG、PDF，单个不超过 10MB，最多 5 个
-        </p>
-      </Upload.Dragger>
+        onChange={({ fileList }) =>
+          setFiles(limitFiles(fileList, 5, '水单', message))
+        }
+        title="点击或拖入客户发来的水单截图或 PDF"
+        hint="JPG、PNG、PDF，单个不超过 10MB，最多 5 个"
+      />
       {errs.error('files')}
       <div
         style={{
@@ -800,12 +797,15 @@ export const SlipModal = <T extends ReceiptResult>({
 export const ConfirmReceiptModal = <T extends ReceiptResult>({
   owner: pi,
   open,
+  review,
   onClose,
   onDone,
 }: {
   /** 收款归属：PI 或手动创建的订单 */
   owner?: ReceiptOwner<T>;
   open: boolean;
+  /** 从收款管理的「核对水单」打开（已收齐还有待确认水单）：标题与按钮同名 */
+  review?: boolean;
   onClose: () => void;
   onDone: (res: T) => void;
 }) => {
@@ -958,6 +958,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
       : (ownGroups ?? ownBanks.map((b) => bankOption(b)));
 
   const remaining = pi?.remainingAmount ?? 0;
+  /** 已收齐还有待确认水单：多半是重复上传，先提醒再登记 */
+  const paidWithSlips = !!pi && remaining <= 0 && slips.length > 0;
   const after = Math.round((remaining - (amount ?? 0)) * 100) / 100;
   const canFee = after > 0 && after <= tolerance;
   const cur = pi?.currencyCode ?? 'USD';
@@ -1099,7 +1101,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
       open={open}
       onCancel={onClose}
       width={600}
-      title="登记到账"
+      title={review ? '核对水单' : '登记到账'}
       footer={
         <div
           style={{
@@ -1155,6 +1157,16 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
           </div>
         ))}
       </div>
+      {paidWithSlips && (
+        <Alert
+          type="warning"
+          showIcon
+          icon={<TriangleAlert size="1em" />}
+          title="已收齐，待确认水单可能是重复上传"
+          description={`重复的请业务员在 ${pi.no} 的收款记录里删除重复的水单；客户确实多付的，登记后多出部分记为预收`}
+          style={{ marginBottom: 16 }}
+        />
+      )}
       {banks.length === 0 && (
         <Alert
           type="warning"

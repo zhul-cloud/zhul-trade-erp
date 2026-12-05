@@ -1,4 +1,4 @@
-import { history, Link, useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import { Alert, App, Button, Input, Modal, Select, Upload } from 'antd';
 import dayjs from 'dayjs';
 import {
@@ -23,6 +23,7 @@ import {
   useTabActive,
   useUnsavedGuard,
 } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -37,8 +38,10 @@ import {
   PERM_REVIEW,
   PERM_UPLOAD,
   QUEUEABLE,
+  queueProblem,
   readBizError,
   resizeForUpload,
+  STATUS,
   type VideoOutput,
   type VideoScript,
   type VideoTaskDetail,
@@ -146,9 +149,10 @@ const VideoTaskDetailPage: React.FC = () => {
   const [dragIndex, setDragIndex] = useState<number>();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
+  // 标签短名带模块前缀：只写型号时和同型号的发品、营销详情同名（UI-139）
   usePageTitle(
     data ? `视频任务 ${data.model}` : undefined,
-    data?.model ?? undefined,
+    data ? `视频 ${data.model}` : undefined,
   );
 
   const saved = useMemo(
@@ -250,6 +254,13 @@ const VideoTaskDetailPage: React.FC = () => {
     total <= LIMITS.maxSeconds &&
     draft.shots.length >= LIMITS.minShots &&
     draft.shots.length <= LIMITS.maxShots;
+  // 加入队列前在前端按后端同样的顺序检查（queueProblem），不满足时按钮置灰写第一处缺什么，不让人点了才知道（UI-139 C8）
+  const queueReason = queueProblem(
+    draft,
+    used.map((m) => m.attachmentId),
+    data.scriptStatus,
+    total,
+  );
   const current = data.outputs;
   const currentVersion = current[0]?.version;
   const approvedVersion = data.approvedOutputs[0]?.version;
@@ -378,18 +389,20 @@ const VideoTaskDetailPage: React.FC = () => {
         // 页头操作：一个主按钮（加入队列 / 重新生成），其余为普通或文字按钮
         extra={
           <>
-            <Link
-              to={`/operations/media?keyword=${encodeURIComponent(data.model ?? '')}`}
+            <Button
+              icon={<ImageIcon size="1em" />}
+              type="text"
+              style={{ color: palette.link }}
+              onClick={() =>
+                history.push(
+                  `/operations/media?keyword=${encodeURIComponent(data.model ?? '')}`,
+                )
+              }
             >
-              <Button
-                icon={<ImageIcon size="1em" />}
-                type="text"
-                style={{ color: palette.link }}
-              >
-                在素材库查看
-              </Button>
-            </Link>
-            {canReview && (
+              在素材库查看
+            </Button>
+            {/* 只在待审核时有用（UI-139 C8：待生成时也显示，与当前要做的事无关） */}
+            {canReview && data.status === STATUS.REVIEW && (
               <Button icon={<ArrowRight size="1em" />} onClick={nextReview}>
                 下一个待审核
               </Button>
@@ -405,13 +418,14 @@ const VideoTaskDetailPage: React.FC = () => {
               </Button>
             )}
             {canUpload && QUEUEABLE.includes(data.status) && (
-              <Button
-                type={data.status === 4 ? 'default' : 'primary'}
+              <ReasonButton
+                type="primary"
                 loading={busy === 'queue'}
+                disabledReason={queueReason}
                 onClick={queue}
               >
                 {data.status === 5 ? '重新生成' : '加入队列'}
-              </Button>
+              </ReasonButton>
             )}
           </>
         }
@@ -883,7 +897,6 @@ const VideoTaskDetailPage: React.FC = () => {
                   撤销修改
                 </Button>
                 <Button
-                  type="primary"
                   disabled={!dirty}
                   loading={busy === 'script'}
                   onClick={() =>

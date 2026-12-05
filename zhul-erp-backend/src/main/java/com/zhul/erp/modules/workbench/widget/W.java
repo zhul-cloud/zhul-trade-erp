@@ -31,9 +31,38 @@ final class W {
         return monthStart().minusMonths(1);
     }
 
-    /** 上月最后一天 */
-    static LocalDate lastMonthEnd() {
-        return monthStart().minusDays(1);
+    /** 月初前几天（含当天）本月数据太少，较上月的百分比没有意义：不给变化，只写上月的数（UI-139） */
+    static final int EARLY_DAYS = 5;
+    /** 比较的基准期：本月 1 日到今天对比上月 1 日到上月同一天 */
+    static final String SAME_PERIOD = "上月同期";
+    /** 比较的基准期：本月对比上月全月（按月分摊的运营成本没有按天的口径） */
+    static final String WHOLE_MONTH = "上月全月";
+
+    /** 上月同一天；上月没有这一天（如 3 月 31 日）时取上月最后一天 */
+    static LocalDate lastMonthSameDay() {
+        return LocalDate.now().minusMonths(1);
+    }
+
+    /**
+     * 较上月同期（UI-139）：本期须是本月 1 日到今天、上期是上月 1 日到上月同一天，标明基准期；
+     * 月初前 {@link #EARLY_DAYS} 天去掉变化，前端第三行改写「上月同期 xx」
+     */
+    static WidgetData.Metric samePeriod(WidgetData.Metric m, LocalDate today) {
+        return period(m, SAME_PERIOD, today);
+    }
+
+    /** 较上月全月：本月（按月分摊）对比上月全月，月初前几天同样不给变化 */
+    static WidgetData.Metric wholeMonth(WidgetData.Metric m, LocalDate today) {
+        return period(m, WHOLE_MONTH, today);
+    }
+
+    private static WidgetData.Metric period(WidgetData.Metric m, String period, LocalDate today) {
+        m.setPeriod(period);
+        if (today.getDayOfMonth() <= EARLY_DAYS) {
+            m.setDelta(null);
+            m.setDeltaFormat(null);
+        }
+        return m;
     }
 
     static BigDecimal num(Number n) {

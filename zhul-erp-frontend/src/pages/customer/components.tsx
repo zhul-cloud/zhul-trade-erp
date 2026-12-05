@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { Copy, FileText, MapPin, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useFormSection } from '@/components/FormSections';
 import { HelpTip } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import { useCountries } from '@/pages/product/components/useCountries';
@@ -67,8 +68,12 @@ export const SectionCard: React.FC<{
 }> = ({ title, extra, description, children }) => {
   const { palette } = useAppTheme();
   const id = `customer-section-${title}`;
+  // 在编辑页的 FormSections 里时登记为一个分区（详情页复用这张卡时不登记）
+  const anchor = useFormSection<HTMLElement>(title);
   return (
     <section
+      ref={anchor.ref}
+      {...anchor.props}
       className="zhul-card"
       aria-labelledby={id}
       style={{
@@ -97,6 +102,7 @@ export const SectionCard: React.FC<{
             {title}
           </h2>
           {description && <HelpTip title={description} />}
+          {anchor.badge}
         </div>
         {extra}
       </div>

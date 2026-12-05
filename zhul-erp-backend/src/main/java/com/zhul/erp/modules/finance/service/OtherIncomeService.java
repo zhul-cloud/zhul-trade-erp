@@ -3,6 +3,7 @@ package com.zhul.erp.modules.finance.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -62,7 +63,7 @@ public class OtherIncomeService {
         x.setBusinessUnitId(businessUnitService.forOptional(req.getBusinessUnitId()));
         mapper.insert(x);
         attachments.sync(AttachmentService.OTHER_INCOME, x.getId(), req.getAttachmentIds());
-        docLogs.add(DocumentType.OI, x.getId(), "登记", "CNY " + x.getAmount().toPlainString() + "，"
+        docLogs.add(DocumentType.OI, x.getId(), "登记", MoneyText.of("CNY", x.getAmount()) + "，"
                 + categoryNames().getOrDefault(x.getCategory(), x.getCategory()));
         logService.recordOperateLog(MENU, "登记其他收入", null, Map.of("incomeNo", x.getIncomeNo(), "amount", x.getAmount().toPlainString()));
         return detail(x.getId());
@@ -302,6 +303,10 @@ public class OtherIncomeService {
         }
         if (StringUtils.hasText(q.getCategory())) {
             w.eq(OtherIncomeDO::getCategory, q.getCategory());
+        }
+        if (StringUtils.hasText(q.getKeyword())) {
+            String k = q.getKeyword().trim();
+            w.and(x -> x.like(OtherIncomeDO::getIncomeNo, k).or().like(OtherIncomeDO::getRemark, k));
         }
         if (q.getDateFrom() != null) {
             w.ge(OtherIncomeDO::getIncomeDate, q.getDateFrom());

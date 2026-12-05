@@ -77,7 +77,7 @@ const CompletenessCard: React.FC<{ profile: Profile }> = ({ profile }) => {
                   marginRight: 6,
                 }}
               >
-                {m.module} {MODULE_SHORT[m.module - 1]}
+                {MODULE_SHORT[m.module - 1]}
               </span>
               缺 {m.labels.join('、')}
             </span>
