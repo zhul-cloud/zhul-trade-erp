@@ -36,6 +36,7 @@ import { type Product, productApi, readBizError } from '../service';
 import { ProductThemeProvider, useProductTheme } from '../theme';
 import { BasicCard } from './cards/BasicCard';
 import {
+  EMPTY_GROUP_ROW_ATTR,
   EmptyCardsGroup,
   UnsavedContext,
   type UnsavedEntry,
@@ -55,8 +56,12 @@ import {
 import { SpecCard } from './cards/SpecCard';
 
 const scrollToCard = (anchor: string) => {
-  const el = document.getElementById(anchor);
-  if (!el) return;
+  const card = document.getElementById(anchor);
+  if (!card) return;
+  // 只读空卡合进组末「暂未提供」一行后是隐藏的，滚到那一行（复审补：?focus=faq 打开时原来不动也没提示）
+  const el = card.hidden
+    ? (document.querySelector<HTMLElement>(`[${EMPTY_GROUP_ROW_ATTR}]`) ?? card)
+    : card;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   el.querySelector<HTMLElement>('h2')?.focus?.();

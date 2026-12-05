@@ -102,6 +102,7 @@ const RULE_NAMES = new Set([
   'protable-pager',
   'icon-click',
   'break-all',
+  'stage-code',
 ]);
 
 /**
@@ -395,7 +396,8 @@ const LINE_RULES = [
     message:
       '单据详情的两栏（主栏 + 340 侧栏）用公共 DocColumns：它按版面自身宽度在 1000 处改单栏（用户决定 7），不要在页面里手写 minmax(340px, 1fr) 或 minmax(0, 1fr) 340px 栅格配 useWide（UI-139 第 4、6 批）；编辑器 + 预览这类不是详情两栏的写 lint-ui-ignore doc-columns 说明',
     // 2026-12-05 UI-139 第 6 批：也拦固定宽的侧栏写法 'minmax(0, 1fr) 340px'（询盘、商机、供应链专项原来这样手写，复打时漏网）
-    re: /minmax\(0,\s*[\d.]+fr\)\s+(?:minmax\((?:3[4-9]\d|400)px,\s*1fr\)|(?:3[4-9]\d|400)px)/,
+    // 复审补（同日）：没写 minmax 的 '1fr 360px' 也拦
+    re: /(?:minmax\(0,\s*[\d.]+fr\)|\b[\d.]+fr)\s+(?:minmax\((?:3[4-9]\d|400)px,\s*1fr\)|(?:3[4-9]\d|400)px)/,
   },
   {
     id: 'empty-source',
@@ -419,6 +421,13 @@ const LINE_RULES = [
       '未上线的功能不预置入口：不放「即将上线」「即将推出」的按钮、卡片、页签，上线时再加（规范「命名」末条，UI-139）',
     text: true,
     re: /即将(上线|推出)/,
+  },
+  {
+    id: 'stage-code',
+    level: 'error',
+    message:
+      '阶段只写名称，不写阶段码（UI-139 第 6 批 C17）：「进入 A2 使用确认」写「进入「使用确认」」，「新建 S1 商机」写「新建商机」；接口给的码用对应的名称字段（如 advanceToName）',
+    re: /(?:进入过?|推进到|回到|留在|仍在|停在|新建|未到)\s*[SADFG][1-9](?![\w])/,
   },
   {
     id: 'filler-maybe',

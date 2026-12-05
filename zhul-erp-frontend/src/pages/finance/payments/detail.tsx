@@ -93,6 +93,7 @@ const PaymentDetail: React.FC = () => {
 
   const cur = p.currencyCode;
   const valid = !p.voided;
+  const refund = p.kind === 2;
   const sources = [
     ...new Set(p.allocations.map((a) => a.sourceNo).filter(Boolean)),
   ];
@@ -160,14 +161,19 @@ const PaymentDetail: React.FC = () => {
         items={[
           // 普通付款不写类型，只有供应商退款、报销付款这类才显示（UI-139 第 6 批 C14）
           { label: '类型', value: KIND_NAMES[p.kind], hidden: p.kind === 1 },
-          { label: '付款日期', value: p.payDate },
+          { label: refund ? '退款日期' : '付款日期', value: p.payDate },
           {
             label: '付款方式',
             value: methodName(p),
-            hidden: p.kind === 2,
+            hidden: refund,
           },
           {
-            label: p.method === METHOD.PRIVATE ? '付款个人账户' : '付款账户',
+            // 供应商退款的钱退回公司账户
+            label: refund
+              ? '收款账户'
+              : p.method === METHOD.PRIVATE
+                ? '付款个人账户'
+                : '付款账户',
             value: p.method === METHOD.PRIVATE ? p.payerAccount : p.accountName,
             hidden: p.method === METHOD.ADVANCE,
           },
@@ -277,14 +283,15 @@ const PaymentDetail: React.FC = () => {
             <SummaryInline
               items={[
                 {
-                  label: '付款金额',
+                  // 供应商退款（kind=2）钱是退回公司的，写「退款金额」「折 CNY」，不写付款、实付（复审补，UI-139 第 6 批）
+                  label: refund ? '退款金额' : '付款金额',
                   value: p.amount,
                   currency: cur,
-                  // 外币付款时副文字写实付人民币和汇率；人民币付款与金额相同不写
+                  // 外币时副文字写人民币和汇率；人民币与金额相同不写
                   sub:
                     cur === 'CNY'
                       ? undefined
-                      : `实付 ${formatAmount(p.amountCny, 'CNY')} · 汇率 ${formatRate(p.actualRate)}`,
+                      : `${refund ? '折' : '实付'} ${formatAmount(p.amountCny, 'CNY')} · 汇率 ${formatRate(p.actualRate)}`,
                 },
               ]}
               style={{ marginRight: 12 }}

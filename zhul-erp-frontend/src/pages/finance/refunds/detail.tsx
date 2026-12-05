@@ -218,7 +218,7 @@ const RefundDetail: React.FC = () => {
                   sub:
                     cur === 'CNY'
                       ? undefined
-                      : `≈ ${formatAmount(f.amountCny, 'CNY')} · 汇率 ${formatRate(f.exchangeRate)}`,
+                      : `折 ${formatAmount(f.amountCny, 'CNY')} · 汇率 ${formatRate(f.exchangeRate)}`,
                 },
               ]}
               style={{ marginRight: 12 }}

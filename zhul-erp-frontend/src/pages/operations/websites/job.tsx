@@ -1200,27 +1200,32 @@ const SiteJobPage: React.FC = () => {
               {job.endedAt
                 ? ` · 用时 ${duration(job.startedAt, job.endedAt)}`
                 : ''}
-              。常见原因是站点仓库连接或令牌失效，先在站点配置里检测连接，再
-              {isImport ? '重新读取' : '重新比对'}
+              {/* 后端不给失败分类（看门狗超时、发布服务停用、仓库连接都会失败），不猜原因，只写下一步（复审补，业务文案不凭空编） */}
+              {canEdit &&
+                `。可以先在站点配置里检测连接${pendingTakeover ? `，再${isImport ? '重新读取' : '重新比对'}` : ''}`}
             </>
           }
           action={
-            <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button
-                onClick={() => history.push(`${WEBSITE_PATH}/${site.id}`)}
+            canEdit && (
+              <span
+                style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}
               >
-                去站点配置检测连接
-              </Button>
-              {canEdit && pendingTakeover && (
                 <Button
-                  icon={<RefreshCw size="1em" />}
-                  loading={starting}
-                  onClick={rerun}
+                  onClick={() => history.push(`${WEBSITE_PATH}/${site.id}`)}
                 >
-                  {isImport ? '重新读取' : '重新比对'}
+                  去站点配置检测连接
                 </Button>
-              )}
-            </span>
+                {pendingTakeover && (
+                  <Button
+                    icon={<RefreshCw size="1em" />}
+                    loading={starting}
+                    onClick={rerun}
+                  >
+                    {isImport ? '重新读取' : '重新比对'}
+                  </Button>
+                )}
+              </span>
+            )
           }
         />
       </Card>

@@ -67,7 +67,7 @@ export const HELP = {
   keyword:
     '可搜：商机编号；客户编号、名称、联系人、邮箱、WhatsApp。包含匹配，整段文字一起匹配',
   weekNew: '本周（周一起）首次接触的商机数',
-  monthValid: '本月首次接触的商机里，进入过 S3（有效）的比例',
+  monthValid: '本月首次接触的商机里，进入过「有效商机」阶段的比例',
 } as const;
 
 const OpportunityPage: React.FC = () => {

@@ -202,7 +202,11 @@ const StageQuestions: React.FC<{
           <Choice
             active={answer === ANSWER.OK}
             title={receipt ? '已收到，数量外观没问题' : '正常使用'}
-            desc={receipt ? 'A2 使用确认，过几天问装机情况' : 'A5 满意度确认'}
+            desc={
+              receipt
+                ? '进入「使用确认」，过几天问装机情况'
+                : '进入「满意度确认」'
+            }
             onClick={() => pick(ANSWER.OK)}
           />
           <Choice
@@ -406,7 +410,7 @@ const StageQuestions: React.FC<{
           <Choice
             active={a.accountAnswer === ACCOUNT_ANSWER.CROSS}
             title="聊了新品类"
-            desc="进入 G6 交叉销售"
+            desc="进入「交叉销售」"
             onClick={() => pick(ACCOUNT_ANSWER.CROSS)}
           >
             <Input
@@ -481,13 +485,13 @@ const StageQuestions: React.FC<{
           <Choice
             active={a.touchResult === TOUCH.REPLIED}
             title="客户回复了"
-            desc="进入 D6 建立连接"
+            desc="进入「建立连接」"
             onClick={() => pick(TOUCH.REPLIED)}
           />
           <Choice
             active={a.touchResult === TOUCH.SIGNAL}
             title="出现采购信号"
-            desc="填型号、数量、时间；进入 D7，可以转为商机"
+            desc="填型号、数量、时间；进入「需求发现」，可以转为商机"
             onClick={() => pick(TOUCH.SIGNAL)}
           >
             <Input

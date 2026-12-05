@@ -170,6 +170,16 @@ const OPERATION_FIELD_LABEL: {
     match: (op) => op.includes('兼职结算'),
     labels: { settleNo: '兼职结算单' },
   },
+  // 一键多义（复审补）：确认直发货的 received 是收货的型号行数（LogisticsShipmentService），不是金额
+  {
+    match: (op) => op === '确认直发货',
+    labels: { received: '收货行数' },
+  },
+  // 余额转给客户的 value 是这笔余额的账面人民币（CustomerCreditService），与实际转出人民币的差额记汇兑损益
+  {
+    match: (op) => op === '转给客户',
+    labels: { value: '账面人民币' },
+  },
 ];
 
 /** 字段中文名：先看操作名对应的特殊叫法，再看通用表，都没有时原样显示键名 */

@@ -1802,10 +1802,14 @@ const QuotationDetail: React.FC = () => {
     <InfoGrid
       title="报价信息"
       items={[
-        {
-          label: '币种 · 汇率',
-          value: `${q.currencyCode} · ${formatRate(rate)}${q.rateTime ? `（${formatDateTime(q.rateTime).slice(0, 16)} 锁定）` : ''}`,
-        },
+        // rateTime 是取用的系统汇率的更新时间（不是锁定时间），与编辑态帮助一致写「更新」；
+        // 人民币报价汇率恒为 1，不显示（本位币不显示与金额相同的字段，复审补）
+        q.currencyCode === 'CNY'
+          ? { label: '币种', value: q.currencyCode }
+          : {
+              label: '币种 · 汇率',
+              value: `${q.currencyCode} · ${formatRate(rate)}${q.rateTime ? `（${formatDateTime(q.rateTime).slice(0, 16)} 更新）` : ''}`,
+            },
         {
           label: '贸易术语',
           value: q.incoterm

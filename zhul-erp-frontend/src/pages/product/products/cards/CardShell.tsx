@@ -78,6 +78,9 @@ const EmptyGroupContext = createContext<
   ((id: string, title?: string) => void) | null
 >(null);
 
+/** 组末「暂未提供」一行的标记（下面 section 的 data-empty-cards）：从链接定位到被合并的空卡时滚到这一行（一页只有一组） */
+export const EMPTY_GROUP_ROW_ATTR = 'data-empty-cards';
+
 /**
  * 把一组档案卡片里只读的空卡合成一行「暂未提供：规格参数、物流信息、…」（UI-139 第 6 批 C14：
  * 只读商品原来 8 张空卡各占一行、约 520 高，加上完整度卡和上传记录，整页一半是「没有」）。
@@ -112,7 +115,12 @@ export const EmptyCardsGroup: React.FC<{ children: React.ReactNode }> = ({
         <section
           className="zhul-card"
           aria-label="暂未提供的资料"
-          style={{ padding: '6px 24px 12px', marginBottom: 20 }}
+          data-empty-cards=""
+          style={{
+            padding: '6px 24px 12px',
+            marginBottom: 20,
+            scrollMarginTop: 24,
+          }}
         >
           <MissingFields
             prefix="暂未提供"

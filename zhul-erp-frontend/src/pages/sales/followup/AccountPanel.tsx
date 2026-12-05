@@ -259,8 +259,8 @@ export const AccountPanel: React.FC<{
       message.success(
         strategic
           ? item.stageCode === 'G5'
-            ? '已设为战略客户；复购机会结束后进入 G7 长期合作'
-            : '已设为战略客户，进入 G7 长期合作'
+            ? '已设为战略客户；复购机会结束后进入「长期合作」'
+            : '已设为战略客户，进入「长期合作」'
           : '已取消战略客户',
       );
       setCard(await followupApi.account(customerId));
@@ -277,7 +277,7 @@ export const AccountPanel: React.FC<{
     <>
       {/* G1–G3：系统已完成 */}
       <div style={{ fontSize: 12, color: palette.mute, marginTop: 10 }}>
-        系统已完成（G1 分层 · G2 档案 · G3 采购规律）
+        系统已完成（分层 · 档案 · 采购规律）
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
         {card.bizGrade && (
@@ -400,7 +400,7 @@ export const AccountPanel: React.FC<{
           </div>
           <Popconfirm
             title="取消战略客户？"
-            description="客户回到 G4（有进行中的询盘时为 G5），年度计划保留"
+            description="客户回到「需求挖掘」（有进行中的询盘时为「复购机会」），年度计划保留"
             okText="取消战略客户"
             cancelText="再想想"
             onConfirm={() => toggleStrategic(false)}

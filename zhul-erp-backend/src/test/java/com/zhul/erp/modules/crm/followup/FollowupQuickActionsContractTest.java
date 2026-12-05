@@ -241,6 +241,10 @@ class FollowupQuickActionsContractTest extends IntegrationTestBase {
         JsonNode results = ok(call(get(BASE + "/quick-results"), t));
         assertEquals("FEEDBACK", results.path("S4").get(0).path("code").asText());
         assertEquals("S5", results.path("S4").get(0).path("advanceTo").asText());
+        // 界面只显示阶段名（UI-139 第 6 批）：推进到的阶段带名称
+        assertNotEquals("S5", results.path("S4").get(0).path("advanceToName").asText("S5"));
+        assertEquals("使用确认", results.path("A1").get(0).path("advanceToName").asText());
+        assertEquals("", results.path("S5").get(1).path("advanceToName").asText(""));
         assertEquals("TOMORROW", results.path("S5").get(0).path("dateRule").asText());
 
         fails(quick(t, C1, id, "NEGOTIATING", null), "不能选「客户在谈条件」");

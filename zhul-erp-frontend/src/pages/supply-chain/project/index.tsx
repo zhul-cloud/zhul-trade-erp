@@ -211,6 +211,10 @@ const ProjectDetailPage: React.FC = () => {
   const devReached =
     !!dev && (dev.qualified >= dev.target || !!dev.suggestClose);
   const doneReady = devOnly ? devReached : allSolved;
+  // 页头主按钮是「加候选」时，候选卡里不再重复；页头整组只给能结案的人（canClose），
+  // 有开发权限但不能结案的人仍要在候选卡里加候选，两处共用这个条件
+  const headerAddsCandidate =
+    active && p.canClose && devOnly && !doneReady && canDev;
   const devTitle = p.name.includes(scopeName(p))
     ? p.name
     : `${p.name} · ${scopeName(p)}`;
@@ -486,7 +490,7 @@ const ProjectDetailPage: React.FC = () => {
                   标为已完成
                 </Button>
               ) : devOnly ? (
-                canDev && (
+                headerAddsCandidate && (
                   <Button
                     type="primary"
                     icon={<Plus size="1em" />}
@@ -638,8 +642,8 @@ const ProjectDetailPage: React.FC = () => {
                         >
                           记一次处理
                         </Button>
-                        {/* 只开发供应商时页头主按钮已是「加候选」，这里不重复 */}
-                        {!(devOnly && !doneReady) && (
+                        {/* 页头主按钮已是「加候选」时这里不重复 */}
+                        {!headerAddsCandidate && (
                           <Button
                             icon={<Plus size="1em" />}
                             onClick={addCandidate}

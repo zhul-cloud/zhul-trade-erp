@@ -11,7 +11,13 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { HelpTip } from '@/components/ListLayout';
 import { ReasonButton } from '@/components/ReasonButton';
@@ -634,31 +640,39 @@ const ListingPanel: React.FC<{
   const pending = t?.status === 1;
   // 没有发品素材时，「去素材库」在新标签页打开；切回本页时重新取一次，勾选「用于发品」后不用手动刷新（UI-139）
   const noMedia = !!t && !showOwn && !showRef;
+  // 没有发品素材时先问一次有几个可参考的型号：没有时「用参考素材发布」置灰写原因，不让人点进弹窗才发现是死路
+  // （UI-139 第 6 批 C8）。取不到时按可点处理，弹窗里照旧显示原因。
+  // 别的型号可能刚在素材库上了图：切回本页和点「刷新」时与详情一起重取（复审补）
+  const taskId = t?.id;
+  const [refCount, setRefCount] = useState<number>();
+  // 只认最后一次请求的结果，切换任务时旧请求晚回来不覆盖
+  const refSeq = useRef(0);
+  const loadRefs = useCallback(() => {
+    const seq = ++refSeq.current;
+    setRefCount(undefined);
+    if (!noMedia || !pending || !canEdit || taskId === undefined) return;
+    listingApi
+      .references(taskId)
+      .then(
+        (r) =>
+          seq === refSeq.current &&
+          setRefCount(r.level === 0 ? 0 : r.models.length),
+      )
+      .catch(() => undefined);
+  }, [noMedia, pending, canEdit, taskId]);
+  useEffect(() => {
+    loadRefs();
+  }, [loadRefs]);
   useEffect(() => {
     if (!noMedia) return undefined;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') load();
+      if (document.visibilityState !== 'visible') return;
+      load();
+      loadRefs();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [noMedia, load]);
-  // 没有发品素材时先问一次有几个可参考的型号：没有时「用参考素材发布」置灰写原因，不让人点进弹窗才发现是死路
-  // （UI-139 第 6 批 C8）。取不到时按可点处理，弹窗里照旧显示原因
-  const taskId = t?.id;
-  const [refCount, setRefCount] = useState<number>();
-  useEffect(() => {
-    setRefCount(undefined);
-    if (!noMedia || !pending || !canEdit || taskId === undefined)
-      return undefined;
-    let alive = true;
-    listingApi
-      .references(taskId)
-      .then((r) => alive && setRefCount(r.level === 0 ? 0 : r.models.length))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [noMedia, pending, canEdit, taskId]);
+  }, [noMedia, load, loadRefs]);
 
   const sections = (): Section[] => {
     if (!t || !data) return [];
@@ -935,6 +949,7 @@ const ListingPanel: React.FC<{
                       icon={<RefreshCw size="1em" />}
                       onClick={() => {
                         load();
+                        loadRefs();
                         onChanged();
                       }}
                     >

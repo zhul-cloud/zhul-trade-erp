@@ -72,6 +72,9 @@ export const commonResults = (
   );
 };
 
+/** 推进到的阶段只显示名称（UI-139 第 6 批）；后端没给名称时才退回码 */
+const advanceName = (r: QuickResult) => r.advanceToName ?? r.advanceTo ?? '';
+
 const effectText = (
   r: QuickResult,
   items: FollowupItem[],
@@ -80,7 +83,7 @@ const effectText = (
   const s = suggestOf(items, today);
   const d = quickDate(r.dateRule, s, today);
   const stay = r.advanceTo
-    ? `推进到 ${r.advanceTo}`
+    ? `推进到「${advanceName(r)}」`
     : `停在「${items[0]?.stageName ?? ''}」`;
   const why = r.dateRule === 'NORMAL' && s.reason ? `（${s.reason}）` : '';
   return `${stay} · 下一步 ${d.format('MM-DD')}${why}`;
@@ -114,7 +117,7 @@ export const QuickButton: React.FC<{
         idempotencyKey: newKey(),
       });
       message.success(
-        r.advanceTo ? `已记录，推进到 ${r.advanceTo}` : '已记录这次跟进',
+        r.advanceTo ? `已记录，推进到「${advanceName(r)}」` : '已记录这次跟进',
       );
       setOpen(false);
       onDone();
@@ -371,7 +374,7 @@ export const QuickBatchModal: React.FC<{
                       background: palette.neutralSoft,
                     }}
                   >
-                    {g.stage} {g.stageName}
+                    {g.stageName}
                   </span>
                   <b style={{ color: palette.ink, fontSize: 13 }}>
                     {g.rows.length} 个客户
@@ -405,7 +408,7 @@ export const QuickBatchModal: React.FC<{
                       {r.advanceTo && (
                         <>
                           {' '}
-                          <ArrowRight size="1em" /> {r.advanceTo}
+                          <ArrowRight size="1em" /> {advanceName(r)}
                         </>
                       )}
                     </Button>
@@ -543,19 +546,19 @@ const docPath = (i: FollowupItem) => {
   }
 };
 
-/** 不能手动调整的阶段：到下一阶段还差什么、入口文字 */
+/** 不能手动调整的阶段：到下一阶段还差什么（只写阶段名，名称照迁移脚本的默认阶段名）、入口文字 */
 const STAGE_GAPS: Record<string, [string, string]> = {
-  S3: ['生成报价单后进入 S4', '去报价'],
-  S6: ['发送 PI 后进入 S7', '去开 PI'],
+  S3: ['生成报价单后进入「已报价」', '去报价'],
+  S6: ['发送 PI 后进入「成交推进」', '去开 PI'],
   S7: ['PI 全额到账后成交', '看 PI'],
   F1: ['系统按采购、到仓、出运自动推进', '看订单'],
-  F2: ['型号全部下单后进入 F3', '看订单'],
+  F2: ['型号全部下单后进入「供应跟进」', '看订单'],
   F3: ['系统按采购、到仓、出运自动推进', '看订单'],
   F4: ['系统按采购、到仓、出运自动推进', '看订单'],
   F5: ['系统按采购、到仓、出运自动推进', '看订单'],
   F6: ['客户签收后进入售后评价', '看订单'],
-  A3: ['售后单改为待客户确认后进入 A4', '看售后单'],
-  A4: ['客户确认解决后进入 A5', '看售后单'],
+  A3: ['售后单改为待客户确认后进入「待客户确认」', '看售后单'],
+  A4: ['客户确认解决后进入「满意度确认」', '看售后单'],
 };
 
 /** 阶段标签旁：能调整的显示「调整」，不能调整的显示到下一阶段还差什么 */

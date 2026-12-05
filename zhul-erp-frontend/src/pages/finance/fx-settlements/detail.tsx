@@ -177,7 +177,9 @@ const FxSettlementDetail: React.FC = () => {
             value: unitName(bu, s.businessUnitId),
             hidden: !bu.enabled,
           },
-          // 金额按算式排、结论放最后：结汇金额 × 汇率 = 折人民币 − 手续费 = 入账；
+          // 金额按算式排、结论放最后：结汇金额 × 汇率 ≈ 折人民币 − 手续费 = 入账；
+          // 精度：后端按 汇率 = 入账 ÷（结汇金额 − 手续费）算，汇率保留 6 位 HALF_UP，手续费折人民币按该汇率另行 HALF_UP 两位，
+          // 所以「结汇金额 × 汇率」只作参考、可能差几分，用约等号；后一个等号（折人民币 = 入账 + 手续费人民币）是精确的（复审补）
           // 币种、入账账户、分摊笔数已在页头和分摊明细标题，不再重复（UI-139 第 6 批 C14、C1）
           {
             label: '金额',
@@ -185,14 +187,14 @@ const FxSettlementDetail: React.FC = () => {
             value: (
               <span style={num}>
                 {formatAmount(s.amount, cur)} × {formatRate(s.exchangeRate)}
+                {' ≈ '}
                 {hasFee && (
                   <>
-                    {' = '}
                     {formatAmount(grossCny, 'CNY')} − 手续费{' '}
                     {formatAmount(s.feeAmountCny, 'CNY')}
+                    {' = '}
                   </>
                 )}
-                {' = '}
                 <b>入账 {formatAmount(s.amountCny, 'CNY')}</b>
               </span>
             ),

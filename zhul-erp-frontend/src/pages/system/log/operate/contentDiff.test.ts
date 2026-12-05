@@ -51,6 +51,12 @@ describe('操作日志字段中文名', () => {
     expect(fieldLabel('settleNo')).toBe('结汇单');
   });
 
+  it('一键多义的 received、value 按操作名区分', () => {
+    expect(fieldLabel('received', '确认直发货')).toBe('收货行数');
+    expect(fieldLabel('received', '取消销售订单')).toBe(FIELD_LABEL.received);
+    expect(fieldLabel('value', '转给客户')).toBe('账面人民币');
+  });
+
   it('user、pieces 翻成中文，没收录的键原样显示', () => {
     const rows = diffRows(
       null,

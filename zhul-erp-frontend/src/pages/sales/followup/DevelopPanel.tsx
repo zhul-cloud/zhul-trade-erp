@@ -192,8 +192,7 @@ export const DevelopActions: React.FC<{
         <Flag size="1em" style={{ color: palette.info }} /> 出现采购信号就建商机
       </div>
       <div style={{ fontSize: 12, color: palette.sub, margin: '4px 0 8px' }}>
-        客户问到具体型号、数量、价格或交期时点「转为商机」：新建 S1
-        商机（来源「主动开发」），需求摘要默认带上采购信号；开发记录结束，客户进入「商机成交」。
+        客户问到具体型号、数量、价格或交期时点「转为商机」：新建商机（来源「主动开发」），需求摘要默认带上采购信号；开发记录结束，客户进入「商机成交」。
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <ReasonButton
@@ -354,7 +353,7 @@ export const ConvertOpportunityModal: React.FC<{
       <Alert
         type="success"
         showIcon
-        title="确认后：新建 S1 商机（来源「主动开发」），开发记录结束（原因「转商机」），写一条系统跟进记录；客户出现在「商机成交」。"
+        title="确认后：新建商机（来源「主动开发」），开发记录结束（原因「转商机」），写一条系统跟进记录；客户出现在「商机成交」。"
       />
     </Modal>
   );
@@ -552,7 +551,7 @@ export const NewProspectModal: React.FC<{
         name: v.name.trim(),
         reason: v.reason.trim(),
       });
-      message.success('已新建开发对象，进入 D1 搜客户');
+      message.success('已新建开发对象，进入「搜客户」');
       onDone();
     } catch (e) {
       const err = readBizError(e);
@@ -601,9 +600,8 @@ export const NewProspectModal: React.FC<{
       destroyOnHidden
     >
       <p style={{ marginTop: 0, color: palette.sub, fontSize: 13 }}>
-        新建客户（来源「主动开发」，负责人为你），同时生成开发记录，进入 D1
-        搜客户。按名称 + 国家、邮箱、WhatsApp
-        查重；没有联系人也能建，找到后再补。
+        新建客户（来源「主动开发」，负责人为你），同时生成开发记录，进入「搜客户」。按名称
+        + 国家、邮箱、WhatsApp 查重；没有联系人也能建，找到后再补。
       </p>
       <Form form={form} layout="vertical">
         <div
