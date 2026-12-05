@@ -161,6 +161,16 @@ export const WidgetCard: React.FC<{
     else if (!loading) reportRef.current?.(isEmpty);
   }, [isEmpty, loading, error]);
   useEffect(() => () => reportRef.current?.(false), []);
+  // 空组件刷新（含从别的页面回到工作台）时仍按一行空态显示上一次的文字，等数据回来再决定要不要展开，
+  // 不先撑成两行骨架再缩回；出错照旧走原档（复审，UI-139 第 6 批）
+  type EmptyLine = Exclude<typeof empty, false | undefined>;
+  const lastEmpty = useRef<EmptyLine | undefined>(undefined);
+  useEffect(() => {
+    if (!loading || error)
+      lastEmpty.current = error ? undefined : empty || undefined;
+  });
+  const held = loading && !error ? lastEmpty.current : undefined;
+  const shownEmpty = empty || held;
   const head = (
     // 标题行固定 24 高、不折行：右侧说明太长时单行省略，同一行组件的卡片仍从同一条线开始
     <div
@@ -235,7 +245,7 @@ export const WidgetCard: React.FC<{
         }
       />
     </div>
-  ) : loading ? (
+  ) : loading && !held ? (
     <Skeleton active title={false} paragraph={{ rows: 2 }} />
   ) : null;
   return (
@@ -250,9 +260,17 @@ export const WidgetCard: React.FC<{
       }}
     >
       {head}
-      {empty && !status ? (
-        <Panel as="div" style={{ padding: '4px 20px' }}>
-          <EmptyState compact title={empty.text} action={empty.action} />
+      {shownEmpty && !status ? (
+        <Panel
+          as="div"
+          style={{ padding: '4px 20px' }}
+          aria-busy={held ? true : undefined}
+        >
+          <EmptyState
+            compact
+            title={shownEmpty.text}
+            action={shownEmpty.action}
+          />
         </Panel>
       ) : bare && !status ? (
         <div style={{ flex: 1, minHeight: 0 }}>{children}</div>

@@ -71,7 +71,8 @@ export const FIELD_LABEL: Record<string, string> = {
   docType: '单据类型',
   version: '版本',
   month: '月份',
-  // 库存月结「结账」（InventoryPeriodService.close）
+  // 库存月结「结账」（InventoryPeriodService.close）：这几个中文名只按月结的含义写，目前没有别的模块用同名键；
+  // 别的模块写日志要用这些键时改名或另起键，免得套错中文名
   closingAmount: '期末库存金额',
   cogsAmount: '本月销售成本',
   adjustAmount: '成本调整单合计',

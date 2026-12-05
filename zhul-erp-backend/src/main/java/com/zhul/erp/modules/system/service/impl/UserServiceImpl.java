@@ -370,11 +370,11 @@ public class UserServiceImpl implements UserService {
         accountSessionService.revokeAllOfUser(userId);
     }
 
-    /** 目标用户须是本租户未删除的用户（租户拦截器只让本租户的行可见），否则拒绝，不把影响 0 行当成功 */
     /**
      * 不能禁用、删除自己的账号，也不能禁用、删除公司最后一个启用的管理员账号（account.admin_flag=1），
      * 否则公司会被锁在系统外（UI-139 第 6 批：原来当前管理员能在「更多」里禁用、删除自己）。
      * 管理员身份在登录账号的 admin_flag 上，改角色不影响，所以只拦禁用和删除。
+     * 计数前对本租户启用的管理员账号加行锁（调用方都在事务里），两位管理员同时互相禁用时后一个会看到对方已禁用并被拒绝。
      */
     private void guardSelfAndLastAdmin(Integer userId, String action) {
         UserBasicDO user = userBasicMapper.selectById(userId);
@@ -390,16 +390,19 @@ public class UserServiceImpl implements UserService {
                 || !Integer.valueOf(STATUS_ENABLED).equals(account.getStatus())) {
             return;
         }
-        Long others = accountMapper.selectCount(new LambdaQueryWrapper<AccountDO>()
-                .eq(AccountDO::getTenantId, account.getTenantId())
-                .eq(AccountDO::getAdminFlag, 1)
-                .eq(AccountDO::getStatus, STATUS_ENABLED)
-                .ne(AccountDO::getId, account.getId()));
-        if (others == null || others == 0) {
+        long others = accountMapper.selectList(new LambdaQueryWrapper<AccountDO>()
+                        .select(AccountDO::getId)
+                        .eq(AccountDO::getTenantId, account.getTenantId())
+                        .eq(AccountDO::getAdminFlag, 1)
+                        .eq(AccountDO::getStatus, STATUS_ENABLED)
+                        .last("FOR UPDATE"))
+                .stream().filter(a -> !account.getId().equals(a.getId())).count();
+        if (others == 0) {
             throw new BizException("这是公司唯一启用的管理员账号，不能" + action + "；先给另一个人开通管理员");
         }
     }
 
+    /** 目标用户须是本租户未删除的用户（租户拦截器只让本租户的行可见），否则拒绝，不把影响 0 行当成功 */
     private void requireUser(Integer userId) {
         UserBasicDO user = userId == null ? null : userBasicMapper.selectById(userId);
         if (user == null || Integer.valueOf(STATUS_DELETED).equals(user.getStatus())) {

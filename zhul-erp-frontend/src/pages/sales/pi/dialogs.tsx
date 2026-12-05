@@ -29,7 +29,7 @@ import {
   Send,
   TriangleAlert,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Dropzone, limitFiles } from '@/components/Dropzone';
 import { EmptyState } from '@/components/EmptyState';
@@ -834,8 +834,15 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     [pi],
   );
 
+  // 只在打开时初始化一次：弹窗开着时 PI 被重新拉取（如另一处登记了到账），不重置已填的金额、银行、日期（复审，UI-139 第 6 批）
+  const inited = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      inited.current = false;
+      return;
+    }
+    if (inited.current) return;
+    inited.current = true;
     const foreign =
       pi?.currencyCode && pi.currencyCode !== 'CNY'
         ? pi.currencyCode

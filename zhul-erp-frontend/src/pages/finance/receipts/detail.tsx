@@ -107,6 +107,11 @@ const ReceiptDocDetail: React.FC = () => {
 
   // 人民币收款：钱是人民币、按抵扣金额计入单据，登记时已确定人民币，不结汇（openspec rmb-wallet-receipt）
   const rmb = r.rateSource === 6;
+  // 已结汇的人民币按分合计（只显示，不入库）
+  const settledCny =
+    d.settlements.reduce((a, s) => a + Math.round(s.amountCny * 100), 0) / 100;
+  const partlySettled =
+    d.settlements.length > 0 && Number(d.unsettledAmount ?? 0) > 0;
   const amountRows: { label: string; value: React.ReactNode }[] = rmb
     ? [
         {
@@ -160,23 +165,39 @@ const ReceiptDocDetail: React.FC = () => {
                 label: '汇率',
                 value: `${formatRate(r.exchangeRate)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
               },
-              // 按系统汇率、估算汇率折的还不是确定数：叫「预计人民币」、前加 ≈、不加粗，结汇后以结汇单为准（UI-139 第 6 批 C1）
-              ESTIMATED_RATE.has(r.rateSource)
+              // 部分结汇：拆成「已结汇 CNY x + 未结汇 USD y ≈ CNY z」，已结汇是确定数、未结汇仍是估算（UI-139 第 6 批 C1）
+              partlySettled
                 ? {
-                    label: '预计人民币',
+                    label: '人民币',
                     value: (
-                      <span
-                        title="按估算汇率折算，结汇后以结汇单为准"
-                        style={{ color: palette.sub }}
-                      >
-                        ≈ {formatAmount(r.netAmountCny, 'CNY')}
+                      <span>
+                        已结汇 <b>{formatAmount(settledCny, 'CNY')}</b>
+                        <span style={{ color: palette.sub }}>
+                          {' '}
+                          + 未结汇 {formatAmount(d.unsettledAmount, cur)}
+                          {d.unsettledAmountCny != null &&
+                            ` ≈ ${formatAmount(d.unsettledAmountCny, 'CNY')}`}
+                        </span>
                       </span>
                     ),
                   }
-                : {
-                    label: '实收人民币',
-                    value: <b>{formatAmount(r.netAmountCny, 'CNY')}</b>,
-                  },
+                : // 按系统汇率、估算汇率折的还不是确定数：叫「预计人民币」、前加 ≈、不加粗，结汇后以结汇单为准（UI-139 第 6 批 C1）
+                  ESTIMATED_RATE.has(r.rateSource)
+                  ? {
+                      label: '预计人民币',
+                      value: (
+                        <span
+                          title="按估算汇率折算，结汇后以结汇单为准"
+                          style={{ color: palette.sub }}
+                        >
+                          ≈ {formatAmount(r.netAmountCny, 'CNY')}
+                        </span>
+                      ),
+                    }
+                  : {
+                      label: '实收人民币',
+                      value: <b>{formatAmount(r.netAmountCny, 'CNY')}</b>,
+                    },
             ]),
       ];
 

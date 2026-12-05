@@ -62,3 +62,33 @@ it('估算汇率折出的人民币写「预计人民币 ≈」，按结汇的写
   });
   expect(await screen.findByText('实收人民币')).toBeTruthy();
 });
+
+/** UI-139 第 6 批 C1：部分结汇时拆成已结汇（确定数）+ 未结汇（估算） */
+it('部分结汇时写「已结汇 CNY x + 未结汇 USD y ≈ CNY z」', async () => {
+  (receiptDocApi.detail as jest.Mock).mockResolvedValue({
+    ...doc(1),
+    settlements: [
+      {
+        settlementId: 1,
+        settleNo: 'JH20261201001',
+        settleDate: '2026-12-01',
+        amount: 300,
+        exchangeRate: 7.1,
+        amountCny: 2130,
+      },
+    ],
+    unsettledAmount: 232,
+    unsettledAmountCny: 1658.8,
+  });
+  await act(async () => {
+    render(
+      React.createElement(App, null, React.createElement(ReceiptDocDetail)),
+    );
+  });
+  expect((await screen.findAllByText('人民币')).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('CNY 2,130.00').length).toBeGreaterThan(0);
+  expect(
+    screen.getAllByText(/\+ 未结汇 USD 232\.00 ≈ CNY 1,658\.80/).length,
+  ).toBeGreaterThan(0);
+  expect(screen.queryByText('预计人民币')).toBeNull();
+});

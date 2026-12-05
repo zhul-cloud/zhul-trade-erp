@@ -407,8 +407,8 @@ public class InventoryPeriodService {
         BigDecimal ledgerStock = sum(all, LedgerRowVO::getAdjustAmount);
         boolean gap = stockGap(docStock, ledgerStock);
         if (gap && !stockGapChecked) {
-            throw new BizException("调整单在库部分 CNY " + docStock.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
-                    + "，台账 CNY " + ledgerStock.toPlainString()
+            throw new BizException("调整单在库部分 " + signedCny(docStock)
+                    + "，台账 " + signedCny(ledgerStock)
                     + "，不一致。请核对这个月的成本调整单和库存流水，确认后勾选「已核对差异，仍要结账」");
         }
         List<InvPeriodCogsDO> cogsRows = cogsRows(m);
@@ -739,6 +739,16 @@ public class InventoryPeriodService {
         return new LambdaQueryWrapper<InvPeriodDO>()
                 .eq(InvPeriodDO::getTenantId, PiStore.tenantId())
                 .isNull(InvPeriodDO::getDeletedAt);
+    }
+
+    /**
+     * 带正负号的人民币金额，HALF_UP 保留 2 位、千分位：CNY +3.50 / CNY -1,200.00 / CNY 0.00，
+     * 与前端月结弹窗的 signedCny 同一写法（复审，UI-139 第 6 批）
+     */
+    static String signedCny(BigDecimal v) {
+        BigDecimal n = (v == null ? BigDecimal.ZERO : v).setScale(2, java.math.RoundingMode.HALF_UP);
+        String sign = n.signum() > 0 ? "+" : n.signum() < 0 ? "-" : "";
+        return "CNY " + sign + new java.text.DecimalFormat("#,##0.00").format(n.abs());
     }
 
     private static YearMonth parse(String month) {

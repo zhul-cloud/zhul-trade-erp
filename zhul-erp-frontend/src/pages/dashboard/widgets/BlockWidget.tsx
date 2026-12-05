@@ -108,6 +108,8 @@ interface BarsData {
   highlightLast?: boolean;
   /** 每根柱子的悬停说明 */
   tips?: string[];
+  /** 整块没有数据时的一句话；比率柱图只看它，0% 本身是答案 */
+  empty?: string;
 }
 export interface Block {
   type: 'metrics' | 'todos' | 'table' | 'bars' | 'funnel' | 'progress' | 'note';
@@ -438,7 +440,8 @@ export const BlockView: React.FC<{
             lit={lit}
             short={short}
             full={(v) => fmt(v, bars.format)}
-            emptyText={b.text ?? '还没有数据'}
+            emptyText={bars.empty ?? b.text ?? '还没有数据'}
+            zeroIsValue={bars.format === 'percent' && !bars.empty}
             minHeight={140}
           />
           {b.text && (
@@ -860,7 +863,8 @@ const barOf = (m: MetricData, all: MetricData[]) => {
 
 /**
  * 一个数据块整块没有数据时的一句话，有数据返回 undefined（用户决定 4，UI-139 第 6 批）：
- * 漏斗各级都是 0、表格没有行、柱图全为 0 算空；待办、数字、进度、说明不算（0 本身就是答案）。
+ * 漏斗各级都是 0、表格没有行、计数或金额柱图全为 0 算空；待办、数字、进度、说明不算（0 本身就是答案）。
+ * 比率柱图（报价转化）有分母、分子为 0 时写 0%，也是答案，只在后端给了 `bars.empty`（没有分母）时算空。
  */
 export const blockEmptyText = (b: Block): string | undefined => {
   if (b.type === 'funnel' && b.steps?.length) {
@@ -874,6 +878,8 @@ export const blockEmptyText = (b: Block): string | undefined => {
       : undefined;
   }
   if (b.type === 'bars' && b.bars) {
+    if (b.bars.empty) return b.bars.empty;
+    if (b.bars.format === 'percent') return undefined;
     return b.bars.values.every((v) => !(Number(v) > 0))
       ? (b.text ?? '还没有数据')
       : undefined;

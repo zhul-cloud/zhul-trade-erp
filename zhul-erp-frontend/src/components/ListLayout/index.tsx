@@ -47,6 +47,7 @@ export const Panel: React.FC<{
   style?: React.CSSProperties;
   as?: 'section' | 'div';
   'aria-label'?: string;
+  'aria-busy'?: boolean;
   'data-zhul-filter'?: string;
   onKeyDownCapture?: React.KeyboardEventHandler<HTMLElement>;
 }> = ({ children, style, as = 'section', ...rest }) => {

@@ -995,7 +995,7 @@ const CustomerFormPage: React.FC = () => {
                   extra={
                     placeIsDestination(incoterm)
                       ? '就是目的港或目的地，不用另填目的港'
-                      : 'FOB、FCA 填装运港，EXW 填工厂所在地'
+                      : 'FOB 填装运港，FCA 填交货地点，EXW 填工厂所在地'
                   }
                   rules={[
                     {

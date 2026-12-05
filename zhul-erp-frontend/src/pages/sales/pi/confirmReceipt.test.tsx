@@ -221,3 +221,34 @@ it('没收齐时不提醒重复', async () => {
   expect(screen.getByText('登记到账')).toBeTruthy();
   expect(screen.queryByText('已收齐，待确认水单可能是重复上传')).toBeNull();
 });
+
+/** 复审（UI-139 第 6 批）：弹窗开着时 PI 被重新拉取，已填的金额不被重置 */
+it('打开期间 PI 重新拉取时不重置已填的金额', async () => {
+  (piApi.receiptSettings as jest.Mock).mockResolvedValue({ feeTolerance: 50 });
+  (bankOptionsApi.options as jest.Mock).mockResolvedValue([]);
+  const modal = (extra?: object) =>
+    React.createElement(
+      App,
+      null,
+      React.createElement(ConfirmReceiptModal, {
+        owner: owner(jest.fn(), extra),
+        open: true,
+        onClose: () => undefined,
+        onDone: () => undefined,
+      }),
+    );
+  const view = render(modal());
+  await act(async () => {});
+  await act(async () => {
+    fireEvent.change(screen.getByRole('spinbutton', { name: '到账金额' }), {
+      target: { value: '500' },
+    });
+  });
+  await act(async () => {
+    view.rerender(modal({ receivedAmount: 100, remainingAmount: 432 }));
+  });
+  const input = screen.getByRole('spinbutton', {
+    name: '到账金额',
+  }) as HTMLInputElement;
+  expect(input.value).toBe('500.00');
+});
