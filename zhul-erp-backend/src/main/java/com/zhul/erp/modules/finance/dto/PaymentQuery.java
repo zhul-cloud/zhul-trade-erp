@@ -17,4 +17,6 @@ public class PaymentQuery {
     private String currencyCode;
     private Integer kind;
     private Boolean showVoid;
+    /** 收款方为该供应商的付款（供应商详情的往来单据、带 supplierId 打开列表） */
+    private Long supplierId;
 }

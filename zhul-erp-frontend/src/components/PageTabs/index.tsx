@@ -25,7 +25,13 @@ import {
   type TabEntry,
   top,
 } from './model';
-import { initTabs, setLeaveConfirm, tabsActions, useTabsState } from './store';
+import {
+  emitTabs,
+  initTabs,
+  setLeaveConfirm,
+  tabsActions,
+  useTabsState,
+} from './store';
 
 type LocationCtx = React.ContextType<typeof UNSAFE_LocationContext>;
 
@@ -605,11 +611,16 @@ const PageTabs: React.FC<{
   const cache = useRef(new Map<string, Cached>());
 
   const menuOf = (url: string) => findMenu(tree, pathOf(url))?.path;
-  // 首次渲染前同步初始化，避免页面先挂在标签外面、初始化后再重新挂载一次
+  // 首次渲染前同步初始化，避免页面先挂在标签外面、初始化后再重新挂载一次。
+  // 渲染期间只改状态不通知（顶栏的标签条可能已经挂载并订阅，渲染期间通知会让它在 PageTabs 渲染中更新），
+  // 挂载后在 layout effect 里补发通知，绘制前标签条就拿到新状态
   const [inited] = useState(() => {
-    initTabs({ userKey, homePath, menuOf, canOpen });
+    initTabs({ userKey, homePath, menuOf, canOpen }, true);
     return userKey;
   });
+  useLayoutEffect(() => {
+    emitTabs();
+  }, []);
   useEffect(() => {
     if (inited !== userKey) initTabs({ userKey, homePath, menuOf, canOpen });
     // 只在换账号时重新初始化

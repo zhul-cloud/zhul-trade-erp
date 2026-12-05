@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.sales.support;
 
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
 import com.zhul.erp.modules.system.constants.DocumentType;
 import com.zhul.erp.modules.system.doclog.DocLogs;
@@ -25,10 +26,10 @@ public class ReceiptDocs {
         docLogs.add(DocumentType.SK, r.getId(), action, content);
     }
 
-    /** 日志里的金额；人民币收款写成「USD 1000.00（人民币收款 CNY 7150.00）」 */
+    /** 日志里的金额；人民币收款写成「USD 1,000.00（人民币收款 CNY 7,150.00）」 */
     public static String money(PaymentReceiptDO r) {
-        String s = r.getCurrencyCode() + " " + r.getAmount().toPlainString();
+        String s = MoneyText.of(r.getCurrencyCode(), r.getAmount());
         return ReceiptMoney.isRmb(r) && r.getReceivedAmount() != null
-                ? s + "（人民币收款 CNY " + r.getReceivedAmount().toPlainString() + "）" : s;
+                ? s + "（人民币收款 " + MoneyText.of("CNY", r.getReceivedAmount()) + "）" : s;
     }
 }

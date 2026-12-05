@@ -1,6 +1,7 @@
 import { history, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
+  Alert,
   App,
   Button,
   Collapse,
@@ -127,6 +128,13 @@ const latestOf = (quotes: { id: number; daysAgo?: number }[]) =>
     undefined,
   )?.id;
 
+/** 待确认：确认 AI 解析结果；待解析 / 解析失败：手动录入（不改状态，确认时才离开原状态） */
+const EDITABLE: number[] = [
+  STATUS.PENDING_PARSE,
+  STATUS.PARSE_FAILED,
+  STATUS.PENDING_CONFIRM,
+];
+
 /** 解析确认：逐行核对型号，按品牌 + 归一化型号复用询价记录，确认后生成询价任务 */
 const ConfirmPage: React.FC = () => {
   const { labelOf: sourceLabel } = useDictOptions(DICT_SOURCE_CHANNEL);
@@ -166,6 +174,8 @@ const ConfirmPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  /** 点过「生成询价任务」且有缺项：在表格上方列出全部缺项行，逐个可跳 */
+  const [tried, setTried] = useState(false);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [categoriesReady, setCategoriesReady] = useState(false);
   /** 展开的分组；首次加载完按「有待核实 / 只有一组」初始化 */
@@ -389,17 +399,20 @@ const ConfirmPage: React.FC = () => {
     );
   };
 
+  // 缺项行（UI-139：原来只提示并定位第一处，多行缺项要反复提交才能找全）：一次列出全部，缺的格子已标红
+  const incomplete = rows.flatMap((r, i) => {
+    const what = [
+      !r.brand.trim() && '品牌',
+      !r.confirmedModel.trim() && '型号',
+      (!r.quantity || r.quantity < 1) && '数量',
+    ].filter((x): x is string => !!x);
+    return what.length ? [{ key: r.key, index: i + 1, what }] : [];
+  });
+
   const confirm = async () => {
-    const bad = rows.findIndex(
-      (r) =>
-        !r.brand.trim() ||
-        !r.confirmedModel.trim() ||
-        !r.quantity ||
-        r.quantity < 1,
-    );
-    if (bad >= 0) {
-      message.error(`第 ${bad + 1} 行请填写品牌、型号和数量`);
-      reveal(rows[bad].key);
+    if (incomplete.length) {
+      setTried(true);
+      reveal(incomplete[0].key);
       return;
     }
     setSaving(true);
@@ -886,6 +899,14 @@ const ConfirmPage: React.FC = () => {
   // 标签与返回条显示页面自己的标题（audit UI-059）
   usePageTitle(appendId ? '追加型号' : '确认询盘型号');
 
+  // 已经不能确认的询盘（别人刚确认过等）回到详情页。跳转放在 effect 里：渲染期间跳转会触发标签页的地址监听，
+  // 在本页渲染中更新标签条，React 报「Cannot update a component while rendering a different component」
+  const leave =
+    !!draft && !appendId && !EDITABLE.includes(draft.inquiry.status);
+  useEffect(() => {
+    if (leave) history.replace(`${PATHS.inquiries}/${inquiryId}`);
+  }, [leave, inquiryId]);
+
   if (loading) {
     return <Skeleton active paragraph={{ rows: 10 }} />;
   }
@@ -909,16 +930,7 @@ const ConfirmPage: React.FC = () => {
       </div>
     );
   }
-  // 待确认：确认 AI 解析结果；待解析 / 解析失败：手动录入（不改状态，确认时才离开原状态）
-  const editable = [
-    STATUS.PENDING_PARSE,
-    STATUS.PARSE_FAILED,
-    STATUS.PENDING_CONFIRM,
-  ] as number[];
-  if (!appendId && !editable.includes(draft.inquiry.status)) {
-    history.replace(`${PATHS.inquiries}/${inquiryId}`);
-    return null;
-  }
+  if (leave) return null;
 
   const inq = draft.inquiry;
   const manual = appendId
@@ -1061,6 +1073,28 @@ const ConfirmPage: React.FC = () => {
         </Card>
       )}
       <UnparsedAlert parts={draft.unparsed} />
+      {tried && incomplete.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={`${incomplete.length} 行待补全，补全后才能生成询价任务`}
+          description={
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+              {incomplete.map((x) => (
+                <button
+                  type="button"
+                  key={x.key}
+                  className="zhul-link"
+                  onClick={() => reveal(x.key)}
+                >
+                  第 {x.index} 行缺{x.what.join('、')}
+                </button>
+              ))}
+            </div>
+          }
+        />
+      )}
       <div
         style={{
           display: 'flex',

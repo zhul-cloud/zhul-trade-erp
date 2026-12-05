@@ -48,8 +48,8 @@ export const getPositionDeleteCheck = (
     method: 'GET',
   }).then((r) => r.data);
 
+/** 岗位编码由后端生成，创建后不可修改，不在请求里提交 */
 export interface SavePositionPayload {
-  code: string;
   name: string;
   sort?: number;
   status?: number;

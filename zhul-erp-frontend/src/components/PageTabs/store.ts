@@ -24,12 +24,24 @@ const save = () => {
   }
 };
 
-const set = (next: M.TabsState) => {
+const emit = () => {
+  for (const l of listeners) l();
+};
+
+/** silent：只改状态不通知订阅者（渲染期间调用时用，之后由调用方在 effect 里 emitTabs） */
+const set = (next: M.TabsState, silent = false) => {
   if (next === state) return;
   state = next;
   save();
-  for (const l of listeners) l();
+  if (!silent) emit();
 };
+
+/**
+ * 通知订阅者（标签条等）重新读状态。initTabs 在渲染期间以 silent 调用时，
+ * 由调用方在 layout effect 里补发：渲染期间通知会让已挂载的标签条在别的组件渲染中更新，
+ * React 报「Cannot update a component (TabBar) while rendering a different component」。
+ */
+export const emitTabs = () => emit();
 
 const currentUrl = () => {
   const { pathname, search, hash } = history.location;
@@ -51,14 +63,17 @@ export const setLeaveConfirm = (fn?: (leave: () => void) => void) => {
 
 /**
  * 进入系统后初始化：按账号恢复上次的标签（浏览器刷新时），补上固定首页，再把当前地址归到标签里。
- * canOpen：当前账号能否打开某菜单。
+ * canOpen：当前账号能否打开某菜单。silent：渲染期间调用时不通知订阅者，调用方随后 emitTabs()。
  */
-export const initTabs = (opts: {
-  userKey: string;
-  homePath?: string;
-  menuOf: (url: string) => string | undefined;
-  canOpen: (menuPath: string) => boolean;
-}) => {
+export const initTabs = (
+  opts: {
+    userKey: string;
+    homePath?: string;
+    menuOf: (url: string) => string | undefined;
+    canOpen: (menuPath: string) => boolean;
+  },
+  silent = false,
+) => {
   menuOf = opts.menuOf;
   const key = `${STORAGE_PREFIX}${opts.userKey}`;
   if (storageKey !== key) {
@@ -77,7 +92,7 @@ export const initTabs = (opts: {
   if (history.location.pathname !== '/')
     next = M.landed(next, currentUrl(), menuOf);
   if (!next.active && opts.homePath) next = { ...next, active: opts.homePath };
-  set(next);
+  set(next, silent);
   unlisten?.();
   unlisten = history.listen(({ action, location }) => {
     if (!storageKey || location.pathname === '/') return;

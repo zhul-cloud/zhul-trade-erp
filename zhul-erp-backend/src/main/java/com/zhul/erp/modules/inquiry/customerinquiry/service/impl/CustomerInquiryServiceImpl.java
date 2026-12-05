@@ -921,11 +921,17 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
 
     // ---------------------------------------------------------------- 确认
 
+    /** 拦截提示的开头：写清是哪张询盘、当前什么状态（UI-139 第 4 批），如「询盘 INQ1117A 当前为已报价」 */
+    private static String notConfirmable(CustomerInquiryDO inquiry) {
+        return "询盘 " + inquiry.getInquiryCode() + " 当前为"
+                + InquiryConstants.STATUS_NAMES.getOrDefault(inquiry.getStatus(), String.valueOf(inquiry.getStatus()));
+    }
+
     @Override
     public DraftVO draft(Long id) {
         CustomerInquiryDO inquiry = getVisible(id);
         if (!confirmable(inquiry.getStatus())) {
-            throw new BizException("只有待解析、解析失败或待确认的询盘可以录入型号");
+            throw new BizException(notConfirmable(inquiry) + "，只有待解析、解析失败或待确认的询盘可以录入型号");
         }
         List<DraftRowVO> rows = new ArrayList<>();
         List<AiParseOutputDTO.Unparsed> unparsed = List.of();
@@ -1000,7 +1006,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         progress.lock(inquiry.getId());
         inquiry = inquiryMapper.selectById(id);
         if (!confirmable(inquiry.getStatus())) {
-            throw new BizException("只有待解析、解析失败或待确认的询盘可以确认型号，请刷新后再试");
+            throw new BizException(notConfirmable(inquiry) + "，只有待解析、解析失败或待确认的询盘可以确认型号，请刷新后再试");
         }
         // 手动录入不单独改状态：待解析 / 解析失败时直接在确认页逐行填写，确认这一刻才离开原状态
         if (inquiry.getStatus() != InquiryConstants.STATUS_PENDING_CONFIRM) {

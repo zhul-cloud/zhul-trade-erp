@@ -401,7 +401,7 @@ const IndexTasksPage: React.FC = () => {
               label: inspectLabel(r),
               icon: <ExternalLink size={18} />,
               onClick: () => {
-                // Search Console 不支持按网址直达检查页（UI-141）：先复制网址，在顶部搜索框粘贴
+                // Search Console 不支持按网址直达检查页（UI-142）：先复制网址，在顶部搜索框粘贴
                 if (r.engine === 'google') {
                   navigator.clipboard?.writeText(r.url).then(
                     () =>

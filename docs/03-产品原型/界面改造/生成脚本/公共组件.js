@@ -343,8 +343,8 @@ const wGroup = (T, title, o, ms, cols) => (row, h, w) => {
   }
 };
 
-// 风险提醒：全为 0 时中性四格、灰色 0、标题旁成功色圆点「全部正常」；有风险时该格状态浅底 + 左侧色条 + 彩色数量和箭头
-const riskCard = (T, alerts) => wCard(T, '风险提醒', alerts ? { dot: T.st.err[0], note: '2 项需要处理 · 截至 16:40' } : { dot: T.key === 'light' ? '#22C55E' : '#22C55E', note: '全部正常 · 截至 16:40' }, (b) => {
+// 风险提醒：全为 0 时中性四格、灰色 0、标题旁成功色圆点「4 项正常」；有风险时该格状态浅底 + 左侧色条 + 彩色数量和箭头
+const riskCard = (T, alerts) => wCard(T, '风险提醒', alerts ? { dot: T.st.err[0], note: '2 项需要处理 · 截至 16:40' } : { dot: T.key === 'light' ? '#22C55E' : '#22C55E', note: '4 项正常 · 截至 16:40' }, (b) => {
   const { tx, box, icon } = kit(T);
   const items = [['file-clock', '过期未收款 PI', 'err'], ['truck', '超期未到货', 'warn'], ['package-x', '到货差异', 'warn'], ['trending-down', '负毛利订单', 'err']];
   const val = alerts || {};

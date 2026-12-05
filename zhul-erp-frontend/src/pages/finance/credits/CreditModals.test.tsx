@@ -65,8 +65,75 @@ it('启用事业部时手工调整不选事业部不能提交', async () => {
     target: { value: '旧 ERP 余额迁移' },
   });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /^调\s*整$/ }));
+    fireEvent.click(screen.getByRole('button', { name: '增加 USD 100.00' }));
   });
   expect(adjusted).toHaveLength(0);
   expect(await screen.findByText('请选择事业部')).toBeTruthy();
+});
+
+/** UI-139 第 5 批：手工调整用「增加 / 减少」选方向，金额只录正数，按钮写明方向和金额 */
+it('选减少时提交方向 2 和正数金额，人民币价值不填', async () => {
+  const adjusted: unknown[] = [];
+  (request as jest.Mock).mockImplementation(
+    (url: string, opts?: { data?: unknown }) => {
+      if (url.includes('/system/business-units')) {
+        return Promise.resolve({ data: { enabled: false, units: [] } });
+      }
+      if (url.endsWith('/adjust')) {
+        adjusted.push(opts?.data);
+        return Promise.resolve({ data: [] });
+      }
+      return Promise.resolve({ data: [] });
+    },
+  );
+  render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(AdjustModal, {
+        open: true,
+        account: {
+          customerId: 1,
+          customerName: 'ACME',
+          currencyCode: 'USD',
+          available: 300,
+        } as never,
+        onClose: () => undefined,
+        onDone: () => undefined,
+      }),
+    ),
+  );
+  await act(async () => {
+    fireEvent.click(await screen.findByText('减少'));
+  });
+  expect(
+    (screen.getByLabelText('人民币价值') as HTMLInputElement).disabled,
+  ).toBe(true);
+  expect(screen.getByText('可用余额 USD 300.00')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('调整金额'), {
+    target: { value: '400' },
+  });
+  fireEvent.change(screen.getByPlaceholderText(/请说明为什么调整/), {
+    target: { value: '更正' },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '减少 USD 400.00' }));
+  });
+  expect(adjusted).toHaveLength(0);
+  expect(screen.getByText('最多能减少 USD 300.00')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('调整金额'), {
+    target: { value: '100' },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '减少 USD 100.00' }));
+  });
+  expect(adjusted).toEqual([
+    expect.objectContaining({
+      customerId: 1,
+      currencyCode: 'USD',
+      direction: 2,
+      amount: 100,
+      amountCny: undefined,
+    }),
+  ]);
 });

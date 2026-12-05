@@ -162,7 +162,10 @@ public class PriceHistoryServiceImpl implements PriceHistoryService {
             Map<Long, String> categories = categories(byGroup.values().stream().flatMap(List::stream)
                     .map(SourcingQuoteDO::getInquiryItemId).toList());
             LocalDate today = LocalDate.now();
+            // 品牌显示品牌档案的正式名，不用某条记录录入时的写法（MAX(brand) 可能是「西门子」）
+            Map<String, String> brandNames = priceKeys.brandNames(groups.stream().map(PriceHistoryGroupVO::getBrandKey).toList());
             for (PriceHistoryGroupVO g : groups) {
+                g.setBrand(brandNames.getOrDefault(g.getBrandKey(), g.getBrand()));
                 List<SourcingQuoteDO> records = byGroup.getOrDefault(g.getBrandKey() + "|" + g.getModelKey(), List.of());
                 g.setRecords(toVos(records));
                 g.setCategory(records.stream().map(r -> categories.get(r.getInquiryItemId()))
@@ -188,13 +191,14 @@ public class PriceHistoryServiceImpl implements PriceHistoryService {
         Map<Long, List<AttachmentVO>> files = supplierVisible
                 ? attachmentService.list(AttachmentService.SOURCING_QUOTE, quotes.stream().map(SourcingQuoteDO::getId).toList())
                 : Map.of();
+        Map<String, String> brandNames = priceKeys.brandNames(quotes.stream().map(SourcingQuoteDO::getBrandKey).toList());
         Map<Long, PriceRecordVO> map = new LinkedHashMap<>(quotes.size() * 2);
         com.zhul.erp.modules.inquiry.support.QuoteDictSnapshot.Dict reasons =
                 quotes.stream().anyMatch(q -> Objects.equals(q.getNoStock(), 1)) ? quoteDicts.noStockReasons() : null;
         for (SourcingQuoteDO q : quotes) {
             PriceRecordVO vo = new PriceRecordVO();
             vo.setId(q.getId());
-            vo.setBrand(q.getBrand());
+            vo.setBrand(brandNames.getOrDefault(q.getBrandKey(), q.getBrand()));
             vo.setModel(q.getModel());
             vo.setChannel(supplierVisible ? q.getChannel() : null);
             vo.setShopName(supplierVisible ? q.getShopName() : null);

@@ -619,9 +619,10 @@ it('月份列表：未结账月份的预览行显示问题数，点「预览」�
   expect(await screen.findByText('3 个问题')).toBeTruthy();
   expect(screen.getAllByText('未结账').length).toBe(2);
   expect(screen.getByText('14 张')).toBeTruthy();
-  expect(screen.getByText('预览失败').getAttribute('title')).toBe(
-    '业务凭证借贷不平：收款 SK-1',
-  );
+  // Pill 的文字包在省略号用的内层 span 里，悬停提示在外层（UI-139）
+  expect(
+    screen.getByText('预览失败').closest('[title]')?.getAttribute('title'),
+  ).toBe('业务凭证借贷不平：收款 SK-1');
   const links = screen.getAllByText('预览');
   expect(links[0].closest('a')?.getAttribute('href')).toBe(
     '/finance/vouchers/2027-03',

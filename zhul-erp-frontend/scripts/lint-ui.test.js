@@ -1080,6 +1080,83 @@ describe('lint:ui 复审补充', () => {
     ).not.toContain('cancel-text:error');
   });
 
+  it('未上线功能不预置入口（UI-139）', () => {
+    expect(rules('<Tooltip title="批量导入即将上线" />')).toContain(
+      'coming-soon:error',
+    );
+    expect(rules("const s = '输入型号（AI 解析）· 即将推出';")).toContain(
+      'coming-soon:error',
+    );
+    // 注释里提到不算
+    expect(rules('// 原先显示「即将上线」\nconst a = 1;')).not.toContain(
+      'coming-soon:error',
+    );
+  });
+
+  it('页签短名不只写型号或月份（UI-139）', () => {
+    // 拆开写，免得测试本身被当成模板占位符
+    const tpl = (a) => '`' + a + '`';
+    expect(rules('usePageTitle(data?.model);')).toContain('tab-label:error');
+    expect(
+      rules(
+        'usePageTitle(month ? ' +
+          tpl('$' + '{month} 库存月结') +
+          ' : undefined, month);',
+      ),
+    ).toContain('tab-label:error');
+    expect(
+      rules(
+        'usePageTitle(data ? ' +
+          tpl('视频任务 $' + '{data.model}') +
+          ' : undefined, data?.model ?? undefined);',
+      ),
+    ).toContain('tab-label:error');
+    expect(rules('usePageTitle(d ? modelName(d) : undefined);')).toContain(
+      'tab-label:error',
+    );
+    expect(rules('usePageTitle(' + tpl('$' + '{p.model}') + ');')).toContain(
+      'tab-label:error',
+    );
+    // 带模块前缀、单号、名称都不报
+    expect(
+      rules(
+        'usePageTitle(month ? ' +
+          tpl('$' + '{month} 库存月结') +
+          ' : undefined, month ? ' +
+          tpl('月结 $' + '{month}') +
+          ' : undefined);',
+      ),
+    ).not.toContain('tab-label:error');
+    expect(
+      rules(
+        'usePageTitle(o ? ' +
+          tpl('销售订单 $' + '{o.soNo}') +
+          ' : undefined, o?.soNo);',
+      ),
+    ).not.toContain('tab-label:error');
+    expect(rules("usePageTitle('分配规则');")).not.toContain('tab-label:error');
+    expect(rules('usePageTitle(p?.name);')).not.toContain('tab-label:error');
+  });
+
+  it('ProTable 分页不自写 onChange（UI-139 第 4 批）', () => {
+    expect(
+      rules(
+        '<ProTable pagination={{ ...PAGER_STYLE, onChange: (p) => setPage(p) }} />',
+      ),
+    ).toContain('protable-pager:error');
+    expect(
+      rules(
+        '<ProTable pagination={{ ...pager, pageSizeOptions: [20, 50] }} />',
+      ),
+    ).not.toContain('protable-pager:error');
+    expect(rules('<ProTable pagination={pager} />')).not.toContain(
+      'protable-pager:error',
+    );
+    expect(
+      rules('<Table pagination={{ ...PAGER_STYLE, onChange: setPage }} />'),
+    ).not.toContain('protable-pager:error');
+  });
+
   it('数值负号用半角，算式运算符不管（UI-139）', () => {
     expect(rules("{v > 0 ? '+' : '−'}")).toContain('minus-sign:error');
     // 拆开写，免得测试本身被当成模板占位符
@@ -1115,6 +1192,45 @@ describe('lint:ui 复审补充', () => {
     expect(rules('n.toFixed(6)', COMP)).not.toContain('unit-digits:error');
   });
 
+  it('详情两栏用 DocColumns，不手写 340 侧栏栅格（用户决定 7）', () => {
+    expect(
+      rules(
+        "gridTemplateColumns: wide ? 'minmax(0, 2.6fr) minmax(340px, 1fr)' : '1fr',",
+      ),
+    ).toContain('doc-columns:error');
+    expect(
+      rules("gridTemplateColumns: 'minmax(0, 2.2fr) minmax(340px, 1fr)',"),
+    ).toContain('doc-columns:error');
+    expect(rules('<DocColumns side={side}>{main}</DocColumns>')).not.toContain(
+      'doc-columns:error',
+    );
+    // 公共组件、主题里定义的不管
+    expect(rules("'minmax(0, 2.6fr) minmax(340px, 1fr)'", COMP)).not.toContain(
+      'doc-columns:error',
+    );
+  });
+
+  it('没有来源单据时不写「来源单号 —」（UI-139 C14）', () => {
+    expect(rules('{s.userName} · 来源单号 — · 创建')).toContain(
+      'empty-source:error',
+    );
+    expect(rules('<SourceNos mode="inline" refs={refs} />')).not.toContain(
+      'empty-source:error',
+    );
+  });
+
+  it('基本信息里的事业部写纯文字（UI-139 C14）', () => {
+    expect(
+      rules('value: <UnitPill info={bu} id={x.businessUnitId} />,'),
+    ).toContain('info-unit-pill:error');
+    expect(rules('value: unitName(bu, x.businessUnitId),')).not.toContain(
+      'info-unit-pill:error',
+    );
+    expect(
+      rules('render: (v) => <UnitPill info={bu} id={v} />,'),
+    ).not.toContain('info-unit-pill:error');
+  });
+
   it('利润类数字不用涨跌色（用户决定 5）', () => {
     expect(rules('color: deltaOf(r.netProfit)')).toContain(
       'profit-color:error',
@@ -1128,5 +1244,170 @@ describe('lint:ui 复审补充', () => {
     expect(rules('color: deltaOf(r.bargainAmount)')).not.toContain(
       'profit-color:error',
     );
+  });
+
+  it('帮助说明的单行不超过 600 宽（用户指出公式被折断）', () => {
+    const long =
+      '依据《工控自动化产品定价策略 SOP》V6 第十章：按品相给建议毛利率与红线，售价 = 采购成本价 ÷ (1 − 毛利率)，报价时也可以按加价定价';
+    expect(rules(`<PageHeader help="${long}" />`)).toContain('help-line:error');
+    // 在语义处写 \n 分行就不报
+    expect(
+      rules(
+        "<PageHeader help={'依据定价策略 SOP 第十章，按品相给建议毛利率与红线。\n售价 = 采购成本价 ÷（1 − 毛利率）'} />",
+      ),
+    ).not.toContain('help-line:error');
+    // HelpTip 的 title、HELP 常量对象同样检查
+    expect(rules(`<HelpTip title="${long}" />`)).toContain('help-line:error');
+    expect(
+      rules(`export const HELP = { page: '${long}' } as const;`),
+    ).toContain('help-line:error');
+    // 三元表达式两边都查；普通 title 不查
+    expect(rules(`<PageHeader help={ok ? '短' : '${long}'} />`)).toContain(
+      'help-line:error',
+    );
+    expect(rules(`<Modal title="${long}" />`)).not.toContain('help-line:error');
+  });
+
+  it('页头最多一个主按钮，提醒条里不放主按钮（UI-139 C8）', () => {
+    const two = `const a = <PageHeader extra={<><Button type="primary">登记发货</Button><Button type="primary">登记付款</Button></>} />;`;
+    expect(rules(two)).toContain('one-primary:error');
+    // extra 写成同文件的变量、组件
+    expect(
+      rules(
+        `const actions = <><Button type="primary">a</Button><ReasonButton type="primary">b</ReasonButton></>;\nconst x = <PageHeader extra={actions} />;`,
+      ),
+    ).toContain('one-primary:error');
+    expect(
+      rules(
+        `const Acts = () => <><Button type="primary">a</Button><Button type="primary">b</Button></>;\nconst x = <PageHeader extra={<Acts />} />;`,
+      ),
+    ).toContain('one-primary:error');
+    // 条件不互斥的两个主按钮
+    expect(
+      rules(
+        `const x = <PageHeader extra={<>{canShip && <Button type="primary">a</Button>}{isDraft && <Button type="primary">b</Button>}</>} />;`,
+      ),
+    ).toContain('one-primary:error');
+    // 提醒条里的主按钮
+    expect(
+      rules(
+        `const x = <Callout extra={<Button type="primary">去处理</Button>}>说明</Callout>;`,
+      ),
+    ).toContain('one-primary:error');
+    for (const ok of [
+      // 互斥分支只算一个
+      `const x = <PageHeader extra={<>{a ? <Button type="primary">a</Button> : <Button type="primary">b</Button>}</>} />;`,
+      // 按同一个状态的不同取值互斥
+      `const x = <PageHeader extra={<>{s === 1 && <Button type="primary">a</Button>}{s === 2 && <Button type="primary">b</Button>}</>} />;`,
+      `const x = <PageHeader extra={<>{(s === 1 || s === 2) && <Button type="primary">a</Button>}{s === 3 && <Button type="primary">b</Button>}</>} />;`,
+      `const x = <PageHeader extra={<>{done && <Button type="primary">a</Button>}{!done && <Button type="primary">b</Button>}</>} />;`,
+      // 组件里不同的 return 只算一支
+      `function Acts() { if (a) return <Button type="primary">a</Button>; return <Button type="primary">b</Button>; }\nconst x = <PageHeader extra={<Acts />} />;`,
+      // 一个主按钮 + 文字按钮；弹窗里的主按钮不算
+      `const x = <PageHeader extra={<><Button type="text">导出</Button><Button type="primary">开 PI</Button><Modal footer={<Button type="primary">保存</Button>} /></>} />;`,
+      `const x = <Callout extra={<Button>去处理</Button>}>说明</Callout>;`,
+    ])
+      expect(rules(ok)).not.toContain('one-primary:error');
+  });
+  it('one-primary 顺着找变量时按作用域取最近的同名变量', () => {
+    // 两个组件都声明 actions：各自的页头各一个主按钮，不串到对方
+    const twoComps = `function A() { const actions = <Button type="primary">a</Button>; return <PageHeader extra={actions} />; }
+function B() { const actions = <><Button type="primary">b</Button><Button type="primary">c</Button></>; return <div />; }`;
+    expect(rules(twoComps)).not.toContain('one-primary:error');
+    const twoCompsBad = `function A() { const actions = <><Button type="primary">a</Button><Button type="primary">b</Button></>; return <PageHeader extra={actions} />; }
+function B() { const actions = <Button type="primary">c</Button>; return <div />; }`;
+    expect(rules(twoCompsBad)).toContain('one-primary:error');
+  });
+  it('置灰写原因用 ReasonButton，不写 disabled 加 title、不用 Tooltip 直接包置灰按钮（UI-139 C8）', () => {
+    expect(
+      rules(`const x = <Button disabled={!ok} title="先勾选">生成</Button>;`),
+    ).toContain('disabled-reason:error');
+    expect(
+      rules(
+        `const x = <Tooltip title="仓库验收后才能执行"><Button type="primary" disabled={wait}>执行</Button></Tooltip>;`,
+      ),
+    ).toContain('disabled-reason:error');
+    // 隔一层 span 包着也拦（售后详情原来的「结案」）
+    expect(
+      rules(
+        `const x = <Tooltip title="先办完下面的单据"><span style={{ display: 'inline-flex' }}><Button type="primary" disabled>结案</Button></span></Tooltip>;`,
+      ),
+    ).toContain('disabled-reason:error');
+    for (const ok of [
+      `const x = <ReasonButton disabledReason={ok ? undefined : '先勾选'}>生成</ReasonButton>;`,
+      `const x = <Tooltip title="复制"><span><Button>复制</Button></span></Tooltip>;`,
+      `const x = <Button disabled={saving}>保存</Button>;`,
+      `const x = <Button title="复制">复制</Button>;`,
+      `const x = <Tooltip title="复制"><Button>复制</Button></Tooltip>;`,
+    ])
+      expect(rules(ok)).not.toContain('disabled-reason:error');
+  });
+  it('图标不直接当按钮（lucide 图标上写 onClick）', () => {
+    expect(
+      rules(
+        `import { X } from 'lucide-react';
+const x = <X size="1em" onClick={() => remove(u)} />;`,
+      ),
+    ).toContain('icon-click:error');
+    for (const ok of [
+      `import { X } from 'lucide-react';
+const x = <Button type="text" aria-label="移除" icon={<X size={14} />} onClick={remove} />;`,
+      `import { X } from 'lucide-react';
+const x = <X size="1em" />;`,
+      // 不是 lucide 的同名组件不管
+      `const x = <X onClick={remove} />;`,
+    ])
+      expect(rules(ok)).not.toContain('icon-click:error');
+  });
+  it('长文字不用 break-all（网址用 UrlText，其余 overflowWrap）', () => {
+    expect(
+      rules(`const x = <span style={{ wordBreak: 'break-all' }}>{url}</span>;`),
+    ).toContain('break-all:error');
+    for (const bad of [
+      `const s = { 'word-break': 'break-all' };`,
+      `const s = { wordBreak: 'break-all' as const };`,
+      'const s = { wordBreak: `break-all` };',
+      `const x = <span className="text-xs break-all">{url}</span>;`,
+    ])
+      expect(rules(bad)).toContain('break-all:error');
+    for (const ok of [
+      `const x = <span style={{ overflowWrap: 'anywhere' }}>{name}</span>;`,
+      `const x = <span className="break-words">{name}</span>;`,
+      `const x = <UrlText>{url}</UrlText>;`,
+      `const x = <span style={{ wordBreak: 'keep-all' }}>{name}</span>;`,
+    ])
+      expect(rules(ok)).not.toContain('break-all:error');
+  });
+  it('不用 Link 包 Button（嵌套的可交互元素）', () => {
+    expect(
+      rules(
+        `const x = <Link to="/a"><Button type="text">去商品资料</Button></Link>;`,
+      ),
+    ).toContain('link-button:error');
+    for (const ok of [
+      `const x = <Button onClick={() => history.push('/a')}>去商品资料</Button>;`,
+      `const x = <Link to="/a">查看</Link>;`,
+    ])
+      expect(rules(ok)).not.toContain('link-button:error');
+  });
+  it('长表单用 FormSections（UI-139 第 4 批）', () => {
+    const cards = (n) =>
+      Array.from(
+        { length: n },
+        (_, i) => `<SectionCard title="分区${i}" />`,
+      ).join('');
+    expect(rules(`const x = <Form form={form}>${cards(4)}</Form>;`)).toContain(
+      'form-sections:error',
+    );
+    for (const ok of [
+      `const x = <Form form={form}><FormSections items={[]} tone="neutral">${cards(5)}</FormSections></Form>;`,
+      `const x = <Form form={form}>${cards(3)}</Form>;`,
+      `const x = <div>${cards(5)}</div>;`,
+    ])
+      expect(rules(ok)).not.toContain('form-sections:error');
+    // 组件目录不查
+    expect(
+      rules(`const x = <Form form={form}>${cards(4)}</Form>;`, COMP),
+    ).not.toContain('form-sections:error');
   });
 });

@@ -10,7 +10,7 @@ import {
   Select,
   Table,
 } from 'antd';
-import { Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
@@ -21,11 +21,13 @@ import { DEFAULT_PROVINCE, ProvinceSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
+  HelpSection,
+  HelpSteps,
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { Card } from '@/pages/inquiry/shared/components';
+import { SettingEdit } from '@/components/SettingEdit';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CARRIERS } from '@/pages/purchase/shipments/ShipmentDrawer';
@@ -178,10 +180,14 @@ const TransitTimes: React.FC = () => {
         help={
           <>
             货从供应商所在省份发到福州仓库要几天；登记发货时按这里估算预计到货日期。
-            <div style={{ marginTop: 4 }}>
-              估算顺序：① 快递公司 + 发货省份 → ② 快递公司默认 → ③
-              默认运输天数。发货省份取供应商资料的「地区」；线上店铺没有地址，按快递公司默认。
-            </div>
+            <HelpSection title="估算顺序">
+              <HelpSteps
+                items={['快递公司 + 发货省份', '快递公司默认', '默认运输天数']}
+              />
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+                发货省份取供应商资料的「地区」；线上店铺没有地址，按快递公司默认。
+              </div>
+            </HelpSection>
           </>
         }
         extra={
@@ -195,47 +201,47 @@ const TransitTimes: React.FC = () => {
             </Button>
           )
         }
-      />
-      {/* 列表页骨架（UI-117）：设置卡 → 搜索区 → 主卡；估算顺序的长说明收进页头帮助 */}
-      <div style={{ maxWidth: 560, marginBottom: 16 }}>
-        <Card style={{ padding: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Clock size="1em" style={{ color: palette.link }} />
-            <b style={{ color: palette.ink }}>默认运输天数</b>
-            <span style={{ flex: 1 }} />
-            <InputNumber
-              min={1}
-              max={30}
-              precision={0}
-              value={defaultDays}
-              disabled={!canEdit}
-              onChange={setDefaultDays}
-              suffix="天"
-              style={{ width: 110 }}
-              aria-label="默认运输天数"
-            />
-            {canEdit && (
-              <Button
-                disabled={!defaultDays || defaultDays === savedDays}
-                onClick={async () => {
-                  if (!defaultDays) return;
+        // 默认运输天数是低频单值设置：页头只读显示，点「修改」在浮层里改（不常驻一张输入卡，2026-12-04 用户指出）
+        summary={[
+          {
+            key: 'defaultDays',
+            label: '默认运输天数',
+            help: '快递公司没有任何规则、或发货单没填快递公司时使用',
+            value: savedDays == null ? undefined : `${savedDays} 天`,
+            sub: canEdit && savedDays != null && (
+              <SettingEdit
+                title="修改默认运输天数"
+                hint="快递公司没有任何规则、或发货单没填快递公司时使用"
+                onOpen={() => setDefaultDays(savedDays)}
+                saveDisabled={!defaultDays || defaultDays === savedDays}
+                onSave={async () => {
+                  if (!defaultDays) return false;
                   try {
                     setSavedDays(await transitApi.setDefaultDays(defaultDays));
-                    message.success('已保存');
+                    message.success('默认运输天数已保存');
+                    return true;
                   } catch (e) {
                     message.error(readBizError(e).message);
+                    return false;
                   }
                 }}
               >
-                保存
-              </Button>
-            )}
-          </div>
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
-            快递公司没有任何规则、或发货单没填快递公司时使用
-          </div>
-        </Card>
-      </div>
+                <InputNumber
+                  min={1}
+                  max={30}
+                  precision={0}
+                  value={defaultDays}
+                  onChange={setDefaultDays}
+                  suffix="天"
+                  style={{ width: '100%' }}
+                  aria-label="默认运输天数"
+                  autoFocus
+                />
+              </SettingEdit>
+            ),
+          },
+        ]}
+      />
       <FilterCard
         onSearch={() => setQuery({ carrier, province })}
         onReset={() => {

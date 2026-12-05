@@ -2,7 +2,7 @@
 
 ## 结论 / 下一步
 
-四条都已修复并提交到分支 `fix/feedback-1204-batch1`（UI-141 3e3ba84b、BUS-116 4a5b3faa、BUS-117 fed97b1b、BUS-115 随第一批 fd9f6abd，OpenSpec feedback-1204-batch1）。后端涉及的测试类单独重跑全部通过。下一步：提 PR 到 develop；上线须用户确认；上线后经用户确认再补生产数据（V1.5.76 补登 160 条商品素材、148 个站点商品下载素材、525 笔阿里信保收款补平台账户——需先建平台账户）。
+四条都已修复并提交到分支 `fix/feedback-1204-batch1`（UI-142 3e3ba84b、BUS-116 4a5b3faa、BUS-117 fed97b1b、BUS-115 随第一批 fd9f6abd，OpenSpec feedback-1204-batch1）。后端涉及的测试类单独重跑全部通过。下一步：提 PR 到 develop；上线须用户确认；上线后经用户确认再补生产数据（V1.5.76 补登 160 条商品素材、148 个站点商品下载素材、525 笔阿里信保收款补平台账户——需先建平台账户）。
 
 ## 范围与负责人
 
@@ -45,4 +45,4 @@
 | --- | --- | --- |
 | 2026-12-04 / Claude Code | 登记并调查，见上表 | 按「结论 / 下一步」 |
 | 2026-12-04 / Claude Code | BUS-115 修复：公司账户新增「平台」渠道与平台默认账户，登记平台收款必选平台账户（迁移 V1.5.77）；后端全量测试中失败的 10 个测试类为同库并发干扰，单独重跑 70 个用例全部通过；浏览器走查：登记阿里信保收款自动带出平台账户并写入 | 提 PR |
-| 2026-12-04 / Claude Code | UI-141 修复：Google 检查改为打开资源首页并复制网址（`IndexRecordService.inspectUrl`、收录任务页），回归测试 `IndexTrackingContractTest.googleInspectOpensPropertyHome` 通过 | 随第一批提 PR |
+| 2026-12-04 / Claude Code | UI-142 修复：Google 检查改为打开资源首页并复制网址（`IndexRecordService.inspectUrl`、收录任务页），回归测试 `IndexTrackingContractTest.googleInspectOpensPropertyHome` 通过 | 随第一批提 PR |

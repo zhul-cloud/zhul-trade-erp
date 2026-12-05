@@ -1,4 +1,4 @@
-import { history, useAccess } from '@umijs/max';
+import { history, useAccess, useLocation } from '@umijs/max';
 import {
   App,
   Button,
@@ -125,6 +125,13 @@ const loadFilters = (): Filters => {
   }
 };
 
+type Opt = { value: number; label: string };
+/** 当前选中的是地址带来的品牌或系列、又不在选项里时（已停用），补一个带名称的临时选项 */
+const withUrlRef = (opts: Opt[], ref: Opt | undefined, current?: number) =>
+  ref && ref.value === current && !opts.some((o) => o.value === ref.value)
+    ? [...opts, ref]
+    : opts;
+
 const MISSING_CHIPS: {
   key: string;
   label: string;
@@ -147,7 +154,30 @@ const ProductListInner: React.FC = () => {
 
   const [keyword, setKeyword] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [filters, setFilters] = useState<Filters>(loadFilters);
+  const location = useLocation();
+  // 从品牌、系列的「商品数」点进来时，地址带 brandId、seriesId，按它筛好（不写进记住的筛选，UI-139）
+  const [filters, setFilters] = useState<Filters>(() => {
+    const url = new URLSearchParams(location.search);
+    const brandId = Number(url.get('brandId')) || undefined;
+    if (!brandId) return loadFilters();
+    return {
+      brandId,
+      seriesId: Number(url.get('seriesId')) || undefined,
+    };
+  });
+  // 地址里带的品牌、系列名：停用的品牌或系列不在下拉选项里（选项只给启用的），用名称补一个临时选项，不显示数字 id
+  const [urlRefs] = useState(() => {
+    const url = new URLSearchParams(location.search);
+    const ref = (idKey: string, nameKey: string) => {
+      const value = Number(url.get(idKey));
+      const label = url.get(nameKey);
+      return value && label ? { value, label } : undefined;
+    };
+    return {
+      brand: ref('brandId', 'brandName'),
+      series: ref('seriesId', 'seriesName'),
+    };
+  });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<Product[]>([]);
@@ -1137,10 +1167,14 @@ const ProductListInner: React.FC = () => {
                 aria-label="系列"
                 disabled={!filters.brandId}
                 value={filters.seriesId}
-                options={seriesOptions.map((s) => ({
-                  value: s.id,
-                  label: s.seriesName,
-                }))}
+                options={withUrlRef(
+                  seriesOptions.map((s) => ({
+                    value: s.id,
+                    label: s.seriesName,
+                  })),
+                  urlRefs.series,
+                  filters.seriesId,
+                )}
                 onChange={(v) => updateFilters({ seriesId: v })}
               />
             </FilterField>
@@ -1251,7 +1285,11 @@ const ProductListInner: React.FC = () => {
             placeholder="全部"
             aria-label="品牌"
             value={filters.brandId}
-            options={brands.map((b) => ({ value: b.id, label: b.brandName }))}
+            options={withUrlRef(
+              brands.map((b) => ({ value: b.id, label: b.brandName })),
+              urlRefs.brand,
+              filters.brandId,
+            )}
             onChange={(v) => updateFilters({ brandId: v, seriesId: undefined })}
           />
         </FilterField>

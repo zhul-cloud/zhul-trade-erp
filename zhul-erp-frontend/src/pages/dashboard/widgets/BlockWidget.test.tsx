@@ -66,6 +66,28 @@ describe('数字卡第三行：算不出较上月时写上月（D59）', () => {
     ).toBe('上月没有可比数据');
     expect(previousHint({ label: '待发货', value: 3 })).toBeUndefined();
   });
+
+  it('按后端给的基准期写：月初前几天没有百分比时写「上月同期」（UI-139）', () => {
+    expect(
+      previousHint({
+        label: '成交额',
+        format: 'money',
+        compared: true,
+        delta: null,
+        previous: 500,
+        period: '上月同期',
+      }),
+    ).toBe('上月同期 CNY 500.00');
+    expect(
+      previousHint({
+        label: '毛利率',
+        format: 'percent',
+        compared: true,
+        previous: null,
+        period: '上月同期',
+      }),
+    ).toBe('上月同期没有可比数据');
+  });
 });
 
 /** 仓库看板（openspec warehouse-workbench）：待办只画后端给的项，点哪项去哪个列表 */

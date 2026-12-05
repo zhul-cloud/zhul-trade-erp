@@ -1,6 +1,13 @@
 import XMarkdown from '@ant-design/x-markdown';
 import { history, useAccess } from '@umijs/max';
-import { Ban, Check, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+} from 'lucide-react';
 import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import {
   App,
@@ -15,7 +22,9 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CopyText, useCopy } from '@/components/CopyText';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { useUserName } from '@/components/UserName';
 import { tableScrollX } from '@/utils/tableScroll';
 import { LangSwitch } from '../../components/LangSwitch';
@@ -372,25 +381,30 @@ export const useVerifyFacts = () => {
     });
 };
 
-/** 「资料已核」：二次确认后调用，成功后刷新；表格行里用链接样式 */
+/**
+ * 「资料已核」：二次确认后调用，成功后刷新；表格行里用链接样式。
+ * 放在状态条里是次按钮，不和页面主操作抢视线；还没有资料时置灰写原因（UI-139 C8）
+ */
 export const VerifyFactsButton: React.FC<{
   productId: number;
   label: string;
   size?: 'small' | 'middle';
   link?: boolean;
+  disabledReason?: string;
   onDone: () => void;
-}> = ({ productId, label, size, link, onDone }) => {
+}> = ({ productId, label, size, link, disabledReason, onDone }) => {
   const verify = useVerifyFacts();
   return (
-    <Button
+    <ReasonButton
       size={size}
-      type={link ? 'link' : 'primary'}
+      type={link ? 'link' : 'default'}
       icon={link ? undefined : <Check size="1em" />}
       style={link ? { padding: 0, height: 'auto' } : undefined}
+      disabledReason={disabledReason}
       onClick={() => verify(productId, label, onDone)}
     >
       资料已核
-    </Button>
+    </ReasonButton>
   );
 };
 
@@ -452,6 +466,11 @@ export const FactsStatusBar: React.FC<{
                 productId={productId}
                 label={mpn}
                 size="small"
+                disabledReason={
+                  data.factImportedAt
+                    ? undefined
+                    : '还没有导入资料包，没有可核的资料'
+                }
                 onDone={onChanged}
               />
             )}
@@ -610,15 +629,27 @@ export const MarketingDownload: React.FC<{
   );
 };
 
-const Field: React.FC<{ label: string; children: React.ReactNode }> = ({
-  label,
-  children,
-}) => {
+const Field: React.FC<{
+  label: string;
+  /** 标签右侧的小操作，如「复制全部」 */
+  extra?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ label, extra, children }) => {
   const { palette } = useProductTheme();
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ fontSize: 12, color: palette.sub, marginBottom: 4 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: 12,
+          color: palette.sub,
+          marginBottom: 4,
+        }}
+      >
         {label}
+        {extra}
       </div>
       <div style={{ color: palette.ink, lineHeight: 1.6 }}>{children}</div>
     </div>
@@ -627,6 +658,22 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({
 
 const muted = (palette: { mute: string }, v?: string) =>
   v ? v : <span style={{ color: palette.mute }}>—</span>;
+
+/** 「复制全部」：运营把关键词整组贴到平台后台（UI-139 C18 一键复制） */
+const CopyAll: React.FC<{ text: string; tip: string }> = ({ text, tip }) => {
+  const copy = useCopy();
+  return (
+    <Button
+      size="small"
+      type="link"
+      icon={<Copy size="1em" />}
+      style={{ padding: 0, height: 'auto', fontSize: 12 }}
+      onClick={() => copy(text, tip)}
+    >
+      复制全部
+    </Button>
+  );
+};
 
 /** 关键词库：按核心、主要、长尾分组，组内按顺序 */
 const KeywordLibrary: React.FC<{ keywords: PlatformContent['keywords'] }> = ({
@@ -666,19 +713,21 @@ const KeywordLibrary: React.FC<{ keywords: PlatformContent['keywords'] }> = ({
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {words.map((w) => (
-                <span
-                  key={w.keyword}
-                  style={{
-                    padding: '2px 8px',
-                    borderRadius: 6,
-                    fontSize: 12,
-                    fontWeight: 400,
-                    color: fg,
-                    background: bg,
-                  }}
-                >
-                  {w.keyword}
-                </span>
+                // 悬停单个关键词出现复制图标，贴到平台后台不用手动选中（UI-139）
+                <CopyText key={w.keyword} text={w.keyword}>
+                  <span
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: 6,
+                      fontSize: 12,
+                      fontWeight: 400,
+                      color: fg,
+                      background: bg,
+                    }}
+                  >
+                    {w.keyword}
+                  </span>
+                </CopyText>
               ))}
             </div>
           </div>
@@ -764,7 +813,11 @@ const PairTable: React.FC<{
           width: 220,
           render: (_: unknown, r: [string, string]) => <b>{r[0]}</b>,
         },
-        { title: head[1], key: 'v', render: (_: unknown, r) => r[1] },
+        {
+          title: head[1],
+          key: 'v',
+          render: (_: unknown, r) => <CopyText text={r[1]}>{r[1]}</CopyText>,
+        },
       ]}
     />
   );
@@ -851,7 +904,7 @@ const PlatformBody: React.FC<{
       <Field label="标题（推荐）">
         {c.title ? (
           <span>
-            {c.title}
+            <CopyText text={c.title}>{c.title}</CopyText>
             <span style={{ fontSize: 12, color: palette.mute }}>
               {' · '}
               {c.title.length} 字符
@@ -865,7 +918,7 @@ const PlatformBody: React.FC<{
         <Field label={`备选标题（${alternates.length} 个）`}>
           {alternates.map((t) => (
             <div key={t.title}>
-              {t.title}
+              <CopyText text={t.title}>{t.title}</CopyText>
               {t.angle && (
                 <span style={{ fontSize: 12, color: palette.mute }}>
                   （{t.angle}）
@@ -877,6 +930,14 @@ const PlatformBody: React.FC<{
       )}
       <Field
         label={`选用关键词（${c.keywords.length} 个，核心 → 主要 → 长尾）`}
+        extra={
+          c.keywords.length > 0 && (
+            <CopyAll
+              text={c.keywords.map((k) => k.keyword).join(', ')}
+              tip={`${c.keywords.length} 个关键词`}
+            />
+          )
+        }
       >
         <KeywordLibrary keywords={c.keywords} />
       </Field>
@@ -1067,17 +1128,18 @@ export const OperationsSummary: React.FC<{
   );
 };
 
-/** 单个平台的营销内容：写入状态条（下载营销包、上传、不发布开关）+ 内容；营销任务详情的平台页签用 */
+/**
+ * 单个平台的营销内容：写入状态条（下载本平台营销包、不发布开关）+ 内容；营销任务详情的平台页签用。
+ * 「上传营销包」是营销任务详情页头的主按钮，这里不再重复（UI-139 C8）
+ */
 export const PlatformPanel: React.FC<{
   productId: number;
   platform: MarketingPlatform;
   data: ProductContent;
   onChanged: () => void;
-  onUpload?: () => void;
-}> = ({ productId, platform: p, data: d, onChanged, onUpload }) => {
+}> = ({ productId, platform: p, data: d, onChanged }) => {
   const { palette } = useProductTheme();
   const access = useAccess() as Record<string, boolean>;
-  const { download, downloading } = useDownloadPackage();
   const skip = d.skips?.[p];
   const at = writtenAt(d, p);
   const pc = d.platformContents?.[p];
@@ -1115,28 +1177,14 @@ export const PlatformPanel: React.FC<{
         )}
         <span style={{ fontSize: 12, color: palette.sub }}>{text}</span>
         <span style={{ flex: 1 }} />
-        <Space size={10}>
-          <Button
-            size="small"
-            icon={<Download size="1em" />}
-            loading={downloading === p}
-            onClick={() => download([productId], 'marketing', [d.status], p)}
-          >
-            下载营销包
-          </Button>
-          {onUpload && (
-            <Button size="small" onClick={onUpload}>
-              上传营销包
-            </Button>
-          )}
-          <SkipSwitch
-            productId={productId}
-            platform={p}
-            skip={skip}
-            disabled={!access['operations:marketing:edit']}
-            onDone={onChanged}
-          />
-        </Space>
+        {/* 下载营销包只在页头（全部 / 单个平台），这里不再放第二个入口（UI-139） */}
+        <SkipSwitch
+          productId={productId}
+          platform={p}
+          skip={skip}
+          disabled={!access['operations:marketing:edit']}
+          onDone={onChanged}
+        />
       </div>
       {p === 'site' ? (
         <SiteBody productId={productId} data={d} onChanged={onChanged} />

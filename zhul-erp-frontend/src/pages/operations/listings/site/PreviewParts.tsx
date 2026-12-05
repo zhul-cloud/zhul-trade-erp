@@ -377,7 +377,7 @@ export const SiteDataCard: React.FC<{
     minWidth: 0,
     fontFamily: MONO,
     color: palette.ink,
-    wordBreak: 'break-all',
+    overflowWrap: 'anywhere',
   };
 
   return (
@@ -554,7 +554,7 @@ export const ChangeTable: React.FC<{ changes: Change[] }> = ({ changes }) => {
               fontFamily: MONO,
               fontSize: 12,
               color: palette.red,
-              wordBreak: 'break-all',
+              overflowWrap: 'anywhere',
             }}
           >
             {brief(c.before)}
@@ -565,7 +565,7 @@ export const ChangeTable: React.FC<{ changes: Change[] }> = ({ changes }) => {
               fontFamily: MONO,
               fontSize: 12,
               color: palette.green,
-              wordBreak: 'break-all',
+              overflowWrap: 'anywhere',
             }}
           >
             {brief(c.after)}

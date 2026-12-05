@@ -42,6 +42,7 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useTabDirty } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import { ProofLinks } from '@/pages/finance/payables/components';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import type { Attachment } from '@/pages/warehouse/service';
@@ -823,11 +824,11 @@ const MyTasksPage: React.FC = () => {
         help={HELP.page}
         extra={
           <>
-            <Button
+            <ReasonButton
               type="text"
               icon={<Download size={16} />}
               style={activeId ? { color: palette.link } : undefined}
-              disabled={!activeId}
+              disabledReason={activeId ? undefined : '先在左侧选一个任务'}
               onClick={() =>
                 activeId &&
                 myTaskApi
@@ -836,7 +837,7 @@ const MyTasksPage: React.FC = () => {
               }
             >
               下载询价包
-            </Button>
+            </ReasonButton>
             {tasks && tasks.length > 1 && !done && (
               <Button
                 type="text"
@@ -850,13 +851,25 @@ const MyTasksPage: React.FC = () => {
                 全部下载
               </Button>
             )}
-            <Button
-              type="primary"
-              icon={<Upload size={18} />}
-              onClick={() => setImportOpen(true)}
-            >
-              导入询价结果
-            </Button>
+            {/* 有任务时导入是这一页的主操作；一个任务都没有时降为文字按钮（UI-139 C8） */}
+            {tasks && tasks.length > 0 ? (
+              <Button
+                type="primary"
+                icon={<Upload size={18} />}
+                onClick={() => setImportOpen(true)}
+              >
+                导入询价结果
+              </Button>
+            ) : (
+              <Button
+                type="text"
+                icon={<Upload size={16} />}
+                style={{ color: palette.link }}
+                onClick={() => setImportOpen(true)}
+              >
+                导入询价结果
+              </Button>
+            )}
           </>
         }
       />

@@ -74,6 +74,19 @@ public class BrandResolver {
         return brand == null || brand.getDeletedAt() != null ? null : brand.getBrandName();
     }
 
+    /** 批量取正式品牌名（品牌 ID → 名称）；不存在或已删除的不返回 */
+    public Map<Long, String> namesOf(Collection<Long> brandIds) {
+        List<Long> ids = brandIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> out = new HashMap<>(ids.size() * 2);
+        brandMapper.selectBatchIds(ids).stream()
+                .filter(b -> b.getDeletedAt() == null)
+                .forEach(b -> out.put(b.getId(), b.getBrandName()));
+        return out;
+    }
+
     /**
      * 发给客户的单据用的品牌名：按品牌名称或别名匹配到正式品牌时返回正式品牌名（英文，如「西门子」→ Siemens），
      * 匹配不到时返回原文。批量查询，返回 原文 → 输出名。

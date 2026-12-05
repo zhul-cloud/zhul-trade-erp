@@ -12,6 +12,7 @@ import { formatDateTime } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { Pill } from '../shared/components';
+import { TASK_STATUS_META, type Tone } from '../shared/constants';
 import {
   type BoardHistoryRow,
   boardApi,
@@ -25,14 +26,15 @@ export const ALL_TASK_STATES = [
   { value: 4, label: '已报价' },
   { value: 5, label: '已关闭' },
 ];
-const STATE_TONE: Record<
-  number,
-  'orange' | 'accent' | 'gray' | 'green' | 'mute'
-> = {
-  1: 'orange',
-  2: 'accent',
-  3: 'gray',
-  4: 'green',
+/**
+ * 状态色按 status-colors.md：待分配、询价中、已回价与任务详情抽屉（TASK_STATUS_META）同色，
+ * 已报价为信息色，已关闭中性（UI-139：原来已回价在表格里是灰、抽屉里是绿）
+ */
+const STATE_TONE: Record<number, Tone> = {
+  1: TASK_STATUS_META[1].tone,
+  2: TASK_STATUS_META[2].tone,
+  3: TASK_STATUS_META[3].tone,
+  4: 'accent',
   5: 'mute',
 };
 
@@ -101,9 +103,19 @@ const AllTasksTable: React.FC<{
       title: '任务编号',
       dataIndex: 'taskCode',
       width: 166,
+      // 任务编号用单号链接（墨色，悬停主题色下划线），看得出能点，键盘也能打开（UI-139）
       render: (v: string, r) => (
-        <span style={{ fontWeight: 600 }}>
-          {v}
+        <span>
+          <button
+            type="button"
+            className="zhul-link"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(r.id);
+            }}
+          >
+            {v}
+          </button>
           {r.urgent && (
             <span style={{ marginLeft: 6 }}>
               <Pill tone="red">紧急</Pill>

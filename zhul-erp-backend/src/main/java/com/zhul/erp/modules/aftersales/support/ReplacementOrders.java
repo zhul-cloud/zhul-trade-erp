@@ -211,12 +211,17 @@ public class ReplacementOrders {
                 && OrderProgress.rank(steps, o.getProgressCode()) < steps.size();
     }
 
-    /** 还没出运也没取消的补发订单号（结案用） */
-    public List<String> unshipped(Long afterSalesId) {
+    /** 还没出运也没取消的补发订单（结案用） */
+    public List<SalesOrderDO> unshippedOrders(Long afterSalesId) {
         List<OrderProgress.Step> steps = progress.ordered();
         return of(afterSalesId).stream()
                 .filter(o -> o.getStatus() == SalesConstants.SO_ACTIVE && !shipped(o, steps))
-                .map(SalesOrderDO::getSoNo).toList();
+                .toList();
+    }
+
+    /** 订单进度的显示名（补发订单卡在哪一步） */
+    public String progressName(SalesOrderDO o) {
+        return progress.names().getOrDefault(o.getProgressCode(), o.getProgressCode());
     }
 
     /** 售后单详情里的补发订单 */

@@ -128,7 +128,8 @@ def call_subscription(provider, system_prompt, text, attachments, schema, *, mod
                 raise SearchLimitError("联网搜索操作达到订阅模式上限")
             # 只接受 worker 自己生成的安全错误码，不把 CLI stderr/认证信息带入回调。
             errors = {"auth": "未登录个人订阅；请在专用容器内运行官方 CLI 登录命令",
-                      "search_limit": "联网搜索操作达到订阅模式上限，任务已终止，请拆分询盘后重试",
+                      # 实际在上面已抛 SearchLimitError；这里不写拆分建议：背调、资料任务拆不了（UI-139 第 4 批）
+                      "search_limit": "联网搜索操作达到订阅模式上限，任务已终止",
                       "invalid": "订阅 CLI 未返回符合约定结构的完整结果",
                       "runtime": "订阅 CLI 调用失败；请检查登录、订阅额度、模型与容器运行环境"}
             code = stdout.strip() if stdout.strip() in errors else "runtime"

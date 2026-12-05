@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.dto.CancelSettlementVO;
 import com.zhul.erp.modules.finance.entity.PayableDO;
@@ -69,8 +70,8 @@ public class PurchaseCancelSettlement {
                 var vo = payments.receivedOnCancel(p.getId(), s.getAdvanceUser(), s.getAmount(), s.getAmountCny(),
                         "采购订单 " + poNo + " 取消，自动登记", "pocancel-" + p.getId() + "-" + s.getPaymentId());
                 if (vo != null) {
-                    notes.add("以 " + s.getAdvanceUser() + " 名义登记已收到退款 " + vo.getPaymentNo() + " " + vo.getCurrencyCode()
-                            + " " + vo.getAmount().toPlainString());
+                    notes.add("以 " + s.getAdvanceUser() + " 名义登记已收到退款 " + vo.getPaymentNo() + " "
+                            + MoneyText.of(vo.getCurrencyCode(), vo.getAmount()));
                 }
             }
         }
@@ -79,7 +80,7 @@ public class PurchaseCancelSettlement {
             if (fresh.getCreditAmount() != null && fresh.getCreditAmount().signum() > 0) {
                 fresh.setRefundExpectedAt(LocalDateTime.now());
                 payableMapper.updateById(fresh);
-                String m = fresh.getCurrencyCode() + " " + fresh.getCreditAmount().toPlainString();
+                String m = MoneyText.of(fresh.getCurrencyCode(), fresh.getCreditAmount());
                 docLogs.add(DocumentType.AP, fresh.getId(), "待退款", "采购订单 " + poNo + " 取消，等供应商退回 " + m);
                 notes.add("应付单 " + fresh.getPayableNo() + " 标记待退款 " + m);
             }
@@ -166,6 +167,6 @@ public class PurchaseCancelSettlement {
     }
 
     private static String money(CancelSettlementVO s) {
-        return s.getCurrencyCode() + " " + s.getAmount().toPlainString();
+        return MoneyText.of(s.getCurrencyCode(), s.getAmount());
     }
 }

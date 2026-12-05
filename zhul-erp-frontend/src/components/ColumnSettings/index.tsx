@@ -204,8 +204,8 @@ const SCROLLBAR = 20;
 export const nextAvail = (old: number, w: number) =>
   w < old || w - old >= SCROLLBAR ? w : old;
 
-/** 按租户加登录账号区分（不同租户可能有同名账号） */
-const userKey = () => {
+/** 按租户加登录账号区分（不同租户可能有同名账号）；其他「按人记住」的设置（如供应商详情上次选的页签）也用它 */
+export const userKey = () => {
   try {
     const u = JSON.parse(localStorage.getItem('zhul_user') ?? '{}');
     return `${u?.tenantName ?? ''}/${u?.userid ?? 'anon'}`;

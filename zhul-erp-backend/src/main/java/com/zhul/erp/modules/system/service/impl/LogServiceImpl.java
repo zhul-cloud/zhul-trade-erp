@@ -4,6 +4,7 @@ import cn.hutool.http.useragent.UserAgent;
 import cn.hutool.http.useragent.UserAgentUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.common.constants.RedisKeyConstants;
@@ -207,7 +208,20 @@ public class LogServiceImpl implements LogService {
         vo.setResult(log.getResult());
         vo.setIp(log.getIp());
         vo.setOperateTime(log.getOperateTime());
+        vo.setDocNos(docNos(log.getContent()));
         return vo;
+    }
+
+    /** 内容解析不了时不报错，列表照常显示，只是没有单据号 */
+    private List<String> docNos(String content) {
+        if (!StringUtils.hasText(content)) {
+            return List.of();
+        }
+        try {
+            return OperateLogDocs.of(objectMapper.readTree(content));
+        } catch (JsonProcessingException e) {
+            return List.of();
+        }
     }
 
     // ==================== 登录日志 ====================
@@ -290,7 +304,9 @@ public class LogServiceImpl implements LogService {
             row.createCell(3).setCellValue(vo.getLocation());
             row.createCell(4).setCellValue(vo.getBrowser());
             row.createCell(5).setCellValue(vo.getOs());
-            row.createCell(6).setCellValue(vo.getResult() != null && vo.getResult() == 1 ? "成功" : "失败");
+            // 失败带上原因，和页面一致
+            row.createCell(6).setCellValue(vo.getResult() != null && vo.getResult() == 1 ? "成功"
+                    : vo.getFailReason() == null ? "失败" : "失败（" + vo.getFailReason() + "）");
             row.createCell(7).setCellValue(vo.getOperateTime() == null ? "" : vo.getOperateTime().format(TIME_FMT));
         }
         for (int i = 0; i < headers.length; i++) {
@@ -400,7 +416,8 @@ public class LogServiceImpl implements LogService {
         wrapper.eq(SysLogDO::getType, TYPE_LOGIN);
         wrapper.isNull(SysLogDO::getDeletedAt);
         if (StringUtils.hasText(query.getOperatorName())) {
-            wrapper.like(SysLogDO::getOperatorName, query.getOperatorName().trim());
+            // 列表显示姓名，和操作日志一样按姓名或账号都能搜
+            matchOperator(wrapper, query.getOperatorName().trim());
         }
         if (StringUtils.hasText(query.getIp())) {
             wrapper.likeRight(SysLogDO::getIp, query.getIp().trim());
@@ -454,6 +471,7 @@ public class LogServiceImpl implements LogService {
         String location = "未知";
         String browser = "未知";
         String os = "未知";
+        String failReason = null;
 
         String content = log.getContent();
         if (StringUtils.hasText(content)) {
@@ -462,6 +480,7 @@ public class LogServiceImpl implements LogService {
                 location = textOrDefault(node, "location", "未知");
                 browser = textOrDefault(node, "browser", "未知");
                 os = textOrDefault(node, "os", "未知");
+                failReason = textOrDefault(node, "fail_reason", null);
             } catch (Exception ignored) {
                 // content 损坏，展示字段保持“未知”
             }
@@ -469,6 +488,8 @@ public class LogServiceImpl implements LogService {
         vo.setLocation(location);
         vo.setBrowser(browser);
         vo.setOs(os);
+        // 失败原因在登录时写入（AuthServiceImpl.recordLoginFailure：密码错误、账号已锁定、账号已禁用等）；成功的记录没有
+        vo.setFailReason(log.getResult() != null && log.getResult() == 1 ? null : failReason);
 
         Integer sessionId = sessionIdOf(log);
         AccountAccessTokenDO session = sessionId == null ? null : sessions.get(sessionId);

@@ -1,7 +1,10 @@
-import { Link, useParams } from '@umijs/max';
+import { history, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Alert, Table } from 'antd';
+import { Alert, Button, Table } from 'antd';
+import { Upload } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CopyText } from '@/components/CopyText';
+import EllipsisText from '@/components/EllipsisText';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card } from '@/pages/inquiry/shared/components';
@@ -13,9 +16,11 @@ import {
   FactsSummary,
   factsStage,
   factsVerified,
+  MarketingDownload,
   PLATFORM_META,
   PlatformChips,
   PlatformPanel,
+  useDownloadPackage,
   useProductContent,
 } from '@/pages/product/products/cards/SeoCard';
 import {
@@ -57,10 +62,13 @@ const KeywordLibrary: React.FC<{ data: ProductContent }> = ({ data }) => {
       dataIndex: 'keyword',
       render: (v: string, k) => (
         <span>
-          <b>{v}</b>
+          <CopyText text={v}>
+            <b>{v}</b>
+          </CopyText>
+          {/* 依据由后端把资料包编号换成名称（S01 发布者、F01 项目），较长：单行省略，悬停看全文 */}
           {k.basis && (
             <div style={{ fontSize: 12, color: palette.mute }}>
-              依据：{k.basis}
+              <EllipsisText text={`依据：${k.basis}`} />
             </div>
           )}
         </span>
@@ -147,11 +155,17 @@ const OperationsProductDetail: React.FC = () => {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const [product, setProduct] = useState<Product>();
-  usePageTitle(product?.mpnDisplay);
+  // 标签短名带模块前缀：只写型号时和同型号的商品、视频、发品详情同名（UI-139）
+  const mpn = product && (product.mpnDisplay || product.mpnRaw);
+  usePageTitle(
+    product ? `营销任务 ${mpn}` : undefined,
+    product ? `营销 ${mpn}` : undefined,
+  );
   const [error, setError] = useState<string>();
   const content = useProductContent(id);
   const [tab, setTab] = useState<Tab>('keywords');
   const [uploadOpen, setUploadOpen] = useState(false);
+  const { download, downloading } = useDownloadPackage();
   const data = content.data;
 
   const loadProduct = useCallback(() => {
@@ -217,7 +231,32 @@ const OperationsProductDetail: React.FC = () => {
             <PlatformChips progress={data} platforms={data.platforms} />
           </span>
         }
-        extra={<Link to={`/product/products/${id}`}>去商品资料</Link>}
+        // 页头主操作是「上传营销包」（AI 生成后上传），「下载营销包」「去商品资料」为次要操作（UI-139 C8：原来页头没有主操作）
+        extra={
+          <>
+            <Button
+              type="text"
+              style={{ color: palette.link }}
+              onClick={() => history.push(`/product/products/${id}`)}
+            >
+              去商品资料
+            </Button>
+            <MarketingDownload
+              platforms={data.platforms}
+              downloading={downloading}
+              onPick={(pick) =>
+                download([id], 'marketing', [data.status], pick)
+              }
+            />
+            <Button
+              type="primary"
+              icon={<Upload size={16} />}
+              onClick={() => setUploadOpen(true)}
+            >
+              上传营销包
+            </Button>
+          </>
+        }
       />
       {!verified && (
         <Alert
@@ -256,7 +295,6 @@ const OperationsProductDetail: React.FC = () => {
             platform={current}
             data={data}
             onChanged={content.load}
-            onUpload={() => setUploadOpen(true)}
           />
         )}
       </Card>

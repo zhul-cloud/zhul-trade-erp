@@ -508,7 +508,7 @@ class FollowupApiContractTest extends IntegrationTestBase {
 
         customer(C1, "ADORA", 0, 3);
         quote(9101, C1, "1980.00", "14000.00", LocalDateTime.now().minusDays(1), SELF);
-        TenantContext.runAs(0, () -> followupSync.event(C1, 3, 9101L, "发送报价单 QT9101 · USD 1980.00"));
+        TenantContext.runAs(0, () -> followupSync.event(C1, 3, 9101L, "发送报价单 QT9101 · USD 1,980.00"));
         record(staff, C1, null, 4, "");
         JsonNode summary = ok(call(get(BASE + "/customers/" + C1 + "/summary"), staff));
         assertEquals(2, summary.path("total").asInt());

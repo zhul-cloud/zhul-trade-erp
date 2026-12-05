@@ -32,6 +32,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
@@ -140,7 +141,8 @@ const filterMenuTree = (list: MenuItem[], keyword: string): MenuItem[] => {
   return walk(list);
 };
 
-const toAntdTree = (list: MenuItem[]): any[] =>
+/** readOnly：内置角色只读查看，勾选框置灰不能点，名称保持正文色便于阅读 */
+const toAntdTree = (list: MenuItem[], readOnly = false): any[] =>
   list.map((item) => ({
     title: (
       <Space size={6}>
@@ -151,11 +153,13 @@ const toAntdTree = (list: MenuItem[]): any[] =>
       </Space>
     ),
     key: item.id,
-    children: item.children ? toAntdTree(item.children) : undefined,
+    disableCheckbox: readOnly,
+    children: item.children ? toAntdTree(item.children, readOnly) : undefined,
   }));
 
 /** 平台内置角色对各公司只读：能看权限，不能改、不能禁用（后端 RoleServiceImpl.requireOwned） */
 const LOCKED = '内置角色由平台维护，不能修改';
+const LOCKED_VIEW = '内置角色由平台维护，只能查看权限，不能修改';
 const isLocked = (r: RoleItem) => r.isBuiltIn === 1 && !isPlatformAccount();
 
 const RolePage: React.FC = () => {
@@ -224,9 +228,10 @@ const RolePage: React.FC = () => {
     () => filterMenuTree(rawMenuTree, menuKeyword),
     [rawMenuTree, menuKeyword],
   );
+  const permReadOnly = !!permRole && isLocked(permRole);
   const antdMenuTree = useMemo(
-    () => toAntdTree(displayMenuTree),
-    [displayMenuTree],
+    () => toAntdTree(displayMenuTree, permReadOnly),
+    [displayMenuTree, permReadOnly],
   );
   const menuIndex = useMemo(() => indexMenuTree(rawMenuTree), [rawMenuTree]);
 
@@ -574,14 +579,14 @@ const RolePage: React.FC = () => {
           // 条件清空时 ProTable 不会自动回到第 1 页
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
-        // 角色编码是系统内部标识（ROLE_WH 一类），不再单独给筛选框（UI-139 C12、C17）
+        // 角色编码是系统内部标识（ROLE_WH 一类），不再单独给筛选框，并进关键词（UI-139 C12、C17、第 4 批）
       >
-        <FilterField label="角色名称" span={2}>
+        <FilterField label="角色" span={2}>
           <Input
             allowClear
             prefix={<Search size={16} />}
-            placeholder="角色名称"
-            aria-label="角色名称"
+            placeholder="角色名称、编码"
+            aria-label="角色"
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             onPressEnter={search}
@@ -759,16 +764,16 @@ const RolePage: React.FC = () => {
       {/* 分配权限 */}
       <DrawerForm
         name="rolePerm"
-        title={`${permRole && isLocked(permRole) ? '查看权限' : '分配权限'} · ${permRole?.name ?? ''}`}
+        title={`${permReadOnly ? '查看权限' : '分配权限'} · ${permRole?.name ?? ''}`}
         width={480}
         open={permOpen}
         onOpenChange={setPermOpen}
         submitter={{
           render: () => [
             <Button key="cancel" onClick={() => setPermOpen(false)}>
-              {permRole && isLocked(permRole) ? '关闭' : '取消'}
+              {permReadOnly ? '关闭' : '取消'}
             </Button>,
-            permRole && isLocked(permRole) ? null : (
+            permReadOnly ? null : (
               <Button
                 key="save"
                 type="primary"
@@ -791,22 +796,38 @@ const RolePage: React.FC = () => {
         }}
         drawerProps={{ mask: { closable: false }, destroyOnHidden: true }}
       >
-        <div style={{ marginBottom: 12 }}>
+        {permReadOnly && (
+          <Callout style={{ marginBottom: 12 }}>{LOCKED_VIEW}</Callout>
+        )}
+        {/* 已选数量放在树的上方、和批量操作同一行：200 多个节点的树滚到底才看得到，勾选时看不到变化 */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 12,
+          }}
+        >
           <Space size={16}>
-            <button
-              type="button"
-              className="zhul-link"
-              onClick={() => setCheckedKeys(flattenAllKeys(rawMenuTree))}
-            >
-              全选
-            </button>
-            <button
-              type="button"
-              className="zhul-link"
-              onClick={() => setCheckedKeys([])}
-            >
-              取消全选
-            </button>
+            {!permReadOnly && (
+              <>
+                <button
+                  type="button"
+                  className="zhul-link"
+                  onClick={() => setCheckedKeys(flattenAllKeys(rawMenuTree))}
+                >
+                  全选
+                </button>
+                <button
+                  type="button"
+                  className="zhul-link"
+                  onClick={() => setCheckedKeys([])}
+                >
+                  取消全选
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="zhul-link"
@@ -824,6 +845,12 @@ const RolePage: React.FC = () => {
               折叠全部
             </button>
           </Space>
+          <span
+            role="status"
+            style={{ color: p.mute, fontVariantNumeric: 'tabular-nums' }}
+          >
+            已选 {permCheckedCount} 个权限
+          </span>
         </div>
         <Input
           placeholder="搜索菜单/按钮名称"
@@ -841,6 +868,7 @@ const RolePage: React.FC = () => {
             expandedKeys={expandedKeys}
             onExpand={(keys) => setExpandedKeys(keys as number[])}
             onCheck={(_, e) =>
+              !permReadOnly &&
               setCheckedKeys((prev) =>
                 toggleMenuKey(menuIndex, prev, e.node.key as number, e.checked),
               )
@@ -848,9 +876,6 @@ const RolePage: React.FC = () => {
             treeData={antdMenuTree}
           />
         </Spin>
-        <div style={{ marginTop: 16, color: p.mute }}>
-          已选 {permCheckedCount} 个权限
-        </div>
       </DrawerForm>
     </>
   );

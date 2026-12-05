@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { TodayList } from './TodayList';
+import { sopLine, TodayList } from './TodayList';
 
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
@@ -53,5 +53,18 @@ describe('今日待办', () => {
     );
     expect(screen.getByText('今天的跟进都处理完了')).toBeTruthy();
     expect(screen.getByLabelText('负责人')).toBeTruthy();
+  });
+});
+
+describe('SOP 建议行', () => {
+  const item = (nextAction: string, sopHint?: string) => ({
+    nextAction,
+    sopHint,
+  });
+  it('和提醒文字相同时不重复显示，不同时显示', () => {
+    expect(sopLine(item('跟进采购报价', '跟进采购报价'))).toBeUndefined();
+    expect(sopLine(item('跟进采购报价', ' 跟进采购报价 '))).toBeUndefined();
+    expect(sopLine(item('催客户付款', '跟进采购报价'))).toBe('跟进采购报价');
+    expect(sopLine(item('催客户付款'))).toBeUndefined();
   });
 });

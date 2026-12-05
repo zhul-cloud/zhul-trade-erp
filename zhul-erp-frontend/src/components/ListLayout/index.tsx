@@ -24,6 +24,7 @@ import React, {
   useEffect,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -67,28 +68,185 @@ export const Panel: React.FC<{
   );
 };
 
-/** 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求） */
+/** 帮助内容里的纯文字（算长短用） */
+const nodeText = (node: React.ReactNode): string => {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (React.isValidElement(node))
+    return nodeText((node.props as { children?: React.ReactNode }).children);
+  return '';
+};
+
+/** 内容里有分段（div、p、列表）也算长说明 */
+const hasBlock = (node: React.ReactNode): boolean => {
+  if (Array.isArray(node)) return node.some(hasBlock);
+  if (!React.isValidElement(node)) return false;
+  if (typeof node.type === 'string' && /^(div|p|ul|ol|li|br)$/.test(node.type))
+    return true;
+  return hasBlock((node.props as { children?: React.ReactNode }).children);
+};
+
+/** 公式（含「=」的算式）：从等号左边的名称到右边的表达式，整体不折断 */
+const FORMULA = /[^，；。：、\s][^，；。：、]*?\s=\s[^，；。]+/g;
+
+/**
+ * 纯文字的长说明按句分行（2026-12-04 用户指出定价策略的公式被折断）：
+ * 在「；」「。」后换行，每个分句一行；公式整体不折断，放不下时整段换到下一行。
+ * 作者写的换行（\n）照样保留。
+ */
+export const helpLines = (text: string): React.ReactNode => {
+  const lines = text
+    .split(/\n|(?<=[；。])/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines.map((line, i) => {
+    const parts: React.ReactNode[] = [];
+    let last = 0;
+    for (const m of line.matchAll(FORMULA)) {
+      const at = m.index ?? 0;
+      if (at > last) parts.push(line.slice(last, at));
+      parts.push(
+        <span key={at} style={{ whiteSpace: 'nowrap' }}>
+          {m[0]}
+        </span>,
+      );
+      last = at + m[0].length;
+    }
+    if (last < line.length) parts.push(line.slice(last));
+    // biome-ignore lint/suspicious/noArrayIndexKey: 分句顺序固定
+    return <div key={i}>{parts}</div>;
+  });
+};
+
+/** 超过这个字数的帮助改用白底说明卡（R43 方案 C） */
+export const HELP_CARD_CHARS = 40;
+
+/**
+ * 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求）。
+ * 按长短分（2026-12-04 用户选定 R43 方案 C，参照 Primer、Polaris、Carbon Toggletip）：
+ * - 一句话的短说明：深色气泡；
+ * - 超过约 40 字或分段的长说明：白底说明卡，13 号、行高 1.7，鼠标可以移进卡里选中复制；
+ * - 宽度都跟着内容走（2026-12-04 用户要求）：最宽 600 或屏幕宽，超过才折行；想分行就分段或在文字里写换行（
+）；
+ *   传 heading 时卡片顶部显示小标题（页头、指标、表头、搜索条件的帮助自动带上名称）。
+ */
 export const HelpTip: React.FC<{
   title: React.ReactNode;
   /** 读屏用的文字：title 不是纯文字时写上，否则读屏只能读到「说明」 */
   label?: string;
-}> = ({ title, label }) => {
+  /** 说明卡的小标题，一般是被解释的名称（只在长说明时显示） */
+  heading?: React.ReactNode;
+}> = ({ title, label, heading }) => {
+  const { palette } = useAppTheme();
+  const long = nodeText(title).length > HELP_CARD_CHARS || hasBlock(title);
+  const icon = (
+    <span
+      role="img"
+      aria-label={label ?? (typeof title === 'string' ? title : '说明')}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        color: palette.mute,
+        cursor: 'help',
+      }}
+    >
+      <Info size={14} />
+    </span>
+  );
+  if (!long)
+    return (
+      <Tooltip title={title} styles={{ container: { whiteSpace: 'pre-line' } }}>
+        {icon}
+      </Tooltip>
+    );
+  return (
+    <Popover
+      placement="bottomLeft"
+      // 挂在 body 上：表头格子会裁掉溢出内容；悬停才出现、移开就关，不会留到别的标签页
+      content={
+        <div
+          className="zhul-help-card"
+          style={{
+            // 宽度跟着内容走：一句话一行，超过 600（约 46 字）或屏幕放不下才折行；想分行就分段或在文字里写换行
+            width: 'max-content',
+            maxWidth: 'min(600px, calc(100vw - 48px))',
+            fontSize: 13,
+            lineHeight: 1.7,
+            color: palette.sub,
+            fontWeight: 400,
+            whiteSpace: 'pre-line',
+          }}
+        >
+          {heading && (
+            <div
+              style={{
+                fontSize: 14,
+                fontWeight: 600,
+                color: palette.ink,
+                marginBottom: 6,
+              }}
+            >
+              {heading}
+            </div>
+          )}
+          {typeof title === 'string' ? helpLines(title) : title}
+        </div>
+      }
+    >
+      {icon}
+    </Popover>
+  );
+};
+
+/** 说明卡里的一段：小标题 + 内容（长说明分段写，R43 方案 C） */
+export const HelpSection: React.FC<{
+  title: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, children }) => {
   const { palette } = useAppTheme();
   return (
-    <Tooltip title={title}>
-      <span
-        role="img"
-        aria-label={label ?? (typeof title === 'string' ? title : '说明')}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          color: palette.mute,
-          cursor: 'help',
-        }}
-      >
-        <Info size={14} />
-      </span>
-    </Tooltip>
+    <div style={{ marginTop: 8 }}>
+      <div style={{ fontWeight: 600, color: palette.ink }}>{title}</div>
+      {children}
+    </div>
+  );
+};
+
+/** 说明卡里的步骤或先后顺序：带序号的列表 */
+export const HelpSteps: React.FC<{ items: React.ReactNode[] }> = ({
+  items,
+}) => {
+  const { palette } = useAppTheme();
+  return (
+    <ol style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+      {items.map((it, i) => (
+        <li
+          // biome-ignore lint/suspicious/noArrayIndexKey: 步骤顺序固定，不会增删重排
+          key={i}
+          style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}
+        >
+          <span
+            aria-hidden
+            style={{
+              flex: 'none',
+              width: 18,
+              height: 18,
+              borderRadius: 9,
+              background: palette.inset,
+              color: palette.sub,
+              fontSize: 11,
+              fontWeight: 600,
+              lineHeight: '18px',
+              textAlign: 'center',
+            }}
+          >
+            {i + 1}
+          </span>
+          <span>{it}</span>
+        </li>
+      ))}
+    </ol>
   );
 };
 
@@ -126,13 +284,13 @@ export const HeadHelp: React.FC<{ title: string; help: React.ReactNode }> = ({
     {title}
     {/* 只拦截冒泡：点帮助图标不排序；图标本身靠悬停 */}
     <span onClick={(e) => e.stopPropagation()}>
-      <HelpTip title={help} />
+      <HelpTip title={help} heading={title} />
     </span>
   </span>
 );
 
 /** 顶栏（吸顶，上边距 16 + 高 64）的下沿 */
-const TOP_BAR_BOTTOM = 80;
+export const TOP_BAR_BOTTOM = 80;
 /** 详情页头吸顶后的白卡高度，与顶栏之间留 8 */
 const STUCK_HEADER_HEIGHT = 56;
 /**
@@ -291,7 +449,7 @@ export const PageHeader: React.FC<{
               >
                 {title ?? menu?.name}
               </h1>
-              {help && <HelpTip title={help} />}
+              {help && <HelpTip title={help} heading={title ?? menu?.name} />}
               {tags}
               {!on && summary && summary.length > 0 && summary.length <= 2 && (
                 <SummaryInline items={summary} style={{ marginLeft: 12 }} />
@@ -486,16 +644,18 @@ const SummaryLabel: React.FC<{ it: SummaryItem; size: number }> = ({
       }}
     >
       {it.label}
-      {it.help && <HelpTip title={it.help} />}
+      {it.help && <HelpTip title={it.help} heading={it.label} />}
     </span>
   );
 };
 
 /**
  * 1–2 个指标：写在页头标题同一行右侧，不另占一行（D69，对比图 R29 方案 B）。
- * 名称次要色 13、数字 15 加粗；副文字跟在数字后面。
+ * 名称次要色 13、数字 16 加粗；副文字跟在数字后面。
+ * 列表页经 PageHeader 的 summary 使用；主数据详情页（供应商）的 1–2 个往来汇总放在页头 extra 里、主按钮之前，
+ * 吸顶时仍看得到（UI-139 第 4 批，原型 R46 方案 B）。
  */
-const SummaryInline: React.FC<{
+export const SummaryInline: React.FC<{
   items: SummaryItem[];
   style?: React.CSSProperties;
 }> = ({ items, style }) => {
@@ -621,6 +781,7 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
                 {tip && (
                   <HelpTip
                     title={tip}
+                    heading={it.label}
                     // 口径和副文字合在一起时，读屏也能读到两段
                     label={
                       [it.help, sub]
@@ -872,7 +1033,7 @@ export const FilterField: React.FC<{
       }}
     >
       {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}
-      {help && <HelpTip title={help} />}
+      {help && <HelpTip title={help} heading={label} />}
     </span>
   );
   if (layout === 'line') {
@@ -938,7 +1099,9 @@ export const FilterField: React.FC<{
         >
           {prefixed ?? withHelp ?? children}
         </div>
-        {own && help && withHelp === undefined && <HelpTip title={help} />}
+        {own && help && withHelp === undefined && (
+          <HelpTip title={help} heading={label} />
+        )}
       </div>
     );
   }
@@ -1286,7 +1449,11 @@ interface MoreField {
   control: React.ReactElement;
 }
 
-/** 能显示成胶囊的控件；自定义控件（供应商选择、数量区间等）拿不到显示名称，不出胶囊 */
+/**
+ * 能显示成胶囊的控件。自定义控件（数量区间等）拿不到显示名称，不出胶囊；
+ * 自定义选择器能按值查到名称的，在组件上挂 `chipText`（如 SupplierPicker），返回空串时不出胶囊。
+ */
+export type ChipText = (value: unknown) => string;
 const CHIP_CONTROLS = new Set<unknown>([
   Select,
   DatePicker,
@@ -1326,8 +1493,10 @@ const collectFields = (node: React.ReactNode, out: MoreField[] = []) => {
 
 /** 条件值的显示文字：下拉取选项名称，日期按天，其余转文字；自定义控件、选项里找不到的值不显示胶囊 */
 const displayOf = (control: React.ReactElement, value: unknown): string => {
-  if (!CHIP_CONTROLS.has(control.type)) return '';
   if (value === undefined || value === null || value === '') return '';
+  const custom = (control.type as { chipText?: ChipText }).chipText;
+  if (custom) return custom(value);
+  if (!CHIP_CONTROLS.has(control.type)) return '';
   if (Array.isArray(value) && value.length === 0) return '';
   const props = control.props as {
     options?: { value?: unknown; label?: React.ReactNode }[];
@@ -1356,6 +1525,27 @@ const displayOf = (control: React.ReactElement, value: unknown): string => {
 
 type FormInstance = ReturnType<typeof Form.useFormInstance>;
 
+/**
+ * 订阅外层表单的值，变了就通知筛选卡重渲染。单独成组件、只在有外层表单时渲染：
+ * antd 6 的 Form.useWatch 在渲染时就取 getInternalHooks，没有表单（受控筛选页，如采购发货）时
+ * 传 undefined 会落到默认上下文，控制台报「Can not find FormContext. Please make sure you wrap Field under Form.」
+ */
+const FormWatch: React.FC<{ form: FormInstance; onChange: () => void }> = ({
+  form,
+  onChange,
+}) => {
+  const values = Form.useWatch([], form);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    onChange();
+  }, [values, onChange]);
+  return null;
+};
+
 const fieldValue = (f: MoreField, form?: FormInstance) =>
   f.name !== undefined && form
     ? form.getFieldValue(f.name as string)
@@ -1375,8 +1565,9 @@ const useMoreChips = (
 ) => {
   const form = Form.useFormInstance() as FormInstance | undefined;
   const fields = more ? collectFields(more) : [];
-  // 订阅表单值：没有表单时传空，不会报警告
-  Form.useWatch([], form);
+  // 订阅表单值（表单值变了就重渲染）只在有外层表单时做，见 FormWatch
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const watcher = form ? <FormWatch form={form} onChange={bump} /> : null;
   const latest = useRef({ fields, form, onSearch });
   latest.current = { fields, form, onSearch };
   const [applied, setApplied] = useState<Record<string, unknown>>({});
@@ -1435,7 +1626,7 @@ const useMoreChips = (
     publishChips(id, chips);
   });
   useEffect(() => () => publishChips(id, []), [id]);
-  return { snap, clear };
+  return { snap, clear, watcher };
 };
 
 /**
@@ -1481,7 +1672,7 @@ export const FilterCard: React.FC<{
     return () => attachTabs(tabs, -1);
   });
   const line = layout === 'line';
-  const { snap, clear } = useMoreChips(filterId, more, open, onSearch);
+  const { snap, clear, watcher } = useMoreChips(filterId, more, open, onSearch);
   const search =
     onSearch &&
     (() => {
@@ -1524,16 +1715,21 @@ export const FilterCard: React.FC<{
             aria-controls={moreId}
             icon={<SlidersHorizontal size={16} />}
             onClick={() => setOpen((v) => !v)}
-            style={{ color: palette.link, paddingInline: 6 }}
+            style={{ color: palette.link, paddingInline: 6, height: 40 }}
           >
             <span className="zhul-more-text">更多筛选</span>
             {moreCount > 0 && <span className="num"> · {moreCount}</span>}
           </Button>
         </Tooltip>
       )}
-      {reset && <Button onClick={reset}>重置</Button>}
+      {/* 和条件输入框同高 40（按钮全局 36，同一行会矮一截，2026-12-04 用户指出同类问题） */}
+      {reset && (
+        <Button onClick={reset} style={{ height: 40 }}>
+          重置
+        </Button>
+      )}
       {search && (
-        <Button type="primary" onClick={search}>
+        <Button type="primary" onClick={search} style={{ height: 40 }}>
           查询
         </Button>
       )}
@@ -1571,6 +1767,7 @@ export const FilterCard: React.FC<{
             setTimeout(snap);
         }}
       >
+        {watcher}
         {line ? (
           // 按钮固定在第一行右侧；条件排成固定最小宽度的栅格，换行后按格对齐（C12）
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
@@ -1891,7 +2088,7 @@ export const Section: React.FC<{
         >
           {title}
         </h2>
-        {help && <HelpTip title={help} />}
+        {help && <HelpTip title={help} heading={title} />}
         {meta && (
           <span style={{ fontSize: 13, color: palette.mute }}>{meta}</span>
         )}
