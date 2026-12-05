@@ -2551,7 +2551,7 @@ const PiDetail: React.FC = () => {
                         <button
                           type="button"
                           className="zhul-link"
-                          style={{ fontSize: 12, color: palette.red }}
+                          style={{ fontSize: 12, color: palette.redInk }}
                           onClick={() =>
                             confirmDanger({
                               title: '删除这张水单？',
@@ -2569,7 +2569,7 @@ const PiDetail: React.FC = () => {
                         <button
                           type="button"
                           className="zhul-link"
-                          style={{ fontSize: 12, color: palette.red }}
+                          style={{ fontSize: 12, color: palette.redInk }}
                           onClick={() => setVoidReceipt(r.id)}
                         >
                           作废

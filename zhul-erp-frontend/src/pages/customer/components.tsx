@@ -204,7 +204,7 @@ export const PartyCard: React.FC<{
             <button
               type="button"
               className="zhul-link"
-              style={{ color: palette.red }}
+              style={{ color: palette.redInk }}
               onClick={onDelete}
             >
               删除

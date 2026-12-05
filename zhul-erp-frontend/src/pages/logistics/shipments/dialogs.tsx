@@ -388,7 +388,7 @@ export const FaceSheets: React.FC<{
             <button
               type="button"
               className="zhul-link"
-              style={{ color: palette.red, fontSize: 12 }}
+              style={{ color: palette.redInk, fontSize: 12 }}
               onClick={() => onChange(value.filter((x) => x.id !== a.id))}
             >
               移除

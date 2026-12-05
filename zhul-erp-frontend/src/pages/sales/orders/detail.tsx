@@ -1613,7 +1613,7 @@ const OrderDetail: React.FC = () => {
                     <button
                       type="button"
                       className="zhul-link"
-                      style={{ fontSize: 12, color: palette.red }}
+                      style={{ fontSize: 12, color: palette.redInk }}
                       onClick={() => setVoidId(r.id)}
                     >
                       作废

@@ -1328,7 +1328,8 @@ function checkSource(src, rel) {
     )
       return;
     const el = n.parent.parent;
-    if (['b', 'strong', 'button', 'a', 'Button'].includes(tagName(el))) return;
+    // 危险操作的文字按钮（删除、移除、作废）同样要用深一档：2026-12-05 用户决定，按钮不再豁免（UI-139 第 6 批）
+    if (['b', 'strong'].includes(tagName(el))) return;
     if (!ts.isJsxOpeningElement(el)) return;
     const kids = el.parent.children;
     // 子元素没写自己的 color 时文字继承容器颜色，也算（复审发现 PreviewParts「阻断 N」写在子 span 里漏过）

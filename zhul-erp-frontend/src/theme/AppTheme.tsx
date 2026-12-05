@@ -257,6 +257,10 @@ const globalCss = (
   }
   .zhul-link:hover { color: ${link.hover}; }
   .zhul-link:active { color: ${link.active}; }
+  /* 危险文字按钮（删除、移除、作废）：常规字重的原色红在白底只有约 3.2:1，用深一档（2026-12-05 用户决定，UI-139 第 6 批）；
+     实心的危险主按钮不受影响，深色主题的 redInk 就是原色 */
+  .ant-btn.ant-btn-color-dangerous.ant-btn-variant-link:not(:disabled),
+  .ant-btn.ant-btn-color-dangerous.ant-btn-variant-text:not(:disabled) { color: ${p.redInk}; }
   /* 表格里的单号、来源单号与「查看」等文字链接（ui-redesign D23）：平时墨色，悬停主题色加下划线；单号列（首列或勾选列后一列）600。
      表格不再满屏主题色，也不和警告标签撞色；按钮（删除等）不受影响 */
   /* 自己用 grid 画的表格（供应链跟进的分组表）根节点加 zhul-grid-table，同样适用 */

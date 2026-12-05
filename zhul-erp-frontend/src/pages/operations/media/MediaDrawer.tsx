@@ -249,7 +249,7 @@ export const MediaGrid: React.FC<{
                 <button
                   type="button"
                   className="zhul-link"
-                  style={{ color: palette.red }}
+                  style={{ color: palette.redInk }}
                   onClick={() => onDelete(i)}
                 >
                   <Trash2 size="1em" /> 删除

@@ -370,6 +370,8 @@ const RefundPage: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示待办已清空（用户决定 7，2026-12-05 补到货差异、退款申请）
+        queue
         activeKey={view}
         onChange={(k) => setView(k as 'refunds' | 'requests')}
         items={[

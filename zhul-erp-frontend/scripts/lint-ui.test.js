@@ -1509,6 +1509,8 @@ const x = <X size="1em" />;`,
       `const x = <div style={{ fontSize: 12, color: palette.red }}><span style={{ flex: 1 }}>阻断 {n}</span><Link to="/a">去处理</Link></div>;`,
       // 颜色、字重写在对象里再交给 style
       'const gap = ok ? { text: t, color: palette.info, weight: 400 } : { text: t, color: palette.mute, weight: 400 };',
+      // 红色的删除、移除文字按钮不再豁免（2026-12-05 用户决定）
+      `const x = <button type="button" className="zhul-link" style={{ color: palette.red }}>删除</button>;`,
     ])
       expect(rules(bad)).toContain('status-ink:error');
     for (const ok of [
@@ -1516,7 +1518,8 @@ const x = <X size="1em" />;`,
       `const x = <span style={{ color: palette.green, fontWeight: 600 }}>已到账</span>;`,
       `const x = <b style={{ color: palette.red }}>{amount}</b>;`,
       `const x = <span style={{ color: palette.green }}><Check size={12} /></span>;`,
-      `const x = <button type="button" style={{ color: palette.red }}>删除</button>;`,
+      // 危险文字按钮用深一档（2026-12-05 用户决定）
+      `const x = <button type="button" style={{ color: palette.redInk }}>删除</button>;`,
       `const x = <span style={{ color: palette.red }}>*</span>;`,
       `const x = <span style={{ color: palette.green }}>●</span>;`,
       `const x = <span style={{ background: palette.greenSoft, color: palette.ink }}>{t}</span>;`,
