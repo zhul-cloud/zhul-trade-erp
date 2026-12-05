@@ -783,7 +783,10 @@ const PurchaseOrderDetail: React.FC = () => {
   const contractDiff =
     draft.contractAmount == null
       ? null
-      : round2(draft.contractAmount - preview.total);
+      : round2(
+          draft.contractAmount -
+            (legacyNoItems ? po.totalAmount : preview.total),
+        );
 
   // 右栏只放下单后的付款面板（草稿没有应付，整页单栏）；供应商合同放左栏指标卡下面，两栏高度接近
   const hasSide = po.status !== PO_STATUS.DRAFT;
@@ -1036,7 +1039,11 @@ const PurchaseOrderDetail: React.FC = () => {
               family="neutral"
               label="采购对象"
               value="线上店铺"
-              hint="不需要供应商档案；买得多了可以转为供应商"
+              hint={
+                po.migrated
+                  ? '旧系统迁移，没有供应商档案'
+                  : '不需要供应商档案；买得多了可以转为供应商'
+              }
             />
           ) : (
             <MetricCard
@@ -1059,7 +1066,9 @@ const PurchaseOrderDetail: React.FC = () => {
               hint={
                 po.contractNo
                   ? `合同编号 ${po.contractNo}`
-                  : '选填，货值低的可以不传'
+                  : po.migrated
+                    ? '旧系统没有上传合同'
+                    : '选填，货值低的可以不传'
               }
             />
           )}
@@ -2025,7 +2034,8 @@ const ShipmentsCard: React.FC<{
       render: (_, r) =>
         r.kind === 'ship'
           ? trackingText(r.ref.carrier, r.ref.trackingNo)
-          : sub(palette.mute, `对应 ${r.ref.sdNo ?? ''}`),
+          : // 迁移入库单没有对应的发货单，不写空的「对应」（OPS-014）
+            sub(palette.mute, r.ref.sdNo ? `对应 ${r.ref.sdNo}` : '—'),
     },
     {
       title: '日期',
@@ -2061,7 +2071,10 @@ const ShipmentsCard: React.FC<{
       render: (_, r) =>
         r.kind === 'ship'
           ? `发货 ${r.ref.totalQuantity}`
-          : `合格 ${r.ref.qualifiedQty}${r.ref.defectiveQty ? ` · 不良 ${r.ref.defectiveQty}` : ''}`,
+          : // 没有型号明细的历史迁移单，入库单也没有数量，不写「合格 0」（OPS-014）
+            po.migrated && po.items.length === 0
+            ? '旧系统未记录型号'
+            : `合格 ${r.ref.qualifiedQty}${r.ref.defectiveQty ? ` · 不良 ${r.ref.defectiveQty}` : ''}`,
     },
     {
       title: '状态',

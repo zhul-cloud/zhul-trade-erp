@@ -332,9 +332,14 @@ export const payableApi = {
   page: (q: PayableQuery) => get<{ total: number; records: Payable[] }>(AP, q),
   stats: () => get<PayableStats>(`${AP}/stats`),
   detail: (id: number) => get<Payable>(`${AP}/${id}`),
-  /** 采购订单、运费账单的付款面板；还没有应付单时为空 */
+  /**
+   * 采购订单、运费账单的付款面板；还没有应付单时为 null。
+   * 后端返回 null 时全局配置不输出 data 字段，这里统一转成 null，调用方的「undefined = 加载中」不会一直转圈
+   */
   bySource: (sourceType: number, sourceId: number) =>
-    get<Payable | null>(`${AP}/by-source`, { sourceType, sourceId }),
+    get<Payable | null>(`${AP}/by-source`, { sourceType, sourceId }).then(
+      (d) => d ?? null,
+    ),
   payees: (keyword?: string) => get<PayeeOption[]>(`${AP}/payees`, { keyword }),
   /** 与这张应付单同一收款方、同一币种，有未付或欠款的应付单 */
   open: (id: number) => get<Payable[]>(`${AP}/${id}/open`),
