@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
 import dayjs from 'dayjs';
 import React from 'react';
 import { setToken } from '@/utils/tokenStore';
-import { CopyText } from './CopyText';
+import { CopyText, useCopy } from './CopyText';
 import { CountryText } from './CountryText';
 import {
   EmptyState,
@@ -14,6 +16,7 @@ import {
 } from './EmptyState';
 import { SelectionCount } from './ListLayout';
 import { MetricTile } from './MetricCard';
+import { ReasonButton } from './ReasonButton';
 import { RowActions, rowActionsWidth } from './RowActions';
 import { rowAlert } from './RowAlert';
 import { formatShortTime, UserName } from './UserName';
@@ -482,5 +485,90 @@ describe('MetricTile 紧凑数字块', () => {
     );
     expect(screen.getByText('0').style.fontWeight).toBe('600');
     expect(screen.getByText('邀请 0 · 婉拒 0')).toBeTruthy();
+  });
+});
+
+describe('useCopy「复制全部」', () => {
+  it('复制原文，提示用概括说法', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const CopyAll = () => {
+      const copy = useCopy();
+      return React.createElement(
+        'button',
+        { type: 'button', onClick: () => copy('a, b, c', '3 个关键词') },
+        '复制全部',
+      );
+    };
+    render(React.createElement(App, null, React.createElement(CopyAll)));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '复制全部' }));
+    });
+    expect(writeText).toHaveBeenCalledWith('a, b, c');
+    expect(await screen.findByText('已复制 3 个关键词')).toBeTruthy();
+  });
+});
+
+describe('ReasonButton 置灰写原因（UI-139 C8）', () => {
+  it('有原因时置灰、外层可聚焦，读屏能读到原因，点击不触发', () => {
+    const onClick = jest.fn();
+    const { container } = render(
+      React.createElement(
+        ReasonButton,
+        {
+          type: 'primary',
+          disabledReason: '还没有入库的货',
+          onClick,
+        } as never,
+        '发货通知',
+      ),
+    );
+    const btn = screen.getByRole('button', { name: /发货通知/ });
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(btn);
+    expect(onClick).not.toHaveBeenCalled();
+    const wrap = container.querySelector('span[tabindex="0"]');
+    expect(wrap).toBeTruthy();
+    expect(wrap?.textContent).toContain('还没有入库的货');
+  });
+
+  it('没有原因时就是普通按钮', () => {
+    const onClick = jest.fn();
+    const { container } = render(
+      React.createElement(ReasonButton, { onClick } as never, '发货通知'),
+    );
+    const btn = screen.getByRole('button', { name: '发货通知' });
+    expect((btn as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalled();
+    expect(container.querySelector('span[tabindex="0"]')).toBeNull();
+  });
+
+  it('放进弹窗页脚时和相邻按钮保持 8px 间距（外层 span 让 antd 的 .ant-btn + .ant-btn 失效，靠全局样式补上）', () => {
+    const { container } = render(
+      React.createElement(
+        'div',
+        { className: 'ant-modal-footer' },
+        React.createElement(
+          'button',
+          { type: 'button', className: 'ant-btn' },
+          '取消',
+        ),
+        React.createElement(
+          ReasonButton,
+          { type: 'primary', disabledReason: '先勾选' } as never,
+          '生成草稿 PI',
+        ),
+      ),
+    );
+    const wrap = container.querySelector(
+      '.ant-modal-footer > .zhul-reason-btn',
+    );
+    expect(wrap?.previousElementSibling?.classList.contains('ant-btn')).toBe(
+      true,
+    );
+    const css = readFileSync(join(__dirname, '../theme/AppTheme.tsx'), 'utf8');
+    expect(css).toContain('.ant-modal-footer > .ant-btn + .zhul-reason-btn');
+    expect(css).toContain('.ant-modal-footer > .zhul-reason-btn + .ant-btn');
   });
 });

@@ -26,7 +26,11 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { DocLogCard, SectionTitle } from '@/components/DocFields/DocPage';
+import {
+  DocLogCard,
+  InfoFields,
+  SectionTitle,
+} from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -45,6 +49,7 @@ import {
 import { signalDoc, signalText } from '../rules';
 import {
   type Channel,
+  COVER_NAMES,
   DEMAND,
   type Demand,
   type DemandDetail,
@@ -446,7 +451,8 @@ const DemandDetailPage: React.FC = () => {
   // 从其他页面返回时重新取数（audit UI-055）
   useOnReactivate(load);
   const d = data?.demand;
-  usePageTitle(d ? modelName(d) : undefined);
+  // 标签带模块前缀：只写型号时和同型号的商品、视频详情同名（UI-139）
+  usePageTitle(d ? `需求 ${modelName(d)}` : undefined);
 
   if (error) return <Result status="warning" title={error} />;
   if (!data || !d)
@@ -513,7 +519,8 @@ const DemandDetailPage: React.FC = () => {
         ]
           .filter(Boolean)
           .join(' · ')}
-        // 页头操作（照销售订单详情）：记处理为主按钮，其余为文字按钮，合并重复收进「更多」
+        // 页头操作（照销售订单详情）：记处理为主按钮，改优先级、加入矩阵为文字按钮（最多两个），
+        // 暂不覆盖 / 恢复、合并重复收进「更多」（UI-139 C8：一行三处主题色抢注意力）
         extra={
           data.canEdit && (
             <>
@@ -524,23 +531,6 @@ const DemandDetailPage: React.FC = () => {
               >
                 改优先级
               </Button>
-              {d.status === DEMAND.PAUSED ? (
-                <Button
-                  type="text"
-                  style={{ color: palette.link }}
-                  onClick={() => act(() => supplyApi.resume(d.id), '已恢复')}
-                >
-                  恢复
-                </Button>
-              ) : (
-                <Button
-                  type="text"
-                  style={{ color: palette.link }}
-                  onClick={() => setModal('pause')}
-                >
-                  暂不覆盖
-                </Button>
-              )}
               {d.status === DEMAND.WATCHING && (
                 <Button
                   type="text"
@@ -556,8 +546,16 @@ const DemandDetailPage: React.FC = () => {
                 trigger={['click']}
                 placement="bottomRight"
                 menu={{
-                  items: [{ key: 'merge', label: '合并重复' }],
-                  onClick: () => setModal('merge'),
+                  items: [
+                    d.status === DEMAND.PAUSED
+                      ? { key: 'resume', label: '恢复覆盖' }
+                      : { key: 'pause', label: '暂不覆盖' },
+                    { key: 'merge', label: '合并重复' },
+                  ],
+                  onClick: ({ key }) =>
+                    key === 'resume'
+                      ? act(() => supplyApi.resume(d.id), '已恢复')
+                      : setModal(key as 'pause' | 'merge'),
                 }}
               >
                 <Button
@@ -597,10 +595,11 @@ const DemandDetailPage: React.FC = () => {
             >
               优先级依据
             </SectionTitle>
+            {/* 5 个指标固定一行：自动列在 1366 下排成 4 + 1，「搜索与调研」单独掉到第二行（UI-139） */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                 gap: 16,
               }}
             >
@@ -708,10 +707,16 @@ const DemandDetailPage: React.FC = () => {
                 {d.channelCount ? `${d.channelCount} 个渠道` : '还没有渠道'}
               </div>
             )}
+            {/* 系统建议只作参考，写中性文字、不用状态标签：和卡头的当前状态不同时并排两个彩色标签会互相矛盾（UI-139） */}
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 12 }}>
               {d.coveragePending ? '待确认 · ' : ''}
               系统建议：
-              <CoverPill status={d.suggestedCoverage || undefined} />（
+              <span style={{ color: palette.sub, fontWeight: 600 }}>
+                {d.suggestedCoverage
+                  ? COVER_NAMES[d.suggestedCoverage]
+                  : '未进入矩阵'}
+              </span>
+              （
               {ev ? (
                 <>
                   依据：{dayjs(ev.date).format('YYYY-MM-DD')} 的
@@ -730,60 +735,46 @@ const DemandDetailPage: React.FC = () => {
                 (d.coverageBasis ?? '没有价格记录')
               )}
               ）
+              {/* 只在还没人确认时提示；人工改过状态（如可直接报价改为需确认并写了说明）是有意的判断，不再催核实 */}
+              {d.coveragePending &&
+                d.suggestedCoverage > 0 &&
+                d.coverageStatus > 0 &&
+                d.suggestedCoverage !== d.coverageStatus &&
+                '，和当前状态不同，建议核实'}
             </div>
           </Card>
           <Card style={{ padding: 20 }}>
             <SectionTitle>负责人与下一步</SectionTitle>
-            <div style={{ display: 'grid', gap: 12 }}>
-              {(
-                [
-                  ['负责人', d.ownerName ?? '未指定'],
-                  [
-                    '下一步行动',
-                    d.nextAction
-                      ? `${d.nextAction}${d.nextActionSource === 2 ? '（系统）' : ''}`
-                      : '—',
-                  ],
-                  [
-                    '行动日期',
-                    d.nextActionDate
-                      ? dayjs(d.nextActionDate).format('YYYY-MM-DD')
-                      : '—',
-                  ],
-                  ['所属专项', projectLink],
-                ] as [string, React.ReactNode][]
-              ).map(([k, v]) => (
-                <div
-                  key={k}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  }}
-                >
-                  {/* 标签不收缩：值长时只让值换行，不把「下一步行动」挤成两行 */}
-                  <span
-                    style={{
-                      color: palette.sub,
-                      flexShrink: 0,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {k}
-                  </span>
-                  <span style={{ textAlign: 'right' }}>{v}</span>
-                </div>
-              ))}
-              {data.canEdit && (
-                <Button
-                  type="link"
-                  style={{ padding: 0, justifySelf: 'start' }}
-                  onClick={() => setModal('next')}
-                >
-                  修改
-                </Button>
-              )}
-            </div>
+            {/* 标签在上、值在下且左对齐（公共 InfoFields）：原来值右对齐，长句「采购 PO… 确认渠道是否可靠」难读（UI-139） */}
+            <InfoFields
+              columns={2}
+              items={[
+                { label: '负责人', value: d.ownerName ?? '未指定' },
+                {
+                  label: '行动日期',
+                  value:
+                    d.nextActionDate &&
+                    dayjs(d.nextActionDate).format('YYYY-MM-DD'),
+                },
+                {
+                  label: '下一步行动',
+                  value:
+                    d.nextAction &&
+                    `${d.nextAction}${d.nextActionSource === 2 ? '（系统）' : ''}`,
+                  full: true,
+                },
+                { label: '所属专项', value: projectLink, full: true },
+              ]}
+            />
+            {data.canEdit && (
+              <Button
+                type="link"
+                style={{ padding: 0, marginTop: 12 }}
+                onClick={() => setModal('next')}
+              >
+                修改
+              </Button>
+            )}
           </Card>
           <DocLogCard logs={data.logs} />
         </div>

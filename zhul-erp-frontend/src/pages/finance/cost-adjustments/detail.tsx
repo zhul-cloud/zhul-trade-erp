@@ -6,8 +6,10 @@ import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import {
+  DocColumns,
   DocLogCard,
   InfoGrid,
+  RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import SourceNos from '@/components/DocFields/SourceNos';
@@ -15,15 +17,16 @@ import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { fillWidth } from '@/components/TableColumns';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
+import { relatedRows } from '@/pages/warehouse/components';
 import { BatchLink } from '@/pages/warehouse/inventoryParts';
 import { docHref } from '@/pages/warehouse/inventoryService';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
 import { tableScrollX } from '@/utils/tableScroll';
-import { ReasonPill, SignedMoney } from '../costingParts';
+import { SignedMoney } from '../costingParts';
 import {
   type CostAdjust,
   type CostAdjustBatch,
@@ -60,7 +63,6 @@ const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
 const CostAdjustDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { palette } = useAppTheme();
-  const wide = useWide();
   const [r, setR] = useState<CostAdjust>();
   const [error, setError] = useState<string>();
   usePageTitle(r ? `成本调整单 ${r.adjustNo}` : undefined, r?.adjustNo);
@@ -173,8 +175,8 @@ const CostAdjustDetail: React.FC = () => {
           p.warehouseName
         ) : (
           <div>
+            {/* 表格单元格只显示单号，不带页头说明行的「来源单号」前缀 */}
             <SourceNos
-              mode="inline"
               refs={
                 p.docNo
                   ? [{ no: p.docNo, href: docHref(p.docType, p.docId) }]
@@ -215,21 +217,10 @@ const CostAdjustDetail: React.FC = () => {
 
   const main = (
     <>
+      {/* 所属月份、调整日期、来源单号已在页头说明行，基本信息只放调整金额（UI-139 C14：原来来源单号字段里又带「来源单号」前缀） */}
       <InfoGrid
+        title="调整金额"
         items={[
-          { label: '所属月份', value: r.periodMonth },
-          { label: '调整日期', value: r.adjustDate },
-          {
-            label: '来源单号',
-            value: r.sourceDocNo ? (
-              <SourceNos
-                mode="inline"
-                refs={[{ no: r.sourceDocNo, href: sourceHref }]}
-              />
-            ) : (
-              '—'
-            ),
-          },
           {
             label: '在库调整',
             value: <SignedMoney value={r.stockAmount} yuan />,
@@ -259,8 +250,10 @@ const CostAdjustDetail: React.FC = () => {
           columns={batchColumns}
           dataSource={r.batches}
           scroll={{ x: tableScrollX(batchColumns) }}
+          // 各批次的分部一直展开，不要展开列：展开列占 48，加上 4 列 610 会超出主栏表格可用的 624（UI-139 第 4 批）
           expandable={{
             defaultExpandAllRows: true,
+            showExpandColumn: false,
             rowExpandable: (b) => b.parts.length > 0,
             expandedRowRender: (b) => (
               <Table<CostAdjustPart>
@@ -274,11 +267,6 @@ const CostAdjustDetail: React.FC = () => {
           }}
         />
       </Card>
-    </>
-  );
-
-  const side = (
-    <>
       <DocFilesCard
         ownerType="COST_ADJUST"
         files={r.attachments ?? []}
@@ -289,6 +277,24 @@ const CostAdjustDetail: React.FC = () => {
         onRemark={(text) => costAdjustApi.remark(r.id, text)}
         onChanged={load}
       />
+    </>
+  );
+
+  const side = (
+    <>
+      <RelatedDocsCard
+        docs={relatedRows(
+          r.sourceDocNo && r.sourceDocType && r.sourceDocId
+            ? [
+                {
+                  type: r.sourceDocType,
+                  id: r.sourceDocId,
+                  no: r.sourceDocNo,
+                },
+              ]
+            : [],
+        )}
+      />
       <DocLogCard logs={r.logs} />
     </>
   );
@@ -297,10 +303,10 @@ const CostAdjustDetail: React.FC = () => {
     <div>
       <PageHeader
         title={r.adjustNo}
-        tags={<ReasonPill reason={r.reason} name={r.reasonName} />}
         sub={
           <>
-            所属 {r.periodMonth} · {r.adjustDate} 系统生成
+            {/* 触发原因是类别不是状态，写进说明行（原来页头放橙色标签，像待处理） */}
+            {r.reasonName} · 所属 {r.periodMonth} · {r.adjustDate} 系统生成
             {r.sourceDocNo && (
               <>
                 {' · '}
@@ -313,19 +319,7 @@ const CostAdjustDetail: React.FC = () => {
           </>
         }
       />
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: wide
-            ? 'minmax(0, 2.6fr) minmax(340px, 1fr)'
-            : '1fr',
-          gap: 16,
-          alignItems: 'start',
-        }}
-      >
-        <div style={{ minWidth: 0 }}>{main}</div>
-        <div style={{ minWidth: 0 }}>{side}</div>
-      </div>
+      <DocColumns side={side}>{main}</DocColumns>
     </div>
   );
 };

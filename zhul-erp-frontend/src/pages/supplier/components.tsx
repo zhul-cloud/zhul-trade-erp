@@ -1,4 +1,5 @@
 import React from 'react';
+import { useFormSection } from '@/components/FormSections';
 import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import { attrTone } from '@/theme/palette';
@@ -32,8 +33,12 @@ export const SectionCard: React.FC<{
 }> = ({ title, children }) => {
   const { palette } = useAppTheme();
   const id = `supplier-section-${title}`;
+  // 在编辑页的 FormSections 里时登记为一个分区（详情页复用这张卡时不登记）
+  const anchor = useFormSection<HTMLElement>(title);
   return (
     <section
+      ref={anchor.ref}
+      {...anchor.props}
       className="zhul-card"
       aria-labelledby={id}
       style={{
@@ -54,6 +59,7 @@ export const SectionCard: React.FC<{
         }}
       >
         {title}
+        {anchor.badge}
       </h2>
       {children}
     </section>

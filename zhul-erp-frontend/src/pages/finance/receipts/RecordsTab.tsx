@@ -55,7 +55,7 @@ interface Filters {
 /** 帮助文字：help-texts.md「收款管理」，关键词范围以 search-scope.md 为准 */
 export const RECORDS_HELP = {
   keyword:
-    '可搜：收款单号、平台订单号、付款人、PI 编号、订单编号（只限手动订单和费用订单）、客户名称、简称或联系人',
+    '可搜：收款单号、平台订单号、付款人、PI 编号、\n订单编号（只限手动订单和费用订单）、客户名称、简称或联系人',
   summary:
     '按当前筛选条件计算（只算有效到账），和列表逐笔相加一致；未认领的到账不在这里，见「未认领到账」',
 } as const;
@@ -251,19 +251,22 @@ const RecordsTab: React.FC = () => {
           >
             {formatAmount(r.amount, r.currencyCode)}
           </span>
-          {/* 人民币收款：到账金额按单据币种（抵扣金额），下面标实收人民币（openspec rmb-wallet-receipt） */}
-          {r.rateSource === 6 && r.receivedAmount != null && (
-            <div
-              style={{
-                ...num,
-                fontSize: 12,
-                color: palette.mute,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              人民币收款 {formatAmount(r.receivedAmount, 'CNY')}
-            </div>
-          )}
+          {/* 人民币收款：到账金额按单据币种（抵扣金额），下面标收到的人民币（openspec rmb-wallet-receipt）；
+              和右边「实收人民币」相同时不再重复写（UI-139 C14），那一列已标「人民币收款」 */}
+          {r.rateSource === 6 &&
+            r.receivedAmount != null &&
+            Number(r.receivedAmount) !== Number(r.netAmountCny) && (
+              <div
+                style={{
+                  ...num,
+                  fontSize: 12,
+                  color: palette.mute,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                人民币收款 {formatAmount(r.receivedAmount, 'CNY')}
+              </div>
+            )}
         </>
       ),
     },

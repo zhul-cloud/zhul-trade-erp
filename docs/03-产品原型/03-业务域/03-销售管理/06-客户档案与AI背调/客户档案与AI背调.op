@@ -813,57 +813,115 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "n49",
+                      "id": "n2180",
+                      "name": "文字按钮-补全档案",
                       "width": "fit_content",
                       "height": "fit_content",
                       "layout": "horizontal",
                       "gap": 6.0,
                       "padding": [
                         8.0,
-                        16.0
+                        10.0
                       ],
                       "alignItems": "center",
                       "cornerRadius": 10.0,
-                      "fill": [
-                        {
-                          "type": "solid",
-                          "color": "transparent"
-                        }
-                      ],
-                      "stroke": {
-                        "thickness": 1.0,
-                        "align": "inside",
-                        "fill": [
-                          {
-                            "type": "solid",
-                            "color": "#64748B"
-                          }
-                        ]
-                      },
                       "children": [
                         {
                           "type": "icon_font",
-                          "id": "n50",
-                          "iconFontName": "upload",
+                          "id": "n2181",
+                          "iconFontName": "square-pen",
                           "width": 14.0,
                           "height": 14.0,
                           "fill": [
                             {
                               "type": "solid",
-                              "color": "#CBD5E1"
+                              "color": "#60A5FA"
                             }
                           ]
                         },
                         {
                           "type": "text",
-                          "id": "n51",
+                          "id": "n2182",
                           "width": "fit_content",
                           "height": "fit_content",
-                          "content": "上传报告",
+                          "content": "补全档案",
                           "fontFamily": "Noto Sans SC",
                           "fontSize": 13.0,
                           "fontWeight": 600,
                           "lineHeight": 1.5,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#60A5FA"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n2183",
+                      "name": "文字按钮-AI 背调",
+                      "width": "fit_content",
+                      "height": "fit_content",
+                      "layout": "horizontal",
+                      "gap": 6.0,
+                      "padding": [
+                        8.0,
+                        10.0
+                      ],
+                      "alignItems": "center",
+                      "cornerRadius": 10.0,
+                      "children": [
+                        {
+                          "type": "icon_font",
+                          "id": "n2184",
+                          "iconFontName": "sparkles",
+                          "width": 14.0,
+                          "height": 14.0,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#60A5FA"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "n2185",
+                          "width": "fit_content",
+                          "height": "fit_content",
+                          "content": "AI 背调",
+                          "fontFamily": "Noto Sans SC",
+                          "fontSize": 13.0,
+                          "fontWeight": 600,
+                          "lineHeight": 1.5,
+                          "fill": [
+                            {
+                              "type": "solid",
+                              "color": "#60A5FA"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n2186",
+                      "name": "更多",
+                      "width": 34.0,
+                      "height": 34.0,
+                      "layout": "horizontal",
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "cornerRadius": 17.0,
+                      "children": [
+                        {
+                          "type": "icon_font",
+                          "id": "n2187",
+                          "iconFontName": "ellipsis",
+                          "width": 18.0,
+                          "height": 18.0,
                           "fill": [
                             {
                               "type": "solid",
@@ -875,14 +933,15 @@
                     },
                     {
                       "type": "frame",
-                      "id": "n52",
+                      "id": "n2188",
+                      "name": "主按钮-记一次跟进",
                       "width": "fit_content",
                       "height": "fit_content",
                       "layout": "horizontal",
                       "gap": 6.0,
                       "padding": [
                         8.0,
-                        16.0
+                        10.0
                       ],
                       "alignItems": "center",
                       "cornerRadius": 10.0,
@@ -905,85 +964,23 @@
                       "children": [
                         {
                           "type": "icon_font",
-                          "id": "n53",
-                          "iconFontName": "sparkles",
-                          "width": 14.0,
-                          "height": 14.0,
-                          "fill": [
-                            {
-                              "type": "solid",
-                              "color": "#FFFFFF"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "n54",
-                          "width": "fit_content",
-                          "height": "fit_content",
-                          "content": "AI 背调",
-                          "fontFamily": "Noto Sans SC",
-                          "fontSize": 13.0,
-                          "fontWeight": 600,
-                          "lineHeight": 1.5,
-                          "fill": [
-                            {
-                              "type": "solid",
-                              "color": "#FFFFFF"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "n55",
-                      "width": "fit_content",
-                      "height": "fit_content",
-                      "layout": "horizontal",
-                      "gap": 6.0,
-                      "padding": [
-                        8.0,
-                        16.0
-                      ],
-                      "alignItems": "center",
-                      "cornerRadius": 10.0,
-                      "fill": [
-                        {
-                          "type": "solid",
-                          "color": "transparent"
-                        }
-                      ],
-                      "stroke": {
-                        "thickness": 1.0,
-                        "align": "inside",
-                        "fill": [
-                          {
-                            "type": "solid",
-                            "color": "#64748B"
-                          }
-                        ]
-                      },
-                      "children": [
-                        {
-                          "type": "icon_font",
-                          "id": "n56",
+                          "id": "n2189",
                           "iconFontName": "pencil",
                           "width": 14.0,
                           "height": 14.0,
                           "fill": [
                             {
                               "type": "solid",
-                              "color": "#CBD5E1"
+                              "color": "#FFFFFF"
                             }
                           ]
                         },
                         {
                           "type": "text",
-                          "id": "n57",
+                          "id": "n2190",
                           "width": "fit_content",
                           "height": "fit_content",
-                          "content": "编辑档案",
+                          "content": "记一次跟进",
                           "fontFamily": "Noto Sans SC",
                           "fontSize": 13.0,
                           "fontWeight": 600,
@@ -991,7 +988,7 @@
                           "fill": [
                             {
                               "type": "solid",
-                              "color": "#CBD5E1"
+                              "color": "#FFFFFF"
                             }
                           ]
                         }
@@ -6407,7 +6404,7 @@
               "id": "n386",
               "width": "fill_container",
               "height": "fit_content",
-              "content": "潜力评级（，值不值得跟）计入完整度；经营等级（S/A/B/C，成交后按 RFM 每天计算，可上调或下调一级）不计入完整度，没成交的显示「未成交」。没标「选填」的是核心项，五个模块的核心项全部填好算完成。来源：人工（谁填的）、背调报告（点编号打开报告）、系统（询盘、订单、国家资料推导，不能手改）。模块④决策人在右侧联系人卡片里填。国家外汇管制为「严格」时，标题下方出现橙色提示「{国家}外汇管制严格，注意收款方式」。",
+              "content": "潜力评级（，值不值得跟）计入完整度；经营等级（S/A/B/C，成交后按 RFM 每天计算，可上调或下调一级）不计入完整度，没成交的显示「未成交」。没标「选填」的是核心项，五个模块的核心项全部填好算完成。来源：人工（谁填的）、背调报告（点编号打开报告）、系统（询盘、订单、国家资料推导，不能手改）。模块④决策人在右侧联系人卡片里填。国家外汇管制为「严格」时，标题下方出现橙色提示「{国家}外汇管制严格，注意收款方式」。页头（2026-12-04 更正）：主按钮是最常做的「记一次跟进」，和跟进卡里的按钮打开同一个弹窗；「补全档案」（有缺项时）「AI 背调」为文字按钮，「编辑」「上传报告」「放入公海」「转移」「合并」收进「更多」。没有跟进权限时主按钮依次退到「AI 背调」「编辑」，公海客户只有「认领」。",
               "fontFamily": "Noto Sans SC",
               "fontSize": 12.0,
               "fontWeight": 400,

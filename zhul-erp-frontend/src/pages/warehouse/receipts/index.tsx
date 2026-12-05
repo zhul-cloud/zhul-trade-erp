@@ -20,7 +20,12 @@ import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
-import { auditColumns, COUNTERPARTY_LABEL } from '@/pages/purchase/components';
+import {
+  auditColumns,
+  COUNTERPARTY_LABEL,
+  SupplierPicker,
+  useSupplierName,
+} from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -28,8 +33,10 @@ import {
   ArrivalCell,
   DOC_PATHS,
   distinctOf,
+  ReceiptQtyCell,
   ReceiptStatusPill,
   sub,
+  TrackingCell,
   WAREHOUSE_PATHS,
 } from '../components';
 import {
@@ -53,6 +60,10 @@ const Receipts: React.FC = () => {
   const [pending, setPending] = useState<number>();
   const [keyword, setKeyword] = useState(url.keyword);
   const [query, setQuery] = useState(url.keyword || undefined);
+  // 从供应商详情「在列表中打开」带供应商来时按供应商筛好（待收货、已入库都按它筛），筛选区显示该供应商、可清掉
+  const [supplierId, setSupplierId] = useState(url.supplierId);
+  const [supplierQuery, setSupplierQuery] = useState(url.supplierId);
+  useSupplierName(url.supplierId);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [ships, setShips] = useState<Shipment[]>([]);
@@ -67,7 +78,7 @@ const Receipts: React.FC = () => {
     setLoading(true);
     setError(undefined);
     try {
-      const q = { keyword: query, page, pageSize };
+      const q = { keyword: query, supplierId: supplierQuery, page, pageSize };
       if (tab === 'pending') {
         const res = await receiptApi.pending(q);
         setShips(res.records);
@@ -82,7 +93,7 @@ const Receipts: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [tab, query, page, pageSize]);
+  }, [tab, query, supplierQuery, page, pageSize]);
 
   const refreshCount = useCallback(() => {
     receiptApi
@@ -154,10 +165,7 @@ const Receipts: React.FC = () => {
       key: 'tracking',
       width: 150,
       render: (_, r) => (
-        <div>
-          <b style={{ color: palette.ink }}>{r.carrier || '—'}</b>
-          {r.trackingNo && sub(palette.mute, r.trackingNo)}
-        </div>
+        <TrackingCell carrier={r.carrier} trackingNo={r.trackingNo} />
       ),
     },
     {
@@ -279,21 +287,11 @@ const Receipts: React.FC = () => {
       key: 'qty',
       width: 140,
       render: (_, r) => (
-        <span>
-          <span style={{ color: palette.green }}>{r.qualifiedQty}</span>
-          {' · '}
-          <span style={{ color: r.defectiveQty ? palette.red : palette.mute }}>
-            {r.defectiveQty}
-          </span>
-          {' · '}
-          <span
-            style={{
-              color: r.discrepancyCount ? palette.orange : palette.mute,
-            }}
-          >
-            {r.discrepancyCount}
-          </span>
-        </span>
+        <ReceiptQtyCell
+          qualified={r.qualifiedQty}
+          defective={r.defectiveQty}
+          discrepancies={r.discrepancyCount}
+        />
       ),
     },
     {
@@ -355,6 +353,7 @@ const Receipts: React.FC = () => {
 
   const apply = () => {
     setQuery(keyword.trim() || undefined);
+    setSupplierQuery(supplierId);
     setPage(1);
   };
   const changeTab = (t: Tab) => {
@@ -393,6 +392,8 @@ const Receipts: React.FC = () => {
         onReset={() => {
           setKeyword('');
           setQuery(undefined);
+          setSupplierId(undefined);
+          setSupplierQuery(undefined);
           changeTab('pending');
         }}
       >
@@ -433,6 +434,14 @@ const Receipts: React.FC = () => {
             aria-label="状态"
           />
         </FilterField>
+        <FilterField label="供应商">
+          <SupplierPicker
+            aria-label="供应商"
+            placeholder="全部"
+            value={supplierId}
+            onChange={(id) => setSupplierId(id)}
+          />
+        </FilterField>
       </FilterCard>
       {error ? (
         <ErrorHint message={error} onRetry={load} />
@@ -457,7 +466,7 @@ const Receipts: React.FC = () => {
               scroll={{ x: tableScrollX(shipColumnsSet.columns) }}
               locale={{
                 emptyText: tableEmpty(
-                  query
+                  query || supplierQuery
                     ? '没有匹配的在途发货单；货到了但没有发货单，点「直接收货」'
                     : '没有待收货的发货单；货到了但没有发货单，点「直接收货」',
                   loading,

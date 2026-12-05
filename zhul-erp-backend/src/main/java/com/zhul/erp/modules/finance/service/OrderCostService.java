@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance.service;
 
 import com.zhul.erp.common.utils.MigratedGuard;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.entity.SalesOrderCostSnapshotDO;
 import com.zhul.erp.modules.finance.repository.SalesOrderCostSnapshotMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -509,8 +510,8 @@ public class OrderCostService {
     /** 预计国际运费的来源说明：订单运费、按行金额分到这一行、还没出运的数量（原型 32-11-25反馈 Y1） */
     private static void estimateSources(OrderCostVO vo, SalesOrderDO o, List<SalesOrderFeeDO> fees,
                                         Map<Long, OrderCostCalc.FreightLine> lines) {
-        String feeText = fees.stream().map(f -> f.getFeeName() + " " + o.getCurrencyCode() + " "
-                + OrderCostCalc.money(nz(f.getAmount())).toPlainString()).collect(Collectors.joining("、"));
+        String feeText = fees.stream().map(f -> f.getFeeName() + " "
+                + MoneyText.of(o.getCurrencyCode(), nz(f.getAmount()))).collect(Collectors.joining("、"));
         BigDecimal feeCny = OrderCostCalc.money(sum(fees.stream().map(SalesOrderFeeDO::getAmountCny)));
         for (OrderCostVO.Line l : vo.getLines()) {
             if (l.getEstimatedInternational() == null || l.getEstimatedInternational().signum() <= 0) {
@@ -519,8 +520,8 @@ public class OrderCostService {
             OrderCostCalc.FreightLine fl = lines.get(l.getSoItemId());
             int unshipped = fl == null ? 0 : Math.max(0, fl.quantity() - fl.shippedQty());
             List<OrderCostVO.Source> list = new ArrayList<>();
-            list.add(source("ESTIMATE", null, "预计", l.getEstimatedInternational(), "订单运费 " + feeText + " ≈ CNY "
-                    + feeCny.toPlainString() + "，按行金额分到这一行，" + unshipped + " 个还没出运"));
+            list.add(source("ESTIMATE", null, "预计", l.getEstimatedInternational(), "订单运费 " + feeText + " ≈ "
+                    + MoneyText.of("CNY", feeCny) + "，按行金额分到这一行，" + unshipped + " 个还没出运"));
             list.addAll(l.getSources().getOrDefault("international", List.of()));
             l.getSources().put("international", list);
         }

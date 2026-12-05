@@ -24,6 +24,11 @@ public class PeriodVO {
     private BigDecimal cogsAmount;
     /** 本月成本调整单合计 = 在库 + 销售成本 + 其他出库三部分 */
     private BigDecimal adjustAmount;
+    /**
+     * 本月成本调整单里的在库部分（按调整单所属月份合计）。和上面的 stockAdjustAmount（台账成本调整流水，按业务日期）
+     * 口径不同，正常应相等；不等时前端如实提示（UI-139 第 4 批：原来括号明细拿台账数拼调整单合计，加不上）
+     */
+    private BigDecimal adjustStockAmount;
     private BigDecimal adjustCogsAmount;
     private BigDecimal adjustOtherAmount;
     private String closedByName;

@@ -35,9 +35,6 @@ import {
   updatePositionStatus,
 } from './service';
 
-// 输入时不区分大小写，提交前统一转为大写（与后端校验规则保持一致）
-const CODE_PATTERN = /^[A-Za-z0-9_]{2,32}$/;
-
 const PositionPage: React.FC = () => {
   const pager = usePagination(20);
   const actionRef = useRef<ActionType>(undefined);
@@ -97,10 +94,8 @@ const PositionPage: React.FC = () => {
   const handleFinish = async (
     values: Record<string, unknown>,
   ): Promise<boolean> => {
+    // 岗位编码由后端生成（PS + 主键），创建后不可修改，不随请求提交
     const payload = {
-      code: editRecord
-        ? editRecord.code
-        : (values.code as string)?.toUpperCase(),
       name: values.name as string,
       sort: (values.sort as number) ?? 0,
       status: (values.status as number) ?? 1,
@@ -127,14 +122,15 @@ const PositionPage: React.FC = () => {
   const confirmDanger = useConfirmDanger();
   const checking = useRef(false);
   const columns: ProColumns<PositionItem>[] = [
+    // 首列是名称（和用户、角色一致）；编码是系统生成的，放在后面
     {
       fixed: 'left',
-      title: '岗位编码',
-      dataIndex: 'code',
-      width: 140,
+      title: '岗位名称',
+      dataIndex: 'name',
+      width: 180,
       search: false,
     },
-    { title: '岗位名称', dataIndex: 'name', width: 180, search: false },
+    { title: '岗位编码', dataIndex: 'code', width: 140, search: false },
     { title: '排序', dataIndex: 'sort', width: 80, search: false },
     {
       title: '状态',
@@ -329,30 +325,6 @@ const PositionPage: React.FC = () => {
         onFinish={handleFinish}
         modalProps={{ destroyOnHidden: true, maskClosable: false }}
       >
-        {editRecord ? (
-          <div style={{ marginBottom: 24 }}>
-            <div style={{ fontSize: 13, marginBottom: 8 }}>岗位编码</div>
-            <Input disabled value={editRecord.code} />
-          </div>
-        ) : (
-          <ProFormText
-            name="code"
-            label="岗位编码"
-            placeholder="大写字母、数字、下划线，2~32字符"
-            fieldProps={{
-              maxLength: 32,
-              style: { textTransform: 'uppercase' },
-            }}
-            rules={[
-              { required: true, message: '请输入岗位编码' },
-              {
-                pattern: CODE_PATTERN,
-                message: '编码仅支持大写字母、数字和下划线，长度2~32位',
-              },
-            ]}
-          />
-        )}
-
         <ProFormText
           name="name"
           label="岗位名称"
@@ -367,6 +339,9 @@ const PositionPage: React.FC = () => {
             },
           ]}
         />
+
+        {/* 编码由系统生成：新增时不显示，编辑时只读 */}
+        {editRecord && <ProFormText name="code" label="岗位编码" readonly />}
 
         <ProFormDigit
           name="sort"

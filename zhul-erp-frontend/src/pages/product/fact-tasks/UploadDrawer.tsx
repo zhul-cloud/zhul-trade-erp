@@ -13,13 +13,11 @@ import {
   Switch,
   Table,
   Tooltip,
-  Upload,
 } from 'antd';
 import {
   CircleCheck,
   CircleX,
   FileText,
-  Inbox,
   Pencil,
   UploadIcon,
 } from 'lucide-react';
@@ -27,7 +25,9 @@ import { Callout } from '@/components/Callout';
 import { MONO_FONT } from '@/theme/fonts';
 import '@ant-design/x-markdown/es/XMarkdown/index.css';
 import React, { useEffect, useState } from 'react';
+import { Dropzone } from '@/components/Dropzone';
 import { tableEmpty } from '@/components/EmptyState';
+import { ReasonButton } from '@/components/ReasonButton';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
@@ -405,7 +405,8 @@ export const UploadDrawer: React.FC<{
       mask={{ closable: false }}
       open={open}
       onClose={close}
-      size="min(1240px, 96vw)"
+      // 选文件时只有拖放区和说明，用窄抽屉（原先 1240 宽、大片空白）；解析出预览后再放宽（UI-139）
+      size={previews.length || result ? 'min(1240px, 96vw)' : 720}
       destroyOnHidden
       title={
         result
@@ -459,8 +460,11 @@ export const UploadDrawer: React.FC<{
             )}
             <span style={{ flex: 1 }} />
             <Button onClick={close}>取消</Button>
-            <Tooltip
-              title={
+            <ReasonButton
+              type="primary"
+              loading={loading}
+              disabled={confirmable === 0}
+              disabledReason={
                 canConfirm
                   ? undefined
                   : ai
@@ -469,17 +473,11 @@ export const UploadDrawer: React.FC<{
                       ? '需要「商品内容维护」和「营销内容维护」两个权限'
                       : `没有「${entry === 'facts' ? '商品内容维护' : '营销内容维护'}」权限`
               }
+              onClick={confirm}
             >
-              <Button
-                type="primary"
-                loading={loading}
-                disabled={!canConfirm || confirmable === 0}
-                onClick={confirm}
-              >
-                {combined ? '写入并自动审核' : '写入'} {confirmable}{' '}
-                {previews.length > files.length ? '项' : '个文件'}
-              </Button>
-            </Tooltip>
+              {combined ? '写入并自动审核' : '写入'} {confirmable}{' '}
+              {previews.length > files.length ? '项' : '个文件'}
+            </ReasonButton>
           </div>
         ) : null
       }
@@ -552,17 +550,16 @@ export const UploadDrawer: React.FC<{
             <div key={title} style={{ display: 'grid', gap: 8 }}>
               <div style={{ fontWeight: 600 }}>{title}</div>
               <div>
-                <Upload.Dragger
+                <Dropzone
+                  compact
                   multiple
                   accept=".md,.markdown,.txt"
-                  showUploadList={false}
                   beforeUpload={(f, list) => {
                     if (f === list[list.length - 1]) pickInto(set)(list);
                     return false;
                   }}
-                >
-                  <p className="ant-upload-text">点击或拖入 Markdown 文件</p>
-                </Upload.Dragger>
+                  title="点击或拖入 Markdown 文件"
+                />
               </div>
               {picks.map((f) => (
                 <div
@@ -601,30 +598,25 @@ export const UploadDrawer: React.FC<{
         </div>
       ) : previews.length === 0 ? (
         <div>
-          <Upload.Dragger
+          <Dropzone
             multiple
             accept=".md,.markdown,.txt"
-            showUploadList={false}
-            disabled={loading}
             beforeUpload={(_, list) => {
               // 多选时每个文件都会回调一次，只在最后一个处理整批
               if (_ === list[list.length - 1]) pick(list);
               return false;
             }}
-          >
-            <p className="ant-upload-drag-icon">
-              <Inbox size="1em" />
-            </p>
-            <p className="ant-upload-text">
-              {loading ? '正在解析…' : '点击或拖入 Markdown 文件'}
-            </p>
-            <p className="ant-upload-hint">
-              {entry === 'facts'
-                ? '按《商品内容规范 v2》的资料包；旧格式资料包和商品资料文件（Markdown）也能上传。营销包请到运营管理 → 营销任务上传。'
-                : '按《商品内容规范 v2》的营销包：一个文件可以包含关键词库、多个平台和「独立站俄文」，按项预览、按项写入；单独的俄文文件只写独立站。旧格式营销包也能上传。资料包请到运营管理 → 资料任务上传。'}
-              一次最多 50 个，每个不超过 1MB
-            </p>
-          </Upload.Dragger>
+            busyText={loading ? '正在解析…' : undefined}
+            title="点击或拖入 Markdown 文件"
+            hint={
+              <>
+                {entry === 'facts'
+                  ? '按《商品内容规范 v2》的资料包；旧格式资料包和商品资料文件（Markdown）也能上传。营销包请到运营管理 → 营销任务上传。'
+                  : '按《商品内容规范 v2》的营销包：一个文件可以包含关键词库、多个平台和「独立站俄文」，按项预览、按项写入；单独的俄文文件只写独立站。旧格式营销包也能上传。资料包请到运营管理 → 资料任务上传。'}
+                一次最多 50 个，每个不超过 1MB
+              </>
+            }
+          />
           <Callout style={{ marginTop: 16 }}>
             <div style={{ fontWeight: 600, color: palette.ink }}>
               上传后先解析预览，确认后才写入

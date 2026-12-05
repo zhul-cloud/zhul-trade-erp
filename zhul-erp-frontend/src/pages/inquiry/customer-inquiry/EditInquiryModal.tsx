@@ -11,9 +11,10 @@ import {
   Upload,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { CloudUpload, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import ChunkUploadList, { useChunkUploads } from '@/components/ChunkUploadList';
+import { Dropzone } from '@/components/Dropzone';
 import { formatSize, Pill } from '@/pages/crm/opportunity/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
@@ -284,17 +285,14 @@ const EditInquiryModal: React.FC<{
                 setKept((prev) => prev.filter((p) => p.id !== a.id)),
               ),
             )}
-            <Upload.Dragger
+            <Dropzone
+              compact
               multiple
               accept={ATTACHMENT_ACCEPT}
-              showUploadList={false}
               beforeUpload={beforeUpload}
-            >
-              <span style={{ color: palette.sub }}>
-                <CloudUpload size="1em" style={{ color: palette.link }} />{' '}
-                上传附件（单个不超过 500MB，合计不超过 2GB）
-              </span>
-            </Upload.Dragger>
+              title="点击或拖入附件"
+              hint="单个不超过 500MB，合计不超过 2GB"
+            />
             <ChunkUploadList
               items={uploads.items}
               onResume={uploads.resume}

@@ -13,7 +13,6 @@ import {
 } from 'antd';
 import {
   ArrowRight,
-  Check,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -29,6 +28,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { MethodCards, WizardSteps } from '@/components/CreateMethod';
 import FieldLabel from '@/components/FieldLabel';
 import {
   CustomerTypePill,
@@ -38,7 +38,6 @@ import {
 } from '@/pages/inquiry/shared/components';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
-import { choiceCard } from '@/theme/selection';
 import { formatAmount } from '@/utils/format';
 import {
   type BatchCreateResult,
@@ -52,6 +51,8 @@ import {
 } from './service';
 
 type Mode = 'inquiry' | 'items';
+/** 向导两步：与新建销售订单同一个步骤指示（WizardSteps） */
+const STEPS = ['选择报价方式', '选择询盘或型号'];
 
 const READY = 6;
 const SOURCING = 5;
@@ -926,102 +927,6 @@ export const PickItemsPanel: React.FC<{
 
 // ---------------------------------------------------------------- 选择报价形式
 
-const ModeCard: React.FC<{
-  active: boolean;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  points: string[];
-  onClick: () => void;
-}> = ({ active, icon, title, description, points, onClick }) => {
-  const { palette } = useAppTheme();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        all: 'unset',
-        display: 'flex',
-        gap: 14,
-        padding: 20,
-        borderRadius: 14,
-        cursor: 'pointer',
-        ...choiceCard(palette, active, { bg: palette.inset }),
-        transition: 'border-color 150ms ease-out, box-shadow 150ms ease-out',
-      }}
-    >
-      <span
-        className="zhul-card"
-        style={{
-          width: 44,
-          height: 44,
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: active ? palette.link : palette.sub,
-          fontSize: 20,
-          flex: 'none',
-        }}
-      >
-        {icon}
-      </span>
-      <span style={{ flex: 1 }}>
-        <span
-          style={{
-            display: 'block',
-            fontSize: 16,
-            fontWeight: 600,
-            color: palette.ink,
-          }}
-        >
-          {title}
-        </span>
-        <span
-          style={{
-            display: 'block',
-            color: palette.sub,
-            fontSize: 13,
-            margin: '4px 0 10px',
-          }}
-        >
-          {description}
-        </span>
-        {points.map((p) => (
-          <span
-            key={p}
-            style={{
-              display: 'block',
-              fontSize: 13,
-              color: palette.sub,
-              lineHeight: '24px',
-            }}
-          >
-            <Check
-              size="1em"
-              style={{
-                color: active ? palette.green : palette.mute,
-                marginRight: 8,
-              }}
-            />
-            {p}
-          </span>
-        ))}
-      </span>
-      <span
-        aria-hidden
-        style={{
-          width: 16,
-          height: 16,
-          borderRadius: 8,
-          border: `2px solid ${active ? palette.link : palette.control}`,
-          background: active ? palette.link : 'transparent',
-          flex: 'none',
-        }}
-      />
-    </button>
-  );
-};
-
 // ---------------------------------------------------------------- 抽屉
 
 const BATCH_LIMIT = 20;
@@ -1297,11 +1202,7 @@ const NewQuotationModal: React.FC<{
             </span>
             <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
               <Button onClick={onClose}>取消</Button>
-              <Button
-                type="primary"
-                icon={<ArrowRight size="1em" />}
-                onClick={() => setStep('pick')}
-              >
+              <Button type="primary" onClick={() => setStep('pick')}>
                 下一步
               </Button>
             </span>
@@ -1374,51 +1275,64 @@ const NewQuotationModal: React.FC<{
           }}
         />
       ) : step === 'choose' ? (
-        <div style={{ display: 'grid', gap: 16 }}>
-          <ModeCard
-            active={mode === 'inquiry'}
-            icon={<Inbox size="1em" />}
-            title="按询盘报价"
-            description="从还没报价的询盘里选，带入询盘里全部已回价的型号。适合把待报价的询盘一个个报掉。"
-            points={[
-              '可报价的询盘排在最前，其次是询价中',
-              '同一客户的多个询盘可以一次各生成一张，也可以合并成一张',
-              '询价中的询盘先报已回价的型号，其余回价后再报',
+        <>
+          <WizardSteps steps={STEPS} current={1} />
+          <MethodCards<Mode>
+            label="报价方式"
+            value={mode}
+            onChange={setMode}
+            options={[
+              {
+                key: 'inquiry',
+                icon: <Inbox size="1em" />,
+                title: '按询盘报价',
+                description:
+                  '从还没报价的询盘里选，带入询盘里全部已回价的型号。适合把待报价的询盘一个个报掉。',
+                points: [
+                  '可报价的询盘排在最前，其次是询价中',
+                  '同一客户的多个询盘可以一次各生成一张，也可以合并成一张',
+                  '询价中的询盘先报已回价的型号，其余回价后再报',
+                ],
+              },
+              {
+                key: 'items',
+                icon: <List size="1em" />,
+                title: '挑选型号报价',
+                description:
+                  '先选客户，再从他的多个询盘里挑型号组合成一张报价单。适合客户只要其中几个型号，或要跨询盘合并。',
+                points: [
+                  '按型号或询盘编号搜索',
+                  '询盘多时分批加载、折叠展示',
+                  '已报过、已在草稿里的型号会提示',
+                ],
+              },
             ]}
-            onClick={() => setMode('inquiry')}
           />
-          <ModeCard
-            active={mode === 'items'}
-            icon={<List size="1em" />}
-            title="挑选型号报价"
-            description="先选客户，再从他的多个询盘里挑型号组合成一张报价单。适合客户只要其中几个型号，或要跨询盘合并。"
-            points={[
-              '按型号或询盘编号搜索',
-              '询盘多时分批加载、折叠展示',
-              '已报过、已在草稿里的型号会提示',
-            ]}
-            onClick={() => setMode('items')}
-          />
-        </div>
-      ) : mode === 'inquiry' ? (
-        <ByInquiryPanel
-          selected={inquiries}
-          onChange={setInquiries}
-          onOpenDraft={(qid) => {
-            onClose();
-            history.push(`/quotation/quotations/${qid}`);
-          }}
-        />
+        </>
       ) : (
-        <PickItemsPanel
-          customer={customer}
-          onCustomer={(c) => {
-            setCustomer(c);
-            setItems(new Map());
-          }}
-          selected={items}
-          onChange={setItems}
-        />
+        <>
+          <WizardSteps steps={STEPS} current={2} />
+          {mode === 'inquiry' ? (
+            <ByInquiryPanel
+              selected={inquiries}
+              onChange={setInquiries}
+              onOpenDraft={(qid) => {
+                onClose();
+                history.push(`/quotation/quotations/${qid}`);
+              }}
+            />
+          ) : (
+            <PickItemsPanel
+              customer={customer}
+              onCustomer={(c) => {
+                setCustomer(c);
+                setItems(new Map());
+              }}
+              selected={items}
+              onChange={setItems}
+            />
+          )}
+        </>
       )}
     </Drawer>
   );

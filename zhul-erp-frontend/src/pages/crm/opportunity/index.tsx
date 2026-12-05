@@ -204,10 +204,12 @@ const OpportunityPage: React.FC = () => {
       width: 260,
       render: (_, r) => (
         <div style={{ minWidth: 0 }}>
+          {/* 客户名可跳客户详情，并能返回（UI-139） */}
           <CustomerCell
             name={r.customerName}
             country={r.country}
             contact={r.customerContact}
+            href={r.customerId ? `/customer/list/${r.customerId}` : undefined}
           />
           {r.customerNameMissing && (
             <div style={{ marginTop: 4 }}>

@@ -85,7 +85,9 @@ const newKey = () =>
 const SectionLabel: React.FC<{
   children: React.ReactNode;
   required?: boolean;
-}> = ({ children, required }) => {
+  /** 弹窗内容第一行：上边距取 0，不在标题下多出一截空白 */
+  first?: boolean;
+}> = ({ children, required, first }) => {
   const { palette } = useAppTheme();
   return (
     <div
@@ -93,7 +95,7 @@ const SectionLabel: React.FC<{
         fontSize: 13,
         fontWeight: 600,
         color: palette.ink,
-        margin: '14px 0 6px',
+        margin: first ? '0 0 6px' : '14px 0 6px',
       }}
     >
       {required && <span style={{ color: palette.red }}>* </span>}
@@ -101,6 +103,9 @@ const SectionLabel: React.FC<{
     </div>
   );
 };
+
+/** 卡点「无回复」的编码（后端 SOP 卡点字典 NO_RESPONSE），由客户情况「没回复」带出 */
+const NO_REPLY_BLOCKER = 'NO_RESPONSE';
 
 /** 单据超过这个数时默认只显示前几张 */
 const DOC_FOLD = 5;
@@ -246,6 +251,13 @@ const RecordFollowupModal: React.FC<{
   const mixedBlocked =
     mixed && selected.some((d) => ANSWER_STAGES.includes(d.stageCode));
   const blockers = useBlockers(item?.board ?? BOARD_SALES);
+  /**
+   * 「没回复」只保留一个入口（UI-139：快捷词、客户情况、卡点「无回复」三处同一件事，不知道点哪个）：
+   * 客户情况勾「没回复」或点快捷「没回复」时，卡点自动选「无回复」；卡点里不再单列（已选中时仍显示，便于取消）
+   */
+  const noReplyBlocker = blockers.find(
+    (b) => b.code === NO_REPLY_BLOCKER,
+  )?.code;
   const kind = mixed ? 'general' : stageKind(item);
   const pickDocs = (list: FollowupItem[]) => {
     setDocs(list);
@@ -379,6 +391,9 @@ const RecordFollowupModal: React.FC<{
     setSummary(res.summary ?? '');
     if (res.situation) setSituation(res.situation);
     if (res.blockerCode) setBlocker(res.blockerCode);
+    // 和快捷词、勾选同一条联动：整理出「没回复」又没给卡点时，卡点带上「无回复」
+    else if (res.situation && res.situation & SITUATION.NO_REPLY)
+      setBlocker((b) => b ?? noReplyBlocker);
     setNextOptions(res.nextActions ?? []);
     setSuggestions(res.profileSuggestions ?? []);
     setTruncated(!!res.truncated);
@@ -452,6 +467,7 @@ const RecordFollowupModal: React.FC<{
   const quick = (kind: 'noReply' | 'sent' | 'compare') => {
     if (kind === 'noReply') {
       setSituation(SITUATION.NO_REPLY);
+      setBlocker((b) => b ?? noReplyBlocker);
       // 下一步按该阶段 SOP 默认动作填入，没有时用当前的系统提醒
       const fallback =
         item?.sopHint ||
@@ -672,7 +688,12 @@ const RecordFollowupModal: React.FC<{
           </div>
         }
       >
-        {/* 客户与单据 */}
+        {/* 客户与单据：要选客户时加「客户」标签和必填星号（UI-139） */}
+        {!target?.customerId && !target?.item && (
+          <SectionLabel required first>
+            客户
+          </SectionLabel>
+        )}
         <div
           style={{
             display: 'flex',
@@ -686,6 +707,7 @@ const RecordFollowupModal: React.FC<{
               status={errs.status('customer')}
               showSearch={{ filterOption: false, onSearch: searchCustomer }}
               placeholder="搜索客户名称"
+              aria-label="客户"
               style={{ width: 320 }}
               value={customerId}
               options={customerOptions}
@@ -863,24 +885,38 @@ const RecordFollowupModal: React.FC<{
                 (o) => o.value,
               )}
               options={SITUATION_OPTIONS}
-              onChange={(vals) =>
-                setSituation((vals as number[]).reduce((a, b) => a | b, 0))
-              }
+              onChange={(vals) => {
+                const next = (vals as number[]).reduce((a, b) => a | b, 0);
+                const on = !!(next & SITUATION.NO_REPLY);
+                if (on !== !!(situation & SITUATION.NO_REPLY))
+                  setBlocker((cur) =>
+                    on
+                      ? (cur ?? noReplyBlocker)
+                      : cur === NO_REPLY_BLOCKER
+                        ? undefined
+                        : cur,
+                  );
+                setSituation(next);
+              }}
             />
 
             {/* 卡点 */}
             <SectionLabel>主要卡点（单选，可不选）</SectionLabel>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {blockers.map((b) => (
-                <Tag.CheckableTag
-                  key={b.code}
-                  checked={blocker === b.code}
-                  onChange={(c) => setBlocker(c ? b.code : undefined)}
-                  style={chip(blocker === b.code)}
-                >
-                  {b.name}
-                </Tag.CheckableTag>
-              ))}
+              {blockers
+                .filter(
+                  (b) => b.code !== NO_REPLY_BLOCKER || blocker === b.code,
+                )
+                .map((b) => (
+                  <Tag.CheckableTag
+                    key={b.code}
+                    checked={blocker === b.code}
+                    onChange={(c) => setBlocker(c ? b.code : undefined)}
+                    style={chip(blocker === b.code)}
+                  >
+                    {b.name}
+                  </Tag.CheckableTag>
+                ))}
             </div>
           </>
         )}

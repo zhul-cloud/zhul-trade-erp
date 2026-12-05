@@ -19,8 +19,10 @@ import {
   ScanLine,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { tableEmpty } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
+import { ReasonButton } from '@/components/ReasonButton';
 import { rowAlert } from '@/components/RowAlert';
 import { useAppTheme } from '@/theme/AppTheme';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -551,12 +553,10 @@ const PasteQuoteModal: React.FC<{
           </>
         ) : aiOn ? (
           <>
-            <Button
+            <ReasonButton
               loading={busy}
-              disabled={
-                !canParse || !!aiRun || text.trim().length > RULE_RAW_MAX
-              }
-              title={
+              disabled={!canParse || !!aiRun}
+              disabledReason={
                 text.trim().length > RULE_RAW_MAX
                   ? `按规则识别最多 ${RULE_RAW_MAX} 字`
                   : undefined
@@ -564,7 +564,7 @@ const PasteQuoteModal: React.FC<{
               onClick={parse}
             >
               按规则识别
-            </Button>
+            </ReasonButton>
             <Button
               type="primary"
               icon={<Bot size="1em" />}
@@ -736,18 +736,10 @@ const PasteQuoteModal: React.FC<{
             </div>
           )}
           {common && !aiMode && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                background: palette.inset,
-                color: palette.sub,
-                fontSize: 12,
-              }}
-            >
-              <Info size="1em" /> 整段说明「{common}
+            <Callout>
+              整段说明「{common}
               」：已套用到没写明含税、货况、货期的行，原文写进每行备注。
-            </div>
+            </Callout>
           )}
           <Table<Row>
             rowKey="key"

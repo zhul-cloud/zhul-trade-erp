@@ -1730,10 +1730,10 @@ export const PayablePanel: React.FC<{
             登记垫付
           </Button>
         )}
+        {/* 卡内按钮用次按钮：页头（如采购订单「登记发货」）才放主按钮（UI-139 C8） */}
         {open && access['finance:payment:register'] && (
           <Button
             size="small"
-            type="primary"
             icon={<Plus size="1em" />}
             onClick={() => setDrawer(-1)}
           >

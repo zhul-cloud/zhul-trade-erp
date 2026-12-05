@@ -357,7 +357,7 @@ export const ForwarderDrawer: React.FC<{
             </Form.Item>
           </div>
           <Form.Item name="accounts" label="收款账户（选填）">
-            <AccountListEditor supplierName={name} />
+            <AccountListEditor supplierName={name} subjectLabel="货代" />
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea maxLength={500} autoSize={{ minRows: 2 }} />

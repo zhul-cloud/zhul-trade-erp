@@ -1,4 +1,4 @@
-import { history, Link, useLocation } from '@umijs/max';
+import { history, useLocation } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Checkbox, DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -6,6 +6,7 @@ import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
+import SourceNos from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
@@ -164,12 +165,13 @@ const MovesPage: React.FC = () => {
         const href = docHref(r.docType, r.docId);
         return (
           <div>
-            {href ? (
+            {/* 单号用公共 SourceNos，与其他单据列表同一写法（UI-139） */}
+            {v ? (
               <CopyText text={v}>
-                <Link to={href}>{v}</Link>
+                <SourceNos refs={[{ no: v, href: href ?? undefined }]} />
               </CopyText>
             ) : (
-              v || '—'
+              <SourceNos refs={[]} />
             )}
             {r.targetNo && (
               <div style={{ fontSize: 12, color: palette.mute }}>

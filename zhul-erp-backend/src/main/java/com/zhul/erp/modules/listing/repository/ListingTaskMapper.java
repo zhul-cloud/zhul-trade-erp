@@ -2,6 +2,7 @@ package com.zhul.erp.modules.listing.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.zhul.erp.modules.listing.entity.ListingTaskDO;
+import com.zhul.erp.modules.media.repository.MediaItemMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -26,9 +27,9 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
     /** 这家公司有通过视频的商品（主商品 ID） */
     String VIDEO_PRODUCTS = "SELECT COALESCE(vp.merged_into_id, v.product_id) " + VIDEO_FROM + "AND v.tenant_id = #{tenantId}";
 
-    /** 本型号有用于发品的素材 */
+    /** 本型号有用于发品的素材（与素材库「用于发品 N」同一条件 MediaItemMapper.LISTING_USABLE；子查询内列名按 media_item 解析） */
     String HAS_OWN = "EXISTS (SELECT 1 FROM media_item m WHERE m.tenant_id = l.tenant_id AND m.asset_key = l.asset_key "
-            + "AND m.for_listing = 1 AND m.kind IN (1, 2) AND m.deleted_at IS NULL)";
+            + "AND " + MediaItemMapper.LISTING_USABLE + " AND m.deleted_at IS NULL)";
 
     String NEED_MEDIA = "(l.status = 1 AND l.ref_model = '' AND NOT " + HAS_OWN + ")";
     /** 内容有更新：营销内容在发布后重新写入过；或独立站按上次发布快照比较有差异（SiteOutdatedService 写入 site_outdated） */

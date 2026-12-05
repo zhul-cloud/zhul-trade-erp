@@ -12,9 +12,10 @@ import {
   Table,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Info, Receipt } from 'lucide-react';
+import { Receipt } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
+import { Callout } from '@/components/Callout';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -137,7 +138,6 @@ export const PriceModal: React.FC<{
   onDone: (price: number) => void;
 }> = ({ open, price, onClose, onDone }) => {
   const { message } = App.useApp();
-  const { palette } = useAppTheme();
   const [value, setValue] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -180,22 +180,9 @@ export const PriceModal: React.FC<{
         aria-label="计件单价"
       />
       {errs.error('price')}
-      <div
-        style={{
-          marginTop: 12,
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: palette.inset,
-          display: 'flex',
-          gap: 6,
-          alignItems: 'center',
-          fontSize: 13,
-          color: palette.mute,
-        }}
-      >
-        <Info size={14} aria-hidden />
+      <Callout style={{ marginTop: 12 }}>
         只影响之后审核通过的任务；已记下的计件按原价
-      </div>
+      </Callout>
     </Modal>
   );
 };

@@ -57,6 +57,10 @@ export const Pill: React.FC<{
     info: { fg: palette.info, bg: palette.infoSoft },
   };
   const c = colors[tone];
+  // 只有文字（含拼接的多段文字）时包一层，省略号才生效；带图标的保持原样，图标与文字的间距由 gap 管
+  const textOnly = React.Children.toArray(children).every(
+    (x) => typeof x === 'string' || typeof x === 'number',
+  );
   return (
     <span
       title={title}
@@ -74,11 +78,20 @@ export const Pill: React.FC<{
         color: c.fg,
         background: c.bg,
         whiteSpace: 'nowrap',
-        // 不超出所在单元格；里面放 EllipsisText 时长文字省略
+        // 不超出所在单元格；纯文字放不下时在底色里省略，不溢出底色（UI-139 收款账户「对私 · 支付宝」）
         maxWidth: '100%',
+        overflow: 'hidden',
       }}
     >
-      {children}
+      {textOnly ? (
+        <span
+          style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+        >
+          {children}
+        </span>
+      ) : (
+        children
+      )}
     </span>
   );
 };

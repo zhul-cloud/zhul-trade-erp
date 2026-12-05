@@ -3,6 +3,7 @@ package com.zhul.erp.modules.finance.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.dto.SaveVoucherAccountsRequest;
 import com.zhul.erp.modules.finance.dto.SaveVoucherBankAccountsRequest;
 import com.zhul.erp.modules.finance.dto.VoucherBankAccountVO;
@@ -1162,7 +1163,7 @@ public class VoucherService {
                     .substring(0, 16) + " 导出，重复导入会在 T+ 里重复记账");
         }
         if (d.getRecon().getDiff().signum() != 0) {
-            reasons.add("凭证与库存账核对差 " + d.getRecon().getDiff().toPlainString());
+            reasons.add("凭证与库存账核对差 " + MoneyText.of(CNY, d.getRecon().getDiff()));
         }
         if (!reasons.isEmpty() && !confirmed) {
             throw BizException.of("VOUCHER_EXPORT_CONFIRM", String.join("；", reasons), Map.of("reasons", reasons));

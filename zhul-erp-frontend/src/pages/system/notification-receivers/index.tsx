@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { Card } from '@/pages/inquiry/shared/components';
@@ -20,6 +21,9 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { ATTR_TONE, type Palette, type ThemeMode } from '@/theme/palette';
 
 type User = { id: number; name: string };
+
+/** 保存成功与「已移除 X 撤销」共用一个提示 key，后者覆盖前者 */
+const SAVE_MSG_KEY = 'receiver-save';
 
 const postStyle = (post: string, p: Palette, mode: ThemeMode) => {
   if (post === 'RECEIVER') {
@@ -38,13 +42,18 @@ const PostCard: React.FC<{
   data: ReceiverPost;
   candidates: User[];
   canEdit: boolean;
-  onSave: (poBuyer: boolean, userIds: number[]) => Promise<void>;
+  /** 保存成功返回 true；失败时已提示原因 */
+  onSave: (poBuyer: boolean, userIds: number[]) => Promise<boolean>;
 }> = ({ data, candidates, canEdit, onSave }) => {
   const { palette, mode } = useAppTheme();
+  const { message } = App.useApp();
+  const confirmDanger = useConfirmDanger();
   const [adding, setAdding] = useState(false);
   const [specified, setSpecified] = useState(!data.poBuyer);
   const isReceiver = data.post === 'RECEIVER';
   const byBuyer = isReceiver && !specified;
+  /** 收货人切到「指定的人」但还没添加人：只是界面上的选择，后台仍按采购员发送，添加第一个人时才保存 */
+  const pendingSpecified = isReceiver && specified && data.poBuyer;
   const ids = data.users.map((u) => u.id);
   const s = postStyle(data.post, palette, mode);
 
@@ -53,6 +62,57 @@ const PostCard: React.FC<{
   const add = async (id: number) => {
     setAdding(false);
     await onSave(false, [...ids, id]);
+  };
+
+  const switchMode = async (v: string) => {
+    if (v === 'buyer') {
+      // 还没保存过「指定的人」时只是切回界面，后台本来就按采购员发送
+      if (data.poBuyer) setSpecified(false);
+      else await onSave(true, []);
+      return;
+    }
+    // 按采购员发送时后台没有名单：先只切界面，添加第一个人时再保存，免得保存一个空名单让通知停发
+    setSpecified(true);
+  };
+
+  /** 移除接收人：最后一人先确认（移除后这类通知停发），其余直接保存并给「撤销」 */
+  const remove = (u: User) => {
+    const rest = ids.filter((x) => x !== u.id);
+    if (rest.length === 0) {
+      confirmDanger({
+        title: `移除「${u.name}」？`,
+        content: isReceiver
+          ? `这是「${data.postName}」最后一位接收人，移除后下面这些通知会停发。如果想让采购员自己接收，改选「采购订单的采购员」。`
+          : `这是「${data.postName}」最后一位接收人，移除后下面这些通知会停发，直到再添加接收人。`,
+        okText: '移除并停发',
+        onOk: () => onSave(false, rest),
+      });
+      return;
+    }
+    onSave(false, rest).then((ok) => {
+      if (!ok) return;
+      // 用保存提示的同一个 key 覆盖「已保存」，不叠两条；撤销按移除当时的名单恢复，期间另做的改动会被覆盖
+      message.open({
+        key: SAVE_MSG_KEY,
+        type: 'success',
+        duration: 6,
+        content: (
+          <span>
+            已移除{u.name}{' '}
+            <button
+              type="button"
+              className="zhul-link"
+              onClick={() => {
+                message.destroy(SAVE_MSG_KEY);
+                onSave(false, ids);
+              }}
+            >
+              撤销
+            </button>
+          </span>
+        ),
+      });
+    });
   };
 
   return (
@@ -82,13 +142,7 @@ const PostCard: React.FC<{
           style={{ marginTop: 16 }}
           disabled={!canEdit}
           value={specified ? 'users' : 'buyer'}
-          onChange={(v) => {
-            if (v === 'buyer') {
-              onSave(true, []);
-            } else {
-              setSpecified(true);
-            }
-          }}
+          onChange={(v) => switchMode(String(v))}
           options={[
             { label: '采购订单的采购员', value: 'buyer' },
             { label: '指定的人', value: 'users' },
@@ -102,19 +156,25 @@ const PostCard: React.FC<{
         </div>
       ) : (
         <>
-          {ids.length === 0 && (
-            <div
-              style={{
-                marginTop: 16,
-                padding: '8px 12px',
-                borderRadius: 8,
-                fontSize: 13,
-                color: palette.orange,
-                background: palette.orangeSoft,
-              }}
-            >
-              <TriangleAlert size="1em" /> 还没有接收人，这些通知不会发出
+          {pendingSpecified ? (
+            <div style={{ marginTop: 12, fontSize: 13, color: palette.mute }}>
+              添加第一个人后生效；在此之前仍按采购订单的采购员发送
             </div>
+          ) : (
+            ids.length === 0 && (
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  fontSize: 13,
+                  color: palette.orange,
+                  background: palette.orangeSoft,
+                }}
+              >
+                <TriangleAlert size="1em" /> 还没有接收人，这些通知不会发出
+              </div>
+            )
           )}
           <div
             style={{
@@ -155,16 +215,21 @@ const PostCard: React.FC<{
                 </span>
                 {u.name}
                 {canEdit && (
-                  <X
-                    size="1em"
+                  // 真按钮：键盘能聚焦，点击区 24×24（原来是 10px 的图标）
+                  <Button
+                    type="text"
+                    size="small"
+                    shape="circle"
                     aria-label={`移除 ${u.name}`}
-                    style={{ fontSize: 10, color: palette.mute }}
-                    onClick={() =>
-                      onSave(
-                        false,
-                        ids.filter((x) => x !== u.id),
-                      )
-                    }
+                    icon={<X size={14} />}
+                    style={{
+                      width: 24,
+                      minWidth: 24,
+                      height: 24,
+                      marginRight: -4,
+                      color: palette.mute,
+                    }}
+                    onClick={() => remove(u)}
                   />
                 )}
               </span>
@@ -259,12 +324,18 @@ const NotificationReceivers: React.FC = () => {
 
   useOnReactivate(load);
 
-  const save = async (post: string, poBuyer: boolean, userIds: number[]) => {
+  const save = async (
+    post: string,
+    poBuyer: boolean,
+    userIds: number[],
+  ): Promise<boolean> => {
     try {
       setPosts(await receiverApi.save(post, { poBuyer, userIds }));
-      message.success('已保存');
+      message.success({ content: '已保存', key: SAVE_MSG_KEY });
+      return true;
     } catch (e) {
       message.error(readBizError(e).message);
+      return false;
     }
   };
 

@@ -199,6 +199,25 @@ class MediaLibraryContractTest extends TenantContractSupport {
     }
 
     @Test
+    void listingCount_countsOnlyImagesAndVideos_sameAsListingTask() throws Exception {
+        loginAsAdmin("it_media_admin");
+        String admin = token("it_media_admin", T);
+        long image = item("LC-1", 9, 1, 1);
+        // 文件不能用于发品（flag 拒绝）；历史数据里即使标了，也不算发品素材，与发品任务的「素材待补」同口径
+        long file = item("LC-1", 9, 3, 1);
+        jdbc.update("update media_item set for_listing = 1 where id in (?, ?)", image, file);
+        JsonNode row = ok(call(json(post(API + "/models/page"), "{\"keyword\":\"LC-1\"}"), admin)).path("records").get(0);
+        assertEquals(1, row.path("listingCount").asInt());
+
+        jdbc.update("update media_item set for_listing = 0 where id = ?", image);
+        assertEquals(0, ok(call(json(post(API + "/models/page"), "{\"keyword\":\"LC-1\",\"hasListing\":true}"), admin))
+                .path("total").asInt(), "只有文件标了用于发品：不算有发品素材");
+        JsonNode none = ok(call(json(post(API + "/models/page"), "{\"keyword\":\"LC-1\",\"hasListing\":false}"), admin));
+        assertEquals(1, none.path("total").asInt());
+        assertEquals(0, none.path("records").get(0).path("listingCount").asInt());
+    }
+
+    @Test
     void references_fallBackByLevel_sortedByHeat() throws Exception {
         loginAsAdmin("it_media_admin");
         String admin = token("it_media_admin", T);

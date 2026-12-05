@@ -146,6 +146,11 @@ export interface WithdrawBody {
   remark?: string;
 }
 
+/** 手工调整余额的方向（后端 FinanceConstants.ADJUST_INCREASE / ADJUST_DECREASE） */
+export const ADJUST_DIRECTION = { INCREASE: 1, DECREASE: 2 } as const;
+export type AdjustDirection =
+  (typeof ADJUST_DIRECTION)[keyof typeof ADJUST_DIRECTION];
+
 /** 转出方式：银行汇款或其他（支付宝、微信等） */
 export const WITHDRAW_METHODS = [
   { value: '银行汇款', method: 2 },
@@ -225,6 +230,8 @@ export const creditApi = {
     customerId: number;
     currencyCode: string;
     businessUnitId?: number;
+    /** 调整方向：增加、减少；金额只传正数（UI-139） */
+    direction: AdjustDirection;
     amount: number;
     amountCny?: number;
     reason: string;

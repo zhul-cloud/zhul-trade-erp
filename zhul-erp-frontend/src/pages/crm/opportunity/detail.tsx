@@ -1,13 +1,12 @@
-import { history, useAccess, useParams } from '@umijs/max';
-import { Alert, App, Button, Dropdown, Skeleton } from 'antd';
+import { history, Link, useAccess, useParams } from '@umijs/max';
+import { Alert, App, Button, Skeleton } from 'antd';
 import {
+  ArrowLeftRight,
   ArrowRight,
   Ban,
-  ChevronDown,
   CircleCheck,
   CircleX,
   Download,
-  Ellipsis,
   FilePlus,
   Pencil,
   Trash2,
@@ -18,8 +17,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CountryText } from '@/components/CountryText';
-import { PageHeader } from '@/components/ListLayout';
+import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { usePageTitle } from '@/components/PageTabs/hooks';
+import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
 import { StatusPill } from '@/pages/inquiry/shared/components';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -229,88 +229,40 @@ const OpportunityDetailPage: React.FC = () => {
     ? idx
     : active.findIndex((s) => s.code === d.reopenStageCode);
 
-  const actions = canEdit && (
+  // 阶段卡只留往前走的两个动作（推进、记跟进，都用次按钮）；输单 / 无效、调整阶段收进页头「更多」，
+  // 页头主按钮是当前这一步：进行中「创建询盘单」，已结束「重新打开」（UI-139 C8）
+  const actions = canEdit && isActive && (next || canRecord) && (
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-      {isActive ? (
-        <>
-          {inValidStage ? (
-            <Button
-              danger
-              icon={<CircleX size="1em" />}
-              disabled={busy}
-              onClick={() => setCloseKind('LOST')}
-            >
-              标记输单
-            </Button>
-          ) : (
-            <Button
-              icon={<Ban size="1em" />}
-              disabled={busy}
-              onClick={() => setCloseKind('INVALID')}
-            >
-              标记无效
-            </Button>
-          )}
-          <Dropdown
-            trigger={['click']}
-            menu={{
-              items: active
-                .filter((s) => s.code !== d.stageCode)
-                .map((s) => ({ key: s.code, label: `${s.code} ${s.name}` })),
-              onClick: ({ key }) =>
-                run(() => opportunityApi.changeStage(d.id, key), '阶段已更新'),
-            }}
-          >
-            <Button disabled={busy}>
-              调整阶段 <ChevronDown size="1em" />
-            </Button>
-          </Dropdown>
-          {next && (
-            <Button
-              icon={<ArrowRight size="1em" />}
-              loading={busy}
-              onClick={() =>
-                run(
-                  () => opportunityApi.changeStage(d.id, next.code),
-                  `已推进到 ${next.code} ${next.name}`,
-                )
-              }
-            >
-              推进到 {next.code} {next.name}
-            </Button>
-          )}
-          {canRecord && (
-            <Button
-              type="primary"
-              icon={<Pencil size="1em" />}
-              onClick={() => setRecording(true)}
-            >
-              记一次跟进
-            </Button>
-          )}
-        </>
-      ) : (
-        <>
-          <Button
-            icon={<Undo2 size="1em" />}
-            loading={busy}
-            onClick={() => run(() => opportunityApi.reopen(d.id), '已重新打开')}
-          >
-            重新打开
-          </Button>
-          {d.pendingReason && (
-            <Button
-              type="primary"
-              icon={<Pencil size="1em" />}
-              onClick={() => setFilling(true)}
-            >
-              补填原因
-            </Button>
-          )}
-        </>
+      {next && (
+        <Button
+          icon={<ArrowRight size="1em" />}
+          loading={busy}
+          onClick={() =>
+            run(
+              () => opportunityApi.changeStage(d.id, next.code),
+              `已推进到 ${next.code} ${next.name}`,
+            )
+          }
+        >
+          推进到 {next.code} {next.name}
+        </Button>
+      )}
+      {canRecord && (
+        <Button icon={<Pencil size="1em" />} onClick={() => setRecording(true)}>
+          记一次跟进
+        </Button>
       )}
     </div>
   );
+  const onMore = (key: string) => {
+    if (key === 'lost') setCloseKind('LOST');
+    else if (key === 'invalid') setCloseKind('INVALID');
+    else if (key === 'delete') askDelete();
+    else if (key.startsWith('stage:')) {
+      const code = key.slice('stage:'.length);
+      run(() => opportunityApi.changeStage(d.id, code), '阶段已更新');
+    }
+  };
 
   const kv = (label: string, value?: React.ReactNode, mute?: boolean) => (
     <div style={{ minWidth: 0 }}>
@@ -321,7 +273,7 @@ const OpportunityDetailPage: React.FC = () => {
         style={{
           color: mute || !value ? palette.mute : palette.ink,
           fontWeight: 600,
-          wordBreak: 'break-all',
+          overflowWrap: 'anywhere',
         }}
       >
         {value || EMPTY}
@@ -362,32 +314,46 @@ const OpportunityDetailPage: React.FC = () => {
                 编辑
               </Button>
             )}
-            {canDelete && (
-              <Dropdown
-                trigger={['click']}
-                placement="bottomRight"
-                disabled={busy}
-                menu={{
-                  items: [
-                    {
-                      key: 'delete',
-                      icon: <Trash2 size={16} />,
-                      label: '删除',
-                      danger: true,
-                    },
-                  ],
-                  onClick: askDelete,
-                }}
-              >
-                <Button
-                  type="text"
-                  shape="circle"
-                  icon={<Ellipsis size={18} />}
-                  aria-label="更多操作"
-                />
-              </Dropdown>
-            )}
-            {isActive && (
+            <MoreActions
+              items={[
+                canEdit &&
+                  isActive &&
+                  !busy &&
+                  (inValidStage
+                    ? {
+                        key: 'lost',
+                        label: '标记输单',
+                        icon: <CircleX size={16} />,
+                      }
+                    : {
+                        key: 'invalid',
+                        label: '标记无效',
+                        icon: <Ban size={16} />,
+                      }),
+                canEdit &&
+                  isActive &&
+                  !busy && {
+                    key: 'stage',
+                    label: '调整阶段',
+                    icon: <ArrowLeftRight size={16} />,
+                    children: active
+                      .filter((s) => s.code !== d.stageCode)
+                      .map((s) => ({
+                        key: `stage:${s.code}`,
+                        label: `${s.code} ${s.name}`,
+                      })),
+                  },
+                canDelete &&
+                  !busy && {
+                    key: 'delete',
+                    label: '删除',
+                    icon: <Trash2 size={16} />,
+                    danger: true,
+                  },
+              ]}
+              onClick={onMore}
+            />
+            {isActive ? (
               <Button
                 type="primary"
                 icon={<FilePlus size={16} />}
@@ -395,6 +361,30 @@ const OpportunityDetailPage: React.FC = () => {
               >
                 创建询盘单
               </Button>
+            ) : (
+              canEdit && (
+                <>
+                  <Button
+                    type={d.pendingReason ? 'default' : 'primary'}
+                    icon={<Undo2 size={16} />}
+                    loading={busy}
+                    onClick={() =>
+                      run(() => opportunityApi.reopen(d.id), '已重新打开')
+                    }
+                  >
+                    重新打开
+                  </Button>
+                  {d.pendingReason && (
+                    <Button
+                      type="primary"
+                      icon={<Pencil size={16} />}
+                      onClick={() => setFilling(true)}
+                    >
+                      补填原因
+                    </Button>
+                  )}
+                </>
+              )
             )}
           </>
         }
@@ -532,16 +522,24 @@ const OpportunityDetailPage: React.FC = () => {
               {kv('联系人', d.contactName)}
               {kv(
                 '客户名称',
-                d.customerNameMissing
-                  ? '未填写（出报价单前需补全）'
-                  : d.customerName,
+                d.customerNameMissing ? (
+                  '未填写（出报价单前需补全）'
+                ) : (
+                  // 客户名可跳客户详情，并能返回（UI-139）；不是单号，用普通链接样式，与列表 CustomerCell 一致
+                  <Link
+                    to={`/customer/list/${d.customerId}`}
+                    className="zhul-link"
+                  >
+                    {d.customerName}
+                  </Link>
+                ),
                 d.customerNameMissing,
               )}
               {kv('国家/地区', d.country && <CountryText value={d.country} />)}
               {kv('WhatsApp', d.whatsapp)}
               {kv('邮箱', d.email)}
               {kv('联系电话', d.phone)}
-              {kv('官网', d.website)}
+              {kv('官网', d.website && <UrlText>{d.website}</UrlText>)}
               {kv('客户编码', d.customerCode)}
             </div>
           </Card>

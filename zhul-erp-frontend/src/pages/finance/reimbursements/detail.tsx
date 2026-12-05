@@ -1,4 +1,4 @@
-import { Link, useAccess, useParams } from '@umijs/max';
+import { useAccess, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Skeleton, Table } from 'antd';
 import { CircleX, Undo2 } from 'lucide-react';
@@ -15,14 +15,10 @@ import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { partyColumn } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
-import { Card, useWide } from '@/pages/inquiry/shared/components';
+import { Card } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
-import {
-  DOC_PATHS,
-  ReasonModal,
-  relatedRows,
-} from '@/pages/warehouse/components';
+import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -42,7 +38,6 @@ const ReimbursementDetail: React.FC = () => {
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canPay = !!access['finance:reimburse:pay'];
-  const wide = useWide();
   const [bx, setBx] = useState<Reimbursement>();
   const [error, setError] = useState<string>();
   const [paying, setPaying] = useState(false);
@@ -110,14 +105,9 @@ const ReimbursementDetail: React.FC = () => {
 
   const info = (
     <>
+      {/* 报销人、项数、提交时间在页头说明行，付款单在关联单据卡，基本信息不再重复（UI-139 C14） */}
       <InfoGrid
         items={[
-          { label: '报销人', value: bx.applicantName },
-          {
-            label: '提交时间',
-            value: formatDateTime(bx.submittedAt).slice(0, 16),
-          },
-          { label: '项数', value: bx.lineCount },
           {
             label: '合计',
             value: <b>{formatAmount(bx.totalAmount, 'CNY')}</b>,
@@ -131,20 +121,6 @@ const ReimbursementDetail: React.FC = () => {
           {
             label: '付款账户',
             value: bx.payMethod === 3 ? bx.payPayerAccount : bx.payAccountName,
-            hidden: !paid,
-          },
-          {
-            label: '付款单',
-            value: bx.paymentId ? (
-              <Link
-                to={DOC_PATHS.payment(bx.paymentId)}
-                className="zhul-link zhul-link-doc"
-              >
-                {bx.paymentNo}
-              </Link>
-            ) : (
-              bx.paymentNo
-            ),
             hidden: !paid,
           },
           {
@@ -244,7 +220,6 @@ const ReimbursementDetail: React.FC = () => {
         }
       />
       <DocColumns
-        wide={wide}
         side={
           <>
             <RelatedDocsCard docs={relatedRows(bx.related)} />

@@ -325,4 +325,20 @@ class ContentV2ParserTest {
         assertThat(drafts.get(0).getBlocks().get(ContentSection.CUSTOMS).getFields())
                 .containsEntry(FactFields.HS_CODE, "8504409999");
     }
+
+    /** 关键词「依据」的编号换成资料包里的名称（UI-139 第 4 批）：事实编号取项目，来源编号取发布者及范围 */
+    @Test
+    void basisNames_resolveFactAndSourceCodes() throws IOException {
+        java.util.Map<String, String> names = ContentV2Parser.basisNames(resource("facts-VFD015M21A.md"));
+        assertThat(names).containsEntry("F01", "型号与系列")
+                .containsEntry("F07", "系列生命周期")
+                .containsEntry("S01", "Delta 官方 VFD-M 系列页，系列生命周期")
+                .doesNotContainKey("事实编号");
+        assertThat(ContentV2Parser.resolveBasis("资料包S01、F01", names))
+                .isEqualTo("资料包S01 Delta 官方 VFD-M 系列页，系列生命周期、F01 型号与系列");
+        assertThat(ContentV2Parser.resolveBasis("F99；买家常用词", names)).isEqualTo("F99；买家常用词");
+        assertThat(ContentV2Parser.resolveBasis("资料包S01", java.util.Map.of())).isEqualTo("资料包S01");
+        assertThat(ContentV2Parser.basisNames(null)).isEmpty();
+        assertThat(ContentV2Parser.basisNames("not a facts file")).isEmpty();
+    }
 }

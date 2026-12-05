@@ -76,6 +76,8 @@ public class AfterSalesVO {
     private BigDecimal returnFreightCny;
     /** 当前用户能编辑（负责人、登记人或有全部数据范围） */
     private Boolean editable;
+    /** 结案前要先办完的单据（只在详情里给；处理中、待客户确认时才算），为空时可以结案 */
+    private List<CloseBlocker> closeBlockers;
     private LocalDateTime createTime;
     private String createBy;
     private LocalDateTime updateTime;
@@ -163,6 +165,18 @@ public class AfterSalesVO {
         private BigDecimal amount;
         private BigDecimal amountCny;
         private String methodName;
+    }
+
+    /** 挡住结案的单据：type 供前端拼跳转地址，text 与结案被拒时的提示同一句 */
+    @Data
+    public static class CloseBlocker {
+        /** SALES_RETURN 销售退货单、RETURN_RECEIPT 退货入库单、PURCHASE_RETURN 采购退货单、REFUND_REQUEST 退款申请、REPLACEMENT 补发订单 */
+        private String type;
+        private Long id;
+        private String no;
+        /** 卡在哪：单据状态或要做的事，如「待确认」「还有数量没处理去向」 */
+        private String state;
+        private String text;
     }
 
     @Data

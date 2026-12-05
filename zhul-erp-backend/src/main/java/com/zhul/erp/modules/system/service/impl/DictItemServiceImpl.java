@@ -14,6 +14,7 @@ import com.zhul.erp.modules.system.service.DictItemService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -55,7 +56,7 @@ public class DictItemServiceImpl implements DictItemService {
         item.setItemCode(req.getItemCode());
         item.setItemName(req.getItemName());
         item.setItemNameEn(req.getItemNameEn() == null ? "" : req.getItemNameEn().trim());
-        item.setItemValue(req.getItemValue());
+        item.setItemValue(valueOrCode(req.getItemValue(), req.getItemCode()));
         item.setCssClass(req.getCssClass());
         item.setListClass("");
         item.setSortOrder(req.getSortOrder());
@@ -82,6 +83,11 @@ public class DictItemServiceImpl implements DictItemService {
         }
     }
 
+    /** 字典值不填时取编码：多数字典的值就是编码，不让用户重复录入 */
+    static String valueOrCode(String value, String code) {
+        return StringUtils.hasText(value) ? value.trim() : code;
+    }
+
     private void clearOtherDefaults(Integer dictTypeId, Integer keepId) {
         dictItemMapper.update(new DictItemDO(), new LambdaUpdateWrapper<DictItemDO>()
                 .eq(DictItemDO::getDictTypeId, dictTypeId)
@@ -99,7 +105,8 @@ public class DictItemServiceImpl implements DictItemService {
         // 字典项编码创建后不可修改
         item.setItemName(req.getItemName());
         item.setItemNameEn(req.getItemNameEn() == null ? "" : req.getItemNameEn().trim());
-        item.setItemValue(req.getItemValue());
+        // 编码不可改，按库里的编码兜底
+        item.setItemValue(valueOrCode(req.getItemValue(), item.getItemCode()));
         item.setCssClass(req.getCssClass());
         item.setSortOrder(req.getSortOrder());
         item.setIsDefault(req.getIsDefault());

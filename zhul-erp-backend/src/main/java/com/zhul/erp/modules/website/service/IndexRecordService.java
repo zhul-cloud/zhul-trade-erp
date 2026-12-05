@@ -444,7 +444,7 @@ public class IndexRecordService {
     }
 
     /**
-     * 检查工具：Google 打开 Search Console 资源首页（网址检查页已改用加密 ID，按网址的深链接一律 404，UI-141），
+     * 检查工具：Google 打开 Search Console 资源首页（网址检查页已改用加密 ID，按网址的深链接一律 404，UI-142），
      * 前端同时复制网址，在顶部搜索框粘贴检查；Bing 打开网址检查，Yandex 用 url: 搜索
      */
     public static String inspectUrl(String engine, String siteUrl, String property, String url) {

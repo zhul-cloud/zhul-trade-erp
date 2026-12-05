@@ -18,7 +18,7 @@ public class FollowupOverviewVO {
         private String name;
         /** 第几步 */
         private Integer step;
-        /** 本期只有商机成交上线，其余为 false（显示「即将上线」） */
+        /** 本期只有商机成交上线，其余为 false（前端不显示这个板块，不预置未上线入口） */
         private Boolean available;
         /** 客户数（按客户去重，不含培育中） */
         private Integer customers;

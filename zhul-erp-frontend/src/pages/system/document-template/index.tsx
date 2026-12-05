@@ -27,6 +27,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
 import FieldLabel from '@/components/FieldLabel';
 import { PageHeader } from '@/components/ListLayout';
@@ -735,9 +736,20 @@ const DocumentTemplatePage: React.FC = () => {
                   borderBottom: `1px solid ${palette.hairline}`,
                 }}
               >
-                <code style={{ flex: 1, color: palette.link, fontSize: 12 }}>
-                  {k}
-                </code>
+                {/* 占位符悬停一键复制（CopyText），不用手打；不能点的文字不用主题色（UI-139） */}
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <CopyText text={k}>
+                    <code
+                      style={{
+                        color: palette.ink,
+                        fontSize: 12,
+                        fontFamily: MONO_FONT,
+                      }}
+                    >
+                      {k}
+                    </code>
+                  </CopyText>
+                </span>
                 <span style={{ width: 200, color: palette.sub, fontSize: 13 }}>
                   {v}
                 </span>

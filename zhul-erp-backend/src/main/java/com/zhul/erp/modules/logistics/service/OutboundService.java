@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.logistics.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
@@ -404,7 +405,7 @@ public class OutboundService {
         }
         freight.allocateDomestic(w.getId(), w.getFreight(), ids);
         progress.sync(soItemIds(ids));
-        String sent = (w.getCarrier() + " " + w.getTrackingNo()).trim() + "，运费 CNY " + w.getFreight();
+        String sent = (w.getCarrier() + " " + w.getTrackingNo()).trim() + "，运费 " + MoneyText.of("CNY", w.getFreight());
         obs.forEach(ob -> docLogs.add(DocumentType.OB, ob.getId(), "交货代", sent));
         logService.recordOperateLog(LogisticsConstants.MENU_OUTBOUND, "交货代", null, Map.of("outbounds",
                 obs.stream().map(OutboundOrderDO::getObNo).toList(), "tracking", (w.getCarrier() + " " + w.getTrackingNo()).trim(),

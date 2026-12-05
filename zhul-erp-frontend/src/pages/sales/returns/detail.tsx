@@ -1,4 +1,4 @@
-import { Link, useParams } from '@umijs/max';
+import { useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis, Pencil } from 'lucide-react';
@@ -12,16 +12,19 @@ import {
   InfoGrid,
   RelatedDocsCard,
   SectionTitle,
+  StageNote,
 } from '@/components/DocFields/DocPage';
-import SourceNos from '@/components/DocFields/SourceNos';
+import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
-import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
+import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
+import { round2 } from '@/pages/purchase/calc';
 import {
   HANDLING,
   RQ_STATUS_TONE,
+  RT_STATUS,
   RT_STATUS_TONE,
   type SalesReturn,
   type SalesReturnItem,
@@ -42,7 +45,6 @@ const SalesReturnDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const wide = useWide();
   const [r, setR] = useState<SalesReturn>();
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<'confirm' | 'edit' | 'void'>();
@@ -83,6 +85,19 @@ const SalesReturnDetail: React.FC = () => {
     setDialog(undefined);
     load();
   };
+  // 页头写当前卡在哪一步（UI-139 C14）：退货单「已入库」后，不良品去向和退款还在下游单据上等着
+  const waitingRefunds = (r.refunds ?? []).filter((q) => q.status <= 2);
+  const stage =
+    r.status === TH_STATUS.PENDING
+      ? '等仓库收货'
+      : r.status === TH_STATUS.RECEIVED
+        ? [
+            r.receipt?.status === RT_STATUS.RECEIVED && '等仓库处理去向',
+            ...waitingRefunds.map((q) => `退款${q.statusName}`),
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined
+        : undefined;
 
   const columns: TableColumnsType<SalesReturnItem> = [
     {
@@ -104,12 +119,23 @@ const SalesReturnDetail: React.FC = () => {
       dataIndex: 'quantity',
       width: 90,
     },
+    // 单价并到金额下面（单据页统一规范「单价并到金额下」）；金额 = 退货数量 × 成交单价，四舍五入 2 位（同 lineRefund）
     {
-      title: `成交单价（${cur}）`,
+      title: `金额（${cur}）`,
       align: 'right',
       dataIndex: 'unitPrice',
-      width: 120,
-      render: (v?: number) => (v == null ? '—' : formatMoney(v)),
+      width: 130,
+      render: (v: number | undefined, x) =>
+        v == null ? (
+          '—'
+        ) : (
+          <div>
+            <b>{formatMoney(lineRefund(x.quantity, v))}</b>
+            <div style={{ fontSize: 12, color: palette.mute }}>
+              单价 {formatMoney(v)}
+            </div>
+          </div>
+        ),
     },
     ...(refund && r.status === TH_STATUS.CONFIRMING
       ? [
@@ -123,37 +149,44 @@ const SalesReturnDetail: React.FC = () => {
           },
         ]
       : []),
-    {
-      title: '实收',
-      align: 'right' as const,
-      dataIndex: 'receivedQty',
-      width: 70,
-      render: (v?: number | null) => v ?? '—',
-    },
-    {
-      title: '合格',
-      align: 'right' as const,
-      dataIndex: 'qualifiedQty',
-      width: 70,
-      render: (v?: number | null) => v ?? '—',
-    },
+    // 验收结果：实收一行，合格、不良一行（原来只有实收、合格，看不到不良）；待确认时还没收货，不显示
+    ...(r.status === TH_STATUS.CONFIRMING
+      ? []
+      : [
+          {
+            title: '验收',
+            align: 'right' as const,
+            key: 'check',
+            width: 120,
+            render: (_: unknown, x: SalesReturnItem) =>
+              x.receivedQty == null ? (
+                <span style={{ color: palette.mute }}>未收货</span>
+              ) : (
+                <div>
+                  实收 {x.receivedQty}
+                  <div style={{ fontSize: 12, color: palette.mute }}>
+                    合格 {x.qualifiedQty ?? 0} · 不良{' '}
+                    {Math.max(0, x.receivedQty - (x.qualifiedQty ?? 0))}
+                  </div>
+                </div>
+              ),
+          },
+        ]),
   ];
+  // 精度：每行 lineRefund 已四舍五入（HALF_UP）到 2 位，相加后再舍一次，去掉浮点相加的尾差
+  const goodsTotal = round2(
+    r.items.reduce(
+      (s, i) =>
+        s + (i.unitPrice == null ? 0 : lineRefund(i.quantity, i.unitPrice)),
+      0,
+    ),
+  );
 
   const info = (
     <>
+      {/* 销售订单放关联单据卡，退货日期、负责人在页头说明行，基本信息不再重复（UI-139 C14） */}
       <InfoGrid
         items={[
-          {
-            label: '销售订单',
-            value: (
-              <Link
-                to={PATHS.order(r.soId)}
-                className="zhul-link zhul-link-doc"
-              >
-                {r.soNo}
-              </Link>
-            ),
-          },
           { label: '处理方式', value: r.handlingName },
           {
             label: '先退款',
@@ -177,8 +210,6 @@ const SalesReturnDetail: React.FC = () => {
                 </>
               ) : undefined,
           },
-          { label: '退货日期', value: r.createTime?.slice(0, 10) },
-          { label: '负责人', value: r.ownerName },
           {
             label: '确认',
             value: r.confirmedAt
@@ -195,7 +226,15 @@ const SalesReturnDetail: React.FC = () => {
   const wideSections = (
     <>
       <Card style={{ padding: 20, marginBottom: 16 }}>
-        <SectionTitle>明细</SectionTitle>
+        <SectionTitle
+          extra={
+            <b style={{ fontVariantNumeric: 'tabular-nums' }}>
+              合计 {formatAmount(goodsTotal, cur)}
+            </b>
+          }
+        >
+          明细
+        </SectionTitle>
         <Table<SalesReturnItem>
           rowKey="id"
           size="middle"
@@ -219,6 +258,8 @@ const SalesReturnDetail: React.FC = () => {
   );
 
   const related = [
+    { label: '售后单', no: r.asNo, href: PATHS.afterSales(r.afterSalesId) },
+    { label: '销售订单', no: r.soNo, href: PATHS.order(r.soId) },
     ...(r.receipt
       ? [
           {
@@ -246,16 +287,7 @@ const SalesReturnDetail: React.FC = () => {
 
   const side = (
     <>
-      {related.length === 0 && r.status === TH_STATUS.CONFIRMING ? (
-        <Card style={{ padding: 20, marginBottom: 16 }}>
-          <SectionTitle>关联单据</SectionTitle>
-          <div style={{ color: palette.sub, fontSize: 13 }}>
-            确认后生成退货入库单{refund ? '与退款申请' : ''}
-          </div>
-        </Card>
-      ) : (
-        <RelatedDocsCard docs={related} />
-      )}
+      <RelatedDocsCard docs={related} />
       <DocLogCard logs={r.logs} />
     </>
   );
@@ -270,16 +302,24 @@ const SalesReturnDetail: React.FC = () => {
             <Pill tone={TH_STATUS_TONE[r.status] ?? 'gray'}>
               {r.statusName}
             </Pill>
+            {stage && <StageNote>{stage}</StageNote>}
           </>
         }
         sub={
           <>
             {r.handlingName} · {r.customerName} ·{' '}
-            <SourceNos
-              mode="inline"
-              refs={[{ no: r.asNo, href: PATHS.afterSales(r.afterSalesId) }]}
-            />{' '}
-            · {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
+            {hasSourceNo([{ no: r.asNo }]) && (
+              <>
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    { no: r.asNo, href: PATHS.afterSales(r.afterSalesId) },
+                  ]}
+                />{' '}
+                ·{' '}
+              </>
+            )}
+            {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
             创建
           </>
         }
@@ -328,7 +368,7 @@ const SalesReturnDetail: React.FC = () => {
           </>
         }
       />
-      <DocColumns wide={wide} side={<>{side}</>}>
+      <DocColumns side={side}>
         {info}
         {wideSections}
       </DocColumns>

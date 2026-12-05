@@ -1,14 +1,11 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType, TableProps } from 'antd';
 import { DatePicker, Form, Input, Select, Table } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
+import type { Dayjs } from 'dayjs';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { CopyText } from '@/components/CopyText';
-import SourceNos from '@/components/DocFields/SourceNos';
-import EllipsisText from '@/components/EllipsisText';
+import { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -24,11 +21,9 @@ import {
   rowActionsWidth,
 } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
-import { PayStatusText } from '@/pages/finance/payables/components';
-import { PAY_STATUS } from '@/pages/finance/payables/service';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
-import { STOCK, useUserOptions } from '@/pages/sales/orders/dialogs';
+import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
@@ -37,16 +32,13 @@ import { tableScrollX } from '@/utils/tableScroll';
 import {
   auditColumns,
   BargainText,
-  MigratedPill,
   PATHS,
   Pill,
   PO_STATUS,
-  PoStatusPill,
   SHIP_PROGRESS,
-  ShipProgressPill,
   SourceCell,
   SupplierPicker,
-  sub,
+  useSupplierName,
 } from '../components';
 import {
   type PoListItem,
@@ -56,6 +48,13 @@ import {
   readBizError,
 } from '../service';
 import ShipmentDrawer from '../shipments/ShipmentDrawer';
+import {
+  PoAmountCell,
+  PoModelCell,
+  PoNoCell,
+  PoSourceCell,
+  PoStatusCell,
+} from './cells';
 
 interface Filters {
   keyword?: string;
@@ -83,6 +82,19 @@ export const HELP = {
     '来源销售订单已取消、采购订单已下单的；请决定取消采购订单或保留货物',
 } as const;
 
+/** 全部条件为空（不含默认的下单日期），重置、切换快捷筛选时先清空再写入 */
+const EMPTY_FILTERS: Filters = {
+  keyword: undefined,
+  status: undefined,
+  shipProgress: undefined,
+  payStatus: undefined,
+  invoiceStatus: undefined,
+  supplierId: undefined,
+  purchaserId: undefined,
+  stockType: undefined,
+  range: null,
+};
+
 /** 快捷筛选：逾期未发 */
 const QUICK_OVERDUE = 'overdue';
 
@@ -96,7 +108,14 @@ const PurchaseOrderList: React.FC = () => {
   const [form] = Form.useForm<Filters>();
   // 下单日期默认最近 3 个月，清空日期看全部
   const [defaults] = useState<Filters>(() => ({ range: recentRange() }));
-  const [filters, setFilters] = useState<Filters>(defaults);
+  // 从供应商详情「在列表中打开」带供应商来：按供应商看全部日期（与详情页签的张数一致），重置回默认视图
+  const url = useUrlFilter();
+  const [start] = useState<Filters>(() =>
+    url.supplierId ? { supplierId: url.supplierId } : defaults,
+  );
+  // 取到名称后筛选区和「更多筛选」的条件胶囊显示供应商名称
+  useSupplierName(url.supplierId);
+  const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
   const [sort, setSort] = useState<Sort>({});
@@ -175,41 +194,7 @@ const PurchaseOrderList: React.FC = () => {
       dataIndex: 'poNo',
       width: 190,
       fixed: 'left',
-      render: (v: string | undefined, r) => (
-        <div>
-          <CopyText text={v}>
-            <button
-              type="button"
-              className="zhul-link"
-              onClick={() => history.push(PATHS.order(r.id))}
-            >
-              {/* 草稿确认下单后才编号；名称与详情页标题一致 */}
-              {v ?? '草稿采购订单'}
-            </button>
-          </CopyText>
-          {r.migrated && (
-            <div style={{ marginTop: 4 }}>
-              <MigratedPill migrated />
-            </div>
-          )}
-          {r.status === PO_STATUS.DRAFT
-            ? sub(
-                r.staleDays ? palette.orange : palette.mute,
-                `${dayjs(r.createTime).format('MM-DD')} 创建${r.staleDays ? ` · 已放 ${r.staleDays} 天` : ''}`,
-              )
-            : sub(
-                palette.mute,
-                // 现货 / 期货并进日期这一行（D40，列顺序方案 B）
-                [
-                  r.orderDate ?? '—',
-                  r.stockType != null &&
-                    (r.stockType === STOCK.FUTURES ? '期货' : '现货'),
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              )}
-        </div>
-      ),
+      render: (_: string | undefined, r) => <PoNoCell row={r} />,
     },
     {
       title: '采购对象',
@@ -226,27 +211,7 @@ const PurchaseOrderList: React.FC = () => {
       title: '状态 · 发货进度',
       dataIndex: 'status',
       width: 190,
-      render: (v: number, r) => (
-        <div>
-          <span style={{ display: 'inline-flex', gap: 6 }}>
-            <PoStatusPill status={v} />
-            <ShipProgressPill code={r.shipProgress} name={r.shipProgressName} />
-          </span>
-          {r.cancelReason && sub(palette.mute, r.cancelReason)}
-          {r.shipProgress === 'SHIPPED' &&
-            sub(
-              palette.mute,
-              r.earliestArrival
-                ? `在途，预计 ${dayjs(r.earliestArrival).format('MM-DD')} 到`
-                : '在途',
-            )}
-          {(r.shipProgress === 'UNSHIPPED' || r.shipProgress === 'PARTIAL') &&
-            sub(
-              palette.mute,
-              `已发 ${r.shippedQty ?? 0} / ${r.totalQty ?? 0} 件`,
-            )}
-        </div>
-      ),
+      render: (_: number, r) => <PoStatusCell row={r} />,
     },
     // 合计与付款并成一列：金额第一行、付款状态第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
     // lint-ui-ignore num-align: 金额下面一行是进度条或付款状态，整格左对齐
@@ -256,46 +221,7 @@ const PurchaseOrderList: React.FC = () => {
       width: 160,
       sorter: true,
       sortOrder: sortOf('totalAmount'),
-      render: (v: number, r) => (
-        <div>
-          {r.missingPriceCount > 0 ? (
-            <span style={{ color: palette.orange, fontSize: 12 }}>
-              {r.missingPriceCount} 行未填单价
-            </span>
-          ) : (
-            <b style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {formatAmount(v, r.currencyCode)}
-            </b>
-          )}
-          {r.payStatus !== undefined && (
-            // 第二行：付款状态文字，部分付款的金额放悬停；有欠款时后面跟单元格提醒（D21 两行、D75）
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <PayStatusText
-                status={r.payStatus}
-                title={
-                  r.payStatus === PAY_STATUS.PARTIAL
-                    ? `已付 ${formatAmount(r.paidAmount, r.currencyCode)} / 应付 ${formatAmount(r.payableAmount, r.currencyCode)}`
-                    : undefined
-                }
-              />
-              {!!r.creditAmount && r.creditAmount > 0 && (
-                <CellAlert
-                  title={`欠款 ${formatAmount(r.creditAmount, r.currencyCode)}`}
-                >
-                  有欠款
-                </CellAlert>
-              )}
-            </div>
-          )}
-        </div>
-      ),
+      render: (_: number, r) => <PoAmountCell row={r} />,
     },
     {
       title: '预计发货日期',
@@ -332,18 +258,7 @@ const PurchaseOrderList: React.FC = () => {
       width: 190,
       sorter: true,
       sortOrder: sortOf('totalQuantity'),
-      render: (v: number, r) => (
-        <div>
-          <EllipsisText
-            text={r.firstModel ?? '—'}
-            style={{ fontWeight: 600 }}
-          />
-          {sub(
-            palette.mute,
-            r.itemCount > 1 ? `共 ${r.itemCount} 个型号 · ${v} 件` : `${v} 件`,
-          )}
-        </div>
-      ),
+      render: (_: number, r) => <PoModelCell row={r} />,
     },
     {
       title: '品牌',
@@ -405,17 +320,7 @@ const PurchaseOrderList: React.FC = () => {
       title: '来源单号',
       key: 'orders',
       width: 160,
-      render: (_, r) => (
-        <div>
-          <SourceNos
-            refs={r.orders.map((o) => ({
-              no: o.soNo,
-              href: PATHS.salesOrder(o.id),
-            }))}
-          />
-          {r.orderCancelledCount > 0 && <Pill tone="red">来源订单已取消</Pill>}
-        </div>
-      ),
+      render: (_, r) => <PoSourceCell row={r} />,
     },
     personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
     ...auditColumns<PoListItem>(),
@@ -472,7 +377,8 @@ const PurchaseOrderList: React.FC = () => {
   };
 
   const applyFilters = (f: Filters) => {
-    form.setFieldsValue({ ...f });
+    // 没写到的条件一律清空：重置时表单的初始值可能带着地址栏的供应商
+    form.setFieldsValue({ ...EMPTY_FILTERS, ...f });
     setFilters(f);
     setPage(1);
   };
@@ -552,7 +458,7 @@ const PurchaseOrderList: React.FC = () => {
         ]}
       />
 
-      <Form form={form} initialValues={defaults} component={false}>
+      <Form form={form} initialValues={start} component={false}>
         <FilterCard
           onSearch={search}
           onReset={() => {

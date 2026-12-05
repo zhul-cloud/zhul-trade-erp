@@ -127,6 +127,12 @@ class OperatingReportContractTest extends SalesContractSupport {
         inc.put("amount", "666.66");
         inc.put("remark", "信保 9 月返点（改）");
         ok(call(json(put(INCOME + "/" + income.path("id").asLong()), write(inc)), admin));
+        // 关键词搜收入单号、说明（UI-139 第 4 批），合计按同一条件
+        assertEquals(1, ok(call(get(INCOME).param("keyword", "9 月返点"), admin)).path("total").asInt());
+        assertEquals(1, ok(call(get(INCOME).param("keyword", income.path("incomeNo").asText()), admin)).path("total").asInt());
+        assertEquals(0, ok(call(get(INCOME).param("keyword", "不存在的说明"), admin)).path("total").asInt());
+        money("0", ok(call(get(INCOME + "/total").param("keyword", "不存在的说明"), admin)));
+        money("666.66", ok(call(get(INCOME + "/total").param("keyword", "返点"), admin)));
         inc.put("category", "NOPE");
         assertEquals("类别不存在", fail(call(json(post(INCOME), write(inc)), admin)).path("message").asText());
 

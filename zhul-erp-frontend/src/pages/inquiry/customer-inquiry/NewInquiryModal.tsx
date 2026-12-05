@@ -11,17 +11,11 @@ import {
   Upload,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import {
-  CloudUpload,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  Plus,
-  X,
-} from 'lucide-react';
+import { FileImage, FileSpreadsheet, FileText, Plus, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import ChunkUploadList, { useChunkUploads } from '@/components/ChunkUploadList';
 import CustomerQuickCreateModal from '@/components/CustomerQuickCreateModal';
+import { Dropzone } from '@/components/Dropzone';
 import { formatSize, Pill } from '@/pages/crm/opportunity/components';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { getCustomer, searchCustomers } from '@/services/zhul/masterdata';
@@ -554,25 +548,17 @@ const NewInquiryModal: React.FC<{
               placeholder="把客户发来的文字粘贴到这里"
             />
           </Form.Item>
-          <Upload.Dragger
+          <Dropzone
             multiple
             accept={ATTACHMENT_ACCEPT}
-            showUploadList={false}
             beforeUpload={beforeUpload}
-          >
-            <p style={{ fontSize: 24, color: palette.link, margin: 0 }}>
-              <CloudUpload size="1em" />
-            </p>
-            <p style={{ margin: '4px 0 0', color: palette.sub }}>
-              {uploading > 0
+            title={
+              uploading > 0
                 ? `正在带入 ${uploading} 个商机附件…`
-                : '把图片、Excel 或 PDF 拖到这里，或点击选择'}
-            </p>
-            <p style={{ margin: 0, color: palette.mute, fontSize: 12 }}>
-              JPG、PNG、XLS、XLSX、CSV、PDF · 单个不超过 500MB · 合计不超过
-              2GB；采购看不到询盘附件
-            </p>
-          </Upload.Dragger>
+                : '点击或拖入图片、Excel 或 PDF'
+            }
+            hint="JPG、PNG、XLS、XLSX、CSV、PDF · 单个不超过 500MB · 合计不超过 2GB；采购看不到询盘附件"
+          />
           <ChunkUploadList
             items={uploads.items}
             onResume={uploads.resume}

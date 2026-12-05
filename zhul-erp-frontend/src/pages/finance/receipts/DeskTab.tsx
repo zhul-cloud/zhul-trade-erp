@@ -1,8 +1,15 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, Form, Input, Select, Table } from 'antd';
-import { FileText, Landmark, Paperclip, Search } from 'lucide-react';
+import {
+  FileSearch,
+  FileText,
+  Landmark,
+  Paperclip,
+  Search,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
@@ -48,9 +55,15 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 /** 帮助文字：help-texts.md「收款管理」，关键词范围以 search-scope.md 为准 */
 export const DESK_HELP = {
   keyword:
-    '可搜：PI 编号（不带前缀也能搜到）、订单编号（只限收款记在订单上的手动订单和费用订单）、客户名称或简称',
+    '可搜：\nPI 编号（不带前缀也能搜到）\n订单编号（只限收款记在订单上的手动订单和费用订单）\n客户名称或简称',
   todo: '只列有待确认水单、或已有到账但没收齐的 PI；收齐后取消「只看待处理」仍可查到。登记规则与 PI 页的登记到账相同',
+  duplicate:
+    '剩余已是 0，这些水单可能和已登记的到账重复。\n重复的请业务员在收款记录里删除；客户确实多付的，登记后多出部分记为预收',
 } as const;
+
+/** 已收齐却还挂着待确认水单：多半是重复上传，行内动作改为「核对水单」 */
+export const slipsAfterPaid = (r: ReceiptDeskRow) =>
+  r.remainingAmount <= 0 && r.pendingSlips.length > 0;
 
 /** 收款单 → 待确认：业务员上传水单后，财务在这里确认到账（现阶段由总经理兼任） */
 const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
@@ -71,6 +84,8 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
   const [error, setError] = useState<string>();
   const [opening, setOpening] = useState<string>();
   const [owner, setOwner] = useState<ReceiptOwner<ReceiptResult>>();
+  /** 从「核对水单」打开：弹窗标题与按钮同名 */
+  const [reviewing, setReviewing] = useState(false);
   const preview = useFilePreview();
 
   const load = useCallback(async () => {
@@ -108,6 +123,7 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
   /** 登记到账要用剩余金额、水单与收款账户：先取 PI（手动订单取订单）详情再打开弹窗 */
   const openConfirm = async (r: ReceiptDeskRow) => {
     setOpening(rowKey(r));
+    setReviewing(slipsAfterPaid(r));
     try {
       setOwner(
         r.piId
@@ -251,6 +267,11 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
                 ))}
               </div>
             ))}
+            {slipsAfterPaid(r) && (
+              <CellAlert title={DESK_HELP.duplicate}>
+                已收齐，水单可能重复
+              </CellAlert>
+            )}
           </div>
         ),
     },
@@ -273,14 +294,21 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
       width: 130,
       fixed: 'right',
       render: (_, r) => (
-        // 表格里不用主题色实底（检查表 #9，UI-117）：有待确认水单靠「待确认水单」列提示
+        // 表格里不用主题色实底（检查表 #9，UI-117）：有待确认水单靠「待确认水单」列提示；
+        // 已收齐还有水单时先核对是不是重复，弹窗里写明怎么处理
         <Button
           size="small"
-          icon={<Landmark size="1em" />}
+          icon={
+            slipsAfterPaid(r) ? (
+              <FileSearch size="1em" />
+            ) : (
+              <Landmark size="1em" />
+            )
+          }
           loading={opening === rowKey(r)}
           onClick={() => openConfirm(r)}
         >
-          登记到账
+          {slipsAfterPaid(r) ? '核对水单' : '登记到账'}
         </Button>
       ),
     },
@@ -386,6 +414,7 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
       <ConfirmReceiptModal
         owner={owner}
         open={!!owner}
+        review={reviewing}
         onClose={() => setOwner(undefined)}
         onDone={() => {
           setOwner(undefined);

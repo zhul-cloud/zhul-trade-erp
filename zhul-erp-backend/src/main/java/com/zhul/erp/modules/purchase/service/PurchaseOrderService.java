@@ -21,6 +21,12 @@ public interface PurchaseOrderService {
 
     PageResult<PurchaseOrderListVO> page(PurchaseOrderPageQuery q);
 
+    /** 符合列表条件的张数（含数据权限），口径同 page */
+    long count(PurchaseOrderPageQuery q);
+
+    /** 当前用户能看到的、某供应商的采购订单 ID（按数据权限） */
+    List<Long> visibleIdsOfSupplier(Long supplierId);
+
     PurchaseOrderStatsVO stats();
 
     PurchaseOrderVO detail(Long id);

@@ -3,6 +3,7 @@ package com.zhul.erp.modules.finance.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
@@ -160,7 +161,7 @@ public class ExpenseService {
         requireProof(e);
         sync.syncExpense(e.getId());
         String paidBy = payeeAccount == null ? "" : "（付款单 " + payPrivately(e, req.getBankAccountId(), req.getPayeeChannel(), payeeAccount) + "）";
-        docLogs.add(DocumentType.FE, e.getId(), "登记", e.getCurrencyCode() + " " + e.getAmount().toPlainString() + "，"
+        docLogs.add(DocumentType.FE, e.getId(), "登记", MoneyText.of(e.getCurrencyCode(), e.getAmount()) + "，"
                 + FinanceConstants.METHOD_NAMES.get(e.getMethod()) + paidBy + "，收款方 " + e.getPayeeName()
                 + (req.getAllocations() == null || req.getAllocations().isEmpty() ? ""
                 : "，分摊到 " + req.getAllocations().size() + " 个订单型号"));
@@ -491,7 +492,7 @@ public class ExpenseService {
         expenseMapper.updateById(e);
         if (afterSalesId != null && !afterSalesId.equals(before)) {
             afterSalesLogs.add(afterSalesId, com.zhul.erp.modules.aftersales.constants.AfterSalesConstants.LOG_EXPENSE,
-                    "费用单 " + e.getExpenseNo() + "：" + e.getName() + " " + e.getCurrencyCode() + " " + e.getAmount(), null);
+                    "费用单 " + e.getExpenseNo() + "：" + e.getName() + " " + MoneyText.of(e.getCurrencyCode(), e.getAmount()), null);
         }
     }
 
