@@ -36,6 +36,7 @@ public class SourcingNotificationChecker implements NotificationTodoChecker {
                     .in(SourcingTaskDO::getId, bizIds)
                     .eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_UNASSIGNED)
                     .and(w -> w.isNull(SourcingTaskDO::getDeferUntil).or().le(SourcingTaskDO::getDeferUntil, java.time.LocalDate.now()))
+                    .eq(SourcingTaskDO::getAwaitingVerify, 0)
                     .isNull(SourcingTaskDO::getDeletedAt)));
         }
         Set<Long> sourcing = ids(taskMapper.selectList(new LambdaQueryWrapper<SourcingTaskDO>()

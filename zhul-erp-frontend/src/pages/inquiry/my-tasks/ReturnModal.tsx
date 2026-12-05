@@ -215,8 +215,9 @@ const ReturnModal: React.FC<{
             />
           )}
           <div style={{ color: palette.sub, fontSize: 13 }}>
-            转交后 {handed.length}{' '}
-            个型号回到待询价，询盘回到「询价中」；你不再看到这个任务，查过的记录会留给接手的人。
+            {reason === 1 && !preview.othersActive
+              ? `转交后 ${handed.length} 个型号进入「已退回」，业务员核实型号、补上铭牌照片后自动回到待分配；你不再看到这个任务，查过的记录会留给接手的人。`
+              : `转交后 ${handed.length} 个型号回到待询价，询盘回到「询价中」；你不再看到这个任务，查过的记录会留给接手的人。`}
           </div>
         </div>
       )}

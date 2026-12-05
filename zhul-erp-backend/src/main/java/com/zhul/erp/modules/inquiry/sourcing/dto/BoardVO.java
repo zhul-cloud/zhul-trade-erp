@@ -28,5 +28,7 @@ public class BoardVO {
         private Integer review;
         private Integer done;
         private Integer deferred;
+        /** 已退回：等业务员核实型号 */
+        private Integer returned;
     }
 }

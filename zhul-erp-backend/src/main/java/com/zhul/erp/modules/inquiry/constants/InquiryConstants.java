@@ -71,6 +71,8 @@ public final class InquiryConstants {
     public static final int BOARD_TAB_REVIEW = 5;
     /** 分配工作台「已延后」：待分配里延后到以后的任务 */
     public static final int BOARD_TAB_DEFERRED = 8;
+    /** 分配工作台「已退回」：采购以型号存疑退回、等业务员核实的任务（待分配 + 待业务核实，12-04 反馈第 3 条） */
+    public static final int BOARD_TAB_RETURNED = 7;
 
     /** 分配方式 */
     public static final int ASSIGN_MANUAL = 1;

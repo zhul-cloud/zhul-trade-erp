@@ -227,4 +227,18 @@ public class CustomerInquiryController {
         service.markReviewed(id);
         return Result.ok();
     }
+
+    /** 等业务员核实的询价任务（12-04 反馈第 3 条），权限同查看询盘 */
+    @GetMapping("/{id}/returned-tasks")
+    public Result<java.util.List<com.zhul.erp.modules.inquiry.customerinquiry.dto.ReturnedTaskVO>> returnedTasks(@PathVariable Long id) {
+        return Result.ok(service.returnedTasks(id));
+    }
+
+    /** 核实型号后任务回到待分配，权限同修改询盘 */
+    @PostMapping("/{id}/verify-returned")
+    public Result<Void> verifyReturned(@PathVariable Long id,
+                                       @Valid @RequestBody com.zhul.erp.modules.inquiry.customerinquiry.dto.VerifyReturnedRequest req) {
+        service.verifyReturned(id, req);
+        return Result.ok();
+    }
 }

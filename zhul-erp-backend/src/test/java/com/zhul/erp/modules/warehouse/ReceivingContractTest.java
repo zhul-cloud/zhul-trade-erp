@@ -18,6 +18,7 @@ import java.util.Map;
 import static com.zhul.erp.support.TestDates.today;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -667,6 +668,56 @@ class ReceivingContractTest extends SalesContractSupport {
         // 作废在途发货单：供方发货移出素材库
         ok(call(json(post(SHIP + "/" + sid + "/void"), "{\"reason\":\"供应商撤回\"}"), lin));
         assertEquals(List.of(), items(att));
+    }
+
+    /** 12-04 反馈第 1 条：实拍任务引用验货照片作营销图，共用文件、已加入的标出、不能重复加，删掉不影响原图 */
+    @Test
+    void shoot_reuseExistingPhotos() throws Exception {
+        long sup = supplier("华控自动化", null);
+        JsonNode po = orderedPo(sup, l("A-1", 2, "1000", "200"));
+        long sid = ok(ship(po.path("id").asLong(), Map.of(item(po, 0), 2), lin)).path("shipment").path("id").asLong();
+        long photo = upload("RECEIPT", "验货.png", PNG, keeper);
+        long defect = upload("RECEIPT_DEFECT", "不良.png", PNG, keeper);
+        JsonNode shipView = ok(call(get(GR + "/shipments/" + sid), keeper));
+        Map<String, Object> acc = new LinkedHashMap<>();
+        acc.put("shipmentId", sid);
+        acc.put("receivedDate", LocalDate.now().toString());
+        acc.put("items", List.of(Map.of("shipmentItemId", shipView.path("shipment").path("items").get(0).path("id").asLong(),
+                "receivedQty", 2, "qualifiedQty", 1)));
+        acc.put("attachmentIds", List.of(photo));
+        acc.put("defectAttachmentIds", List.of(defect));
+        ok(call(json(post(GR), write(acc)), keeper));
+        long task = ok(call(json(post(SHOOT + "/page"), "{}"), keeper)).path("records").get(0).path("id").asLong();
+
+        JsonNode list = ok(call(get(SHOOT + "/" + task + "/reusable"), keeper));
+        assertEquals(1, list.size(), "只列验货记录，到货异常不用于营销");
+        assertEquals("验货记录", list.get(0).path("categoryName").asText());
+        assertFalse(list.get(0).path("added").asBoolean());
+        long itemId = list.get(0).path("itemId").asLong();
+
+        JsonNode t = ok(call(json(post(SHOOT + "/" + task + "/reuse"), write(Map.of("itemIds", List.of(itemId)))), keeper));
+        assertEquals(1, t.path("task").path("photoCount").asInt());
+        long copy = t.path("media").get(0).path("attachmentId").asLong();
+        assertTrue(copy != photo, "新建一条实拍附件");
+        assertEquals(jdbc.queryForObject("select file_key from biz_attachment where id = ?", String.class, photo),
+                jdbc.queryForObject("select file_key from biz_attachment where id = ?", String.class, copy), "共用同一个文件");
+        assertEquals(1, marketing("a-1"), "进素材库「营销实拍」");
+        JsonNode again = ok(call(get(SHOOT + "/" + task + "/reusable"), keeper));
+        assertEquals(1, again.size(), "加入后登记的营销实拍与原图是同一个文件，不重复列出");
+        assertEquals("验货记录", again.get(0).path("categoryName").asText(), "留在原来的类别");
+        assertTrue(again.get(0).path("added").asBoolean(), "已加入的标出");
+        assertEquals(1, ok(call(json(post(SHOOT + "/" + task + "/reuse"), write(Map.of("itemIds", List.of(itemId)))), keeper))
+                .path("task").path("photoCount").asInt(), "重复选不重复加");
+
+        long otherDefect = jdbc.queryForObject("select id from media_item where source_table = 'biz_attachment' and source_id = ? limit 1",
+                Long.class, defect);
+        assertEquals("图片不存在或不能引用，请刷新后再选", fail(call(json(post(SHOOT + "/" + task + "/reuse"),
+                write(Map.of("itemIds", List.of(otherDefect)))), keeper)).path("message").asText());
+
+        ok(call(delete(SHOOT + "/" + task + "/media/" + t.path("media").get(0).path("id").asLong()), keeper));
+        assertNull(jdbc.queryForObject("select deleted_at from biz_attachment where id = ?", java.time.LocalDateTime.class, photo),
+                "删掉营销图不影响原来的验货照片");
+        assertEquals(403, perform(get(SHOOT + "/" + task + "/reusable"), lin).getStatus(), "没有实拍任务编辑权限的不能选");
     }
 
     /** 营销实拍里某个型号的素材数 */
