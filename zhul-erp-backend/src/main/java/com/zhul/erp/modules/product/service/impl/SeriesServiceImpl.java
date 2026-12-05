@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.constants.ProductErrorCodes;
 import com.zhul.erp.modules.product.dto.CreateSeriesRequest;
@@ -54,22 +55,16 @@ public class SeriesServiceImpl implements SeriesService {
 
     @Override
     public PageResult<SeriesVO> page(SeriesQuery query) {
-        LambdaQueryWrapper<ProductSeriesDO> wrapper = new LambdaQueryWrapper<ProductSeriesDO>()
-                .eq(ProductSeriesDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
-                .isNull(ProductSeriesDO::getDeletedAt)
-                .eq(query.getBrandId() != null, ProductSeriesDO::getBrandId, query.getBrandId())
-                .eq(query.getStatus() != null, ProductSeriesDO::getStatus, query.getStatus());
-        if (StringUtils.hasText(query.getKeyword())) {
-            wrapper.like(ProductSeriesDO::getSeriesName, LikeUtils.escape(query.getKeyword().trim()));
-        }
         // 系列跟随品牌：租户只看到本行业品牌下的系列
         Set<Long> visibleBrands = industryScope.visibleBrandIds();
-        if (visibleBrands != null) {
-            if (visibleBrands.isEmpty()) {
-                return PageResult.of(0L, List.of());
-            }
-            wrapper.in(ProductSeriesDO::getBrandId, visibleBrands);
+        if (visibleBrands != null && visibleBrands.isEmpty()) {
+            return PageResult.<SeriesVO>of(0L, List.of()).withStatusCounts(Map.of());
         }
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> statusCounts = StatusCounts.of(seriesMapper, filtered(query, visibleBrands),
+                ProductSeriesDO::getStatus);
+        LambdaQueryWrapper<ProductSeriesDO> wrapper = filtered(query, visibleBrands)
+                .eq(query.getStatus() != null, ProductSeriesDO::getStatus, query.getStatus());
         // 按品牌名、再按系列名的字母序（规范：品牌、系列按字母序）。品牌表与系列表都不经租户拦截器（TenantTables 排除），
         // 子查询不带租户条件也只会取到这条系列自己的品牌；品牌已删除时名称照样参与排序
         wrapper.last(ORDER_BY_BRAND_THEN_NAME);
@@ -93,7 +88,20 @@ public class SeriesServiceImpl implements SeriesService {
         for (ProductSeriesDO series : rows) {
             records.add(toVO(series, brandNames.get(series.getBrandId()), counts.getOrDefault(series.getId(), 0L)));
         }
-        return PageResult.of(page.getTotal(), records);
+        return PageResult.of(page.getTotal(), records).withStatusCounts(statusCounts);
+    }
+
+    /** 系列列表除状态外的条件（列表与状态数量共用）；visibleBrands 为 null 时不限品牌 */
+    private static LambdaQueryWrapper<ProductSeriesDO> filtered(SeriesQuery query, Set<Long> visibleBrands) {
+        LambdaQueryWrapper<ProductSeriesDO> wrapper = new LambdaQueryWrapper<ProductSeriesDO>()
+                .eq(ProductSeriesDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
+                .isNull(ProductSeriesDO::getDeletedAt)
+                .eq(query.getBrandId() != null, ProductSeriesDO::getBrandId, query.getBrandId())
+                .in(visibleBrands != null, ProductSeriesDO::getBrandId, visibleBrands);
+        if (StringUtils.hasText(query.getKeyword())) {
+            wrapper.like(ProductSeriesDO::getSeriesName, LikeUtils.escape(query.getKeyword().trim()));
+        }
+        return wrapper;
     }
 
     @Override

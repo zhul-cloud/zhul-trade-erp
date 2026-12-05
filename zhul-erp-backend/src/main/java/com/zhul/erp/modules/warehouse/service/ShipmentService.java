@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.media.service.MediaIndexer;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
@@ -106,12 +107,24 @@ public class ShipmentService {
         return PageResult.of(total, toListVos(shipmentMapper.selectList(w)));
     }
 
+    /** 发货跟踪列表（采购员侧，按数据权限）：同 page(q, true, false)，带各状态的数量，口径为列表除状态外的同一组条件（UI-139 第 7 批） */
+    public PageResult<ShipmentListVO> listPage(ShipmentPageQuery q) {
+        return page(q, true, false).withStatusCounts(
+                StatusCounts.of(shipmentMapper, pageWrapper(q, true, false, false), SupplierShipmentDO::getStatus));
+    }
+
     /** 采购员侧（按数据权限）符合列表条件的张数，口径同 page(q, true, false) */
     public long count(ShipmentPageQuery q) {
         return shipmentMapper.selectCount(pageWrapper(q, true, false));
     }
 
     private LambdaQueryWrapper<SupplierShipmentDO> pageWrapper(ShipmentPageQuery q, boolean scoped, boolean pendingOnly) {
+        return pageWrapper(q, scoped, pendingOnly, true);
+    }
+
+    /** withStatus 为假时不带状态条件（状态下拉的数量用） */
+    private LambdaQueryWrapper<SupplierShipmentDO> pageWrapper(ShipmentPageQuery q, boolean scoped, boolean pendingOnly,
+                                                               boolean withStatus) {
         LambdaQueryWrapper<SupplierShipmentDO> w = new LambdaQueryWrapper<SupplierShipmentDO>()
                 .eq(SupplierShipmentDO::getTenantId, PiStore.tenantId())
                 .isNull(SupplierShipmentDO::getDeletedAt);
@@ -122,7 +135,7 @@ public class ShipmentService {
         if (pendingOnly) {
             // 仓库待收货不含直发货代的（在出运单上确认）
             w.eq(SupplierShipmentDO::getStatus, WarehouseConstants.SHIP_IN_TRANSIT).isNull(SupplierShipmentDO::getDirectForwarderId);
-        } else if (q.getStatus() != null) {
+        } else if (withStatus && q.getStatus() != null) {
             w.eq(SupplierShipmentDO::getStatus, q.getStatus());
         }
         if (q.getShipFrom() != null) {

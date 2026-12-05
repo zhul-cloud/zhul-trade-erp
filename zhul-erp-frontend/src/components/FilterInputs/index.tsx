@@ -33,15 +33,51 @@ export interface StatusOption<T> {
   label: string;
   /** 数量：大于 0 时写成「待打包 · 2」，为 0 或没有时只写名称 */
   count?: number;
+  /** 分组名：状态多、分两段时（商机阶段「进行中 / 已结束」）写，同名的排在一组，组名不能选 */
+  group?: string;
 }
 
 /** 状态选项的显示文字：「待打包 · 2」，0 或没有数量时只写名称（规范「状态一律放在搜索条件区的下拉里」） */
 export const statusLabel = (label: string, count?: number) =>
   count ? `${label} · ${formatNumber(count)}` : label;
 
+/** 按 group 收成下拉的分组，组的先后按第一次出现的位置；没写 group 的照原位置放在组外 */
+const groupOptions = <T,>(options: StatusOption<T>[]) => {
+  const toOption = (o: StatusOption<T>) => ({
+    value: o.value,
+    label: statusLabel(o.label, o.count),
+  });
+  const out: (
+    | ReturnType<typeof toOption>
+    | { label: string; title: string; options: ReturnType<typeof toOption>[] }
+  )[] = [];
+  const groups = new Map<string, ReturnType<typeof toOption>[]>();
+  for (const o of options) {
+    if (!o.group) {
+      out.push(toOption(o));
+      continue;
+    }
+    let list = groups.get(o.group);
+    if (!list) {
+      list = [];
+      groups.set(o.group, list);
+      out.push({ label: o.group, title: o.group, options: list });
+    }
+    list.push(toOption(o));
+  }
+  return out;
+};
+
+/**
+ * 列表接口随分页结果返回的各状态条数（后端 PageResult.statusCounts：状态值 → 条数，没有的状态不返回）。
+ * 按除状态外的同一组条件计，选了某个状态时其他状态的数量不变；给 StatusSelect 的 count 用（UI-139 第 7 批）
+ */
+export type StatusCounts = Record<string | number, number>;
+
 /**
  * 状态下拉：第一项是「全部」（value 为 undefined），不用点清空按钮才能看全部；默认视图是某个状态（如待入库）时也一样。
- * 选项按业务先后排（草稿 → 已发送 → 部分成交 → 已成交 …），不按枚举值排。
+ * 选项按业务先后排（草稿 → 已发送 → 部分成交 → 已成交 …），不按枚举值排；状态多、分两段时写 group 分组（商机阶段「进行中 / 已结束」）。
+ * 数量取列表接口返回的 statusCounts（按除状态外的同一组条件计），写在各选项的 count。
  * 状态切换即查：放在写了 instant 的 FilterCard 里自动查（用户决定 5）；放在 Form.Item 里时 value、onChange 由表单给。
  */
 export const StatusSelect = <T extends string | number>({
@@ -69,13 +105,7 @@ export const StatusSelect = <T extends string | number>({
     prefix={prefix}
     style={{ width: '100%', ...style }}
     aria-label={ariaLabel}
-    options={[
-      { value: ALL, label: allLabel },
-      ...options.map((o) => ({
-        value: o.value,
-        label: statusLabel(o.label, o.count),
-      })),
-    ]}
+    options={[{ value: ALL, label: allLabel }, ...groupOptions(options)]}
   />
 );
 Object.assign(StatusSelect, { filterPrefix: true });

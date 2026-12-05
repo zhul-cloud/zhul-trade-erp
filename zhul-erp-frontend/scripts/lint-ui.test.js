@@ -1586,6 +1586,25 @@ const x = <X size="1em" />;`,
       expect(rules(ok)).not.toContain('status-select:error');
   });
 
+  it('status-count：StatusSelect 的选项要带数量（UI-139 第 7 批）', () => {
+    for (const bad of [
+      "const x = <StatusSelect options={[{ value: 1, label: '启用' }, { value: 0, label: '已停用' }]} />;",
+      'const x = <StatusSelect options={Object.entries(M).map(([k, v]) => ({ value: k, label: v.label }))} />;',
+      // 同文件的变量也查
+      "const O = [{ value: 1, label: '启用' }];\nconst x = <StatusSelect options={O} />;",
+    ])
+      expect(rules(bad)).toContain('status-count:error');
+    for (const ok of [
+      "const x = <StatusSelect options={[{ value: 1, label: '启用', count: c?.[1] }]} />;",
+      "const O = [{ value: 1, label: withCount('待验收', n) }];\nconst x = <StatusSelect options={O} />;",
+      // 拼接、函数生成的、别处传进来的不查
+      'const x = <StatusSelect options={[...group(true), ...group(false)]} />;',
+      'const x = <StatusSelect options={props.options} />;',
+      "const x = <>\n{/* lint-ui-ignore status-count: 接口还没有数量 */}\n<StatusSelect options={[{ value: 1, label: '启用' }]} /></>;",
+    ])
+      expect(rules(ok)).not.toContain('status-count:error');
+  });
+
   it('filter-unmarked：即查的搜索条件区里，FilterField 下没登记的自定义控件给提示（UI-139 第 6 批复审）', () => {
     for (const bad of [
       'const x = <FilterCard instant onSearch={s}><FilterField label="客户"><CustomerPicker /></FilterField></FilterCard>;',

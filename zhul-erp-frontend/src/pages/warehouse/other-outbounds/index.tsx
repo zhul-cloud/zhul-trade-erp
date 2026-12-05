@@ -8,7 +8,7 @@ import { CopyText } from '@/components/CopyText';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
@@ -54,6 +54,8 @@ const OtherOutboundsPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [creating, setCreating] = useState(false);
 
   const queryKey = JSON.stringify({
@@ -71,6 +73,7 @@ const OtherOutboundsPage: React.FC = () => {
       });
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
@@ -244,8 +247,8 @@ const OtherOutboundsPage: React.FC = () => {
           <Form.Item name="status" noStyle>
             <StatusSelect<number>
               options={[
-                { value: 1, label: '已出库' },
-                { value: 2, label: '已作废' },
+                { value: 1, label: '已出库', count: counts?.[1] },
+                { value: 2, label: '已作废', count: counts?.[2] },
               ]}
             />
           </Form.Item>

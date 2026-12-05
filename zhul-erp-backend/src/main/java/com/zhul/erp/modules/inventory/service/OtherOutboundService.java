@@ -3,6 +3,7 @@ package com.zhul.erp.modules.inventory.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.inventory.constants.InvConstants;
 import com.zhul.erp.modules.inventory.dto.OtherOutboundQuery;
@@ -293,6 +294,25 @@ public class OtherOutboundService {
     // ---------------------------------------------------------------- 查询
 
     public PageResult<OtherOutboundVO> page(OtherOutboundQuery q) {
+        Set<Long> byModel = StringUtils.hasText(q.getKeyword()) ? idsByModel(q.getKeyword().trim()) : Set.of();
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(mapper, filtered(q, byModel), InvOtherOutboundDO::getStatus);
+        LambdaQueryWrapper<InvOtherOutboundDO> w = filtered(q, byModel);
+        if (q.getStatus() != null) {
+            w.eq(InvOtherOutboundDO::getStatus, q.getStatus());
+        }
+        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
+        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
+        long total = mapper.selectCount(w);
+        if (total == 0) {
+            return PageResult.<OtherOutboundVO>of(0L, List.of()).withStatusCounts(counts);
+        }
+        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
+        return PageResult.of(total, toVos(mapper.selectList(w), false)).withStatusCounts(counts);
+    }
+
+    /** 列表除状态外的条件（列表与状态数量共用）；byModel 是型号命中的出库单，没有关键词时为空 */
+    private LambdaQueryWrapper<InvOtherOutboundDO> filtered(OtherOutboundQuery q, Set<Long> byModel) {
         LambdaQueryWrapper<InvOtherOutboundDO> w = scoped();
         if (q.getOutboundType() != null) {
             w.eq(InvOtherOutboundDO::getOutboundType, q.getOutboundType());
@@ -300,19 +320,8 @@ public class OtherOutboundService {
         if (q.getWarehouseId() != null) {
             w.eq(InvOtherOutboundDO::getWarehouseId, q.getWarehouseId());
         }
-        if (q.getStatus() != null) {
-            w.eq(InvOtherOutboundDO::getStatus, q.getStatus());
-        }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
-            List<Long> productIds = productMapper.selectList(new LambdaQueryWrapper<ProductDO>().select(ProductDO::getId)
-                    .like(ProductDO::getMpnDisplay, kw).last("LIMIT 200")).stream().map(ProductDO::getId).toList();
-            Set<Long> byModel = productIds.isEmpty() ? Set.of() : itemMapper.selectList(new LambdaQueryWrapper<InvOtherOutboundItemDO>()
-                            .select(InvOtherOutboundItemDO::getOtherOutboundId)
-                            .eq(InvOtherOutboundItemDO::getTenantId, PiStore.tenantId())
-                            .in(InvOtherOutboundItemDO::getProductId, productIds)
-                            .isNull(InvOtherOutboundItemDO::getDeletedAt).last("LIMIT 500"))
-                    .stream().map(InvOtherOutboundItemDO::getOtherOutboundId).collect(Collectors.toSet());
             w.and(x -> {
                 x.like(InvOtherOutboundDO::getOutboundNo, kw).or().like(InvOtherOutboundDO::getSourceDocNo, kw);
                 if (!byModel.isEmpty()) {
@@ -320,14 +329,19 @@ public class OtherOutboundService {
                 }
             });
         }
-        int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
-        int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = mapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(mapper.selectList(w), false));
+        return w;
+    }
+
+    /** 关键词按型号命中的其他出库单 */
+    private Set<Long> idsByModel(String kw) {
+        List<Long> productIds = productMapper.selectList(new LambdaQueryWrapper<ProductDO>().select(ProductDO::getId)
+                .like(ProductDO::getMpnDisplay, kw).last("LIMIT 200")).stream().map(ProductDO::getId).toList();
+        return productIds.isEmpty() ? Set.of() : itemMapper.selectList(new LambdaQueryWrapper<InvOtherOutboundItemDO>()
+                        .select(InvOtherOutboundItemDO::getOtherOutboundId)
+                        .eq(InvOtherOutboundItemDO::getTenantId, PiStore.tenantId())
+                        .in(InvOtherOutboundItemDO::getProductId, productIds)
+                        .isNull(InvOtherOutboundItemDO::getDeletedAt).last("LIMIT 500"))
+                .stream().map(InvOtherOutboundItemDO::getOtherOutboundId).collect(Collectors.toSet());
     }
 
     public OtherOutboundVO detail(Long id) {

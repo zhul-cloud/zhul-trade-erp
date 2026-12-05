@@ -6,7 +6,11 @@ import { Settings2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { listEmpty } from '@/components/EmptyState';
-import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
+import {
+  KeywordInput,
+  type StatusCounts,
+  StatusSelect,
+} from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -266,6 +270,8 @@ const PartTimeSettlements: React.FC = () => {
   const [loading, setLoading] = useState(true);
   /** 结算单列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
   const [error, setError] = useState<string>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const latestSettlements = useLatestRequest();
   const loadSettlements = useCallback(async () => {
     const current = latestSettlements();
@@ -283,6 +289,7 @@ const PartTimeSettlements: React.FC = () => {
       if (!current()) return;
       setRows(r.records);
       setTotal(r.total);
+      setCounts(r.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
@@ -629,8 +636,8 @@ const PartTimeSettlements: React.FC = () => {
                       value={sDraft.status}
                       onChange={(v) => setSDraft({ ...sDraft, status: v })}
                       options={[
-                        { value: 1, label: '有效' },
-                        { value: 2, label: '已作废' },
+                        { value: 1, label: '有效', count: counts?.[1] },
+                        { value: 2, label: '已作废', count: counts?.[2] },
                       ]}
                     />
                   </FilterField>

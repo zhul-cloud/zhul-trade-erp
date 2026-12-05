@@ -501,6 +501,7 @@ const TenantListPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
+          {/* lint-ui-ignore status-count: 列表接口还没返回 statusCounts，待补（UI-139 第 7 批未列入的同类页） */}
           <StatusSelect<number>
             value={filters.status}
             onChange={(v) => {

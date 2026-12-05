@@ -11,6 +11,11 @@ import { CustomerCell } from '@/components/DocFields';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
+  type StatusCounts,
+  type StatusOption,
+  StatusSelect,
+} from '@/components/FilterInputs';
+import {
   FilterCard,
   FilterField,
   MainCard,
@@ -90,6 +95,8 @@ const OpportunityPage: React.FC = () => {
   const [error, setError] = useState('');
   const [summary, setSummary] = useState<OpportunitySummary | null>(null);
   const [stages, setStages] = useState<OpportunityStage[]>([]);
+  /** 阶段下拉的数量（阶段编码 → 条数）：随列表返回，按除阶段外的同一组条件计（UI-139 第 7 批） */
+  const [stageCounts, setStageCounts] = useState<StatusCounts>();
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [todayOnly, setTodayOnly] = useState(false);
@@ -133,6 +140,7 @@ const OpportunityPage: React.FC = () => {
       });
       setRows(res.records);
       setTotal(res.total);
+      setStageCounts(res.statusCounts);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
@@ -285,17 +293,36 @@ const OpportunityPage: React.FC = () => {
     ],
   });
 
-  const firstStage = stages.find((s) => s.category === CATEGORY_ACTIVE)?.code;
+  /**
+   * 阶段下拉：按「进行中 / 已结束」分组，每组第一项是整组，后面是各阶段；只写阶段名称、不写阶段编码，
+   * 数量取列表返回的各阶段条数，整组为组内之和（UI-139 第 7 批）
+   */
+  const stageGroup = (active: boolean, group: string) => {
+    const list = stages.filter(
+      (s) => (s.category === CATEGORY_ACTIVE) === active,
+    );
+    const options: StatusOption<string>[] = list.map((s) => ({
+      value: s.code,
+      label: s.name,
+      count: stageCounts?.[s.code],
+      group,
+    }));
+    const sum = stageCounts
+      ? list.reduce((n, s) => n + (stageCounts[s.code] ?? 0), 0)
+      : undefined;
+    return [
+      {
+        value: active ? 'ACTIVE' : 'CLOSED',
+        label: `全部${group}`,
+        count: sum,
+        group,
+      },
+      ...options,
+    ];
+  };
   const stageOptions = [
-    { value: 'ACTIVE', label: '进行中' },
-    { value: 'CLOSED', label: '已结束' },
-    ...stages.map((s) => {
-      const name =
-        s.category === CATEGORY_ACTIVE ? `${s.code} ${s.name}` : s.name;
-      // 原「待跟进（S1）」卡片的数量并入阶段下拉（stat-cards.md 状态类）
-      const n = s.code === firstStage ? summary?.firstStageCount : undefined;
-      return { value: s.code, label: n ? `${name} · ${n}` : name };
-    }),
+    ...stageGroup(true, '进行中'),
+    ...stageGroup(false, '已结束'),
   ];
 
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */
@@ -386,7 +413,11 @@ const OpportunityPage: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select('stage', '阶段', stageOptions)}
+          <FilterField label="阶段">
+            <Form.Item name="stage" noStyle>
+              <StatusSelect<string> aria-label="阶段" options={stageOptions} />
+            </Form.Item>
+          </FilterField>
           <FilterField
             label="首次接触日期"
             span={2}

@@ -14,7 +14,11 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
 import { hasFilter, tableEmpty } from '@/components/EmptyState';
-import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
+import {
+  KeywordInput,
+  type StatusCounts,
+  StatusSelect,
+} from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -93,6 +97,8 @@ const SeriesPage: React.FC = () => {
   const [total, setTotal] = useState<number>();
   /** 当前页的系列是否都启用（都启用时状态列没有区分信息） */
   const [allEnabled, setAllEnabled] = useState(false);
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   useEffect(() => {
     brandOptions()
       .then(setBrands)
@@ -272,8 +278,8 @@ const SeriesPage: React.FC = () => {
             value={filters.status}
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
-              { value: 1, label: '启用' },
-              { value: 0, label: '已停用' },
+              { value: 1, label: '启用', count: counts?.[1] },
+              { value: 0, label: '已停用', count: counts?.[0] },
             ]}
           />
         </FilterField>
@@ -308,6 +314,7 @@ const SeriesPage: React.FC = () => {
               status: filters.status,
             });
             setTotal(res.total);
+            setCounts(res.statusCounts);
             setAllEnabled(res.records.every((x) => x.status === 1));
             return { data: res.records, total: res.total, success: true };
           }}

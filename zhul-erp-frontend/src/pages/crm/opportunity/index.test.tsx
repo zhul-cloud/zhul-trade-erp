@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
 import { PaneContext } from '@/components/PageTabs/hooks';
 import OpportunityPage from './index';
@@ -53,4 +53,61 @@ it('返回列表时统计卡片与表格一起重新取数', async () => {
   view.rerender(h(Pane, { active: true }));
   await waitFor(() => expect(page).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(summary).toHaveBeenCalledTimes(2));
+});
+
+/** UI-139 第 7 批：阶段下拉按「进行中 / 已结束」分组，只写名称、不写阶段编码，数量取列表返回的各阶段条数 */
+it('阶段下拉分组显示名称与数量，整组为组内之和', async () => {
+  (opportunityApi.stages as jest.Mock).mockResolvedValueOnce([
+    {
+      code: 'S1',
+      name: '新商机',
+      category: 1,
+      countsAsValid: false,
+      sortOrder: 10,
+    },
+    {
+      code: 'S2',
+      name: '需求确认',
+      category: 1,
+      countsAsValid: false,
+      sortOrder: 20,
+    },
+    {
+      code: 'WON',
+      name: '赢单',
+      category: 2,
+      countsAsValid: true,
+      sortOrder: 80,
+    },
+  ]);
+  page.mockResolvedValue({
+    records: [],
+    total: 0,
+    statusCounts: { S1: 2, S2: 1 },
+  });
+  const view = render(h(Pane, { active: true }));
+  await waitFor(() => expect(page).toHaveBeenCalled());
+  const box = await view.findByRole('combobox', { name: '阶段' });
+  await act(async () => {
+    fireEvent.mouseDown(box);
+  });
+  await waitFor(() =>
+    expect(
+      Array.from(
+        document.querySelectorAll('.ant-select-item-option-content'),
+      ).map((el) => el.textContent),
+    ).toEqual([
+      '全部',
+      '全部进行中 · 3',
+      '新商机 · 2',
+      '需求确认 · 1',
+      '全部已结束',
+      '赢单',
+    ]),
+  );
+  expect(
+    Array.from(document.querySelectorAll('.ant-select-item-group')).map(
+      (el) => el.textContent,
+    ),
+  ).toEqual(['进行中', '已结束']);
 });

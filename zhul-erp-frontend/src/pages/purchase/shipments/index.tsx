@@ -9,7 +9,7 @@ import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -124,6 +124,8 @@ const ShipmentsTab: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +134,7 @@ const ShipmentsTab: React.FC = () => {
       const res = await shipmentApi.page({ ...query, page, pageSize });
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
@@ -295,9 +298,9 @@ const ShipmentsTab: React.FC = () => {
             value={status}
             onChange={setStatus}
             options={[
-              { value: 1, label: '在途' },
-              { value: 2, label: '已入库' },
-              { value: 3, label: '已作废' },
+              { value: 1, label: '在途', count: counts?.[1] },
+              { value: 2, label: '已入库', count: counts?.[2] },
+              { value: 3, label: '已作废', count: counts?.[3] },
             ]}
           />
         </FilterField>

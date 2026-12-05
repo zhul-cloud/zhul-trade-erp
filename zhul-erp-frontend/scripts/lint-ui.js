@@ -110,6 +110,7 @@ const RULE_NAMES = new Set([
   'swallow-error',
   'filter-instant',
   'status-select',
+  'status-count',
   'filter-unmarked',
   'stage-code',
 ]);
@@ -521,6 +522,8 @@ const MSG = {
     '写了 instant 的搜索条件区里，FilterField 下是没登记的自定义控件：FilterCard 只认得 antd 的下拉、日期、复选等和带 filterPrefix / filterInstant 标记的组件（只穿过 Form.Item、Space、Tooltip），这个控件改了不会即查，还会被当成要输入的条件而留下「查询」（UI-139 第 6 批复审）。选中即确定的选择器给组件加 Object.assign(X, { filterInstant: true })（转交 prefix 的用 filterPrefix），再把名字加进 lint-ui.js 的 FILTER_CONTROLS；本就要输入的（如数字范围）也加进去或写 lint-ui-ignore filter-unmarked 说明',
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
+  statusCount:
+    'StatusSelect 的选项要带数量（count）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -1539,6 +1542,42 @@ function checkSource(src, rel) {
             'error',
             MSG.statusSelect,
             lineOf(ctl.getStart(sf)),
+          );
+      }
+      // 状态下拉的选项要带数量（UI-139 第 7 批）：选项写在原地或同文件的变量里时查，别处传进来的不查
+      if (tag === 'StatusSelect') {
+        const opt = attrs(el).find((a) => attrName(a) === 'options');
+        let expr =
+          opt?.initializer && ts.isJsxExpression(opt.initializer)
+            ? opt.initializer.expression
+            : undefined;
+        if (expr && ts.isIdentifier(expr)) {
+          const name = expr.text;
+          expr = undefined;
+          walk(sf, (d) => {
+            if (
+              ts.isVariableDeclaration(d) &&
+              ts.isIdentifier(d.name) &&
+              d.name.text === name &&
+              d.initializer
+            )
+              expr = d.initializer;
+          });
+        }
+        // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查
+        const plain =
+          expr &&
+          ((ts.isArrayLiteralExpression(expr) &&
+            expr.elements.every((x) => ts.isObjectLiteralExpression(x))) ||
+            (ts.isCallExpression(expr) &&
+              ts.isPropertyAccessExpression(expr.expression) &&
+              expr.expression.name.text === 'map'));
+        if (plain && !/count/i.test(expr.getText(sf)))
+          push(
+            'status-count',
+            'error',
+            MSG.statusCount,
+            lineOf(el.getStart(sf)),
           );
       }
     });

@@ -54,6 +54,34 @@ describe('状态下拉（UI-139 C12）', () => {
     ]);
   });
 
+  it('写了 group 的选项按组排，组名不能选（UI-139 第 7 批，商机阶段）', async () => {
+    render(
+      h(StatusSelect<string>, {
+        value: undefined,
+        onChange: () => undefined,
+        'aria-label': '阶段',
+        options: [
+          { value: 'ACTIVE', label: '全部进行中', count: 3, group: '进行中' },
+          { value: 'S1', label: '新商机', count: 3, group: '进行中' },
+          { value: 'CLOSED', label: '全部已结束', group: '已结束' },
+          { value: 'WON', label: '赢单', group: '已结束' },
+        ],
+      }),
+    );
+    expect(await openOptions('阶段')).toEqual([
+      '全部',
+      '全部进行中 · 3',
+      '新商机 · 3',
+      '全部已结束',
+      '赢单',
+    ]);
+    expect(
+      Array.from(document.querySelectorAll('.ant-select-item-group')).map(
+        (el) => el.textContent,
+      ),
+    ).toEqual(['进行中', '已结束']);
+  });
+
   it('选「全部」回传 undefined，选状态回传它的值', async () => {
     const onChange = jest.fn();
     render(
