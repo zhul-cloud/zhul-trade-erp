@@ -68,6 +68,7 @@ const LevelPicker: React.FC<{
   return (
     <>
       <Segmented
+        aria-label="等级"
         value={value}
         onChange={(v) => onChange(String(v))}
         options={levels.map((l) => ({ value: l.code, label: l.name }))}
@@ -301,6 +302,7 @@ export const CreateAfterSalesModal: React.FC<{
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
         {!order && (
           <Segmented<'order' | 'none'>
+            aria-label="关联订单"
             value={mode}
             onChange={(v) => {
               setMode(v);
@@ -854,7 +856,7 @@ export const CloseModal: React.FC<{
           <div>退款 {formatAmount(data.refundCny ?? 0, 'CNY')}</div>
           <div>费用 {formatAmount(data.expenseCny ?? 0, 'CNY')}</div>
           {Number(data.returnCreditCny ?? 0) > 0 && (
-            <div style={{ color: palette.green }}>
+            <div style={{ color: palette.greenInk }}>
               退货冲减订单成本{' '}
               {formatAmount(-(data.returnCreditCny ?? 0), 'CNY')}
             </div>

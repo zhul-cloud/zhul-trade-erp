@@ -307,7 +307,7 @@ const ShipmentDetail: React.FC = () => {
                 style={{
                   marginLeft: 6,
                   fontSize: 12,
-                  color: palette.info,
+                  color: palette.infoInk,
                 }}
               >
                 直发

@@ -268,7 +268,7 @@ const BattleCard: React.FC<{
             padding: '10px 12px',
             borderRadius: 10,
             background: palette.redSoft,
-            color: palette.red,
+            color: palette.redInk,
             fontSize: 13,
           }}
         >
@@ -436,7 +436,9 @@ const BattleCard: React.FC<{
             </div>
           )}
           {sop.autoHint && (
-            <div style={{ fontSize: 12, color: palette.green, marginTop: 4 }}>
+            <div
+              style={{ fontSize: 12, color: palette.greenInk, marginTop: 4 }}
+            >
               {sop.autoHint}
             </div>
           )}

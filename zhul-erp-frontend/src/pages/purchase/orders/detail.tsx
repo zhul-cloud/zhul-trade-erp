@@ -63,7 +63,7 @@ import { usePageTitle, useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
-import { fillWidth } from '@/components/TableColumns';
+import { fillWidth, selectionLabels } from '@/components/TableColumns';
 import {
   ACCEPT_PROOF,
   PayablePanel,
@@ -622,7 +622,7 @@ const PurchaseOrderDetail: React.FC = () => {
                     fontSize: 12,
                     color:
                       r.receivedQty >= r.quantity && r.receivedQty > 0
-                        ? palette.green
+                        ? palette.greenInk
                         : palette.mute,
                   }}
                 >
@@ -1144,6 +1144,7 @@ const PurchaseOrderDetail: React.FC = () => {
                   开票
                 </div>
                 <Segmented<string>
+                  aria-label="开票"
                   value={draft.invoiceRequired ? 'yes' : 'no'}
                   disabled={po.invoiceStatus === 2}
                   options={[
@@ -1165,6 +1166,7 @@ const PurchaseOrderDetail: React.FC = () => {
                   <HelpTip title="开票默认对公、不开票默认对私，可以改" />
                 </div>
                 <Segmented<number>
+                  aria-label="付款方式"
                   value={draft.payMethod}
                   options={[
                     { label: '对公', value: PAY_METHOD.PUBLIC },
@@ -1439,6 +1441,7 @@ const PurchaseOrderDetail: React.FC = () => {
           rowSelection={
             isDraft && editable
               ? {
+                  ...selectionLabels((r: PoItem) => r.model),
                   selectedRowKeys: picked,
                   onChange: (keys) => setPicked(keys as number[]),
                 }
@@ -1575,7 +1578,7 @@ const PurchaseOrderDetail: React.FC = () => {
                 style={{
                   color:
                     f.feeType === FEE_TYPE.DISCOUNT
-                      ? palette.green
+                      ? palette.greenInk
                       : palette.sub,
                 }}
               >

@@ -280,7 +280,7 @@ const ReferenceModelMedia: React.FC<{
   }, [id, brand, model]);
 
   if (error) {
-    return <div style={{ color: palette.red, fontSize: 13 }}>{error}</div>;
+    return <div style={{ color: palette.redInk, fontSize: 13 }}>{error}</div>;
   }
   if (!items) return <Skeleton active paragraph={{ rows: 2 }} />;
   if (items.length === 0) {
@@ -935,6 +935,7 @@ const ListingPanel: React.FC<{
               </span>
               {t.platform === 'site' && (
                 <Segmented<'en' | 'ru'>
+                  aria-label="复制语言"
                   value={lang}
                   onChange={setLang}
                   options={[

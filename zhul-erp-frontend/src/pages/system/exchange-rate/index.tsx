@@ -313,7 +313,7 @@ const ExchangeRatePage: React.FC = () => {
           aria-label="汇率"
         />
         {inputError ? (
-          <div style={{ color: palette.red, marginTop: 6, fontSize: 13 }}>
+          <div style={{ color: palette.redInk, marginTop: 6, fontSize: 13 }}>
             {inputError}
           </div>
         ) : (

@@ -1096,7 +1096,7 @@ const PiDetail: React.FC = () => {
         ) : (
           <div
             style={{
-              color: type === 3 ? palette.red : palette.mute,
+              color: type === 3 ? palette.redInk : palette.mute,
               fontSize: 13,
             }}
           >
@@ -1900,7 +1900,7 @@ const PiDetail: React.FC = () => {
         </span>
       </div>
       {creditError && (
-        <div style={{ fontSize: 12, color: palette.red, marginTop: 6 }}>
+        <div style={{ fontSize: 12, color: palette.redInk, marginTop: 6 }}>
           {creditError}
         </div>
       )}
@@ -2012,6 +2012,7 @@ const PiDetail: React.FC = () => {
       >
         <b style={{ color: palette.ink }}>整单折扣</b>
         <Segmented
+          aria-label="整单折扣"
           size="small"
           value={draft.discountType}
           onChange={(x) =>
@@ -2047,7 +2048,7 @@ const PiDetail: React.FC = () => {
           </span>
         )}
         {totals.discountError && (
-          <span style={{ color: palette.red, fontSize: 12, width: '100%' }}>
+          <span style={{ color: palette.redInk, fontSize: 12, width: '100%' }}>
             {totals.discountError}
           </span>
         )}
@@ -2059,7 +2060,7 @@ const PiDetail: React.FC = () => {
             padding: '10px 12px',
             borderRadius: 12,
             background: palette.infoSoft,
-            color: palette.info,
+            color: palette.infoInk,
             fontSize: 12,
           }}
         >
@@ -2158,7 +2159,7 @@ const PiDetail: React.FC = () => {
         </div>
       )}
       {shownCollection > 0 && (
-        <div style={{ fontSize: 12, color: palette.info, marginTop: 4 }}>
+        <div style={{ fontSize: 12, color: palette.infoInk, marginTop: 4 }}>
           其中代收 {formatAmount(shownCollection, cur)}，收齐后转入客户余额
         </div>
       )}
@@ -2656,7 +2657,7 @@ const PiDetail: React.FC = () => {
           style={{
             marginLeft: 'auto',
             fontSize: 12,
-            color: preview.loading ? palette.link : palette.green,
+            color: preview.loading ? palette.link : palette.greenInk,
           }}
         >
           {preview.loading
@@ -2985,6 +2986,7 @@ const PiDetail: React.FC = () => {
         }}
       />
       <ReasonModal
+        danger
         open={voidReceipt != null}
         title="作废这笔到账？"
         description="作废后不计入已到账，收款状态随之重算；记录保留并标为已作废。"

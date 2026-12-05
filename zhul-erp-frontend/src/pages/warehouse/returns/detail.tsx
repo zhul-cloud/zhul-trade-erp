@@ -383,6 +383,7 @@ const ReturnReceiptDetail: React.FC = () => {
         onDone={done}
       />
       <ReasonModal
+        danger
         open={dialog === 'unreceive'}
         title={`撤回入库 ${r.receiptNo}`}
         description="验收数量录错时撤回，退货入库单回到待入库后重新验收；还没执行的退款申请回到待验收。"

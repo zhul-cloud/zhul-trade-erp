@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
-import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
 import FieldLabel from '@/components/FieldLabel';
@@ -232,6 +232,18 @@ const DocumentTemplatePage: React.FC = () => {
     setContent(isText ? (def?.content ?? '') : '');
     setUploadOpen(true);
   };
+
+  // 选过文件、写过版本说明或改过文字模板后关闭先确认（UI-139 第 6 批 N3）
+  const requestCloseUpload = useDirtyClose({
+    open: uploadOpen,
+    onClose: () => setUploadOpen(false),
+    dirty:
+      !!file ||
+      !!note.trim() ||
+      (isText &&
+        content !== (versions?.find((v) => v.isDefault)?.content ?? '')),
+    what: '模板版本',
+  });
 
   const nextNo =
     (versions ?? []).reduce((m, v) => Math.max(m, v.versionNo), 0) + 1;
@@ -567,7 +579,7 @@ const DocumentTemplatePage: React.FC = () => {
             ? '文字报价模板新版本'
             : `上传${current?.name.split(' ')[0] ?? ''}模板新版本`
         }
-        onCancel={() => setUploadOpen(false)}
+        onCancel={requestCloseUpload}
         onOk={submit}
         okText={`保存为 V${nextNo}`}
         okButtonProps={{ disabled: isText ? !content.trim() : !file }}

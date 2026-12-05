@@ -366,7 +366,7 @@ const HistoryMigrationPage: React.FC = () => {
                   dataIndex: '失败',
                   align: 'right',
                   render: (v: number) =>
-                    v ? <span style={{ color: palette.red }}>{v}</span> : v,
+                    v ? <span style={{ color: palette.redInk }}>{v}</span> : v,
                 },
               ]}
             />
@@ -376,6 +376,7 @@ const HistoryMigrationPage: React.FC = () => {
                   <strong>与旧报表核对</strong>
                   {verifyText(detail)}
                   <Segmented
+                    aria-label="核对结果筛选"
                     size="small"
                     value={rowFilter}
                     onChange={(v) => setRowFilter(v as typeof rowFilter)}

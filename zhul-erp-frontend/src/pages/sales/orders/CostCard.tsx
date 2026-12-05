@@ -43,7 +43,7 @@ const Amount: React.FC<{
     <span
       style={{
         ...num,
-        color: negative ? palette.green : dim ? palette.mute : palette.ink,
+        color: negative ? palette.greenInk : dim ? palette.mute : palette.ink,
         cursor: sources?.length ? 'pointer' : undefined,
         borderBottom: sources?.length
           ? `1px dashed ${palette.hairline}`

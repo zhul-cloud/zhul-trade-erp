@@ -52,7 +52,9 @@ export const QualifiedDots: React.FC<{
           ))}
         </span>
       </span>
-      <span style={{ fontSize: 12, color: gap ? palette.red : palette.green }}>
+      <span
+        style={{ fontSize: 12, color: gap ? palette.redInk : palette.greenInk }}
+      >
         {gap ? `缺 ${gap} 家` : '已达标'}
       </span>
     </span>
@@ -122,7 +124,7 @@ const CandidateRow: React.FC<{
       <span style={{ display: 'grid', gap: 2, justifyItems: 'start' }}>
         <Pill tone={candidateTone(c.stage)}>{CAND_NAMES[c.stage]}</Pill>
         {c.stage === 4 && (
-          <span style={{ fontSize: 12, color: palette.green }}>
+          <span style={{ fontSize: 12, color: palette.greenInk }}>
             依据：{evidenceText(c.evidenceType, c.evidenceDate)}
           </span>
         )}
@@ -331,7 +333,7 @@ const GroupRow: React.FC<
         </span>
         <span style={{ display: 'grid', gap: 2 }}>
           {g.projectOverdueDays > 0 ? (
-            <span style={{ color: palette.red }}>
+            <span style={{ color: palette.redInk }}>
               开发任务已超期 {g.projectOverdueDays} 天
             </span>
           ) : (

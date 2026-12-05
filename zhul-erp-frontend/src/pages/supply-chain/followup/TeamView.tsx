@@ -295,7 +295,7 @@ const TeamView: React.FC<{
       align: 'right',
       render: (v: number, r) =>
         r.ownerId ? (
-          <span style={{ color: v ? palette.red : undefined }}>{v}</span>
+          <span style={{ color: v ? palette.redInk : undefined }}>{v}</span>
         ) : (
           '—'
         ),
@@ -307,7 +307,7 @@ const TeamView: React.FC<{
       align: 'right',
       render: (v: number, r) =>
         r.ownerId ? (
-          <span style={{ color: v ? palette.red : undefined }}>{v}</span>
+          <span style={{ color: v ? palette.redInk : undefined }}>{v}</span>
         ) : (
           '—'
         ),
@@ -507,7 +507,7 @@ const TeamView: React.FC<{
                   <div
                     style={{
                       fontSize: 12,
-                      color: p.overdueDays > 0 ? palette.red : palette.mute,
+                      color: p.overdueDays > 0 ? palette.redInk : palette.mute,
                     }}
                   >
                     {p.ownerName} · {dayjs(p.dueDate).format('MM-DD')} 截止

@@ -16,7 +16,7 @@ import {
 import { Ban, CircleCheck, Info, Pencil, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
 import {
@@ -182,6 +182,9 @@ export const ForwarderDrawer: React.FC<{
       .finally(() => setLoading(false));
   }, [open, id, form, message]);
 
+  // 按 Esc、点 ×、「取消」时有已填内容先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({ open, onClose, form, what: '货代' });
+
   const pickupOn = (v: FormValues) =>
     !!(customerId ?? v.customerId) && v.handoverMode === HANDOVER.PICKUP;
 
@@ -228,13 +231,13 @@ export const ForwarderDrawer: React.FC<{
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       size="min(760px, 96vw)"
       destroyOnHidden
       title={id ? '编辑货代' : customerId ? '新增客户指定货代' : '新建货代'}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
           <Button type="primary" loading={saving} onClick={save}>
             保存
           </Button>
@@ -284,6 +287,7 @@ export const ForwarderDrawer: React.FC<{
                 }}
               >
                 <Segmented<number>
+                  aria-label="交接方式"
                   options={[
                     { label: '送到货代', value: HANDOVER.DELIVER },
                     { label: '上门取件', value: HANDOVER.PICKUP },

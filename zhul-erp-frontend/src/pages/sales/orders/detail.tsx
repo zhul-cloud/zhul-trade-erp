@@ -49,6 +49,7 @@ import { MetricGrid } from '@/components/MetricCard';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { ReasonButton } from '@/components/ReasonButton';
+import { selectionLabels } from '@/components/TableColumns';
 import RefundModal from '@/pages/finance/refunds/RefundModal';
 import { useWide } from '@/pages/inquiry/shared/components';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
@@ -1851,7 +1852,10 @@ const OrderDetail: React.FC = () => {
             ? {
                 selectedRowKeys: selected,
                 onChange: (keys) => setSelected(keys as number[]),
-                getCheckboxProps: (r) => ({ disabled: r.quantity === 0 }),
+                ...selectionLabels(
+                  (r: OrderItem) => r.model,
+                  (r: OrderItem) => ({ disabled: r.quantity === 0 }),
+                ),
               }
             : undefined
         }
@@ -2270,6 +2274,7 @@ const OrderDetail: React.FC = () => {
         onDone={done}
       />
       <ReasonModal
+        danger
         open={voidId != null}
         title="作废这笔到账？"
         placeholder="如 金额录错"
@@ -2286,6 +2291,7 @@ const OrderDetail: React.FC = () => {
         }}
       />
       <ReasonModal
+        danger
         open={cancelOpen}
         title={`取消订单 ${o.soNo}？`}
         description={

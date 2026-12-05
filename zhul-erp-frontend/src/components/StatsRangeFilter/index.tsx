@@ -100,6 +100,7 @@ const StatsRangeFilter: React.FC<{
       }}
     >
       <Segmented<RangePreset>
+        aria-label="统计期间"
         value={preset}
         options={[...STATS_PRESETS, 'custom' as const].map((p) => ({
           value: p,

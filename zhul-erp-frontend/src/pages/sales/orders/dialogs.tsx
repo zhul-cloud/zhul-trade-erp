@@ -21,6 +21,7 @@ import { Callout } from '@/components/Callout';
 import { MethodCards, RadioDot, WizardSteps } from '@/components/CreateMethod';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { selectionLabels } from '@/components/TableColumns';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
 import { useCountries } from '@/pages/product/components/useCountries';
 import type { ProductOption } from '@/pages/product/service';
@@ -390,6 +391,9 @@ export const ReorderPickModal: React.FC<{
             pagination={false}
             scroll={{ y: 360 }}
             rowSelection={{
+              ...selectionLabels(
+                (r: (typeof rows)[number]) => r.mpnDisplay ?? r.model,
+              ),
               selectedRowKeys: picked,
               onChange: (keys) => setPicked(keys.map(Number)),
             }}

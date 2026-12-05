@@ -1,6 +1,7 @@
-import { App } from 'antd';
+import { App, Form, type FormInstance } from 'antd';
 import { Trash2, TriangleAlert } from 'lucide-react';
 import React, { useCallback } from 'react';
+import { useTabDirty } from '@/components/PageTabs/hooks';
 import { useAppTheme } from '@/theme/AppTheme';
 
 export interface DangerConfirm {
@@ -40,6 +41,7 @@ export const useConfirmDanger = () => {
         icon: (
           <span
             aria-hidden
+            // lint-ui-ignore status-ink: 图标底块，里面只有图标、没有文字
             style={{
               width: 40,
               height: 40,
@@ -68,4 +70,52 @@ export const useConfirmDanger = () => {
       }),
     [modal, palette.red, palette.redSoft],
   );
+};
+
+/**
+ * 抽屉、弹窗关闭前保护已填内容（UI-139 第 6 批 N3，规范「表单弹窗结构 · 关闭」）：
+ * 按 Esc、点 ×、点遮罩或「取消」时，表单动过（isFieldsTouched）或 dirty 为真（已上传附件、已录的箱子等）就先确认，
+ * 统一文案「放弃填写的{what}？」，按钮「放弃」/「继续填写」，默认焦点在「继续填写」；没动过直接关。
+ * 打开且有改动时同时登记 useTabDirty：关所在标签、刷新、点返回也会先确认。
+ *
+ * 用法：`const close = useDirtyClose({ open, onClose, form, dirty: files.length > 0, what: '商机' })`，
+ * 把 close 交给 Drawer 的 onClose / Modal 的 onCancel 和页脚「取消」。保存成功后直接调原来的 onClose，不经过它。
+ */
+export const useDirtyClose = ({
+  open,
+  onClose,
+  form,
+  dirty = false,
+  what = '内容',
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** 弹窗里的表单；不传时只看 dirty */
+  form?: FormInstance;
+  /** 表单以外的改动：已上传附件、已录的箱子等 */
+  dirty?: boolean;
+  /** 放弃的对象，用在确认标题「放弃填写的{what}？」 */
+  what?: string;
+}) => {
+  const confirm = useConfirmDanger();
+  // 没传表单时用一个空表单占位，useWatch 必须无条件调用
+  const [own] = Form.useForm();
+  const target = form ?? own;
+  // 订阅表单变化：字段一改就重算，useTabDirty 能及时登记
+  const select = useCallback(() => target.isFieldsTouched(), [target]);
+  const touched = Form.useWatch(select, target);
+  useTabDirty(open && (dirty || !!touched));
+  return useCallback(() => {
+    if (!dirty && !target.isFieldsTouched()) {
+      onClose();
+      return;
+    }
+    confirm({
+      title: `放弃填写的${what}？`,
+      content: '关闭后，已填写的内容不会保存。',
+      okText: '放弃',
+      cancelText: '继续填写',
+      onOk: onClose,
+    });
+  }, [confirm, dirty, onClose, target, what]);
 };

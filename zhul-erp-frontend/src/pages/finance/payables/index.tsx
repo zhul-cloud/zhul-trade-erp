@@ -19,7 +19,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { partyColumn } from '@/components/TableColumns';
+import { partyColumn, selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
@@ -606,7 +606,10 @@ const PayableManagement: React.FC = () => {
               ? {
                   selectedRowKeys: picked.map((r) => r.id),
                   preserveSelectedRowKeys: true,
-                  getCheckboxProps: (r) => ({ disabled: !payableOpen(r) }),
+                  ...selectionLabels(
+                    (r: Payable) => r.payableNo,
+                    (r: Payable) => ({ disabled: !payableOpen(r) }),
+                  ),
                   onChange: (_, list) => setPicked(list.filter(Boolean)),
                 }
               : undefined

@@ -220,6 +220,7 @@ const BrandCategoryPanel: React.FC = () => {
       <FilterCard>
         <FilterField label="周期" span={2}>
           <Segmented
+            aria-label="周期"
             value={period}
             onChange={(v) => setPeriod(v as StatsPeriod)}
             options={PERIODS.map(({ value, label }) => ({ value, label }))}
@@ -285,6 +286,7 @@ const BrandCategoryPanel: React.FC = () => {
       <MainCard
         left={
           <Segmented
+            aria-label="统计维度"
             value={by}
             onChange={(v) => setBy(v as 'brand' | 'category')}
             options={[

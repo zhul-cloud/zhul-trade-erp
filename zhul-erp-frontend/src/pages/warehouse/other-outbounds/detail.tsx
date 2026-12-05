@@ -303,6 +303,7 @@ const OtherOutboundDetail: React.FC = () => {
       />
       <DocColumns side={side}>{main}</DocColumns>
       <ReasonModal
+        danger
         open={voiding}
         title={`作废 ${r.outboundNo}`}
         description="作废后货回到原批次（生成一笔反向流水），出库金额不再计入。"

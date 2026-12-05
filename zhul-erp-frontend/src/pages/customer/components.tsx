@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { Copy, FileText, MapPin, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { useFormSection } from '@/components/FormSections';
 import { HelpTip } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
@@ -338,6 +339,13 @@ export const PartyDrawer: React.FC<{
   };
 
   const typeLabel = PARTY_TYPES.find((t) => t.value === partyType)?.label ?? '';
+  // 抽屉里填过内容再关闭先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    form,
+    what: '收货与单证信息',
+  });
   const row: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
@@ -347,15 +355,16 @@ export const PartyDrawer: React.FC<{
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       size={560}
       destroyOnHidden
       title={initial ? '编辑收货与单证信息' : '新增收货与单证信息'}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
+          {/* 只加进页面里的列表，随页面底部「保存」一起写库，所以按动作写「添加 / 完成」（UI-139 第 6 批 N3） */}
           <Button type="primary" onClick={submit}>
-            保存
+            {initial ? '完成' : '添加'}
           </Button>
         </div>
       }
@@ -363,6 +372,7 @@ export const PartyDrawer: React.FC<{
       <Form form={form} name="party" layout="vertical" validateTrigger="onBlur">
         <Form.Item name="partyType" label="类型" rules={[{ required: true }]}>
           <Segmented
+            aria-label="类型"
             block
             options={PARTY_TYPES.map((t) => ({
               value: t.value,

@@ -28,7 +28,11 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { fillWidth, personColumn } from '@/components/TableColumns';
+import {
+  fillWidth,
+  personColumn,
+  selectionLabels,
+} from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import {
   kg,
@@ -477,7 +481,10 @@ const Outbounds: React.FC = () => {
                     selectedRowKeys: selected.map((r) => r.id),
                     preserveSelectedRowKeys: true,
                     onChange: select,
-                    getCheckboxProps: (r) => ({ disabled: conflicts(r) }),
+                    ...selectionLabels(
+                      (r: Outbound) => r.obNo,
+                      (r: Outbound) => ({ disabled: conflicts(r) }),
+                    ),
                   }
                 : undefined
             }

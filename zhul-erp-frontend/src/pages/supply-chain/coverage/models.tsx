@@ -165,7 +165,7 @@ const CoverageModelsPage: React.FC = () => {
         !d.channelCount ? (
           '—'
         ) : d.channelCount === 1 ? (
-          <span style={{ color: palette.info }}>
+          <span style={{ color: palette.infoInk }}>
             <GitBranch size="1em" /> 单一渠道
           </span>
         ) : (

@@ -1,5 +1,5 @@
 import { history, Link, useAccess } from '@umijs/max';
-import type { CheckboxProps, TableColumnsType, TableProps } from 'antd';
+import type { TableColumnsType, TableProps } from 'antd';
 import {
   App,
   Button,
@@ -37,7 +37,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
-import { fillWidth } from '@/components/TableColumns';
+import { fillWidth, selectionLabels } from '@/components/TableColumns';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { auditColumns } from '@/pages/purchase/components';
@@ -768,13 +768,9 @@ const CustomerListPage: React.FC = () => {
                 scroll={{ x: tableScrollX(columnsSet.columns) }}
                 onChange={onTableChange}
                 rowSelection={{
+                  ...selectionLabels((r: CustomerListItem) => r.displayName),
                   selectedRowKeys: selected,
                   onChange: setSelected,
-                  // antd 的类型里没有 aria-label，但会透传给复选框；读屏靠它知道选的是哪一行
-                  getCheckboxProps: (r: CustomerListItem) =>
-                    ({
-                      'aria-label': `选择 ${r.displayName}`,
-                    }) as unknown as Partial<CheckboxProps>,
                 }}
                 pagination={{
                   ...PAGER_STYLE,

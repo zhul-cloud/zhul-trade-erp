@@ -359,7 +359,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
         <div style={{ marginLeft: 'auto' }}>{columnsSet.settings}</div>
       </div>
       {error ? (
-        <div style={{ color: palette.red }}>{error}</div>
+        <div style={{ color: palette.redInk }}>{error}</div>
       ) : (
         <div
           className="zhul-card"

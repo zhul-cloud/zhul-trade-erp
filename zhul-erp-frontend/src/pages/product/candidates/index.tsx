@@ -30,6 +30,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
+import { selectionLabels } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { groupedCategoryOptions } from '@/pages/product/components/categoryOptions';
@@ -182,7 +183,7 @@ const Heat: React.FC<{ c: Candidate }> = ({ c }) => {
       <div
         style={{
           fontSize: 12,
-          color: c.dealCount ? palette.green : palette.mute,
+          color: c.dealCount ? palette.greenInk : palette.mute,
         }}
       >
         {c.dealCount ? `成交 ${c.dealCount} 次` : '未成交'}
@@ -1969,6 +1970,10 @@ const Candidates: React.FC = () => {
             rowSelection={
               status === 1 && canReview
                 ? {
+                    ...selectionLabels(
+                      (c: Candidate) =>
+                        `${c.brandName ?? c.brandText ?? ''} ${c.mpnRaw}`,
+                    ),
                     selectedRowKeys: selected.map((c) => c.id),
                     onChange: (_, rs) => setSelected(rs),
                   }

@@ -12,6 +12,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, LoaderCircle, TriangleAlert, UploadIcon, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
 import { UnitSelect, useBusinessUnits } from '@/utils/businessUnit';
@@ -79,6 +80,14 @@ const RegisterDrawer: React.FC<{
   const latest = useRef(files);
   const alertRef = useRef<HTMLDivElement>(null);
   latest.current = files;
+  // 按 Esc、点 ×、「取消」时有已填内容先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    form,
+    dirty: files.length > 0,
+    what: '商机',
+  });
 
   const releaseFiles = () => {
     for (const f of latest.current) window.URL.revokeObjectURL(f.localUrl);
@@ -226,13 +235,13 @@ const RegisterDrawer: React.FC<{
       title="登记商机"
       size={560}
       destroyOnHidden
-      onClose={onClose}
+      onClose={requestClose}
       footer={
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ flex: 1, fontSize: 12, color: palette.mute }}>
             负责人：{ownerName ? `${ownerName}（登记人）` : '登记人'}
           </span>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
           <Button loading={saving} onClick={() => save(true)}>
             保存并继续登记
           </Button>
@@ -504,7 +513,7 @@ const RegisterDrawer: React.FC<{
         {uploadError && (
           <div
             role="alert"
-            style={{ marginTop: 8, fontSize: 12, color: palette.red }}
+            style={{ marginTop: 8, fontSize: 12, color: palette.redInk }}
           >
             {uploadError}
           </div>

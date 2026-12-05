@@ -1,7 +1,7 @@
 import { Button, Checkbox, Form, Input, Modal, Segmented } from 'antd';
 import { Landmark, Plus, User } from 'lucide-react';
 import React, { useState } from 'react';
-import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import { Pill } from '@/components/Pill';
 import { useAppTheme } from '@/theme/AppTheme';
 import { attrTone } from '@/theme/palette';
@@ -195,16 +195,24 @@ const AccountModal: React.FC<{
   const [form] = Form.useForm<ModalValues>();
   const type: number = Form.useWatch('accountType', form) ?? ACCOUNT_CORPORATE;
   const personal = type === ACCOUNT_PERSONAL;
+  // 填过内容再关闭先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose: onCancel,
+    form,
+    what: '收款账户',
+  });
 
   return (
     <Modal
       open={open}
       title={editing ? '编辑收款账户' : '添加收款账户'}
-      okText="保存"
+      // 只加进页面里的列表，随页面底部「保存」一起写库，所以按动作写「添加 / 完成」（UI-139 第 6 批 N3）
+      okText={editing ? '完成' : '添加'}
       cancelText="取消"
       width={560}
       destroyOnHidden
-      onCancel={onCancel}
+      onCancel={requestClose}
       onOk={() => form.submit()}
     >
       <Form<ModalValues>
@@ -243,6 +251,7 @@ const AccountModal: React.FC<{
       >
         <Form.Item name="accountType" style={{ marginBottom: 20 }}>
           <Segmented
+            aria-label="账户类型"
             block
             options={[
               { value: ACCOUNT_CORPORATE, label: '对公账户' },

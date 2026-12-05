@@ -222,7 +222,7 @@ export const BatchPreviewModal: React.FC<{
                             style={{
                               fontSize: 12,
                               color: x.blockers.length
-                                ? palette.red
+                                ? palette.redInk
                                 : palette.orange,
                             }}
                           >
@@ -274,7 +274,7 @@ export const BatchPreviewModal: React.FC<{
                   </div>
                   <div
                     style={{
-                      color: p.seoTitles[lang] ? palette.ink : palette.red,
+                      color: p.seoTitles[lang] ? palette.ink : palette.redInk,
                     }}
                   >
                     {p.seoTitles[lang] || '缺少'}

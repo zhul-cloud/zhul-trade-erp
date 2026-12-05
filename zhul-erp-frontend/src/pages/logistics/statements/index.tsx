@@ -452,7 +452,7 @@ const StatementDrawer: React.FC<{
                   {diffLines.length} 票）
                 </span>
               ) : (
-                <span style={{ color: palette.green }}>没有差额</span>
+                <span style={{ color: palette.greenInk }}>没有差额</span>
               ),
             )}
           </div>

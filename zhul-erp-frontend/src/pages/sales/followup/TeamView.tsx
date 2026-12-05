@@ -151,6 +151,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       }}
     >
       <Segmented
+        aria-label="统计期间"
         value={period}
         options={PERIODS}
         onChange={(v) => setPeriod(v as string)}

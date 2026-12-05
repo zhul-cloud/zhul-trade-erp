@@ -21,6 +21,7 @@ import {
   RowActions,
   rowActionsWidth,
 } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
@@ -367,6 +368,8 @@ const LoginLogPage: React.FC = () => {
           pagination={{ ...pager, pageSizeOptions: [20, 50, 100] }}
           locale={{ emptyText: tableEmpty('暂无登录日志数据') }}
           options={false}
+          // 已选数由操作行的 SelectionCount 写，不再出现 ProTable 自带的第二条选择栏（UI-139 第 6 批 C9）
+          tableAlertRender={false}
           rowSelection={
             canForceLogout
               ? {
@@ -375,9 +378,10 @@ const LoginLogPage: React.FC = () => {
                     setSelectedRowKeys(keys);
                     setSelectedRows(rows);
                   },
-                  getCheckboxProps: (record) => ({
-                    disabled: !record.checkable,
-                  }),
+                  ...selectionLabels(
+                    (r: LoginLogItem) => `${r.operatorName} ${r.operateTime}`,
+                    (r: LoginLogItem) => ({ disabled: !r.checkable }),
+                  ),
                 }
               : undefined
           }

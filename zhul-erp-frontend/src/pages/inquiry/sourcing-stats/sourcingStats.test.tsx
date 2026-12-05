@@ -50,7 +50,9 @@ it('切到「无货分析」页签：不显示统计期间、汇总行和页头�
   );
   expect(await screen.findByText('询价完成率')).toBeTruthy();
   expect(screen.getByText('统计期间')).toBeTruthy();
-  expect(screen.getAllByRole('img', { name: /按询盘单统计/ })).toHaveLength(1);
+  expect(
+    screen.getAllByRole('button', { description: /按询盘单统计/ }),
+  ).toHaveLength(1);
 
   await act(async () => {
     fireEvent.click(screen.getByRole('tab', { name: '无货分析' }));
@@ -58,7 +60,9 @@ it('切到「无货分析」页签：不显示统计期间、汇总行和页头�
   await waitFor(() => expect(noStockApi.stats).toHaveBeenCalled());
   expect(screen.queryByText('统计期间')).toBeNull();
   expect(screen.queryByText('询价完成率')).toBeNull();
-  expect(screen.queryByRole('img', { name: /按询盘单统计/ })).toBeNull();
+  expect(
+    screen.queryByRole('button', { description: /按询盘单统计/ }),
+  ).toBeNull();
   expect(screen.getByText('无货率走势')).toBeTruthy();
   expect(screen.getByText('周期')).toBeTruthy();
 });

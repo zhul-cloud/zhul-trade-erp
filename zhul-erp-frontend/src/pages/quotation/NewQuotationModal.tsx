@@ -298,7 +298,7 @@ const ByInquiryPanel: React.FC<{
       )}
 
       {error && (
-        <div style={{ color: palette.red, margin: '16px 0' }}>
+        <div style={{ color: palette.redInk, margin: '16px 0' }}>
           {error}{' '}
           <button
             type="button"
@@ -399,7 +399,7 @@ const ByInquiryPanel: React.FC<{
                       fontSize: 13,
                       color:
                         r.pricedCount >= r.itemCount
-                          ? palette.green
+                          ? palette.greenInk
                           : palette.sub,
                       fontVariantNumeric: 'tabular-nums',
                     }}
@@ -412,7 +412,7 @@ const ByInquiryPanel: React.FC<{
                       fontSize: 12,
                       color:
                         dl.tone === 'red'
-                          ? palette.red
+                          ? palette.redInk
                           : dl.tone === 'orange'
                             ? palette.orange
                             : palette.mute,
@@ -571,7 +571,7 @@ const ItemRow: React.FC<{
             已在报价单 {item.draftQuotationNo} 草稿中
           </span>
         ) : item.quoted ? (
-          <span style={{ color: palette.info }}>已报过价</span>
+          <span style={{ color: palette.infoInk }}>已报过价</span>
         ) : item.noStock ? (
           <span style={{ color: palette.orange }}>无货，报价单上标明无货</span>
         ) : item.pendingAsNoStock ? (
@@ -747,7 +747,7 @@ export const PickItemsPanel: React.FC<{
       )}
 
       {error && (
-        <div style={{ color: palette.red, margin: '16px 0' }}>
+        <div style={{ color: palette.redInk, margin: '16px 0' }}>
           {error}
           <button
             type="button"
@@ -1164,6 +1164,7 @@ const NewQuotationModal: React.FC<{
           {step === 'pick' && (
             <>
               <Segmented<Mode>
+                aria-label="新建方式"
                 value={mode}
                 onChange={switchMode}
                 options={[
@@ -1217,7 +1218,9 @@ const NewQuotationModal: React.FC<{
                     : '先选客户，再勾选要报价的型号')}
               </div>
               {overLimit && (
-                <div style={{ fontSize: 12, color: palette.red, marginTop: 2 }}>
+                <div
+                  style={{ fontSize: 12, color: palette.redInk, marginTop: 2 }}
+                >
                   一次最多生成 {BATCH_LIMIT} 张，请分批生成
                 </div>
               )}
@@ -1243,6 +1246,7 @@ const NewQuotationModal: React.FC<{
             >
               {mode === 'inquiry' && inquiries.length > 1 && (
                 <Segmented<'split' | 'merge'>
+                  aria-label="多张询盘的报价方式"
                   value={split ? 'split' : 'merge'}
                   onChange={(v) => setSplit(v === 'split')}
                   options={[

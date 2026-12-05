@@ -9,6 +9,7 @@ import {
   PERSON_WIDTH,
   partyColumn,
   personColumn,
+  selectionLabels,
 } from './index';
 
 jest.mock('@umijs/max', () => ({
@@ -68,7 +69,7 @@ describe('公共列 TableColumns（UI-139 C10）', () => {
     expect(screen.getByText('未分配').style.whiteSpace).toBe('nowrap');
   });
 
-  it('日期列宽度不小于 110，不折行', () => {
+  it('日期列宽度不小于 120（完整日期放得下），不折行', () => {
     const c = dateColumn<Row>({ title: '到账日期', dataIndex: 'date' });
     expect(c.width).toBe(DATE_WIDTH);
     cell(c, '2026-12-02');
@@ -102,5 +103,26 @@ describe('公共列 TableColumns（UI-139 C10）', () => {
 
   it('fillWidth 只给最小宽度，不写 width', () => {
     expect(fillWidth(200)).toEqual({ minWidth: 200 });
+  });
+});
+
+describe('selectionLabels：勾选列的中文读屏名（UI-139 第 6 批 N2）', () => {
+  type R = { no: string; ok: boolean };
+  it('全选框读「全选本页」，行勾选框读「选择 单号」，并保留原来的禁用', () => {
+    const s = selectionLabels<R>(
+      (r) => r.no,
+      (r) => ({ disabled: !r.ok }),
+    );
+    expect(s.getTitleCheckboxProps()).toEqual({ 'aria-label': '全选本页' });
+    expect(s.getCheckboxProps({ no: 'SO1', ok: false })).toEqual({
+      disabled: true,
+      'aria-label': '选择 SO1',
+    });
+  });
+  it('没有原来的 getCheckboxProps、名称为空时也不出错', () => {
+    const s = selectionLabels<R>(() => undefined);
+    expect(s.getCheckboxProps({ no: '', ok: true })).toEqual({
+      'aria-label': '选择',
+    });
   });
 });

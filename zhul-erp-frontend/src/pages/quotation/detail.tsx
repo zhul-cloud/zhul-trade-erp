@@ -77,6 +77,7 @@ import {
 } from '@/components/ListLayout';
 import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
 import { rowAlert } from '@/components/RowAlert';
+import { selectionLabels } from '@/components/TableColumns';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
 import {
   ConditionPill,
@@ -248,7 +249,7 @@ const PreviewPanel: React.FC<{
           style={{
             marginLeft: 'auto',
             fontSize: 12,
-            color: state.loading ? palette.link : palette.green,
+            color: state.loading ? palette.link : palette.greenInk,
           }}
         >
           {state.loading
@@ -845,6 +846,7 @@ const QuotationDetail: React.FC = () => {
     return (
       <div style={{ display: 'grid', gap: 4 }}>
         <Segmented
+          aria-label="定价方式"
           size="small"
           value={markupMode ? 'markup' : 'margin'}
           onChange={(v) => {
@@ -2001,7 +2003,10 @@ const QuotationDetail: React.FC = () => {
           rowSelection={{
             selectedRowKeys: chosen,
             onChange: (keys) => setSelected(keys as number[]),
-            getCheckboxProps: (d) => ({ disabled: !pricedIds.has(d.id) }),
+            ...selectionLabels(
+              (d: SaveQuotationItem) => itemById.get(d.id)?.model,
+              (d: SaveQuotationItem) => ({ disabled: !pricedIds.has(d.id) }),
+            ),
           }}
           columns={editColumns}
           dataSource={draft.items}
@@ -2570,7 +2575,7 @@ const QuotationDetail: React.FC = () => {
         }}
       />
       {q.status === STATUS.WON && (
-        <div style={{ marginTop: 16, color: palette.green, fontSize: 13 }}>
+        <div style={{ marginTop: 16, color: palette.greenInk, fontSize: 13 }}>
           <CircleCheck size="1em" /> 已成交 ·{' '}
           {q.closedAt ? formatDateTime(q.closedAt) : ''}
         </div>

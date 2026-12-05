@@ -307,7 +307,7 @@ const PiList: React.FC = () => {
             fontVariantNumeric: 'tabular-nums',
             whiteSpace: 'nowrap',
             color: r.expired
-              ? palette.red
+              ? palette.redInk
               : r.status === PI_STATUS.SENT
                 ? palette.sub
                 : palette.mute,

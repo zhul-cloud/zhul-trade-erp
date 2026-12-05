@@ -38,7 +38,12 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions } from '@/components/RowActions';
-import { dateColumn, fillWidth, personColumn } from '@/components/TableColumns';
+import {
+  dateColumn,
+  fillWidth,
+  personColumn,
+  selectionLabels,
+} from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import {
@@ -597,6 +602,7 @@ const PendingTab: React.FC<{
           dataSource={shown}
           pagination={false}
           rowSelection={{
+            ...selectionLabels((r: AdvanceItem) => r.sourceNo),
             selectedRowKeys: selected,
             onChange: (keys) => setSelected(keys as string[]),
           }}
@@ -846,9 +852,12 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
               ? {
                   selectedRowKeys: picked.map((r) => r.id),
                   preserveSelectedRowKeys: true,
-                  getCheckboxProps: (r) => ({
-                    disabled: r.status !== BX_STATUS.PENDING,
-                  }),
+                  ...selectionLabels(
+                    (r: Reimbursement) => r.reimburseNo,
+                    (r: Reimbursement) => ({
+                      disabled: r.status !== BX_STATUS.PENDING,
+                    }),
+                  ),
                   onChange: (_, list) => setPicked(list.filter(Boolean)),
                 }
               : undefined

@@ -383,7 +383,7 @@ const CheckCard: React.FC<{ site: Site; canEdit: boolean }> = ({
                 <div
                   style={{
                     fontSize: 12,
-                    color: i.ok ? palette.sub : palette.red,
+                    color: i.ok ? palette.sub : palette.redInk,
                     overflowWrap: 'anywhere',
                   }}
                 >
@@ -1051,6 +1051,7 @@ const WebsiteDetailPage: React.FC = () => {
 
       <Section title="发布方式">
         <Segmented
+          aria-label="发布方式"
           value={form.publishMode}
           disabled={readOnly}
           onChange={(v) => set('publishMode', v as number)}

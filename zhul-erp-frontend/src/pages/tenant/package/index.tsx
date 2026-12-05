@@ -495,7 +495,7 @@ const TenantPackagePage: React.FC = () => {
           />
         </div>
         {menuError && (
-          <div style={{ color: palette.red, fontSize: 12, marginTop: 4 }}>
+          <div style={{ color: palette.redInk, fontSize: 12, marginTop: 4 }}>
             请至少选择一个菜单
           </div>
         )}

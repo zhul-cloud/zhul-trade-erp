@@ -145,6 +145,7 @@ const Dashboard: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {bench && bench.boards.length > 1 && (
               <Segmented<string>
+                aria-label="看板"
                 value={board?.code}
                 onChange={(c) => {
                   setCode(c);

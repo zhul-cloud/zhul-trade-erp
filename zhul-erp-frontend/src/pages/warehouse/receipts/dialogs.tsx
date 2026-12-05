@@ -11,6 +11,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Camera, Check, Info, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
   ACCEPT_IMAGE,
@@ -166,7 +167,9 @@ const QtyRows: React.FC<{
               </div>
             </div>
             {bad ? (
-              <div style={{ marginTop: 8, fontSize: 12, color: palette.red }}>
+              <div
+                style={{ marginTop: 8, fontSize: 12, color: palette.redInk }}
+              >
                 <TriangleAlert size="1em" /> 合格数量不能多于实收
               </div>
             ) : (
@@ -295,12 +298,28 @@ export const AcceptDrawer: React.FC<{
       .catch((e) => message.error(readBizError(e).message));
   }, [shipmentId, message]);
 
+  // 改过数量、日期、备注或传过照片才算有已填内容，关闭前确认（UI-139 第 6 批 N3）
+  const requestAccept = useDirtyClose({
+    open: shipmentId !== undefined,
+    onClose,
+    dirty:
+      !!ship &&
+      (!!note.trim() ||
+        files.length > 0 ||
+        defects.length > 0 ||
+        !date.isSame(dayjs(), 'day') ||
+        rows.some(
+          (r) =>
+            r.qty.receivedQty !== r.shipped || r.qty.qualifiedQty !== r.shipped,
+        )),
+    what: '验收',
+  });
   const s = ship?.shipment;
   return (
     <Drawer
       mask={{ closable: false }}
       open={shipmentId !== undefined}
-      onClose={onClose}
+      onClose={requestAccept}
       size="min(860px, 96vw)"
       destroyOnHidden
       title={
@@ -326,7 +345,7 @@ export const AcceptDrawer: React.FC<{
           hint={HINT}
           busy={busy}
           disabled={!s || rows.some((r) => lineBad(r.qty))}
-          onCancel={onClose}
+          onCancel={requestAccept}
           onOk={async () => {
             if (!s) return;
             setBusy(true);
@@ -506,11 +525,22 @@ export const DirectReceiveDrawer: React.FC<{
   };
 
   const filled = rows.filter((r) => r.qty.receivedQty > 0);
+  // 选了采购订单、填了数量、备注或传过照片才算有已填内容，关闭前确认（UI-139 第 6 批 N3）
+  const requestDirect = useDirtyClose({
+    open,
+    onClose,
+    dirty:
+      filled.length > 0 ||
+      !!note.trim() ||
+      files.length > 0 ||
+      defects.length > 0,
+    what: '收货',
+  });
   return (
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestDirect}
       size="min(860px, 96vw)"
       destroyOnHidden
       title="直接收货"
@@ -521,7 +551,7 @@ export const DirectReceiveDrawer: React.FC<{
           disabled={
             !po || filled.length === 0 || rows.some((r) => lineBad(r.qty))
           }
-          onCancel={onClose}
+          onCancel={requestDirect}
           onOk={async () => {
             if (!po) return;
             setBusy(true);

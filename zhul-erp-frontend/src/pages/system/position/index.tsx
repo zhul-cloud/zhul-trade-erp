@@ -8,11 +8,11 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Select } from 'antd';
+import { App, Button, Form, Input, Select } from 'antd';
 import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import { EmptyState } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -42,6 +42,19 @@ const PositionPage: React.FC = () => {
   const access = useAccess();
   const [modalOpen, setModalOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<PositionItem | undefined>();
+  const [editForm] = Form.useForm();
+  const saved = useRef(false);
+  const closeEdit = () => {
+    setModalOpen(false);
+    setEditRecord(undefined);
+  };
+  // 按 Esc、点 ×、「取消」时有已填内容先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open: modalOpen,
+    onClose: closeEdit,
+    form: editForm,
+    what: '岗位',
+  });
   /** 搜索条件：状态切换后立即查询，岗位名称点「查询」才生效 */
   const [filters, setFilters] = useState<{ name?: string; status?: number }>(
     {},
@@ -109,6 +122,8 @@ const PositionPage: React.FC = () => {
         await createPosition(payload);
         message.success('新增成功');
       }
+      // 保存成功后 ModalForm 还会回调一次 onOpenChange(false)，那次直接关，不再问
+      saved.current = true;
       setModalOpen(false);
       setEditRecord(undefined);
       actionRef.current?.reload();
@@ -315,10 +330,14 @@ const PositionPage: React.FC = () => {
         name="positionEdit"
         title={editRecord ? '编辑岗位' : '新增岗位'}
         width={480}
+        form={editForm}
         open={modalOpen}
         onOpenChange={(open) => {
-          setModalOpen(open);
-          if (!open) setEditRecord(undefined);
+          if (open) setModalOpen(true);
+          else if (saved.current) {
+            saved.current = false;
+            closeEdit();
+          } else requestClose();
         }}
         layout="vertical"
         initialValues={editRecord ?? { sort: 0, status: 1 }}

@@ -63,7 +63,7 @@ const CoverCell: React.FC<{ c: Cell; drill: Drill }> = ({ c, drill }) => {
       <CoverBar coverage={c.coverage} width={160} legend={false} />
       <span style={{ fontSize: 12 }}>
         <span style={{ color: gap.color, fontWeight: gap.weight }}>{gap.text}</span>
-        {c.projectId && <span style={{ color: palette.info }}> · 专项中</span>}
+        {c.projectId && <span style={{ color: palette.infoInk }}> · 专项中</span>}
       </span>
     </Link>
   );
@@ -87,9 +87,9 @@ const StockoutCell: React.FC<{ c: Cell; max: number; drill: Drill }> = ({ c, max
         <b style={{ fontSize: 20 }}>{c.stockoutModels}</b>
         <span style={{ fontSize: 12, marginLeft: 6 }}>个型号</span>
       </span>
-      <span style={{ fontSize: 12, color: palette.red }}>
+      <span style={{ fontSize: 12, color: palette.redInk }}>
         {c.stockoutTimes} 次
-        {c.projectId && <span style={{ color: palette.info }}> · 专项中</span>}
+        {c.projectId && <span style={{ color: palette.infoInk }}> · 专项中</span>}
       </span>
     </Link>
   );
@@ -120,7 +120,7 @@ const SupplierCell: React.FC<{ c: Cell }> = ({ c }) => {
       <span style={{ fontSize: 12, color: palette.sub }}>
         <span style={{ color: tint, fontWeight: c.gap >= 2 ? 600 : 400 }}>{c.gap > 0 ? `缺 ${c.gap} 家` : '已达标'}</span>
         {c.leads > 0 && ` · 线索 ${c.leads}`}
-        {c.devProjectId && <span style={{ color: palette.info }}> · 开发中</span>}
+        {c.devProjectId && <span style={{ color: palette.infoInk }}> · 开发中</span>}
       </span>
     </Link>
   );

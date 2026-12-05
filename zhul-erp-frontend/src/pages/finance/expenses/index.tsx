@@ -19,6 +19,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -344,18 +345,33 @@ export const ExpenseDrawer: React.FC<{
   const label = (text: string, required = true) => (
     <FieldLabel required={required}>{text}</FieldLabel>
   );
+  // 名称、类别、金额、收款方、备注、附件、分摊和打开时不一样了，关闭前确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    dirty:
+      name !== (editing?.name ?? '') ||
+      category !== editing?.category ||
+      amount !== (editing?.amount ?? null) ||
+      payeeName !==
+        (editing?.payeeType === PAYEE.OTHER ? editing.payeeName : '') ||
+      remark !== (editing?.remark ?? '') ||
+      files.length !== (editing?.attachments?.length ?? 0) ||
+      allocs.length !== (editing?.allocations?.length ?? 0),
+    what: '费用单',
+  });
 
   return (
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       size="min(780px, 96vw)"
       destroyOnHidden
       title={editing ? `修改费用单 ${editing.expenseNo}` : '新建费用单'}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
           <Button type="primary" loading={saving} onClick={save}>
             保存
           </Button>
@@ -775,7 +791,7 @@ export const ExpenseDrawer: React.FC<{
             <div
               style={{
                 marginTop: 8,
-                color: allocOk ? palette.green : palette.orange,
+                color: allocOk ? palette.greenInk : palette.orange,
               }}
             >
               分摊合计 {formatAmount(allocTotal, currency)}{' '}

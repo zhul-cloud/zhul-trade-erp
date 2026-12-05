@@ -445,6 +445,7 @@ export const BatchFollowupModal: React.FC<{
         {errs.error('date')}
         {label('方式')}
         <Segmented
+          aria-label="跟进方式"
           value={channel}
           options={CHANNEL_OPTIONS}
           onChange={(v) => setChannel(v as number)}

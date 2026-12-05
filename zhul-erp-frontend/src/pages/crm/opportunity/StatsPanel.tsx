@@ -248,6 +248,7 @@ const StatsPanel: React.FC = () => {
             }
             right={
               <Segmented<GroupBy>
+                aria-label="分组方式"
                 value={groupBy}
                 onChange={setGroupBy}
                 options={[

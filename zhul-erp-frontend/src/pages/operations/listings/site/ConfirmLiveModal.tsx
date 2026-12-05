@@ -145,7 +145,7 @@ export const ConfirmLiveModal: React.FC<{
                     color: !c
                       ? palette.mute
                       : c.ok
-                        ? palette.green
+                        ? palette.greenInk
                         : palette.orange,
                   }}
                 >
@@ -199,7 +199,7 @@ export const ConfirmLiveModal: React.FC<{
                 <b>已清缓存</b>
               </Checkbox>
               {tried && !purged && (
-                <div style={{ fontSize: 12, color: palette.red }}>
+                <div style={{ fontSize: 12, color: palette.redInk }}>
                   <CircleAlert size="1em" />{' '}
                   请先按说明清理站点缓存，再勾选「已清缓存」
                 </div>

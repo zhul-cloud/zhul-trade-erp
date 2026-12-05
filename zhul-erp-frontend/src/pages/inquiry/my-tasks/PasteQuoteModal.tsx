@@ -323,7 +323,7 @@ const PasteQuoteModal: React.FC<{
             aria-label={`${r.model} 单价`}
           />
           {r.taxIncluded && r.unitPrice != null && (
-            <span style={{ fontSize: 12, color: palette.red }}>
+            <span style={{ fontSize: 12, color: palette.redInk }}>
               含税 {r.unitPrice.toFixed(2)} · {r.taxRate ?? 13}%
             </span>
           )}

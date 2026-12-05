@@ -112,6 +112,16 @@ describe('设计令牌', () => {
     );
   });
 
+  it('常规字重的状态文字（greenInk / redInk / infoInk）在白卡和深色卡上都不低于 4.5:1（UI-139 复打决定 2）', () => {
+    const l = buildPalette('light');
+    for (const c of [l.greenInk, l.redInk, l.infoInk])
+      expect(contrast(c, l.card)).toBeGreaterThanOrEqual(4.5);
+    const d = buildPalette('dark');
+    expect(d.greenInk).toBe(d.green);
+    expect(d.redInk).toBe(d.red);
+    expect(d.infoInk).toBe(d.info);
+  });
+
   it('主题色实底上的文字：所有主题色都用白字（D70：琥珀也用白字，与参考站一致）', () => {
     for (const k of PRESET_ORDER) {
       expect(buildPalette('light', k).onPrimary).toBe('#FFFFFF');

@@ -372,8 +372,8 @@ const NewInquiryModal: React.FC<{
                     style={{
                       color:
                         typeHint.type === CUSTOMER_RETURNING
-                          ? palette.info
-                          : palette.info,
+                          ? palette.infoInk
+                          : palette.infoInk,
                     }}
                   >
                     {typeHint.type === CUSTOMER_RETURNING

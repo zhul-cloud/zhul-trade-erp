@@ -122,8 +122,11 @@ const EffortField: React.FC<{
   value?: string;
   onChange?: (v: string) => void;
   disabled?: boolean;
-}> = ({ value, onChange, disabled }) => (
+  /** 读屏名称，同表单项标签 */
+  label?: string;
+}> = ({ value, onChange, disabled, label }) => (
   <Segmented
+    aria-label={label ?? '思考强度'}
     block
     disabled={disabled}
     options={EFFORT_OPTIONS}
@@ -888,7 +891,7 @@ const AiSettingsPage: React.FC = () => {
           style={{
             padding: '6px 0 2px 76px',
             fontSize: 12,
-            color: palette.red,
+            color: palette.redInk,
           }}
         >
           {failed.map((i) => `${i.name}：${i.message}`).join('；')}
@@ -1188,7 +1191,7 @@ const AiSettingsPage: React.FC = () => {
         '解析询盘、拆分订单时使用，建议选能力最强的',
       )}
       <Form.Item name="parseEffort" label="解析思考强度">
-        <EffortField disabled={!canEdit} />
+        <EffortField disabled={!canEdit} label="解析思考强度" />
       </Form.Item>
       <Divider palette={palette} />
       {modelField(
@@ -1197,7 +1200,7 @@ const AiSettingsPage: React.FC = () => {
         '翻译型号描述、音译联系人名时使用，选快且便宜的即可',
       )}
       <Form.Item name="translateEffort" label="翻译思考强度">
-        <EffortField disabled={!canEdit} />
+        <EffortField disabled={!canEdit} label="翻译思考强度" />
       </Form.Item>
       <Divider palette={palette} />
       <div

@@ -139,6 +139,7 @@ const PostCard: React.FC<{
 
       {isReceiver && (
         <Segmented
+          aria-label="收货人接收方式"
           style={{ marginTop: 16 }}
           disabled={!canEdit}
           value={specified ? 'users' : 'buyer'}
