@@ -282,6 +282,9 @@ class ProductCandidateContractTest extends InquiryContractSupport {
         assertEquals(0, d.path("dealCount").asInt(), "历史单据没有订单号，不计成交次数");
         assertEquals(1, d.path("historyCount").asInt());
         assertEquals(0, d.path("inquiryCount").asInt());
+        // 导入来源不带询盘型号：单独计数，依据不留空
+        jdbc.update("insert into product_candidate_source (tenant_id, candidate_id, source_type, file_name) values (0, ?, 6, '型号表.xlsx')", id);
+        assertEquals(1, ok(call(get(CAND + "/" + id), admin)).path("importCount").asInt());
     }
 
     @Test

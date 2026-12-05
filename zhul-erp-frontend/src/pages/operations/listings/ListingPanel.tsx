@@ -156,7 +156,7 @@ const CopySections: React.FC<{
       <EmptyState
         compact
         title={`${platformLabel}还没有营销内容`}
-        description="在营销任务里上传营销包后，这里就能复制"
+        description="在营销任务里上传营销包，或用 AI 生成并确认写入后，这里就能复制"
         action={
           access.operationsProducts && (
             <Button

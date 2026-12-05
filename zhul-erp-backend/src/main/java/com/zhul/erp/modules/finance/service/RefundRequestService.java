@@ -532,38 +532,11 @@ public class RefundRequestService {
 
     // ---------------------------------------------------------------- 内部
 
-    /** 订单上进行中的退款申请（待验收、待审批、待财务处理），按提出先后；excludeId 为要排除的申请 */
-    private List<RefundRequestDO> pendingOf(Long soId, Long excludeId) {
-        return mapper.selectList(new LambdaQueryWrapper<RefundRequestDO>()
-                        .eq(RefundRequestDO::getSoId, soId)
-                        .in(RefundRequestDO::getStatus, FinanceConstants.RQ_PENDING_RECEIPT, FinanceConstants.RQ_PENDING_APPROVAL,
-                                FinanceConstants.RQ_PENDING_FINANCE)
-                        .isNull(RefundRequestDO::getDeletedAt)
-                        .orderByAsc(RefundRequestDO::getId))
-                .stream().filter(q -> !q.getId().equals(excludeId)).toList();
-    }
-
-    private List<RefundBriefVO> requestBriefs(List<RefundRequestDO> rows) {
-        if (rows.isEmpty()) {
-            return List.of();
-        }
-        Map<String, String> reasons = refundService.reasonNames();
-        return rows.stream().map(q -> {
-            RefundBriefVO b = new RefundBriefVO();
-            b.setId(q.getId());
-            b.setNo(q.getRequestNo());
-            b.setAmount(q.getAmount());
-            b.setDate(q.getCreateTime() == null ? null : q.getCreateTime().toLocalDate());
-            b.setReasonName(reasons.getOrDefault(q.getReason(), q.getReason()));
-            b.setStatusName(FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()));
-            return b;
-        }).toList();
-    }
-
     private RequestRefundableVO refundableOf(SalesOrderDO o, Long excludeId) {
         RefundableVO r = refundService.refundable(o.getId());
-        List<RefundRequestDO> pendingRows = pendingOf(o.getId(), excludeId);
-        BigDecimal pending = pendingRows.stream().map(RefundRequestDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 进行中的申请与登记退款同一次查询（refundable 已带出），excludeId 为要排除的申请
+        List<RefundBriefVO> pendingRows = r.getPendingRequests().stream().filter(b -> !b.getId().equals(excludeId)).toList();
+        BigDecimal pending = pendingRows.stream().map(RefundBriefVO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         RequestRefundableVO v = new RequestRefundableVO();
         v.setSoId(o.getId());
         v.setSoNo(o.getSoNo());
@@ -575,7 +548,7 @@ public class RefundRequestService {
         v.setPlatformOnly(r.getPlatformOnly());
         v.setApprovalRequired(approvalRequired());
         v.setRefunds(r.getRefunds());
-        v.setPendingRequests(requestBriefs(pendingRows));
+        v.setPendingRequests(pendingRows);
         return v;
     }
 
@@ -652,7 +625,8 @@ public class RefundRequestService {
                 if (o != null && PENDING_STATUSES.contains(q.getStatus())) {
                     v.setOtherRefunds(refundService.afterSalesRefundBriefs(o).stream()
                             .filter(b -> !q.getId().equals(b.getRequestId())).toList());
-                    v.setOtherRequests(requestBriefs(pendingOf(o.getId(), q.getId())));
+                    v.setOtherRequests(refundService.requestBriefs(refundService.pendingRequestsOf(o.getId()).stream()
+                            .filter(x -> !x.getId().equals(q.getId())).toList()));
                 }
             }
             v.setCreateTime(q.getCreateTime());

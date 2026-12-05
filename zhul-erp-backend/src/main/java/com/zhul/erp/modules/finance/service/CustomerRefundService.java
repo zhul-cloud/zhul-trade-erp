@@ -97,7 +97,37 @@ public class CustomerRefundService {
         List<CustomerRefundDO> refunds = afterSalesRefunds(o);
         RefundableVO vo = refundableOf(o, receiptPosition.ofOrder(o), refunds);
         vo.setRefunds(briefs(refunds));
+        // 直接登记退款时也要看到进行中的申请：业务员已提交、财务又直接登记，就会多退一笔（UI-139 第 7 批复审）
+        vo.setPendingRequests(requestBriefs(pendingRequestsOf(o.getId())));
         return vo;
+    }
+
+    /** 订单上进行中的退款申请（待验收、待审批、待财务处理、未删除），按提出先后；只查本单，不做权限校验，由调用方负责 */
+    public List<RefundRequestDO> pendingRequestsOf(Long soId) {
+        return requestMapper.selectList(new LambdaQueryWrapper<RefundRequestDO>()
+                .eq(RefundRequestDO::getSoId, soId)
+                .in(RefundRequestDO::getStatus, FinanceConstants.RQ_PENDING_RECEIPT, FinanceConstants.RQ_PENDING_APPROVAL,
+                        FinanceConstants.RQ_PENDING_FINANCE)
+                .isNull(RefundRequestDO::getDeletedAt)
+                .orderByAsc(RefundRequestDO::getId));
+    }
+
+    /** 退款申请转成提示用的简要信息：编号、金额、提出日期、原因、状态 */
+    public List<RefundBriefVO> requestBriefs(List<RefundRequestDO> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> reasons = reasonNames();
+        return rows.stream().map(q -> {
+            RefundBriefVO b = new RefundBriefVO();
+            b.setId(q.getId());
+            b.setNo(q.getRequestNo());
+            b.setAmount(q.getAmount());
+            b.setDate(q.getCreateTime() == null ? null : q.getCreateTime().toLocalDate());
+            b.setReasonName(reasons.getOrDefault(q.getReason(), q.getReason()));
+            b.setStatusName(FinanceConstants.RQ_STATUS_NAMES.get(q.getStatus()));
+            return b;
+        }).toList();
     }
 
     /** 订单可退口径下已有的有效售后退款单（UI-139 第 7 批：退款申请提示重复退款），不做权限校验，由调用方负责 */
@@ -557,10 +587,17 @@ public class CustomerRefundService {
             return List.of();
         }
         Map<String, String> reasons = reasonNames();
+        // 同一 PI 下可能有取消重转前的旧订单，写出退款单所在订单号，页面上不是本单的标出来
+        Map<Long, String> soNos = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+                        .select(SalesOrderDO::getId, SalesOrderDO::getSoNo)
+                        .in(SalesOrderDO::getId, rows.stream().map(CustomerRefundDO::getSoId).distinct().toList()))
+                .stream().filter(x -> x.getSoNo() != null)
+                .collect(Collectors.toMap(SalesOrderDO::getId, SalesOrderDO::getSoNo, (a, b) -> a));
         return rows.stream().map(f -> {
             RefundBriefVO b = new RefundBriefVO();
             b.setId(f.getId());
             b.setNo(f.getRefundNo());
+            b.setSoNo(soNos.get(f.getSoId()));
             b.setAmount(f.getAmount());
             b.setDate(f.getRefundDate());
             b.setReasonName(reasons.getOrDefault(f.getReason(), f.getReason()));

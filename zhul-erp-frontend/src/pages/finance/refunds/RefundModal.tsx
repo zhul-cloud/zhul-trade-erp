@@ -210,7 +210,9 @@ const RefundModal: React.FC<{
         {info && (
           <DuplicateRefundAlert
             refunds={info.refunds}
+            requests={info.pendingRequests?.filter((x) => x.id !== request?.id)}
             currency={cur}
+            soNo={info.soNo}
             verb={request ? '执行' : '登记'}
           />
         )}

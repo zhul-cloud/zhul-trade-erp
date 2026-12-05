@@ -192,7 +192,8 @@ const SalesReturnsPage: React.FC = () => {
     },
     {
       // 第一行单号（不折行），第二行入库单进度；入库单待处理时写「等仓库处理去向」，
-      // 和详情页头同一句话，不和状态列的「已入库」打架（UI-139 第 7 批 N6）
+      // 和详情页头同一句话，不和状态列的「已入库」打架（UI-139 第 7 批 N6）；
+      // 实收、合格照样显示在下一行，不只放悬停提示（键盘、触屏看不到）
       title: '入库',
       key: 'receipt',
       width: 170,
@@ -211,9 +212,14 @@ const SalesReturnsPage: React.FC = () => {
               {r.receipt.no}
             </Link>
             {r.receipt.status === RT_STATUS.RECEIVED ? (
-              <CellAlert title={qty}>
-                {receiptStage(r.receipt.status)}
-              </CellAlert>
+              <>
+                <CellAlert>{receiptStage(r.receipt.status)}</CellAlert>
+                {qty && (
+                  <span style={{ fontSize: 12, color: palette.sub }}>
+                    {qty}
+                  </span>
+                )}
+              </>
             ) : (
               <span style={{ fontSize: 12, color: palette.sub }}>
                 {[r.receipt.statusName, qty].filter(Boolean).join(' · ')}

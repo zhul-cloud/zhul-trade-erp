@@ -39,7 +39,7 @@ export interface TrialRow {
 
 /**
  * 按当前定价策略试算一个采购成本价（UI-139 第 7 批：原来「计算示例」的数字是写死的）。
- * 有明确品相的按该品相的建议毛利率；品相待确认的落在低值耗材分层内才给建议（与后端 QuotationPricing.suggest 一致）。
+ * 有明确品相且设置了毛利率的按该品相的建议毛利率；品相待确认、或品相没设置毛利率的，落在低值耗材分层内才给建议（与后端 QuotationPricing.suggest 一致）。
  * 售价(CNY) = 采购成本价 ÷ (1 − 毛利率)，外币售价 = 售价(CNY) ÷ 汇率，金额两位 HALF_UP、汇率 6 位，算法用 calcLine（与后端同口径）。
  */
 export const trialRows = (
@@ -93,7 +93,11 @@ export const trialRows = (
     .find((t) => cost <= t.maxCost);
   if (tier) {
     out.push(
-      row('tier', `品相待确认（≤ CNY ${tier.maxCost}）`, tier.marginRate),
+      row(
+        'tier',
+        `品相待确认或未设毛利率（≤ CNY ${tier.maxCost}）`,
+        tier.marginRate,
+      ),
     );
   }
   return out;

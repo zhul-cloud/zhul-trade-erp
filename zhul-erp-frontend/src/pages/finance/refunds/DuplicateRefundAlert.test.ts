@@ -38,6 +38,27 @@ describe('DuplicateRefundAlert', () => {
     expect(screen.getByText(/待财务处理/)).toBeTruthy();
   });
 
+  it('退款单在同一 PI 的旧订单上时写出订单号', () => {
+    render(
+      React.createElement(DuplicateRefundAlert, {
+        refunds: [
+          { id: 1, no: 'TK1', amount: 5, soNo: 'SO-OLD' },
+          { id: 2, no: 'TK2', amount: 6, soNo: 'SO-NEW' },
+        ],
+        currency: 'USD',
+        soNo: 'SO-NEW',
+        verb: '登记',
+      }),
+    );
+    expect(
+      screen.getByText(
+        '这张订单（含同一 PI 的旧订单）已有退款单 2 张，确认不是同一笔再登记',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/订单 SO-OLD/)).toBeTruthy();
+    expect(screen.queryByText(/订单 SO-NEW/)).toBeNull();
+  });
+
   it('没有已有记录时不显示', () => {
     const { container } = render(
       React.createElement(DuplicateRefundAlert, {

@@ -95,6 +95,8 @@ export interface RefundBrief {
   statusName?: string;
   /** 退款单由哪张申请执行生成 */
   requestId?: number | null;
+  /** 退款单所在订单号（同一 PI 下可能是取消重转前的旧订单）；申请为空 */
+  soNo?: string;
 }
 
 export interface Refundable {
@@ -113,6 +115,8 @@ export interface Refundable {
   defaultBankAccountId?: number;
   /** 已有的有效售后退款单（同一 PI 的订单一起算） */
   refunds?: RefundBrief[];
+  /** 这张订单上进行中的退款申请（待验收、待审批、待财务处理）；直接登记退款前也要提示 */
+  pendingRequests?: RefundBrief[];
 }
 
 /** 登记退款时可选的订单：有效且已有到账；refundable 为 0 表示已全部退完 */

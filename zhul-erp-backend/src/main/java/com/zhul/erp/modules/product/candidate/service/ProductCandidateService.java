@@ -735,6 +735,8 @@ public class ProductCandidateService {
             vo.setDealCount((int) mine.stream().map(ProductCandidateSourceDO::getSoId).filter(Objects::nonNull).distinct().count());
             // 可信度「已成交」也可能来自历史单据，单列出来，页面上可信度和依据同一来源（UI-139 第 7 批）
             vo.setHistoryCount((int) mine.stream().filter(s -> s.getSourceType() == CandidateConstants.SOURCE_HISTORY).count());
+            vo.setImportCount((int) mine.stream().filter(s -> s.getSourceType() == CandidateConstants.SOURCE_IMPORT).count());
+            vo.setManualCount((int) mine.stream().filter(s -> s.getSourceType() == CandidateConstants.SOURCE_MANUAL).count());
             vo.setFirstSeenAt(c.getFirstSeenAt());
             vo.setLastSeenAt(c.getLastSeenAt());
             vo.setProductId(c.getProductId());

@@ -24,6 +24,16 @@ describe('evidenceText', () => {
       }),
     ).toBe('历史单据 1 · 其他公司 3');
   });
+  it('导入、手动来源也写进依据，不留「—」', () => {
+    expect(
+      evidenceText({
+        inquiryCount: 0,
+        dealCount: 0,
+        importCount: 2,
+        manualCount: 1,
+      }),
+    ).toBe('导入 2 · 手动 1');
+  });
   it('都没有时写占位', () => {
     expect(evidenceText({ inquiryCount: 0, dealCount: 0 })).toBe('—');
   });

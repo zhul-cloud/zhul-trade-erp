@@ -131,6 +131,7 @@ import {
   useGoodsColors,
 } from './parts';
 import { OrderOutbounds, ShipNoticeModal } from './shipNotice';
+import { totalMismatch } from './totalMismatch';
 
 // 金额不折行（audit UI-041）
 const num: React.CSSProperties = {
@@ -1027,6 +1028,7 @@ const OrderDetail: React.FC = () => {
 
   // ---------------------------------------------------------------- 买方 / 条款 / 合计
 
+  const formulaTotal = totalMismatch(o);
   const piDiffers =
     !manual &&
     !replacement &&
@@ -1255,15 +1257,14 @@ const OrderDetail: React.FC = () => {
             </b>
           </div>
           {/* 后端按算式核对：存下的合计和「小计 + 费用 − 折扣」对不上时提示，不默默显示一个算不平的合计 */}
-          {o.formulaTotal != null &&
-            Number(o.formulaTotal) !== Number(o.totalAmount) && (
-              <div style={{ textAlign: 'right' }}>
-                <CellAlert>
-                  按明细算应为 {formatAmount(o.formulaTotal, cur)}
-                  ，和合计对不上，请核对订单金额
-                </CellAlert>
-              </div>
-            )}
+          {formulaTotal != null && (
+            <div style={{ textAlign: 'right' }}>
+              <CellAlert>
+                按明细算应为 {formatAmount(formulaTotal, cur)}
+                ，和合计对不上，请核对订单金额
+              </CellAlert>
+            </div>
+          )}
           {cur !== 'CNY' && (
             <div
               style={{ textAlign: 'right', fontSize: 12, color: palette.mute }}

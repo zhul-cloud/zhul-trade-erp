@@ -981,6 +981,7 @@ export const RefundRequestModal: React.FC<{
             refunds={info.refunds}
             requests={info.pendingRequests}
             currency={cur}
+            soNo={info.soNo}
             verb="提交"
           />
         )}

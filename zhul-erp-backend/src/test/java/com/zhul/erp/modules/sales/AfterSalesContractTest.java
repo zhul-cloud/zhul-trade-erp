@@ -764,6 +764,12 @@ class AfterSalesContractTest extends SalesContractSupport {
         assertEquals(q.path("id").asLong(), avail.path("refunds").get(0).path("requestId").asLong(), "执行生成的退款单记着来源申请");
         assertEquals(q2.path("requestNo").asText(), avail.path("pendingRequests").get(0).path("no").asText());
         assertEquals("待财务处理", avail.path("pendingRequests").get(0).path("statusName").asText());
+        // 直接登记退款（不经申请）也带出进行中的申请，财务登记前能看到业务员已提交的那一笔（UI-139 第 7 批复审）
+        JsonNode direct = ok(call(get(REFUND + "/refundable/" + so), admin));
+        assertEquals(1, direct.path("pendingRequests").size());
+        assertEquals(q2.path("requestNo").asText(), direct.path("pendingRequests").get(0).path("no").asText());
+        money("10", direct.path("pendingRequests").get(0).path("amount"));
+        assertEquals(soNo, direct.path("refunds").get(0).path("soNo").asText(), "退款单写出所在订单号");
         JsonNode q2Detail = ok(call(get(RQ + "/" + q2.path("id").asLong()), admin));
         assertEquals(executed.path("refundNo").asText(), q2Detail.path("otherRefunds").get(0).path("no").asText());
         assertTrue(q2Detail.path("otherRequests").isEmpty(), "不把自己算成其他申请");

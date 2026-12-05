@@ -52,6 +52,9 @@ export interface Candidate {
   inquiryCount: number;
   dealCount: number;
   historyCount?: number;
+  /** 导入、手动来源条数（不带询盘型号，可信度按「询盘出现」算） */
+  importCount?: number;
+  manualCount?: number;
   firstSeenAt?: string;
   lastSeenAt?: string;
   productId?: number | null;

@@ -183,13 +183,20 @@ export const LevelDots: React.FC<{ level: number; name: string }> = ({
 export const evidenceText = (
   c: Pick<
     Candidate,
-    'inquiryCount' | 'dealCount' | 'historyCount' | 'otherSourceCount'
+    | 'inquiryCount'
+    | 'dealCount'
+    | 'historyCount'
+    | 'importCount'
+    | 'manualCount'
+    | 'otherSourceCount'
   >,
 ) =>
   [
     c.inquiryCount > 0 && `询盘 ${c.inquiryCount}`,
     c.dealCount > 0 && `成交 ${c.dealCount}`,
     (c.historyCount ?? 0) > 0 && `历史单据 ${c.historyCount}`,
+    (c.importCount ?? 0) > 0 && `导入 ${c.importCount}`,
+    (c.manualCount ?? 0) > 0 && `手动 ${c.manualCount}`,
     (c.otherSourceCount ?? 0) > 0 && `其他公司 ${c.otherSourceCount}`,
   ]
     .filter(Boolean)

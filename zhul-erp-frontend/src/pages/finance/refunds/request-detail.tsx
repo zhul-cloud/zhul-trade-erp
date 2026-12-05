@@ -414,12 +414,13 @@ const RefundRequestDetail: React.FC = () => {
         }
       />
       <BlockerCallout step="执行" blockers={receiptBlockers} />
-      {/* 同订单已有其他退款或进行中的申请：和挡住执行的单据放在同一位置，执行前先核对（UI-139 第 7 批 N7） */}
+      {/* 同订单已有其他退款或进行中的申请：和挡住执行的单据放在同一位置，审批、执行前先核对（UI-139 第 7 批 N7） */}
       <DuplicateRefundAlert
         refunds={q.otherRefunds}
         requests={q.otherRequests}
         currency={cur}
-        verb="执行"
+        soNo={q.soNo}
+        verb={q.status === RQ_STATUS.PENDING_APPROVAL ? '审批' : '执行'}
         links
         style={{ marginBottom: 16 }}
       />

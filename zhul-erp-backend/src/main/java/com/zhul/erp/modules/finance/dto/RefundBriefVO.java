@@ -22,4 +22,6 @@ public class RefundBriefVO {
     private String statusName;
     /** 退款单由哪张申请执行生成；直接登记的为空 */
     private Long requestId;
+    /** 退款单所在订单号（同一 PI 下可能是取消重转前的旧订单）；申请只查本单，为空 */
+    private String soNo;
 }

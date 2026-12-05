@@ -22,4 +22,6 @@ public class RefundableVO {
     private Integer defaultBankAccountId;
     /** 可退口径下已有的有效售后退款单（同一 PI 的订单一起算），按退款日期先后；提出、执行退款前提示可能重复 */
     private java.util.List<RefundBriefVO> refunds;
+    /** 这张订单上进行中的退款申请（待验收、待审批、待财务处理）；直接登记退款前也提示，执行申请时前端排除当前申请 */
+    private java.util.List<RefundBriefVO> pendingRequests;
 }

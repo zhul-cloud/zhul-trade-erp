@@ -20,17 +20,22 @@ export const refundBriefText = (b: RefundBrief, currency: string) =>
  * 又来一张同金额同原因的申请，原来只在 12 号灰字里写「已退 USD 18.50」）。
  * 写明单号与金额，让人确认不是同一笔；提出申请、执行退款、登记退款和申请详情共用。
  * links 为 true 时单号可以点开（页面上用；弹窗里点开会离开弹窗，只写文字）。
+ * 退款单按同一 PI 下所有订单算（含取消重转前的旧订单），不在本单（soNo）上的写出所在订单号。
  */
 export const DuplicateRefundAlert: React.FC<{
   refunds?: RefundBrief[];
   requests?: RefundBrief[];
   currency: string;
-  /** 确认后要做的事：提交、执行、登记 */
+  /** 确认后要做的事：提交、审批、执行、登记 */
   verb: string;
+  /** 本单订单号：退款单不在本单上时写出它所在的订单 */
+  soNo?: string;
   links?: boolean;
   style?: React.CSSProperties;
-}> = ({ refunds = [], requests = [], currency, verb, links, style }) => {
+}> = ({ refunds = [], requests = [], currency, verb, soNo, links, style }) => {
   if (refunds.length === 0 && requests.length === 0) return null;
+  const elsewhere = (b: RefundBrief) =>
+    Boolean(soNo && b.soNo && b.soNo !== soNo);
   const what = [
     refunds.length > 0 && `退款单 ${refunds.length} 张`,
     requests.length > 0 && `进行中的退款申请 ${requests.length} 张`,
@@ -44,12 +49,13 @@ export const DuplicateRefundAlert: React.FC<{
       type="warning"
       showIcon
       style={style}
-      title={`这张订单已有${what}，确认不是同一笔再${verb}`}
+      title={`这张订单${refunds.some(elsewhere) ? '（含同一 PI 的旧订单）' : ''}已有${what}，确认不是同一笔再${verb}`}
       description={
         <div style={{ display: 'grid', gap: 2 }}>
           {refunds.map((b) => (
             <div key={`f${b.id}`}>
               退款单 {no(b, `/finance/refunds/${b.id}`)} ·{' '}
+              {elsewhere(b) && `订单 ${b.soNo} · `}
               {refundBriefText(b, currency)}
             </div>
           ))}

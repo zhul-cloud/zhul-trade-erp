@@ -85,7 +85,7 @@ const HINTS: {
   {
     key: 'toConfirm',
     title: '品相或生命周期待查',
-    desc: '品相待确认且不适用低值耗材分层，或生命周期为待查',
+    desc: '品相待确认或未设毛利率且不适用低值耗材分层，或生命周期为待查',
   },
 ];
 
@@ -365,7 +365,7 @@ const PricingStrategyPage: React.FC = () => {
             ],
             [
               '低值耗材？',
-              `品相待确认且采购成本价 ≤ CNY ${tierMax ?? '—'} → 按金额分层`,
+              `品相待确认或未设毛利率，且采购成本价 ≤ CNY ${tierMax ?? '—'} → 按金额分层`,
             ],
             ['都不是', '不给建议值，提示「品相待查，建议主管核价」'],
           ].map(([title, desc], i) => (
@@ -513,7 +513,7 @@ const PricingStrategyPage: React.FC = () => {
           >
             {data.tiers.length === 0 ? (
               <div style={{ color: palette.mute }}>
-                没有设置分层：品相待确认的型号都提示「品相待查，建议主管核价」
+                没有设置分层：品相待确认或未设毛利率的型号都提示「品相待查，建议主管核价」
               </div>
             ) : (
               <div
