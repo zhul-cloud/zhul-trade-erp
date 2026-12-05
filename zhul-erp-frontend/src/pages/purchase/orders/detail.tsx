@@ -351,6 +351,8 @@ const PurchaseOrderDetail: React.FC = () => {
 
   if (error) return <ErrorHint page message={error} onRetry={load} />;
   if (!po || !draft || !preview) return <Skeleton active />;
+  // 历史迁移单在旧系统只记了金额、没有型号明细（生产 3 张，OPS-014）：汇总卡用表头金额，不算砍价和发货进度
+  const legacyNoItems = !!po.migrated && po.items.length === 0;
 
   const setItem = (itemId: number, patch: Partial<Draft['items'][number]>) =>
     setDraft((d) =>
@@ -960,28 +962,38 @@ const PurchaseOrderDetail: React.FC = () => {
             family="gray"
             label="合计"
             currency={draft.currencyCode}
-            value={amountText(preview.total, draft.currencyCode)}
+            // 历史迁移单没有型号明细时，按明细算出来是 0，用表头记下的金额（OPS-014）
+            value={amountText(
+              legacyNoItems ? po.totalAmount : preview.total,
+              draft.currencyCode,
+            )}
             alert={
               preview.missing > 0
                 ? { tone: 'warning', text: `${preview.missing} 行未填单价` }
                 : undefined
             }
-            hint={`货款 ${formatAmount(preview.goods, draft.currencyCode)} ${preview.fees < 0 ? '− 优惠净额 ' : '+ 费用 '}${formatAmount(Math.abs(preview.fees), draft.currencyCode)}${preview.invoiceCost ? ` + 开票成本 ${formatAmount(preview.invoiceCost, draft.currencyCode)}` : ''}`}
-          />
-          <MetricCard
-            icon={<TrendingDown size={20} />}
-            family="purple"
-            label="砍价合计"
-            currency="CNY"
-            value={amountText(preview.bargain, 'CNY')}
-            // 砍价金额按涨跌色，与列表、砍价统计一致（design.md 第 8 节）
-            toneBy={preview.bargain}
             hint={
-              preview.bargainRate == null
-                ? '填好单价后计算'
-                : `整体砍价率 ${preview.bargainRate.toFixed(2)}% · 目标金额 ${formatAmount(preview.target, 'CNY')}`
+              legacyNoItems
+                ? '旧系统只记了金额，没有型号明细'
+                : `货款 ${formatAmount(preview.goods, draft.currencyCode)} ${preview.fees < 0 ? '− 优惠净额 ' : '+ 费用 '}${formatAmount(Math.abs(preview.fees), draft.currencyCode)}${preview.invoiceCost ? ` + 开票成本 ${formatAmount(preview.invoiceCost, draft.currencyCode)}` : ''}`
             }
           />
+          {!legacyNoItems && (
+            <MetricCard
+              icon={<TrendingDown size={20} />}
+              family="purple"
+              label="砍价合计"
+              currency="CNY"
+              value={amountText(preview.bargain, 'CNY')}
+              // 砍价金额按涨跌色，与列表、砍价统计一致（design.md 第 8 节）
+              toneBy={preview.bargain}
+              hint={
+                preview.bargainRate == null
+                  ? '填好单价后计算'
+                  : `整体砍价率 ${preview.bargainRate.toFixed(2)}% · 目标金额 ${formatAmount(preview.target, 'CNY')}`
+              }
+            />
+          )}
           <MetricCard
             icon={<Calendar size={20} />}
             family="neutral"
@@ -995,9 +1007,12 @@ const PurchaseOrderDetail: React.FC = () => {
                       .map((t) => `${Number(t.percent)}%`)
                       .join(' + ')
             }
-            hint={po.paymentTermsText || '确认下单前须填写'}
+            hint={
+              po.paymentTermsText ||
+              (po.migrated ? '旧系统没有记录付款条件' : '确认下单前须填写')
+            }
           />
-          {po.shipProgress ? (
+          {po.shipProgress && !legacyNoItems ? (
             <MetricCard
               icon={<Car size={20} />}
               family="neutral"
@@ -2132,7 +2147,10 @@ const ShipmentsCard: React.FC<{
         scroll={{ x: tableScrollX(columns) }}
         locale={{
           emptyText: tableEmpty(
-            '供应商还没发货；发货后点右上角「登记发货」',
+            // 历史迁移单不能在本系统登记发货，不提示「登记发货」（OPS-014）
+            po.migrated
+              ? '历史迁移单没有发货记录'
+              : '供应商还没发货；发货后点右上角「登记发货」',
             undefined,
             true,
           ),
