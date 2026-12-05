@@ -851,15 +851,17 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         setSystemRate(null);
       });
     const slip = slips[0];
-    setAmount(slip ? slip.amount : null);
-    setReceived(slip?.receivedAmount ?? null);
+    // 已收齐还挂着水单（多半是重复上传）：不预填金额，避免一点「登记」就把重复水单入账（用户决定 12，UI-139 第 6 批）
+    const dup = (pi?.remainingAmount ?? 0) <= 0 && !!slip;
+    setAmount(slip && !dup ? slip.amount : null);
+    setReceived(dup ? null : (slip?.receivedAmount ?? null));
     setBankId(undefined);
     setSlipId(slip?.id);
     setDate(dayjs());
     setFeeDiff(false);
     setNote('');
     setMethod(slip?.paymentMethod);
-  }, [open, slips, pi?.currencyCode]);
+  }, [open, slips, pi?.currencyCode, pi?.remainingAmount]);
 
   // 默认取订单所属事业部的默认账户（spec system/bank-account）
   const ownBanks = bu.enabled
@@ -1126,10 +1128,24 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             <Lock size={14} aria-hidden style={{ flex: 'none' }} />
             到账记录保存后不能修改，登记错误时作废后重新登记
           </span>
-          <Button onClick={onClose}>取消</Button>
-          <Button type="primary" loading={busy} onClick={submit}>
-            {mismatch ? '确认没收错，继续保存' : '登记'}
-          </Button>
+          {paidWithSlips ? (
+            // 疑似重复水单：默认动作是关掉去删重复水单，「仍要登记」降为次按钮（用户决定 12）
+            <>
+              <Button loading={busy} onClick={submit}>
+                仍要登记
+              </Button>
+              <Button type="primary" onClick={onClose}>
+                关闭
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={onClose}>取消</Button>
+              <Button type="primary" loading={busy} onClick={submit}>
+                {mismatch ? '确认没收错，继续保存' : '登记'}
+              </Button>
+            </>
+          )}
         </div>
       }
     >

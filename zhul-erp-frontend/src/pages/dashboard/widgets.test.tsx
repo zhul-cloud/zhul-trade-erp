@@ -3,7 +3,7 @@ import { history } from '@umijs/max';
 import { App } from 'antd';
 import React from 'react';
 import { buildPalette } from '@/theme/palette';
-import { BoardContext, layoutRows } from './layout';
+import { BoardContext, layoutRows, WidgetEmptyContext } from './layout';
 import { workbenchApi } from './service';
 import { WIDGETS } from './widgets';
 
@@ -126,6 +126,56 @@ it('表格没有数据时显示后端给的空状态文字', async () => {
     ],
   });
   expect(screen.getByText('本月还没有成交')).toBeTruthy();
+});
+
+/** 用户决定 4（UI-139 第 6 批）：组件整块没有数据时折成一行空态，并通知看板按 E 档装行 */
+it('整块没有数据时折成一行空态并上报，部分有数据时照常显示', async () => {
+  const report = jest.fn();
+  const table = (rows: (string | number)[][], empty: string) => ({
+    type: 'table',
+    title: '业务员 · 本月成交额',
+    table: {
+      columns: [
+        { title: '业务员', align: 'l' },
+        { title: '成交额', align: 'r', format: 'money' },
+      ],
+      rows,
+      empty,
+    },
+  });
+  (workbenchApi.widget as jest.Mock).mockResolvedValue({
+    blocks: [table([], '本月还没有成交'), table([], '本月还没有客户成交')],
+  });
+  await act(async () => {
+    render(
+      React.createElement(
+        WidgetEmptyContext.Provider,
+        { value: report },
+        React.createElement(WIDGETS.rankings),
+      ),
+    );
+  });
+  expect(screen.getByText('本月还没有成交')).toBeTruthy();
+  expect(screen.queryByText('本月还没有客户成交')).toBeNull();
+  expect(report).toHaveBeenLastCalledWith(true);
+});
+
+it('空组件按 E 档另起一行，相邻的空组件配成一行，有数据的组件补满整行', () => {
+  const half = (key: string) => ({ key, size: 'half' });
+  const keys = ['revenue-trend', 'biz-overview', 'sales-funnel', 'rankings'];
+  const rowsOf = (empty: string[]) =>
+    layoutRows(keys.map(half), new Set(empty)).map((r) =>
+      r.map((w) => `${w.key}:${w.span}:${w.tier}`),
+    );
+  expect(rowsOf(['sales-funnel', 'rankings'])).toEqual([
+    ['revenue-trend:6:M', 'biz-overview:6:M'],
+    ['sales-funnel:4:E', 'rankings:8:E'],
+  ]);
+  expect(rowsOf(['sales-funnel'])).toEqual([
+    ['revenue-trend:6:M', 'biz-overview:6:M'],
+    ['sales-funnel:12:E'],
+    ['rankings:12:M'],
+  ]);
 });
 
 /** 规范「工作台按行排列、同一行等高」（ui-redesign D18、D19）：按模板顺序装进 12 栏的行 */

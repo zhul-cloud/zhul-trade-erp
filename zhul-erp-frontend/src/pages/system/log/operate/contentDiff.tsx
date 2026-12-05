@@ -71,6 +71,13 @@ export const FIELD_LABEL: Record<string, string> = {
   docType: '单据类型',
   version: '版本',
   month: '月份',
+  // 库存月结「结账」（InventoryPeriodService.close）
+  closingAmount: '期末库存金额',
+  cogsAmount: '本月销售成本',
+  adjustAmount: '成本调整单合计',
+  stockGapChecked: '已核对差异，仍要结账',
+  adjustStockAmount: '调整单在库部分',
+  stockAdjustAmount: '台账在库成本调整',
   period: '期间',
   days: '天数',
   country: '国家',

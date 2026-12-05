@@ -270,6 +270,52 @@ it('库存月结：结账先看汇总与提醒，确认后才结账', async () =
   );
 });
 
+/** 2026-12-05 用户决定 8（UI-139 第 6 批）：台账与调整单不一致时，勾选「已核对差异，仍要结账」才能结 */
+it('库存月结：台账与调整单不一致时勾选确认后才能结账', async () => {
+  mockAccess = { 'inventory:period:close': true };
+  const gap = {
+    ...periods[0],
+    stockAdjustAmount: 0,
+    adjustStockAmount: 3.5,
+    stockGap: true,
+  };
+  const calls = mockApi((c) => {
+    if (c.url.endsWith('/2026-12')) return gap;
+    if (c.url.endsWith('/close')) return gap;
+    return periods;
+  });
+  mount(Periods);
+  await screen.findByText('2026-12');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^结\s?账$/ }));
+  });
+  const dialog = await screen.findByRole('dialog');
+  expect(
+    (
+      await within(dialog).findAllByText(
+        '调整单在库部分 CNY +3.50，台账 CNY 0.00，不一致',
+      )
+    ).length,
+  ).toBeGreaterThan(0);
+  const ok = within(dialog).getByRole('button', { name: /^结\s*账$/ });
+  expect(ok.hasAttribute('disabled')).toBe(true);
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+  });
+  expect(ok.hasAttribute('disabled')).toBe(false);
+  await act(async () => {
+    fireEvent.click(ok);
+  });
+  await waitFor(() =>
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        url: '/api/v1/finance/periods/2026-12/close',
+        data: { stockGapChecked: true },
+      }),
+    ),
+  );
+});
+
 it('库存月结：反结账必须填原因', async () => {
   mockAccess = { 'inventory:period:reopen': true };
   const calls = mockApi((c) =>

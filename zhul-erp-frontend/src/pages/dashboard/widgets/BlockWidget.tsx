@@ -858,6 +858,36 @@ const barOf = (m: MetricData, all: MetricData[]) => {
   return total ? Number(m.value ?? 0) / Number(total) : undefined;
 };
 
+/**
+ * 一个数据块整块没有数据时的一句话，有数据返回 undefined（用户决定 4，UI-139 第 6 批）：
+ * 漏斗各级都是 0、表格没有行、柱图全为 0 算空；待办、数字、进度、说明不算（0 本身就是答案）。
+ */
+export const blockEmptyText = (b: Block): string | undefined => {
+  if (b.type === 'funnel' && b.steps?.length) {
+    return b.steps.every((x) => !Number(x.value))
+      ? `还没有${b.steps[0].label}`
+      : undefined;
+  }
+  if (b.type === 'table' && b.table) {
+    return b.table.rows.length === 0
+      ? (b.table.empty ?? '暂无数据')
+      : undefined;
+  }
+  if (b.type === 'bars' && b.bars) {
+    return b.bars.values.every((v) => !(Number(v) > 0))
+      ? (b.text ?? '还没有数据')
+      : undefined;
+  }
+  return undefined;
+};
+
+/** 所有数据块都为空时整块的空态文字（取第一块的说法），否则 undefined */
+export const widgetEmptyText = (blocks: Block[]): string | undefined => {
+  if (blocks.length === 0) return undefined;
+  const texts = blocks.map(blockEmptyText);
+  return texts.every((t) => t !== undefined) ? texts[0] : undefined;
+};
+
 /** 通用看板组件：外框（标题、统计期间、口径）由注册表给，数据块由后端给 */
 export const blockWidget = (opts: {
   key: string;
@@ -883,6 +913,8 @@ export const blockWidget = (opts: {
   flow?: boolean;
   /** 待办按宽度分列（整行的仓库待办） */
   todoGrid?: boolean;
+  /** 整块没有数据时空态里的下一步链接（文字写明对象，如「登记商机」） */
+  emptyAction?: { label: string; link: string };
 }): React.FC => {
   const BlockWidget: React.FC = () => {
     const keys = useBoardKeys();
@@ -937,6 +969,7 @@ export const blockWidget = (opts: {
         </WidgetCard>
       );
     }
+    const emptyText = data ? widgetEmptyText(blocks) : undefined;
     const todoTotal = opts.todos
       ? blocks
           .flatMap((b) => b.todos ?? [])
@@ -955,6 +988,16 @@ export const blockWidget = (opts: {
         error={error}
         onRetry={reload}
         inset={opts.todos}
+        empty={
+          emptyText !== undefined && {
+            text: emptyText,
+            action: opts.emptyAction && (
+              <MoreLink onClick={() => go(opts.emptyAction?.link)}>
+                {opts.emptyAction.label}
+              </MoreLink>
+            ),
+          }
+        }
       >
         <div
           style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}

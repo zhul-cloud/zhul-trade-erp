@@ -141,6 +141,7 @@ public class InventoryPeriodService {
         v.setClosingAmount(sum(ledger, LedgerRowVO::getClosingAmount));
         BigDecimal[] split = adjustSplit(m);
         v.setAdjustStockAmount(split[0]);
+        v.setStockGap(stockGap(split[0], v.getStockAdjustAmount()));
         v.setAdjustCogsAmount(split[1]);
         v.setAdjustOtherAmount(split[2]);
         if (closed) {
@@ -375,8 +376,19 @@ public class InventoryPeriodService {
 
     // ---------------------------------------------------------------- 结账与反结账
 
+    /** 调整单的在库部分（按所属月份）与台账的在库成本调整（按业务日期）不一致 */
+    private static boolean stockGap(BigDecimal docStock, BigDecimal ledgerStock) {
+        BigDecimal a = docStock == null ? BigDecimal.ZERO : docStock;
+        BigDecimal b = ledgerStock == null ? BigDecimal.ZERO : ledgerStock;
+        return a.setScale(2, java.math.RoundingMode.HALF_UP).compareTo(b.setScale(2, java.math.RoundingMode.HALF_UP)) != 0;
+    }
+
+    /**
+     * 结账。台账与调整单的在库部分不一致时，stockGapChecked 为 true（用户勾选「已核对差异，仍要结账」）才能结
+     * （2026-12-05 用户决定 8，UI-139 第 6 批：原来只在弹窗里提示、不拦截）。
+     */
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public PeriodVO close(String month) {
+    public PeriodVO close(String month, boolean stockGapChecked) {
         YearMonth m = parse(month);
         InvPeriodDO p = lockOrCreate(m);
         if (Objects.equals(p.getStatus(), InvConstants.PERIOD_CLOSED)) {
@@ -391,6 +403,14 @@ public class InventoryPeriodService {
         int tenant = PiStore.tenantId();
         // 台账快照：全部仓库合计 + 各仓库；每行记下商品此刻所属的一级品类（类目账按它汇总，之后改品类不影响已结月份）
         List<LedgerRowVO> all = queries.liveLedgerAll(m, null);
+        BigDecimal docStock = adjustSplit(m)[0];
+        BigDecimal ledgerStock = sum(all, LedgerRowVO::getAdjustAmount);
+        boolean gap = stockGap(docStock, ledgerStock);
+        if (gap && !stockGapChecked) {
+            throw new BizException("调整单在库部分 CNY " + docStock.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
+                    + "，台账 CNY " + ledgerStock.toPlainString()
+                    + "，不一致。请核对这个月的成本调整单和库存流水，确认后勾选「已核对差异，仍要结账」");
+        }
         List<InvPeriodCogsDO> cogsRows = cogsRows(m);
         Set<Long> productIds = new java.util.HashSet<>();
         all.forEach(r -> productIds.add(r.getProductId()));
@@ -425,8 +445,18 @@ public class InventoryPeriodService {
         periodMapper.updateById(p);
         // 业务凭证：同一事务按单据生成（spec finance/business-voucher）
         vouchers.generate(m, p.getId());
-        logService.recordOperateLog(InvConstants.MENU_PERIODS, "结账", null, Map.of("month", m.toString(),
-                "closingAmount", closing, "cogsAmount", cogs, "adjustAmount", p.getAdjustAmount()));
+        Map<String, Object> logDetail = new java.util.LinkedHashMap<>(8);
+        logDetail.put("month", m.toString());
+        logDetail.put("closingAmount", closing);
+        logDetail.put("cogsAmount", cogs);
+        logDetail.put("adjustAmount", p.getAdjustAmount());
+        if (gap) {
+            // 带差异结账：记下两边金额，留痕
+            logDetail.put("stockGapChecked", true);
+            logDetail.put("adjustStockAmount", docStock);
+            logDetail.put("stockAdjustAmount", ledgerStock);
+        }
+        logService.recordOperateLog(InvConstants.MENU_PERIODS, "结账", null, logDetail);
         log.info("库存月结已结账，month={}, closingAmount={}, cogsAmount={}", m, closing, cogs);
         return detail(m.toString());
     }

@@ -5,6 +5,7 @@ import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.aftersales.dto.ReasonBody;
 import com.zhul.erp.modules.inventory.dto.LedgerQuery;
 import com.zhul.erp.modules.inventory.dto.LedgerRowVO;
+import com.zhul.erp.modules.inventory.dto.PeriodCloseRequest;
 import com.zhul.erp.modules.inventory.dto.PeriodCogsVO;
 import com.zhul.erp.modules.inventory.dto.PeriodVO;
 import com.zhul.erp.modules.inventory.service.InventoryPeriodService;
@@ -80,8 +81,9 @@ public class InventoryPeriodController {
 
     @PostMapping("/{month}/close")
     @PreAuthorize(CLOSE)
-    public Result<PeriodVO> close(@PathVariable String month) {
-        return Result.ok(service.close(month));
+    public Result<PeriodVO> close(@PathVariable String month,
+                                  @RequestBody(required = false) PeriodCloseRequest req) {
+        return Result.ok(service.close(month, req != null && Boolean.TRUE.equals(req.getStockGapChecked())));
     }
 
     @PostMapping("/{month}/reopen")
