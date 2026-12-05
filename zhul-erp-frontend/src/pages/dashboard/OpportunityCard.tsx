@@ -127,6 +127,7 @@ const OpportunityCard: React.FC = () => {
       extra={
         <>
           <Segmented
+            aria-label="统计期间"
             value={preset}
             onChange={(v) => setPreset(v as CardPreset)}
             options={PRESETS}

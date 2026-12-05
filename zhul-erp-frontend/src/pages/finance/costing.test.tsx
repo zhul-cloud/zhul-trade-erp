@@ -100,7 +100,7 @@ it('成本调整列表：月份合计卡片，只看有销售成本调整，来�
   expect(screen.getByText('CNY +2,031.55')).toBeTruthy();
   // 三项汇总成白卡，按原因的分布收进「调整单」旁的帮助图标（D76）
   expect(
-    screen.getByRole('img', {
+    screen.getByRole('button', {
       name: '外币付款 9 · 采购订单费用 3 · 折价接收 2',
     }),
   ).toBeTruthy();

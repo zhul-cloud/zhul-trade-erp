@@ -1,5 +1,5 @@
 import { history, Link, useAccess } from '@umijs/max';
-import type { CheckboxProps, TableColumnsType } from 'antd';
+import type { TableColumnsType } from 'antd';
 import { App, Button, Form, Input, Select, Skeleton, Table } from 'antd';
 import { Download, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
+import { selectionLabels } from '@/components/TableColumns';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -530,13 +531,9 @@ const SupplierListPage: React.FC = () => {
             sticky
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             rowSelection={{
+              ...selectionLabels((r: SupplierItem) => r.name),
               selectedRowKeys: selected,
               onChange: setSelected,
-              // antd 的类型里没有 aria-label，但会透传给复选框；读屏靠它知道选的是哪一行
-              getCheckboxProps: (r: SupplierItem) =>
-                ({
-                  'aria-label': `选择 ${r.name}`,
-                }) as unknown as Partial<CheckboxProps>,
             }}
             pagination={{
               ...PAGER_STYLE,

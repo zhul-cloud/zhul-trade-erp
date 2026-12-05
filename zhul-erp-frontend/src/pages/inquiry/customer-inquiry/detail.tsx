@@ -396,7 +396,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
           }
         >
           {r.lifecycle === LIFECYCLE_DISCONTINUED && (
-            <span style={{ color: palette.red, fontSize: 12 }}>
+            <span style={{ color: palette.redInk, fontSize: 12 }}>
               {lifecycleLabel(r.lifecycle)}
             </span>
           )}
@@ -764,7 +764,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
                 width={200}
               />
               {quotedCount > 0 && (
-                <span style={{ color: palette.info, fontSize: 12 }}>
+                <span style={{ color: palette.infoInk, fontSize: 12 }}>
                   已报出 {quotedCount}/{inq.totalItemCount}
                 </span>
               )}
@@ -1220,7 +1220,9 @@ const CustomerInquiryDetailPage: React.FC = () => {
                 </div>
               )}
               {t.timeout && t.firstAssignedAt && (
-                <div style={{ color: palette.red, fontSize: 12, marginTop: 6 }}>
+                <div
+                  style={{ color: palette.redInk, fontSize: 12, marginTop: 6 }}
+                >
                   分配于 {formatDateTime(t.firstAssignedAt).slice(5, 16)}
                   ，已超过回价时限
                 </div>

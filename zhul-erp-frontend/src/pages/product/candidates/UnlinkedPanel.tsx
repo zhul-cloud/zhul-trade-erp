@@ -15,6 +15,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
@@ -657,6 +658,9 @@ export const UnlinkedPanel: React.FC<{ onChanged: () => void }> = ({
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             rowSelection={{
+              ...selectionLabels(
+                (g: UnlinkedGroup) => `${g.brand ?? ''} ${g.model}`,
+              ),
               selectedRowKeys: selected.map((g) => g.key),
               preserveSelectedRowKeys: true,
               onChange: (_, picked) => setSelected(picked),

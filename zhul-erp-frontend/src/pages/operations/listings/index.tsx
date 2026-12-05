@@ -15,6 +15,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -388,12 +389,15 @@ const ListingTasksPage: React.FC = () => {
                     preserveSelectedRowKeys: true,
                     selectedRowKeys: selected.map((r) => r.productId),
                     onChange: (_, rs) => setSelected(rs.filter(Boolean)),
-                    getCheckboxProps: (r) => ({
-                      disabled: !siteTask(r),
-                      title: siteTask(r)
-                        ? undefined
-                        : `没有可以发布到 ${target?.name ?? '站点'} 的任务`,
-                    }),
+                    ...selectionLabels(
+                      (r: ListingProduct) => `${r.brand ?? ''} ${r.model}`,
+                      (r: ListingProduct) => ({
+                        disabled: !siteTask(r),
+                        title: siteTask(r)
+                          ? undefined
+                          : `没有可以发布到 ${target?.name ?? '站点'} 的任务`,
+                      }),
+                    ),
                   }
                 : undefined
             }

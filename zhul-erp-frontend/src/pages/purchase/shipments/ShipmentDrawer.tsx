@@ -270,6 +270,7 @@ const ShipmentDrawer: React.FC<{
           <div style={{ marginBottom: 12 }}>
             <div style={{ color: palette.sub, marginBottom: 6 }}>发到哪里</div>
             <Segmented<'warehouse' | 'direct'>
+              aria-label="发到哪里"
               value={direct ? 'direct' : 'warehouse'}
               onChange={(v) => setDirect(v === 'direct')}
               options={[

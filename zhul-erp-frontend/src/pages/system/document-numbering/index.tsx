@@ -135,7 +135,7 @@ const DocumentNumberingPage: React.FC = () => {
                       onSave={save}
                       hint={
                         invalid ? (
-                          <span style={{ color: palette.red }}>
+                          <span style={{ color: palette.redInk }}>
                             单据前缀只能是 2–4 位大写字母
                           </span>
                         ) : (

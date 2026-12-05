@@ -1410,4 +1410,83 @@ const x = <X size="1em" />;`,
       rules(`const x = <Form form={form}>${cards(4)}</Form>;`, COMP),
     ).not.toContain('form-sections:error');
   });
+
+  it('分段控件要写中文读屏名（UI-139 第 6 批 N2）', () => {
+    expect(
+      rules(`const x = <Segmented value={v} options={OPTS} onChange={set} />;`),
+    ).toContain('segmented-label:error');
+    expect(
+      rules(`const x = <Segmented<string> value={v} options={OPTS} />;`),
+    ).toContain('segmented-label:error');
+    for (const ok of [
+      `const x = <Segmented aria-label="统计期间" value={v} options={OPTS} />;`,
+      `const x = <Segmented<string> aria-labelledby="t" options={OPTS} />;`,
+      `const x = <Segmented {...props} />;`,
+    ])
+      expect(rules(ok)).not.toContain('segmented-label:error');
+  });
+  it('勾选列用 selectionLabels 写读屏名（UI-139 第 6 批 N2）', () => {
+    for (const bad of [
+      `const x = <Table rowSelection={{ selectedRowKeys: k, onChange: set }} />;`,
+      `const x = <Table rowSelection={can ? { selectedRowKeys: k, onChange: set } : undefined} />;`,
+    ])
+      expect(rules(bad)).toContain('selection-label:error');
+    for (const ok of [
+      `const x = <Table rowSelection={{ ...selectionLabels((r) => r.no), selectedRowKeys: k }} />;`,
+      `const x = <Table rowSelection={can ? { ...selectionLabels((r) => r.no, (r) => ({ disabled: !r.ok })), selectedRowKeys: k } : undefined} />;`,
+      `const x = <Table rowSelection={{ getTitleCheckboxProps: () => ({}), selectedRowKeys: k }} />;`,
+      `const x = <Table rowSelection={rowSelection(rows)} />;`,
+    ])
+      expect(rules(ok)).not.toContain('selection-label:error');
+  });
+  it('作废、删除类 ReasonModal 要写 danger（UI-139 第 6 批 C18）', () => {
+    for (const bad of [
+      `const x = <ReasonModal open title="作废 · PR1" okText="作废" onCancel={c} onOk={o} />;`,
+      `const x = <ReasonModal open title="t" okText={k === 'u' ? '取消认领' : '作废'} onCancel={c} onOk={o} />;`,
+    ])
+      expect(rules(bad)).toContain('reason-danger:error');
+    for (const ok of [
+      `const x = <ReasonModal open danger title="作废 · PR1" okText="作废" onCancel={c} onOk={o} />;`,
+      `const x = <ReasonModal open title="重新打开" okText="重新打开" onCancel={c} onOk={o} />;`,
+      `const x = <ReasonModal open title="跳过拍摄" okText="跳过" onCancel={c} onOk={o} />;`,
+    ])
+      expect(rules(ok)).not.toContain('reason-danger:error');
+  });
+  it('带勾选的 ProTable 关掉自带的选择提示条（UI-139 第 6 批 C9）', () => {
+    expect(
+      rules(`const x = <ProTable rowKey="id" rowSelection={sel} />;`),
+    ).toContain('protable-alert:error');
+    for (const ok of [
+      `const x = <ProTable rowKey="id" rowSelection={sel} tableAlertRender={false} />;`,
+      `const x = <ProTable rowKey="id" />;`,
+    ])
+      expect(rules(ok)).not.toContain('protable-alert:error');
+  });
+  it('常规字重的状态色文字用深一档（UI-139 复打决定 2）', () => {
+    for (const bad of [
+      `const x = <span style={{ color: palette.green, fontSize: 12 }}>已到账</span>;`,
+      `const x = <div style={{ fontSize: 12, color: ok ? palette.red : palette.mute }}>{msg}</div>;`,
+      `const x = <span style={{ color: p.info, fontWeight: 400 }}>{t}</span>;`,
+      // 文字在没写颜色的子元素里，继承容器的状态色
+      `const x = <div style={{ fontSize: 12, color: palette.red }}><span style={{ flex: 1 }}>阻断 {n}</span><Link to="/a">去处理</Link></div>;`,
+      // 颜色、字重写在对象里再交给 style
+      'const gap = ok ? { text: t, color: palette.info, weight: 400 } : { text: t, color: palette.mute, weight: 400 };',
+    ])
+      expect(rules(bad)).toContain('status-ink:error');
+    for (const ok of [
+      `const x = <span style={{ color: palette.greenInk, fontSize: 12 }}>已到账</span>;`,
+      `const x = <span style={{ color: palette.green, fontWeight: 600 }}>已到账</span>;`,
+      `const x = <b style={{ color: palette.red }}>{amount}</b>;`,
+      `const x = <span style={{ color: palette.green }}><Check size={12} /></span>;`,
+      `const x = <button type="button" style={{ color: palette.red }}>删除</button>;`,
+      `const x = <span style={{ color: palette.red }}>*</span>;`,
+      `const x = <span style={{ color: palette.green }}>●</span>;`,
+      `const x = <span style={{ background: palette.greenSoft, color: palette.ink }}>{t}</span>;`,
+      // 子元素自己定了颜色、或只有链接
+      `const x = <div style={{ color: palette.red }}><span style={{ color: palette.ink }}>{t}</span></div>;`,
+      `const x = <div style={{ color: palette.red }}><CircleX size={12} /><Link to="/a">去处理</Link></div>;`,
+      'const gap = { text: t, color: palette.red, weight: 600 };',
+    ])
+      expect(rules(ok)).not.toContain('status-ink:error');
+  });
 });

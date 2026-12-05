@@ -315,6 +315,7 @@ const ProcessModal: React.FC<{
           </div>
         </div>
         <Segmented<'CREDIT' | 'REFUND'>
+          aria-label="处理方式"
           value={mode}
           onChange={setMode}
           options={[
@@ -344,6 +345,7 @@ const ProcessModal: React.FC<{
           <div>
             <FieldLabel required>退回方式</FieldLabel>
             <Segmented
+              aria-label="退回方式"
               value={viaPlatform ? 'PLATFORM' : 'OFFLINE'}
               options={[
                 {

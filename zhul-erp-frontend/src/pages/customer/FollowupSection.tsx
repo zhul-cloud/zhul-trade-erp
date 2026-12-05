@@ -347,6 +347,7 @@ export const FollowupTimeline: React.FC<{
         }}
       >
         <Segmented
+          aria-label="记录类型"
           size="small"
           value={type}
           onChange={(v) => setType(v as 'all' | 'user' | 'system')}
@@ -471,7 +472,7 @@ export const FollowupSection: React.FC<{
         <span
           style={{
             fontSize: 13,
-            color: palette.red,
+            color: palette.redInk,
             minWidth: 0,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -766,7 +767,9 @@ export const FollowupChainCard: React.FC<{ data?: CustomerFollowup }> = ({
                 </div>
               )}
               {done && (
-                <div style={{ fontSize: 12, color: palette.green }}>已完成</div>
+                <div style={{ fontSize: 12, color: palette.greenInk }}>
+                  已完成
+                </div>
               )}
             </div>
           </div>

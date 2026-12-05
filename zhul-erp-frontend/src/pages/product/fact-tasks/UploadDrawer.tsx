@@ -339,7 +339,7 @@ export const UploadDrawer: React.FC<{
         <div style={{ opacity: b.skipped ? 0.45 : 1 }}>
           <BlockSummary b={b} />
           {b.errors.map((e) => (
-            <div key={e} style={{ fontSize: 12, color: palette.red }}>
+            <div key={e} style={{ fontSize: 12, color: palette.redInk }}>
               {e}
             </div>
           ))}

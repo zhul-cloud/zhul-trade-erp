@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { App, Checkbox, DatePicker, Input, Space } from 'antd';
+import { App, Checkbox, DatePicker, Input, Space, Table } from 'antd';
 import React, { useState } from 'react';
 import {
   FILTER_CELL,
   FilterCard,
   FilterField,
+  HeadHelp,
   HelpTip,
   MainCard,
   MoreActions,
@@ -82,7 +83,7 @@ describe('汇总行', () => {
       }),
     );
     expect(
-      screen.getByRole('img', { name: '未完成也未取消的订单' }),
+      screen.getByRole('button', { description: '未完成也未取消的订单' }),
     ).toBeTruthy();
   });
 
@@ -108,7 +109,7 @@ describe('汇总行', () => {
       screen.queryByText('线上 CNY 120,800.00 · 线下 CNY 265,620.00'),
     ).toBeNull();
     expect(
-      screen.getByRole('img', {
+      screen.getByRole('button', {
         name: '线上 CNY 120,800.00 · 线下 CNY 265,620.00',
       }),
     ).toBeTruthy();
@@ -257,7 +258,9 @@ describe('帮助图标', () => {
     jest.useFakeTimers();
     try {
       render(h(HelpTip, { title: '按销售日期统计' }));
-      fireEvent.mouseEnter(screen.getByRole('img', { name: '按销售日期统计' }));
+      fireEvent.mouseEnter(
+        screen.getByRole('button', { description: '按销售日期统计' }),
+      );
       await act(async () => {
         jest.advanceTimersByTime(500);
       });
@@ -267,6 +270,62 @@ describe('帮助图标', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('是可聚焦的按钮：键盘聚焦时弹出说明，按 Esc 收起（UI-139 第 6 批）', async () => {
+    jest.useFakeTimers();
+    try {
+      render(h(HelpTip, { title: '按销售日期统计' }));
+      const btn = screen.getByRole('button', { description: '按销售日期统计' });
+      expect(btn.tagName).toBe('BUTTON');
+      expect(btn.getAttribute('type')).toBe('button');
+      fireEvent.focus(btn);
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(screen.getByRole('tooltip').textContent).toContain(
+        '按销售日期统计',
+      );
+      fireEvent.keyDown(btn, { key: 'Escape' });
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(
+        document.querySelector('.ant-tooltip:not(.ant-tooltip-hidden)'),
+      ).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('可排序列的表头帮助：按 Enter、空格不触发排序，表头自己按 Enter 照常排序（UI-139 第 6 批复审）', () => {
+    const onChange = jest.fn();
+    render(
+      h(Table, {
+        rowKey: 'id',
+        dataSource: [{ id: 1, profit: 10 }],
+        onChange,
+        columns: [
+          {
+            key: 'profit',
+            dataIndex: 'profit',
+            sorter: true,
+            title: h(HeadHelp, { title: '毛利', help: '按人民币折算' }),
+          },
+        ],
+      }),
+    );
+    const btn = screen.getByRole('button', { name: '毛利说明' });
+    // antd 表头按 keyCode 判断 Enter
+    fireEvent.keyDown(btn, { key: 'Enter', keyCode: 13 });
+    fireEvent.keyDown(btn, { key: ' ', keyCode: 32 });
+    fireEvent.click(btn);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(btn.closest('th') as HTMLElement, {
+      key: 'Enter',
+      keyCode: 13,
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -301,7 +360,9 @@ describe('页头与分区', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: '订单毛利' }),
     ).toBeTruthy();
-    expect(screen.getByRole('img', { name: '收入减实际成本' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { description: '收入减实际成本' }),
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy();
   });
 
@@ -766,7 +827,7 @@ describe('搜索条件区的栅格（UI-139 C12）', () => {
 describe('HelpTip 按长短选气泡或说明卡（R43 方案 C）', () => {
   const hover = async () => {
     await act(async () => {
-      fireEvent.mouseEnter(screen.getByRole('img'));
+      fireEvent.mouseEnter(screen.getByRole('button'));
       await new Promise((r) => setTimeout(r, 300));
     });
   };
@@ -775,7 +836,7 @@ describe('HelpTip 按长短选气泡或说明卡（R43 方案 C）', () => {
     render(h(HelpTip, { title: '没有规则时使用', heading: '默认运输天数' }));
     await hover();
     expect(document.querySelector('.zhul-help-card')).toBeNull();
-    expect(screen.getByText('没有规则时使用')).toBeTruthy();
+    expect(screen.getByRole('tooltip').textContent).toContain('没有规则时使用');
   });
 
   it('长说明用白底说明卡，带小标题', async () => {

@@ -17,6 +17,7 @@ import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { EmptyState, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -196,6 +197,13 @@ const RegisterModal: React.FC<{
   };
 
   const label = (t: string) => <FieldLabel required>{t}</FieldLabel>;
+  // 填过金额、汇率、手续费或备注后关闭先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    dirty: amount != null || rate != null || fee != null || !!remark.trim(),
+    what: '结汇单',
+  });
 
   return (
     <Modal
@@ -207,7 +215,7 @@ const RegisterModal: React.FC<{
       footer={pending.length === 0 ? null : undefined}
       confirmLoading={saving}
       onOk={submit}
-      onCancel={onClose}
+      onCancel={requestClose}
       destroyOnHidden
     >
       {pending.length === 0 ? (

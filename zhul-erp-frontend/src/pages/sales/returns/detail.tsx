@@ -383,6 +383,7 @@ const SalesReturnDetail: React.FC = () => {
         onDone={done}
       />
       <ReasonModal
+        danger
         open={dialog === 'void'}
         title={`作废 ${r.returnNo}`}
         description={

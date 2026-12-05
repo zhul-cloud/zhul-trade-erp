@@ -230,7 +230,7 @@ export const BoxEditor: React.FC<{
             <b style={{ color: palette.ink }}>待装箱</b>
             <span style={{ flex: 1 }} />
             {allDone && (
-              <span style={{ fontSize: 12, color: palette.green }}>
+              <span style={{ fontSize: 12, color: palette.greenInk }}>
                 全部装完
               </span>
             )}

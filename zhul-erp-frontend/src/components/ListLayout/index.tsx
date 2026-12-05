@@ -45,6 +45,7 @@ import { useMenu } from '@/utils/menuName';
 export const Panel: React.FC<{
   children: React.ReactNode;
   style?: React.CSSProperties;
+  className?: string;
   as?: 'section' | 'div';
   'aria-label'?: string;
   'data-zhul-filter'?: string;
@@ -122,8 +123,13 @@ export const helpLines = (text: string): React.ReactNode => {
 /** 超过这个字数的帮助改用白底说明卡（R43 方案 C） */
 export const HELP_CARD_CHARS = 40;
 
+/** 帮助图标同时响应悬停和键盘聚焦（UI-139 第 6 批 N2） */
+const HELP_TRIGGER: ('hover' | 'focus')[] = ['hover', 'focus'];
+
 /**
- * 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求）。
+ * 帮助图标：口径、匹配规则等背景知识；鼠标悬停或键盘聚焦时显示，按 Esc 收起。
+ * 渲染成可聚焦的按钮（UI-139 第 6 批 N2，复打约 16 页点名：原来是 tabIndex=-1 的 span，键盘用户看不到说明）：
+ * 焦点框只在键盘操作时出现（AppTheme 的 :focus-visible），鼠标用户看到的和原来一样。
  * 按长短分（2026-12-04 用户选定 R43 方案 C，参照 Primer、Polaris、Carbon Toggletip）：
  * - 一句话的短说明：深色气泡；
  * - 超过约 40 字或分段的长说明：白底说明卡，13 号、行高 1.7，鼠标可以移进卡里选中复制；
@@ -139,29 +145,72 @@ export const HelpTip: React.FC<{
   heading?: React.ReactNode;
 }> = ({ title, label, heading }) => {
   const { palette } = useAppTheme();
+  const [open, setOpen] = useState(false);
   const long = nodeText(title).length > HELP_CARD_CHARS || hasBlock(title);
+  const headingText = nodeText(heading);
+  const text = nodeText(title);
+  const descId = useId();
+  // 按钮名称短（「毛利说明」），说明正文作为描述（aria-describedby）：Tab 到时先念名称再念正文，
+  // 不把整段说明当按钮名称（UI-139 第 6 批：发品任务的 9 行帮助被当成图片名一口气读完）
+  const name = label ?? (headingText ? `${headingText}说明` : '说明');
+  const described = !!text && text !== name;
+  // 外包一层 span 给 Tooltip / Popover 挂事件：它们会改写直接子元素的 aria-describedby（只在打开时指向浮层），
+  // 包一层后按钮自己的描述一直在，键盘聚焦一到就能念出正文
   const icon = (
-    <span
-      role="img"
-      aria-label={label ?? (typeof title === 'string' ? title : '说明')}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        color: palette.mute,
-        cursor: 'help',
-      }}
-    >
-      <Info size={14} />
+    <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+      <button
+        type="button"
+        className="zhul-help-tip"
+        aria-label={name}
+        aria-describedby={described ? descId : undefined}
+        // 在表头、可点的行里时，点帮助图标不触发排序、不打开行
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          // Enter、空格不冒泡：可排序表头的 th 按 Enter 会排序（复审发现），按钮自己的点击照常
+          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+          if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          padding: 0,
+          border: 0,
+          borderRadius: 4,
+          background: 'transparent',
+          font: 'inherit',
+          color: palette.mute,
+          cursor: 'help',
+        }}
+      >
+        <Info size={14} aria-hidden />
+      </button>
+      {described && (
+        <span id={descId} hidden>
+          {text}
+        </span>
+      )}
     </span>
   );
   if (!long)
     return (
-      <Tooltip title={title} styles={{ container: { whiteSpace: 'pre-line' } }}>
+      <Tooltip
+        title={title}
+        trigger={HELP_TRIGGER}
+        open={open}
+        onOpenChange={setOpen}
+        styles={{ container: { whiteSpace: 'pre-line' } }}
+      >
         {icon}
       </Tooltip>
     );
   return (
     <Popover
+      trigger={HELP_TRIGGER}
+      open={open}
+      onOpenChange={setOpen}
       placement="bottomLeft"
       // 挂在 body 上：表头格子会裁掉溢出内容；悬停才出现、移开就关，不会留到别的标签页
       content={
@@ -282,7 +331,7 @@ export const HeadHelp: React.FC<{ title: string; help: React.ReactNode }> = ({
 }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
     {title}
-    {/* 只拦截冒泡：点帮助图标不排序；图标本身靠悬停 */}
+    {/* 只拦截冒泡：点帮助图标不排序（HelpTip 自己也拦了点击和 Enter、空格，键盘聚焦时显示说明） */}
     <span onClick={(e) => e.stopPropagation()}>
       <HelpTip title={help} heading={title} />
     </span>
@@ -922,12 +971,14 @@ const isKeywordControl = (node?: React.ReactElement) =>
 const withSuffix = (
   node: React.ReactNode,
   help: React.ReactNode,
+  heading?: React.ReactNode,
 ): React.ReactNode | undefined => {
   if (!React.isValidElement(node)) return undefined;
   if (node.type === Form.Item) {
     const inner = withSuffix(
       (node.props as { children?: React.ReactNode }).children,
       help,
+      heading,
     );
     return inner === undefined
       ? undefined
@@ -940,7 +991,7 @@ const withSuffix = (
     return undefined;
   return React.cloneElement(
     node as React.ReactElement<{ suffix?: React.ReactNode }>,
-    { suffix: <HelpTip title={help} /> },
+    { suffix: <HelpTip title={help} heading={heading} /> },
   );
 };
 
@@ -1077,7 +1128,9 @@ export const FilterField: React.FC<{
         );
     // 自带前缀的文本框（关键词）：帮助图标放进框内右侧，不夹在两个输入框之间
     const withHelp =
-      own && help ? withSuffix(React.Children.only(children), help) : undefined;
+      own && help
+        ? withSuffix(React.Children.only(children), help, label)
+        : undefined;
     return (
       <div
         style={{
@@ -1998,7 +2051,9 @@ export const MainCard: React.FC<{
   const chips = [...(own ?? []), ...(auto ?? [])];
   const hasChips = chips.length > 0;
   return (
-    <Panel style={{ padding: 16, minWidth: 0 }}>
+    // zhul-main-card：ProTable 自带的「已选择 N 项」提示条在主卡里默认不显示，已选数由操作行的 SelectionCount 写
+    // （UI-139 第 6 批 C9：登录日志勾选后出现两条选择栏，量词还不一致），见 AppTheme
+    <Panel className="zhul-main-card" style={{ padding: 16, minWidth: 0 }}>
       <span ref={probe} hidden />
       {(left || right || quick || hasChips || settings) && (
         <div

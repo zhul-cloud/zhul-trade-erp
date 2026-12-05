@@ -98,6 +98,15 @@ it('保存失败时仍保持未保存，取消编辑后撤销', async () => {
   expect(last()).toBe(false);
 });
 
+it('备注字数和「取消」「保存」在同一行，不再用压在按钮上的 showCount（UI-139 第 6 批）', () => {
+  mount(jest.fn().mockResolvedValue(undefined));
+  edit('新备注');
+  const count = screen.getByText('3 / 500');
+  const save = screen.getByRole('button', { name: /保\s*存/ });
+  expect(count.parentElement).toBe(save.parentElement);
+  expect(document.querySelector('.ant-input-data-count')).toBeNull();
+});
+
 // ---------------------------------------------------------------- UI-139 C14：附件卡统一写法
 
 const file = (id: number, kind: number, fileName: string) => ({

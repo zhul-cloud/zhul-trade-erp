@@ -405,7 +405,9 @@ export const PaymentTermsEditor: React.FC<{
         style={{
           fontSize: 12,
           color:
-            preset === 'custom' && total !== 100 ? palette.red : palette.mute,
+            preset === 'custom' && total !== 100
+              ? palette.redInk
+              : palette.mute,
         }}
       >
         {value.length === 0
@@ -451,6 +453,7 @@ export const CounterpartyPicker: React.FC<{
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <Segmented
+        aria-label="采购对象"
         value={kind}
         onChange={(k) => {
           setKind(k as 'supplier' | 'shop');

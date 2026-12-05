@@ -74,7 +74,7 @@ export const GradeBadge: React.FC<{
         {GRADE_NAMES[value]}
       </span>
       {adjusted && (
-        <span style={{ fontSize: 12, color: palette.info }}>已调整</span>
+        <span style={{ fontSize: 12, color: palette.infoInk }}>已调整</span>
       )}
     </span>
   );
@@ -261,7 +261,7 @@ export const Chip: React.FC<{ children: React.ReactNode; count?: number }> = ({
       }}
     >
       {children}
-      {count != null && <span style={{ color: palette.info }}>{count}</span>}
+      {count != null && <span style={{ color: palette.infoInk }}>{count}</span>}
     </span>
   );
 };

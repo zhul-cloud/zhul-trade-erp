@@ -1036,7 +1036,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   ) => (
     <div style={{ minWidth: 0 }}>
       <FieldLabel required={opts?.required}>
-        {name} {opts?.help && <HelpTip title={opts.help} />}
+        {name} {opts?.help && <HelpTip title={opts.help} heading={name} />}
       </FieldLabel>
       {input}
       {opts?.below}
@@ -1493,9 +1493,20 @@ export const ReasonModal: React.FC<{
   description?: React.ReactNode;
   placeholder?: string;
   okText: string;
+  /** 确认按钮用错误色；这里的作废到账、取消订单都是，默认 true（与仓库 ReasonModal 写法一致，lint:ui reason-danger） */
+  danger?: boolean;
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
-}> = ({ open, title, description, placeholder, okText, onClose, onSubmit }) => {
+}> = ({
+  open,
+  title,
+  description,
+  placeholder,
+  okText,
+  danger = true,
+  onClose,
+  onSubmit,
+}) => {
   const { palette } = useAppTheme();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1514,7 +1525,7 @@ export const ReasonModal: React.FC<{
         </Button>,
         <Button
           key="ok"
-          danger
+          danger={danger}
           type="primary"
           loading={busy}
           disabled={!reason.trim()}

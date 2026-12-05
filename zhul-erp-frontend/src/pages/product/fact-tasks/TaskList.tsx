@@ -28,7 +28,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { fillWidth } from '@/components/TableColumns';
+import { fillWidth, selectionLabels } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { Pill } from '@/pages/product/components/Pills';
@@ -325,7 +325,7 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
     if (!at) return muted;
     return (
       <div>
-        <div style={{ color: verified ? palette.green : palette.ink }}>
+        <div style={{ color: verified ? palette.greenInk : palette.ink }}>
           {verified ? '已核对' : '已导入，待核对'}
         </div>
         <div style={{ fontSize: 12, color: palette.mute }}>
@@ -758,6 +758,9 @@ export const TaskList: React.FC<{ entry: PackageType }> = ({ entry }) => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             rowSelection={{
+              ...selectionLabels(
+                (r: ContentTask) => `${r.brandName ?? ''} ${r.mpn}`,
+              ),
               selectedRowKeys: selected,
               onChange: (keys) => setSelected(keys as number[]),
               preserveSelectedRowKeys: true,

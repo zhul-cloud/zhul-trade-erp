@@ -102,6 +102,11 @@ const RULE_NAMES = new Set([
   'protable-pager',
   'icon-click',
   'break-all',
+  'segmented-label',
+  'selection-label',
+  'reason-danger',
+  'protable-alert',
+  'status-ink',
 ]);
 
 /**
@@ -452,6 +457,16 @@ const MSG = {
     '按钮做不了时用 ReasonButton 的 disabledReason 写原因（UI-139 C8）：置灰的 Button 收不到悬停和焦点，写 title 或用 Tooltip 直接包着都看不到原因，键盘和读屏用户也读不到；提交中这类不用解释的只写 disabled。确需例外写 lint-ui-ignore disabled-reason 说明',
   iconClick:
     '图标不直接当按钮：lucide 图标上写 onClick 时键盘聚焦不到、点击区只有图标大小（通知接收人的「×」只有 10px）。改用 Button 的 icon（type="text"，点击区不小于 24×24）并写 aria-label；确需例外写 lint-ui-ignore icon-click 说明',
+  segmentedLabel:
+    '分段控件（Segmented）要写 aria-label：antd 的读屏名写死为英文「segmented control」，不跟中文语言包（UI-139 第 6 批 N2）。写它在选什么，如「统计期间」「付款方式」',
+  selectionLabel:
+    '表格勾选列用 selectionLabels（src/components/TableColumns）展开到 rowSelection 里：antd 把全选框写死为英文「Select all」，行勾选框没有名称（UI-139 第 6 批 N2）。原来的 getCheckboxProps 作为第二个参数传入',
+  reasonDanger:
+    '作废、删除、冲销、撤销、撤回、取消订单、反结账这类确认用 ReasonModal 时要写 danger：确认按钮用错误色，不和「寄出」「完成」这类主按钮一样（UI-139 第 6 批 C18，采购退货、其他出库的作废原来是琥珀色）',
+  protableAlert:
+    'ProTable 带勾选时写 tableAlertRender={false}：已选数由操作行的 SelectionCount 写，ProTable 自带的「已选择 N 项」提示条会成为第二条选择栏，量词还不一致（UI-139 第 6 批 C9，登录日志）',
+  statusInk:
+    '常规字重（400）的状态色文字用 greenInk / redInk / infoInk（深一档）：R18 接受绿、红、蓝原色低对比度的前提是加粗的短标签与金额（UI-139 复打决定 2，销售订单「已到账」12 号常规绿字只有 2.3:1）。加粗（fontWeight 600）的可以继续用原色；确需例外写 lint-ui-ignore status-ink 说明',
   breakAll:
     '长文字不用 wordBreak 的 break-all：它在任意字符处断开，域名、单词、单号被拆成两半。网址用公共 UrlText（只在 / ? # & 后换行），其余用 overflowWrap 的 anywhere（放不下时才断）；确需例外写 lint-ui-ignore break-all 说明',
   linkButton:
@@ -1145,6 +1160,175 @@ function checkSource(src, rel) {
       )
     )
       push('break-all', 'error', MSG.breakAll, lineOf(n.getStart(sf)));
+  });
+
+  // 公共可达性（UI-139 第 6 批 N2、C18、C9）：分段控件读屏名、勾选列读屏名、作废类确认用危险色、ProTable 不出第二条选择栏
+  const DESTRUCTIVE = /作废|删除|冲销|撤销|撤回|取消订单|反结账/;
+  const exprOf = (a) =>
+    a?.initializer && ts.isJsxExpression(a.initializer)
+      ? a.initializer.expression
+      : a?.initializer;
+  const textsIn = (node) => {
+    const out = [];
+    if (!node) return out;
+    const visit = (x) => {
+      if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x))
+        out.push(x.text);
+      else if (ts.isTemplateExpression(x)) out.push(x.head.text);
+      ts.forEachChild(x, visit);
+    };
+    visit(node);
+    return out;
+  };
+  walk(sf, (n) => {
+    const el =
+      ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n) ? n : null;
+    if (!el) return;
+    const name = tagName(el).replace(/<.*$/, '');
+    const list = attrs(el);
+    const has = (k) => list.some((a) => attrName(a) === k);
+    const spread = list.some((a) => ts.isJsxSpreadAttribute(a));
+    if (
+      name === 'Segmented' &&
+      !spread &&
+      !has('aria-label') &&
+      !has('aria-labelledby')
+    )
+      push(
+        'segmented-label',
+        'error',
+        MSG.segmentedLabel,
+        lineOf(el.getStart(sf)),
+      );
+    if (name === 'ReasonModal' && !has('danger')) {
+      const ok = list.find((a) => attrName(a) === 'okText');
+      if (textsIn(exprOf(ok)).some((t) => DESTRUCTIVE.test(t)))
+        push(
+          'reason-danger',
+          'error',
+          MSG.reasonDanger,
+          lineOf(el.getStart(sf)),
+        );
+    }
+    if (name === 'ProTable' && has('rowSelection') && !has('tableAlertRender'))
+      push(
+        'protable-alert',
+        'error',
+        MSG.protableAlert,
+        lineOf(el.getStart(sf)),
+      );
+    // rowSelection 写成对象字面量（含条件表达式的分支）时，要展开 selectionLabels 或自己写 getTitleCheckboxProps
+    const rs = list.find((a) => attrName(a) === 'rowSelection');
+    if (!rs) return;
+    const objs = [];
+    const collect = (x) => {
+      if (!x) return;
+      if (ts.isParenthesizedExpression(x)) collect(x.expression);
+      else if (ts.isConditionalExpression(x)) {
+        collect(x.whenTrue);
+        collect(x.whenFalse);
+      } else if (ts.isObjectLiteralExpression(x)) objs.push(x);
+    };
+    collect(exprOf(rs));
+    for (const o of objs) {
+      const labelled = o.properties.some(
+        (x) =>
+          (ts.isSpreadAssignment(x) &&
+            /^selectionLabels\b/.test(x.expression.getText(sf))) ||
+          (!ts.isSpreadAssignment(x) &&
+            x.name?.getText(sf) === 'getTitleCheckboxProps'),
+      );
+      if (!labelled)
+        push(
+          'selection-label',
+          'error',
+          MSG.selectionLabel,
+          lineOf(o.getStart(sf)),
+        );
+    }
+  });
+
+  // 常规字重的状态色文字（UI-139 复打决定 2）：style 里 color 是 palette.green / red / info（或 p.），同一个 style 没有加粗，
+  // 元素不是 b、strong、按钮、链接，且直接包着文字
+  const STATUS_TEXT = /\b(palette|p)\.(green|red|info)\b(?!Ink|Soft|Main)/;
+  walk(sf, (n) => {
+    if (
+      !ts.isJsxAttribute(n) ||
+      attrName(n) !== 'style' ||
+      !n.initializer ||
+      !ts.isJsxExpression(n.initializer) ||
+      !n.initializer.expression ||
+      !ts.isObjectLiteralExpression(n.initializer.expression)
+    )
+      return;
+    let color;
+    let weight;
+    for (const x of n.initializer.expression.properties) {
+      if (!ts.isPropertyAssignment(x)) continue;
+      const k = x.name.getText(sf);
+      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'fontWeight') weight = x.initializer.getText(sf);
+    }
+    if (!color || !STATUS_TEXT.test(color)) return;
+    if (
+      weight &&
+      (/\?/.test(weight) || /^['"]?([5-9]\d\d|bold)['"]?$/.test(weight))
+    )
+      return;
+    const el = n.parent.parent;
+    if (['b', 'strong', 'button', 'a', 'Button'].includes(tagName(el))) return;
+    if (!ts.isJsxOpeningElement(el)) return;
+    const kids = el.parent.children;
+    // 子元素没写自己的 color 时文字继承容器颜色，也算（复审发现 PreviewParts「阻断 N」写在子 span 里漏过）
+    const ownColor = (o) =>
+      attrs(o).some(
+        (x) =>
+          attrName(x) === 'style' &&
+          /\bcolor\s*:/.test(x.initializer?.getText(sf) ?? ''),
+      );
+    const hasText = (c) =>
+      (ts.isJsxText(c) && c.getText(sf).trim()) ||
+      (ts.isJsxExpression(c) && c.expression) ||
+      (ts.isJsxElement(c) &&
+        !['b', 'strong', 'button', 'a', 'Button', 'Link'].includes(
+          tagName(c.openingElement),
+        ) &&
+        !ownColor(c.openingElement) &&
+        c.children.some(hasText));
+    const text = kids.some(hasText);
+    const onlyIcons = kids.every(
+      (c) =>
+        (ts.isJsxText(c) && !c.getText(sf).trim()) ||
+        (ts.isJsxSelfClosingElement(c) && /^[A-Z]/.test(tagName(c))),
+    );
+    const plain = kids
+      .map((c) => c.getText(sf))
+      .join('')
+      .replace(/[{}'\s]/g, '');
+    // 只有必填星号、圆点这类符号的不算文字：圆点、进度、角标用原色
+    if (!text || onlyIcons || /^[*●•]$/.test(plain)) return;
+    push('status-ink', 'error', MSG.statusInk, lineOf(n.getStart(sf)));
+  });
+  // 颜色和字重写在对象里再交给 style 时（如 { color: palette.info, weight: 400 }），字重明写 400 的同样要用深一档
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    if (ts.isJsxExpression(n.parent) && ts.isJsxAttribute(n.parent.parent))
+      return; // style={{…}} 由上面的规则检查
+    let color;
+    let weight;
+    for (const x of n.properties) {
+      if (!ts.isPropertyAssignment(x)) continue;
+      const k = x.name.getText(sf);
+      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'fontWeight' || k === 'weight')
+        weight = x.initializer.getText(sf);
+    }
+    if (
+      color &&
+      STATUS_TEXT.test(color) &&
+      /^['"]?(400|normal)['"]?$/.test(weight ?? '')
+    )
+      push('status-ink', 'error', MSG.statusInk, lineOf(n.getStart(sf)));
   });
 
   // 置灰写原因（UI-139 C8）：Button 同时写 disabled 和 title、Tooltip 直接包着带 disabled 的 Button，改用 ReasonButton

@@ -4,6 +4,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { ellipsisRender } from '@/components/EllipsisText';
+import { selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { PAGER_STYLE } from '@/utils/pageSize';
@@ -174,6 +175,7 @@ export const SignalTable: React.FC<{
         rowSelection={
           canEdit
             ? {
+                ...selectionLabels((s: Signal) => s.modelRaw ?? s.sourceDocNo),
                 selectedRowKeys: picked,
                 onChange: (k) => onPick(k as number[]),
               }

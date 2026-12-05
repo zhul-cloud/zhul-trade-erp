@@ -203,6 +203,7 @@ const NoStockPanel: React.FC = () => {
       <FilterCard>
         <FilterField label="周期">
           <Segmented
+            aria-label="周期"
             value={period}
             onChange={(v) => setPeriod(v as 'WEEK' | 'MONTH')}
             options={[

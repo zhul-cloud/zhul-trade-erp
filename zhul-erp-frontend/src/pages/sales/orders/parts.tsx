@@ -40,11 +40,12 @@ export const ReceiptProgress: React.FC<{
   // 进度只用主题色（D48），收齐、逾期等状态由下面的状态标签表达，不再换绿、橙
   const color = palette.chart;
   if (inline) {
+    // 12 号常规字重的状态文字用深一档（UI-139 复打决定 2：原来「已到账」是 #22C55E 常规字，白底 2.3:1）
     const toneColor: Partial<Record<string, string>> = {
-      green: palette.green,
+      green: palette.greenInk,
       orange: palette.orange,
-      red: palette.red,
-      info: palette.info,
+      red: palette.redInk,
+      info: palette.infoInk,
     };
     const over = ratio > 1;
     const text = over ? '多收' : meta?.label;

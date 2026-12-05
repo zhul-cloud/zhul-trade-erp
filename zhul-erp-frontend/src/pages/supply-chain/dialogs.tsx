@@ -307,6 +307,7 @@ export const RecordModal: React.FC<{
       {errs.error('content')}
       <Label>结果（选填）</Label>
       <Segmented
+        aria-label="结果"
         value={coverage}
         onChange={(v) => setCoverage(v as number)}
         options={[
@@ -1144,6 +1145,7 @@ export const SignalModal: React.FC<{
       okButtonProps={{ loading: saving }}
     >
       <Segmented
+        aria-label="来源类型"
         style={{ marginTop: 8 }}
         value={type}
         onChange={(v) => setType(v as number)}
@@ -1324,6 +1326,7 @@ export const PriorityModal: React.FC<{
         {d.priorityRule ? `（${d.priorityRule}）` : ''}
       </Label>
       <Segmented
+        aria-label="优先级"
         value={value}
         onChange={(v) => setValue(v as number)}
         options={[3, 2, 1].map((k) => ({ value: k, label: PRIORITY_NAMES[k] }))}

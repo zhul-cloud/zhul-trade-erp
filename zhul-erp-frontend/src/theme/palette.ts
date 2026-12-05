@@ -267,6 +267,16 @@ export function buildPalette(
   return {
     ...base,
     ...(mode === 'light' ? statusText(link) : {}),
+    /**
+     * 常规字重（400）的状态色文字用深一档（UI-139 复打决定 2，2026-12-05）：R18 接受原色低对比度的前提是
+     * 「加粗的短标签、金额与提醒」，12–14 号常规字重的状态文字（如销售订单列表「已到账」、字段下的错误提示）不满足，
+     * 浅色下红、蓝用参考模板 dark 档（红 6.6:1、蓝 5.8:1），绿的 dark 档 #118D57 在白底只有 4.2:1，再压暗一点到 #0F8350（4.8:1）；
+     * 深色下原色已够，与 green / red / info 相同。
+     * 加粗（600）的标签、金额仍用 green / red / info；橙色文字本来就是 dark 档，不另设。lint:ui `status-ink` 检查
+     */
+    greenInk: mode === 'light' ? '#0F8350' : base.green,
+    redInk: mode === 'light' ? STATUS_DARK.red : base.red,
+    infoInk: mode === 'light' ? STATUS_DARK.info : base.info,
     greenMain: STATUS_MAIN.green,
     orangeMain: STATUS_MAIN.orange,
     redMain: STATUS_MAIN.red,

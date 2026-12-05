@@ -501,6 +501,8 @@ export const MediaDrawer: React.FC<{
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showRefs, setShowRefs] = useState(false);
   const [note, setNote] = useState('');
+  /** 点了「上传网络图片」才出现来源说明和选图入口（UI-139 第 6 批 C18：原来来源说明框常驻抽屉顶部） */
+  const [adding, setAdding] = useState(false);
   const [uploading, setUploading] = useState(0);
   const preview = usePreviewer(brand, model ?? '');
 
@@ -529,6 +531,7 @@ export const MediaDrawer: React.FC<{
     if (open) {
       setSelected(new Set());
       setShowRefs(false);
+      setAdding(false);
       load();
     }
   }, [open, load]);
@@ -537,6 +540,7 @@ export const MediaDrawer: React.FC<{
     () => detail?.groups.flatMap((g) => g.items) ?? [],
     [detail],
   );
+  const emptyGroups = detail?.groups.filter((g) => g.items.length === 0) ?? [];
 
   const flag = async (
     i: MediaItem,
@@ -612,28 +616,14 @@ export const MediaDrawer: React.FC<{
       }
       extra={
         <Space>
-          {canUpload && (
-            <Upload
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              showUploadList={false}
-              beforeUpload={(file) => {
-                if (!model) return Upload.LIST_IGNORE;
-                setUploading((n) => n + 1);
-                mediaApi
-                  .uploadNetwork(brand, model, file, note.trim() || undefined)
-                  .then(() => load().then(() => onChanged?.()))
-                  .catch((e) =>
-                    message.error(`${file.name}：${readBizError(e).message}`),
-                  )
-                  .finally(() => setUploading((n) => n - 1));
-                return Upload.LIST_IGNORE;
-              }}
+          {canUpload && !adding && (
+            <Button
+              icon={<CloudUpload size="1em" />}
+              loading={uploading > 0}
+              onClick={() => setAdding(true)}
             >
-              <Button icon={<CloudUpload size="1em" />} loading={uploading > 0}>
-                上传网络图片
-              </Button>
-            </Upload>
+              上传网络图片
+            </Button>
           )}
           <Button
             type="primary"
@@ -646,15 +636,44 @@ export const MediaDrawer: React.FC<{
         </Space>
       }
     >
-      {canUpload && (
-        <Input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={500}
-          placeholder="网络图片的来源说明（选填，如网址），上传前填写"
-          style={{ marginBottom: 16 }}
-          aria-label="网络图片来源说明"
-        />
+      {canUpload && adding && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <Input
+            autoFocus
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={500}
+            placeholder="选填，如网址"
+            prefix={<span style={{ color: palette.mute }}>来源</span>}
+            aria-label="网络图片来源说明"
+          />
+          <Upload
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            showUploadList={false}
+            beforeUpload={(file) => {
+              if (!model) return Upload.LIST_IGNORE;
+              setUploading((n) => n + 1);
+              mediaApi
+                .uploadNetwork(brand, model, file, note.trim() || undefined)
+                .then(() => load().then(() => onChanged?.()))
+                .catch((e) =>
+                  message.error(`${file.name}：${readBizError(e).message}`),
+                )
+                .finally(() => setUploading((n) => n - 1));
+              return Upload.LIST_IGNORE;
+            }}
+          >
+            <Button
+              type="primary"
+              icon={<CloudUpload size="1em" />}
+              loading={uploading > 0}
+            >
+              选择图片
+            </Button>
+          </Upload>
+          <Button onClick={() => setAdding(false)}>收起</Button>
+        </div>
       )}
       {error ? (
         <ErrorHint message={error} onRetry={load} />
@@ -693,24 +712,26 @@ export const MediaDrawer: React.FC<{
                 )}
               </div>
             )}
-            {detail.groups.map((g) => (
-              <section key={g.name}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    gap: 8,
-                    marginBottom: g.items.length ? 10 : 0,
-                  }}
-                >
-                  <h3 style={{ margin: 0, fontSize: 14, color: palette.ink }}>
-                    {g.name}
-                  </h3>
-                  <span style={{ fontSize: 12, color: palette.mute }}>
-                    {g.items.length ? g.items.length : '暂无'}
-                  </span>
-                </div>
-                {g.items.length > 0 && (
+            {/* 只列有素材的分组，没有素材的分组合成一行（UI-139 第 6 批 C18：原来 7 个分组各写一行「暂无」） */}
+            {detail.groups
+              .filter((g) => g.items.length > 0)
+              .map((g) => (
+                <section key={g.name}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <h3 style={{ margin: 0, fontSize: 14, color: palette.ink }}>
+                      {g.name}
+                    </h3>
+                    <span style={{ fontSize: 12, color: palette.mute }}>
+                      {g.items.length}
+                    </span>
+                  </div>
                   <MediaGrid
                     items={g.items}
                     previews={previews}
@@ -720,9 +741,16 @@ export const MediaDrawer: React.FC<{
                     onFlag={canEdit ? flag : undefined}
                     onDelete={canUpload || canEdit ? remove : undefined}
                   />
-                )}
-              </section>
-            ))}
+                </section>
+              ))}
+            {/* 全部分组都空时上面已写「还没有可发给客户的图片或视频」，不再重复一行 */}
+            {emptyGroups.length > 0 &&
+              emptyGroups.length < detail.groups.length && (
+                <div style={{ fontSize: 13, color: palette.mute }}>
+                  以下分组暂无素材：
+                  {emptyGroups.map((g) => g.name).join('、')}
+                </div>
+              )}
           </div>
         )
       )}

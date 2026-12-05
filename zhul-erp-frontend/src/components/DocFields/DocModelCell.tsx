@@ -75,7 +75,8 @@ const DocModelCell: React.FC<{
   const meta = React.useContext(DocBrandContext);
   const access = useAccess() as Record<string, boolean>;
   const linkable = !!productId && !candidate && !!access.productList;
-  const tone = updatedTone === 'red' ? palette.red : palette.orange;
+  // 12 号常规字重：红色用深一档（UI-139 复打决定 2）
+  const tone = updatedTone === 'red' ? palette.redInk : palette.orange;
   return (
     <span
       style={{ display: 'inline-flex', flexDirection: 'column', minWidth: 0 }}

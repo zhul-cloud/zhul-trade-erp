@@ -62,6 +62,7 @@ import {
   rowActionsWidth,
 } from '@/components/RowActions';
 import { rowAlert } from '@/components/RowAlert';
+import { selectionLabels } from '@/components/TableColumns';
 import { CustomerTypePill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { StockPill, useUserOptions } from '@/pages/sales/orders/dialogs';
@@ -566,7 +567,10 @@ const RequirementList: React.FC = () => {
           selectedRowKeys: scopeRows
             .filter((r) => selected.has(r.id))
             .map((r) => r.id),
-          getCheckboxProps: (r: Requirement) => ({ disabled: !isOpen(r) }),
+          ...selectionLabels(
+            (r: Requirement) => `${r.brand ?? ''} ${r.model}`,
+            (r: Requirement) => ({ disabled: !isOpen(r) }),
+          ),
           onChange: (keys: React.Key[]) => toggleSelect(keys, scopeRows),
         }
       : undefined;
@@ -855,6 +859,7 @@ const RequirementList: React.FC = () => {
                 />
               )}
               <Segmented
+                aria-label="视图"
                 value={view}
                 onChange={(v) => reset(() => setView(v as View))}
                 options={[

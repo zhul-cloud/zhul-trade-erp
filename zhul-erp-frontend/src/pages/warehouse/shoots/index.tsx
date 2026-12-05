@@ -548,7 +548,9 @@ const ShootDrawer: React.FC<{
             <div style={{ color: palette.sub }}>已跳过：{t.skipReason}</div>
           )}
           {t.reusedFromTaskId && (
-            <div style={{ color: palette.green }}>复用了同型号已有的素材</div>
+            <div style={{ color: palette.greenInk }}>
+              复用了同型号已有的素材
+            </div>
           )}
           {SLOTS.map((s) => {
             const list = of(s.type);

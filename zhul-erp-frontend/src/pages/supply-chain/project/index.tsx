@@ -236,7 +236,7 @@ const ProjectDetailPage: React.FC = () => {
         <span style={{ display: 'grid', gap: 2, justifyItems: 'start' }}>
           <Pill tone={candidateTone(c.stage)}>{CAND_NAMES[c.stage]}</Pill>
           {c.stage === CAND.QUALIFIED && (
-            <span style={{ fontSize: 12, color: palette.green }}>
+            <span style={{ fontSize: 12, color: palette.greenInk }}>
               依据：{evidenceText(c.evidenceType, c.evidenceDate)}
             </span>
           )}
@@ -343,7 +343,7 @@ const ProjectDetailPage: React.FC = () => {
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
           <CoverPill status={d.coverageStatus || undefined} />
           {solved(d) && (
-            <span style={{ color: palette.green, fontSize: 13 }}>
+            <span style={{ color: palette.greenInk, fontSize: 13 }}>
               <Check size="1em" /> 已解决
             </span>
           )}
@@ -525,7 +525,7 @@ const ProjectDetailPage: React.FC = () => {
               </div>
             )}
             {active && dev?.suggestClose && p.canClose && (
-              <div style={{ marginTop: 12, color: palette.green }}>
+              <div style={{ marginTop: 12, color: palette.greenInk }}>
                 <Check size="1em" />{' '}
                 {dev.qualified >= dev.target
                   ? '合格候选已达到目标'

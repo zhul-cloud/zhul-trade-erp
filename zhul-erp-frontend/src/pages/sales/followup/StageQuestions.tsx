@@ -312,6 +312,7 @@ const StageQuestions: React.FC<{
           <>
             <Label hint="满意时才出现">评价</Label>
             <Segmented
+              aria-label="评价"
               // 没选时不要默认高亮第一项
               value={a.reviewStatus ?? ''}
               options={REVIEW_OPTIONS_A5}
@@ -366,6 +367,7 @@ const StageQuestions: React.FC<{
       <>
         <Label>客户评价了吗</Label>
         <Segmented
+          aria-label="客户评价了吗"
           value={a.reviewStatus ?? ''}
           options={REVIEW_OPTIONS_A6}
           onChange={(v) => set({ reviewStatus: v as number })}

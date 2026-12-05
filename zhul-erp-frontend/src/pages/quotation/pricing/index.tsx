@@ -611,7 +611,7 @@ const PricingStrategyPage: React.FC = () => {
           </div>
         </div>
         {formError && (
-          <div style={{ color: palette.red, marginTop: 8 }}>{formError}</div>
+          <div style={{ color: palette.redInk, marginTop: 8 }}>{formError}</div>
         )}
         <Callout style={{ marginTop: 16 }}>
           修改后新建与重新计算的报价行使用新值；已建的报价单保留当时的建议值快照，已发送的不受影响。修改会记入操作日志。
@@ -691,7 +691,7 @@ const PricingStrategyPage: React.FC = () => {
           </Button>
         )}
         {formError && (
-          <div style={{ color: palette.red, marginTop: 8 }}>{formError}</div>
+          <div style={{ color: palette.redInk, marginTop: 8 }}>{formError}</div>
         )}
       </Modal>
 
@@ -757,7 +757,7 @@ const PricingStrategyPage: React.FC = () => {
           aria-label="添加品牌"
         />
         {formError && (
-          <div style={{ color: palette.red, marginTop: 8 }}>{formError}</div>
+          <div style={{ color: palette.redInk, marginTop: 8 }}>{formError}</div>
         )}
       </Modal>
     </div>

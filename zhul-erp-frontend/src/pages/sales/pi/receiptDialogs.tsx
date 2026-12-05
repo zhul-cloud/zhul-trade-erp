@@ -339,7 +339,7 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
             aria-label="平台手续费"
           />
           {feeError && (
-            <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: palette.redInk, marginTop: 4 }}>
               平台手续费不能超过付款金额
             </div>
           )}

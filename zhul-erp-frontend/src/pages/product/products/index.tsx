@@ -3,7 +3,6 @@ import {
   App,
   Button,
   Checkbox,
-  type CheckboxProps,
   Image,
   Input,
   type InputRef,
@@ -48,6 +47,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
+import { selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime } from '@/utils/format';
@@ -1443,13 +1443,11 @@ const ProductListInner: React.FC = () => {
                 ? {
                     selectedRowKeys: selected,
                     onChange: setSelected,
-                    // antd 的类型里没有 aria-label，但会透传给复选框；读屏靠它知道选的是哪一行
                     // 品类未细分时租户只能勾选本公司维护的商品
-                    getCheckboxProps: (r: Product) =>
-                      ({
-                        'aria-label': `选择 ${r.mpnDisplay}`,
-                        disabled: !platform && !r.editable,
-                      }) as unknown as Partial<CheckboxProps>,
+                    ...selectionLabels(
+                      (r: Product) => r.mpnDisplay,
+                      (r: Product) => ({ disabled: !platform && !r.editable }),
+                    ),
                   }
                 : undefined
             }

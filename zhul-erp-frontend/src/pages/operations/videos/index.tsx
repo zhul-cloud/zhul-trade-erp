@@ -26,6 +26,7 @@ import { AlertLabel } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -547,6 +548,9 @@ const VideoTasksPage: React.FC = () => {
             rowSelection={
               canUpload
                 ? {
+                    ...selectionLabels(
+                      (r: VideoTask) => `${r.brand ?? ''} ${r.model}`,
+                    ),
                     selectedRowKeys: selected.map((s) => s.id),
                     onChange: (_, rs) => setSelected(rs),
                   }

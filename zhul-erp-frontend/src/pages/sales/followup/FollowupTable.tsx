@@ -416,7 +416,7 @@ const AdviceCell: React.FC<{ item: FollowupItem }> = ({ item }) => {
     <div style={{ display: 'grid', gap: 2, maxWidth: 240 }}>
       <span
         style={{
-          color: item.accountNeed === 1 ? palette.green : palette.ink,
+          color: item.accountNeed === 1 ? palette.greenInk : palette.ink,
         }}
       >
         {item.accountReason || '—'}

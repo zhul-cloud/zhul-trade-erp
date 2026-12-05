@@ -69,7 +69,7 @@ const TaskRow: React.FC<{ task: MyTask }> = ({ task: t }) => {
         style={{
           fontSize: 12,
           whiteSpace: 'nowrap',
-          color: t.timeout ? palette.red : palette.sub,
+          color: t.timeout ? palette.redInk : palette.sub,
         }}
       >
         {t.timeout

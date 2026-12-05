@@ -97,11 +97,16 @@ const PrimarySlot: React.FC<{ action: RowPrimary | Falsy; slot?: string }> = ({
       {a.loading ? null : a.label}
     </Button>
   );
-  // 置灰的按钮收不到悬停：套一层 span 让原因能显示
+  // 置灰的按钮收不到悬停和焦点：套一层可聚焦的 span 让原因能显示，读屏念「动作：原因」（UI-139 第 6 批 N2，同 ReasonButton）
   return a.disabledReason ? (
-    <Tooltip title={a.disabledReason}>
-      <span style={{ display: 'inline-flex', cursor: 'not-allowed' }}>
+    <Tooltip title={a.disabledReason} trigger={['hover', 'focus']}>
+      <span
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: 置灰按钮收不到焦点，外层 span 要能聚焦，键盘用户才能读到原因
+        tabIndex={0}
+        style={{ display: 'inline-flex', cursor: 'not-allowed' }}
+      >
         {btn}
+        <span className="zhul-sr-only">{a.disabledReason}</span>
       </span>
     </Tooltip>
   ) : (

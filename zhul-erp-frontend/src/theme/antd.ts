@@ -40,10 +40,11 @@ export function buildAntdTheme(
       colorSuccess: p.greenMain,
       colorWarning: p.orangeMain,
       colorError: p.redMain,
-      colorInfoText: p.info,
-      colorSuccessText: p.green,
+      // antd 的 *Text 令牌用在常规字重的文字上（Typography、结果页说明等），按 UI-139 复打决定 2 用深一档
+      colorInfoText: p.infoInk,
+      colorSuccessText: p.greenInk,
       colorWarningText: p.orange,
-      colorErrorText: p.red,
+      colorErrorText: p.redInk,
       colorBgLayout: p.canvas,
       colorBgContainer: p.card,
       colorBgElevated: p.elevated,
@@ -94,8 +95,8 @@ export function buildAntdTheme(
       Mentions: { controlHeight: 40 },
       // 字阶：卡片、弹窗标题 16/600（ui-redesign D26）
       Card: { headerFontSize: 16 },
-      // 表单校验提示直接拿 colorError / colorWarning 当文字色：统一走状态文字色令牌
-      Form: { colorError: p.red, colorWarning: p.orange },
+      // 表单校验提示直接拿 colorError / colorWarning 当文字色：14 号常规字重，用深一档（UI-139 复打决定 2）
+      Form: { colorError: p.redInk, colorWarning: p.orange },
       Modal: {
         titleFontSize: 16,
         contentBg: p.card,

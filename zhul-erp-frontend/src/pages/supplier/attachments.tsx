@@ -367,7 +367,7 @@ export const AttachmentEditor: React.FC<{
               {failed[cat.value] && (
                 <div
                   role="alert"
-                  style={{ marginTop: 8, fontSize: 12, color: palette.red }}
+                  style={{ marginTop: 8, fontSize: 12, color: palette.redInk }}
                 >
                   {failed[cat.value]}
                 </div>

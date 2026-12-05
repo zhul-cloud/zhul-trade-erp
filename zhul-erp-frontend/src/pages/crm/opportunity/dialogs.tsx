@@ -476,7 +476,7 @@ export const EditModal: React.FC<{
       {uploadError && (
         <div
           role="alert"
-          style={{ marginTop: 8, fontSize: 12, color: palette.red }}
+          style={{ marginTop: 8, fontSize: 12, color: palette.redInk }}
         >
           {uploadError}
         </div>

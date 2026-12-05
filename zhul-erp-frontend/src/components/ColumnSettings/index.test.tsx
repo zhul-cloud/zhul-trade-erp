@@ -9,6 +9,7 @@ import {
   keepAbsent,
   nextAvail,
   useColumnSettings,
+  usedWidth,
 } from './index';
 
 const cols = [
@@ -286,6 +287,19 @@ describe('宽屏自动补列 autoFill', () => {
     expect(nextAvail(1075, 1067)).toBe(1067);
     expect(nextAvail(1067, 1075)).toBe(1067);
     expect(nextAvail(1067, 1360)).toBe(1360);
+  });
+});
+
+describe('usedWidth：已显示列的宽度', () => {
+  it('hideInTable 的列（没有权限时收起的操作列）不计宽度，宽屏才会补列（UI-139 第 6 批）', () => {
+    const list = [
+      { title: '品牌', key: 'brand', width: 340 },
+      { title: '别名', key: 'alias', width: 200, hidden: true },
+      { title: '操作', key: 'actions', width: 136, hideInTable: true },
+    ];
+    expect(usedWidth(list)).toBe(340);
+    const filled = autoFill(list, EMPTY, ['alias'], 600 - usedWidth(list));
+    expect([...filled.auto]).toEqual(['alias']);
   });
 });
 

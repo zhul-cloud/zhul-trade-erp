@@ -216,6 +216,7 @@ export const PayModal: React.FC<{
         <div>
           <FieldLabel required>付款方式</FieldLabel>
           <Segmented<number>
+            aria-label="付款方式"
             value={method}
             onChange={(m) => {
               setMethod(m);

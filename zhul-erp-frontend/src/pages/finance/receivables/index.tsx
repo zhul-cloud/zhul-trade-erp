@@ -281,7 +281,7 @@ const ReceivablesPage: React.FC = () => {
       align: 'right',
       render: (_, g) =>
         g.overdueCny > 0 ? (
-          <span style={{ ...num, color: palette.red }}>
+          <span style={{ ...num, color: palette.redInk }}>
             {formatMoney(g.overdueCny)}
           </span>
         ) : (
@@ -394,6 +394,7 @@ const ReceivablesPage: React.FC = () => {
         left={filteredTotal}
         right={
           <Segmented
+            aria-label="视图"
             value={view}
             onChange={(v) => setView(v as 'customer' | 'order')}
             options={[

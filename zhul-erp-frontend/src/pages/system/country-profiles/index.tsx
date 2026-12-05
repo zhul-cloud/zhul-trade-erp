@@ -14,6 +14,7 @@ import {
 import { Pencil, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
@@ -79,6 +80,14 @@ const EditModal: React.FC<{
     } as FormState);
   }, [editing, row, form]);
 
+  // 按 Esc、点 ×、「取消」时有已填内容先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open: !!editing,
+    onClose,
+    form,
+    what: '国家资料',
+  });
+
   const submit = async () => {
     const v = await form.validateFields();
     setSaving(true);
@@ -116,7 +125,7 @@ const EditModal: React.FC<{
           )}
         </div>
       }
-      onCancel={onClose}
+      onCancel={requestClose}
       onOk={submit}
       okText="保存"
       cancelText="取消"

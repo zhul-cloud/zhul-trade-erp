@@ -577,7 +577,7 @@ const AfterSalesDetail: React.FC = () => {
             {kv(
               '首次响应',
               a.respondedAt ? (
-                <span style={{ color: palette.green }}>
+                <span style={{ color: palette.greenInk }}>
                   {formatDateTime(a.respondedAt).slice(5, 16)}
                 </span>
               ) : (
@@ -662,7 +662,7 @@ const AfterSalesDetail: React.FC = () => {
         </b>
       </div>
       {Number(a.returnCreditCny ?? 0) > 0 && (
-        <div style={{ fontSize: 12, color: palette.green, marginTop: 4 }}>
+        <div style={{ fontSize: 12, color: palette.greenInk, marginTop: 4 }}>
           退货去向冲减原订单成本{' '}
           {formatAmount(-(a.returnCreditCny ?? 0), 'CNY')}
         </div>

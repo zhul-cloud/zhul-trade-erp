@@ -235,6 +235,7 @@ const ModuleEditModal: React.FC<{
       )}
     >
       <Segmented
+        aria-label="资料模块"
         value={tab}
         onChange={(v) => setTab(Number(v))}
         style={{ margin: '8px 0 20px' }}
@@ -408,7 +409,7 @@ const ModuleEditModal: React.FC<{
             required
             extra={
               derived.length > 0 && (
-                <span style={{ color: palette.info }}>
+                <span style={{ color: palette.infoInk }}>
                   <Zap size="1em" /> 询盘里常用：
                   {derived.map((b) => `${b.name} ${b.count}`).join(' · ')}{' '}
                   <button
@@ -451,7 +452,7 @@ const ModuleEditModal: React.FC<{
             required
             extra={
               cp?.voltages.length ? (
-                <span style={{ color: palette.info }}>
+                <span style={{ color: palette.infoInk }}>
                   不填时用国家资料：{zhOf(p.country)}{' '}
                   {cp.voltages.map((v) => d.voltage.labelOf(v)).join(' · ')}
                 </span>

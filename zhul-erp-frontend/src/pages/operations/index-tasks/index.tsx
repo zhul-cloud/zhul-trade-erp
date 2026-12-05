@@ -26,6 +26,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/components/UserName';
 import {
   LANGUAGES,
@@ -668,6 +669,7 @@ const IndexTasksPage: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             rowSelection={{
+              ...selectionLabels((r: IndexRecord) => r.url),
               selectedRowKeys: selected.map((s) => s.id),
               onChange: (_, rs) => setSelected(rs),
             }}

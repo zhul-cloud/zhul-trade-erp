@@ -195,7 +195,7 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
       width: 140,
       align: 'right',
       render: (v: number, r) => (
-        <span style={{ ...num, color: v > 0 ? palette.green : palette.sub }}>
+        <span style={{ ...num, color: v > 0 ? palette.greenInk : palette.sub }}>
           {formatAmount(v, r.currencyCode)}
         </span>
       ),

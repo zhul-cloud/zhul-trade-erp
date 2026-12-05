@@ -139,6 +139,7 @@ export const ImportPreviewDrawer: React.FC<{
             <b style={{ color: palette.ink }}>原文</b>
             <span style={{ flex: 1 }} />
             <Segmented
+              aria-label="原文显示方式"
               size="small"
               value={mode}
               onChange={setMode}

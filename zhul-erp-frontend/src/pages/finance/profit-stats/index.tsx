@@ -420,6 +420,7 @@ const ProfitStatsPage: React.FC = () => {
         }
         right={
           <Segmented<string>
+            aria-label="分组方式"
             value={groupBy}
             onChange={(v) => setGroupBy(v as ProfitQuery['groupBy'])}
             options={[

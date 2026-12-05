@@ -23,6 +23,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/ListLayout';
 import { usePageTitle, useTabActive } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
+import { selectionLabels } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { Card, Pill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -462,7 +463,7 @@ const ImportView: React.FC<{
           为准后原样留在站点上
         </div>
         {unmatched.length === 0 ? (
-          <div style={{ fontSize: 13, color: palette.green }}>
+          <div style={{ fontSize: 13, color: palette.greenInk }}>
             <Check size="1em" /> 全部匹配
           </div>
         ) : (
@@ -878,9 +879,10 @@ const CompareView: React.FC<{
                     selectedRowKeys: selected,
                     onChange: setSelected,
                     preserveSelectedRowKeys: true,
-                    getCheckboxProps: (d) => ({
-                      disabled: accepted.has(diffKey(d)),
-                    }),
+                    ...selectionLabels(
+                      (d: Diff) => `${d.model} ${d.field}`,
+                      (d: Diff) => ({ disabled: accepted.has(diffKey(d)) }),
+                    ),
                   }
                 : undefined
             }

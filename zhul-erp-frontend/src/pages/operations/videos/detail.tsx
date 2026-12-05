@@ -853,7 +853,7 @@ const VideoTaskDetailPage: React.FC = () => {
                 fontSize: 13,
                 color: draft.shots.length
                   ? totalOk
-                    ? palette.green
+                    ? palette.greenInk
                     : palette.orange
                   : palette.mute,
               }}

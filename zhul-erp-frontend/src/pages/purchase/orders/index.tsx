@@ -230,7 +230,7 @@ const PurchaseOrderList: React.FC = () => {
       render: (v: string | null | undefined, r) =>
         v ? (
           <div>
-            <span style={{ color: r.overdueDays ? palette.red : undefined }}>
+            <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
               {v}
             </span>
             {/* 逾期用错误色小字（status-colors.md「逾期 错误」），不用标签（标签 24 高会撑高行，D21） */}
@@ -239,7 +239,7 @@ const PurchaseOrderList: React.FC = () => {
                 style={{
                   fontSize: 12,
                   lineHeight: '18px',
-                  color: palette.red,
+                  color: palette.redInk,
                 }}
               >
                 已过 {r.overdueDays} 天

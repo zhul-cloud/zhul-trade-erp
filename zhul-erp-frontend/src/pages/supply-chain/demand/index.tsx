@@ -614,6 +614,7 @@ const DemandDetailPage: React.FC = () => {
             <SectionTitle
               extra={
                 <Segmented
+                  aria-label="记录筛选"
                   value={filter}
                   onChange={(v) => setFilter(v as typeof filter)}
                   options={[

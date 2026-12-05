@@ -147,7 +147,7 @@ const PublishPreview: React.FC<{
       <PublishNotes />
       {canPublish && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ flex: 1, fontSize: 13, color: palette.red }}>
+          <span style={{ flex: 1, fontSize: 13, color: palette.redInk }}>
             {p.blockers.length > 0 &&
               `有 ${p.blockers.length} 个阻断项，处理后才能发布`}
           </span>

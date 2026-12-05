@@ -93,7 +93,9 @@ it('我的业绩：金额、较上月与口径帮助', async () => {
   });
   expect(screen.getByText('本月')).toBeTruthy();
   expect(
-    screen.getByRole('img', { name: '按你的数据范围统计，口径同销售统计' }),
+    screen.getByRole('button', {
+      description: '按你的数据范围统计，口径同销售统计',
+    }),
   ).toBeTruthy();
   // 数字卡：币种代码与数值分开显示，较上月为涨跌胶囊（ui-redesign C3）
   expect(screen.getByText('412,860.00')).toBeTruthy();

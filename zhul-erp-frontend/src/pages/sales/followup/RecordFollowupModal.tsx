@@ -842,7 +842,9 @@ const RecordFollowupModal: React.FC<{
               background: palette.infoSoft,
             }}
           >
-            <div style={{ fontSize: 12, color: palette.info, marginBottom: 4 }}>
+            <div
+              style={{ fontSize: 12, color: palette.infoInk, marginBottom: 4 }}
+            >
               <Bot size="1em" /> AI 摘要（可修改）
               {truncated && '　· 原文过长，只整理了最后 20,000 字'}
             </div>
@@ -1023,6 +1025,7 @@ const RecordFollowupModal: React.FC<{
 
         <SectionLabel>方式</SectionLabel>
         <Segmented
+          aria-label="跟进方式"
           value={channel}
           options={CHANNEL_OPTIONS}
           onChange={(v) => setChannel(v as number)}

@@ -281,7 +281,7 @@ export const SpecSummaryReviewModal: React.FC<{
               alignItems: 'center',
               gap: 6,
               fontSize: 12,
-              color: rejected ? palette.red : palette.sub,
+              color: rejected ? palette.redInk : palette.sub,
               textAlign: 'left',
             }}
           >
@@ -432,7 +432,7 @@ const ErrorLine: React.FC<{ text: string }> = ({ text }) => {
         gap: 4,
         alignItems: 'center',
         fontSize: 12,
-        color: palette.red,
+        color: palette.redInk,
       }}
     >
       <CircleX size="1em" />
@@ -455,7 +455,7 @@ const CountLine: React.FC<{ text: string; error?: string }> = ({
         style={{
           marginLeft: 'auto',
           fontSize: 12,
-          color: n > SPEC_SUMMARY_MAX ? palette.red : palette.faint,
+          color: n > SPEC_SUMMARY_MAX ? palette.redInk : palette.faint,
           fontVariantNumeric: 'tabular-nums',
         }}
       >
@@ -858,7 +858,7 @@ export const SpecSummaryBatch: React.FC<{
                 flex: 1,
                 textAlign: 'left',
                 fontSize: 12,
-                color: over ? palette.red : palette.sub,
+                color: over ? palette.redInk : palette.sub,
               }}
             >
               {over

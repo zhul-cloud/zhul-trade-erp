@@ -706,6 +706,7 @@ const UploadModal: React.FC<{
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Segmented
+          aria-label="报告来源"
           value={mode}
           onChange={(v) => {
             setMode(v as 'pdf' | 'text');
@@ -783,7 +784,7 @@ const UploadModal: React.FC<{
           />
         )}
         {error && (
-          <div role="alert" style={{ fontSize: 13, color: palette.red }}>
+          <div role="alert" style={{ fontSize: 13, color: palette.redInk }}>
             {error}
           </div>
         )}
