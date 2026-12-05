@@ -206,6 +206,9 @@ export interface Expense {
   category: string;
   categoryName?: string;
   amortizeMonths: number;
+  /** 获客渠道（字典 crm_source_channel），0 为不是获客投入 */
+  sourceChannel?: number;
+  sourceChannelName?: string;
   /** 关联了订单型号；不关联的是运营成本 */
   linked?: boolean;
   occurDate: string;
@@ -269,6 +272,8 @@ export interface SaveExpenseBody {
   businessUnitId?: number;
   category?: string;
   amortizeMonths?: number;
+  /** 获客渠道；不传或 0 表示不是获客投入 */
+  sourceChannel?: number;
   occurDate: string;
   payeeType: number;
   supplierId?: number;

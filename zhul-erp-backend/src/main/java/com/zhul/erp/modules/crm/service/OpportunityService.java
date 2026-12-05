@@ -77,10 +77,23 @@ public interface OpportunityService {
     String autoAdvance(Long customerId, String toStage, String from, String note);
 
     /**
-     * 收款到账自动赢单（按客户关联，design D10）：客户进行中的商机标记赢单，不在最后一个进行中阶段时先补一条推进记录。
-     * 不单独开事务，在调用方事务内执行。返回赢单的商机 ID；没有进行中商机返回 null。
+     * 收款到账自动赢单（按客户关联，design D10）：客户进行中的商机标记赢单，不在最后一个进行中阶段时先补一条推进记录；
+     * 没有进行中的、但有超期自动结束还没补原因的商机时，重新打开后赢单（12-04 反馈第 6 条）。source 如「PI PI2026…」「订单 SO2026…」。
+     * 不单独开事务，在调用方事务内执行。返回赢单的商机 ID；没有可赢单的商机返回 null。
      */
-    Long autoWin(Long customerId, String piNo);
+    Long autoWin(Long customerId, String source);
+
+    /** 补填超期自动结束的原因（12-04 反馈第 6 条）：只对「超期未确认」的商机，输单可选是否继续培育 */
+    void fillReason(Long id, com.zhul.erp.modules.crm.dto.CloseOpportunityRequest req);
+
+    /** 当前租户首次接触满 17 天、还在进行中的商机提醒负责人；调用方负责租户上下文 */
+    void remindDue(java.time.LocalDate today);
+
+    /**
+     * 当前租户首次接触满 20 天还在进行中的商机自动结束（输单 / 无效，原因「超期未确认」），每条单独事务；
+     * since 不为空时只处理首次接触在这天及以后的。返回结束的条数。调用方负责租户上下文
+     */
+    int autoCloseDue(java.time.LocalDate today, java.time.LocalDate since);
 
     /**
      * 从主动开发转商机（第四期 design D7）：为已有客户新建商机，不新建客户、不做登记查重；来源渠道「主动开发」，阶段 S1，

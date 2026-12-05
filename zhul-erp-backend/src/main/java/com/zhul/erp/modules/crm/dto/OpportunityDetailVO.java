@@ -20,8 +20,6 @@ public class OpportunityDetailVO extends OpportunityVO {
     private String website;
     /** 进入结束状态前的阶段（重新打开时回到这里），进行中为空串 */
     private String reopenStageCode;
-    private Integer closeReason;
-    private String closeReasonLabel;
     private String closeNote;
     /** 输单转培育时默认多少天后提醒重新激活（租户参数 sales.followup.nurture.default-days） */
     private Integer nurtureDefaultDays;

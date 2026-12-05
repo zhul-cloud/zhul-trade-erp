@@ -55,7 +55,11 @@ import {
   useBusinessUnits,
 } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
-import { useDictTexts } from '@/utils/dict';
+import {
+  DICT_SOURCE_CHANNEL,
+  useDictOptions,
+  useDictTexts,
+} from '@/utils/dict';
 import { formatAmount, formatMoney } from '@/utils/format';
 import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
@@ -113,6 +117,9 @@ export const ExpenseDrawer: React.FC<{
   const [category, setCategory] = useState<string>();
   const categories = useDictTexts('expense_category');
   const [months, setMonths] = useState<number | null>(1);
+  // 获客渠道（12-04 反馈第 7 条）：算进这个渠道的获客投入，商机统计「投入产出」用
+  const [channel, setChannel] = useState<number>();
+  const { options: channelOptions } = useDictOptions(DICT_SOURCE_CHANNEL);
   const [date, setDate] = useState<Dayjs>(dayjs());
   const [payeeType, setPayeeType] = useState<number>(PAYEE.OTHER);
   const [supplierId, setSupplierId] = useState<number>();
@@ -183,6 +190,7 @@ export const ExpenseDrawer: React.FC<{
     setName(e?.name ?? '');
     setCategory(e?.category);
     setMonths(e?.amortizeMonths ?? 1);
+    setChannel(e?.sourceChannel || undefined);
     setDate(e ? dayjs(e.occurDate) : dayjs());
     setPayeeType(e?.payeeType ?? PAYEE.OTHER);
     setSupplierId(e?.supplierId);
@@ -289,6 +297,7 @@ export const ExpenseDrawer: React.FC<{
       name: name.trim(),
       category: category ?? (allocs.length ? 'ORDER' : 'OTHER'),
       amortizeMonths: months ?? 1,
+      sourceChannel: allocs.length ? 0 : (channel ?? 0),
       occurDate: date.format('YYYY-MM-DD'),
       payeeType,
       supplierId:
@@ -411,6 +420,25 @@ export const ExpenseDrawer: React.FC<{
               aria-label="分摊月数"
             />
           </div>
+          {allocs.length === 0 && (
+            <div style={SPAN2}>
+              {label('获客渠道', false)}
+              <Select
+                id="expense-channel"
+                allowClear
+                style={{ width: '100%' }}
+                value={channel}
+                onChange={setChannel}
+                placeholder="不是获客投入可不选"
+                aria-label="获客渠道"
+                options={channelOptions}
+              />
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+                {amortizeHint(date, months ?? 1, amount, currency) ||
+                  '算进这个渠道的获客投入，用于商机统计的投入产出'}
+              </div>
+            </div>
+          )}
           <div style={SPAN2}>
             {label('收款方')}
             <div style={{ display: 'flex', gap: 8 }}>
@@ -837,6 +865,25 @@ const initial = (): Filters => {
         ? undefined
         : Number(p.get('businessUnitId')),
   };
+};
+
+/**
+ * 分摊到每月的金额提示：按发生日期所在月起平摊，两位小数四舍五入，尾差记在最后一个月（与后端经营统计、渠道投入产出一致）。
+ * 只分 1 个月或还没填金额时返回空串。
+ */
+export const amortizeHint = (
+  date: Dayjs,
+  months: number,
+  amount: number | null,
+  currency: string,
+) => {
+  if (months <= 1 || !amount) return '';
+  const share = Math.round((amount * 100) / months) / 100;
+  const last = Math.round((amount - share * (months - 1)) * 100) / 100;
+  const end = date.add(months - 1, 'month');
+  return `${date.format('YYYY-MM')} 到 ${end.format('YYYY-MM')} 每月 ${formatAmount(share, currency)}${
+    last === share ? '' : `（最后一个月 ${formatAmount(last, currency)}）`
+  }`;
 };
 
 /** 财务管理 → 费用单：补发运费这类偶发成本，可以分摊到订单型号 */

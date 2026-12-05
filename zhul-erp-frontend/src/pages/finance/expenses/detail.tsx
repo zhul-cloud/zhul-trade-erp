@@ -193,6 +193,11 @@ const ExpenseDetail: React.FC = () => {
             hidden: e.amortizeMonths <= 1,
           },
           {
+            label: '获客渠道',
+            value: e.sourceChannelName,
+            hidden: !e.sourceChannelName,
+          },
+          {
             label: '作废原因',
             value: e.voidReason,
             hidden: valid,

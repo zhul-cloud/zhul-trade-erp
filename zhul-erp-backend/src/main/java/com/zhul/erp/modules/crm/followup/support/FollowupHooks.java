@@ -144,7 +144,7 @@ public class FollowupHooks {
         Long won = null;
         if (pi.getReceivedAmount() != null && pi.getReceivedAmount().signum() > 0) {
             try {
-                won = opportunityService.autoWin(pi.getCustomerId(), pi.getPiNo());
+                won = opportunityService.autoWin(pi.getCustomerId(), "PI " + pi.getPiNo());
             } catch (RuntimeException e) {
                 // 赢单失败不影响收款确认（spec crm/opportunity「收款到账自动赢单」）
                 log.warn("收款到账后商机自动赢单失败，piNo={}", pi.getPiNo(), e);
@@ -158,6 +158,30 @@ public class FollowupHooks {
                         "PI " + pi.getPiNo() + " 收款到账，商机自动赢单");
             } catch (RuntimeException e) {
                 log.warn("写入自动赢单的跟进时间线失败，piNo={}", pi.getPiNo(), e);
+            }
+        }
+    }
+
+    /**
+     * 销售订单收款到账（线下到账、平台收款、认领到订单）：客户的商机自动赢单（12-04 反馈第 6 条，赢单以收款到账为准）。
+     * 赢单失败只记日志，不影响收款。
+     */
+    public void orderReceiptConfirmed(com.zhul.erp.modules.sales.entity.SalesOrderDO so) {
+        if (so == null) {
+            return;
+        }
+        Long won = null;
+        try {
+            won = opportunityService.autoWin(so.getCustomerId(), "订单 " + so.getSoNo());
+        } catch (RuntimeException e) {
+            log.warn("收款到账后商机自动赢单失败，soNo={}", so.getSoNo(), e);
+        }
+        if (won != null) {
+            try {
+                sync.writeSystemRecord(so.getCustomerId(), FollowupConstants.TARGET_OPPORTUNITY, won,
+                        "订单 " + so.getSoNo() + " 收款到账，商机自动赢单");
+            } catch (RuntimeException e) {
+                log.warn("写入自动赢单的跟进时间线失败，soNo={}", so.getSoNo(), e);
             }
         }
     }
