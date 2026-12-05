@@ -22,6 +22,7 @@ import { FilterCard } from '@/pages/warehouse/inventoryParts';
 import { docHref } from '@/pages/warehouse/inventoryService';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { formatAmount } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ReasonPill, SignedMoney } from '../costingParts';
@@ -32,6 +33,25 @@ import {
   caPath,
   costAdjustApi,
 } from '../costingService';
+
+/** 带正负号的金额，不着色（次要行用） */
+const signed = (v: number) =>
+  `${v > 0 ? '+' : '-'}${formatAmount(Math.abs(v), 'CNY').replace(/^CNY\s/, '')}`;
+
+/** 调整合计第二行：调到了哪里，只列非 0 项，如「在库 +3.50 · 销售 -1.20」 */
+const splitText = (
+  r: Pick<CostAdjust, 'stockAmount' | 'cogsAmount' | 'otherAmount'>,
+) =>
+  (
+    [
+      ['在库', r.stockAmount],
+      ['销售', r.cogsAmount],
+      ['其他', r.otherAmount],
+    ] as const
+  )
+    .filter(([, v]) => Number(v) !== 0)
+    .map(([k, v]) => `${k} ${signed(Number(v))}`)
+    .join(' · ');
 
 interface Filters {
   keyword?: string;
@@ -202,23 +222,29 @@ const CostAdjustmentsPage: React.FC = () => {
     ...auditColumns<CostAdjust>(),
     // 成本调整单由系统生成，行上没有可做的动作；操作列只有「查看」，和可点的单号重复，去掉（用户决定 4，UI-139 C9）
     {
-      // 结论列固定在右（UI-139 第 7 批）：三项拆分可能被收起，一张单整体调了多少看这一列，与详情页「合计」同一字段
+      // 结论列固定在右（UI-139 第 7 批）：与详情页「合计」同一字段；第二行写调到了哪里（只列非 0 项），
+      // 三项拆分各占一列会让默认列超出 1035，拆分列默认收进「列」
       title: '调整合计',
       align: 'right' as const,
       dataIndex: 'totalAmount',
-      width: 120,
+      width: 180,
       fixed: 'right' as const,
-      render: (v: number) => (
-        <b>
-          <SignedMoney value={v} />
-        </b>
-      ),
+      render: (v: number, r) => {
+        const split = splitText(r);
+        return (
+          <div>
+            <b>
+              <SignedMoney value={v} />
+            </b>
+            {split && sub(split)}
+          </div>
+        );
+      },
     },
   ];
-  // 其他出库调整按数据显示（UI-139 C11）：本页有非 0 的才显示，全为 0 才收起
-  const hasOther = rows.some((r) => Number(r.otherAmount) !== 0);
+  // 默认列约 930：拆分三列收进「列」，需要逐列对比时再打开
   const columnsSet = useColumnSettings('finance-cost-adjustments', columns, {
-    hidden: hasOther ? [] : ['其他出库调整'],
+    hidden: ['在库调整', '销售成本调整', '其他出库调整'],
   });
 
   const parsed = JSON.parse(queryKey);

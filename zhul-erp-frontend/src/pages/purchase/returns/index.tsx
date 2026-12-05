@@ -273,15 +273,21 @@ const PurchaseReturnsPage: React.FC = () => {
       ),
     },
   ];
-  // 待寄出视图要知道寄什么：默认显示「型号 · 数量」（UI-139 C11 按视图定默认列，第 7 批）
+  // 默认列按状态定（UI-139 C11，第 7 批）：待寄出要知道寄什么，显示「型号 · 数量」；
+  // 只有已完成才有退款或抵扣、寄出后才有快递，按状态筛选后整列是「—」的收起（待寄出默认列约 848，不超 1035）
+  const pending = filters.status === PR_STATUS.PENDING;
+  const refundEmpty =
+    filters.status != null && filters.status !== PR_STATUS.DONE;
   const columnsSet = useColumnSettings('purchase-returns', columns, {
     hidden: [
+      ...(refundEmpty ? ['退款或抵扣'] : []),
       '运费',
+      ...(pending ? ['快递'] : []),
       '品牌',
       '品类',
       '来源类型',
       '采购订单',
-      ...(filters.status === PR_STATUS.PENDING ? [] : ['型号 · 数量']),
+      ...(pending ? [] : ['型号 · 数量']),
       '负责人',
     ],
   });

@@ -60,7 +60,6 @@ export const HELP = {
     '「抵扣」= 本月占用 − 本月释放。默认月份为上月；导出的 Excel 与页面一致，用于月末和银行流水、支付宝转账记录核对',
 } as const;
 
-/** 原统计卡片改为汇总行（stat-cards.md），口径不变：可用余额取前两个币种 */
 /** 页头指标：数据未到（s 为空）时照样渲染、值显示「—」，不让整排晚出现（UI-139 C15） */
 const summaryItems = (s?: CreditSummary): SummaryItem[] =>
   s
@@ -81,6 +80,7 @@ const summaryItems = (s?: CreditSummary): SummaryItem[] =>
         },
       ];
 
+/** 原统计卡片改为汇总行（stat-cards.md），口径不变：可用余额取前两个币种 */
 const loadedSummaryItems = (s: CreditSummary): SummaryItem[] => [
   ...(s.currencies.length
     ? s.currencies

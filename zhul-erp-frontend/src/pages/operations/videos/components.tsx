@@ -62,8 +62,9 @@ export const StatusCell: React.FC<{ task: VideoTask }> = ({ task: t }) => {
     note = `选用 ${t.usedCount} 张，最多 ${LIMITS.maxShots} 张`;
     warn = true;
   } else if (t.status === 1) {
-    // 张数在后端加入队列的范围内（VideoConstants.MIN_SHOTS–MAX_SHOTS）：写下一步，和「至少要 4 张」对称（UI-139 第 7 批）
-    note = '已选够，可加入队列';
+    // 张数在后端加入队列的范围内（VideoConstants.MIN_SHOTS–MAX_SHOTS）只说明图片够了：
+    // 能否加入队列还要看脚本（queueChecked → ScriptRules.problem），列表不带脚本，不能写「可加入队列」（UI-139 第 7 批）
+    note = '图片已选够，下一步看脚本';
   }
   return (
     <div>

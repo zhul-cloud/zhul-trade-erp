@@ -1,5 +1,5 @@
 import { App, Button, Drawer, Input, Skeleton, Table, Tabs } from 'antd';
-import { Search } from 'lucide-react';
+import { CircleAlert, Search } from 'lucide-react';
 import React, {
   useCallback,
   useEffect,
@@ -416,6 +416,16 @@ export const AccountDrawer: React.FC<{
   const cannotSave =
     ACCOUNT_SECTIONS.some((k) => !loaded[k] && !errors[k]) ||
     ACCOUNT_SECTIONS.every((k) => errors[k]);
+  /** 取数失败的页签在标签后加错误色图标：停在别的页签时也看得出哪个没加载（第 7 批复审） */
+  const failMark = (key: AccountSection) =>
+    errors[key] ? (
+      <CircleAlert
+        size={14}
+        role="img"
+        aria-label="没能加载"
+        style={{ marginLeft: 6, color: palette.redInk, verticalAlign: -2 }}
+      />
+    ) : null;
   /** 页签内容：取数失败就地写原因加重试，取数中骨架屏，取到了才渲染（render 里会读表单值） */
   const section = (key: AccountSection, render: () => React.ReactNode) =>
     errors[key] ? (
@@ -459,7 +469,12 @@ export const AccountDrawer: React.FC<{
         items={[
           {
             key: 'accounts',
-            label: ACCOUNT_SECTION_LABEL.accounts,
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.accounts}
+                {failMark('accounts')}
+              </span>
+            ),
             children: section('accounts', () => (
               <div>
                 <div
@@ -548,6 +563,7 @@ export const AccountDrawer: React.FC<{
             label: (
               <span>
                 {ACCOUNT_SECTION_LABEL.banks}
+                {failMark('banks')}
                 {missingBanks > 0 && (
                   <span
                     style={{
@@ -682,7 +698,12 @@ export const AccountDrawer: React.FC<{
           },
           {
             key: 'suppliers',
-            label: ACCOUNT_SECTION_LABEL.suppliers,
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.suppliers}
+                {failMark('suppliers')}
+              </span>
+            ),
             children: section('suppliers', () => (
               <PartnerTable
                 kind="供应商"
@@ -699,7 +720,12 @@ export const AccountDrawer: React.FC<{
           },
           {
             key: 'customers',
-            label: ACCOUNT_SECTION_LABEL.customers,
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.customers}
+                {failMark('customers')}
+              </span>
+            ),
             children: section('customers', () => (
               <PartnerTable
                 kind="客户"

@@ -10,6 +10,7 @@ import { App } from 'antd';
 import React from 'react';
 import Vouchers from './vouchers';
 import VoucherDetail from './vouchers/detail';
+import { AccountDrawer } from './vouchers/parts';
 
 /** openspec inventory-vouchers 4.1–4.3、finance-vouchers-cash 5.1–5.2：业务凭证月份列表、月份详情、导出确认、科目设置 */
 let mockAccess: Record<string, boolean> = {};
@@ -624,8 +625,11 @@ it('科目设置：一个页签取数失败不影响其他页签，失败的页�
   });
   // 业务科目照常显示，可以编辑
   expect(await screen.findByLabelText('库存商品科目编码')).toBeTruthy();
+  // 停在业务科目页签也看得出公司账户没加载：标签后有错误图标
+  const bankTab = screen.getByRole('tab', { name: /公司账户/ });
+  expect(bankTab.querySelector('[aria-label="没能加载"]')).toBeTruthy();
   await act(async () => {
-    fireEvent.click(screen.getByRole('tab', { name: /公司账户/ }));
+    fireEvent.click(bankTab);
   });
   expect(await screen.findByText(/公司账户没能加载/)).toBeTruthy();
   const accountCalls = calls.filter((u) => u.endsWith('/accounts')).length;
@@ -634,10 +638,38 @@ it('科目设置：一个页签取数失败不影响其他页签，失败的页�
   });
   expect(await screen.findByText('还没有启用的公司账户')).toBeTruthy();
   expect(bankCalls).toBe(2);
+  expect(
+    screen
+      .getByRole('tab', { name: /公司账户/ })
+      .querySelector('[aria-label="没能加载"]'),
+  ).toBeNull();
   // 只重取失败的页签
   expect(calls.filter((u) => u.endsWith('/accounts')).length).toBe(
     accountCalls,
   );
+});
+
+/** 第 7 批复审：预览问题的「去设置」带 initialTab='banks'，打开后直接在公司账户页签（原来被取数 effect 覆盖回业务科目） */
+it('科目设置：传 initialTab 打开时定位到对应页签', async () => {
+  (request as jest.Mock).mockResolvedValue({ data: [] });
+  render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(AccountDrawer, {
+        open: true,
+        canEdit: true,
+        onClose: jest.fn(),
+        onSaved: jest.fn(),
+        initialTab: 'banks',
+      }),
+    ),
+  );
+  const bankTab = await screen.findByRole('tab', { name: /公司账户/ });
+  await waitFor(() =>
+    expect(bankTab.getAttribute('aria-selected')).toBe('true'),
+  );
+  expect(await screen.findByText('还没有启用的公司账户')).toBeTruthy();
 });
 
 // ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview 3.1–3.2）

@@ -72,7 +72,7 @@ export const ShipModal: React.FC<{
   );
   if (!data) return null;
   const hasFreight = (freight ?? 0) > 0;
-  // 寄什么：供应商 · 第一个型号 ×数量，等 N 项（UI-139 第 7 批）。详情带明细，列表行只有摘要「A × 2、B × 3」
+  // 寄什么：供应商 · 第一个型号 × 数量，等 N 项（UI-139 第 7 批）。详情带明细，列表行只有摘要「A × 2、B × 3」；× 两侧空格同摘要
   const lines = data.items?.length
     ? data.items.map((i) => ({ model: i.model, quantity: i.quantity }))
     : parseSummary(data.itemSummary);
@@ -80,7 +80,7 @@ export const ShipModal: React.FC<{
   const what = [
     data.supplierName,
     first &&
-      `${first.model}${first.quantity ? ` ×${first.quantity}` : ''}${
+      `${first.model}${first.quantity ? ` × ${first.quantity}` : ''}${
         lines.length > 1 ? `，等 ${lines.length} 项` : ''
       }`,
   ]

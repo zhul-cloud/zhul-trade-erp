@@ -1509,6 +1509,9 @@ const x = <X size="1em" />;`,
       'const x = <ErrorHint message={e} onRetry={handleCancel} />;',
       'const x = listEmpty({ error, onRetry: closeDrawer, noun: "单" });',
       'const x = <ErrorHint message={e} onRetry={noop} />;',
+      // 用 setter 关闭（第 7 批复审）
+      'const x = <ErrorHint message={e} onRetry={() => setOpen(false)} />;',
+      'const x = <ErrorHint message={e} onRetry={() => { setDrawerOpen(false); }} />;',
     ])
       expect(rules(bad)).toContain('retry-close:error');
     for (const ok of [
@@ -1518,6 +1521,8 @@ const x = <X size="1em" />;`,
       'const x = listEmpty({ error, onRetry: reload });',
       // 名字里带 close 但不是关闭的取数函数
       'const x = <ErrorHint message={e} onRetry={loadClosedOrders} />;',
+      // 打开再取数不是关闭
+      'const x = <ErrorHint message={e} onRetry={() => setOpen(true)} />;',
     ])
       expect(rules(ok)).not.toContain('retry-close:error');
   });

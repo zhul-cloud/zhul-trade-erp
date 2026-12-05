@@ -161,6 +161,18 @@ it('快捷筛选的数量跟当前条件走（不带状态），帮助写口径'
   expect(screen.getByRole('button', { name: '快捷筛选说明' })).toBeTruthy();
 });
 
+/** 第 7 批复审：数量只跟除状态外的条件走，切快捷筛选（会放开状态）不重取 */
+it('切快捷筛选不重取快捷筛选的数量', async () => {
+  render(React.createElement(App, null, React.createElement(AfterSalesPage)));
+  const overdue = await screen.findByRole('button', {
+    name: '需要更新客户 2',
+  });
+  const before = (afterSalesApi.dueCount as jest.Mock).mock.calls.length;
+  fireEvent.click(overdue);
+  await waitFor(() => expect(lastQuery()).toMatchObject({ overdue: true }));
+  expect((afterSalesApi.dueCount as jest.Mock).mock.calls.length).toBe(before);
+});
+
 /** UI-139 第 4 批：默认看未结案（处理中 + 待客户确认），逾期的待客户确认单不再被默认视图漏掉 */
 it('默认按未结案多状态查询，选具体状态时只传 status', async () => {
   render(React.createElement(App, null, React.createElement(AfterSalesPage)));

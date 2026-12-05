@@ -75,7 +75,7 @@ it('寄出：缺快递不提交；填了运费勾公司支付，不带垫付人'
   );
 });
 
-it('寄出：字段上方写寄什么（供应商 · 型号 ×数量，等 N 项）', () => {
+it('寄出：字段上方写寄什么（供应商 · 型号 × 数量，等 N 项）', () => {
   wrap(
     React.createElement(ShipModal, {
       data: {
@@ -88,7 +88,7 @@ it('寄出：字段上方写寄什么（供应商 · 型号 ×数量，等 N 项
     }),
   );
   expect(screen.getByTestId('ship-what').textContent).toBe(
-    '深圳华强 · HG-SN52 ×2，等 2 项',
+    '深圳华强 · HG-SN52 × 2，等 2 项',
   );
 });
 

@@ -475,7 +475,8 @@ const LINE_RULES = [
     level: 'error',
     message:
       '「重试」要真的重新取数（UI-139 第 7 批）：onRetry 不指向关闭、取消或空函数（销售出库的打包抽屉、实拍任务的拍摄抽屉原来写 onRetry={onClose}，点重试只是关掉抽屉）。把取数抽成 load / reload，或用 setRetry((n) => n + 1) 触发取数的 effect 重跑',
-    re: /onRetry(?:=\{|:)\s*(?:\(\)\s*=>\s*(?:\{\s*\}|(?:undefined|null)\b|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\(\))|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\s*[},]|noop\b)/,
+    // 也拦用 setter 关闭的写法：() => setOpen(false)、() => { setDrawerOpen(false); }（第 7 批复审）
+    re: /onRetry(?:=\{|:)\s*(?:\(\)\s*=>\s*(?:\{\s*\}|(?:undefined|null)\b|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\(\)|\{?\s*set\w*(?:Open|Visible)\(false\))|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\s*[},]|noop\b)/,
   },
   {
     id: 'filler-maybe',
