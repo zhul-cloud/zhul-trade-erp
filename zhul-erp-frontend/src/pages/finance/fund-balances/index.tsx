@@ -11,9 +11,13 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
-import FundCategoryIcon, {
-  FUND_CATEGORY_LOOK,
-} from '@/components/FundCategoryIcon';
+import { FUND_CATEGORY_LOOK } from '@/components/FundCategoryIcon';
+import {
+  type FundGroupRow,
+  fundGroupRow,
+  isFundGroup,
+  withFundGroups,
+} from '@/components/FundCategoryIcon/groupRows';
 import { PageHeader, Panel } from '@/components/ListLayout';
 import { MetricCard, MetricGrid } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
@@ -22,6 +26,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { SUB_ROW } from '@/theme/selection';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount, formatMoney, formatRate } from '@/utils/format';
 import { FUND_CATEGORY, FUND_CATEGORY_NAMES } from '@/utils/fundAccount';
@@ -339,53 +344,30 @@ const FundBalancesPage: React.FC = () => {
           );
         })}
       </MetricGrid>
-      <div style={{ display: 'grid', gap: 16 }}>
-        {groups
-          .filter((g) => g.rows.length > 0)
-          .map((g) => (
-            <Panel key={g.c} style={{ padding: 16, minWidth: 0 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  marginBottom: 12,
-                }}
-              >
-                <FundCategoryIcon category={g.c} />
-                <h2
-                  style={{
-                    margin: 0,
-                    fontSize: 16,
-                    fontWeight: 600,
-                    color: palette.ink,
-                  }}
-                >
-                  {FUND_CATEGORY_NAMES[g.c]}
-                </h2>
-                <span
-                  style={{
-                    marginLeft: 'auto',
-                    fontSize: 13,
-                    color: palette.mute,
-                  }}
-                >
+      <Panel style={{ padding: 16, minWidth: 0 }}>
+        <Table<Row | FundGroupRow>
+          rowKey="key"
+          columns={withFundGroups(columns)}
+          dataSource={groups
+            .filter((g) => g.rows.length > 0)
+            .flatMap((g) => [
+              fundGroupRow(
+                g.c,
+                g.accounts.length,
+                <>
                   小计{' '}
                   <b style={{ ...num, color: palette.ink }}>
                     {formatAmount(g.total, 'CNY')}
                   </b>
-                </span>
-              </div>
-              <Table<Row>
-                rowKey="key"
-                columns={columns}
-                dataSource={g.rows}
-                pagination={false}
-                scroll={{ x: tableScrollX(columns) }}
-              />
-            </Panel>
-          ))}
-      </div>
+                </>,
+              ),
+              ...g.rows,
+            ])}
+          rowClassName={(r) => (isFundGroup(r) ? SUB_ROW : '')}
+          pagination={false}
+          scroll={{ x: tableScrollX(columns) }}
+        />
+      </Panel>
       <TransferModal
         open={transferOpen}
         onClose={() => setTransferOpen(false)}

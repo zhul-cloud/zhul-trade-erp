@@ -27,6 +27,12 @@ import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
 import FundCategoryIcon from '@/components/FundCategoryIcon';
+import {
+  type FundGroupRow,
+  fundGroupRow,
+  isFundGroup,
+  withFundGroups,
+} from '@/components/FundCategoryIcon/groupRows';
 import { PageHeader, Panel, QuickFilters } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -1011,46 +1017,19 @@ const BankAccountPage: React.FC = () => {
           {tableEmpty('还没有资金账户：添加后登记收付款时会自动带出', false)}
         </Panel>
       ) : (
-        <div style={{ display: 'grid', gap: 16 }}>
-          {CATEGORIES.map((c) => {
-            const list = rows.filter((r) => r.category === c);
-            if (list.length === 0) return null;
-            return (
-              <Panel key={c} style={{ padding: 16, minWidth: 0 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    marginBottom: 12,
-                  }}
-                >
-                  <FundCategoryIcon category={c} />
-                  <h2
-                    style={{
-                      margin: 0,
-                      fontSize: 16,
-                      fontWeight: 600,
-                      color: palette.ink,
-                    }}
-                  >
-                    {FUND_CATEGORY_NAMES[c]}
-                  </h2>
-                  <span className="num" style={{ color: palette.mute }}>
-                    {list.length}
-                  </span>
-                </div>
-                <Table<BankAccount>
-                  rowKey="id"
-                  columns={columns}
-                  dataSource={list}
-                  pagination={false}
-                  scroll={{ x: tableScrollX(columns) }}
-                />
-              </Panel>
-            );
-          })}
-        </div>
+        <Panel style={{ padding: 16, minWidth: 0 }}>
+          <Table<BankAccount | FundGroupRow>
+            rowKey={(r) => (isFundGroup(r) ? r.key : r.id)}
+            columns={withFundGroups(columns)}
+            dataSource={CATEGORIES.flatMap((c) => {
+              const list = rows.filter((r) => r.category === c);
+              return list.length ? [fundGroupRow(c, list.length), ...list] : [];
+            })}
+            rowClassName={(r) => (isFundGroup(r) ? SUB_ROW : '')}
+            pagination={false}
+            scroll={{ x: tableScrollX(columns) }}
+          />
+        </Panel>
       )}
       {rows && (
         <Callout onPage style={{ marginTop: 12 }}>
