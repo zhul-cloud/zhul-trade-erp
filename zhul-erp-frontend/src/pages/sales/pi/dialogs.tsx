@@ -893,6 +893,10 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   const sameCurrency = (b: BankOption) => b.currencyCode === pi?.currencyCode;
   const ownSame = ownBanks.filter(sameCurrency);
   const ownRmb = ownBanks.filter((b) => !sameCurrency(b));
+  // 外币单据选了只收人民币的付款方式（如支付宝）：取这个方式的人民币默认账户
+  const rmbDefault = method
+    ? receiveDefault(ownRmb, method, 'CNY', pi?.businessUnitId)
+    : undefined;
   const ownDefault = (
     receiveDefault(
       ownSame,
@@ -900,6 +904,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
       pi?.currencyCode,
       pi?.businessUnitId,
     ) ??
+    rmbDefault ??
     ownSame.find((b) => b.isDefault) ??
     ownSame[0] ??
     ownBanks[0]
