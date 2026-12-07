@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /** spec sales/payment-receipt：付款方式、实际入账人民币、平台收款、未认领到账与认领、收款记录统计 */
 class ReceiptManagementContractTest extends SalesContractSupport {
@@ -96,6 +97,27 @@ class ReceiptManagementContractTest extends SalesContractSupport {
         } finally {
             jdbc.update("update dict_item set item_name = '微信' where dict_type = 'payment_method' and item_code = 'WECHAT' and tenant_id = 0");
         }
+    }
+
+    @Test
+    void platformReceipt_noDefaultAccount_savedWithoutAccountUntilStartDate() throws Exception {
+        // v1.74.0 漏了 D8：还没设起算日时，平台收款找不到默认账户也照旧保存、不挂账户；起算日之后才拦（hotfix 1.74.1）
+        long pi = pi1000("No Default Yet Ltd");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("paymentMethod", "MIC");
+        body.put("platformOrderNo", "MIC-NODEF-1");
+        body.put("amount", "300");
+        body.put("receiptDate", LocalDate.now().toString());
+        JsonNode r = ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin)).path("receipts").get(0);
+        assertEquals(0, jdbc.queryForObject("select count(*) from payment_receipt where id = ? and bank_account_id is not null",
+                Integer.class, r.path("id").asLong()));
+
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("startDate", LocalDate.now().toString());
+        ok(call(json(put("/api/v1/finance/funds/settings"), write(settings)), admin));
+        body.put("platformOrderNo", "MIC-NODEF-2");
+        assertEquals("「中国制造网」的 USD 还没有默认收款账户，请财务在「资金账户」里设置",
+                fail(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin)).path("message").asText());
     }
 
     @Test
