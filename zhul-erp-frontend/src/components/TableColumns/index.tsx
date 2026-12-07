@@ -1,3 +1,4 @@
+import type { CheckboxProps } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import React from 'react';
 import EllipsisText from '@/components/EllipsisText';
@@ -12,8 +13,11 @@ import EllipsisText from '@/components/EllipsisText';
 
 /** 人名列最小宽度：五个字的姓名一行放得下 */
 export const PERSON_WIDTH = 110;
-/** 日期列（yyyy-MM-dd）最小宽度：14 号等宽数字约 80，加左右内边距 24 */
-export const DATE_WIDTH = 110;
+/**
+ * 日期列（yyyy-MM-dd）最小宽度：Windows 下 14 号日期实测约 89 宽，加左右内边距 24 是 113；
+ * 原来的 110 在付款、费用、收款单里截成「2026-11-…」，取 120 留余量（UI-139 第 6 批 C10）
+ */
+export const DATE_WIDTH = 120;
 /** 对方列默认最小宽度：「深圳捷运国际物流有限公司」这类十来个字的名称在 1366 下能看全 */
 export const PARTY_MIN_WIDTH = 180;
 
@@ -46,7 +50,7 @@ export const personColumn = <T,>({
     render: (v, r, i) => oneLine(render ? render(v, r, i) : v),
   }) as ColumnType<T>;
 
-/** 日期列（到账日期、报销日期等）：宽度不小于 110，不折行；render 可返回格式化后的文字 */
+/** 日期列（到账日期、报销日期等）：宽度不小于 120，不折行；render 可返回格式化后的文字 */
 export const dateColumn = <T,>({
   width,
   render,
@@ -72,3 +76,26 @@ export const partyColumn = <T,>({
     ...fillWidth(minWidth),
     render: (v, r, i) => (render ? render(v, r, i) : oneLine(v)),
   }) as ColumnType<T>;
+
+type SelectionCheckbox = Partial<
+  Omit<CheckboxProps, 'checked' | 'defaultChecked'>
+>;
+
+/**
+ * 勾选列的读屏名称（UI-139 第 6 批 N2）：antd 把全选框的名称写死为英文「Select all」，不跟 locale；
+ * 行勾选框没有名称，读屏只念「复选框」。展开到 rowSelection 里：
+ * `rowSelection={{ ...selectionLabels((r) => r.soNo, (r) => ({ disabled: !r.ok })), selectedRowKeys, onChange }}`
+ * 第二个参数是原来的 getCheckboxProps（禁用等），名称会合并进去。lint:ui `selection-label` 检查。
+ */
+export const selectionLabels = <T,>(
+  rowName: (record: T) => string | number | null | undefined,
+  getCheckboxProps?: (record: T) => SelectionCheckbox,
+) => ({
+  getTitleCheckboxProps: () =>
+    ({ 'aria-label': '全选本页' }) as SelectionCheckbox,
+  getCheckboxProps: (record: T) =>
+    ({
+      ...getCheckboxProps?.(record),
+      'aria-label': `选择 ${rowName(record) ?? ''}`.trim(),
+    }) as SelectionCheckbox,
+});

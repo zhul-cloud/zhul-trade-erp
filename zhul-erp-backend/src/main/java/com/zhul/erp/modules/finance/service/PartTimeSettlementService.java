@@ -216,8 +216,9 @@ public class PartTimeSettlementService {
             throw new BizException("没有待结算的计件");
         }
         BankAccountDO bank = bankAccountMapper.selectById(req.getBankAccountId());
-        if (bank == null || !Objects.equals(bank.getTenantId(), PiStore.tenantId()) || !FinanceConstants.isPrivateAccount(bank)) {
-            throw new BizException("我方付款账户请选择对私账户");
+        if (bank == null || !Objects.equals(bank.getTenantId(), PiStore.tenantId())
+                || !com.zhul.erp.modules.system.service.BankAccountService.isPersonal(bank)) {
+            throw new BizException("我方付款账户请选择个人账户");
         }
         PartTimeSettlementDO s = new PartTimeSettlementDO();
         s.setTenantId(PiStore.tenantId());

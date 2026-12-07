@@ -411,6 +411,7 @@ const OtherIncomePage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           const d = {

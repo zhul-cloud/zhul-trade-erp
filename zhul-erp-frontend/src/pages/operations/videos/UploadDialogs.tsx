@@ -533,7 +533,7 @@ export const BatchUploadModal: React.FC<{
                         style={{
                           gridColumn: '1 / -1',
                           fontSize: 12,
-                          color: palette.red,
+                          color: palette.redInk,
                         }}
                       >
                         {r.error}

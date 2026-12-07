@@ -927,10 +927,26 @@ export interface BankOption {
   accountNo?: string;
   accountNoMasked: string;
   swiftCode?: string;
+  /** 有任何默认用途（兼容旧判断；按用途取默认见 utils/fundAccount） */
   isDefault: boolean;
   enabled: boolean;
-  /** 所属事业部 */
+  /** 只适用一个事业部时为该事业部，否则为空 */
   businessUnitId?: number;
+  /** 分类：1-平台、2-个人、3-公司 */
+  category?: number;
+  /** 显示名：平台账户的名称，或「银行 · 户名 ****1234」 */
+  label?: string;
+  alias?: string;
+  canReceive?: boolean;
+  canPay?: boolean;
+  /** 账户持有的币种（一个账户可以多个） */
+  currencies?: { currencyCode: string; openingBalance?: number }[];
+  /** 适用事业部，空为全部 */
+  businessUnitIds?: number[];
+  /** 默认收款方式（付款方式编码） */
+  receiveMethods?: string[];
+  /** 默认付款场景 */
+  payScenarios?: string[];
 }
 
 // ---------------------------------------------------------------- 请求
@@ -1458,9 +1474,6 @@ export const chainApi = {
 };
 
 export const bankOptionsApi = {
-  /** includePlatform：含平台账户（登记平台收款、退款用）；其他地方只用银行账户（BUS-115） */
-  options: (includePlatform = false) =>
-    get<BankOption[]>('/api/v1/system/bank-accounts/options', {
-      includePlatform,
-    }),
+  /** 全部启用的资金账户（平台、个人、公司）；各单据按用途、币种、事业部再筛，见 utils/fundAccount */
+  options: () => get<BankOption[]>('/api/v1/system/bank-accounts/options'),
 };

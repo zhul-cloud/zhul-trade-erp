@@ -188,6 +188,8 @@ export const ConclusionBox: React.FC<{
 export const useBackgroundReports = (customerId?: number) => {
   const { message } = App.useApp();
   const [reports, setReports] = useState<BackgroundReport[]>();
+  /** 取失败的原因：还没取到过时就地显示错误态加重试；已有数据时（轮询中途失败）保留原数据 */
+  const [error, setError] = useState<string>();
   const runningIds = useRef<number[]>([]);
   const load = useCallback(() => {
     if (!customerId) return;
@@ -208,8 +210,9 @@ export const useBackgroundReports = (customerId?: number) => {
           .filter((r) => r.status === STATUS.RUNNING)
           .map((r) => r.id);
         setReports(rows);
+        setError(undefined);
       })
-      .catch(() => setReports([]));
+      .catch((e) => setError(readBizError(e).message));
   }, [customerId, message]);
   useEffect(load, [load]);
   const running = reports?.some((r) => r.status === STATUS.RUNNING);
@@ -220,7 +223,7 @@ export const useBackgroundReports = (customerId?: number) => {
     const timer = window.setInterval(load, 5000);
     return () => window.clearInterval(timer);
   }, [running, tabActive, load]);
-  return { reports, reload: load, running: !!running };
+  return { reports, error, reload: load, running: !!running };
 };
 
 /**
@@ -706,6 +709,7 @@ const UploadModal: React.FC<{
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Segmented
+          aria-label="报告来源"
           value={mode}
           onChange={(v) => {
             setMode(v as 'pdf' | 'text');
@@ -783,7 +787,7 @@ const UploadModal: React.FC<{
           />
         )}
         {error && (
-          <div role="alert" style={{ fontSize: 13, color: palette.red }}>
+          <div role="alert" style={{ fontSize: 13, color: palette.redInk }}>
             {error}
           </div>
         )}

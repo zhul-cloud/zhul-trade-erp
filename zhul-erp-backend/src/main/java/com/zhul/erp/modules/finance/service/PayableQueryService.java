@@ -131,6 +131,10 @@ public class PayableQueryService {
                 .and(x -> x.in(PayableDO::getStatus, FinanceConstants.STATUS_UNPAID, FinanceConstants.STATUS_PARTIAL)
                         .or().gt(PayableDO::getCreditAmount, 0)));
         PayableStatsVO vo = new PayableStatsVO();
+        vo.setStatusCounts(payableMapper.selectList(base().select(PayableDO::getStatus)).stream()
+                .filter(x -> x.getStatus() != null)
+                .collect(java.util.stream.Collectors.groupingBy(PayableDO::getStatus,
+                        java.util.stream.Collectors.counting())));
         if (open.isEmpty()) {
             return vo;
         }

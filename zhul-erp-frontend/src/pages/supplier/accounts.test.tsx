@@ -31,7 +31,8 @@ const editAndSave = async (fill: (dialog: HTMLElement) => void) => {
   const dialog = await screen.findByRole('dialog');
   fill(dialog);
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    // 编辑已有一条时主按钮叫「完成」：只加进页面里的列表，随供应商一起保存（UI-139 第 6 批）
+    fireEvent.click(screen.getByRole('button', { name: /完\s*成/ }));
   });
   await act(async () => {
     await new Promise((r) => setTimeout(r, 50));

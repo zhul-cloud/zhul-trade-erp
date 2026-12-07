@@ -169,7 +169,8 @@ public class PayableSyncService {
         }
         boolean active = Objects.equals(e.getStatus(), FinanceConstants.FE_VALID)
                 && (Objects.equals(e.getMethod(), FinanceConstants.METHOD_COMPANY)
-                || Objects.equals(e.getMethod(), FinanceConstants.METHOD_PRIVATE));
+                || Objects.equals(e.getMethod(), FinanceConstants.METHOD_PRIVATE)
+                || Objects.equals(e.getMethod(), FinanceConstants.METHOD_DEDUCT));
         PayableDO p = lockBySource(FinanceConstants.SOURCE_EXPENSE, expenseId);
         boolean created = p == null;
         if (created) {

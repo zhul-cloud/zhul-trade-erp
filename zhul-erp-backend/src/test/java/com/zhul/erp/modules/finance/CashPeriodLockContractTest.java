@@ -66,6 +66,7 @@ class CashPeriodLockContractTest extends SalesContractSupport {
     private int account(String currency) {
         jdbc.update("insert into tenant_bank_account (tenant_id, account_type, currency_code, bank_name, account_name, account_no, is_default,"
                 + " status) values (0, 1, ?, '招商银行', '福唯', ?, 0, 1)", currency, "6214" + System.nanoTime() % 100_000_000L);
+        syncFundAccounts();
         return jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
     }
 

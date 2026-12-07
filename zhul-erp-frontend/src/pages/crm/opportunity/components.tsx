@@ -40,16 +40,16 @@ export const StagePill: React.FC<{
   category: number;
   /** 进行中阶段的序号（从 0 开始），用于取色 */
   index?: number;
-}> = ({ code, name, category, index = 0 }) => {
+}> = ({ name, category, index = 0 }) => {
   let tone: Tone = 'gray';
   if (category === CATEGORY_ACTIVE) tone = ACTIVE_TONES[index] ?? 'orange';
   else if (category === CATEGORY_WON) tone = 'green';
   else if (category === CATEGORY_LOST) tone = 'red';
   else if (category === CATEGORY_INVALID) tone = 'mute';
-  const label = category === CATEGORY_ACTIVE ? `${code} ${name}` : name;
+  // 只写阶段名，不露 S1–S7 阶段码（内部名称不外露，UI-139 第 6 批 C17）
   return (
     <Pill tone={tone} dot>
-      {label}
+      {name}
     </Pill>
   );
 };
@@ -86,7 +86,8 @@ export const AutoCloseHint: React.FC<{
 /** 卡片：标题（右侧可放操作）+ 内容 */
 /** 页面卡片：外观同骨架组件 Panel（圆角 10，浅色阴影、深色边框）；标题 16/600 同 Section */
 export const Card: React.FC<{
-  title?: string;
+  /** 标题；需要帮助图标时传节点（标题 + HelpTip） */
+  title?: React.ReactNode;
   extra?: React.ReactNode;
   children: React.ReactNode;
   style?: React.CSSProperties;

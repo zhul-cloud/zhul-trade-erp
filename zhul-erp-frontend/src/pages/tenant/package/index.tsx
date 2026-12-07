@@ -6,7 +6,7 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { Alert, App, Button, Input, Select, Space, Tree } from 'antd';
+import { Alert, App, Button, Input, Space, Tree } from 'antd';
 import {
   Ban,
   CircleCheck,
@@ -19,6 +19,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -36,6 +37,7 @@ import {
 import type { MenuItem } from '@/pages/system/menu/service';
 import { getMenuTree } from '@/pages/system/menu/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { SaveTenantPackagePayload, TenantPackageItem } from './service';
@@ -211,7 +213,9 @@ const TenantPackagePage: React.FC = () => {
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
   const search = () =>
-    setFilters({ ...filters, name: keyword.trim() || undefined });
+    setFilters((f) =>
+      keepIfSame(f, { ...f, name: keyword.trim() || undefined }),
+    );
 
   const columns: ProColumns<TenantPackageItem>[] = [
     {
@@ -319,6 +323,7 @@ const TenantPackagePage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -339,12 +344,8 @@ const TenantPackagePage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
               { value: 1, label: '启用' },
@@ -495,7 +496,7 @@ const TenantPackagePage: React.FC = () => {
           />
         </div>
         {menuError && (
-          <div style={{ color: palette.red, fontSize: 12, marginTop: 4 }}>
+          <div style={{ color: palette.redInk, fontSize: 12, marginTop: 4 }}>
             请至少选择一个菜单
           </div>
         )}

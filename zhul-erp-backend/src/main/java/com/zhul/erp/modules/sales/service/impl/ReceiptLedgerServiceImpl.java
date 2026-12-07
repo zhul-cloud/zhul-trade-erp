@@ -24,7 +24,6 @@ import com.zhul.erp.modules.sales.support.PiSummary;
 import com.zhul.erp.modules.sales.support.ReceiptMoney;
 import com.zhul.erp.modules.sales.support.ReceiptRows;
 import com.zhul.erp.modules.system.entity.BankAccountDO;
-import com.zhul.erp.modules.system.repository.BankAccountMapper;
 import com.zhul.erp.modules.system.service.BankAccountService;
 import com.zhul.erp.modules.system.service.LogService;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +52,6 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
     private static final int RECENT_CLAIMED = 20;
     private static final int KEYWORD_LIMIT = 500;
 
-    private final BankAccountMapper bankAccountMapper;
     private final ReceiptDocs receiptDocs;
     private final PaymentReceiptMapper receiptMapper;
     private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
@@ -64,6 +62,8 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
     private final PaymentMethods paymentMethods;
     private final ReceiptRows receiptRows;
     private final BankAccountService bankAccountService;
+    private final com.zhul.erp.modules.finance.support.FundPosting fundPosting;
+    private final com.zhul.erp.modules.system.service.BusinessUnitService businessUnitService;
     private final CurrentUserResolver currentUser;
     private final com.zhul.erp.modules.sales.repository.SalesOrderMapper orderMapper;
     private final LogService logService;
@@ -106,13 +106,11 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         if (req.getAmount().setScale(2, java.math.RoundingMode.HALF_UP).signum() <= 0) {
             throw new BizException("到账金额需要大于 0");
         }
-        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
-        if (!bank.getCurrencyCode().equals(currency)) {
-            throw new BizException("收款账户币种（" + bank.getCurrencyCode() + "）与到账币种（" + currency + "）不同");
-        }
+        BankAccountDO bank = bankAccountService.requireReceive(req.getBankAccountId(), currency);
         PaymentMethods.Method method = paymentMethods.offline(req.getPaymentMethod());
-        // 未认领到账先按收款账户的事业部归属，认领后改为订单的
-        BigDecimal rate = fxRates.estimate(bank.getBusinessUnitId(), currency);
+        // 未认领到账先按收款账户的事业部归属（账户适用多个事业部时须选），认领后改为订单的
+        Integer unit = unclaimedUnit(bank, req.getBusinessUnitId());
+        BigDecimal rate = fxRates.estimate(unit, currency);
         PaymentReceiptDO r = new PaymentReceiptDO();
         r.setTenantId(PiStore.tenantId());
         r.setPiId(null);
@@ -124,7 +122,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         r.setPayer(trim(req.getPayer(), 128));
         r.setReceiptDate(req.getReceiptDate());
         r.setBankAccountId(bank.getId());
-        r.setBusinessUnitId(bank.getBusinessUnitId());
+        r.setBusinessUnitId(unit);
         r.setFileKeys("[]");
         r.setNote(trim(req.getNote(), 300));
         r.setStatus(SalesConstants.RECORD_VALID);
@@ -133,6 +131,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         receiptDocs.number(r);
         periods.requireMoneyOpen(r.getReceiptDate(), "登记");
         receiptMapper.insert(r);
+        fundPosting.receipt(r, r.getPayer());
         receiptDocs.log(r, "登记", "未认领到账：" + ReceiptDocs.money(r) + (r.getPayer().isEmpty() ? "" : "，付款人 " + r.getPayer()));
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("amount", currency + " " + r.getAmount());
@@ -140,6 +139,25 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         after.put("netAmountCny", r.getNetAmountCny());
         logService.recordOperateLog(SalesConstants.MENU_RECEIPTS, "登记未认领到账", null, after);
         return receiptRows.of(List.of(r)).get(0);
+    }
+
+    /** 未认领到账的事业部：账户只适用一个事业部时取它；适用多个或全部时须选，且须在适用范围内 */
+    private Integer unclaimedUnit(BankAccountDO bank, Integer requested) {
+        if (!businessUnitService.enabled()) {
+            return null;
+        }
+        Integer single = bankAccountService.singleUnit(bank.getId());
+        if (requested == null) {
+            if (single == null) {
+                throw new BizException("「" + BankAccountService.label(bank) + "」适用多个事业部，请选择这笔到账的事业部");
+            }
+            return single;
+        }
+        Integer unit = businessUnitService.require(requested);
+        if (!bankAccountService.covers(bank.getId(), unit)) {
+            throw new BizException("「" + BankAccountService.label(bank) + "」不适用所选事业部");
+        }
+        return unit;
     }
 
     @Override
@@ -159,8 +177,8 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
             throw new BizException("这笔到账状态已变化，请刷新后再试");
         }
         // 取消认领后回到收款账户的事业部；已在订单事业部结过汇的不能换回（结汇池按事业部分开）
-        BankAccountDO bank = r.getBankAccountId() == null ? null : bankAccountMapper.selectById(r.getBankAccountId());
-        Integer accountUnit = bank == null ? r.getBusinessUnitId() : bank.getBusinessUnitId();
+        Integer single = r.getBankAccountId() == null ? null : bankAccountService.singleUnit(r.getBankAccountId());
+        Integer accountUnit = single == null ? r.getBusinessUnitId() : single;
         if (!Objects.equals(accountUnit, r.getBusinessUnitId()) && r.getSettledAmount() != null && r.getSettledAmount().signum() > 0) {
             throw new BizException("这笔到账已结汇，不能取消认领，请先作废结汇单");
         }
@@ -181,6 +199,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         r.setBusinessUnitId(accountUnit);
         r.setBuMismatch(0);
         receiptMapper.updateById(r);
+        fundPosting.retagReceipt(r);
         receiptDocs.log(r, "取消认领", "从 " + (pi != null ? pi.getPiNo() : so.getSoNo()) + " 退回未认领" + (offset.equals(ReceiptDocs.money(r)) ? "" : "（原抵扣 " + offset + "）") + "：" + why);
         if (pi != null) {
             summary.refresh(pi);
@@ -218,6 +237,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         r.setVoidReason(trim(why, 200));
         r.setVoidedAt(java.time.LocalDateTime.now());
         receiptMapper.updateById(r);
+        fundPosting.voidReceipt(r, r.getVoidReason());
         receiptDocs.log(r, "作废", r.getVoidReason());
         logService.recordOperateLog(SalesConstants.MENU_RECEIPTS, "作废未认领到账",
                 Map.of("amount", r.getCurrencyCode() + " " + r.getAmount(), "payer", r.getPayer()), Map.of("reason", r.getVoidReason()));

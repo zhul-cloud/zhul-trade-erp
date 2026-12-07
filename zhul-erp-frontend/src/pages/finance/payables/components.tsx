@@ -48,6 +48,12 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { attrTone } from '@/theme/palette';
 import { formatAmount, formatMoney, formatRate } from '@/utils/format';
+import {
+  canReceive,
+  holds,
+  receiveDefault,
+  supplierPayAccounts,
+} from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
 import { DueNowHint, dueNowOf } from './dueNow';
 import {
@@ -80,7 +86,7 @@ import {
 
 export const ACCEPT_PROOF = 'image/jpeg,image/png,image/webp,application/pdf';
 
-const STATUS_META: Record<number, { label: string; tone: Tone }> = {
+export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   [PAY_STATUS.UNPAID]: { label: '未付', tone: 'gray' },
   [PAY_STATUS.PARTIAL]: { label: '部分付款', tone: 'info' },
   [PAY_STATUS.PAID]: { label: '已付清', tone: 'green' },
@@ -501,21 +507,13 @@ export const RegisterPaymentDrawer: React.FC<{
       : 0;
   const withDiscount = discountOn && discountAmount > 0;
   const balanced = allocTotal === target && target > 0;
-  // 公司对公选对公账户，私对私选对私账户（收款账户里的账户类型）；私对私再按付款渠道选：
-  // 银行卡付款只能选银行账户，支付宝、微信付款可选同渠道余额账户或对私银行卡（audit BUS-096）
+  // 公司对公只列公司账户，私对私只列个人账户；私对私再按付款渠道选：银行卡付款只能选个人银行卡，
+  // 支付宝、微信付款可选同渠道账户或个人银行卡（audit BUS-096）；平台账户不能付供应商（openspec fund-accounts）
   const channel = method === METHOD.PRIVATE ? payChannel : PAY_CHANNEL.BANK;
   const wallet = channel !== PAY_CHANNEL.BANK;
-  const currencyAccounts = useMemo(
-    () =>
-      accounts.filter((a) => {
-        const own = a.payChannel ?? PAY_CHANNEL.BANK;
-        return (
-          a.currencyCode === currency &&
-          (a.accountType === 2) === (method === METHOD.PRIVATE) &&
-          (own === channel || (wallet && own === PAY_CHANNEL.BANK))
-        );
-      }),
-    [accounts, currency, method, channel, wallet],
+  const { list: currencyAccounts, preferred } = useMemo(
+    () => supplierPayAccounts(accounts, method, channel, currency),
+    [accounts, currency, method, channel],
   );
 
   // 对方账户按付款方式过滤：换方式后原选择不在范围内时改选默认账户
@@ -535,10 +533,8 @@ export const RegisterPaymentDrawer: React.FC<{
   useEffect(() => {
     if (method === METHOD.ADVANCE) return;
     if (accountId && currencyAccounts.some((a) => a.id === accountId)) return;
-    setAccountId(
-      (currencyAccounts.find((a) => a.isDefault) ?? currencyAccounts[0])?.id,
-    );
-  }, [method, accountId, currencyAccounts]);
+    setAccountId(preferred?.id);
+  }, [method, accountId, currencyAccounts, preferred]);
 
   const refill = (next: number, nextCredits = credits) => {
     const extra = Object.values(nextCredits).reduce((s, v) => s + (v || 0), 0);
@@ -670,7 +666,7 @@ export const RegisterPaymentDrawer: React.FC<{
       title="登记付款"
       footer={
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ color: balanced ? palette.green : palette.orange }}>
+          <span style={{ color: balanced ? palette.greenInk : palette.orange }}>
             核销合计 {formatAmount(allocTotal, currency)}
             <span style={{ color: palette.mute }}>
               {' '}
@@ -718,6 +714,7 @@ export const RegisterPaymentDrawer: React.FC<{
         )}
         <Field label="付款方式" required>
           <Segmented<number>
+            aria-label="付款方式"
             value={method}
             onChange={setMethod}
             options={[
@@ -768,6 +765,7 @@ export const RegisterPaymentDrawer: React.FC<{
         {method === METHOD.PRIVATE && (
           <Field label="付款渠道" required>
             <Segmented<number>
+              aria-label="付款渠道"
               value={payChannel}
               onChange={setPayChannel}
               options={[1, 2, 3].map((v) => ({
@@ -833,7 +831,7 @@ export const RegisterPaymentDrawer: React.FC<{
             <Field
               label={
                 method === METHOD.PRIVATE
-                  ? `我方付款账户（对私${wallet ? ` · ${PAY_CHANNEL_NAMES[channel]}` : ''}）`
+                  ? `我方付款账户（个人${wallet ? ` · ${PAY_CHANNEL_NAMES[channel]}` : ''}）`
                   : '我方付款账户'
               }
               required
@@ -847,9 +845,22 @@ export const RegisterPaymentDrawer: React.FC<{
                 placeholder={`选择 ${currency} 账户`}
                 options={currencyAccounts.map((a) => ({
                   value: a.id,
-                  label: <BankAccountLabel account={a} name />,
+                  label: (
+                    <BankAccountLabel
+                      account={a}
+                      name
+                      hint={[
+                        a.id === preferred?.id && a.payScenarios?.length
+                          ? '默认'
+                          : '',
+                        holds(a, currency) ? '' : '按人民币付',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    />
+                  ),
                 }))}
-                notFoundContent={`没有${method === METHOD.PRIVATE ? `对私${wallet ? `银行卡或${PAY_CHANNEL_NAMES[channel]}` : ''}` : '对公'}的 ${currency} 账户，请先在「收款账户」里添加`}
+                notFoundContent={`没有能付 ${currency} 的${method === METHOD.PRIVATE ? `个人${wallet ? `银行卡或${PAY_CHANNEL_NAMES[channel]}` : '银行卡'}` : '公司'}账户，请先在「资金账户」里添加`}
               />
               {errs.error('account')}
             </Field>
@@ -1100,11 +1111,20 @@ export const RefundModal: React.FC<{
     bankOptionsApi
       .options()
       .then((list) => {
+        // 供应商退回的钱进哪个账户：能收款、有这个币种或人民币
         const ok = list.filter(
-          (a) => a.enabled && a.currencyCode === payable.currencyCode,
+          (a) =>
+            canReceive(a) &&
+            (holds(a, payable.currencyCode) || holds(a, 'CNY')),
         );
         setAccounts(ok);
-        setAccountId((ok.find((a) => a.isDefault) ?? ok[0])?.id);
+        setAccountId(
+          (
+            receiveDefault(ok, 'TT', payable.currencyCode) ??
+            ok.find((a) => holds(a, payable.currencyCode)) ??
+            ok[0]
+          )?.id,
+        );
       })
       .catch(() => setAccounts([]));
   }, [payable]);
@@ -1679,7 +1699,7 @@ export const PayablePanel: React.FC<{
   if (error) {
     return (
       <Card style={{ marginBottom: 16 }}>
-        <span style={{ color: palette.red }}>付款信息加载失败：{error}</span>{' '}
+        <span style={{ color: palette.redInk }}>付款信息加载失败：{error}</span>{' '}
         <button type="button" className="zhul-link" onClick={load}>
           重试
         </button>

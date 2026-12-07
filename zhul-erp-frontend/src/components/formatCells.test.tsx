@@ -47,7 +47,10 @@ describe('CellAlert 单元格提醒（用户决定 1）', () => {
     const { container } = render(
       h(CellAlert, { tone: 'error', children: '已逾期 3 天 · 11-18' }),
     );
-    expect((container.firstChild as HTMLElement).style.color).toBe(rgb(p.red));
+    // 12 号常规字重的错误文字用深一档（UI-139 复打决定 2）
+    expect((container.firstChild as HTMLElement).style.color).toBe(
+      rgb(p.redInk),
+    );
   });
 });
 

@@ -203,7 +203,7 @@ export const CloseModal: React.FC<{
           ? `满 ${AUTO_CLOSE_DAYS} 天还没有赢单或输单，系统自动记为${invalid ? '无效' : '输单'}。补上真实原因，统计才准。`
           : invalid
             ? '无效商机不再出现在进行中，但会计入当天该渠道的「无效」统计。之后可以重新打开。'
-            : `输单后商机结束，仍计入「有效」统计。之后可以重新打开，回到 ${detail.stageCode} ${detail.stageName}。`}
+            : `输单后商机结束，仍计入「有效」统计。之后可以重新打开，回到「${detail.stageName}」。`}
       </p>
       <FieldLabel required>原因</FieldLabel>
       <Radio.Group
@@ -476,7 +476,7 @@ export const EditModal: React.FC<{
       {uploadError && (
         <div
           role="alert"
-          style={{ marginTop: 8, fontSize: 12, color: palette.red }}
+          style={{ marginTop: 8, fontSize: 12, color: palette.redInk }}
         >
           {uploadError}
         </div>
@@ -579,9 +579,7 @@ export const CreateInquiryModal: React.FC<{
           {detail.customerName}
         </span>
         ，创建后询盘会关联这条商机
-        {advanceTo
-          ? `，商机会自动推进到「${advanceTo.code} ${advanceTo.name}」。`
-          : '。'}
+        {advanceTo ? `，商机会自动推进到「${advanceTo.name}」。` : '。'}
       </div>
       <div style={{ marginBottom: 8 }}>
         询盘等级{' '}

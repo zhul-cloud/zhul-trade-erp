@@ -68,9 +68,26 @@ export const FIELD_LABEL: Record<string, string> = {
   itemCount: '型号数',
   totalQuantity: '总数量',
   paymentMethod: '付款方式',
+  // 资金账户、转账、对账（openspec fund-accounts）
+  account: '账户',
+  enabled: '启用',
+  out: '转出账户',
+  in: '转入账户',
+  transferNo: '转账单号',
+  system: '系统余额',
+  actual: '实际余额',
+  diff: '差额',
   docType: '单据类型',
   version: '版本',
   month: '月份',
+  // 库存月结「结账」（InventoryPeriodService.close）：这几个中文名只按月结的含义写，目前没有别的模块用同名键；
+  // 别的模块写日志要用这些键时改名或另起键，免得套错中文名
+  closingAmount: '期末库存金额',
+  cogsAmount: '本月销售成本',
+  adjustAmount: '成本调整单合计',
+  stockGapChecked: '已核对差异，仍要结账',
+  adjustStockAmount: '调整单在库部分',
+  stockAdjustAmount: '台账在库成本调整',
   period: '期间',
   days: '天数',
   country: '国家',
@@ -79,6 +96,112 @@ export const FIELD_LABEL: Record<string, string> = {
   post: '岗位',
   users: '接收人',
   role: '角色',
+  // 2026-12-05 UI-139 第 6 批：按后端 recordOperateLog 调用处补齐，不再露英文键名（lint 契约见 contentDiff.test.ts）
+  user: '人员',
+  pieces: '件数',
+  actualCny: '实际人民币',
+  actualModel: '真实型号',
+  affected: '影响条数',
+  approved: '已通过',
+  attachmentId: '附件',
+  attachments: '附件',
+  boxes: '装箱',
+  candidate: '候选',
+  changes: '改动',
+  channel: '渠道',
+  ci: 'CI 与 PL',
+  code: '编码',
+  content: '内容',
+  created: '新建条数',
+  customerId: '客户 ID',
+  date: '日期',
+  deferUntil: '延后到',
+  done: '完成条数',
+  drafts: '草稿',
+  exportCount: '导出条数',
+  failed: '失败条数',
+  files: '文件',
+  freight: '运费',
+  id: 'ID',
+  itemId: '型号行 ID',
+  jobId: '任务 ID',
+  key: '关联标识',
+  keys: '关联标识',
+  level: '等级',
+  method: '方式',
+  mode: '库存模式',
+  no: '单号',
+  operator: '操作人',
+  orders: '订单',
+  our: '我方合计',
+  outbounds: '出库单',
+  ownerId: '负责人 ID',
+  partial: '部分完成条数',
+  payable: '应付单',
+  payables: '应付单',
+  paymentDueDate: '付款到期日',
+  payments: '付款单',
+  prefix: '前缀',
+  productId: '商品 ID',
+  purchaser: '采购员',
+  quotationsRestored: '恢复的报价单',
+  quote: '回价',
+  quoteIds: '回价',
+  quotes: '回价',
+  receiptId: '收款记录 ID',
+  receipts: '收款单',
+  received: '实收',
+  recommendedQuoteId: '推荐回价',
+  remain: '剩余数量',
+  remark: '备注',
+  requirements: '采购需求',
+  result: '结果',
+  salesDate: '销售日期',
+  shop: '店铺',
+  skipped: '跳过条数',
+  source: '来源',
+  split: '拆分条数',
+  statement: '对账单合计',
+  summary: '摘要',
+  supplierId: '供应商 ID',
+  symptom: '现象',
+  tasks: '任务',
+  tracking: '运单号',
+  value: '折算金额',
+  voidedQuoteIds: '作废的回价',
+  waybill: '运单',
+};
+
+/**
+ * 同一个键在不同业务里含义不同时，按操作名改中文名：兼职结算写日志用的也是 settleNo（后端 PartTimeSettlementService），
+ * 不能标成「结汇单」（UI-139 第 6 批 C17）。后端改成独立的键之前在这里区分。
+ */
+const OPERATION_FIELD_LABEL: {
+  match: (operation: string) => boolean;
+  labels: Record<string, string>;
+}[] = [
+  {
+    match: (op) => op.includes('兼职结算'),
+    labels: { settleNo: '兼职结算单' },
+  },
+  // 一键多义（复审补）：确认直发货的 received 是收货的型号行数（LogisticsShipmentService），不是金额
+  {
+    match: (op) => op === '确认直发货',
+    labels: { received: '收货行数' },
+  },
+  // 余额转给客户的 value 是这笔余额的账面人民币（CustomerCreditService），与实际转出人民币的差额记汇兑损益
+  {
+    match: (op) => op === '转给客户',
+    labels: { value: '账面人民币' },
+  },
+];
+
+/** 字段中文名：先看操作名对应的特殊叫法，再看通用表，都没有时原样显示键名 */
+export const fieldLabel = (key: string, operation?: string): string => {
+  const special = operation
+    ? OPERATION_FIELD_LABEL.find((o) => o.match(operation))?.labels[key]
+    : undefined;
+  return special ?? FIELD_LABEL[key] ?? key;
 };
 
 type Row = { key: string; label: string; before: string; after: string };
@@ -97,25 +220,31 @@ export const formatValue = (v: unknown): string => {
 };
 
 /** before / after 都是对象（或一边为空）时逐字段对照；其他形状返回 null，由页面显示原始数据 */
-export const diffRows = (before: unknown, after: unknown): Row[] | null => {
+export const diffRows = (
+  before: unknown,
+  after: unknown,
+  operation?: string,
+): Row[] | null => {
   const b = before ?? {};
   const a = after ?? {};
   if (!isPlainObject(b) || !isPlainObject(a)) return null;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])];
   return keys.map((key) => ({
     key,
-    label: FIELD_LABEL[key] ?? key,
+    label: fieldLabel(key, operation),
     before: before == null ? '—' : formatValue(b[key]),
     after: after == null ? '—' : formatValue(a[key]),
   }));
 };
 
-export const ContentDiff: React.FC<{ before: unknown; after: unknown }> = ({
-  before,
-  after,
-}) => {
+export const ContentDiff: React.FC<{
+  before: unknown;
+  after: unknown;
+  /** 操作名，用来区分同名键在不同业务里的叫法 */
+  operation?: string;
+}> = ({ before, after, operation }) => {
   const { palette: p } = useAppTheme();
-  const rows = diffRows(before, after) ?? [];
+  const rows = diffRows(before, after, operation) ?? [];
   // 新增或删除时只有一边，不算「改动」，不加粗；也不画一整列「—」，只留有值的那一列（R49）
   const both = before != null && after != null;
   const cell = (text: string, r: Row) => {

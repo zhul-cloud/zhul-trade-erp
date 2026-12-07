@@ -271,9 +271,9 @@ export const ReceiptQtyCell: React.FC<{
   const { palette } = useAppTheme();
   return (
     <span>
-      <span style={{ color: palette.green }}>{qualified}</span>
+      <span style={{ color: palette.greenInk }}>{qualified}</span>
       {' · '}
-      <span style={{ color: defective ? palette.red : palette.mute }}>
+      <span style={{ color: defective ? palette.redInk : palette.mute }}>
         {defective}
       </span>
       {' · '}

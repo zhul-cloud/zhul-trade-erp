@@ -41,7 +41,8 @@ export const statusLabel = (label: string, count?: number) =>
 
 /**
  * 状态下拉：第一项是「全部」（value 为 undefined），不用点清空按钮才能看全部；默认视图是某个状态（如待入库）时也一样。
- * 状态切换即查：调用方在 onChange 里直接查询，不等「查询」按钮。
+ * 选项按业务先后排（草稿 → 已发送 → 部分成交 → 已成交 …），不按枚举值排。
+ * 状态切换即查：放在写了 instant 的 FilterCard 里自动查（用户决定 5）；放在 Form.Item 里时 value、onChange 由表单给。
  */
 export const StatusSelect = <T extends string | number>({
   value,
@@ -52,8 +53,8 @@ export const StatusSelect = <T extends string | number>({
   style,
   'aria-label': ariaLabel = '状态',
 }: {
-  value: T | undefined;
-  onChange: (value: T | undefined) => void;
+  value?: T;
+  onChange?: (value: T | undefined) => void;
   options: StatusOption<T>[];
   /** 「全部」的写法，一般不用改 */
   allLabel?: string;
@@ -64,7 +65,7 @@ export const StatusSelect = <T extends string | number>({
 }) => (
   <Select<T | typeof ALL>
     value={value ?? ALL}
-    onChange={(v) => onChange(v === ALL ? undefined : (v as T))}
+    onChange={(v) => onChange?.(v === ALL ? undefined : (v as T))}
     prefix={prefix}
     style={{ width: '100%', ...style }}
     aria-label={ariaLabel}

@@ -149,6 +149,17 @@ const widthOf = (c: Col & { width?: unknown; minWidth?: unknown }) =>
       : 120;
 
 /**
+ * 当前显示的列宽之和：hidden（antd 表格）和 hideInTable（ProTable，如没有权限时收起的操作列）都不计。
+ * 原来漏了 hideInTable：品牌页只读账号的操作列没显示却被算进宽度，宽屏不补「别名」列（UI-139 第 6 批 C11）
+ */
+export const usedWidth = (
+  columns: readonly (Col & { hideInTable?: boolean })[],
+): number =>
+  columns
+    .filter((c) => !c.hidden && !c.hideInTable)
+    .reduce((sum, c) => sum + widthOf(c as Col & { width?: unknown }), 0);
+
+/**
  * 宽屏自动补列（2026-11-24 用户：允许滚动、信息齐全、不浪费空间）：
  * 表格区放得下时，把默认收起、用户没有手动关掉的列按列顺序补上（「创建」「更新」最后补），
  * 直到放不下为止。只补不减：窄屏不自动收起列，放不下就横向滚动。
@@ -384,10 +395,7 @@ export function useColumnSettings<C extends Col>(
   });
   const arranged = useMemo(() => {
     const base = arrange(columns, state, defaults);
-    const used = base
-      .filter((c) => !c.hidden)
-      .reduce((sum, c) => sum + widthOf(c as C & { width?: unknown }), 0);
-    return autoFill(base, state, defaults, avail ? avail - used : 0);
+    return autoFill(base, state, defaults, avail ? avail - usedWidth(base) : 0);
   }, [columns, state, defaults, avail]);
   const update = (s: ColumnState) => {
     setState(s);

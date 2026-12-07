@@ -145,7 +145,7 @@ export const ActualModelLine: React.FC<{
   if (editing) {
     return (
       <>
-        <span style={{ color: palette.info, fontSize: 12, fontWeight: 400 }}>
+        <span style={{ color: palette.infoInk, fontSize: 12, fontWeight: 400 }}>
           真实型号
         </span>
         <ActualModelEditor
@@ -164,7 +164,7 @@ export const ActualModelLine: React.FC<{
     return (
       <span
         style={{
-          color: palette.info,
+          color: palette.infoInk,
           fontSize: 12,
           fontWeight: 400,
           display: 'inline-flex',

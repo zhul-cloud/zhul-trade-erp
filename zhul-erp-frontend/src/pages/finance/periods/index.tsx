@@ -121,6 +121,8 @@ const PeriodsPage: React.FC = () => {
       title: '= 期末库存金额',
       dataIndex: 'closingAmount',
       width: 126,
+      // 结果列与销售成本固定在右，1366 下不用横滚也看得到（UI-139 第 6 批 C10）
+      fixed: 'right',
       align: 'right',
       render: (v: number) => <b>{formatMoney(v)}</b>,
     },
@@ -128,6 +130,7 @@ const PeriodsPage: React.FC = () => {
       title: '本月销售成本',
       dataIndex: 'cogsAmount',
       width: 112,
+      fixed: 'right',
       align: 'right',
       render: (v: number) => (
         <span style={{ color: palette.sub }}>{formatMoney(v)}</span>

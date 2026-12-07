@@ -23,6 +23,7 @@ const OpportunityStatsPage: React.FC = () => {
         }
         extra={
           <Segmented<View>
+            aria-label="视图"
             value={view}
             onChange={(v) => {
               const next = new URLSearchParams(search);

@@ -1,6 +1,6 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, Form, Input, Select, Table } from 'antd';
+import { App, Button, Form, Input, Table } from 'antd';
 import {
   FileSearch,
   FileText,
@@ -14,6 +14,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -195,7 +196,7 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
       width: 140,
       align: 'right',
       render: (v: number, r) => (
-        <span style={{ ...num, color: v > 0 ? palette.green : palette.sub }}>
+        <span style={{ ...num, color: v > 0 ? palette.greenInk : palette.sub }}>
           {formatAmount(v, r.currencyCode)}
         </span>
       ),
@@ -322,6 +323,7 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
     <div>
       <Form form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();
@@ -343,19 +345,12 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
           </FilterField>
           <FilterField label="收款状态">
             <Form.Item name="receiptStatus" noStyle>
-              <Select
-                allowClear
-                placeholder="全部"
+              <StatusSelect<number>
                 aria-label="收款状态"
                 options={Object.entries(RECEIPT_META).map(([k, v]) => ({
                   value: Number(k),
                   label: v.label,
                 }))}
-                // 状态下拉切换后立即查询
-                onChange={(v) => {
-                  setFilters({ ...form.getFieldsValue(), receiptStatus: v });
-                  setPage(1);
-                }}
               />
             </Form.Item>
           </FilterField>

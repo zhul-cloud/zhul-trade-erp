@@ -39,6 +39,8 @@ const ReceiptManagement: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={tab}
         onChange={setTab}
         destroyOnHidden={false}

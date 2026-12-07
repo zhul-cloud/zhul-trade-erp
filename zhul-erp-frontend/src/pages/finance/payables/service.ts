@@ -40,7 +40,13 @@ export const sourcePath = (p: Pick<Payable, 'sourceType' | 'sourceId'>) =>
       : '/logistics/statements';
 
 /** 付款方式 */
-export const METHOD = { COMPANY: 1, ADVANCE: 2, PRIVATE: 3 } as const;
+/** 付款方式：1-公司对公、2-员工垫付、3-私对私、4-账户扣款（平台或银行直接从余额里扣，openspec fund-accounts） */
+export const METHOD = {
+  COMPANY: 1,
+  ADVANCE: 2,
+  PRIVATE: 3,
+  DEDUCT: 4,
+} as const;
 
 /** OVERDUE 已逾期、SOON 7 天内到期、NORMAL 未到期、WAITING 待入库 */
 export type DueState = 'OVERDUE' | 'SOON' | 'NORMAL' | 'WAITING';
@@ -148,6 +154,8 @@ export interface PayableStats {
   creditCount: number;
   /** 其中待退款的应付单数 */
   refundExpectedCount?: number;
+  /** 各状态的应付单数（状态值 → 张数） */
+  statusCounts?: Record<number, number>;
 }
 
 export interface PayableQuery {
@@ -332,9 +340,14 @@ export const payableApi = {
   page: (q: PayableQuery) => get<{ total: number; records: Payable[] }>(AP, q),
   stats: () => get<PayableStats>(`${AP}/stats`),
   detail: (id: number) => get<Payable>(`${AP}/${id}`),
-  /** 采购订单、运费账单的付款面板；还没有应付单时为空 */
+  /**
+   * 采购订单、运费账单的付款面板；还没有应付单时为 null。
+   * 后端返回 null 时全局配置不输出 data 字段，这里统一转成 null，调用方的「undefined = 加载中」不会一直转圈
+   */
   bySource: (sourceType: number, sourceId: number) =>
-    get<Payable | null>(`${AP}/by-source`, { sourceType, sourceId }),
+    get<Payable | null>(`${AP}/by-source`, { sourceType, sourceId }).then(
+      (d) => d ?? null,
+    ),
   payees: (keyword?: string) => get<PayeeOption[]>(`${AP}/payees`, { keyword }),
   /** 与这张应付单同一收款方、同一币种，有未付或欠款的应付单 */
   open: (id: number) => get<Payable[]>(`${AP}/${id}/open`),

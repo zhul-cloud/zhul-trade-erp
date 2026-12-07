@@ -43,7 +43,7 @@ import com.zhul.erp.modules.purchase.purchasereturn.repository.PurchaseReturnMap
 import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.system.constants.DocumentType;
 import com.zhul.erp.modules.system.entity.BankAccountDO;
-import com.zhul.erp.modules.system.repository.BankAccountMapper;
+import com.zhul.erp.modules.system.service.BankAccountService;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.service.DocumentNumberService;
@@ -83,6 +83,8 @@ public class ReimbursementService {
     private static final String MENU = "报销单";
     private static final int MAX_PAGE_SIZE = 100;
 
+    private final BankAccountService bankAccountService;
+    private final com.zhul.erp.modules.finance.support.FundPosting fundPosting;
     private final ReimbursementMapper reimbursementMapper;
     private final ReimbursementLineMapper lineMapper;
     private final PaymentMapper paymentMapper;
@@ -92,7 +94,6 @@ public class ReimbursementService {
     private final CourierWaybillMapper waybillMapper;
     private final PurchaseReturnMapper purchaseReturnMapper;
     private final SupplierMapper supplierMapper;
-    private final BankAccountMapper bankAccountMapper;
     private final PayableQueryService payableQuery;
     private final DocumentNumberService documentNumberService;
     private final AttachmentService attachments;
@@ -557,13 +558,17 @@ public class ReimbursementService {
         if (method != FinanceConstants.METHOD_COMPANY && method != FinanceConstants.METHOD_PRIVATE) {
             throw new BizException("付款方式无效");
         }
-        BankAccountDO account = req.getBankAccountId() == null ? null : bankAccountMapper.selectById(req.getBankAccountId());
-        if (account == null || !Objects.equals(account.getTenantId(), PiStore.tenantId())) {
-            throw new BizException(req.getBankAccountId() == null ? "请选择付款账户" : "付款账户不存在");
+        if (req.getBankAccountId() == null) {
+            throw new BizException("请选择付款账户");
         }
+        BankAccountDO account = bankAccountService.requirePay(Math.toIntExact(req.getBankAccountId()));
         boolean personal = method == FinanceConstants.METHOD_PRIVATE;
-        if (personal != FinanceConstants.isPrivateAccount(account)) {
-            throw new BizException(personal ? "私对私请选择对私账户" : "公司对公请选择对公账户");
+        if (personal != BankAccountService.isPersonal(account)) {
+            throw new BizException(personal ? "私对私请选择个人账户" : "公司对公请选择公司账户");
+        }
+        // 报销只能用银行卡付，不能用支付宝、微信余额（openspec fund-accounts D12）
+        if (BankAccountService.isPlatform(account) || !Objects.equals(account.getPayChannel(), 1)) {
+            throw new BizException("报销付款只能选银行卡账户");
         }
         return new PayPlan(method, req.getBankAccountId(), personal ? PaymentService.accountLabel(account) : "");
     }
@@ -600,6 +605,7 @@ public class ReimbursementService {
         p.setReimburseStatus(FinanceConstants.REIMBURSE_NA);
         p.setIdempotencyKey("BX-" + bx.getId() + "-" + System.nanoTime());
         paymentMapper.insert(p);
+        fundPosting.payment(p, null);
         bx.setStatus(FinanceConstants.BX_PAID);
         bx.setPayMethod(method);
         bx.setPayAccountId(accountId);
@@ -632,6 +638,7 @@ public class ReimbursementService {
                 p.setVoidBy(SecurityUtils.getCurrentUsername());
                 p.setVoidReason("撤销报销已付：" + reason.trim());
                 paymentMapper.updateById(p);
+                fundPosting.voidPayment(p, p.getVoidReason());
                 docLogs.add(DocumentType.PY, p.getId(), "作废", p.getVoidReason());
             }
         }

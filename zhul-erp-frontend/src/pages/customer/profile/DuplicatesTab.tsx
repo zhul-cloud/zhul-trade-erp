@@ -240,7 +240,7 @@ export const MergeModal: React.FC<{
       <h3 style={{ margin: '20px 0 10px', fontSize: 14, color: palette.ink }}>
         合并后
       </h3>
-      {error && <div style={{ color: palette.red }}>{error}</div>}
+      {error && <div style={{ color: palette.redInk }}>{error}</div>}
       {!preview && !error && <Skeleton active paragraph={{ rows: 3 }} />}
       {preview?.blocked && (
         <div
@@ -248,7 +248,7 @@ export const MergeModal: React.FC<{
             padding: '10px 14px',
             borderRadius: 12,
             background: palette.redSoft,
-            color: palette.red,
+            color: palette.redInk,
           }}
         >
           {preview.blocked}

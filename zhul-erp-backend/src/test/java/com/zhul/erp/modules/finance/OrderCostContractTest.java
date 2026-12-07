@@ -32,6 +32,7 @@ class OrderCostContractTest extends SalesContractSupport {
         bankAccount("USD");
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'CNY', '招商银行', '基本户', '6225888866886688', 0)");
+        syncFundAccounts();
         cnyBank = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
     }
 

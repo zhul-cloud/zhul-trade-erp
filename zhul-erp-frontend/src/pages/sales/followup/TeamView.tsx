@@ -151,6 +151,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       }}
     >
       <Segmented
+        aria-label="统计期间"
         value={period}
         options={PERIODS}
         onChange={(v) => setPeriod(v as string)}
@@ -457,7 +458,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
         <Pill tone={EX_TONE[x.type] ?? 'orange'}>{x.typeName}</Pill>
         <b style={{ color: palette.ink }}>{x.customerName}</b>
         <span style={{ color: palette.sub, fontSize: 13 }}>
-          · {x.stageCode} {x.stageName}
+          · {x.stageName}
         </span>
       </div>
       {x.text && (
@@ -661,7 +662,7 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
                       }}
                     >
                       <div style={{ fontSize: 12, color: palette.sub }}>
-                        {st.stageCode} {st.stageName}
+                        {st.stageName}
                       </div>
                       <div
                         style={{

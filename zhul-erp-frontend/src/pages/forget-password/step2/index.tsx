@@ -159,7 +159,7 @@ const Step2: React.FC = () => {
       {errorText && (
         <div
           style={{
-            color: p.red,
+            color: p.redInk,
             fontSize: 13,
             textAlign: 'center',
             marginBottom: 8,

@@ -452,7 +452,7 @@ const StatementDrawer: React.FC<{
                   {diffLines.length} 票）
                 </span>
               ) : (
-                <span style={{ color: palette.green }}>没有差额</span>
+                <span style={{ color: palette.greenInk }}>没有差额</span>
               ),
             )}
           </div>
@@ -701,8 +701,8 @@ const Statements: React.FC = () => {
           )
         }
       />
+      {/* 条件只有两个下拉，改了就查（取数随条件变化重跑），不放「查询」（用户决定 5） */}
       <FilterCard
-        onSearch={() => load()}
         onReset={() => {
           setForwarderId(undefined);
           setStatus(undefined);
@@ -713,7 +713,6 @@ const Statements: React.FC = () => {
           <StatusSelect<number>
             value={status}
             onChange={(v) => {
-              // 状态切换即查
               setStatus(v);
               setPage(1);
             }}
@@ -728,7 +727,6 @@ const Statements: React.FC = () => {
             allowClear
             value={forwarderId}
             onChange={(v) => {
-              // 条件只有两个下拉，切换后立即查询
               setForwarderId(v);
               setPage(1);
             }}

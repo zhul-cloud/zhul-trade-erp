@@ -1,9 +1,14 @@
 import { useAccess } from '@umijs/max';
 import { Car, Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ErrorState } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ForwarderDrawer } from '@/pages/logistics/forwarders';
-import { type ForwarderRow, forwarderApi } from '@/pages/logistics/service';
+import {
+  type ForwarderRow,
+  forwarderApi,
+  readBizError,
+} from '@/pages/logistics/service';
 import { useAppTheme } from '@/theme/AppTheme';
 
 /**
@@ -21,19 +26,22 @@ const ForwardersCard: React.FC<{
     'logistics:forwarder:edit'
   ];
   const [rows, setRows] = useState<ForwarderRow[]>();
+  /** 取失败就地说明加重试，不当作「还没有指定货代」（UI-139 第 6 批复审 C6） */
+  const [error, setError] = useState<string>();
   const [drawer, setDrawer] = useState<{ open: boolean; id?: number }>({
     open: false,
   });
 
   const load = useCallback(() => {
+    setError(undefined);
     forwarderApi
       .ofCustomer(customerId)
       .then(setRows)
-      .catch(() => setRows([]));
+      .catch((e) => setError(readBizError(e).message));
   }, [customerId]);
   useEffect(load, [load]);
 
-  if (!rows) return null;
+  if (!rows && !error) return null;
   return (
     <section
       className="zhul-card"
@@ -55,7 +63,7 @@ const ForwardersCard: React.FC<{
             color: palette.ink,
           }}
         >
-          客户指定货代 {rows.length || ''}
+          客户指定货代 {rows?.length || ''}
         </h2>
         <span style={{ flex: 1 }} />
         {canEdit && (
@@ -68,7 +76,13 @@ const ForwardersCard: React.FC<{
           </button>
         )}
       </div>
-      {rows.length === 0 ? (
+      {error || !rows ? (
+        <ErrorState
+          compact
+          message={`客户指定货代没能加载：${error}`}
+          onRetry={load}
+        />
+      ) : rows.length === 0 ? (
         <div style={{ fontSize: 12, color: palette.mute }}>
           客户自己指定货代时在这里登记，发货通知会优先选它
         </div>

@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
+import { StatusSelect } from '@/components/FilterInputs';
 import { FilterField, MainCard, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
@@ -290,6 +291,7 @@ const WarehousesPage: React.FC = () => {
       <PageHeader help="货代仓在新建货代时自动生成，名称跟着货代" />
       <ModeCard editable={editable} />
       <FilterCard
+        instant
         form={form}
         initialValues={initial()}
         onSearch={(v) => {
@@ -327,13 +329,10 @@ const WarehousesPage: React.FC = () => {
         </FilterField>
         <FilterField label="状态">
           <Form.Item name="status" noStyle>
-            <Select
-              aria-label="状态"
-              allowClear
-              placeholder="全部"
+            <StatusSelect<number>
               options={[
                 { value: 1, label: '启用' },
-                { value: 0, label: '停用' },
+                { value: 0, label: '已停用' },
               ]}
             />
           </Form.Item>

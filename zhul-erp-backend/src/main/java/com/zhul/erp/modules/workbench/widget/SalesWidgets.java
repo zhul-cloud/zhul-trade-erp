@@ -239,15 +239,22 @@ public class SalesWidgets {
             WidgetData.Bars bars = new WidgetData.Bars();
             bars.setFormat("percent");
             String last = null;
+            int totalQuotes = 0;
             for (SalesStatsVO.Row r : vo.getRows()) {
                 int quotes = r.getQuotations().getAll();
                 int intents = r.getIntents().getAll();
+                totalQuotes += quotes;
                 BigDecimal rate = W.rate(intents, quotes);
                 bars.getLabels().add(r.getLabel());
                 bars.getValues().add(rate == null ? BigDecimal.ZERO : rate);
                 last = r.getLabel() + " 报价 " + quotes + "、转 PI " + intents + (rate == null ? "" : "，比例 " + rate.toPlainString() + "%");
             }
-            return W.of(W.bars(bars, last == null ? "近 6 个月还没有发送的报价" : last));
+            // 6 个月都没有报价（没有分母）才算整块为空；有报价、转 PI 为 0 时 0% 本身是答案（UI-139 第 6 批）
+            if (totalQuotes == 0) {
+                bars.setEmpty("近 6 个月还没有发送的报价");
+                last = bars.getEmpty();
+            }
+            return W.of(W.bars(bars, last));
         });
     }
 

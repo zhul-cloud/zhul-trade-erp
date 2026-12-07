@@ -21,7 +21,7 @@ import {
   Undo2,
   UploadIcon,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -102,7 +102,7 @@ export const NetCnyCell: React.FC<{ r: ReceiptRow }> = ({ r }) => {
         style={{
           fontSize: 12,
           color: settled
-            ? palette.green
+            ? palette.greenInk
             : r.settleStatus
               ? palette.orange
               : palette.mute,
@@ -136,6 +136,8 @@ const RegisterModal: React.FC<{
   const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [bankId, setBankId] = useState<number>();
+  /** 账户适用多个（或全部）事业部时选这笔到账归哪个事业部；只适用一个时自动带出 */
+  const [unit, setUnit] = useState<number>();
   const [method, setMethod] = useState<string>();
   const [payer, setPayer] = useState('');
   const [note, setNote] = useState('');
@@ -158,12 +160,32 @@ const RegisterModal: React.FC<{
       setBankId(banks.find((b) => b.isDefault)?.id ?? banks[0]?.id);
     }
   }, [banks, bankId]);
+  const bankUnitKey = (
+    banks.find((b) => b.id === bankId)?.businessUnitIds ?? []
+  ).join(',');
+  const unitChoices = useMemo(() => {
+    const ids = bankUnitKey ? bankUnitKey.split(',').map(Number) : [];
+    return ids.length ? bu.units.filter((u) => ids.includes(u.id)) : bu.units;
+  }, [bankUnitKey, bu.units]);
+  const askUnit = bu.enabled && unitChoices.length > 1;
+  useEffect(() => {
+    setUnit((cur) =>
+      unitChoices.length === 1
+        ? unitChoices[0].id
+        : cur != null && unitChoices.some((u) => u.id === cur)
+          ? cur
+          : bu.myUnitId != null && unitChoices.some((u) => u.id === bu.myUnitId)
+            ? bu.myUnitId
+            : undefined,
+    );
+  }, [unitChoices, bu.myUnitId]);
 
   const errs = useFieldErrors(
     {
       amount: !amount && '请填写到账金额',
       date: !date && '请选择到账日期',
       bank: !bankId && '请选择收款账户',
+      unit: askUnit && unit == null && '请选择事业部',
     },
     open,
   );
@@ -176,6 +198,7 @@ const RegisterModal: React.FC<{
         amount,
         receiptDate: date.format('YYYY-MM-DD'),
         bankAccountId: bankId,
+        businessUnitId: bu.enabled ? unit : undefined,
         paymentMethod: method,
         payer: payer.trim() || undefined,
         note: note.trim() || undefined,
@@ -277,7 +300,13 @@ const RegisterModal: React.FC<{
                   account={b}
                   hint={
                     bu.enabled
-                      ? bu.units.find((u) => u.id === b.businessUnitId)?.name
+                      ? b.businessUnitIds?.length
+                        ? b.businessUnitIds
+                            .map(
+                              (id) => bu.units.find((u) => u.id === id)?.name,
+                            )
+                            .join('、')
+                        : '全部事业部'
                       : undefined
                   }
                 />
@@ -287,6 +316,21 @@ const RegisterModal: React.FC<{
           />
           {errs.error('bank')}
         </div>
+        {askUnit && (
+          <div>
+            <FieldLabel required>事业部</FieldLabel>
+            <Select
+              style={{ width: '100%' }}
+              status={errs.status('unit')}
+              value={unit}
+              onChange={setUnit}
+              placeholder="这笔到账归哪个事业部"
+              options={unitChoices.map((u) => ({ value: u.id, label: u.name }))}
+              aria-label="事业部"
+            />
+            {errs.error('unit')}
+          </div>
+        )}
         <div>
           <FieldLabel>付款方式</FieldLabel>
           <PaymentMethodSelect
@@ -698,6 +742,7 @@ const UnclaimedTab: React.FC<{
     <div>
       <Form form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();
@@ -779,6 +824,7 @@ const UnclaimedTab: React.FC<{
         }}
       />
       <ReasonModal
+        danger
         open={!!reason}
         title={reason?.kind === 'unclaim' ? '取消认领' : '作废未认领到账'}
         description={

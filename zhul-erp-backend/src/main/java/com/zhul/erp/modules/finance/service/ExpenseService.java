@@ -72,6 +72,7 @@ public class ExpenseService {
     private static final String CNY = "CNY";
     private static final int MAX_PAGE_SIZE = 100;
 
+    private final com.zhul.erp.modules.system.service.BankAccountService bankAccountService;
     private final BusinessUnitService businessUnitService;
     private final ExpenseMapper expenseMapper;
     private final ExpenseAllocationMapper allocationMapper;
@@ -143,6 +144,19 @@ public class ExpenseService {
         }
         String payeeAccount = req.getMethod() != null && req.getMethod() == FinanceConstants.METHOD_PRIVATE
                 ? requirePrivate(req, proofType != null) : null;
+        boolean deduct = req.getMethod() != null && req.getMethod() == FinanceConstants.METHOD_DEDUCT;
+        if (deduct) {
+            if (!perm.has("finance:payment:register")) {
+                throw new BizException("账户扣款会同时登记付款，需要「付款登记」权限");
+            }
+            if (req.getBankAccountId() == null) {
+                throw new BizException("请选择扣款账户");
+            }
+            bankAccountService.requirePay(Math.toIntExact(req.getBankAccountId()));
+            if (proofType == null && (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty())) {
+                throw new BizException("账户扣款请上传扣费截图");
+            }
+        }
         ExpenseDO e = new ExpenseDO();
         e.setTenantId(PiStore.tenantId());
         e.setExpenseNo(documentNumberService.next(DocumentType.FE));
@@ -160,7 +174,8 @@ public class ExpenseService {
         }
         requireProof(e);
         sync.syncExpense(e.getId());
-        String paidBy = payeeAccount == null ? "" : "（付款单 " + payPrivately(e, req.getBankAccountId(), req.getPayeeChannel(), payeeAccount) + "）";
+        String paidBy = payeeAccount != null ? "（付款单 " + payPrivately(e, req.getBankAccountId(), req.getPayeeChannel(), payeeAccount) + "）"
+                : deduct ? "（付款单 " + payDeduct(e, req.getBankAccountId()) + "）" : "";
         docLogs.add(DocumentType.FE, e.getId(), "登记", MoneyText.of(e.getCurrencyCode(), e.getAmount()) + "，"
                 + FinanceConstants.METHOD_NAMES.get(e.getMethod()) + paidBy + "，收款方 " + e.getPayeeName()
                 + (req.getAllocations() == null || req.getAllocations().isEmpty() ? ""
@@ -231,7 +246,9 @@ public class ExpenseService {
         }
         if (locked(e)) {
             throw new BizException(Objects.equals(e.getMethod(), FinanceConstants.METHOD_PRIVATE)
-                    ? "私对私已经付款，请先在付款单里作废这笔付款" : viaPayable(e.getMethod())
+                    ? "私对私已经付款，请先在付款单里作废这笔付款"
+                    : Objects.equals(e.getMethod(), FinanceConstants.METHOD_DEDUCT) ? "账户扣款已生成付款单，请先在付款单里作废这笔付款"
+                    : viaPayable(e.getMethod())
                     ? "已经付款，不能作废" : "已在报销单里，不能作废");
         }
         e.setStatus(FinanceConstants.FE_VOID);
@@ -341,11 +358,12 @@ public class ExpenseService {
             related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.AP.name(), vo.getPayableId(), null,
                     vo.getPayStatus(), null));
         }
-        // 私对私：保存时登记的那笔付款（作废后不再显示）
-        if (Objects.equals(vo.getMethod(), FinanceConstants.METHOD_PRIVATE) && vo.getPayableId() != null) {
+        // 私对私、账户扣款：保存时登记的那笔付款（作废后不再显示）
+        if ((Objects.equals(vo.getMethod(), FinanceConstants.METHOD_PRIVATE) || Objects.equals(vo.getMethod(), FinanceConstants.METHOD_DEDUCT))
+                && vo.getPayableId() != null) {
             payableQuery.detail(vo.getPayableId()).getPayments().stream()
                     .filter(l -> !l.isVoided() && Objects.equals(l.getRelation(), 0)
-                            && Objects.equals(l.getMethod(), FinanceConstants.METHOD_PRIVATE))
+                            && Objects.equals(l.getMethod(), vo.getMethod()))
                     .findFirst().ifPresent(l -> {
                         vo.setPaymentId(l.getPaymentId());
                         vo.setPaymentNo(l.getPaymentNo());
@@ -541,7 +559,7 @@ public class ExpenseService {
         e.setAmountCny(e.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
         int method = req.getMethod();
         if (method != FinanceConstants.METHOD_COMPANY && method != FinanceConstants.METHOD_ADVANCE
-                && method != FinanceConstants.METHOD_PRIVATE) {
+                && method != FinanceConstants.METHOD_PRIVATE && method != FinanceConstants.METHOD_DEDUCT) {
             throw new BizException("付款方式无效");
         }
         e.setMethod(method);
@@ -671,9 +689,33 @@ public class ExpenseService {
         }
     }
 
-    /** 走应付单付款的付款方式：公司对公、私对私 */
+    /** 走应付单付款的付款方式：公司对公、私对私、账户扣款 */
     private static boolean viaPayable(Integer method) {
-        return Objects.equals(method, FinanceConstants.METHOD_COMPANY) || Objects.equals(method, FinanceConstants.METHOD_PRIVATE);
+        return Objects.equals(method, FinanceConstants.METHOD_COMPANY) || Objects.equals(method, FinanceConstants.METHOD_PRIVATE)
+                || Objects.equals(method, FinanceConstants.METHOD_DEDUCT);
+    }
+
+    /**
+     * 账户扣款（openspec fund-accounts D11）：平台从余额直接扣会员费、推广费，或银行直接扣费，视为已付。
+     * 同一事务里生成付款单核销应付，付款日期为发生日期；幂等键按费用单 ID。返回付款单号供日志使用。
+     */
+    private String payDeduct(ExpenseDO e, Long bankAccountId) {
+        PayableVO payable = payableQuery.bySource(FinanceConstants.SOURCE_EXPENSE, e.getId());
+        RegisterPaymentRequest r = new RegisterPaymentRequest();
+        r.setMethod(FinanceConstants.METHOD_DEDUCT);
+        r.setBankAccountId(bankAccountId);
+        r.setPayDate(e.getOccurDate());
+        r.setAmount(e.getAmount());
+        r.setAmountCny(e.getAmountCny());
+        r.setRemark("费用单 " + e.getExpenseNo() + "（账户扣款）");
+        r.setAttachmentIds(List.of());
+        RegisterPaymentRequest.Line line = new RegisterPaymentRequest.Line();
+        line.setPayableId(payable.getId());
+        line.setAmount(e.getAmount());
+        r.setAllocations(List.of(line));
+        r.setCredits(List.of());
+        r.setIdempotencyKey("FE-" + e.getId());
+        return paymentService.registerForExpense(r, e.getId(), "").getPaymentNo();
     }
 
     /** 私对私录入校验：付款账户是本公司的对私账户，对方收款方式、户名、账号、凭证必填；返回对方收款账户快照 */
@@ -682,8 +724,8 @@ public class ExpenseService {
         if (b == null || !Objects.equals(b.getTenantId(), PiStore.tenantId())) {
             throw new BizException("请选择付款账户");
         }
-        if (!FinanceConstants.isPrivateAccount(b)) {
-            throw new BizException("私对私请选择对私账户");
+        if (!com.zhul.erp.modules.system.service.BankAccountService.isPersonal(b)) {
+            throw new BizException("私对私请选择个人账户");
         }
         String channel = req.getPayeeChannel() == null ? null : PAYEE_CHANNELS.get(req.getPayeeChannel());
         if (channel == null) {

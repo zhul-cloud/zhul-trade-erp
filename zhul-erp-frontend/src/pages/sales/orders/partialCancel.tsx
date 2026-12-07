@@ -303,7 +303,11 @@ export const PartialCancelModal: React.FC<{
                 />
                 {err && (
                   <div
-                    style={{ fontSize: 12, color: palette.red, marginTop: 4 }}
+                    style={{
+                      fontSize: 12,
+                      color: palette.redInk,
+                      marginTop: 4,
+                    }}
                   >
                     {err}
                   </div>

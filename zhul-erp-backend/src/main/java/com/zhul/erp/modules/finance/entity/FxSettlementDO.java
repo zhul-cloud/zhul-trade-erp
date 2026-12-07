@@ -34,6 +34,8 @@ public class FxSettlementDO {
     /** 结汇手续费折人民币 */
     private BigDecimal feeAmountCny;
     private Integer bankAccountId;
+    /** 转出账户（外币从哪个平台或账户结汇出去）；NULL 为历史单据 */
+    private Integer outAccountId;
     private String remark;
     /** 迁移生成的不参与先进先出与估算汇率 */
     private Integer migrated;

@@ -63,6 +63,14 @@ const DailyOrdersWidget: React.FC = () => {
       loading={!data}
       error={error}
       onRetry={reload}
+      // 今天和本月、近 30 天都没有下单时折成一行空态（用户决定 4）；只有今天为 0 时照常画柱图
+      empty={
+        !!data &&
+        count === 0 &&
+        (bars?.values ?? []).every((v) => !(Number(v) > 0)) && {
+          text: '本月和近 30 天还没有下单',
+        }
+      }
     >
       <div
         style={{
@@ -199,7 +207,24 @@ const DailyOrdersWidget: React.FC = () => {
             tips={bars?.tips ? tail(bars.tips) : undefined}
             short={short}
             full={(v) => fmt(v, 'money')}
-            emptyText={`${rangeName}还没有下单`}
+            emptyText={
+              // 月初本月还没有下单、近 30 天有：给下一步，不只留一句话（UI-139 决定 4 与 12-03 决定 2「空态给看上个月」）
+              range === 'month' &&
+              (bars?.values ?? []).slice(-30).some((v) => Number(v) > 0) ? (
+                <span>
+                  本月还没有下单 ·{' '}
+                  <button
+                    type="button"
+                    className="zhul-link"
+                    onClick={() => setRange('30d')}
+                  >
+                    看近 30 天
+                  </button>
+                </span>
+              ) : (
+                `${rangeName}还没有下单`
+              )
+            }
             ends
           />
         </div>

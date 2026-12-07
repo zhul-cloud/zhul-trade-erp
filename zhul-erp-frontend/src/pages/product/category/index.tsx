@@ -23,7 +23,8 @@ import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -34,6 +35,7 @@ import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
 import { MONO_FONT } from '@/theme/fonts';
 import { useIndustryOptions } from '@/utils/dict';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { Pill } from '../components/Pills';
@@ -364,12 +366,15 @@ const CategoryPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={() =>
-          setFilters({
-            ...filters,
-            keyword: keyword.trim(),
-            industry: draftIndustry,
-          })
+          setFilters((f) =>
+            keepIfSame(f, {
+              ...f,
+              keyword: keyword.trim(),
+              industry: draftIndustry,
+            }),
+          )
         }
         onReset={() => {
           setKeyword('');
@@ -395,16 +400,12 @@ const CategoryPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
               { value: 1, label: '启用' },
-              { value: 0, label: '停用' },
+              { value: 0, label: '已停用' },
             ]}
           />
         </FilterField>
@@ -455,9 +456,14 @@ const CategoryPage: React.FC = () => {
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={pager}
           locale={{
-            emptyText: tableEmpty(
-              '还没有品类。先新增一个，新建商品时才能选择品类。',
-            ),
+            // 有条件时是「无结果」并给「清空筛选」，不显示首次使用的引导（UI-139 第 6 批 C5）
+            emptyText: hasFilter(filters)
+              ? tableEmpty('没有符合条件的品类，换个条件或清空筛选再看')
+              : tableEmpty(
+                  access['product:category:add']
+                    ? '还没有品类。先新增一个，新建商品时才能选择品类。'
+                    : '平台还没有配置品类',
+                ),
           }}
         />
       </MainCard>

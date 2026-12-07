@@ -246,6 +246,16 @@ class CustomerServiceImplTest {
         assertThat(e.getMessage()).isEqualTo("请填写术语地点，如 FOB 的装运港");
     }
 
+    /** 用户决定 10（UI-139 第 6 批）：C、D 组术语的地点就是目的港，E、F 组用单独填的目的港 */
+    @Test
+    void destination_followsIncotermGroup() {
+        assertThat(CustomerServiceImpl.destination("CIF", " Hamburg ", "Rotterdam")).isEqualTo("Hamburg");
+        assertThat(CustomerServiceImpl.destination("DAP", "Berlin", "")).isEqualTo("Berlin");
+        assertThat(CustomerServiceImpl.destination("FOB", "Ningbo", "Hamburg")).isEqualTo("Hamburg");
+        assertThat(CustomerServiceImpl.destination("", null, "Hamburg")).isEqualTo("Hamburg");
+        assertThat(CustomerServiceImpl.destination(null, null, null)).isEmpty();
+    }
+
     @Test
     void validation_openAccountRequiresPaymentDays() {
         SaveCustomerRequest req = quick("ABC");

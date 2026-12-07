@@ -69,7 +69,7 @@ const TaskRow: React.FC<{ task: MyTask }> = ({ task: t }) => {
         style={{
           fontSize: 12,
           whiteSpace: 'nowrap',
-          color: t.timeout ? palette.red : palette.sub,
+          color: t.timeout ? palette.redInk : palette.sub,
         }}
       >
         {t.timeout
@@ -207,6 +207,8 @@ export const QuoteTrendWidget: React.FC = () => {
       loading={!data}
       error={error}
       onRetry={reload}
+      // 近 30 天都是 0 时折成一行空态（用户决定 4）
+      empty={!!data && total <= 0 && { text: '近 30 天还没有回价' }}
     >
       {/* 与老板主角卡同一画法（UI-108）：往期浅色、只亮今天，横轴只写首尾 */}
       <div style={{ flex: 1, display: 'flex' }}>

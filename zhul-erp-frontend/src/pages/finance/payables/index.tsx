@@ -9,6 +9,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -19,7 +20,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { partyColumn } from '@/components/TableColumns';
+import { partyColumn, selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
 import { readBizError } from '@/pages/sales/service';
@@ -36,6 +37,7 @@ import {
   payeeTypeLabel,
   RefundModal,
   RegisterPaymentDrawer,
+  STATUS_META,
 } from './components';
 import { PAY_METHOD, PayMethodTag } from './payMethod';
 import {
@@ -381,6 +383,7 @@ const PayableManagement: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={() => apply({})}
         onReset={() => {
           const f = { ...initial(), keyword: '' };
@@ -460,19 +463,19 @@ const PayableManagement: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={draft.status}
-            // 状态下拉切换后立即查询
-            onChange={(v) => apply({ status: v })}
+            onChange={(v) => setDraft({ ...draft, status: v })}
             options={[
-              { value: PAY_STATUS.UNPAID, label: '未付' },
-              { value: PAY_STATUS.PARTIAL, label: '部分付款' },
-              { value: PAY_STATUS.PAID, label: '已付清' },
-              { value: PAY_STATUS.CLOSED, label: '已关闭' },
-            ]}
+              PAY_STATUS.UNPAID,
+              PAY_STATUS.PARTIAL,
+              PAY_STATUS.PAID,
+              PAY_STATUS.CLOSED,
+            ].map((v) => ({
+              value: v,
+              label: STATUS_META[v].label,
+              count: stats?.statusCounts?.[v],
+            }))}
           />
         </FilterField>
         <FilterField label="收款方类型">
@@ -495,7 +498,7 @@ const PayableManagement: React.FC = () => {
             placeholder="全部"
             aria-label="付款方式"
             value={draft.payMethod}
-            onChange={(v) => apply({ payMethod: v })}
+            onChange={(v) => setDraft({ ...draft, payMethod: v })}
             options={[
               { value: PAY_METHOD.PUBLIC, label: '对公' },
               { value: PAY_METHOD.PRIVATE, label: '对私' },
@@ -606,7 +609,10 @@ const PayableManagement: React.FC = () => {
               ? {
                   selectedRowKeys: picked.map((r) => r.id),
                   preserveSelectedRowKeys: true,
-                  getCheckboxProps: (r) => ({ disabled: !payableOpen(r) }),
+                  ...selectionLabels(
+                    (r: Payable) => r.payableNo,
+                    (r: Payable) => ({ disabled: !payableOpen(r) }),
+                  ),
                   onChange: (_, list) => setPicked(list.filter(Boolean)),
                 }
               : undefined

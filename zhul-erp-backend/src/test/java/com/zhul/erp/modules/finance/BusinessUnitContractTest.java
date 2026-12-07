@@ -133,6 +133,7 @@ class BusinessUnitContractTest extends SalesContractSupport {
         b.put("accountName", "Fuzhou Fouwell Technology Co., Ltd.");
         b.put("accountNo", "6222000011112290");
         b.put("businessUnitId", unit);
+        b.put("receiveMethods", List.of("TT"));
         return ok(call(json(post(BANK), write(b)), admin)).path("id").asInt();
     }
 
@@ -196,11 +197,13 @@ class BusinessUnitContractTest extends SalesContractSupport {
         assertEquals("负责人不属于任何事业部，请选择客户所属的事业部", fail(call(json(post("/api/v1/masterdata/customers"),
                 write(Map.of("name", "Nordic Automation AB", "country", "Sweden"))), admin)).path("message").asText());
 
-        // 收款账户：按「事业部 + 币种」各有默认；公司有事业部时须选事业部
+        // 资金账户（openspec fund-accounts D3）：默认收款方式按「事业部 + 币种」各设一个，另一个事业部的默认不受影响
+        String aDefaults = "select count(*) from fin_fund_account_default d join tenant_bank_account a on a.id = d.account_id "
+                + "where a.tenant_id = 0 and a.business_unit_id = ?";
+        int aBefore = jdbc.queryForObject(aDefaults, Integer.class, deptA);
         int bUsd = account("USD", deptB);
-        assertTrue(ok(call(get(BANK + "/" + bUsd), admin)).path("isDefault").asBoolean(), "中国制造网的第一个美元账户成为它的默认");
-        assertEquals(1, jdbc.queryForObject("select count(*) from tenant_bank_account where tenant_id = 0 and is_default = 1 "
-                + "and business_unit_id = ?", Integer.class, deptA), "阿里的美元默认不受影响");
+        assertTrue(ok(call(get(BANK + "/" + bUsd), admin)).path("isDefault").asBoolean(), "中国制造网的美元账户设为电汇默认");
+        assertEquals(aBefore, jdbc.queryForObject(aDefaults, Integer.class, deptA), "阿里的默认不受影响");
 
         // 两个事业部各一张订单（收入相同）
         long soA = paidOrder("Ali Buyer GmbH", deptA, "TA-A-0001");
@@ -267,7 +270,7 @@ class BusinessUnitContractTest extends SalesContractSupport {
                 Long.class, soB), 2, "USD", null, l("6ES7214-1AG40-0XB0", 1, "500", "500.00"))))).path("id").asLong();
         Map<String, Object> save = saveBody(ok(call(get(PI + "/" + piB2), admin)));
         save.put("bankAccountId", usdAccount(deptA));
-        assertEquals("只能选择本事业部的收款账户", fail(savePi(piB2, save)).path("message").asText());
+        assertEquals("只能选择本事业部适用的收款账户", fail(savePi(piB2, save)).path("message").asText());
         save.put("bankAccountId", bUsd);
         ok(savePi(piB2, save));
         ok(send(piB2));

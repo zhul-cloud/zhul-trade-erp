@@ -30,6 +30,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
+import { selectionLabels } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { groupedCategoryOptions } from '@/pages/product/components/categoryOptions';
@@ -37,6 +38,7 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { LIFECYCLE_OPTIONS } from '../constants';
@@ -182,7 +184,7 @@ const Heat: React.FC<{ c: Candidate }> = ({ c }) => {
       <div
         style={{
           fontSize: 12,
-          color: c.dealCount ? palette.green : palette.mute,
+          color: c.dealCount ? palette.greenInk : palette.mute,
         }}
       >
         {c.dealCount ? `成交 ${c.dealCount} 次` : '未成交'}
@@ -1700,13 +1702,16 @@ const Candidates: React.FC = () => {
     hidden: ['来源', ...(status === 1 ? ['被单据引用'] : [])],
   });
 
+  // 状态改了自己就生效，即查再调一次时条件没变不重复取数
   const apply = () => {
-    setQuery({
-      keyword: keyword.trim() || undefined,
-      level,
-      brandState,
-      categoryState,
-    });
+    setQuery((q) =>
+      keepIfSame(q, {
+        keyword: keyword.trim() || undefined,
+        level,
+        brandState,
+        categoryState,
+      }),
+    );
     setPage(1);
   };
 
@@ -1741,6 +1746,7 @@ const Candidates: React.FC = () => {
       )}
       {view === 'list' && (
         <FilterCard
+          instant
           onSearch={apply}
           onReset={() => {
             setStatus(1);
@@ -1800,6 +1806,7 @@ const Candidates: React.FC = () => {
             />
           </FilterField>
           <FilterField label="状态">
+            {/* lint-ui-ignore status-select: 候选按状态分开审核（列、批量操作随状态变），后端按状态取，没有「全部」 */}
             <Select<Status>
               value={status}
               onChange={(v) => {
@@ -1969,6 +1976,10 @@ const Candidates: React.FC = () => {
             rowSelection={
               status === 1 && canReview
                 ? {
+                    ...selectionLabels(
+                      (c: Candidate) =>
+                        `${c.brandName ?? c.brandText ?? ''} ${c.mpnRaw}`,
+                    ),
                     selectedRowKeys: selected.map((c) => c.id),
                     onChange: (_, rs) => setSelected(rs),
                   }

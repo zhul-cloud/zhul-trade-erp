@@ -125,6 +125,8 @@ public class AttachmentOwnerScope {
             // 其他出库单：内部单据，有其他出库菜单就能看
             case AttachmentService.OTHER_OUTBOUND -> anyMenu("/warehouse/other-outbounds");
             case AttachmentService.COST_ADJUST -> anyMenu("/finance/cost-adjustments");
+            case AttachmentService.FUND_TRANSFER -> anyMenu("/finance/fund-transfers");
+            case AttachmentService.FUND_RECONCILE -> anyMenu("/finance/fund-balances");
             // 退款申请：财务看全部，申请侧按订单负责人
             case AttachmentService.REFUND_REQUEST -> anyMenu("/finance/refunds")
                     || orderVisible(orderOfRequest(refundRequestMapper.selectById(id)));

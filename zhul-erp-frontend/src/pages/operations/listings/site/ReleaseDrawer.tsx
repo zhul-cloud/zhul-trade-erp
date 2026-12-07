@@ -269,7 +269,7 @@ export const ReleaseDrawer: React.FC<{
                 padding: '12px 14px',
                 borderRadius: 12,
                 background: palette.redSoft,
-                color: palette.red,
+                color: palette.redInk,
                 fontSize: 13,
               }}
             >
@@ -386,7 +386,7 @@ export const ReleaseDrawer: React.FC<{
                     <div
                       style={{
                         fontSize: 12,
-                        color: failed ? palette.red : palette.mute,
+                        color: failed ? palette.redInk : palette.mute,
                         marginTop: 2,
                         overflowWrap: 'anywhere',
                       }}
@@ -519,7 +519,7 @@ export const ReleaseDrawer: React.FC<{
                         flexShrink: 0,
                         fontSize: 12,
                         color: ok
-                          ? palette.green
+                          ? palette.greenInk
                           : bad
                             ? palette.orange
                             : palette.mute,

@@ -28,11 +28,13 @@ import com.zhul.erp.modules.sales.repository.ProformaInvoiceMapper;
 import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
 import com.zhul.erp.modules.system.dto.BusinessUnitVO;
 import com.zhul.erp.modules.system.entity.BankAccountDO;
+import com.zhul.erp.modules.system.entity.FundAccountBuDO;
 import com.zhul.erp.modules.system.entity.DepartmentDO;
 import com.zhul.erp.modules.system.entity.RoleOrgDO;
 import com.zhul.erp.modules.system.entity.SysConfigDO;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.BankAccountMapper;
+import com.zhul.erp.modules.system.repository.FundAccountBuMapper;
 import com.zhul.erp.modules.system.repository.DepartmentMapper;
 import com.zhul.erp.modules.system.repository.RoleOrgMapper;
 import com.zhul.erp.modules.system.repository.SysConfigMapper;
@@ -79,6 +81,7 @@ public class BusinessUnitService {
     private final SalesOrderMapper orderMapper;
     private final PaymentReceiptMapper receiptMapper;
     private final BankAccountMapper bankAccountMapper;
+    private final FundAccountBuMapper accountBuMapper;
     private final FxSettlementMapper settlementMapper;
     private final ExpenseMapper expenseMapper;
     private final OtherIncomeMapper incomeMapper;
@@ -416,8 +419,20 @@ public class BusinessUnitService {
                 .eq(SalesOrderDO::getTenantId, t).isNull(SalesOrderDO::getBusinessUnitId));
         receiptMapper.update(null, new LambdaUpdateWrapper<PaymentReceiptDO>().set(PaymentReceiptDO::getBusinessUnitId, unitId)
                 .eq(PaymentReceiptDO::getTenantId, t).isNull(PaymentReceiptDO::getBusinessUnitId));
+        // 资金账户的适用事业部存子表（openspec fund-accounts D2）：还没限定事业部的账户一并归到这个事业部
+        List<Integer> unscoped = bankAccountMapper.selectList(new LambdaQueryWrapper<BankAccountDO>().select(BankAccountDO::getId)
+                .eq(BankAccountDO::getTenantId, t).isNull(BankAccountDO::getBusinessUnitId)).stream().map(BankAccountDO::getId).toList();
         bankAccountMapper.update(null, new LambdaUpdateWrapper<BankAccountDO>().set(BankAccountDO::getBusinessUnitId, unitId)
                 .eq(BankAccountDO::getTenantId, t).isNull(BankAccountDO::getBusinessUnitId));
+        for (Integer accountId : unscoped) {
+            if (accountBuMapper.selectCount(new LambdaQueryWrapper<FundAccountBuDO>().eq(FundAccountBuDO::getAccountId, accountId)) == 0) {
+                FundAccountBuDO bu = new FundAccountBuDO();
+                bu.setTenantId(t);
+                bu.setAccountId(accountId);
+                bu.setBusinessUnitId(unitId);
+                accountBuMapper.insert(bu);
+            }
+        }
         settlementMapper.update(null, new LambdaUpdateWrapper<FxSettlementDO>().set(FxSettlementDO::getBusinessUnitId, unitId)
                 .eq(FxSettlementDO::getTenantId, t).isNull(FxSettlementDO::getBusinessUnitId));
         expenseMapper.update(null, new LambdaUpdateWrapper<ExpenseDO>().set(ExpenseDO::getBusinessUnitId, unitId)

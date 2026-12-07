@@ -371,6 +371,7 @@ export const CandidateModal: React.FC<{
           ) : (
             canSeeSupplier && (
               <Segmented
+                aria-label="供应商来源"
                 value={mode}
                 onChange={(v) => setMode(v as 'lib' | 'name')}
                 options={[

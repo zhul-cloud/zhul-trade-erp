@@ -8,12 +8,13 @@ import {
   ProTable,
 } from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Input, Select } from 'antd';
+import { App, Button, Input } from 'antd';
 import { Ban, CircleCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
-import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import { EmptyState } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -23,6 +24,7 @@ import {
 import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { proAuditColumns } from '@/components/UserName';
+import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { PositionItem } from './service';
@@ -42,6 +44,25 @@ const PositionPage: React.FC = () => {
   const access = useAccess();
   const [modalOpen, setModalOpen] = useState(false);
   const [editRecord, setEditRecord] = useState<PositionItem | undefined>();
+  /** 弹窗打开后动过表单：ModalForm 每次打开新建表单，不传页面级 form，改动靠 onValuesChange 记 */
+  const [touched, setTouched] = useState(false);
+  const saved = useRef(false);
+  const openEdit = (record?: PositionItem) => {
+    setEditRecord(record);
+    setTouched(false);
+    setModalOpen(true);
+  };
+  const closeEdit = () => {
+    setModalOpen(false);
+    setEditRecord(undefined);
+  };
+  // 按 Esc、点 ×、「取消」时有已填内容先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open: modalOpen,
+    onClose: closeEdit,
+    dirty: touched,
+    what: '岗位',
+  });
   /** 搜索条件：状态切换后立即查询，岗位名称点「查询」才生效 */
   const [filters, setFilters] = useState<{ name?: string; status?: number }>(
     {},
@@ -50,7 +71,9 @@ const PositionPage: React.FC = () => {
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
   const search = () =>
-    setFilters({ ...filters, name: keyword.trim() || undefined });
+    setFilters((f) =>
+      keepIfSame(f, { ...f, name: keyword.trim() || undefined }),
+    );
 
   const canEdit = !!(access as Record<string, unknown>)['system:position:edit'];
   const canDelete = !!(access as Record<string, unknown>)[
@@ -109,6 +132,8 @@ const PositionPage: React.FC = () => {
         await createPosition(payload);
         message.success('新增成功');
       }
+      // 保存成功后 ModalForm 还会回调一次 onOpenChange(false)，那次直接关，不再问
+      saved.current = true;
       setModalOpen(false);
       setEditRecord(undefined);
       actionRef.current?.reload();
@@ -164,10 +189,7 @@ const PositionPage: React.FC = () => {
                 key: 'edit',
                 label: '编辑',
                 icon: <Pencil size={18} />,
-                onClick: () => {
-                  setEditRecord(record);
-                  setModalOpen(true);
-                },
+                onClick: () => openEdit(record),
               },
             ]}
             more={[
@@ -218,10 +240,7 @@ const PositionPage: React.FC = () => {
   ];
   const columnsSet = useColumnSettings('system-position', columns);
   const canAdd = !!(access as Record<string, unknown>)['system:position:add'];
-  const openCreate = () => {
-    setEditRecord(undefined);
-    setModalOpen(true);
-  };
+  const openCreate = () => openEdit();
 
   return (
     <>
@@ -239,6 +258,7 @@ const PositionPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -259,12 +279,8 @@ const PositionPage: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select<number>
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={filters.status}
-            // 状态下拉切换后立即查询
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
               { value: 1, label: '启用' },
@@ -316,9 +332,13 @@ const PositionPage: React.FC = () => {
         title={editRecord ? '编辑岗位' : '新增岗位'}
         width={480}
         open={modalOpen}
+        onValuesChange={() => setTouched(true)}
         onOpenChange={(open) => {
-          setModalOpen(open);
-          if (!open) setEditRecord(undefined);
+          if (open) setModalOpen(true);
+          else if (saved.current) {
+            saved.current = false;
+            closeEdit();
+          } else requestClose();
         }}
         layout="vertical"
         initialValues={editRecord ?? { sort: 0, status: 1 }}

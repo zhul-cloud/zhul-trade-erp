@@ -21,6 +21,7 @@ import {
   RowActions,
   rowActionsWidth,
 } from '@/components/RowActions';
+import { selectionLabels } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
 import { useAppTheme } from '@/theme/AppTheme';
 import { usePagination } from '@/utils/pageSize';
@@ -56,7 +57,6 @@ const LoginLogPage: React.FC = () => {
       ...draft,
       operatorName: draft.operatorName?.trim() || undefined,
       ip: draft.ip?.trim() || undefined,
-      result: filters.result,
     });
   const { palette: p } = useAppTheme();
   const actionRef = useRef<ActionType>(undefined);
@@ -254,6 +254,7 @@ const LoginLogPage: React.FC = () => {
       )}
       <PageHeader />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           const d = { range: defaultRange() };
@@ -293,12 +294,8 @@ const LoginLogPage: React.FC = () => {
             allowClear
             placeholder="全部"
             aria-label="登录结果"
-            value={filters.result}
-            // 和状态一样，切换后立即查询
-            onChange={(v) => {
-              setFilters({ ...filters, result: v });
-              setDraft({ ...draft, result: v });
-            }}
+            value={draft.result}
+            onChange={(v) => setDraft({ ...draft, result: v })}
             options={[
               { value: 1, label: '成功' },
               { value: 0, label: '失败' },
@@ -367,6 +364,8 @@ const LoginLogPage: React.FC = () => {
           pagination={{ ...pager, pageSizeOptions: [20, 50, 100] }}
           locale={{ emptyText: tableEmpty('暂无登录日志数据') }}
           options={false}
+          // 已选数由操作行的 SelectionCount 写，不再出现 ProTable 自带的第二条选择栏（UI-139 第 6 批 C9）
+          tableAlertRender={false}
           rowSelection={
             canForceLogout
               ? {
@@ -375,9 +374,10 @@ const LoginLogPage: React.FC = () => {
                     setSelectedRowKeys(keys);
                     setSelectedRows(rows);
                   },
-                  getCheckboxProps: (record) => ({
-                    disabled: !record.checkable,
-                  }),
+                  ...selectionLabels(
+                    (r: LoginLogItem) => `${r.operatorName} ${r.operateTime}`,
+                    (r: LoginLogItem) => ({ disabled: !r.checkable }),
+                  ),
                 }
               : undefined
           }

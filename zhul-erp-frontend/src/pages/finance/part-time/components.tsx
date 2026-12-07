@@ -16,7 +16,7 @@ import { Receipt } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { ACCEPT_PROOF } from '@/pages/finance/payables/components';
@@ -29,6 +29,13 @@ import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import {
+  canPay,
+  holds,
+  isPersonal,
+  PAY_SCENARIO,
+  payDefault,
+} from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
 import {
   type PtPending,
@@ -100,13 +107,21 @@ export const PiecesTable: React.FC<{
   const { palette } = useAppTheme();
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ total: number; records: PtPiece[] }>();
+  /** 取失败时写原因加重试，不显示成「没有计件」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const { live, cancel } = liveRequests();
+    setError(undefined);
     live(ptApi.pieces({ userId, from, to, page, pageSize: 10 }))
       .then(setData)
-      .catch(() => setData({ total: 0, records: [] }));
+      .catch((e) => {
+        setData({ total: 0, records: [] });
+        setError(readBizError(e).message);
+      });
     return cancel;
-  }, [userId, from, to, page]);
+    // retry 只用来触发重新取数
+  }, [userId, from, to, page, retry]);
   const cols = pieceColumns(palette.mute);
   return (
     <Table<PtPiece>
@@ -115,7 +130,18 @@ export const PiecesTable: React.FC<{
       loading={!data}
       columns={cols}
       dataSource={data?.records ?? []}
-      locale={{ emptyText: tableEmpty('没有计件', !data, true) }}
+      locale={{
+        emptyText: listEmpty({
+          loading: !data,
+          error,
+          onRetry: () => {
+            setData(undefined);
+            setRetry((n) => n + 1);
+          },
+          compact: true,
+          empty: { title: '没有计件' },
+        }),
+      }}
       pagination={
         (data?.total ?? 0) > 10 && {
           current: page,
@@ -198,6 +224,10 @@ export const SettleModal: React.FC<{
   const open = !!person;
   const [cutoff, setCutoff] = useState(dayjs());
   const [summary, setSummary] = useState<PtPending | null>();
+  /** 计件、付款账户取失败的原因：就地写原因加重试，不说成「没有计件」「没有账户，去添加」（UI-139 第 6 批 C6） */
+  const [summaryError, setSummaryError] = useState<string>();
+  const [accountsError, setAccountsError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const [payDate, setPayDate] = useState(dayjs());
   const [accounts, setAccounts] = useState<BankOption[]>([]);
   const [bankId, setBankId] = useState<number>();
@@ -221,14 +251,17 @@ export const SettleModal: React.FC<{
     setName(person.userName);
     setNo('');
     setFromNo(undefined);
+    setAccountsError(undefined);
     live(bankOptionsApi.options())
       .then((list) => {
+        // 兼职结算用个人账户付人民币，默认「兼职结算」的默认账户（openspec fund-accounts）
         const priv = list.filter(
-          (a) => a.enabled && a.accountType === 2 && a.currencyCode === 'CNY',
+          (a) => canPay(a) && isPersonal(a) && holds(a, 'CNY'),
         );
         setAccounts(priv);
-        setBankId((priv.find((a) => a.isDefault) ?? priv[0])?.id);
-        return live(ptApi.lastPayee(person.userId));
+        setBankId((payDefault(priv, PAY_SCENARIO.PART_TIME) ?? priv[0])?.id);
+        // 上次的收款人只用来预填，取不到照常手填
+        return live(ptApi.lastPayee(person.userId)).catch(() => undefined);
       })
       .then((last) => {
         if (!last) return;
@@ -238,22 +271,25 @@ export const SettleModal: React.FC<{
         setFromNo(last.settleNo);
         if (last.bankAccountId) setBankId(last.bankAccountId);
       })
-      .catch(() => {});
+      .catch((e) => setAccountsError(readBizError(e).message));
     return cancel;
-  }, [person]);
+    // retry 只用来触发重新取数
+  }, [person, retry]);
 
   // 截止日变化时重算件数与金额
   useEffect(() => {
     if (!person) return undefined;
     const { live, cancel } = liveRequests();
     setSummary(undefined);
+    setSummaryError(undefined);
     live(
       ptApi.pending({ userId: person.userId, to: cutoff.format('YYYY-MM-DD') }),
     )
       .then((list) => setSummary(list[0] ?? null))
-      .catch(() => setSummary(null));
+      .catch((e) => setSummaryError(readBizError(e).message));
     return cancel;
-  }, [person, cutoff]);
+    // retry 只用来触发重新取数
+  }, [person, cutoff, retry]);
 
   const errs = useFieldErrors(
     {
@@ -360,7 +396,13 @@ export const SettleModal: React.FC<{
               whiteSpace: 'nowrap',
             }}
           >
-            {summary === undefined ? (
+            {summaryError ? (
+              <ErrorState
+                compact
+                message={`计件没能算出：${summaryError}`}
+                onRetry={() => setRetry((n) => n + 1)}
+              />
+            ) : summary === undefined ? (
               <span style={{ color: palette.mute }}>计算中…</span>
             ) : summary === null ? (
               <span style={{ color: palette.mute }}>
@@ -409,13 +451,23 @@ export const SettleModal: React.FC<{
               status={errs.status('bank')}
               value={bankId}
               onChange={setBankId}
-              placeholder="选择对私账户"
+              placeholder="选择个人账户"
               aria-label="我方付款账户"
               options={accounts.map((a) => ({
                 value: a.id,
                 label: <BankAccountLabel account={a} name />,
               }))}
-              notFoundContent="没有人民币对私账户，请先在「收款账户」里添加"
+              notFoundContent={
+                accountsError ? (
+                  <ErrorState
+                    compact
+                    message={`付款账户没能加载：${accountsError}`}
+                    onRetry={() => setRetry((n) => n + 1)}
+                  />
+                ) : (
+                  '没有人民币个人账户，请先在「资金账户」里添加'
+                )
+              }
             />
             {errs.error('bank')}
           </div>

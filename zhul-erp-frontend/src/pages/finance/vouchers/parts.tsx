@@ -1,10 +1,11 @@
 import { App, Button, Drawer, Input, Skeleton, Table, Tabs } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
+import { liveRequests } from '@/utils/liveRequests';
 import {
   CATEGORIES,
   type VoucherAccount,
@@ -67,7 +68,7 @@ export const useVoucherExport = (
               ...((err.detail?.items as string[] | undefined) ?? []),
               ...(
                 (err.detail?.accounts as { label: string }[] | undefined) ?? []
-              ).map((x) => `公司账户「${x.label}」`),
+              ).map((x) => `资金账户「${x.label}」`),
             ];
             modal.confirm({
               title: `还不能导出 ${month}`,
@@ -219,20 +220,27 @@ export const AccountDrawer: React.FC<{
     {},
   );
   const [saving, setSaving] = useState(false);
+  /** 取数失败：抽屉里写原因加重试，不一直停在骨架屏，也不弹带接口路径的提示（UI-139 第 6 批 C6） */
+  const [loadError, setLoadError] = useState<string>();
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
+    const { live, cancel } = liveRequests();
     setTab('accounts');
     setAccounts(undefined);
     setSuppliers(undefined);
     setBanks(undefined);
     setCustomers(undefined);
-    Promise.all([
-      voucherApi.accounts(),
-      voucherApi.suppliers(),
-      voucherApi.bankAccounts(),
-      voucherApi.customers(),
-    ])
+    setLoadError(undefined);
+    live(
+      Promise.all([
+        voucherApi.accounts(),
+        voucherApi.suppliers(),
+        voucherApi.bankAccounts(),
+        voucherApi.customers(),
+      ]),
+    )
       .then(([a, s, b, c]) => {
         setBanks(b);
         setBankForm(
@@ -261,8 +269,10 @@ export const AccountDrawer: React.FC<{
           Object.fromEntries(s.map((x) => [x.supplierId, x.partnerCode ?? ''])),
         );
       })
-      .catch((e) => message.error(readBizError(e).message));
-  }, [open, message]);
+      .catch((e) => setLoadError(readBizError(e).message));
+    return cancel;
+    // retry 只用来触发重新取数
+  }, [open, retry]);
 
   const groups = useMemo(() => {
     const out: { group: string; items: VoucherAccount[] }[] = [];
@@ -374,7 +384,12 @@ export const AccountDrawer: React.FC<{
         </div>
       }
     >
-      {loading ? (
+      {loadError ? (
+        <ErrorState
+          message={`科目设置没能加载：${loadError}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      ) : loading ? (
         <Skeleton active paragraph={{ rows: 10 }} />
       ) : (
         <Tabs // lint-ui-ignore page-tabs: 科目设置抽屉里的分区页签
@@ -471,7 +486,7 @@ export const AccountDrawer: React.FC<{
               key: 'banks',
               label: (
                 <span>
-                  公司账户
+                  资金账户
                   {missingBanks > 0 && (
                     <span
                       style={{
@@ -497,7 +512,7 @@ export const AccountDrawer: React.FC<{
                       marginBottom: 12,
                     }}
                   >
-                    每个公司账户对应一个 T+ 科目，收付款凭证按账户取科目
+                    每个资金账户对应一个 T+ 科目，收付款凭证按账户取科目
                   </div>
                   {[...(banks ?? [])]
                     .sort(
@@ -510,9 +525,13 @@ export const AccountDrawer: React.FC<{
                       const v = bankForm[key];
                       const empty = !v.code.trim();
                       const personal = b.accountType === 2;
-                      const title = personal
-                        ? `${b.accountName} · ${b.bankName}`
-                        : b.bankName;
+                      const platform = b.payChannel === 4;
+                      // 资金账户三类（openspec fund-accounts）：平台账户写名称，个人写户名与银行
+                      const title = platform
+                        ? b.label
+                        : personal
+                          ? `${b.accountName} · ${b.bankName}`
+                          : b.bankName;
                       return (
                         <div
                           key={key}
@@ -549,8 +568,20 @@ export const AccountDrawer: React.FC<{
                                 {title}
                               </span>
                               <span style={{ flex: 'none' }}>
-                                <Pill tone={personal ? 'purple' : 'blue'}>
-                                  {personal ? '对私' : '对公'}
+                                <Pill
+                                  tone={
+                                    platform
+                                      ? 'brown'
+                                      : personal
+                                        ? 'purple'
+                                        : 'blue'
+                                  }
+                                >
+                                  {platform
+                                    ? '平台'
+                                    : personal
+                                      ? '个人'
+                                      : '公司'}
                                 </Pill>
                               </span>
                               {empty && (
@@ -600,7 +631,7 @@ export const AccountDrawer: React.FC<{
                       );
                     })}
                   {(banks ?? []).length === 0 &&
-                    tableEmpty('还没有启用的公司账户', undefined, true)}
+                    tableEmpty('还没有启用的资金账户', undefined, true)}
                 </div>
               ),
             },

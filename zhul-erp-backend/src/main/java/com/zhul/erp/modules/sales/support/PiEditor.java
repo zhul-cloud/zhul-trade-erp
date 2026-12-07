@@ -133,15 +133,15 @@ public class PiEditor {
             v.setBankAccountId(null);
             v.setBankAccountJson(null);
         } else if (!req.getBankAccountId().equals(v.getBankAccountId())) {
-            BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
-            if (!bank.getCurrencyCode().equals(pi.getCurrencyCode())) {
-                throw new BizException("收款账户币种（" + bank.getCurrencyCode() + "）与 PI 币种（" + pi.getCurrencyCode() + "）不同");
+            BankAccountDO bank = bankAccountService.requirePiAccount(req.getBankAccountId());
+            if (!bankAccountService.supports(bank.getId(), pi.getCurrencyCode())) {
+                throw new BizException("「" + BankAccountService.label(bank) + "」没有 PI 的币种 " + pi.getCurrencyCode());
             }
-            if (!Objects.equals(bank.getBusinessUnitId(), pi.getBusinessUnitId())) {
-                throw new BizException("只能选择本事业部的收款账户");
+            if (!bankAccountService.covers(bank.getId(), pi.getBusinessUnitId())) {
+                throw new BizException("只能选择本事业部适用的收款账户");
             }
             v.setBankAccountId(bank.getId());
-            v.setBankAccountJson(store.toJson(PiDefaults.bankSnapshot(bank)));
+            v.setBankAccountJson(store.toJson(PiDefaults.bankSnapshot(bank, pi.getCurrencyCode())));
         }
         v.setDiscountType(req.getDiscountType() == null ? SalesConstants.DISCOUNT_NONE : req.getDiscountType());
         v.setDiscountValue(req.getDiscountValue() == null || v.getDiscountType() == SalesConstants.DISCOUNT_NONE

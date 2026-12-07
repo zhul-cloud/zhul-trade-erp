@@ -398,6 +398,7 @@ const PaymentRecords: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={() => apply({})}
         onReset={() => {
           const f = initial();
@@ -508,6 +509,7 @@ const PaymentRecords: React.FC = () => {
               { value: METHOD.COMPANY, label: '公司对公' },
               { value: METHOD.ADVANCE, label: '员工垫付' },
               { value: METHOD.PRIVATE, label: '私对私' },
+              { value: METHOD.DEDUCT, label: '账户扣款' },
             ]}
           />
         </FilterField>

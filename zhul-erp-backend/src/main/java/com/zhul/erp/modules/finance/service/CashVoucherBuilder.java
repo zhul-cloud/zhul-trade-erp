@@ -64,6 +64,7 @@ public class CashVoucherBuilder {
     private final FxSettlementAllocationMapper allocationMapper;
     private final CustomerRefundMapper refundMapper;
     private final BankAccountMapper bankAccountMapper;
+    private final com.zhul.erp.modules.system.repository.FundAccountCurrencyMapper currencyMapper;
     private final JdbcTemplate jdbc;
 
     /** 不生成凭证的单据（一个事件一行；作废事件金额为负） */
@@ -125,6 +126,8 @@ public class CashVoucherBuilder {
         final List<Skipped> skipped = new ArrayList<>();
         final Map<Integer, BigDecimal> totals = new LinkedHashMap<>();
         final Map<Integer, BankAccountDO> banks = new HashMap<>();
+        /** 资金账户的币种（多币种账户） */
+        final Map<Integer, java.util.Set<String>> currencies = new HashMap<>();
         /** 客户 ID 写在应收分录上，名称最后统一查 */
         final Map<VoucherDraft, Long> customerOf = new HashMap<>();
 
@@ -136,6 +139,9 @@ public class CashVoucherBuilder {
             VoucherRules.CASH_CATEGORIES.forEach(k -> totals.put(k, BigDecimal.ZERO.setScale(2)));
             bankAccountMapper.selectList(new LambdaQueryWrapper<BankAccountDO>().eq(BankAccountDO::getTenantId, tenant))
                     .forEach(b -> banks.put(b.getId(), b));
+            currencyMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.system.entity.FundAccountCurrencyDO>()
+                            .eq(com.zhul.erp.modules.system.entity.FundAccountCurrencyDO::getTenantId, tenant))
+                    .forEach(x -> currencies.computeIfAbsent(x.getAccountId(), k -> new java.util.HashSet<>()).add(x.getCurrencyCode()));
         }
 
         boolean inMonth(LocalDate d) {
@@ -171,10 +177,12 @@ public class CashVoucherBuilder {
                     CNY.equals(currency) ? amount : orig, amount, voided));
         }
 
-        /** 公司账户分录：账户币种与单据币种相同时记单据原币与汇率，账户为人民币时原币就是人民币 */
+        /** 公司账户分录：账户有单据币种时记单据原币与汇率，否则按人民币记（原币就是人民币） */
         void bankLine(VoucherDraft d, Integer accountId, int side, String docCurrency, BigDecimal orig, BigDecimal cny) {
             BankAccountDO b = accountId == null ? null : banks.get(accountId);
-            String currency = b == null || b.getCurrencyCode() == null ? docCurrency : b.getCurrencyCode();
+            java.util.Set<String> own = accountId == null ? java.util.Set.of() : currencies.getOrDefault(accountId, java.util.Set.of());
+            String currency = b == null ? docCurrency : own.contains(docCurrency) ? docCurrency
+                    : own.contains(CNY) ? CNY : b.getCurrencyCode() == null ? docCurrency : b.getCurrencyCode();
             BigDecimal o = CNY.equals(currency) && !CNY.equals(docCurrency) ? cny : orig;
             d.add(VoucherRules.BANK, VoucherRules.PARTNER_ACCOUNT, accountId == null ? null : accountId.longValue(),
                     accountLabel(b), side, currency, o, cny);
@@ -185,6 +193,9 @@ public class CashVoucherBuilder {
     static String accountLabel(BankAccountDO b) {
         if (b == null) {
             return "";
+        }
+        if (!nz(b.getAlias()).isEmpty()) {
+            return (b.getAlias().trim() + " " + BankAccountService.mask(b.getAccountNo())).trim();
         }
         String bank = (nz(b.getBankName()) + " " + nz(b.getCurrencyCode()) + " " + BankAccountService.mask(b.getAccountNo())).trim();
         return Objects.equals(b.getAccountType(), 2) && !nz(b.getAccountName()).isEmpty() ? b.getAccountName() + " · " + bank : bank;

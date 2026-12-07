@@ -43,6 +43,13 @@ const TIERS: Record<number, { label: string; tone: 'gray' | 'mute' }> = {
   3: { label: '长尾', tone: 'mute' },
 };
 
+/**
+ * 依据里的资料包内部编号（「资料包S01 」「资料包F04 」）不给用户看，只留资料名称（UI-139 第 6 批 C17）。
+ * 后端把编号换成名称时连前缀一起去掉之后，这里就不再命中。
+ */
+const basisText = (basis: string) =>
+  basis.replace(/资料包\s*[A-Z]\d+\s*/g, '').trim();
+
 /** 关键词库：本公司这个型号的关键词总库，按档位、库内顺序，标出选用平台与没被选用的词 */
 const KeywordLibrary: React.FC<{ data: ProductContent }> = ({ data }) => {
   const { palette } = useAppTheme();
@@ -68,7 +75,7 @@ const KeywordLibrary: React.FC<{ data: ProductContent }> = ({ data }) => {
           {/* 依据由后端把资料包编号换成名称（S01 发布者、F01 项目），较长：单行省略，悬停看全文 */}
           {k.basis && (
             <div style={{ fontSize: 12, color: palette.mute }}>
-              <EllipsisText text={`依据：${k.basis}`} />
+              <EllipsisText text={`依据：${basisText(k.basis)}`} />
             </div>
           )}
         </span>

@@ -10,14 +10,13 @@ import {
   FilePlus,
   Pencil,
   Trash2,
-  Trophy,
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CountryText } from '@/components/CountryText';
-import { MoreActions, PageHeader } from '@/components/ListLayout';
+import { DocColumns } from '@/components/DocFields/DocPage';
+import { HelpTip, MoreActions, PageHeader } from '@/components/ListLayout';
 import { usePageTitle } from '@/components/PageTabs/hooks';
 import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
@@ -224,6 +223,9 @@ const OpportunityDetailPage: React.FC = () => {
   const next = idx >= 0 ? active[idx + 1] : undefined;
   const last = active[active.length - 1];
   const inValidStage = idx >= 0 && active[idx].countsAsValid;
+  const validName = active.find((s) => s.countsAsValid)?.name ?? '有效商机';
+  const stageName = (code: string) =>
+    active.find((s) => s.code === code)?.name ?? code;
   // 结束状态时，阶段条停在结束前的阶段
   const railIdx = isActive
     ? idx
@@ -240,11 +242,11 @@ const OpportunityDetailPage: React.FC = () => {
           onClick={() =>
             run(
               () => opportunityApi.changeStage(d.id, next.code),
-              `已推进到 ${next.code} ${next.name}`,
+              `已推进到「${next.name}」`,
             )
           }
         >
-          推进到 {next.code} {next.name}
+          推进到「{next.name}」
         </Button>
       )}
       {canRecord && (
@@ -279,6 +281,81 @@ const OpportunityDetailPage: React.FC = () => {
         {value || EMPTY}
       </div>
     </div>
+  );
+
+  const stageLogCard = (
+    <Card title="阶段记录">
+      <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {d.stageLogs.map((l, i) => {
+          const title =
+            l.action === 1
+              ? `登记商机（${l.toStageName}）`
+              : l.action === 4
+                ? `重新打开：${l.fromStageName} → ${l.toStageName}`
+                : l.action === 3 && l.fromStage === l.toStage
+                  ? `补填原因（${l.toStageName}）`
+                  : `${l.fromStageName} → ${l.toStageName}`;
+          return (
+            <li key={l.id} style={{ display: 'flex', gap: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  width: 12,
+                }}
+              >
+                <span
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: 5,
+                    marginTop: 5,
+                    background: i === 0 ? palette.link : palette.control,
+                  }}
+                />
+                {i < d.stageLogs.length - 1 && (
+                  <span
+                    style={{
+                      flex: 1,
+                      width: 2,
+                      background: palette.hairline,
+                      marginTop: 4,
+                    }}
+                  />
+                )}
+              </div>
+              <div style={{ paddingBottom: 18, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: palette.ink }}>
+                  {title}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: palette.mute,
+                    marginTop: 2,
+                  }}
+                >
+                  <UserName value={l.operator} /> ·{' '}
+                  {formatDateTime(l.createTime)}
+                </div>
+                {(l.reasonLabel || l.note) && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: palette.sub,
+                      marginTop: 4,
+                    }}
+                  >
+                    {[l.reasonLabel, l.note].filter(Boolean).join('：')}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
   );
 
   return (
@@ -340,7 +417,7 @@ const OpportunityDetailPage: React.FC = () => {
                       .filter((s) => s.code !== d.stageCode)
                       .map((s) => ({
                         key: `stage:${s.code}`,
-                        label: `${s.code} ${s.name}`,
+                        label: s.name,
                       })),
                   },
                 canDelete &&
@@ -398,7 +475,21 @@ const OpportunityDetailPage: React.FC = () => {
           title="这条商机从旧系统迁移，可以照常跟进；推进阶段、结束、重新打开、修改或从它创建询盘后，就成为普通商机。"
         />
       )}
-      <Card title="阶段" extra={actions} style={{ marginBottom: 20 }}>
+      {/* 阶段规则收进标题旁的帮助图标，不再常显 Callout 加一行灰字（UI-139 第 6 批 N4） */}
+      <Card
+        title={
+          <span
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            阶段
+            <HelpTip
+              title={`收款到账后系统自动赢单，不用手动标记。\n发 PI 后自动推进到「${last?.name ?? '最后阶段'}」；记跟进勾选「客户给了反馈 / 在谈条件」时自动推进到「${stageName('S5')}」「${stageName('S6')}」。\n可以前进或退回到任一阶段；还没到「${validName}」时没做成标记无效，之后标记输单。`}
+            />
+          </span>
+        }
+        extra={actions}
+        style={{ marginBottom: 20 }}
+      >
         {!isActive && (
           <div
             style={{
@@ -459,7 +550,7 @@ const OpportunityDetailPage: React.FC = () => {
                   {done && (
                     <CircleCheck size="1em" style={{ marginRight: 6 }} />
                   )}
-                  {s.code}
+                  第 {i + 1} 步
                 </div>
                 <div
                   style={{
@@ -477,29 +568,11 @@ const OpportunityDetailPage: React.FC = () => {
             );
           })}
         </div>
-        {isActive && (
-          <Callout icon={<Trophy size="1em" />} style={{ marginTop: 12 }}>
-            <b style={{ color: palette.ink }}>
-              收款到账后系统自动赢单，不用手动标记。
-            </b>{' '}
-            发 PI 后自动推进到 {last ? `${last.code} ${last.name}` : '最后阶段'}
-            ；记跟进勾选「客户给了反馈 / 在谈条件」自动推进到 S5 / S6。
-          </Callout>
-        )}
-        <div style={{ marginTop: 8, fontSize: 12, color: palette.mute }}>
-          可以前进或退回到任一阶段；S1、S2 没做成标记无效，S3 起标记输单。
-        </div>
       </Card>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 380px',
-          gap: 20,
-          alignItems: 'start',
-        }}
-      >
-        <div style={{ display: 'grid', gap: 20 }}>
+      {/* 两栏用公共 DocColumns（用户决定 7，UI-139 第 6 批） */}
+      <DocColumns side={stageLogCard}>
+        <div style={{ display: 'grid', gap: 16 }}>
           <Card
             title="客户与联系方式"
             extra={
@@ -661,80 +734,7 @@ const OpportunityDetailPage: React.FC = () => {
             )}
           </Card>
         </div>
-
-        <Card title="阶段记录">
-          <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {d.stageLogs.map((l, i) => {
-              const title =
-                l.action === 1
-                  ? `登记商机（${l.toStage} ${l.toStageName}）`
-                  : l.action === 4
-                    ? `重新打开：${l.fromStageName} → ${l.toStage} ${l.toStageName}`
-                    : l.action === 3 && l.fromStage === l.toStage
-                      ? `补填原因（${l.toStageName}）`
-                      : `${l.fromStage} ${l.fromStageName} → ${l.action === 3 ? l.toStageName : `${l.toStage} ${l.toStageName}`}`;
-              return (
-                <li key={l.id} style={{ display: 'flex', gap: 12 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      width: 12,
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: 5,
-                        marginTop: 5,
-                        background: i === 0 ? palette.link : palette.control,
-                      }}
-                    />
-                    {i < d.stageLogs.length - 1 && (
-                      <span
-                        style={{
-                          flex: 1,
-                          width: 2,
-                          background: palette.hairline,
-                          marginTop: 4,
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div style={{ paddingBottom: 18, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, color: palette.ink }}>
-                      {title}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: palette.mute,
-                        marginTop: 2,
-                      }}
-                    >
-                      <UserName value={l.operator} /> ·{' '}
-                      {formatDateTime(l.createTime)}
-                    </div>
-                    {(l.reasonLabel || l.note) && (
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: palette.sub,
-                          marginTop: 4,
-                        }}
-                      >
-                        {[l.reasonLabel, l.note].filter(Boolean).join('：')}
-                      </div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </Card>
-      </div>
+      </DocColumns>
 
       <RecordFollowupModal
         open={recording}

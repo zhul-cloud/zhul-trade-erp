@@ -15,6 +15,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Skeleton,
   Space,
   Tooltip,
   Tree,
@@ -30,13 +31,14 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { EmptyState } from '@/components/EmptyState';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { useBusy } from '@/utils/useBusy';
 import type { DeptItem } from './service';
 import {
@@ -144,7 +146,11 @@ const DeptPage: React.FC = () => {
   const access = useAccess();
 
   const [treeData, setTreeData] = useState<DeptItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  // 首次加载中：左栏骨架、右栏不先闪「请选择左侧部门」
+  const [loading, setLoading] = useState(true);
+  /** 部门树取失败：左栏写原因加重试，不说成「暂无部门数据」（UI-139 第 6 批 C6） */
+  const [treeError, setTreeError] = useState<string>();
+  const latestTree = useLatestRequest();
   const [keyword, setKeyword] = useState('');
   const [expandedKeys, setExpandedKeys] = useState<number[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -181,6 +187,37 @@ const DeptPage: React.FC = () => {
   useEffect(() => {
     if (flatList.length > 0 && !selectedDept) setSelectedId(flatList[0].id);
   }, [flatList, selectedDept]);
+  // 选中部门时先取删除检查：有子部门或用户时「删除」直接置灰写原因，不等点了才提示（UI-139 第 6 批 C8）。
+  // 口径同后端 delete-check；没取到时（请求中、失败）删除仍可点，点击时照旧再查一次
+  const [deleteBlock, setDeleteBlock] = useState<{
+    id: number;
+    reason?: string;
+  }>();
+  // 依赖选中的部门对象：树重新加载（增删子部门、调整后）时重新检查
+  useEffect(() => {
+    if (!canDelete || !selectedDept) return;
+    const id = selectedDept.id;
+    let alive = true;
+    getDeptDeleteCheck(id)
+      .then((c) => {
+        if (!alive) return;
+        setDeleteBlock({
+          id,
+          reason:
+            c.childCount > 0
+              ? `下面还有 ${c.childCount} 个子部门，先删除或迁走`
+              : c.userCount > 0
+                ? `已分配 ${c.userCount} 名用户，先在用户管理里调走`
+                : undefined,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [canDelete, selectedDept]);
+  const deleteReason =
+    deleteBlock?.id === selectedDept?.id ? deleteBlock?.reason : undefined;
   /** 选中部门所在的事业部（自身或最近的上级），以及下级里是否已有事业部（事业部不能嵌套） */
   const unitInfo = useMemo(() => {
     if (!selectedDept) return { unit: null as DeptItem | null, nested: false };
@@ -204,13 +241,18 @@ const DeptPage: React.FC = () => {
   const antdTreeData = useMemo(() => toAntdTree(displayTree), [displayTree]);
 
   const loadTree = async () => {
+    const current = latestTree();
     setLoading(true);
+    setTreeError(undefined);
     try {
       const data = await getDeptTree();
+      if (!current()) return;
       setTreeData(data);
       setExpandedKeys(flattenParentKeys(data));
+    } catch (e) {
+      if (current()) setTreeError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -492,7 +534,11 @@ const DeptPage: React.FC = () => {
               </Tooltip>
             )}
           </div>
-          {!loading && treeData.length === 0 ? (
+          {treeError ? (
+            <ErrorState compact message={treeError} onRetry={loadTree} />
+          ) : loading && treeData.length === 0 ? (
+            <Skeleton active paragraph={{ rows: 6 }} title={false} />
+          ) : !loading && treeData.length === 0 ? (
             <EmptyState title="暂无部门数据" />
           ) : !loading && displayTree.length === 0 ? (
             <EmptyState kind="noResult" title="未找到相关部门" />
@@ -547,6 +593,7 @@ const DeptPage: React.FC = () => {
                       label: '删除',
                       icon: <Trash2 size={16} />,
                       danger: true,
+                      disabledReason: deleteReason,
                     },
                   ]}
                   onClick={(key) =>
@@ -669,7 +716,7 @@ const DeptPage: React.FC = () => {
                   </Button>
                 )}
             </div>
-          ) : (
+          ) : loading || treeError ? null : (
             <EmptyState title="请选择左侧部门查看详情" />
           )}
         </div>

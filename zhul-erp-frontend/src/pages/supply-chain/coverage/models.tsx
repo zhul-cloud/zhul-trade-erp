@@ -27,6 +27,7 @@ import {
 } from '../service';
 import { auditColumns } from '@/components/UserName';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { keepIfSame } from '@/utils/keepIfSame';
 
 /** 列表筛选与页码放在一起：改筛选和回到第 1 页一次完成，不会先按旧页码多发一次请求（audit UI-090） */
 interface Filters {
@@ -71,7 +72,9 @@ const CoverageModelsPage: React.FC = () => {
   /** 从其他页面返回时加 1，静默重取列表与分布（audit UI-055） */
   const [tick, setTick] = useState(0);
   useOnReactivate(() => setTick((n) => n + 1));
-  const change = (patch: Partial<Filters>) => setF((o) => ({ ...o, ...patch, page: 1 }));
+  // 即查时覆盖状态改了自己就生效，FilterCard 再调一次时条件没变不重复取数
+  const change = (patch: Partial<Filters>) =>
+    setF((o) => keepIfSame(o, { ...o, ...patch, page: 1 }));
 
   // 地址变了（从矩阵另一个格子进来）按新地址重置筛选
   const firstUrl = useRef(true);
@@ -165,7 +168,7 @@ const CoverageModelsPage: React.FC = () => {
         !d.channelCount ? (
           '—'
         ) : d.channelCount === 1 ? (
-          <span style={{ color: palette.info }}>
+          <span style={{ color: palette.infoInk }}>
             <GitBranch size="1em" /> 单一渠道
           </span>
         ) : (
@@ -223,6 +226,7 @@ const CoverageModelsPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={() =>
           change({
             priority: draft.priority,

@@ -39,6 +39,8 @@ import { readSheets, type SheetData } from './excel';
 export const DOC_FILE_ACCEPT =
   '.jpg,.jpeg,.png,.webp,.mp4,.mov,.pdf,.xlsx,.xls';
 export const DOC_FILE_MAX = 20;
+/** 单据备注最多字数 */
+const REMARK_MAX = 500;
 
 export const isExcel = (name: string) => /\.xlsx?$/i.test(name);
 
@@ -536,11 +538,15 @@ export const DocFilesCard: React.FC<{
   const uploadable = list.filter(canUpload);
   const uploadEntry =
     uploadable.length === 1 ? (
-      <Tooltip title={uploadHint(uploadable[0])}>
+      // 支持格式说明键盘聚焦时也显示，与 ReasonButton、HelpTip 一致
+      <Tooltip title={uploadHint(uploadable[0])} trigger={['hover', 'focus']}>
         <span>
           {uploadOf(
             uploadable[0],
-            <a>{uploadText(groups ? uploadable[0].label : '')}</a>,
+            // 真按钮：原来的 <a> 没有 href，键盘到不了（UI-139 第 6 批 N2，出库详情 P1）
+            <Button type="link" size="small" style={{ padding: 0 }}>
+              {uploadText(groups ? uploadable[0].label : '')}
+            </Button>,
           )}
         </span>
       </Tooltip>
@@ -574,7 +580,9 @@ export const DocFilesCard: React.FC<{
                 ?.click(),
           }}
         >
-          <a>{uploadText()}</a>
+          <Button type="link" size="small" style={{ padding: 0 }}>
+            {uploadText()}
+          </Button>
         </Dropdown>
       </>
     ) : (
@@ -625,13 +633,24 @@ export const DocFilesCard: React.FC<{
           <Input.TextArea
             autoFocus
             rows={3}
-            maxLength={500}
-            showCount
+            maxLength={REMARK_MAX}
             value={editing}
             onChange={(e) => setEditing(e.target.value)}
             aria-label="备注"
           />
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'end' }}>
+          {/* 字数放在按钮行左侧、和按钮同一行：antd 的 showCount 绝对定位在输入框下方，压在「保存」上约 13px（UI-139 第 6 批 C18，7 页实测） */}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span
+              aria-live="polite"
+              style={{
+                marginInlineEnd: 'auto',
+                fontSize: 12,
+                color: palette.mute,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {editing.length} / {REMARK_MAX}
+            </span>
             <Button size="small" onClick={() => setEditing(undefined)}>
               取消
             </Button>

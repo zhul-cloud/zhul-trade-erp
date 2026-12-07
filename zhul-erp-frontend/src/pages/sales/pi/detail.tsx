@@ -73,6 +73,7 @@ import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
   CardTitle,
   HelpTip,
+  moreMenuItems,
   PageHeader,
   Panel,
   STICKY_TABLE,
@@ -103,6 +104,7 @@ import {
   formatMoney,
   formatRate,
 } from '@/utils/format';
+import { coversUnit } from '@/utils/fundAccount';
 import { tableScrollX } from '@/utils/tableScroll';
 import { useBusy } from '@/utils/useBusy';
 import {
@@ -494,10 +496,10 @@ const PiDetail: React.FC = () => {
   const cur = pi?.currencyCode ?? 'USD';
   const rate = pi?.exchangeRate ?? 1;
   const [bu] = useBusinessUnits();
-  // 只能选本事业部的收款账户（spec system/bank-account）
-  const allBanks = useBankOptions(pi?.currencyCode);
+  // 只能选适用本事业部、填了收款信息的账户（spec system/bank-account、openspec fund-accounts）
+  const allBanks = useBankOptions(pi?.currencyCode, { pi: true });
   const banks = bu.enabled
-    ? allBanks.filter((b) => b.businessUnitId === pi?.businessUnitId)
+    ? allBanks.filter((b) => coversUnit(b, pi?.businessUnitId))
     : allBanks;
 
   useEffect(() => {
@@ -733,10 +735,14 @@ const PiDetail: React.FC = () => {
 
   const convert = () => setConvertOpen(true);
 
+  const receiptCount = pi.receipts.filter(
+    (r) =>
+      r.kind === KIND.RECEIPT && r.paymentMethod !== 'CREDIT' && r.status === 1,
+  ).length;
   const voidPi = () =>
     confirmDanger({
       title: '作废这张 PI？',
-      content: '作废后不能恢复，水单记录保留；已有到账记录的 PI 不能作废。',
+      content: '作废后不能恢复，水单记录保留。',
       okText: '作废',
       onOk: () => act(() => piApi.voidPi(pi.id), 'PI 已作废'),
     });
@@ -794,6 +800,8 @@ const PiDetail: React.FC = () => {
       label: string;
       icon: React.ReactNode;
       danger?: boolean;
+      /** 有权限但被业务条件挡住：置灰，原因写在名称下一行（UI-139 第 6 批 C8） */
+      disabledReason?: string;
       onClick: () => void;
     }[],
   ) =>
@@ -802,7 +810,7 @@ const PiDetail: React.FC = () => {
         trigger={['click']}
         placement="bottomRight"
         menu={{
-          items: items.map(({ onClick: _, ...it }) => it),
+          items: moreMenuItems(items.map(({ onClick: _, ...it }) => it)),
           onClick: ({ key }) => items.find((x) => x.key === key)?.onClick(),
         }}
       >
@@ -923,6 +931,10 @@ const PiDetail: React.FC = () => {
               label: '作废',
               icon: <Ban size={16} />,
               danger: true,
+              // 与后端 voidPi 同口径：有效的到账记录（不含水单、余额抵扣）挡住作废
+              disabledReason: receiptCount
+                ? `已有 ${receiptCount} 笔到账，不能作废；要作废先在下方收款记录里作废这些到账`
+                : undefined,
               onClick: voidPi,
             },
           ])}
@@ -1096,7 +1108,7 @@ const PiDetail: React.FC = () => {
         ) : (
           <div
             style={{
-              color: type === 3 ? palette.red : palette.mute,
+              color: type === 3 ? palette.redInk : palette.mute,
               fontSize: 13,
             }}
           >
@@ -1233,7 +1245,7 @@ const PiDetail: React.FC = () => {
             aria-label="收款账户"
           />,
           banks.length === 0
-            ? `请先在「业务设置 → 收款账户」中${bu.enabled ? '为本事业部' : ''}添加 ${cur} 账户，没有收款账户不能发送`
+            ? `请先在「业务设置 → 资金账户」中${bu.enabled ? '为本事业部' : ''}添加 ${cur} 账户，没有收款账户不能发送`
             : `默认取 ${cur} 默认收款账户；发送后不受账户修改影响`,
         )}
         {field(
@@ -1900,7 +1912,7 @@ const PiDetail: React.FC = () => {
         </span>
       </div>
       {creditError && (
-        <div style={{ fontSize: 12, color: palette.red, marginTop: 6 }}>
+        <div style={{ fontSize: 12, color: palette.redInk, marginTop: 6 }}>
           {creditError}
         </div>
       )}
@@ -2012,6 +2024,7 @@ const PiDetail: React.FC = () => {
       >
         <b style={{ color: palette.ink }}>整单折扣</b>
         <Segmented
+          aria-label="整单折扣"
           size="small"
           value={draft.discountType}
           onChange={(x) =>
@@ -2047,7 +2060,7 @@ const PiDetail: React.FC = () => {
           </span>
         )}
         {totals.discountError && (
-          <span style={{ color: palette.red, fontSize: 12, width: '100%' }}>
+          <span style={{ color: palette.redInk, fontSize: 12, width: '100%' }}>
             {totals.discountError}
           </span>
         )}
@@ -2059,7 +2072,7 @@ const PiDetail: React.FC = () => {
             padding: '10px 12px',
             borderRadius: 12,
             background: palette.infoSoft,
-            color: palette.info,
+            color: palette.infoInk,
             fontSize: 12,
           }}
         >
@@ -2158,7 +2171,7 @@ const PiDetail: React.FC = () => {
         </div>
       )}
       {shownCollection > 0 && (
-        <div style={{ fontSize: 12, color: palette.info, marginTop: 4 }}>
+        <div style={{ fontSize: 12, color: palette.infoInk, marginTop: 4 }}>
           其中代收 {formatAmount(shownCollection, cur)}，收齐后转入客户余额
         </div>
       )}
@@ -2307,7 +2320,10 @@ const PiDetail: React.FC = () => {
               label={
                 <>
                   实收人民币{' '}
-                  <HelpTip title="按每笔到账的汇率折算（已结汇的按结汇汇率，未结汇的按最近一次结汇汇率估算）" />
+                  <HelpTip
+                    heading="实收人民币"
+                    title="按每笔到账的汇率折算（已结汇的按结汇汇率，未结汇的按最近一次结汇汇率估算）"
+                  />
                 </>
               }
               value={formatAmount(pi.netAmountCny ?? 0, 'CNY')}
@@ -2536,7 +2552,7 @@ const PiDetail: React.FC = () => {
                         <button
                           type="button"
                           className="zhul-link"
-                          style={{ fontSize: 12, color: palette.red }}
+                          style={{ fontSize: 12, color: palette.redInk }}
                           onClick={() =>
                             confirmDanger({
                               title: '删除这张水单？',
@@ -2554,7 +2570,7 @@ const PiDetail: React.FC = () => {
                         <button
                           type="button"
                           className="zhul-link"
-                          style={{ fontSize: 12, color: palette.red }}
+                          style={{ fontSize: 12, color: palette.redInk }}
                           onClick={() => setVoidReceipt(r.id)}
                         >
                           作废
@@ -2629,7 +2645,7 @@ const PiDetail: React.FC = () => {
         showIcon
         icon={<TriangleAlert size="1em" />}
         style={{ marginBottom: 16 }}
-        title={`还没有 ${cur} 收款账户，PI 发送前需要选择收款账户（在「系统管理 → 收款账户」中维护）`}
+        title={`还没有 ${cur} 收款账户，PI 发送前需要选择收款账户（在「业务设置 → 资金账户」中维护）`}
       />
     )
   );
@@ -2656,7 +2672,7 @@ const PiDetail: React.FC = () => {
           style={{
             marginLeft: 'auto',
             fontSize: 12,
-            color: preview.loading ? palette.link : palette.green,
+            color: preview.loading ? palette.link : palette.greenInk,
           }}
         >
           {preview.loading
@@ -2985,6 +3001,7 @@ const PiDetail: React.FC = () => {
         }}
       />
       <ReasonModal
+        danger
         open={voidReceipt != null}
         title="作废这笔到账？"
         description="作废后不计入已到账，收款状态随之重算；记录保留并标为已作废。"

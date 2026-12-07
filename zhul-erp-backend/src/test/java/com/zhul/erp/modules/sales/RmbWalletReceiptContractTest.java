@@ -34,6 +34,7 @@ class RmbWalletReceiptContractTest extends SalesContractSupport {
         usdBank = jdbc.queryForObject("select min(id) from tenant_bank_account where tenant_id = 0 and currency_code = 'USD'", Integer.class);
         jdbc.update("insert into tenant_bank_account (tenant_id, account_type, pay_channel, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 2, 2, 'CNY', '支付宝', '张总', '13800008866', 0)");
+        syncFundAccounts();
         cnyWallet = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
     }
 
@@ -83,8 +84,10 @@ class RmbWalletReceiptContractTest extends SalesContractSupport {
         assertEquals("请填写实收人民币", fail(confirm(id, cnyWallet, "1000", null, null, false)).path("message").asText());
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'EUR', 'Deutsche Bank', 'Fouwell', '1234567890', 0)");
+        syncFundAccounts();
         int eur = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
-        assertTrue(fail(confirm(id, eur, "1000", null, null, false)).path("message").asText().startsWith("收款账户币种（EUR）与"));
+        String wrongCurrency = fail(confirm(id, eur, "1000", null, null, false)).path("message").asText();
+        assertTrue(wrongCurrency.contains("没有") && wrongCurrency.endsWith("的币种 USD，请换一个账户"), wrongCurrency);
 
         JsonNode pi = ok(confirm(id, cnyWallet, "1000", "7150", slip.path("id").asLong(), false));
         assertEquals(4, pi.path("receiptStatus").asInt(), "抵扣金额按 PI 币种计入，已到账");
@@ -169,6 +172,7 @@ class RmbWalletReceiptContractTest extends SalesContractSupport {
 
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'CNY', '招商银行', '基本户', '6225888866886688', 0)");
+        syncFundAccounts();
         int cnyBank = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
         Map<String, Object> s = new HashMap<>();
         s.put("settleDate", LocalDate.now().toString());

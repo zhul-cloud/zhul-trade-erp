@@ -13,7 +13,7 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Search, TriangleAlert, Undo2 } from 'lucide-react';
+import { TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
@@ -23,7 +23,7 @@ import { ellipsisRender } from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
-import { KeywordInput } from '@/components/FilterInputs';
+import { KeywordInput, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -38,7 +38,12 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { RowActions } from '@/components/RowActions';
-import { dateColumn, fillWidth, personColumn } from '@/components/TableColumns';
+import {
+  dateColumn,
+  fillWidth,
+  personColumn,
+  selectionLabels,
+} from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import {
@@ -597,6 +602,7 @@ const PendingTab: React.FC<{
           dataSource={shown}
           pagination={false}
           rowSelection={{
+            ...selectionLabels((r: AdvanceItem) => r.sourceNo),
             selectedRowKeys: selected,
             onChange: (keys) => setSelected(keys as string[]),
           }}
@@ -751,6 +757,7 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={search}
         onReset={() => {
           setKeyword('');
@@ -760,23 +767,16 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
         }}
       >
         <FilterField label="关键词" span={2}>
-          <Input
-            allowClear
-            prefix={<Search size={16} />}
+          <KeywordInput
             placeholder="报销单号、提交人"
-            aria-label="关键词"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onPressEnter={search}
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
-            placeholder="全部"
-            aria-label="状态"
+          <StatusSelect<number>
             value={status}
-            // 状态下拉切换后立即查询
             onChange={(v) => {
               setStatus(v);
               setPage(1);
@@ -846,9 +846,12 @@ const _ListTab: React.FC<{ refreshSignal: number }> = ({ refreshSignal }) => {
               ? {
                   selectedRowKeys: picked.map((r) => r.id),
                   preserveSelectedRowKeys: true,
-                  getCheckboxProps: (r) => ({
-                    disabled: r.status !== BX_STATUS.PENDING,
-                  }),
+                  ...selectionLabels(
+                    (r: Reimbursement) => r.reimburseNo,
+                    (r: Reimbursement) => ({
+                      disabled: r.status !== BX_STATUS.PENDING,
+                    }),
+                  ),
                   onChange: (_, list) => setPicked(list.filter(Boolean)),
                 }
               : undefined
@@ -899,6 +902,8 @@ const ReimbursementPage: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={tab}
         onChange={setTab}
         items={[

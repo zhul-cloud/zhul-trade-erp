@@ -187,6 +187,14 @@ const SalesReturnDetail: React.FC = () => {
       {/* 销售订单放关联单据卡，退货日期、负责人在页头说明行，基本信息不再重复（UI-139 C14） */}
       <InfoGrid
         items={[
+          // 退货原因取自售后单（原因 · 问题现象），备注写「同样问题」时看得懂（UI-139 第 6 批）
+          {
+            label: '退货原因',
+            value:
+              [r.reasonName, r.symptom].filter(Boolean).join(' · ') ||
+              undefined,
+            full: true,
+          },
           { label: '处理方式', value: r.handlingName },
           {
             label: '先退款',
@@ -383,6 +391,7 @@ const SalesReturnDetail: React.FC = () => {
         onDone={done}
       />
       <ReasonModal
+        danger
         open={dialog === 'void'}
         title={`作废 ${r.returnNo}`}
         description={

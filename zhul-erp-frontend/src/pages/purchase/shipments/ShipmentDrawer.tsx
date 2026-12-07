@@ -14,6 +14,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Check, Image, Info, List, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import CellAlert from '@/components/CellAlert';
 import FieldLabel from '@/components/FieldLabel';
 import { type Forwarder, forwarderApi } from '@/pages/logistics/service';
 import {
@@ -32,6 +33,7 @@ import {
 } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { liveRequests } from '@/utils/liveRequests';
+import { isFeeLikeModel } from '../calc';
 
 export const CARRIERS = [
   '顺丰',
@@ -111,7 +113,9 @@ const ShipmentDrawer: React.FC<{
             f.lines.map((l) => [
               l.poItemId,
               {
-                checked: l.quantity > 0,
+                // 新登记时像运费的行（DHL运费 × 1 这类）默认不勾选，不算进发货件数；修改时按原单（用户决定 11，UI-139 第 6 批）
+                checked:
+                  l.quantity > 0 && (!!shipmentId || !isFeeLikeModel(l.model)),
                 quantity: l.quantity || l.maxQuantity,
               },
             ]),
@@ -270,6 +274,7 @@ const ShipmentDrawer: React.FC<{
           <div style={{ marginBottom: 12 }}>
             <div style={{ color: palette.sub, marginBottom: 6 }}>发到哪里</div>
             <Segmented<'warehouse' | 'direct'>
+              aria-label="发到哪里"
               value={direct ? 'direct' : 'warehouse'}
               onChange={(v) => setDirect(v === 'direct')}
               options={[
@@ -434,6 +439,13 @@ const ShipmentDrawer: React.FC<{
                         palette.mute,
                         [l.brand, l.category].filter(Boolean).join(' · ') ||
                           '—',
+                      )}
+                      {isFeeLikeModel(l.model) && (
+                        <div>
+                          <CellAlert title="运费、快递费不是货，默认不勾选；确实要随货登记时再勾上。之后在采购订单把它移到「其他费用与优惠」">
+                            像运费，默认不发
+                          </CellAlert>
+                        </div>
                       )}
                     </div>
                     <span style={{ fontSize: 12, color: palette.mute }}>

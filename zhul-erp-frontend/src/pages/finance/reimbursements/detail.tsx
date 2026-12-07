@@ -11,7 +11,11 @@ import {
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import { DocFilesCard } from '@/components/DocFiles';
-import { MoreActions, PageHeader } from '@/components/ListLayout';
+import {
+  MoreActions,
+  PageHeader,
+  SummaryInline,
+} from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { partyColumn } from '@/components/TableColumns';
 import { UserName } from '@/components/UserName';
@@ -103,15 +107,13 @@ const ReimbursementDetail: React.FC = () => {
     },
   ];
 
-  const info = (
+  // 合计只在页头 SummaryInline 写一次；没付款前没有付款事实，不显示这张卡；付款后叫「付款信息」（UI-139 第 6 批 C14）
+  const info = (paid || bx.status === BX_STATUS.WITHDRAWN) && (
     <>
       {/* 报销人、项数、提交时间在页头说明行，付款单在关联单据卡，基本信息不再重复（UI-139 C14） */}
       <InfoGrid
+        title={paid ? '付款信息' : '基本信息'}
         items={[
-          {
-            label: '合计',
-            value: <b>{formatAmount(bx.totalAmount, 'CNY')}</b>,
-          },
           { label: '付款日期', value: bx.payDate, hidden: !paid },
           {
             label: '付款方式',
@@ -146,15 +148,7 @@ const ReimbursementDetail: React.FC = () => {
   const wideSections = (
     <>
       <Card style={{ padding: 20, marginBottom: 16 }}>
-        <SectionTitle
-          extra={
-            <span style={{ fontSize: 13, color: palette.sub }}>
-              合计 <b>{formatAmount(bx.totalAmount, 'CNY')}</b>
-            </span>
-          }
-        >
-          明细
-        </SectionTitle>
+        <SectionTitle>明细</SectionTitle>
         <Table<AdvanceItem>
           rowKey={keyOf}
           size="middle"
@@ -192,6 +186,12 @@ const ReimbursementDetail: React.FC = () => {
         }
         extra={
           <>
+            <SummaryInline
+              items={[
+                { label: '合计', value: bx.totalAmount, currency: 'CNY' },
+              ]}
+              style={{ marginRight: 12 }}
+            />
             {/* 撤回、撤销已付都会退回上一步，收进「更多」 */}
             <MoreActions
               items={[

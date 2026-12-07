@@ -8,6 +8,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -348,6 +349,7 @@ const RecordsTab: React.FC = () => {
     <div>
       {summary.length > 0 && <SummaryBar items={summary.map(summaryItem)} />}
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setDraft(initial());
@@ -398,9 +400,7 @@ const RecordsTab: React.FC = () => {
               />
             </FilterField>
             <FilterField label="结汇状态">
-              <Select
-                allowClear
-                placeholder="全部"
+              <StatusSelect<number>
                 aria-label="结汇状态"
                 value={draft.settleStatus}
                 onChange={(v) => setDraft({ ...draft, settleStatus: v })}

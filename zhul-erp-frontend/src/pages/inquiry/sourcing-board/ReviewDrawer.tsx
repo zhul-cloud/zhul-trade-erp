@@ -542,7 +542,7 @@ const ReviewDrawer: React.FC<{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 6,
-                      color: palette.red,
+                      color: palette.redInk,
                       fontSize: 12,
                     }}
                   >
@@ -625,7 +625,7 @@ const ReviewDrawer: React.FC<{
               }}
             />
             {reasonError && (
-              <span style={{ color: palette.red, fontSize: 12 }}>
+              <span style={{ color: palette.redInk, fontSize: 12 }}>
                 {reasonError}
               </span>
             )}

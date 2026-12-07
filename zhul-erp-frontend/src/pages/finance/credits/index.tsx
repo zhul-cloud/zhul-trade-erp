@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CustomerSubLine } from '@/components/DocFields';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -32,7 +32,7 @@ import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount, formatMoney } from '@/utils/format';
-import { liveRequests } from '@/utils/liveRequests';
+import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { AdjustModal, WithdrawModal } from './CreditModals';
@@ -100,7 +100,6 @@ const summaryItems = (s: CreditSummary): SummaryItem[] => [
 
 /** 财务管理 → 余额管理（spec finance/customer-credit） */
 const CreditPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canAdjust = !!access['finance:credit:adjust'];
@@ -126,7 +125,12 @@ const CreditPage: React.FC = () => {
     unitId?: number;
   }>();
 
+  /** 取失败的原因：主卡里显示原因加重试，不当成「还没有客户余额」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
+    setError(undefined);
     try {
       const [res, s] = await Promise.all([
         creditApi.page({
@@ -139,14 +143,17 @@ const CreditPage: React.FC = () => {
         }),
         creditApi.summary(),
       ]);
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setSummary(s);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
       setRows([]);
+      setTotal(0);
+      setError(readBizError(e).message);
     }
-  }, [page, pageSize, query, currency, unitId, showAll, message]);
+  }, [page, pageSize, query, currency, unitId, showAll, latest]);
 
   useEffect(() => {
     load();
@@ -309,7 +316,12 @@ const CreditPage: React.FC = () => {
     setPage(1);
   };
   const empty =
-    rows !== null && rows.length === 0 && !query && !currency && !unitId;
+    !error &&
+    rows !== null &&
+    rows.length === 0 &&
+    !query &&
+    !currency &&
+    !unitId;
 
   return (
     <div>
@@ -341,6 +353,7 @@ const CreditPage: React.FC = () => {
         <>
           <Form form={form} component={false}>
             <FilterCard
+              instant
               onSearch={search}
               onReset={() => {
                 form.resetFields();
@@ -391,7 +404,7 @@ const CreditPage: React.FC = () => {
           </Form>
           <MainCard
             // 结果数交给 MainCard：第一次加载中不显示「共 0 条」，带千分位（UI-139 harden）
-            count={total}
+            count={error ? undefined : total}
             loading={rows === null}
             left={
               <HelpTip
@@ -424,6 +437,15 @@ const CreditPage: React.FC = () => {
                 loading={rows === null}
                 columns={columns}
                 dataSource={rows ?? []}
+                locale={{
+                  emptyText: listEmpty({
+                    error,
+                    onRetry: load,
+                    filtered: true,
+                    keyword: query,
+                    noun: '客户余额',
+                  }),
+                }}
                 scroll={{ x: tableScrollX(columns) }}
                 onRow={(a) => ({ onDoubleClick: () => setViewing(a) })}
                 pagination={{
@@ -567,6 +589,7 @@ export const ReconTab: React.FC<{
   return (
     <>
       <FilterCard
+        instant
         onSearch={() => {
           setMonth(draft.month);
           setCurrency(draft.currency);

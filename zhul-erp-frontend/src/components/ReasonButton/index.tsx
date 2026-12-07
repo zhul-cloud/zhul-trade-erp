@@ -16,8 +16,9 @@ export const ReasonButton: React.FC<
 > = ({ disabledReason, ...rest }) => {
   if (!disabledReason) return <Button {...rest} />;
   return (
+    // 悬停和键盘聚焦都弹出原因（UI-139 第 6 批 N2：antd Tooltip 默认只响应悬停，键盘用户看不到）
     // lint-ui-ignore disabled-reason: 本组件就是这条规则要求的正确写法（外层 span 可聚焦、读屏念原因）
-    <Tooltip title={disabledReason}>
+    <Tooltip title={disabledReason} trigger={['hover', 'focus']}>
       {/* 置灰按钮收不到焦点，外层要能聚焦，键盘用户才能读到原因（写法同销售订单「客户已收货」） */}
       {/* zhul-reason-btn：弹窗页脚等靠「.ant-btn + .ant-btn」排间距的容器，在全局样式里补上同样的间距 */}
       <span

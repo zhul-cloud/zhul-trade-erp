@@ -141,6 +141,7 @@ export const CompanyMediaCard: React.FC<{
       ) : (
         <>
           <Segmented
+            aria-label="素材分组"
             value={group}
             onChange={(v) => setGroup(v as number)}
             options={GROUPS.map((g) => ({

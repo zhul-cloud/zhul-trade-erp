@@ -450,7 +450,7 @@ public class CustomerServiceImpl implements CustomerService {
         c.setCreditLimit(req.getCreditLimit());
         c.setCreditCurrency(req.getCreditCurrency());
         c.setShippingMethod(orUnset(req.getShippingMethod()));
-        c.setDestinationPort(text(req.getDestinationPort()));
+        c.setDestinationPort(destination(req.getIncoterm(), req.getIncotermPlace(), req.getDestinationPort()));
     }
 
     /** 规范化名称 + 国家查重，不受数据权限限制；命中时只透露负责人姓名 */
@@ -844,7 +844,8 @@ public class CustomerServiceImpl implements CustomerService {
                 c.getPaymentDays() == null ? "" : String.valueOf(c.getPaymentDays()),
                 // 金额以字符串写入，避免经过 double
                 c.getCreditLimit() == null ? "" : c.getCreditLimit().toPlainString(), c.getCreditCurrency(),
-                label(CustomerConstants.SHIPPING_LABELS, c.getShippingMethod(), ""), c.getDestinationPort(),
+                label(CustomerConstants.SHIPPING_LABELS, c.getShippingMethod(), ""),
+                destination(c.getIncoterm(), c.getIncotermPlace(), c.getDestinationPort()),
                 Objects.equals(c.getStatus(), 1) ? "启用" : "禁用", c.getRemark(),
                 c.getCreateTime() == null ? "" : c.getCreateTime().format(TIME_FMT), c.getCreateBy(),
                 c.getUpdateTime() == null ? "" : c.getUpdateTime().format(TIME_FMT), c.getUpdateBy()
@@ -1155,6 +1156,17 @@ public class CustomerServiceImpl implements CustomerService {
 
     private static int orUnset(Integer value) {
         return value != null ? value : CustomerConstants.UNSET;
+    }
+
+    /**
+     * 客户的目的港：C、D 组术语（CFR、CIF、CPT、CIP、DAP、DPU、DDP）的地点就是目的港，其余用单独填的目的港。
+     * 与前端 customer/constants.ts 的 defaultDestination 同一规则（2026-12-05 用户决定 10，UI-139 第 6 批）；
+     * 保存时按它写库，导出时也按它取，库里的旧值要等下次保存才覆盖，导出和页面先一致。
+     */
+    static String destination(String incoterm, String incotermPlace, String destinationPort) {
+        boolean placeIsDestination = incoterm != null && !incoterm.isEmpty()
+                && (incoterm.charAt(0) == 'C' || incoterm.charAt(0) == 'D');
+        return text(placeIsDestination ? incotermPlace : destinationPort);
     }
 
     private static String text(String value) {

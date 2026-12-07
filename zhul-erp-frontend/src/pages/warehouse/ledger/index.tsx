@@ -148,7 +148,18 @@ const LedgerPage: React.FC = () => {
     }
   }, [queryKey, page, pageSize, view]);
 
-  /** 切换视图：记在地址里，返回本页时保持 */
+  /** 视图和条件记在地址里，返回本页、刷新时保持（切换视图、改条件都写，UI-139 第 6 批） */
+  const writeUrl = (v: View, next: Filters) => {
+    const u = new URLSearchParams({
+      view: v,
+      month: next.month.format('YYYY-MM'),
+    });
+    if (next.warehouseId) u.set('warehouseId', String(next.warehouseId));
+    if (v === 'detail' && next.categoryId != null)
+      u.set('categoryId', String(next.categoryId));
+    history.replace(`${location.pathname}?${u.toString()}`);
+  };
+  /** 切换视图 */
   const switchView = (v: View, categoryId?: number) => {
     const next = {
       ...filters,
@@ -158,14 +169,7 @@ const LedgerPage: React.FC = () => {
     setFilters(next);
     form.setFieldsValue({ categoryId: next.categoryId });
     setPage(1);
-    const u = new URLSearchParams({
-      view: v,
-      month: next.month.format('YYYY-MM'),
-    });
-    if (next.warehouseId) u.set('warehouseId', String(next.warehouseId));
-    if (v === 'detail' && next.categoryId != null)
-      u.set('categoryId', String(next.categoryId));
-    history.replace(`${location.pathname}?${u.toString()}`);
+    writeUrl(v, next);
   };
   useEffect(() => {
     load();
@@ -290,15 +294,19 @@ const LedgerPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         form={form}
         initialValues={initial()}
         onSearch={(v) => {
-          setFilters(v as unknown as Filters);
+          const next = v as unknown as Filters;
+          setFilters(next);
           setPage(1);
+          writeUrl(view, next);
         }}
         onReset={() => {
           setFilters(initial());
           setPage(1);
+          writeUrl(view, initial());
         }}
       >
         <FilterField label="月份">

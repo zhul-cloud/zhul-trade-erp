@@ -4,7 +4,7 @@ import { DatePicker, Form, Input, Select, Table, Tag } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { hasFilter, listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -262,6 +262,7 @@ const PriceHistoryPage: React.FC = () => {
       <PageHeader help={HELP.page} />
       <Form form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();
@@ -381,12 +382,18 @@ const PriceHistoryPage: React.FC = () => {
             loading={loading}
             expandable={{ expandedRowRender: expanded }}
             locale={{
-              emptyText: tableEmpty(
-                filters.model || filters.brand
-                  ? '没有找到这个型号的历史价格，需要询价'
-                  : '还没有询价记录，采购提交回价后会出现在这里',
+              // 任何条件生效时都按「无结果」写，只有完全没条件才是首次使用（UI-139 第 6 批 C5）；
+              // 型号框是关键词：填了才写「没有找到「…」」，只按品牌等筛时写「换个条件」（复审：原来只按品牌也说「这个型号还没询过价」）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: hasFilter(filters),
+                keyword: filters.model,
+                noun: '询价记录',
+                empty: {
+                  title: '还没有询价记录',
+                  description: '采购提交回价后会出现在这里',
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

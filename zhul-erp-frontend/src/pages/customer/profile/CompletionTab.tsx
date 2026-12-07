@@ -145,7 +145,7 @@ const Choice: React.FC<{
           </button>
         ))}
         {suggestedStars ? (
-          <span style={{ fontSize: 12, color: palette.info }}>
+          <span style={{ fontSize: 12, color: palette.infoInk }}>
             背调建议 {suggestedStars} 星
           </span>
         ) : null}
@@ -359,7 +359,7 @@ const Queue: React.FC<{
                   style={{
                     padding: '0 6px',
                     borderRadius: 6,
-                    color: palette.info,
+                    color: palette.infoInk,
                     background: palette.infoSoft,
                   }}
                 >
@@ -682,7 +682,7 @@ const Wizard: React.FC<{
                     padding: '1px 8px',
                     borderRadius: 6,
                     fontSize: 12,
-                    color: palette.info,
+                    color: palette.infoInk,
                     background: palette.infoSoft,
                   }}
                 >
@@ -800,7 +800,7 @@ const Wizard: React.FC<{
                   {i.contact && w.contactName ? ` · ${w.contactName}` : ''}
                 </span>
                 {i.askedDays != null && (
-                  <span style={{ fontSize: 12, color: palette.info }}>
+                  <span style={{ fontSize: 12, color: palette.infoInk }}>
                     {i.askedByName} 已问 {i.askedDays} 天
                   </span>
                 )}

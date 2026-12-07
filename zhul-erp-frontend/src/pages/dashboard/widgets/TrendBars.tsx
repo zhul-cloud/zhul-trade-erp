@@ -15,7 +15,8 @@ const PLOT_TOP = 18;
 /**
  * 工作台的趋势柱图（老板主角卡、报价转化、近 30 天回价共用，UI-108）：虚线网格与纵轴刻度，
  * 往期用图表浅色、只亮一根（默认最后一根，D31）并在柱顶写数；0 画 2px 短柱（表示 0，不是缺数据）。
- * 全为 0 时只留基线，柱区写 emptyText。高度随父容器（至少 minHeight），父级用 flex 撑满卡片。
+ * 全为 0 时只留基线，柱区写 emptyText；比率（zeroIsValue）的 0% 本身是答案，照常画刻度和 0 的短柱。
+ * 高度随父容器（至少 minHeight），父级用 flex 撑满卡片。
  */
 const TrendBars: React.FC<{
   labels: string[];
@@ -28,7 +29,10 @@ const TrendBars: React.FC<{
   tips?: string[];
   /** 读屏：图的名称，如「近 12 个月成交额」 */
   name: string;
-  emptyText: string;
+  /** 全为 0 时柱区写的话；可以带下一步按钮（如「看近 30 天」） */
+  emptyText: React.ReactNode;
+  /** 0 本身是答案（比率有分母、分子为 0）：全为 0 时也不写 emptyText（UI-139 第 6 批复审） */
+  zeroIsValue?: boolean;
   /** 横轴只写首尾（柱子多时，如 30 天） */
   ends?: boolean;
   /** 亮哪一根，默认最后一根 */
@@ -42,13 +46,15 @@ const TrendBars: React.FC<{
   tips,
   name,
   emptyText,
+  zeroIsValue,
   ends,
   lit,
   minHeight = 120,
 }) => {
   const { palette } = useAppTheme();
   const top = niceMax(Math.max(0, ...values));
-  const empty = values.length === 0 || values.every((v) => v <= 0);
+  const empty =
+    values.length === 0 || (!zeroIsValue && values.every((v) => v <= 0));
   const on = lit ?? values.length - 1;
   const many = values.length > 12;
   const last = labels.length - 1;

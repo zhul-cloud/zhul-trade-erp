@@ -130,6 +130,7 @@ export const useDictTexts = (dictType: string) => {
     let alive = true;
     loadTexts(dictType)
       .then((o) => alive && setItems(o))
+      // lint-ui-ignore swallow-error: 字典是下拉选项，取不到时选项为空
       .catch(() => alive && setItems([]));
     return () => {
       alive = false;
@@ -176,6 +177,7 @@ export const usePaymentMethods = (online?: boolean) => {
     }
     paymentMethodsCache
       .then((list) => alive && setItems(list))
+      // lint-ui-ignore swallow-error: 收款方式字典是下拉选项，取不到时选项为空
       .catch(() => alive && setItems([]));
     return () => {
       alive = false;

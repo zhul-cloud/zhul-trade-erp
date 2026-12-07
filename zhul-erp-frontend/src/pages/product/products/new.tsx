@@ -222,13 +222,16 @@ const WizardInner: React.FC = () => {
     brandApi
       .options()
       .then(setBrands)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
     loadAllTopCategories()
       .then(setCategories)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
     categoryApi
       .options(2)
       .then(setSubCategories)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
   }, []);
 
@@ -240,6 +243,7 @@ const WizardInner: React.FC = () => {
     seriesApi
       .options(draft.brandId)
       .then(setSeriesList)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => setSeriesList([]));
   }, [draft.brandId]);
 
@@ -769,14 +773,14 @@ const WizardInner: React.FC = () => {
                     正在检查库里有没有…
                   </span>
                 ) : draft.mpn && !normalized ? (
-                  <span style={{ color: palette.red }}>
+                  <span style={{ color: palette.redInk }}>
                     型号至少包含一个字母或数字
                   </span>
                 ) : draft.brandId &&
                   normalized &&
                   dup.kind === 'none' &&
                   match ? (
-                  <span style={{ color: palette.green }}>
+                  <span style={{ color: palette.greenInk }}>
                     ✓ 可以新建 · 按 <b className="num">{normalized}</b>{' '}
                     查重（不分大小写，忽略空格和符号）
                   </span>
@@ -994,7 +998,7 @@ const WizardInner: React.FC = () => {
                       <div
                         role="alert"
                         style={{
-                          color: palette.red,
+                          color: palette.redInk,
                           fontSize: 12,
                           marginTop: 4,
                         }}

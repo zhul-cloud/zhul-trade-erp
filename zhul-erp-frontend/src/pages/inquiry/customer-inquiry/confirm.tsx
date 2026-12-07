@@ -222,6 +222,7 @@ const ConfirmPage: React.FC = () => {
     categoryApi
       .options(0)
       .then(setCategories)
+      // lint-ui-ignore swallow-error: 品类选项取不到时选项为空，finally 照常放行页面
       .catch(() => {})
       .finally(() => setCategoriesReady(true));
   }, []);

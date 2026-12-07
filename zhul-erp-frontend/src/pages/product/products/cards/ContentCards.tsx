@@ -483,6 +483,7 @@ export const FaqCard: React.FC<
     >
       {(platform || canReview) && items.length > 0 && (
         <Segmented
+          aria-label="审核状态"
           style={{ marginBottom: 16 }}
           value={filter}
           onChange={(v) => setFilter(v as typeof filter)}

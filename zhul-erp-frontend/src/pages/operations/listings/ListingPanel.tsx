@@ -11,8 +11,15 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { EmptyState } from '@/components/EmptyState';
+import { HelpTip } from '@/components/ListLayout';
 import { ReasonButton } from '@/components/ReasonButton';
 import UrlText from '@/components/UrlText';
 import { UserName } from '@/components/UserName';
@@ -280,7 +287,7 @@ const ReferenceModelMedia: React.FC<{
   }, [id, brand, model]);
 
   if (error) {
-    return <div style={{ color: palette.red, fontSize: 13 }}>{error}</div>;
+    return <div style={{ color: palette.redInk, fontSize: 13 }}>{error}</div>;
   }
   if (!items) return <Skeleton active paragraph={{ rows: 2 }} />;
   if (items.length === 0) {
@@ -633,14 +640,39 @@ const ListingPanel: React.FC<{
   const pending = t?.status === 1;
   // 没有发品素材时，「去素材库」在新标签页打开；切回本页时重新取一次，勾选「用于发品」后不用手动刷新（UI-139）
   const noMedia = !!t && !showOwn && !showRef;
+  // 没有发品素材时先问一次有几个可参考的型号：没有时「用参考素材发布」置灰写原因，不让人点进弹窗才发现是死路
+  // （UI-139 第 6 批 C8）。取不到时按可点处理，弹窗里照旧显示原因。
+  // 别的型号可能刚在素材库上了图：切回本页和点「刷新」时与详情一起重取（复审补）
+  const taskId = t?.id;
+  const [refCount, setRefCount] = useState<number>();
+  // 只认最后一次请求的结果，切换任务时旧请求晚回来不覆盖
+  const refSeq = useRef(0);
+  const loadRefs = useCallback(() => {
+    const seq = ++refSeq.current;
+    setRefCount(undefined);
+    if (!noMedia || !pending || !canEdit || taskId === undefined) return;
+    listingApi
+      .references(taskId)
+      .then(
+        (r) =>
+          seq === refSeq.current &&
+          setRefCount(r.level === 0 ? 0 : r.models.length),
+      )
+      .catch(() => undefined);
+  }, [noMedia, pending, canEdit, taskId]);
+  useEffect(() => {
+    loadRefs();
+  }, [loadRefs]);
   useEffect(() => {
     if (!noMedia) return undefined;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') load();
+      if (document.visibilityState !== 'visible') return;
+      load();
+      loadRefs();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [noMedia, load]);
+  }, [noMedia, load, loadRefs]);
 
   const sections = (): Section[] => {
     if (!t || !data) return [];
@@ -898,9 +930,18 @@ const ListingPanel: React.FC<{
                       </Button>
                     )}
                     {pending && canEdit && (
-                      <Button size="small" onClick={() => setPicking(true)}>
+                      <ReasonButton
+                        size="small"
+                        disabledReason={
+                          refCount === 0
+                            ? '同品牌里暂无有素材的型号，先在素材库为这个型号上传网络图片'
+                            : undefined
+                        }
+                        onClick={() => setPicking(true)}
+                      >
                         用参考素材发布
-                      </Button>
+                        {refCount ? `（${refCount} 个可选）` : ''}
+                      </ReasonButton>
                     )}
                     <Button
                       size="small"
@@ -908,6 +949,7 @@ const ListingPanel: React.FC<{
                       icon={<RefreshCw size="1em" />}
                       onClick={() => {
                         load();
+                        loadRefs();
                         onChanged();
                       }}
                     >
@@ -916,7 +958,8 @@ const ListingPanel: React.FC<{
                   </>
                 }
               >
-                这个型号还没有用于发品的素材。在素材库勾选「用于发品」后，回到这里或点「刷新」即可看到。
+                这个型号还没有发品素材{' '}
+                <HelpTip title="在素材库勾选「用于发品」后，回到这里或点「刷新」即可看到" />
               </Banner>
             )}
           </section>
@@ -935,6 +978,7 @@ const ListingPanel: React.FC<{
               </span>
               {t.platform === 'site' && (
                 <Segmented<'en' | 'ru'>
+                  aria-label="复制语言"
                   value={lang}
                   onChange={setLang}
                   options={[

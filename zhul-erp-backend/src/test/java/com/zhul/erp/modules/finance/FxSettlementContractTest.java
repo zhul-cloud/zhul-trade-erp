@@ -34,6 +34,7 @@ class FxSettlementContractTest extends SalesContractSupport {
         usdBank = jdbc.queryForObject("select min(id) from tenant_bank_account where tenant_id = 0 and currency_code = 'USD'", Integer.class);
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'CNY', '招商银行', '基本户', '6225888866886688', 0)");
+        syncFundAccounts();
         cnyBank = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
     }
 
@@ -93,7 +94,7 @@ class FxSettlementContractTest extends SalesContractSupport {
         }})), admin)).path("message").asText());
         Map<String, Object> wrongBank = settleBody("100", "680");
         wrongBank.put("bankAccountId", usdBank);
-        assertEquals("入账账户须为人民币账户", fail(call(json(post(FX), write(wrongBank)), admin)).path("message").asText());
+        assertEquals("入账账户须有人民币", fail(call(json(post(FX), write(wrongBank)), admin)).path("message").asText());
 
         // 第一批：USD 2,500 → ¥17,000，汇率 6.8
         Map<String, Object> first = settleBody("2500", "17000");

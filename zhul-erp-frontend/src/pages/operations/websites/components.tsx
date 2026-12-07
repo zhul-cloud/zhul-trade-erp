@@ -128,7 +128,7 @@ export const ReleasesDrawer: React.FC<{
               title: '失败原因',
               dataIndex: 'error',
               render: (v?: string) =>
-                v ? <span style={{ color: palette.red }}>{v}</span> : '—',
+                v ? <span style={{ color: palette.redInk }}>{v}</span> : '—',
             },
           ]}
         />

@@ -13,12 +13,13 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Plus } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
-import { EmptyState, listEmpty } from '@/components/EmptyState';
+import { EmptyState, hasFilter, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -32,6 +33,7 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { fundApi } from '@/pages/finance/fund-balances/service';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import {
@@ -49,6 +51,13 @@ import {
 } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount, formatMoney, formatRate } from '@/utils/format';
+import {
+  canReceive,
+  coversUnit,
+  holds,
+  PAY_SCENARIO,
+  payDefault,
+} from '@/utils/fundAccount';
 import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
@@ -103,18 +112,55 @@ const RegisterModal: React.FC<{
     ? pending.filter((p) => p.businessUnitId === unit)
     : pending;
 
+  /** 转出账户（openspec fund-accounts D5，原型 D1）：钱从哪个外币账户出去；余额只在有「资金余额」权限时显示 */
+  const [outId, setOutId] = useState<number>();
+  const [balances, setBalances] = useState<Record<string, number>>({});
+  const outAccounts = useMemo(
+    () =>
+      allAccounts.filter(
+        (a) =>
+          a.enabled &&
+          holds(a, currency) &&
+          (!bu.enabled || unit == null || coversUnit(a, unit)),
+      ),
+    [allAccounts, currency, bu.enabled, unit],
+  );
+  const outAccount = allAccounts.find((a) => a.id === outId);
+  const inAccount = accounts.find((a) => a.id === accountId);
+  const balanceOf = (id?: number, cur?: string) =>
+    id == null || !cur ? undefined : balances[`${id}:${cur}`];
+
   const pickUnit = (u: number | undefined, list = allAccounts) => {
     setUnit(u);
     const ps = bu.enabled
       ? pending.filter((p) => p.businessUnitId === u)
       : pending;
     setCurrency(ps[0]?.currencyCode);
+    // 入账账户须能收款、有人民币；默认取「结汇入账」的默认账户
     const ok = list.filter(
       (a) =>
-        a.currencyCode === 'CNY' && (!bu.enabled || a.businessUnitId === u),
+        canReceive(a) && holds(a, 'CNY') && (!bu.enabled || coversUnit(a, u)),
     );
     setAccounts(ok);
-    setAccountId((ok.find((a) => a.isDefault) ?? ok[0])?.id);
+    setAccountId((payDefault(ok, PAY_SCENARIO.FX_IN) ?? ok[0])?.id);
+  };
+
+  // 换了币种或事业部：转出账户不再适用时换成第一个适用的
+  useEffect(() => {
+    if (!outAccounts.some((a) => a.id === outId)) setOutId(outAccounts[0]?.id);
+  }, [outAccounts, outId]);
+
+  /** 选转出账户：它只适用一个事业部时，所属事业部跟着带出 */
+  const pickOut = (id: number) => {
+    setOutId(id);
+    const a = allAccounts.find((x) => x.id === id);
+    const only =
+      a?.businessUnitIds?.length === 1 ? a.businessUnitIds[0] : undefined;
+    if (bu.enabled && only != null && only !== unit) {
+      const keep = currency;
+      pickUnit(only);
+      if (keep) setCurrency(keep);
+    }
   };
 
   useEffect(() => {
@@ -128,6 +174,20 @@ const RegisterModal: React.FC<{
     setManual(false);
     setRemark('');
     setKey(newKey());
+    live(fundApi.balances())
+      .then((b) =>
+        setBalances(
+          Object.fromEntries(
+            b.accounts.flatMap((a) =>
+              a.lines.map((l) => [
+                `${a.accountId}:${l.currencyCode}`,
+                l.balance,
+              ]),
+            ),
+          ),
+        ),
+      )
+      .catch(() => setBalances({}));
     live(bankOptionsApi.options())
       .then((list) => {
         setAllAccounts(list);
@@ -166,11 +226,20 @@ const RegisterModal: React.FC<{
       rate: !rate && '请填写结汇汇率',
       cny: !cny && '请填写实际入账人民币',
       account: !accountId && '请选择入账账户',
+      out: !outId && '请选择转出账户',
     },
     open,
   );
   const submit = async () => {
-    if (!errs.validate() || !currency || !amount || !rate || !cny || !accountId)
+    if (
+      !errs.validate() ||
+      !currency ||
+      !amount ||
+      !rate ||
+      !cny ||
+      !accountId ||
+      !outId
+    )
       return;
     setSaving(true);
     try {
@@ -181,6 +250,7 @@ const RegisterModal: React.FC<{
         amountCny: cny,
         feeAmount: fee ?? undefined,
         bankAccountId: accountId,
+        outAccountId: outId,
         remark: remark.trim() || undefined,
         idempotencyKey: key,
         businessUnitId: bu.enabled ? unit : undefined,
@@ -196,6 +266,13 @@ const RegisterModal: React.FC<{
   };
 
   const label = (t: string) => <FieldLabel required>{t}</FieldLabel>;
+  // 填过金额、汇率、手续费或备注后关闭先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    dirty: amount != null || rate != null || fee != null || !!remark.trim(),
+    what: '结汇单',
+  });
 
   return (
     <Modal
@@ -207,13 +284,70 @@ const RegisterModal: React.FC<{
       footer={pending.length === 0 ? null : undefined}
       confirmLoading={saving}
       onOk={submit}
-      onCancel={onClose}
+      onCancel={requestClose}
       destroyOnHidden
     >
       {pending.length === 0 ? (
         <EmptyState title="没有待结汇的外币到账" />
       ) : (
         <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) 20px minmax(0, 1fr)',
+              alignItems: 'end',
+              gap: 12,
+            }}
+          >
+            <div>
+              {label('转出账户')}
+              <Select
+                status={errs.status('out')}
+                value={outId}
+                onChange={pickOut}
+                style={{ width: '100%' }}
+                aria-label="转出账户"
+                notFoundContent={`没有 ${currency ?? ''} 账户，请先在「资金账户」里添加`}
+                options={outAccounts.map((a) => {
+                  const bal = balanceOf(a.id, currency);
+                  return {
+                    value: a.id,
+                    label: (
+                      <BankAccountLabel
+                        account={a}
+                        hint={
+                          bal != null
+                            ? `余额 ${formatAmount(bal, currency ?? '')}`
+                            : undefined
+                        }
+                      />
+                    ),
+                  };
+                })}
+              />
+              {errs.error('out')}
+            </div>
+            <ArrowRight
+              size={16}
+              aria-hidden
+              style={{ color: palette.mute, marginBottom: 8 }}
+            />
+            <div>
+              {label('入账账户')}
+              <Select
+                status={errs.status('account')}
+                value={accountId}
+                onChange={setAccountId}
+                style={{ width: '100%' }}
+                aria-label="入账账户"
+                options={accounts.map((a) => ({
+                  value: a.id,
+                  label: <BankAccountLabel account={a} name hint="CNY" />,
+                }))}
+              />
+              {errs.error('account')}
+            </div>
+          </div>
           <div
             style={{
               display: 'grid',
@@ -351,20 +485,6 @@ const RegisterModal: React.FC<{
           </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 320px' }}>
-              {label('入账账户')}
-              <Select
-                status={errs.status('account')}
-                value={accountId}
-                onChange={setAccountId}
-                style={{ width: '100%' }}
-                options={accounts.map((a) => ({
-                  value: a.id,
-                  label: <BankAccountLabel account={a} name />,
-                }))}
-              />
-              {errs.error('account')}
-            </div>
-            <div style={{ flex: '1 1 320px' }}>
               <div
                 style={{ fontSize: 12, color: palette.sub, marginBottom: 6 }}
               >
@@ -378,6 +498,35 @@ const RegisterModal: React.FC<{
               />
             </div>
           </div>
+          {amount && cny && outAccount && inAccount ? (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px 32px',
+                padding: '12px 16px',
+                borderRadius: 10,
+                background: palette.neutralSoft,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 12, color: palette.sub }}>
+                  {outAccount.label ?? outAccount.bankName}
+                </div>
+                <b className="num" style={{ color: palette.red }}>
+                  − {formatAmount(amount, currency ?? '')}
+                </b>
+              </div>
+              <div>
+                <div style={{ fontSize: 12, color: palette.sub }}>
+                  {inAccount.label ?? inAccount.bankName}
+                </div>
+                <b className="num" style={{ color: palette.green }}>
+                  + {formatAmount(cny, 'CNY')}
+                </b>
+              </div>
+            </div>
+          ) : null}
           <div style={{ color: palette.sub }}>
             <span>
               {bu.enabled
@@ -597,6 +746,13 @@ const FxSettlementPage: React.FC = () => {
       render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
     {
+      title: '转出账户',
+      dataIndex: 'outAccountName',
+      width: 160,
+      ellipsis: true,
+      render: (v?: string) => v || '—',
+    },
+    {
       title: '入账账户',
       dataIndex: 'bankAccountName',
       width: 180,
@@ -700,6 +856,8 @@ const FxSettlementPage: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={tab}
         onChange={setTab}
         items={[
@@ -709,6 +867,7 @@ const FxSettlementPage: React.FC = () => {
             children: (
               <>
                 <FilterCard
+                  instant
                   onSearch={() => {
                     setUnitFilter(draft.unit);
                     setCurrency(draft.currency);
@@ -805,12 +964,35 @@ const FxSettlementPage: React.FC = () => {
                     columns={columnsSet.columns}
                     dataSource={rows}
                     locale={{
+                      // 默认的近 3 个月不算筛选：只有它时按「默认视图为空」写结论，给「看待结汇」「查看全部时间」，
+                      // 不写「没有符合条件的结汇单」让「清空筛选」又回到近 3 个月打转（UI-139 第 6 批）
                       emptyText: listEmpty({
                         loading,
                         error,
                         onRetry: load,
-                        filtered: true,
+                        done: !hasFilter(
+                          { unitFilter, currency, range, includeVoid },
+                          { range: recentRange() },
+                        ) &&
+                          !!range && {
+                            title: '近 3 个月没有结汇单',
+                            onShowAll: () => {
+                              setDraft({ ...draft, range: null });
+                              setRange(null);
+                              setPage(1);
+                            },
+                            action: pendingCount > 0 && (
+                              <Button onClick={() => setTab('pending')}>
+                                看待结汇 · {pendingCount}
+                              </Button>
+                            ),
+                          },
+                        filtered: hasFilter(
+                          { unitFilter, currency, range, includeVoid },
+                          { range: recentRange() },
+                        ),
                         noun: '结汇单',
+                        empty: { title: '还没有结汇单' },
                       }),
                     }}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}

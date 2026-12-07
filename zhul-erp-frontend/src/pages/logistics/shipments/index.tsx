@@ -9,7 +9,8 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { ErrorState, hasFilter, listEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -49,28 +50,54 @@ const sub = (color: string, text: React.ReactNode) => (
 );
 
 /** 待出运的货：按客户 + 货代分组，勾选后新建出运单 */
-const PendingPanel: React.FC<{ canEdit: boolean; version: number }> = ({
-  canEdit,
-  version,
-}) => {
+const PendingPanel: React.FC<{
+  canEdit: boolean;
+  version: number;
+  onGroups?: (n: number) => void;
+}> = ({ canEdit, version, onGroups }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [groups, setGroups] = useState<PendingGroup[]>([]);
+  /** 取失败时就地写原因加重试：这是待办面板，不能取不到就整块消失（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   /** key: ob-{id} / sd-{id} */
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string>();
 
+  // version、retry 变了就重新取数
   useEffect(() => {
+    let live = true;
+    setError(undefined);
     logisticsApi
       .pending()
       .then((g) => {
+        if (!live) return;
         setGroups(g);
+        onGroups?.(g.length);
         // 默认都不勾，由人勾选：一个客户的货可能要分几张运单、填不同的运费
         setPicked(new Set());
       })
-      .catch(() => setGroups([]));
-  }, [version]);
+      .catch((e) => {
+        if (!live) return;
+        setGroups([]);
+        setError(readBizError(e).message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [version, retry]);
 
+  if (error)
+    return (
+      <Card style={{ padding: 0, marginBottom: 20 }}>
+        <ErrorState
+          compact
+          message={`待出运的货没能加载：${error}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      </Card>
+    );
   if (groups.length === 0) return null;
 
   const toggle = (key: string, on: boolean) =>
@@ -305,6 +332,8 @@ const Shipments: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [version, setVersion] = useState(0);
+  /** 「待出运的货」有几组：空态里只在面板显示时才说「在上面勾选」 */
+  const [pendingGroups, setPendingGroups] = useState(0);
 
   useEffect(() => {
     forwarderApi
@@ -331,9 +360,12 @@ const Shipments: React.FC = () => {
     load();
   }, [load]);
 
-  // 从其他页面返回时重新取数（audit UI-055）
-
-  useOnReactivate(load);
+  // 从其他页面返回时重新取数（audit UI-055）；待出运的货也重取（新建出运单后回来，刚放进去的货要消失）。
+  // 筛选、重置只管下面的出运单列表，不动待出运面板：否则即查一改状态就清掉面板里刚勾好的货（UI-139 第 6 批复审）
+  useOnReactivate(() => {
+    load();
+    setVersion((v) => v + 1);
+  });
 
   const columns: TableColumnsType<Logistics> = [
     {
@@ -536,14 +568,18 @@ const Shipments: React.FC = () => {
       shippedTo: shipped?.[1].format('YYYY-MM-DD'),
     });
     setPage(1);
-    setVersion((v) => v + 1);
   };
 
   return (
     <div>
       <PageHeader help="同一客户、同一货代的货合成一票：生成 CI/PL，货代申报后登记运单号、面单和运费" />
-      <PendingPanel canEdit={canEdit} version={version} />
+      <PendingPanel
+        canEdit={canEdit}
+        version={version}
+        onGroups={setPendingGroups}
+      />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setKeyword('');
@@ -552,7 +588,6 @@ const Shipments: React.FC = () => {
           setShipped(null);
           setQuery({});
           setPage(1);
-          setVersion((v) => v + 1);
         }}
         minColumn={130}
         moreCount={query.shippedFrom ? 1 : 0}
@@ -583,22 +618,14 @@ const Shipments: React.FC = () => {
           />
         </FilterField>
         <FilterField label="状态">
-          <Select
-            allowClear
+          <StatusSelect<number>
             value={status}
-            onChange={(v) => {
-              // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-              setStatus(v);
-              setQuery((q) => ({ ...q, status: v }));
-              setPage(1);
-            }}
-            placeholder="全部"
+            onChange={setStatus}
             options={[
               { value: 1, label: '待出运' },
               { value: 2, label: '已出运' },
               { value: 3, label: '已作废' },
             ]}
-            aria-label="状态"
           />
         </FilterField>
         <FilterField label="货代">
@@ -628,10 +655,20 @@ const Shipments: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '还没有出运单；货交到货代后，在上面「待出运的货」里新建',
+              // 有生效的条件时写「没有符合条件的出运单」并给「清空筛选」；首次使用只在面板真的显示时提它（UI-139 第 6 批 C5）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: hasFilter(query),
+                keyword: query.keyword,
+                noun: '出运单',
+                empty: {
+                  title: '还没有出运单',
+                  description:
+                    pendingGroups > 0
+                      ? '在上面「待出运的货」里勾选后新建'
+                      : '货交到货代后会出现在「待出运的货」里，再勾选新建',
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

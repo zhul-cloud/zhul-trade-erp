@@ -2,9 +2,8 @@ import { useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Input, Table } from 'antd';
 import dayjs from 'dayjs';
-import { ListOrdered } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { PageHeader } from '@/components/ListLayout';
+import { HelpTip, PageHeader } from '@/components/ListLayout';
 import { SettingEdit } from '@/components/SettingEdit';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -107,13 +106,6 @@ const DocumentNumberingPage: React.FC = () => {
     },
   ];
 
-  const sectionTitle = (icon: React.ReactNode, text: string) => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ color: palette.link }}>{icon}</span>
-      <b style={{ color: palette.ink }}>{text}</b>
-    </div>
-  );
-
   return (
     <div>
       <PageHeader
@@ -135,7 +127,7 @@ const DocumentNumberingPage: React.FC = () => {
                       onSave={save}
                       hint={
                         invalid ? (
-                          <span style={{ color: palette.red }}>
+                          <span style={{ color: palette.redInk }}>
                             单据前缀只能是 2–4 位大写字母
                           </span>
                         ) : (
@@ -177,8 +169,23 @@ const DocumentNumberingPage: React.FC = () => {
         <ErrorHint page message={error} onRetry={load} />
       ) : (
         <Card style={{ padding: 20 }}>
-          <div style={{ marginBottom: 14 }}>
-            {sectionTitle(<ListOrdered size="1em" />, '编号规则')}
+          {/* 卡片标题与页面标题同名，去掉；拼接规则写成表格上方一行格式说明，不放底部脚注（UI-139 第 6 批 N4） */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 14,
+              fontSize: 13,
+              color: palette.sub,
+            }}
+          >
+            编号格式：前缀 · 类型代码 · 年月日 · 当日流水
+            <HelpTip
+              title={
+                '当日流水 3 位，超过 999 自动变 4 位\n同一发货批次的 CI 与 PL 共用编号主体'
+              }
+            />
           </div>
           <Table<RuleRow>
             rowKey="name"
@@ -187,10 +194,6 @@ const DocumentNumberingPage: React.FC = () => {
             dataSource={RULES(saved ?? '', today)}
             pagination={false}
           />
-          <div style={{ fontSize: 12, color: palette.mute, marginTop: 12 }}>
-            前缀 + 类型代码 + 年月日 + 当日 3 位流水（超过 999 自动变 4
-            位）；同一发货批次的 CI 与 PL 共用编号主体。
-          </div>
         </Card>
       )}
     </div>
