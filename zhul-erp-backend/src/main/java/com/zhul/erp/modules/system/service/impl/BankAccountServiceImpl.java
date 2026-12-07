@@ -171,7 +171,9 @@ public class BankAccountServiceImpl implements BankAccountService {
                 .filter(a -> s.defaults(a.getId(), PURPOSE_RECEIVE).contains(methodCode.trim()))
                 .filter(a -> s.codes(a.getId()).contains(currencyCode))
                 .filter(a -> !units || businessUnitId == null || s.unitsOf(a.getId()).isEmpty() || s.unitsOf(a.getId()).contains(businessUnitId))
-                .min(Comparator.comparing(BankAccountDO::getId)).orElse(null);
+                // 指定了该事业部的账户优先于「全部事业部」的账户：适用全部的平台账户不能抢走别的事业部的默认账户（BUS-119）
+                .min(Comparator.comparing((BankAccountDO a) -> units && businessUnitId != null && s.unitsOf(a.getId()).isEmpty())
+                        .thenComparing(BankAccountDO::getId)).orElse(null);
     }
 
     @Override
@@ -488,7 +490,10 @@ public class BankAccountServiceImpl implements BankAccountService {
         }
     }
 
-    /** 同一组「付款方式 + 币种 + 事业部」只能有一个默认收款账户；每个付款场景只能有一个默认账户 */
+    /**
+     * 同一组「付款方式 + 币种 + 事业部」只能有一个默认收款账户；每个付款场景只能有一个默认账户。
+     * 「全部事业部」的账户只作兜底：与指定了事业部的账户不算冲突，查找时指定的优先（BUS-119）。
+     */
     private void requireNoConflict(BankAccountDO a, Plan plan, Snapshot s) {
         boolean units = businessUnitService.enabled();
         Map<Integer, String> unitNames = units ? businessUnitService.names() : Map.of();
@@ -505,7 +510,7 @@ public class BankAccountServiceImpl implements BankAccountService {
                     continue;
                 }
                 List<Integer> ou = s.unitsOf(o.getId());
-                boolean overlap = !units || plan.units().isEmpty() || ou.isEmpty() || plan.units().stream().anyMatch(ou::contains);
+                boolean overlap = !units || plan.units().isEmpty() && ou.isEmpty() || plan.units().stream().anyMatch(ou::contains);
                 if (overlap) {
                     String unit = !units ? "" : " · " + (plan.units().isEmpty() ? (ou.isEmpty() ? "全部事业部" : unitNames.getOrDefault(ou.get(0), ""))
                             : unitNames.getOrDefault(plan.units().stream().filter(u -> ou.isEmpty() || ou.contains(u)).findFirst().orElse(plan.units().get(0)), ""));
