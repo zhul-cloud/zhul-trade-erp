@@ -24,6 +24,9 @@ class BankAccountContractTest extends TenantContractSupport {
     private static final int TENANT_A = 99311;
     private static final int TENANT_B = 99312;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.system.service.BankAccountService bankAccounts;
+
     @BeforeEach
     void setUp() {
         cleanup();
@@ -37,7 +40,7 @@ class BankAccountContractTest extends TenantContractSupport {
 
     private void cleanup() {
         for (String t : List.of("fin_fund_account_currency", "fin_fund_account_bu", "fin_fund_account_default", "fin_fund_txn",
-                "tenant_bank_account")) {
+                "tenant_bank_account", "department")) {
             jdbc.update("delete from " + t + " where tenant_id in (?, ?)", TENANT_A, TENANT_B);
         }
     }
@@ -83,6 +86,40 @@ class BankAccountContractTest extends TenantContractSupport {
                 "同一付款方式、同币种只能有一个默认账户");
         second.put("currencyCodes", List.of("CNY"));
         assertEquals("TT", ok(call(json(post(API), write(second)), a)).path("receiveMethods").get(0).asText(), "不同币种可以各有默认");
+    }
+
+    @Test
+    void allUnitsAccount_isFallback_specificUnitAccountWins() throws Exception {
+        // BUS-119：阿里巴巴适用全部事业部，制造网事业部的银行转账美元仍由 XT 指定，PI 带出 XT
+        jdbc.update("insert into department (tenant_id, pid, name, level, status, is_business_unit) values (?, 0, '阿里国际站', 1, 1, 1)", TENANT_A);
+        jdbc.update("insert into department (tenant_id, pid, name, level, status, is_business_unit) values (?, 0, '中国制造网', 1, 1, 1)", TENANT_A);
+        int ali = jdbc.queryForObject("select min(id) from department where tenant_id = ?", Integer.class, TENANT_A);
+        int mic = jdbc.queryForObject("select max(id) from department where tenant_id = ?", Integer.class, TENANT_A);
+        String a = token("it_bank_admin", TENANT_A);
+        // 先建「全部事业部」的账户，编号更小：原来按编号取最小，会抢走制造网事业部的默认
+        Map<String, Object> all = company(List.of("USD"), "JPMorgan Chase Bank N.A., Singapore Branch", "10141740757803");
+        all.put("receiveMethods", List.of("TT"));
+        int allId = ok(call(json(post(API), write(all)), a)).path("id").asInt();
+        Map<String, Object> xt = company(List.of("USD"), "DBS Bank (Hong Kong) Limited", "100123458318");
+        xt.put("businessUnitIds", List.of(mic));
+        xt.put("receiveMethods", List.of("TT"));
+        int xtId = ok(call(json(post(API), write(xt)), a)).path("id").asInt();
+
+        Map<String, Object> other = company(List.of("USD"), "Citibank", "6012342216");
+        other.put("receiveMethods", List.of("TT"));
+        assertTrue(fail(call(json(post(API), write(other)), a)).path("message").asText().contains("全部事业部"),
+                "两个「全部事业部」账户仍然冲突");
+        other.put("businessUnitIds", List.of(mic));
+        assertTrue(fail(call(json(post(API), write(other)), a)).path("message").asText().contains("已由「DBS"),
+                "指定的事业部重叠仍然冲突");
+
+        Integer[] picked = new Integer[2];
+        com.zhul.erp.framework.tenant.TenantContext.runAs(TENANT_A, () -> {
+            picked[0] = bankAccounts.receiveDefault("TT", "USD", mic).getId();
+            picked[1] = bankAccounts.receiveDefault("TT", "USD", ali).getId();
+        });
+        assertEquals(xtId, picked[0], "指定了该事业部的账户优先");
+        assertEquals(allId, picked[1], "其他事业部用「全部事业部」的账户兜底");
     }
 
     @Test
