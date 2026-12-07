@@ -215,25 +215,29 @@ export const stageEffect = (
     }
     case 'receipt':
       if (a.receiptAnswer === ANSWER.OK)
-        return '进入 A2 使用确认；订单所有型号都已出运时标为客户已收货';
+        return '进入「使用确认」；订单所有型号都已出运时标为客户已收货';
       if (a.receiptAnswer === ANSWER.ISSUE) return issue;
       if (a.receiptAnswer === ANSWER.NOT_YET)
-        return a.etaDate ? `仍在 A1，${md(a.etaDate)} 再问` : '仍在 A1';
+        return a.etaDate
+          ? `仍在「签收确认」，${md(a.etaDate)} 再问`
+          : '仍在「签收确认」';
       return undefined;
     case 'use':
-      if (a.useAnswer === ANSWER.OK) return '进入 A5 满意度确认';
+      if (a.useAnswer === ANSWER.OK) return '进入「满意度确认」';
       if (a.useAnswer === ANSWER.ISSUE) return issue;
-      if (a.useAnswer === ANSWER.NOT_YET) return '仍在 A2，按你定的日期再问';
+      if (a.useAnswer === ANSWER.NOT_YET)
+        return '仍在「使用确认」，按你定的日期再问';
       return undefined;
     case 'satisfaction':
       if (!a.satisfaction) return undefined;
       if (a.satisfaction !== SATISFACTION.SATISFIED)
         return '售后结束，不邀请评价；原因进客户档案和团队视图';
       if (a.reviewStatus === REVIEW.INVITED)
-        return '进入 A6 邀请评价，没评时按提醒规则轻轻提醒';
+        return '进入「邀请评价」，没评时按提醒规则轻轻提醒';
       return a.reviewStatus ? '售后结束，客户移到「客户经营」' : undefined;
     case 'review':
-      if (a.reviewStatus === REVIEW.NOT_YET) return '仍在 A6，按提醒规则继续';
+      if (a.reviewStatus === REVIEW.NOT_YET)
+        return '仍在「邀请评价」，按提醒规则继续';
       return a.reviewStatus ? '售后结束，客户移到「客户经营」' : undefined;
     case 'account': {
       const review = a.quarterReview
@@ -241,13 +245,13 @@ export const stageEffect = (
         : '';
       switch (a.accountAnswer) {
         case ACCOUNT_ANSWER.NEW_NEED:
-          return `进入 G5 复购机会，接着打开新建询盘（客户已带好）${review}`;
+          return `进入「复购机会」，接着打开新建询盘（客户已带好）${review}`;
         case ACCOUNT_ANSWER.CROSS:
-          return `进入 G6 交叉销售${review}`;
+          return `进入「交叉销售」${review}`;
         case ACCOUNT_ANSWER.NO_NEED:
           return item?.strategic
-            ? `留在 G7 长期合作${review}`
-            : `回到 G4 需求挖掘${review}`;
+            ? `留在「长期合作」${review}`
+            : `回到「需求挖掘」${review}`;
         case ACCOUNT_ANSWER.NO_REPLY:
           return `阶段不变，连续 3 次没回复会建议转培育${review}`;
         default:
@@ -262,11 +266,11 @@ export const stageEffect = (
             item?.stageCode === 'D6' ||
             item?.stageCode === 'D7'
             ? `触达次数为 ${count}`
-            : `触达次数为 ${count}，进入 D5 多轮跟进，按第 1 / 4 / 9 / 16 天提醒`;
+            : `触达次数为 ${count}，进入「多轮跟进」，按第 1 / 4 / 9 / 16 天提醒`;
         case TOUCH.REPLIED:
-          return `触达次数为 ${count}，进入 D6 建立连接`;
+          return `触达次数为 ${count}，进入「建立连接」`;
         case TOUCH.SIGNAL:
-          return '进入 D7 需求发现，可以转为商机';
+          return '进入「需求发现」，可以转为商机';
         case TOUCH.NO_REPLY:
           return '阶段不变，按序列下一封提醒';
         case TOUCH.REFUSED:

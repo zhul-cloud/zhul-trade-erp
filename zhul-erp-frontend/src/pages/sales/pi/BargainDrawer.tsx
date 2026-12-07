@@ -357,6 +357,7 @@ const BargainDrawer: React.FC<{
                 试算方式
               </div>
               <Segmented
+                aria-label="试算方式"
                 value={mode}
                 onChange={(m) => {
                   setMode(m as Mode);

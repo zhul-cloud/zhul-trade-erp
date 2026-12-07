@@ -77,8 +77,9 @@ class VoucherContractTest extends SalesContractSupport {
             // 成本调整流水记当天；这里把它挪回 m1（真实数据里调整单日期与流水同在未结账月份）
             jdbc.update("update inv_move set biz_date = ?, move_time = ? where tenant_id = 0 and op_type = ?",
                     m1.atDay(25), m1.atDay(25).atTime(10, 0), InvConstants.OP_COST_ADJUST);
-            jdbc.update("insert into inv_cost_adjust (tenant_id, adjust_no, adjust_date, period_month, reason) values (0, 'CA-V', ?, ?, ?)",
-                    m1.atDay(25), m1.toString(), InvConstants.CA_PAYMENT);
+            // 表头合计与明细一致（在库 12.00 = 台账成本调整流水，出运 18.00）：台账与调整单不一致时结账要另行确认（用户决定 8）
+            jdbc.update("insert into inv_cost_adjust (tenant_id, adjust_no, adjust_date, period_month, reason, stock_amount, cogs_amount)"
+                    + " values (0, 'CA-V', ?, ?, ?, 12.00, 18.00)", m1.atDay(25), m1.toString(), InvConstants.CA_PAYMENT);
             long ca = jdbc.queryForObject("select max(id) from inv_cost_adjust where tenant_id = 0", Long.class);
             String item = "insert into inv_cost_adjust_item (tenant_id, adjust_id, batch_id, product_id, part, doc_type, amount_cny)"
                     + " values (0, ?, ?, ?, ?, ?, ?)";

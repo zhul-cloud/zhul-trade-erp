@@ -134,6 +134,11 @@ public class WidgetData {
         private Boolean highlightLast = true;
         /** 每根柱子的悬停说明（可空，空时前端写「名称 · 数值」） */
         private List<String> tips;
+        /**
+         * 整块没有数据时的一句话（可空）。比率柱图的 0% 本身是答案，前端不按全 0 折叠，
+         * 只在这里给了文字（没有分母）时才折成一行空态（UI-139 第 6 批）
+         */
+        private String empty;
     }
 
     /** 漏斗的一步：名称、数量、与上一步的转化率（%） */

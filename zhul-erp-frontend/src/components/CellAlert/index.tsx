@@ -28,7 +28,8 @@ export const CellAlert: React.FC<{
         gap: 4,
         fontSize: 12,
         lineHeight: '18px',
-        color: tone === 'error' ? palette.red : palette.orange,
+        // 12 号常规字重：错误用深一档的红（UI-139 复打决定 2），警告的橙本来就是深档
+        color: tone === 'error' ? palette.redInk : palette.orange,
       }}
     >
       <Icon size={12} aria-hidden style={{ flex: 'none' }} />

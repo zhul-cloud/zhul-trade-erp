@@ -219,6 +219,7 @@ export const BatchPayModal: React.FC<{
           </Field>
           <Field label="付款方式" required>
             <Segmented<number>
+              aria-label="付款方式"
               value={method}
               onChange={setMethod}
               options={[
@@ -273,7 +274,7 @@ export const BatchPayModal: React.FC<{
                     <CircleAlert size="1em" /> {problem}
                   </span>
                 ) : (
-                  <span style={{ fontSize: 12, color: palette.green }}>
+                  <span style={{ fontSize: 12, color: palette.greenInk }}>
                     <CircleCheck size="1em" /> 已填好
                   </span>
                 )}

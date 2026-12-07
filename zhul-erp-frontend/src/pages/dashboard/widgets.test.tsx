@@ -3,9 +3,10 @@ import { history } from '@umijs/max';
 import { App } from 'antd';
 import React from 'react';
 import { buildPalette } from '@/theme/palette';
-import { BoardContext, layoutRows } from './layout';
+import { BoardContext, layoutRows, WidgetEmptyContext } from './layout';
 import { workbenchApi } from './service';
 import { WIDGETS } from './widgets';
+import { WidgetCard } from './widgets/WidgetCard';
 
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
@@ -93,7 +94,9 @@ it('我的业绩：金额、较上月与口径帮助', async () => {
   });
   expect(screen.getByText('本月')).toBeTruthy();
   expect(
-    screen.getByRole('img', { name: '按你的数据范围统计，口径同销售统计' }),
+    screen.getByRole('button', {
+      description: '按你的数据范围统计，口径同销售统计',
+    }),
   ).toBeTruthy();
   // 数字卡：币种代码与数值分开显示，较上月为涨跌胶囊（ui-redesign C3）
   expect(screen.getByText('412,860.00')).toBeTruthy();
@@ -126,6 +129,123 @@ it('表格没有数据时显示后端给的空状态文字', async () => {
     ],
   });
   expect(screen.getByText('本月还没有成交')).toBeTruthy();
+});
+
+/** 用户决定 4（UI-139 第 6 批）：组件整块没有数据时折成一行空态，并通知看板按 E 档装行 */
+it('整块没有数据时折成一行空态并上报，部分有数据时照常显示', async () => {
+  const report = jest.fn();
+  const table = (rows: (string | number)[][], empty: string) => ({
+    type: 'table',
+    title: '业务员 · 本月成交额',
+    table: {
+      columns: [
+        { title: '业务员', align: 'l' },
+        { title: '成交额', align: 'r', format: 'money' },
+      ],
+      rows,
+      empty,
+    },
+  });
+  (workbenchApi.widget as jest.Mock).mockResolvedValue({
+    blocks: [table([], '本月还没有成交'), table([], '本月还没有客户成交')],
+  });
+  await act(async () => {
+    render(
+      React.createElement(
+        WidgetEmptyContext.Provider,
+        { value: report },
+        React.createElement(WIDGETS.rankings),
+      ),
+    );
+  });
+  expect(screen.getByText('本月还没有成交')).toBeTruthy();
+  expect(screen.queryByText('本月还没有客户成交')).toBeNull();
+  expect(report).toHaveBeenLastCalledWith(true);
+});
+
+/** 复审（UI-139 第 6 批）：比率柱图有报价、转化率为 0 时 0% 是答案，不折叠；没有报价（后端给 empty）才折叠 */
+it('报价转化：有报价、转化率为 0 时不折叠，近 6 个月没有报价才折成一行', async () => {
+  const report = jest.fn();
+  const quote = (empty?: string) => ({
+    blocks: [
+      {
+        type: 'bars',
+        text: empty ?? '12月 报价 3、转 PI 0，比例 0.00%',
+        bars: {
+          labels: ['7月', '8月', '9月', '10月', '11月', '12月'],
+          values: [0, 0, 0, 0, 0, 0],
+          format: 'percent',
+          ...(empty ? { empty } : {}),
+        },
+      },
+    ],
+  });
+  const mount = async (data: unknown) => {
+    (workbenchApi.widget as jest.Mock).mockResolvedValue(data);
+    const view = render(
+      React.createElement(
+        WidgetEmptyContext.Provider,
+        { value: report },
+        React.createElement(WIDGETS['quote-conversion']),
+      ),
+    );
+    await act(async () => {});
+    return view;
+  };
+  const view = await mount(quote());
+  expect(screen.getByText('12月 报价 3、转 PI 0，比例 0.00%')).toBeTruthy();
+  expect(report).toHaveBeenLastCalledWith(false);
+  view.unmount();
+
+  report.mockClear();
+  await mount(quote('近 6 个月还没有发送的报价'));
+  expect(screen.getByText('近 6 个月还没有发送的报价')).toBeTruthy();
+  expect(report).toHaveBeenLastCalledWith(true);
+});
+
+/** 复审（UI-139 第 6 批）：空组件刷新时保持一行空态，不先画两行骨架再缩回；出错照旧走原档 */
+it('空组件重新加载时不画两行骨架，出错时照常显示重试', () => {
+  const card = (props: {
+    loading?: boolean;
+    error?: string;
+    empty?: { text: string } | false;
+  }) =>
+    React.createElement(WidgetCard, { title: '销售漏斗', ...props }, '有数据');
+  const view = render(card({ loading: false, empty: { text: '还没有询盘' } }));
+  expect(screen.getByText('还没有询盘')).toBeTruthy();
+  // 重新加载：调用方在没有数据时不给 empty
+  view.rerender(card({ loading: true, empty: undefined }));
+  expect(screen.getByText('还没有询盘')).toBeTruthy();
+  expect(view.container.querySelector('.ant-skeleton')).toBeNull();
+  // 数据回来、不再为空：展开
+  view.rerender(card({ loading: false, empty: false }));
+  expect(screen.getByText('有数据')).toBeTruthy();
+  // 有数据的组件刷新照常画骨架
+  view.rerender(card({ loading: true, empty: undefined }));
+  expect(view.container.querySelector('.ant-skeleton')).not.toBeNull();
+  // 空组件刷新出错：走原档的出错状态
+  view.rerender(card({ loading: false, empty: { text: '还没有询盘' } }));
+  view.rerender(card({ loading: true, error: '网络错误', empty: undefined }));
+  expect(screen.getByText('加载失败：网络错误')).toBeTruthy();
+  expect(screen.queryByText('还没有询盘')).toBeNull();
+});
+
+it('空组件按 E 档另起一行，相邻的空组件配成一行，有数据的组件补满整行', () => {
+  const half = (key: string) => ({ key, size: 'half' });
+  const keys = ['revenue-trend', 'biz-overview', 'sales-funnel', 'rankings'];
+  const rowsOf = (empty: string[]) =>
+    layoutRows(keys.map(half), new Set(empty)).map((r) =>
+      r.map((w) => `${w.key}:${w.span}:${w.tier}`),
+    );
+  expect(rowsOf(['sales-funnel', 'rankings'])).toEqual([
+    ['revenue-trend:6:M', 'biz-overview:6:M'],
+    ['sales-funnel:4:E', 'rankings:8:E'],
+  ]);
+  expect(rowsOf(['sales-funnel'])).toEqual([
+    ['revenue-trend:6:M', 'biz-overview:6:M'],
+    ['sales-funnel:12:E'],
+    ['rankings:12:M'],
+  ]);
 });
 
 /** 规范「工作台按行排列、同一行等高」（ui-redesign D18、D19）：按模板顺序装进 12 栏的行 */

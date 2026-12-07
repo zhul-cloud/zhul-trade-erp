@@ -16,6 +16,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
+import { tableEmpty } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -113,7 +114,7 @@ const ReceiptDetailPage: React.FC = () => {
       width: 90,
       render: (v: number, x) => (
         <div>
-          <span style={{ color: v ? palette.red : undefined }}>{v}</span>
+          <span style={{ color: v ? palette.redInk : undefined }}>{v}</span>
           {x.note && (
             <div style={{ color: palette.mute, fontSize: 12 }}>{x.note}</div>
           )}
@@ -130,7 +131,7 @@ const ReceiptDetailPage: React.FC = () => {
         if (gap > 0)
           return <span style={{ color: palette.orange }}>少 {gap}</span>;
         if (gap < 0)
-          return <span style={{ color: palette.info }}>多 {-gap}</span>;
+          return <span style={{ color: palette.infoInk }}>多 {-gap}</span>;
         return 0;
       },
     },
@@ -258,6 +259,14 @@ const ReceiptDetailPage: React.FC = () => {
             columns={columns}
             dataSource={d.items}
             scroll={{ x: tableScrollX(columns) }}
+            // 正常入库单一定有明细；没有明细的只会是历史迁移单（旧系统只记了金额，OPS-014）
+            locale={{
+              emptyText: tableEmpty(
+                '没有型号明细：历史迁移的入库单，旧系统没有记录型号',
+                undefined,
+                true,
+              ),
+            }}
           />
         </Card>
         <DocFilesCard

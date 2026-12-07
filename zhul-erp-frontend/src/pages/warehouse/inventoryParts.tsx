@@ -114,6 +114,7 @@ export const useWarehouses = () => {
     warehouseApi
       .list()
       .then(setList)
+      // lint-ui-ignore swallow-error: 仓库列表只用于筛选下拉，取不到时选项为空
       .catch(() => setList([]));
   }, []);
   return list;
@@ -143,7 +144,9 @@ export const warehouseQuery = (f: WarehouseFilter) =>
 
 /**
  * 筛选卡片：库存各页的表单写法套用 ListLayout 的搜索条件区（标签在上、右侧重置 / 查询）。
- * 「查询」不是提交按钮，回车查询由各页的关键词输入框 onPressEnter 调 form.submit()
+ * 「查询」不是提交按钮，回车查询由各页的关键词输入框 onPressEnter 调 form.submit()。
+ * 下拉、日期、复选选中即查（用户决定 5，UI-139 第 6 批：库存月结改了月份不点查询时，表格和导出的条件不一致），
+ * 各页写 instant，不在 onChange 里再 submit；没有关键词框的页面不显示「查询」。
  */
 export const FilterCard: React.FC<{
   form: FormInstance;
@@ -155,6 +158,8 @@ export const FilterCard: React.FC<{
   extra?: React.ReactNode;
   more?: React.ReactNode;
   moreCount?: number;
+  /** 下拉、日期选中即查（用户决定 5） */
+  instant?: boolean;
 }> = ({
   form,
   initialValues,
@@ -164,9 +169,11 @@ export const FilterCard: React.FC<{
   extra,
   more,
   moreCount,
+  instant,
 }) => (
   <Form form={form} initialValues={initialValues} onFinish={onSearch}>
     <ListFilterCard
+      instant={instant}
       onSearch={() => form.submit()}
       onReset={() => {
         form.resetFields();

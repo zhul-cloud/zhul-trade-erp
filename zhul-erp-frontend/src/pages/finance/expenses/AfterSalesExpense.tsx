@@ -182,6 +182,7 @@ const AfterSalesExpense: React.FC<{
         <div>
           {label('付款方式')}
           <Segmented<number>
+            aria-label="付款方式"
             value={method}
             onChange={setMethod}
             options={[

@@ -52,7 +52,7 @@ export const StatusCell: React.FC<{ task: VideoTask }> = ({ task: t }) => {
   } else if (t.status === 7 && t.failReason) {
     note = t.failReason;
   } else if (t.status === 5 && t.newMaterial) {
-    note = <span style={{ color: palette.info }}>有新素材，可重新生成</span>;
+    note = <span style={{ color: palette.infoInk }}>有新素材，可重新生成</span>;
   } else if (t.status === 1 && t.usedCount < 4) {
     // 要处理的提醒做成带图标的浅底标签（规范「警告不用纯文字」）
     note = `选用 ${t.usedCount} 张，至少要 4 张`;

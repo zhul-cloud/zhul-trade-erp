@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -99,8 +100,6 @@ const EMPTY_FILTERS: Filters = {
 const QUICK_OVERDUE = 'overdue';
 
 /** 下拉选项后面带数量（stat-cards.md：状态并入下拉） */
-const withCount = (label: string, n?: number) =>
-  n ? `${label} · ${n}` : label;
 
 const PurchaseOrderList: React.FC = () => {
   const { palette } = useAppTheme();
@@ -230,7 +229,7 @@ const PurchaseOrderList: React.FC = () => {
       render: (v: string | null | undefined, r) =>
         v ? (
           <div>
-            <span style={{ color: r.overdueDays ? palette.red : undefined }}>
+            <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
               {v}
             </span>
             {/* 逾期用错误色小字（status-colors.md「逾期 错误」），不用标签（标签 24 高会撑高行，D21） */}
@@ -239,7 +238,7 @@ const PurchaseOrderList: React.FC = () => {
                 style={{
                   fontSize: 12,
                   lineHeight: '18px',
-                  color: palette.red,
+                  color: palette.redInk,
                 }}
               >
                 已过 {r.overdueDays} 天
@@ -460,6 +459,7 @@ const PurchaseOrderList: React.FC = () => {
 
       <Form form={form} initialValues={start} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();
@@ -513,20 +513,22 @@ const PurchaseOrderList: React.FC = () => {
               />
             </Form.Item>
           </FilterField>
-          {select(
-            'status',
-            '状态',
-            [
-              {
-                value: PO_STATUS.DRAFT,
-                label: withCount('草稿', stats?.drafts),
-              },
-              { value: PO_STATUS.ORDERED, label: '已下单' },
-              { value: PO_STATUS.CANCELLED, label: '已取消' },
-            ],
-            // 切换状态立即查询（doc-list-unify 状态下拉的写法）
-            { onChange: () => search() },
-          )}
+          <FilterField label="状态">
+            <Form.Item name="status" noStyle>
+              <StatusSelect<number>
+                options={[
+                  { value: PO_STATUS.DRAFT, label: '草稿' },
+                  { value: PO_STATUS.ORDERED, label: '已下单' },
+                  { value: PO_STATUS.CANCELLED, label: '已取消' },
+                ].map((o) => ({
+                  ...o,
+                  count:
+                    stats?.statusCounts?.[o.value] ??
+                    (o.value === PO_STATUS.DRAFT ? stats?.drafts : undefined),
+                }))}
+              />
+            </Form.Item>
+          </FilterField>
           <FilterField
             label="下单日期"
             span={2}

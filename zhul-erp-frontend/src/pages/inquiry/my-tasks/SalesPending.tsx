@@ -189,7 +189,7 @@ const SalesPending: React.FC<{
                     style={{
                       color:
                         summary.minutes <= SOON_MINUTES
-                          ? palette.red
+                          ? palette.redInk
                           : palette.mute,
                     }}
                   >

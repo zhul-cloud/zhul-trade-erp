@@ -38,7 +38,7 @@ export function useFieldErrors<K extends string>(
         <div
           role="alert"
           data-field-error={id}
-          style={{ marginTop: 4, fontSize: 12, color: palette.red }}
+          style={{ marginTop: 4, fontSize: 12, color: palette.redInk }}
         >
           {errorOf(k)}
         </div>

@@ -481,6 +481,7 @@ const FundLedgerPage: React.FC = () => {
           }}
         >
           <Segmented
+            aria-label="流水类型"
             value={type}
             onChange={(v) => {
               setType(v);
@@ -599,7 +600,7 @@ const FundLedgerPage: React.FC = () => {
                     <span
                       style={{
                         ...num,
-                        color: v < 0 ? palette.red : palette.green,
+                        color: v < 0 ? palette.redInk : palette.greenInk,
                       }}
                     >
                       {r.diffKind} {formatMoney(v)}

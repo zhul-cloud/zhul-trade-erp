@@ -68,10 +68,6 @@ it('勾选待退款后按待退款筛选，未付下一行显示欠款与待退�
   await act(async () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '只看待退款' }));
   });
-  // 勾选不立即查询，点「查询」才生效
-  expect(params[params.length - 1].refundExpected).toBeUndefined();
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
-  });
+  // 勾选即查（用户决定 5），不用点「查询」
   expect(params[params.length - 1].refundExpected).toBe(true);
 });

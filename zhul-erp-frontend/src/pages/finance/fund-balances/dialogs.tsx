@@ -37,6 +37,7 @@ const useBalanceMap = (open: boolean, date?: string) => {
     const { live, cancel } = liveRequests();
     live(fundApi.balances(date))
       .then(setData)
+      // lint-ui-ignore swallow-error: 余额只作弹窗里的参考提示（没有「资金余额」权限时本来就取不到），取不到照常登记
       .catch(() => setData(undefined));
     return cancel;
   }, [open, date]);

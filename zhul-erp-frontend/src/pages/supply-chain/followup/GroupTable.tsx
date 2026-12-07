@@ -106,7 +106,7 @@ const ItemRow: React.FC<{
       </span>
       <span
         style={{
-          color: d.cntStockout ? palette.red : palette.sub,
+          color: d.cntStockout ? palette.redInk : palette.sub,
           fontSize: 13,
         }}
       >

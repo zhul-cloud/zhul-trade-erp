@@ -31,7 +31,8 @@ export const ItemRemarkText: React.FC<{ text?: string; alert?: boolean }> = ({
 }) => {
   const { palette } = useAppTheme();
   if (!text && !alert) return null;
-  const color = alert ? palette.red : palette.orange;
+  // 12 号常规字重：红色用深一档（UI-139 复打决定 2）
+  const color = alert ? palette.redInk : palette.orange;
   return (
     <div
       style={{

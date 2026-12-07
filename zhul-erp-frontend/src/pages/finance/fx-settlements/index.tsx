@@ -17,8 +17,9 @@ import { ArrowRight, Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
-import { EmptyState, listEmpty } from '@/components/EmptyState';
+import { EmptyState, hasFilter, listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -265,6 +266,13 @@ const RegisterModal: React.FC<{
   };
 
   const label = (t: string) => <FieldLabel required>{t}</FieldLabel>;
+  // 填过金额、汇率、手续费或备注后关闭先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    dirty: amount != null || rate != null || fee != null || !!remark.trim(),
+    what: '结汇单',
+  });
 
   return (
     <Modal
@@ -276,7 +284,7 @@ const RegisterModal: React.FC<{
       footer={pending.length === 0 ? null : undefined}
       confirmLoading={saving}
       onOk={submit}
-      onCancel={onClose}
+      onCancel={requestClose}
       destroyOnHidden
     >
       {pending.length === 0 ? (
@@ -848,6 +856,8 @@ const FxSettlementPage: React.FC = () => {
         }
       />
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={tab}
         onChange={setTab}
         items={[
@@ -857,6 +867,7 @@ const FxSettlementPage: React.FC = () => {
             children: (
               <>
                 <FilterCard
+                  instant
                   onSearch={() => {
                     setUnitFilter(draft.unit);
                     setCurrency(draft.currency);
@@ -953,12 +964,35 @@ const FxSettlementPage: React.FC = () => {
                     columns={columnsSet.columns}
                     dataSource={rows}
                     locale={{
+                      // 默认的近 3 个月不算筛选：只有它时按「默认视图为空」写结论，给「看待结汇」「查看全部时间」，
+                      // 不写「没有符合条件的结汇单」让「清空筛选」又回到近 3 个月打转（UI-139 第 6 批）
                       emptyText: listEmpty({
                         loading,
                         error,
                         onRetry: load,
-                        filtered: true,
+                        done: !hasFilter(
+                          { unitFilter, currency, range, includeVoid },
+                          { range: recentRange() },
+                        ) &&
+                          !!range && {
+                            title: '近 3 个月没有结汇单',
+                            onShowAll: () => {
+                              setDraft({ ...draft, range: null });
+                              setRange(null);
+                              setPage(1);
+                            },
+                            action: pendingCount > 0 && (
+                              <Button onClick={() => setTab('pending')}>
+                                看待结汇 · {pendingCount}
+                              </Button>
+                            ),
+                          },
+                        filtered: hasFilter(
+                          { unitFilter, currency, range, includeVoid },
+                          { range: recentRange() },
+                        ),
                         noun: '结汇单',
+                        empty: { title: '还没有结汇单' },
                       }),
                     }}
                     scroll={{ x: tableScrollX(columnsSet.columns) }}

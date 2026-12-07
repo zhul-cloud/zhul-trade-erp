@@ -197,6 +197,10 @@ class AfterSalesContractTest extends SalesContractSupport {
         assertEquals("待确认", r.path("statusName").asText());
         assertEquals("仅退货", r.path("handlingName").asText());
         assertEquals(ADMIN_USER, r.path("ownerId").asLong(), "负责人取售后单负责人");
+        // 退货原因取自售后单：原因（字典名）与问题现象（UI-139 第 6 批）
+        assertFalse(p.path("reasonName").asText().isEmpty(), p.toString());
+        assertEquals(p.path("reasonName").asText(), r.path("reasonName").asText());
+        assertEquals("伺服报警 AL.16，轴无法运行", r.path("symptom").asText());
         assertEquals("A-1 最多还能退 8 个", fail(newReturn(asId, item, 9)).path("message").asText());
         assertEquals(8, ok(call(get(AS + "/" + asId), admin)).path("items").get(0).path("returnableQty").asInt(), "可退扣掉未作废的销售退货单");
         assertEquals("销售退货单 " + r.path("returnNo").asText() + " 待确认", fail(call(json(post(AS + "/" + asId + "/close"),

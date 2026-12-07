@@ -592,6 +592,7 @@ const SalesStatsPage: React.FC = () => {
         }
         right={
           <Segmented<StatsView>
+            aria-label="分组方式"
             value={view}
             onChange={setView}
             options={[

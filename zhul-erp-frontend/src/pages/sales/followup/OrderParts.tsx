@@ -39,9 +39,7 @@ export const ProgressCell: React.FC<{
         ))}
       </div>
       <span>
-        <Pill tone={warn ? 'orange' : 'gray'}>
-          {item.stageCode} {item.stageName}
-        </Pill>
+        <Pill tone={warn ? 'orange' : 'gray'}>{item.stageName}</Pill>
       </span>
       {(item.partCount ?? 0) > 1 && (
         <button
@@ -149,9 +147,7 @@ export const PartsPanel: React.FC<{ item: FollowupItem }> = ({ item }) => {
                   <div style={sub}>{p.supplier}</div>
                 </td>
                 <td style={td}>
-                  <Pill tone="gray">
-                    {p.stageCode} {p.stageName}
-                  </Pill>
+                  <Pill tone="gray">{p.stageName}</Pill>
                 </td>
                 <td style={{ ...td, whiteSpace: 'nowrap' }}>
                   {p.expectedShipDate ? fmtDate(p.expectedShipDate) : '—'}

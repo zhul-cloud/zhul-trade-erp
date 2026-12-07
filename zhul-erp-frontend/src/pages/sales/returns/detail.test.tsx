@@ -81,3 +81,14 @@ it('没有弹窗时返回重新取数', async () => {
   await act(async () => view.rerender(page(true)));
   expect(salesReturnApi.detail).toHaveBeenCalledTimes(2);
 });
+
+/** UI-139 第 6 批：退货单基本信息显示退货原因（售后单的原因 · 问题现象） */
+it('基本信息显示退货原因', async () => {
+  (salesReturnApi.detail as jest.Mock).mockResolvedValue({
+    ...data,
+    reasonName: '质量问题',
+    symptom: '线圈烧毁',
+  });
+  render(page(true));
+  expect(await screen.findByText('质量问题 · 线圈烧毁')).toBeTruthy();
+});

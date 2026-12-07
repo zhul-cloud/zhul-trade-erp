@@ -1,8 +1,8 @@
 import type { TableColumnsType } from 'antd';
-import { App, DatePicker, Segmented, Table } from 'antd';
+import { DatePicker, Segmented, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty, tableEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -13,6 +13,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -84,7 +85,6 @@ const delta = (prefix: string, d: number | null, digits: number, unit = '') => {
  * 按日 / 周 / 月 / 季度 / 年选一期，看询价型号、有价、无货、待回价、有价率与平均回价时长，按品牌或一级品类列出
  */
 const BrandCategoryPanel: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [period, setPeriod] = useState<StatsPeriod>('MONTH');
   const [day, setDay] = useState<Dayjs>(dayjs());
@@ -92,21 +92,27 @@ const BrandCategoryPanel: React.FC = () => {
   const [data, setData] = useState<BrandCategoryStats>();
   const [loading, setLoading] = useState(true);
 
+  /** 取失败的原因：表格里写原因加重试，不说成「期间内没有…」；切期间只认最后一次请求（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
-      setData(
-        await brandCategoryApi.stats({
-          period,
-          date: day.format('YYYY-MM-DD'),
-        }),
-      );
+      const res = await brandCategoryApi.stats({
+        period,
+        date: day.format('YYYY-MM-DD'),
+      });
+      if (current()) setData(res);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setData(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [period, day, message]);
+  }, [period, day, latest]);
 
   useEffect(() => {
     load();
@@ -220,6 +226,7 @@ const BrandCategoryPanel: React.FC = () => {
       <FilterCard>
         <FilterField label="周期" span={2}>
           <Segmented
+            aria-label="周期"
             value={period}
             onChange={(v) => setPeriod(v as StatsPeriod)}
             options={PERIODS.map(({ value, label }) => ({ value, label }))}
@@ -285,6 +292,7 @@ const BrandCategoryPanel: React.FC = () => {
       <MainCard
         left={
           <Segmented
+            aria-label="统计维度"
             value={by}
             onChange={(v) => setBy(v as 'brand' | 'category')}
             options={[
@@ -306,7 +314,9 @@ const BrandCategoryPanel: React.FC = () => {
           showSorterTooltip={false}
           scroll={{ x: tableScrollX(columns) }}
           locale={{
-            emptyText: tableEmpty(`这${unit}没有进入询价的型号`, loading),
+            emptyText: error
+              ? listEmpty({ error, onRetry: load })
+              : tableEmpty(`这${unit}没有进入询价的型号`, loading),
           }}
         />
       </MainCard>

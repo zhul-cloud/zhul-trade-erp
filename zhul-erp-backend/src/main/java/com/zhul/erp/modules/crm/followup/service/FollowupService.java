@@ -598,8 +598,8 @@ public class FollowupService {
         return out;
     }
 
-    /** 阶段名称：商机成交按商机阶段规则，其余板块按 SOP 阶段 */
-    private Map<String, String> stageNames() {
+    /** 阶段名称：商机成交按商机阶段规则，其余板块按 SOP 阶段；快速跟进结果的「推进到」也用它 */
+    Map<String, String> stageNames() {
         Map<String, String> out = new HashMap<>(orderStageNames());
         OpportunityStageRules.Stages stages = stageRules.load();
         for (String code : CustomerRollup.STAGE_ORDER) {

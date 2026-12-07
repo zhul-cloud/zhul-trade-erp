@@ -102,7 +102,7 @@ export const NetCnyCell: React.FC<{ r: ReceiptRow }> = ({ r }) => {
         style={{
           fontSize: 12,
           color: settled
-            ? palette.green
+            ? palette.greenInk
             : r.settleStatus
               ? palette.orange
               : palette.mute,
@@ -742,6 +742,7 @@ const UnclaimedTab: React.FC<{
     <div>
       <Form form={form} component={false}>
         <FilterCard
+          instant
           onSearch={search}
           onReset={() => {
             form.resetFields();
@@ -823,6 +824,7 @@ const UnclaimedTab: React.FC<{
         }}
       />
       <ReasonModal
+        danger
         open={!!reason}
         title={reason?.kind === 'unclaim' ? '取消认领' : '作废未认领到账'}
         description={

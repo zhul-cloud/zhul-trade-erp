@@ -281,7 +281,7 @@ const ReceivablesPage: React.FC = () => {
       align: 'right',
       render: (_, g) =>
         g.overdueCny > 0 ? (
-          <span style={{ ...num, color: palette.red }}>
+          <span style={{ ...num, color: palette.redInk }}>
             {formatMoney(g.overdueCny)}
           </span>
         ) : (
@@ -336,6 +336,7 @@ const ReceivablesPage: React.FC = () => {
         ]}
       />
       <FilterCard
+        instant
         onSearch={apply}
         onReset={() => {
           setDraft({});
@@ -394,6 +395,7 @@ const ReceivablesPage: React.FC = () => {
         left={filteredTotal}
         right={
           <Segmented
+            aria-label="视图"
             value={view}
             onChange={(v) => setView(v as 'customer' | 'order')}
             options={[
@@ -460,6 +462,7 @@ const ReceivablesPage: React.FC = () => {
                 error,
                 onRetry: load,
                 filtered: hasFilter(filters),
+                keyword: filters.keyword,
                 noun: '应收',
                 empty: { title: '没有未收的款' },
               }),
@@ -483,6 +486,7 @@ const ReceivablesPage: React.FC = () => {
                 error,
                 onRetry: load,
                 filtered: hasFilter(filters),
+                keyword: filters.keyword,
                 noun: '应收',
                 empty: { title: '没有未收的款' },
               }),

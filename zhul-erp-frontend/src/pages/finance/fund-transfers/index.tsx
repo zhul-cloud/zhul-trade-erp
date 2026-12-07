@@ -201,6 +201,7 @@ const FundTransfersPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         onSearch={() => {
           setFilters(draft);
           setPage(1);

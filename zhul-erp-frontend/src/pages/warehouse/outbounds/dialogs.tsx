@@ -14,6 +14,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Car, Check, Info } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { useFieldErrors } from '@/components/FieldErrors';
 import {
   BoxEditor,
@@ -69,6 +70,10 @@ export const packLines = (obs: Outbound[]): PackLine[] =>
     })),
   );
 
+/** 装箱与照片的快照：和打开时比较，判断有没有录过内容 */
+const packSnapshot = (boxes: BoxInput[], photos: Attachment[]) =>
+  JSON.stringify([boxes, photos.map((p) => p.id)]);
+
 export const PackDrawer: React.FC<{
   /** 打包或修改装箱的单；合并打包了的单打开整组 */
   id?: number;
@@ -90,12 +95,17 @@ export const PackDrawer: React.FC<{
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<Attachment[]>([]);
   const [tags, setTags] = useState<ModelTagMap>({});
+  /** 打开时的装箱与照片（packSnapshot），没加载完时为空 */
+  const [pristine, setPristine] = useState<string>();
 
+  /** 取失败时「重试」重新取，不是关掉抽屉（UI-139 第 6 批 C6） */
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (key === undefined) return;
     // 关闭或换单后，上一单迟到的回包作废，不能改写当前抽屉（UI-017）
     let alive = true;
     setLoaded(undefined);
+    setPristine(undefined);
     setTags({});
     setError(undefined);
     setBusy(false);
@@ -113,12 +123,13 @@ export const PackDrawer: React.FC<{
         if (!alive) return;
         const head = obs.find((o) => o.id === ids[0]) ?? obs[0];
         setLoaded({ key, obs });
-        setPhotos(head.packingAttachments ?? []);
-        setBoxes(
-          head.boxes.length
-            ? toInputs(head)
-            : [emptyBox(packLines(obs), new Map())],
-        );
+        const initPhotos = head.packingAttachments ?? [];
+        const initBoxes = head.boxes.length
+          ? toInputs(head)
+          : [emptyBox(packLines(obs), new Map())];
+        setPhotos(initPhotos);
+        setBoxes(initBoxes);
+        setPristine(packSnapshot(initBoxes, initPhotos));
       })
       .catch((e) => {
         if (alive) setError(readBizError(e).message);
@@ -126,7 +137,8 @@ export const PackDrawer: React.FC<{
     return () => {
       alive = false;
     };
-  }, [key]);
+    // retry 只用来触发重新取数
+  }, [key, retry]);
 
   const obs = loaded && loaded.key === key ? loaded.obs : undefined;
   const head = obs?.find((o) => o.id === (mergeIds?.[0] ?? id)) ?? obs?.[0];
@@ -162,6 +174,17 @@ export const PackDrawer: React.FC<{
     }
   };
 
+  // 录过箱子或传过打包照片后关闭先确认（UI-139 第 6 批 N3）；pristine 是打开时的装箱与照片
+  const requestClose = useDirtyClose({
+    open: key !== undefined,
+    onClose,
+    dirty:
+      !!obs &&
+      pristine !== undefined &&
+      packSnapshot(boxes, photos) !== pristine,
+    what: '装箱',
+  });
+
   const title = mergeIds
     ? `合并打包 · ${mergeIds.length} 张销售出库单`
     : !head
@@ -174,7 +197,7 @@ export const PackDrawer: React.FC<{
     <Drawer
       mask={{ closable: false }}
       open={key !== undefined}
-      onClose={onClose}
+      onClose={requestClose}
       size="min(860px, 96vw)"
       destroyOnHidden
       title={
@@ -209,7 +232,7 @@ export const PackDrawer: React.FC<{
               : '体积重 = 长 × 宽 × 高 ÷ 5000；计费重取毛重和体积重的大者'}
           </span>
           <span style={{ flex: 1 }} />
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
           <Button
             type="primary"
             icon={<Check size="1em" />}
@@ -223,7 +246,7 @@ export const PackDrawer: React.FC<{
       }
     >
       {error ? (
-        <ErrorHint message={error} onRetry={onClose} />
+        <ErrorHint message={error} onRetry={() => setRetry((n) => n + 1)} />
       ) : !obs ? (
         <Skeleton active />
       ) : (

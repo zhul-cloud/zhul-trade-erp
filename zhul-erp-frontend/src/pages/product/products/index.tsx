@@ -3,7 +3,6 @@ import {
   App,
   Button,
   Checkbox,
-  type CheckboxProps,
   Image,
   Input,
   type InputRef,
@@ -37,6 +36,7 @@ import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
+import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -48,6 +48,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
+import { selectionLabels } from '@/components/TableColumns';
 import { auditColumns } from '@/pages/purchase/components';
 import { categoryLabel } from '@/utils/categoryName';
 import { formatDateTime } from '@/utils/format';
@@ -231,10 +232,12 @@ const ProductListInner: React.FC = () => {
     categoryApi
       .page({ page: 1, pageSize: 100, status: 1 })
       .then((r) => setCategories(r.records))
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
     brandApi
       .options()
       .then(setBrands)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
   }, []);
 
@@ -253,6 +256,7 @@ const ProductListInner: React.FC = () => {
     productApi
       .summary()
       .then(setSummary)
+      // lint-ui-ignore swallow-error: 汇总取不到时保持「—」，不影响列表
       .catch(() => {});
   }, []);
 
@@ -264,6 +268,7 @@ const ProductListInner: React.FC = () => {
     categoryApi
       .options(0)
       .then(setSubCategories)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => {});
   }, [refine, subCategories.length]);
 
@@ -1143,6 +1148,7 @@ const ProductListInner: React.FC = () => {
       )}
 
       <FilterCard
+        instant
         onSearch={() => {
           // 输入本来就即搜；点查询或回车时不等防抖，马上按当前关键词查
           setDebounced(keyword.trim());
@@ -1189,10 +1195,7 @@ const ProductListInner: React.FC = () => {
               />
             </FilterField>
             <FilterField label="状态">
-              <Select
-                allowClear
-                placeholder="全部"
-                aria-label="状态"
+              <StatusSelect<number>
                 value={filters.status}
                 options={[
                   { value: 1, label: '启用' },
@@ -1443,13 +1446,11 @@ const ProductListInner: React.FC = () => {
                 ? {
                     selectedRowKeys: selected,
                     onChange: setSelected,
-                    // antd 的类型里没有 aria-label，但会透传给复选框；读屏靠它知道选的是哪一行
                     // 品类未细分时租户只能勾选本公司维护的商品
-                    getCheckboxProps: (r: Product) =>
-                      ({
-                        'aria-label': `选择 ${r.mpnDisplay}`,
-                        disabled: !platform && !r.editable,
-                      }) as unknown as Partial<CheckboxProps>,
+                    ...selectionLabels(
+                      (r: Product) => r.mpnDisplay,
+                      (r: Product) => ({ disabled: !platform && !r.editable }),
+                    ),
                   }
                 : undefined
             }

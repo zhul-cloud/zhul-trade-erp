@@ -226,7 +226,7 @@ export const TextQuoteModal: React.FC<{
             padding: '10px 14px',
             borderRadius: 10,
             background: palette.greenSoft,
-            color: palette.green,
+            color: palette.greenInk,
           }}
         >
           <CircleCheck size="1em" /> 已复制，可以粘贴给客户了
@@ -783,7 +783,7 @@ export const LostReasonModal: React.FC<{
       />
       {extra}
       {error && (
-        <div style={{ color: palette.red, marginTop: 8, fontSize: 13 }}>
+        <div style={{ color: palette.redInk, marginTop: 8, fontSize: 13 }}>
           {error}
         </div>
       )}

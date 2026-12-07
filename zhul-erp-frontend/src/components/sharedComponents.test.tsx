@@ -361,6 +361,43 @@ describe('列表空状态：原因、默认视图为空（UI-139 C5、C6）', ()
     expect(hasFilter({ ids: [1] })).toBe(true);
   });
 
+  it('hasFilter：和默认条件相同的不算筛选，日期按天比（UI-139 第 6 批）', () => {
+    const range = [dayjs('2026-11-05'), dayjs('2026-12-05')];
+    const defaults = { status: 1, range };
+    expect(hasFilter({ status: 1, range }, defaults)).toBe(false);
+    expect(
+      hasFilter(
+        {
+          status: '1',
+          range: [dayjs('2026-11-05 10:00'), dayjs('2026-12-05')],
+        },
+        defaults,
+      ),
+    ).toBe(false);
+    expect(hasFilter({ status: 2, range }, defaults)).toBe(true);
+    expect(hasFilter({ status: 1, range, keyword: 'x' }, defaults)).toBe(true);
+    // 默认有状态、用户切到「全部」：空值不算筛选
+    expect(hasFilter({ status: undefined }, defaults)).toBe(false);
+  });
+
+  it('无结果的说明按生效的条件写：有关键词才提关键词（UI-139 第 6 批）', () => {
+    const { rerender } = render(
+      h('div', null, listEmpty({ filtered: true, noun: '账单' })),
+    );
+    expect(screen.getByText('换个条件，或清空筛选再看')).toBeTruthy();
+    expect(screen.queryByText(/关键词/)).toBeNull();
+    rerender(
+      h(
+        'div',
+        null,
+        listEmpty({ filtered: true, noun: '账单', keyword: ' SH001 ' }),
+      ),
+    );
+    expect(
+      screen.getByText('没有找到「SH001」，换个关键词或清空筛选再看'),
+    ).toBeTruthy();
+  });
+
   it('done 为 false 时按筛选、首次为空处理；compact 只占一行', () => {
     const { rerender } = render(
       h('div', null, listEmpty({ done: false, noun: '账单', filtered: true })),

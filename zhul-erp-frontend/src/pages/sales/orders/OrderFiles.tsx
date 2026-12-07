@@ -52,7 +52,13 @@ export const OrderFileList: React.FC<{
     >
       {files.map((a) => {
         const remove = onRemove && (
-          <a style={{ color: palette.red, flex: 'none', whiteSpace: 'nowrap' }}>
+          <a
+            style={{
+              color: palette.redInk,
+              flex: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
             删除
           </a>
         );

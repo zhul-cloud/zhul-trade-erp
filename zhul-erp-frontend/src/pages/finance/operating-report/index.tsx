@@ -1,9 +1,9 @@
 import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Select, Table } from 'antd';
+import { Select, Table } from 'antd';
 import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -11,6 +11,7 @@ import {
   MainCard,
   PageHeader,
   SummaryBar,
+  TOP_BAR_BOTTOM,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -19,6 +20,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import {
   type OperatingReport,
   type OperatingRow,
@@ -31,7 +33,6 @@ const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
 
 /** 财务管理 → 经营统计：按月的销售毛利、退款、其他收入、运营成本与预计盈亏（只读） */
 const OperatingReportPage: React.FC = () => {
-  const { message } = App.useApp();
   const { palette } = useAppTheme();
   const profitOf = useProfitColor();
   const thisYear = dayjs().year();
@@ -43,16 +44,24 @@ const OperatingReportPage: React.FC = () => {
   const [unit, setUnit] = useState<number>();
   const viewUnit = data?.businessUnitId;
 
+  /** 取失败的原因：有旧数据时保留旧数据、在表格上方提示；没有时表格里写原因加重试，不说成「这一年还没有数据」（UI-139 第 6 批 C6） */
+  const [error, setError] = useState<string>();
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
+    setError(undefined);
     try {
-      setData(await operatingApi.year(year, unit));
+      const res = await operatingApi.year(year, unit);
+      if (current()) setData(res);
     } catch (e) {
-      message.error(readBizError(e).message);
+      if (!current()) return;
+      setData(undefined);
+      setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [year, unit, message]);
+  }, [year, unit, latest]);
 
   useEffect(() => {
     load();
@@ -404,7 +413,16 @@ const OperatingReportPage: React.FC = () => {
           scroll={{
             x: bu.enabled ? 1700 : 1500 + (data?.categories.length ?? 0) * 105,
           }}
-          locale={{ emptyText: tableEmpty('这一年还没有数据', loading) }}
+          // 12 个月加全年一屏放不下：表头贴在顶栏下、横向滚动条贴在视口底部，滚到 11 月也知道每列是什么（UI-139 第 6 批 C10）
+          sticky={{ offsetHeader: TOP_BAR_BOTTOM, offsetScroll: 0 }}
+          locale={{
+            emptyText: listEmpty({
+              loading,
+              error,
+              onRetry: load,
+              empty: { title: '这一年还没有数据' },
+            }),
+          }}
           summary={() =>
             total ? (
               <Table.Summary fixed>

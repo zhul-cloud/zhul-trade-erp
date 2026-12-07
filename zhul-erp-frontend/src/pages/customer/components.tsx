@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { Copy, FileText, MapPin, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useDirtyClose } from '@/components/ConfirmDanger';
 import { useFormSection } from '@/components/FormSections';
 import { HelpTip } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
@@ -101,7 +102,7 @@ export const SectionCard: React.FC<{
           >
             {title}
           </h2>
-          {description && <HelpTip title={description} />}
+          {description && <HelpTip title={description} heading={title} />}
           {anchor.badge}
         </div>
         {extra}
@@ -203,7 +204,7 @@ export const PartyCard: React.FC<{
             <button
               type="button"
               className="zhul-link"
-              style={{ color: palette.red }}
+              style={{ color: palette.redInk }}
               onClick={onDelete}
             >
               删除
@@ -297,6 +298,8 @@ export const PartyDrawer: React.FC<{
   initial?: CustomerParty;
   /** 当前客户表单里的注册信息，用于「从注册信息复制」 */
   registration: () => Partial<CustomerParty>;
+  /** 客户默认交易条件里的目的港（C、D 组为术语地点），收货人目的港为空时用它 */
+  defaultPort?: string;
   /** 打开时直接填入注册信息（新增抽屉的「从注册信息复制」入口） */
   copyOnOpen?: boolean;
   onCopied?: () => void;
@@ -306,6 +309,7 @@ export const PartyDrawer: React.FC<{
   open,
   initial,
   registration,
+  defaultPort,
   copyOnOpen,
   onCopied,
   onClose,
@@ -338,6 +342,13 @@ export const PartyDrawer: React.FC<{
   };
 
   const typeLabel = PARTY_TYPES.find((t) => t.value === partyType)?.label ?? '';
+  // 抽屉里填过内容再关闭先确认（UI-139 第 6 批 N3）
+  const requestClose = useDirtyClose({
+    open,
+    onClose,
+    form,
+    what: '收货与单证信息',
+  });
   const row: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
@@ -347,15 +358,16 @@ export const PartyDrawer: React.FC<{
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       size={560}
       destroyOnHidden
       title={initial ? '编辑收货与单证信息' : '新增收货与单证信息'}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={requestClose}>取消</Button>
+          {/* 只加进页面里的列表，随页面底部「保存」一起写库，所以按动作写「添加 / 完成」（UI-139 第 6 批 N3） */}
           <Button type="primary" onClick={submit}>
-            保存
+            {initial ? '完成' : '添加'}
           </Button>
         </div>
       }
@@ -363,6 +375,7 @@ export const PartyDrawer: React.FC<{
       <Form form={form} name="party" layout="vertical" validateTrigger="onBlur">
         <Form.Item name="partyType" label="类型" rules={[{ required: true }]}>
           <Segmented
+            aria-label="类型"
             block
             options={PARTY_TYPES.map((t) => ({
               value: t.value,
@@ -472,10 +485,17 @@ export const PartyDrawer: React.FC<{
           <Form.Item
             name="destinationPort"
             label="目的港"
-            extra="为空时取默认交易条件中的目的港"
+            extra={
+              defaultPort
+                ? `为空时用默认交易条件的目的港 ${defaultPort}`
+                : '为空时用默认交易条件的目的港（还没填）'
+            }
             rules={[{ max: 100 }]}
           >
-            <Input placeholder="如 Hamburg" maxLength={100} />
+            <Input
+              placeholder={defaultPort ? `默认 ${defaultPort}` : '如 Hamburg'}
+              maxLength={100}
+            />
           </Form.Item>
         )}
         <div

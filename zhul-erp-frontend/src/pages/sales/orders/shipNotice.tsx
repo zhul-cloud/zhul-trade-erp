@@ -13,6 +13,7 @@ import {
 import dayjs from 'dayjs';
 import { Car, Inbox, Info, Send } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ErrorState } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
 import { CardTitle } from '@/components/ListLayout';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -389,17 +390,31 @@ export const OrderOutbounds: React.FC<{
   const access = useAccess();
   const canNotice = !!access['sales:order:ship-notice'];
   const [rows, setRows] = useState<Outbound[]>();
+  /** 取失败就地说明加重试，不当作「还没有出库单」（UI-139 第 6 批复审 C6） */
+  const [error, setError] = useState<string>();
   const [editing, setEditing] = useState<Outbound>();
   const [withdrawing, setWithdrawing] = useState<Outbound>();
 
   const load = useCallback(() => {
+    setError(undefined);
     outboundApi
       .byOrder(soId)
       .then(setRows)
-      .catch(() => setRows([]));
+      .catch((e) => setError(readBizError(e).message));
   }, [soId]);
   useEffect(load, [load, version]);
 
+  if (error)
+    return (
+      <Card style={{ padding: 20, marginBottom: 16 }}>
+        <CardTitle>销售出库单</CardTitle>
+        <ErrorState
+          compact
+          message={`销售出库单没能加载：${error}`}
+          onRetry={load}
+        />
+      </Card>
+    );
   if (!rows) return null;
   if (rows.length === 0)
     return (
@@ -462,7 +477,7 @@ export const OrderOutbounds: React.FC<{
                 <button
                   type="button"
                   className="zhul-link"
-                  style={{ color: palette.red }}
+                  style={{ color: palette.redInk }}
                   onClick={() => setWithdrawing(r)}
                 >
                   撤回

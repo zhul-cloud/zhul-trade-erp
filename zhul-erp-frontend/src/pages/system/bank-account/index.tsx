@@ -1052,6 +1052,12 @@ const BankAccountPage: React.FC = () => {
           })}
         </div>
       )}
+      {rows && (
+        <Callout onPage style={{ marginTop: 12 }}>
+          账号在列表与日志中只显示后 4 位，PI
+          上显示完整账号。单据前缀在「业务设置 → 编号规则」设置。
+        </Callout>
+      )}
       <AccountModal
         open={modalOpen}
         editing={editing}

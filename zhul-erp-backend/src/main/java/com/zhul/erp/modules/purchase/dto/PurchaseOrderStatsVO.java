@@ -3,6 +3,7 @@ package com.zhul.erp.modules.purchase.dto;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 /** 采购订单统计（当前用户的数据范围） */
 @Data
@@ -22,4 +23,6 @@ public class PurchaseOrderStatsVO {
     private Long staleDrafts;
     /** 含「来源订单已取消」行的已下单采购订单 */
     private Long orderCancelled;
+    /** 各状态的采购订单数（状态值 → 张数，没有的状态不返回），给列表的状态下拉写「名称 · 数量」（UI-139 第 6 批） */
+    private Map<Integer, Long> statusCounts;
 }

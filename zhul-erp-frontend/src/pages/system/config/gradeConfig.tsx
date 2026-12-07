@@ -95,6 +95,23 @@ const INT_MAX = 2147483647;
 const splitCsv = (csv?: string): string[] =>
   csv == null || csv === '' ? [] : csv.split(',');
 
+/**
+ * 列表里的显示值：逗号串按段写成读得懂的一行（UI-139 第 6 批 C17：原来显示「30,90,180,365」这类机器格式）。
+ * 如「5 分 ≤30 · 4 分 ≤90 · 3 分 ≤180 · 2 分 ≤365 天」「R 0.3 · F 0.4 · M 0.3」；段数对不上时返回 undefined，由调用处显示原值。
+ */
+export const formatGradeValue = (
+  key: string,
+  csv?: string,
+): string | undefined => {
+  const rule = GRADE_RULES[key];
+  const parts = splitCsv(csv).map((x) => x.trim());
+  if (!rule || parts.length !== rule.parts.length) return undefined;
+  const text = parts
+    .map((v, i) => `${rule.parts[i]} ${rule.cmp ?? ''}${v}`)
+    .join(' · ');
+  return rule.unit ? `${text} ${rule.unit}` : text;
+};
+
 /** 不合规时返回提示（与后端同一措辞），合规返回 undefined */
 export const checkGrade = (key: string, csv?: string): string | undefined => {
   const rule = GRADE_RULES[key];

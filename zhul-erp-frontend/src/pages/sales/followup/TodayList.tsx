@@ -95,9 +95,7 @@ const DueDocs: React.FC<{ items: FollowupItem[] }> = ({ items }) => {
           <span className="num" style={{ color: palette.ink, minWidth: 130 }}>
             {i.docNo ?? '—'}
           </span>
-          <Pill tone="gray">
-            {i.stageCode} {i.stageName}
-          </Pill>
+          <Pill tone="gray">{i.stageName}</Pill>
           <span
             style={{
               flex: 1,
@@ -326,7 +324,7 @@ const TodayCard: React.FC<{
               flexWrap: 'wrap',
             }}
           >
-            <StageTag item={tagOf(b)} withCode />
+            <StageTag item={tagOf(b)} />
             <StageAdjust
               item={b.lead}
               canRecord={canRecord}
@@ -517,6 +515,8 @@ export const TodayList: React.FC<{
       >
         {/* 只看一段：单选，再点取消 */}
         <QuickFilters
+          // 待办队列：今天 0 也写出来，表示今天的都处理完了（用户决定 7）
+          queue
           value={only ? [only] : []}
           onChange={(v) => {
             setOnly(v.at(-1) as Section | undefined);

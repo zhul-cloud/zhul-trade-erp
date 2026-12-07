@@ -11,6 +11,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Camera, Check, Info, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { useDirtyClose } from '@/components/ConfirmDanger';
+import { ErrorState } from '@/components/EmptyState';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
   ACCEPT_IMAGE,
@@ -43,10 +45,15 @@ interface Row {
   qty: QtyLine;
 }
 
-/** 将生成的差异：少发、不良、多发 */
-const diffText = (shipped: number, q: QtyLine) => {
+/**
+ * 将生成的差异：少发、不良、多发。
+ * direct（直接收货，没有发货单）：「未发」不是这次应到的数量，部分到货不算少发，只提示不良、多发；
+ * 后端补的发货单按实收登记（UI-139 第 6 批：原来每行都显示假的「少发 N」）
+ */
+export const diffText = (shipped: number, q: QtyLine, direct?: boolean) => {
   const parts: string[] = [];
-  if (q.receivedQty < shipped) parts.push(`少发 ${shipped - q.receivedQty}`);
+  if (!direct && q.receivedQty < shipped)
+    parts.push(`少发 ${shipped - q.receivedQty}`);
   if (q.defectiveQty > 0) parts.push(`不良 ${q.defectiveQty}`);
   if (q.receivedQty > shipped) parts.push(`多发 ${q.receivedQty - shipped}`);
   return parts.join('、');
@@ -64,8 +71,10 @@ const QtyRows: React.FC<{
   rows: Row[];
   shippedLabel: string;
   purchaser?: string;
+  /** 直接收货：不算少发，实收为 0 的行是「本次不收」 */
+  direct?: boolean;
   onChange: (key: number, q: QtyLine) => void;
-}> = ({ rows, shippedLabel, purchaser, onChange }) => {
+}> = ({ rows, shippedLabel, purchaser, direct, onChange }) => {
   const { palette } = useAppTheme();
   const num = (
     label: string,
@@ -93,7 +102,8 @@ const QtyRows: React.FC<{
       {rows.map((r) => {
         const q = r.qty;
         const bad = lineBad(q);
-        const diff = diffText(r.shipped, q);
+        const diff = diffText(r.shipped, q, direct);
+        const skipped = direct && q.receivedQty === 0;
         return (
           <div
             key={r.key}
@@ -112,7 +122,9 @@ const QtyRows: React.FC<{
               }}
             >
               <div style={{ flex: 1, minWidth: 160 }}>
-                <b style={{ color: palette.ink }}>{r.model}</b>
+                <b style={{ color: skipped ? palette.sub : palette.ink }}>
+                  {r.model}
+                </b>
                 {sub(
                   palette.mute,
                   [r.brand, r.category].filter(Boolean).join(' · ') || '—',
@@ -166,7 +178,9 @@ const QtyRows: React.FC<{
               </div>
             </div>
             {bad ? (
-              <div style={{ marginTop: 8, fontSize: 12, color: palette.red }}>
+              <div
+                style={{ marginTop: 8, fontSize: 12, color: palette.redInk }}
+              >
                 <TriangleAlert size="1em" /> 合格数量不能多于实收
               </div>
             ) : (
@@ -265,9 +279,13 @@ export const AcceptDrawer: React.FC<{
   const [tags, setTags] = useState<ModelTagMap>({});
   const [busy, setBusy] = useState(false);
 
+  /** 发货单取失败：抽屉里写原因加重试，不一直停在骨架屏；「入库」保持不可点（UI-139 第 6 批 C6） */
+  const [loadError, setLoadError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (shipmentId === undefined) return;
     setShip(undefined);
+    setLoadError(undefined);
     setDate(dayjs());
     setNote('');
     setFiles([]);
@@ -292,15 +310,32 @@ export const AcceptDrawer: React.FC<{
           })),
         );
       })
-      .catch((e) => message.error(readBizError(e).message));
-  }, [shipmentId, message]);
+      .catch((e) => setLoadError(readBizError(e).message));
+    // retry 只用来触发重新取数
+  }, [shipmentId, retry]);
 
+  // 改过数量、日期、备注或传过照片才算有已填内容，关闭前确认（UI-139 第 6 批 N3）
+  const requestAccept = useDirtyClose({
+    open: shipmentId !== undefined,
+    onClose,
+    dirty:
+      !!ship &&
+      (!!note.trim() ||
+        files.length > 0 ||
+        defects.length > 0 ||
+        !date.isSame(dayjs(), 'day') ||
+        rows.some(
+          (r) =>
+            r.qty.receivedQty !== r.shipped || r.qty.qualifiedQty !== r.shipped,
+        )),
+    what: '验收',
+  });
   const s = ship?.shipment;
   return (
     <Drawer
       mask={{ closable: false }}
       open={shipmentId !== undefined}
-      onClose={onClose}
+      onClose={requestAccept}
       size="min(860px, 96vw)"
       destroyOnHidden
       title={
@@ -326,7 +361,7 @@ export const AcceptDrawer: React.FC<{
           hint={HINT}
           busy={busy}
           disabled={!s || rows.some((r) => lineBad(r.qty))}
-          onCancel={onClose}
+          onCancel={requestAccept}
           onOk={async () => {
             if (!s) return;
             setBusy(true);
@@ -356,7 +391,12 @@ export const AcceptDrawer: React.FC<{
         />
       }
     >
-      {!s || !ship ? (
+      {loadError ? (
+        <ErrorState
+          message={`发货单没能加载：${loadError}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      ) : !s || !ship ? (
         <Skeleton active />
       ) : (
         <>
@@ -506,11 +546,22 @@ export const DirectReceiveDrawer: React.FC<{
   };
 
   const filled = rows.filter((r) => r.qty.receivedQty > 0);
+  // 选了采购订单、填了数量、备注或传过照片才算有已填内容，关闭前确认（UI-139 第 6 批 N3）
+  const requestDirect = useDirtyClose({
+    open,
+    onClose,
+    dirty:
+      filled.length > 0 ||
+      !!note.trim() ||
+      files.length > 0 ||
+      defects.length > 0,
+    what: '收货',
+  });
   return (
     <Drawer
       mask={{ closable: false }}
       open={open}
-      onClose={onClose}
+      onClose={requestDirect}
       size="min(860px, 96vw)"
       destroyOnHidden
       title="直接收货"
@@ -521,7 +572,7 @@ export const DirectReceiveDrawer: React.FC<{
           disabled={
             !po || filled.length === 0 || rows.some((r) => lineBad(r.qty))
           }
-          onCancel={onClose}
+          onCancel={requestDirect}
           onOk={async () => {
             if (!po) return;
             setBusy(true);
@@ -577,13 +628,14 @@ export const DirectReceiveDrawer: React.FC<{
             style={{ width: 220 }}
             aria-label="收货日期"
           />
-          <Label extra="只填到了的型号；超出未发数量的部分计为多发">
+          <Label extra="只填到了的型号，实收 0 的本次不收；部分到货不算少发，超出未发数量的部分计为多发">
             逐个型号核对
           </Label>
           <QtyRows
             rows={rows}
             shippedLabel="未发"
             purchaser={po.purchaserName}
+            direct
             onChange={(key, qty) =>
               setRows((list) =>
                 list.map((r) => (r.key === key ? { ...r, qty } : r)),

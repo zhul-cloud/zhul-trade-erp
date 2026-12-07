@@ -418,6 +418,7 @@ const StocksPage: React.FC = () => {
         }
       />
       <FilterCard
+        instant
         form={form}
         initialValues={initial()}
         onSearch={(v) =>

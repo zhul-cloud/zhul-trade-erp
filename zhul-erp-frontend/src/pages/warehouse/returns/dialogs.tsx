@@ -38,6 +38,42 @@ export const DISP_OPTIONS = [
   { value: DISP.HOLD, label: '转可用库存' },
   { value: DISP.SCRAP, label: '报废' },
 ];
+/**
+ * 处理去向的数量防错（UI-139 第 6 批 N7）：每个型号已分配不能超过未处理，转可用库存不能超过合格（扣掉已转的）。
+ * 返回每个型号的未处理、已分配、可转可用库存、本次转可用库存与超出原因；超出时禁用保存
+ */
+export const disposeCheck = (
+  items: {
+    id: number;
+    receivedQty?: number | null;
+    qualifiedQty?: number | null;
+    disposedQty: number;
+  }[],
+  dispositions: { itemId: number; disposition: number; quantity: number }[],
+  rows: { itemId: number; disposition: number; quantity: number }[],
+) =>
+  new Map(
+    items.map((i) => {
+      const left = (i.receivedQty ?? 0) - i.disposedQty;
+      const held = dispositions
+        .filter((d) => d.itemId === i.id && d.disposition === DISP.HOLD)
+        .reduce((n, d) => n + d.quantity, 0);
+      const canHold = Math.max(0, Math.min(left, (i.qualifiedQty ?? 0) - held));
+      const mine = rows.filter((r) => r.itemId === i.id);
+      const allocated = mine.reduce((n, r) => n + (r.quantity ?? 0), 0);
+      const hold = mine
+        .filter((r) => r.disposition === DISP.HOLD)
+        .reduce((n, r) => n + (r.quantity ?? 0), 0);
+      const error =
+        allocated > left
+          ? `超出未处理 ${allocated - left} 件`
+          : hold > canHold
+            ? `转可用库存最多 ${canHold} 件（只有合格的能转）`
+            : undefined;
+      return [i.id, { left, allocated, canHold, hold, error }] as const;
+    }),
+  );
+
 export const DISP_TONE: Record<number, 'orange' | 'cyan' | 'gray'> = {
   1: 'orange',
   2: 'cyan',
@@ -276,6 +312,8 @@ export const DisposeModal: React.FC<{
     (r) => r.disposition === DISP.SUPPLIER && r.quantity > 0,
   );
   const open = data.items.filter((i) => (i.receivedQty ?? 0) > i.disposedQty);
+  const check = disposeCheck(data.items, data.dispositions, rows);
+  const invalid = [...check.values()].some((c) => c.error);
   return (
     <Modal
       open
@@ -283,7 +321,7 @@ export const DisposeModal: React.FC<{
       width={880}
       title={`处理去向 · ${data.receiptNo}`}
       okText="保存"
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: invalid }}
       onOk={async () => {
         setBusy(true);
         try {
@@ -302,155 +340,204 @@ export const DisposeModal: React.FC<{
       destroyOnHidden
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
-        {open.map((i) => (
-          <div key={i.id}>
-            <div style={{ fontSize: 13, marginBottom: 8, color: palette.sub }}>
-              <b style={{ color: palette.ink }}>{i.model}</b>　实收{' '}
-              {i.receivedQty ?? 0} · 合格 {i.qualifiedQty ?? 0} · 未处理{' '}
-              {(i.receivedQty ?? 0) - i.disposedQty}
-              {i.unitCost != null &&
-                ` · 原采购成本 ${formatAmount(i.unitCost, 'CNY')} / 个`}
-            </div>
-            {/* 每行同一套列：去向、数量、供应商、关联采购订单、说明。上方一行列名（UI-139：原来每行都没有字段名，
-                数量框里一个「1」看不出是件数）；供应商下拉占满自己的格子，不再盖住后面的采购订单号 */}
-            <div
-              style={{
-                border: `1px solid ${palette.hairline}`,
-                borderRadius: 12,
-                padding: '4px 12px',
-              }}
-            >
+        {open.map((i) => {
+          const c = check.get(i.id);
+          const mine = rows.filter((r) => r.itemId === i.id);
+          return (
+            <div key={i.id}>
               <div
                 style={{
-                  ...DISPOSE_GRID,
-                  padding: '8px 0 2px',
-                  fontSize: 12,
-                  color: palette.mute,
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: 12,
+                  fontSize: 13,
+                  marginBottom: 8,
+                  color: palette.sub,
                 }}
               >
-                <span>去向</span>
-                <span>数量</span>
-                <span>供应商</span>
-                <span>关联采购订单</span>
-                <span>说明</span>
-                <span />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ color: palette.ink }}>{i.model}</b>　实收{' '}
+                  {i.receivedQty ?? 0} · 合格 {i.qualifiedQty ?? 0}
+                  {i.unitCost != null &&
+                    ` · 原采购成本 ${formatAmount(i.unitCost, 'CNY')} / 个`}
+                </span>
+                {/* 已分配 / 未处理实时合计，超出时错误色并禁用保存（UI-139 第 6 批） */}
+                <span
+                  className="num"
+                  style={{
+                    flex: 'none',
+                    color: c?.error ? palette.red : palette.sub,
+                    fontWeight: c?.error ? 600 : 400,
+                  }}
+                >
+                  已分配 {c?.allocated ?? 0} / 未处理 {c?.left ?? 0}
+                  {c?.error && ` · ${c.error}`}
+                </span>
               </div>
-              {rows
-                .filter((r) => r.itemId === i.id)
-                .map((r) => (
-                  <div
-                    key={r.key}
-                    style={{ ...DISPOSE_GRID, padding: '6px 0' }}
-                  >
-                    <Select
-                      value={r.disposition}
-                      onChange={(v) =>
-                        set(r.key, {
-                          disposition: v,
-                          ...(v === DISP.SUPPLIER
+              {/* 每行同一套列：去向、数量、供应商、关联采购订单、说明。上方一行列名（UI-139：原来每行都没有字段名，
+                数量框里一个「1」看不出是件数）；供应商下拉占满自己的格子，不再盖住后面的采购订单号 */}
+              <div
+                style={{
+                  border: `1px solid ${palette.hairline}`,
+                  borderRadius: 12,
+                  padding: '4px 12px',
+                }}
+              >
+                <div
+                  style={{
+                    ...DISPOSE_GRID,
+                    padding: '8px 0 2px',
+                    fontSize: 12,
+                    color: palette.mute,
+                  }}
+                >
+                  <span>去向</span>
+                  <span>数量</span>
+                  <span>供应商</span>
+                  <span>关联采购订单</span>
+                  <span>说明</span>
+                  <span />
+                </div>
+                {rows
+                  .filter((r) => r.itemId === i.id)
+                  .map((r) => (
+                    <div
+                      key={r.key}
+                      style={{ ...DISPOSE_GRID, padding: '6px 0' }}
+                    >
+                      <Select
+                        value={r.disposition}
+                        onChange={(v) =>
+                          set(r.key, {
+                            disposition: v,
+                            ...(v === DISP.SUPPLIER
+                              ? {
+                                  supplierId: i.supplierId ?? undefined,
+                                  supplierName: i.supplierName,
+                                  poId: i.poId ?? undefined,
+                                  poNo: i.poNo,
+                                }
+                              : {}),
+                          })
+                        }
+                        // 没有可转的合格数量时「转可用库存」不能选，写明原因
+                        options={DISP_OPTIONS.map((o) =>
+                          o.value === DISP.HOLD &&
+                          (c?.canHold ?? 0) <= 0 &&
+                          r.disposition !== DISP.HOLD
                             ? {
-                                supplierId: i.supplierId ?? undefined,
-                                supplierName: i.supplierName,
-                                poId: i.poId ?? undefined,
-                                poNo: i.poNo,
+                                ...o,
+                                disabled: true,
+                                title: '没有合格的可以转可用库存',
                               }
-                            : {}),
-                        })
-                      }
-                      options={DISP_OPTIONS}
-                      style={{ width: '100%' }}
-                      aria-label="去向"
-                    />
-                    <InputNumber<number>
-                      min={0}
-                      precision={0}
-                      value={r.quantity}
-                      onChange={(v) => set(r.key, { quantity: v ?? 0 })}
-                      suffix="件"
-                      style={{ width: '100%' }}
-                      aria-label="数量"
-                    />
-                    {r.disposition === DISP.SUPPLIER ? (
-                      <>
-                        <SupplierPicker
-                          value={r.supplierId}
-                          label={r.supplierName}
-                          style={{ width: '100%', minWidth: 0 }}
-                          aria-label="供应商"
-                          onChange={(id, name) =>
-                            set(r.key, {
-                              supplierId: id,
-                              supplierName: name,
-                              // 换了供应商就不再关联原采购订单
-                              poId:
-                                id === i.supplierId
-                                  ? (i.poId ?? undefined)
-                                  : undefined,
-                              poNo: id === i.supplierId ? i.poNo : undefined,
-                            })
-                          }
-                        />
-                        <span
-                          style={{
-                            fontSize: 13,
-                            minWidth: 0,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            color: r.poNo ? palette.ink : palette.mute,
-                          }}
-                          title="关联的采购订单（原订单型号的采购订单）"
-                        >
-                          {r.poNo ?? '不关联'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span style={{ color: palette.mute }}>—</span>
-                        <span style={{ color: palette.mute }}>—</span>
-                      </>
-                    )}
-                    <Input
-                      value={r.remark}
-                      maxLength={300}
-                      onChange={(e) => set(r.key, { remark: e.target.value })}
-                      placeholder={
-                        r.disposition === DISP.SCRAP ? '报废原因' : '选填'
-                      }
-                      aria-label="说明"
-                    />
-                    <Button
-                      type="text"
-                      icon={<Trash2 size="1em" />}
-                      aria-label="删除这一行"
-                      onClick={() =>
-                        setRows((s) => s.filter((x) => x.key !== r.key))
-                      }
-                    />
+                            : o,
+                        )}
+                        style={{ width: '100%' }}
+                        aria-label="去向"
+                      />
+                      <InputNumber<number>
+                        min={0}
+                        max={c?.left}
+                        precision={0}
+                        value={r.quantity}
+                        onChange={(v) => set(r.key, { quantity: v ?? 0 })}
+                        suffix="件"
+                        style={{ width: '100%' }}
+                        aria-label="数量"
+                      />
+                      {r.disposition === DISP.SUPPLIER ? (
+                        <>
+                          <SupplierPicker
+                            value={r.supplierId}
+                            label={r.supplierName}
+                            style={{ width: '100%', minWidth: 0 }}
+                            aria-label="供应商"
+                            onChange={(id, name) =>
+                              set(r.key, {
+                                supplierId: id,
+                                supplierName: name,
+                                // 换了供应商就不再关联原采购订单
+                                poId:
+                                  id === i.supplierId
+                                    ? (i.poId ?? undefined)
+                                    : undefined,
+                                poNo: id === i.supplierId ? i.poNo : undefined,
+                              })
+                            }
+                          />
+                          <span
+                            style={{
+                              fontSize: 13,
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              color: r.poNo ? palette.ink : palette.mute,
+                            }}
+                            title="关联的采购订单（原订单型号的采购订单）"
+                          >
+                            {r.poNo ?? '不关联'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span style={{ color: palette.mute }}>—</span>
+                          <span style={{ color: palette.mute }}>—</span>
+                        </>
+                      )}
+                      <Input
+                        value={r.remark}
+                        maxLength={300}
+                        onChange={(e) => set(r.key, { remark: e.target.value })}
+                        placeholder={
+                          r.disposition === DISP.SCRAP ? '报废原因' : '选填'
+                        }
+                        aria-label="说明"
+                      />
+                      <Button
+                        type="text"
+                        icon={<Trash2 size="1em" />}
+                        aria-label="删除这一行"
+                        onClick={() =>
+                          setRows((s) => s.filter((x) => x.key !== r.key))
+                        }
+                      />
+                    </div>
+                  ))}
+                {mine.length === 0 && (
+                  <div
+                    style={{
+                      padding: '8px 0',
+                      fontSize: 12,
+                      color: palette.mute,
+                    }}
+                  >
+                    这个型号还有 {c?.left ?? 0} 件没安排去向，可以下次再处理
                   </div>
-                ))}
+                )}
+              </div>
+              <Button
+                type="link"
+                size="small"
+                icon={<Plus size="1em" />}
+                style={{ paddingLeft: 0, marginTop: 6 }}
+                onClick={() =>
+                  setRows((s) => [
+                    ...s,
+                    {
+                      key: Date.now(),
+                      itemId: i.id,
+                      disposition: DISP.SCRAP,
+                      quantity: 0,
+                    },
+                  ])
+                }
+              >
+                拆分到其他去向
+              </Button>
             </div>
-            <Button
-              type="link"
-              size="small"
-              icon={<Plus size="1em" />}
-              style={{ paddingLeft: 0, marginTop: 6 }}
-              onClick={() =>
-                setRows((s) => [
-                  ...s,
-                  {
-                    key: Date.now(),
-                    itemId: i.id,
-                    disposition: DISP.SCRAP,
-                    quantity: 0,
-                  },
-                ])
-              }
-            >
-              拆分到其他去向
-            </Button>
-          </div>
-        ))}
+          );
+        })}
         {toSupplier && (
           <Callout icon={<FileText size="1em" />}>
             保存后生成采购退货单（待寄出），快递、运费与供应商退款在采购退货单上登记

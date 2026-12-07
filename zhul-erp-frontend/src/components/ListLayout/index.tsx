@@ -45,8 +45,10 @@ import { useMenu } from '@/utils/menuName';
 export const Panel: React.FC<{
   children: React.ReactNode;
   style?: React.CSSProperties;
+  className?: string;
   as?: 'section' | 'div';
   'aria-label'?: string;
+  'aria-busy'?: boolean;
   'data-zhul-filter'?: string;
   onKeyDownCapture?: React.KeyboardEventHandler<HTMLElement>;
 }> = ({ children, style, as = 'section', ...rest }) => {
@@ -122,8 +124,13 @@ export const helpLines = (text: string): React.ReactNode => {
 /** 超过这个字数的帮助改用白底说明卡（R43 方案 C） */
 export const HELP_CARD_CHARS = 40;
 
+/** 帮助图标同时响应悬停和键盘聚焦（UI-139 第 6 批 N2） */
+const HELP_TRIGGER: ('hover' | 'focus')[] = ['hover', 'focus'];
+
 /**
- * 帮助图标：口径、匹配规则等背景知识；只在鼠标悬停时显示（按用户决定豁免可见焦点要求）。
+ * 帮助图标：口径、匹配规则等背景知识；鼠标悬停或键盘聚焦时显示，按 Esc 收起。
+ * 渲染成可聚焦的按钮（UI-139 第 6 批 N2，复打约 16 页点名：原来是 tabIndex=-1 的 span，键盘用户看不到说明）：
+ * 焦点框只在键盘操作时出现（AppTheme 的 :focus-visible），鼠标用户看到的和原来一样。
  * 按长短分（2026-12-04 用户选定 R43 方案 C，参照 Primer、Polaris、Carbon Toggletip）：
  * - 一句话的短说明：深色气泡；
  * - 超过约 40 字或分段的长说明：白底说明卡，13 号、行高 1.7，鼠标可以移进卡里选中复制；
@@ -139,29 +146,72 @@ export const HelpTip: React.FC<{
   heading?: React.ReactNode;
 }> = ({ title, label, heading }) => {
   const { palette } = useAppTheme();
+  const [open, setOpen] = useState(false);
   const long = nodeText(title).length > HELP_CARD_CHARS || hasBlock(title);
+  const headingText = nodeText(heading);
+  const text = nodeText(title);
+  const descId = useId();
+  // 按钮名称短（「毛利说明」），说明正文作为描述（aria-describedby）：Tab 到时先念名称再念正文，
+  // 不把整段说明当按钮名称（UI-139 第 6 批：发品任务的 9 行帮助被当成图片名一口气读完）
+  const name = label ?? (headingText ? `${headingText}说明` : '说明');
+  const described = !!text && text !== name;
+  // 外包一层 span 给 Tooltip / Popover 挂事件：它们会改写直接子元素的 aria-describedby（只在打开时指向浮层），
+  // 包一层后按钮自己的描述一直在，键盘聚焦一到就能念出正文
   const icon = (
-    <span
-      role="img"
-      aria-label={label ?? (typeof title === 'string' ? title : '说明')}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        color: palette.mute,
-        cursor: 'help',
-      }}
-    >
-      <Info size={14} />
+    <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+      <button
+        type="button"
+        className="zhul-help-tip"
+        aria-label={name}
+        aria-describedby={described ? descId : undefined}
+        // 在表头、可点的行里时，点帮助图标不触发排序、不打开行
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          // Enter、空格不冒泡：可排序表头的 th 按 Enter 会排序（复审发现），按钮自己的点击照常
+          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+          if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          padding: 0,
+          border: 0,
+          borderRadius: 4,
+          background: 'transparent',
+          font: 'inherit',
+          color: palette.mute,
+          cursor: 'help',
+        }}
+      >
+        <Info size={14} aria-hidden />
+      </button>
+      {described && (
+        <span id={descId} hidden>
+          {text}
+        </span>
+      )}
     </span>
   );
   if (!long)
     return (
-      <Tooltip title={title} styles={{ container: { whiteSpace: 'pre-line' } }}>
+      <Tooltip
+        title={title}
+        trigger={HELP_TRIGGER}
+        open={open}
+        onOpenChange={setOpen}
+        styles={{ container: { whiteSpace: 'pre-line' } }}
+      >
         {icon}
       </Tooltip>
     );
   return (
     <Popover
+      trigger={HELP_TRIGGER}
+      open={open}
+      onOpenChange={setOpen}
       placement="bottomLeft"
       // 挂在 body 上：表头格子会裁掉溢出内容；悬停才出现、移开就关，不会留到别的标签页
       content={
@@ -282,7 +332,7 @@ export const HeadHelp: React.FC<{ title: string; help: React.ReactNode }> = ({
 }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
     {title}
-    {/* 只拦截冒泡：点帮助图标不排序；图标本身靠悬停 */}
+    {/* 只拦截冒泡：点帮助图标不排序（HelpTip 自己也拦了点击和 Enter、空格，键盘聚焦时显示说明） */}
     <span onClick={(e) => e.stopPropagation()}>
       <HelpTip title={help} heading={title} />
     </span>
@@ -914,6 +964,93 @@ const withPrefix = (
   );
 };
 
+/**
+ * 即查（2026-12-05 用户决定 5，UI-139 第 6 批）：FilterCard 写 instant 时，下拉、日期、复选这类选中就确定的条件改了就查，
+ * 只有关键词、数字这类边输边变的要回车或点「查询」。FilterCard 经这个上下文把「查一次」交给 FilterField 包到控件的 onChange 上。
+ */
+const InstantContext = React.createContext<(() => void) | undefined>(undefined);
+
+/** 选中即确定的控件；自定义选择器带 filterPrefix（StatusSelect、BrandSelect、SupplierPicker）或 filterInstant 标记的也算 */
+const INSTANT_CONTROLS = new Set<unknown>([
+  Select,
+  DatePicker,
+  DatePicker.RangePicker,
+  Cascader,
+  TreeSelect,
+  Checkbox,
+  Checkbox.Group,
+  Radio.Group,
+  Segmented,
+  Switch,
+]);
+const isInstantControl = (node: React.ReactElement) => {
+  const t = node.type as { filterPrefix?: boolean; filterInstant?: boolean };
+  return (
+    INSTANT_CONTROLS.has(node.type) || !!t.filterPrefix || !!t.filterInstant
+  );
+};
+
+/**
+ * 穿过 Form.Item、Space、Tooltip 找到每个控件：选中即确定的，在原 onChange 之后查一次；其余（文本框、数字框）原样返回。
+ * 包在其他容器里、或没挂 filterPrefix / filterInstant 标记的自定义选择器不会即查，且算作要输入的条件（留下「查询」），
+ * lint:ui filter-unmarked 会提示（UI-139 第 6 批复审）
+ */
+const withInstant = (
+  node: React.ReactNode,
+  request: () => void,
+): React.ReactNode => {
+  if (!React.isValidElement(node)) return node;
+  const props = node.props as {
+    children?: React.ReactNode;
+    onChange?: (...args: unknown[]) => void;
+  };
+  // Form.Item 带 name 时只能有一个子元素，不能换成数组
+  if (node.type === Form.Item)
+    return React.cloneElement(node, {}, withInstant(props.children, request));
+  // Tooltip 只包一个子元素（如带说明的复选框）
+  if (node.type === Tooltip)
+    return React.cloneElement(node, {}, withInstant(props.children, request));
+  if (node.type === Space) {
+    return React.cloneElement(
+      node,
+      {},
+      React.Children.map(props.children, (c) => withInstant(c, request)),
+    );
+  }
+  if (!isInstantControl(node)) return node;
+  const own = props.onChange;
+  return React.cloneElement(node as React.ReactElement<typeof props>, {
+    onChange: (...args: unknown[]) => {
+      own?.(...args);
+      request();
+    },
+  });
+};
+
+/** 这一项里是不是全是选中即确定的控件（穿过 Form.Item、Space、Tooltip） */
+const allInstant = (node: React.ReactNode): boolean =>
+  React.Children.toArray(node).every((c) => {
+    if (!React.isValidElement(c)) return true;
+    if (c.type === Form.Item || c.type === Space || c.type === Tooltip)
+      return allInstant((c.props as { children?: React.ReactNode }).children);
+    return isInstantControl(c);
+  });
+
+/** 搜索条件区里有没有要回车或点「查询」的条件（关键词、数字等）：没有时 instant 的筛选卡不放「查询」 */
+const hasTypedField = (node: React.ReactNode): boolean => {
+  let typed = false;
+  React.Children.forEach(node, (c) => {
+    if (typed || !React.isValidElement(c)) return;
+    const props = c.props as { children?: React.ReactNode };
+    if (c.type === FilterField) {
+      typed = !allInstant(props.children);
+      return;
+    }
+    typed = hasTypedField(props.children);
+  });
+  return typed;
+};
+
 /** 关键词框（FilterInputs 的 KeywordInput 带这个标记）：自带搜索图标，帮助图标放进框内右侧 */
 const isKeywordControl = (node?: React.ReactElement) =>
   !!node && !!(node.type as { filterKeyword?: boolean }).filterKeyword;
@@ -922,12 +1059,14 @@ const isKeywordControl = (node?: React.ReactElement) =>
 const withSuffix = (
   node: React.ReactNode,
   help: React.ReactNode,
+  heading?: React.ReactNode,
 ): React.ReactNode | undefined => {
   if (!React.isValidElement(node)) return undefined;
   if (node.type === Form.Item) {
     const inner = withSuffix(
       (node.props as { children?: React.ReactNode }).children,
       help,
+      heading,
     );
     return inner === undefined
       ? undefined
@@ -940,7 +1079,7 @@ const withSuffix = (
     return undefined;
   return React.cloneElement(
     node as React.ReactElement<{ suffix?: React.ReactNode }>,
-    { suffix: <HelpTip title={help} /> },
+    { suffix: <HelpTip title={help} heading={heading} /> },
   );
 };
 
@@ -1012,9 +1151,11 @@ export const FilterField: React.FC<{
   /** 输入框的 id：标签与它关联（没有 aria-label 的输入，如日期范围，靠它读出名称） */
   htmlFor?: string;
   children: React.ReactNode;
-}> = ({ label, span = 1, help, htmlFor, children }) => {
+}> = ({ label, span = 1, help, htmlFor, children: raw }) => {
   const { palette } = useAppTheme();
   const layout = React.useContext(FilterLayoutContext);
+  const request = React.useContext(InstantContext);
+  const children = request ? withInstant(raw, request) : raw;
   const fitRef = useRef<HTMLDivElement>(null);
   const fit =
     layout === 'line' &&
@@ -1077,7 +1218,9 @@ export const FilterField: React.FC<{
         );
     // 自带前缀的文本框（关键词）：帮助图标放进框内右侧，不夹在两个输入框之间
     const withHelp =
-      own && help ? withSuffix(React.Children.only(children), help) : undefined;
+      own && help
+        ? withSuffix(React.Children.only(children), help, label)
+        : undefined;
     return (
       <div
         style={{
@@ -1133,16 +1276,21 @@ export interface QuickFilterOption {
   danger?: boolean;
 }
 
+/** 数量要不要写出来：工作队列（queue）里 0 也写，表示这一项处理完了（2026-12-05 用户决定 7）；其余 0 不写 */
+const showCount = (count: unknown, queue?: boolean) =>
+  count != null && count !== false && (queue ? true : count !== 0);
+
 /** 快捷筛选、单选选项共用的胶囊：未选中中性浅底，选中主题色浅底、加粗、前面加勾选 */
 const Chip: React.FC<
   {
     option: QuickFilterOption & { disabled?: boolean };
     on: boolean;
     onClick: () => void;
+    queue?: boolean;
   } & Pick<React.AriaAttributes, 'aria-pressed' | 'aria-checked'> & {
       role?: string;
     }
-> = ({ option: o, on, onClick, ...aria }) => {
+> = ({ option: o, on, onClick, queue, ...aria }) => {
   const { palette } = useAppTheme();
   return (
     <button
@@ -1168,7 +1316,7 @@ const Chip: React.FC<
     >
       {on && <Check size={14} aria-hidden style={{ color: palette.ink }} />}
       {o.label}
-      {o.count != null && o.count !== 0 && o.count !== false && (
+      {showCount(o.count, queue) && (
         <>
           {/* 读屏念「已逾期 3」而不是「已逾期3」 */}
           <span className="zhul-sr-only"> </span>
@@ -1226,7 +1374,7 @@ export const ChoiceChips: React.FC<{
 
 /**
  * 快捷筛选（参考站 Chips）：高 30、全圆角；未选中为中性浅底，选中为主题色浅底、主题色字、前面加勾选。
- * 可多选，点一下选中、再点取消。
+ * 可多选，点一下选中、再点取消。工作队列（今天要跟进、已逾期这类待办）传 queue：数量为 0 也写「今天 0」。
  */
 export const QuickFilters: React.FC<{
   options: QuickFilterOption[];
@@ -1235,7 +1383,9 @@ export const QuickFilters: React.FC<{
   label?: string;
   /** 放在已有字段标题的表单里时不再显示可见标签，只留给读屏 */
   hideLabel?: boolean;
-}> = ({ options, value, onChange, label = '快捷筛选', hideLabel }) => {
+  /** 工作队列：数量为 0 也写出来（用户决定 7） */
+  queue?: boolean;
+}> = ({ options, value, onChange, label = '快捷筛选', hideLabel, queue }) => {
   const { palette } = useAppTheme();
   return (
     <fieldset
@@ -1267,6 +1417,7 @@ export const QuickFilters: React.FC<{
             key={o.value}
             option={o}
             on={on}
+            queue={queue}
             aria-pressed={on}
             onClick={() =>
               onChange(
@@ -1283,7 +1434,7 @@ export const QuickFilters: React.FC<{
 export interface ViewTabItem {
   key: string;
   label: string;
-  /** 数量：写成「名称 N」，为 0 或没有时只写名称；各页不再自己拼「名称 · N」或加徽标 */
+  /** 数量：写成「名称 N」，为 0 或没有时只写名称（工作队列 queue 时 0 也写）；各页不再自己拼「名称 · N」或加徽标 */
   count?: number;
   children?: React.ReactNode;
   forceRender?: boolean;
@@ -1292,6 +1443,7 @@ export interface ViewTabItem {
 /**
  * 视图页签（复审 S3，对比图 R27 方案 A）：看不同对象或视图（全部客户 / 公海客户、退款单 / 退款申请）时用，
  * 放在页头下方。按状态过滤用搜索区的状态下拉，切换数据范围用 ScopeSwitch，同一批数据换分组用主卡右侧的分段。
+ * 工作队列（待认领 / 待处理 / 已回价这类）传 queue：数量为 0 也写「待认领 0」，表示这一项处理完了（用户决定 7）。
  */
 export const ViewTabs: React.FC<{
   items: ViewTabItem[];
@@ -1299,7 +1451,9 @@ export const ViewTabs: React.FC<{
   onChange: (key: string) => void;
   /** 有 children 时，切走的页签是否卸载（默认 antd 行为：保留） */
   destroyOnHidden?: boolean;
-}> = ({ items, activeKey, onChange, destroyOnHidden }) => {
+  /** 工作队列：数量为 0 也写出来；数量还没取到（undefined）时仍只写名称 */
+  queue?: boolean;
+}> = ({ items, activeKey, onChange, destroyOnHidden, queue }) => {
   const { palette } = useAppTheme();
   return (
     <Tabs
@@ -1314,7 +1468,7 @@ export const ViewTabs: React.FC<{
         label: (
           <span>
             {i.label}
-            {!!i.count && (
+            {showCount(i.count, queue) && (
               <>
                 {/* 读屏念「待确认 5」 */}
                 <span className="zhul-sr-only"> </span>
@@ -1373,16 +1527,24 @@ const publishChips = (id: string, chips: FilterChipItem[]) => {
   else chipStore.delete(id);
   for (const l of chipListeners) l();
 };
+const subscribeStore = (l: () => void) => {
+  chipListeners.add(l);
+  return () => {
+    chipListeners.delete(l);
+  };
+};
 const useAutoChips = (id?: string) =>
   useSyncExternalStore(
-    (l) => {
-      chipListeners.add(l);
-      return () => {
-        chipListeners.delete(l);
-      };
-    },
+    subscribeStore,
     () => (id ? chipStore.get(id) : undefined),
     () => undefined,
+  );
+/** 主卡上面的搜索区有没有「重置」：搜索区登记、注销时通知主卡重渲染 */
+const useCanReset = (id?: string) =>
+  useSyncExternalStore(
+    subscribeStore,
+    () => !!id && resetStore.has(id),
+    () => false,
   );
 
 /**
@@ -1637,6 +1799,8 @@ const useMoreChips = (
  * 搜索条件区（ui-redesign D22）：默认排成一行——常用条件的名称在输入框内作前缀，右侧「更多筛选」「重置」「查询」；
  * 放不下时自动换行。more 为收起来的其余条件，按钮显示生效数量 moreCount；
  * quick 为快捷筛选：应放到主卡操作行（MainCard 的 quick），这里只为还没迁的页面保留。
+ * instant（2026-12-05 用户决定 5，列表页一律写）：下拉、日期、复选这类条件选中即查（在控件原来的 onChange 之后调 onSearch，
+ * 页面不在 onChange 里再查一次），只有关键词、数字要回车或点「查询」；没有这类要输入的条件时不放「查询」，只留「重置」。
  * 统计页的条件选了就生效，不传 onSearch、onReset，不显示「重置」「查询」。layout="grid" 为名称在上的网格（条件多、需要逐项说明的统计页）。
  */
 export const FilterCard: React.FC<{
@@ -1649,6 +1813,8 @@ export const FilterCard: React.FC<{
   layout?: 'line' | 'grid';
   /** 只对 layout="grid"（名称在上）生效的最小列宽，默认 170；一行模式的格宽固定为 FILTER_CELL */
   minColumn?: number;
+  /** 下拉、日期选中即查（用户决定 5）；全是这类条件时隐藏「查询」 */
+  instant?: boolean;
 }> = ({
   children,
   onSearch,
@@ -1658,6 +1824,7 @@ export const FilterCard: React.FC<{
   quick,
   layout = 'line',
   minColumn = 170,
+  instant,
 }) => {
   const { palette } = useAppTheme();
   const [open, setOpen] = useState(false);
@@ -1689,14 +1856,26 @@ export const FilterCard: React.FC<{
       clear();
       onReset();
     });
+  // 即查：控件的 onChange 先让页面更新条件，等页面带着新条件重渲染后再查（读最新一次渲染的 search，不用旧闭包）
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const [instantTick, setInstantTick] = useState(0);
+  useEffect(() => {
+    if (instantTick) searchRef.current?.();
+  }, [instantTick]);
+  const request = useCallback(() => setInstantTick((n) => n + 1), []);
+  const instantOn = !!(instant && onSearch);
+  const showSearch = !instantOn || hasTypedField([children, more]);
   const resetRef = useRef(reset);
   resetRef.current = reset;
   const canReset = !!onReset;
   useEffect(() => {
     if (!canReset) return undefined;
     resetStore.set(filterId, () => resetRef.current?.());
+    for (const l of chipListeners) l();
     return () => {
       resetStore.delete(filterId);
+      for (const l of chipListeners) l();
     };
   }, [filterId, canReset]);
   const buttons = (
@@ -1732,7 +1911,7 @@ export const FilterCard: React.FC<{
           重置
         </Button>
       )}
-      {search && (
+      {search && showSearch && (
         <Button type="primary" onClick={search} style={{ height: 40 }}>
           查询
         </Button>
@@ -1747,80 +1926,82 @@ export const FilterCard: React.FC<{
   );
   return (
     <FilterLayoutContext.Provider value={layout}>
-      <Panel
-        style={{
-          marginBottom: 16,
-          padding: line ? 16 : 20,
-          ...(attached && {
-            borderTopLeftRadius: 0,
-            borderTopRightRadius: 0,
-            borderTop: 'none',
-            // 上沿的阴影裁掉，接缝处不出现一道深线
-            clipPath: 'inset(0 -32px -32px -32px)',
-          }),
-        }}
-        aria-label="搜索条件"
-        data-zhul-filter={filterId}
-        // 在文本框里回车查询时，记下这次查询用的「更多筛选」条件；下拉、日期里的回车只是选中选项，不算查询
-        onKeyDownCapture={(e) => {
-          if (
-            e.key === 'Enter' &&
-            e.target instanceof HTMLInputElement &&
-            !e.target.closest('.ant-select, .ant-picker, .ant-cascader')
-          )
-            setTimeout(snap);
-        }}
-      >
-        {watcher}
-        {line ? (
-          // 按钮固定在第一行右侧；条件排成固定最小宽度的栅格，换行后按格对齐（C12）
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+      <InstantContext.Provider value={instantOn ? request : undefined}>
+        <Panel
+          style={{
+            marginBottom: 16,
+            padding: line ? 16 : 20,
+            ...(attached && {
+              borderTopLeftRadius: 0,
+              borderTopRightRadius: 0,
+              borderTop: 'none',
+              // 上沿的阴影裁掉，接缝处不出现一道深线
+              clipPath: 'inset(0 -32px -32px -32px)',
+            }),
+          }}
+          aria-label="搜索条件"
+          data-zhul-filter={filterId}
+          // 在文本框里回车查询时，记下这次查询用的「更多筛选」条件；下拉、日期里的回车只是选中选项，不算查询
+          onKeyDownCapture={(e) => {
+            if (
+              e.key === 'Enter' &&
+              e.target instanceof HTMLInputElement &&
+              !e.target.closest('.ant-select, .ant-picker, .ant-cascader')
+            )
+              setTimeout(snap);
+          }}
+        >
+          {watcher}
+          {line ? (
+            // 按钮固定在第一行右侧；条件排成固定最小宽度的栅格，换行后按格对齐（C12）
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              <div
+                data-zhul-filter-grid
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(auto-fill, minmax(${FILTER_CELL}px, 1fr))`,
+                  alignItems: 'center',
+                  gap: FILTER_GAP,
+                }}
+              >
+                {children}
+                {moreFields}
+              </div>
+              {buttons}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12 }}>
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(auto-fill, minmax(${minColumn}px, 1fr))`,
+                  gap: 12,
+                  alignItems: 'end',
+                }}
+              >
+                {children}
+                {moreFields}
+              </div>
+              {buttons}
+            </div>
+          )}
+          {quick && (
             <div
-              data-zhul-filter-grid
               style={{
-                flex: 1,
-                minWidth: 0,
-                display: 'grid',
-                gridTemplateColumns: `repeat(auto-fill, minmax(${FILTER_CELL}px, 1fr))`,
-                alignItems: 'center',
-                gap: FILTER_GAP,
+                marginTop: 16,
+                paddingTop: 16,
+                borderTop: `1px solid ${palette.hairline}`,
               }}
             >
-              {children}
-              {moreFields}
+              {quick}
             </div>
-            {buttons}
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12 }}>
-            <div
-              style={{
-                flex: 1,
-                minWidth: 0,
-                display: 'grid',
-                gridTemplateColumns: `repeat(auto-fill, minmax(${minColumn}px, 1fr))`,
-                gap: 12,
-                alignItems: 'end',
-              }}
-            >
-              {children}
-              {moreFields}
-            </div>
-            {buttons}
-          </div>
-        )}
-        {quick && (
-          <div
-            style={{
-              marginTop: 16,
-              paddingTop: 16,
-              borderTop: `1px solid ${palette.hairline}`,
-            }}
-          >
-            {quick}
-          </div>
-        )}
-      </Panel>
+          )}
+        </Panel>
+      </InstantContext.Provider>
     </FilterLayoutContext.Provider>
   );
 };
@@ -1998,11 +2179,17 @@ export const MainCard: React.FC<{
     if (id !== filterId) setFilterId(id);
   });
   const auto = useAutoChips(filterId);
-  const resetFilters = filterId ? resetStore.get(filterId) : undefined;
+  // 点击时再取搜索区的「重置」：搜索区在 effect 里登记，主卡渲染时可能还没登记或拿到的是旧的（UI-139 第 6 批：应收「清空筛选」点了没变化）
+  const canResetFilters = useCanReset(filterId);
+  const resetFilters = useCallback(() => {
+    if (filterId) resetStore.get(filterId)?.();
+  }, [filterId]);
   const chips = [...(own ?? []), ...(auto ?? [])];
   const hasChips = chips.length > 0;
   return (
-    <Panel style={{ padding: 16, minWidth: 0 }}>
+    // zhul-main-card：ProTable 自带的「已选择 N 项」提示条在主卡里默认不显示，已选数由操作行的 SelectionCount 写
+    // （UI-139 第 6 批 C9：登录日志勾选后出现两条选择栏，量词还不一致），见 AppTheme
+    <Panel className="zhul-main-card" style={{ padding: 16, minWidth: 0 }}>
       <span ref={probe} hidden />
       {(left || right || quick || hasChips || settings) && (
         <div
@@ -2038,7 +2225,9 @@ export const MainCard: React.FC<{
           {settings}
         </div>
       )}
-      <FilterResetContext.Provider value={resetFilters}>
+      <FilterResetContext.Provider
+        value={canResetFilters ? resetFilters : undefined}
+      >
         {children}
       </FilterResetContext.Provider>
     </Panel>

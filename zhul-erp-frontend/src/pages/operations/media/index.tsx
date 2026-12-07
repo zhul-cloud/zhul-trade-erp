@@ -2,11 +2,11 @@ import { useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Input, Select, Space, Table } from 'antd';
 import dayjs from 'dayjs';
-import { Images, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import EllipsisText from '@/components/EllipsisText';
-import { tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import {
   FilterCard,
   FilterField,
@@ -15,7 +15,6 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
@@ -172,24 +171,7 @@ const MediaLibraryPage: React.FC = () => {
       render: (v?: string) =>
         v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '—',
     },
-    {
-      title: '操作',
-      key: 'op',
-      width: rowActionsWidth(1),
-      fixed: 'right',
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看素材',
-              icon: <Images size={18} />,
-              onClick: () => setOpen(r),
-            },
-          ]}
-        />
-      ),
-    },
+    // 操作列原来只有「查看素材」，和点首列商品打开的是同一个抽屉：去掉（用户决定 4，UI-139 第 6 批 C9）
   ];
   // 1366 宽默认列放得下：最近新增素材为次要信息，默认收进「列」（品牌已在「商品」列里，不再单列）
   const columnsSet = useColumnSettings('operations-media', columns, {
@@ -200,6 +182,7 @@ const MediaLibraryPage: React.FC = () => {
     <div>
       <PageHeader help="一个型号在询价、到货、拍摄、发货各环节的图片和视频都汇总在这里；可发客户的可以下载发给客户，运营从中挑选用于发品的素材" />
       <FilterCard
+        instant
         onSearch={runSearch}
         onReset={() => {
           setKeyword('');
@@ -262,12 +245,19 @@ const MediaLibraryPage: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                query
-                  ? '没有找到这个型号的素材'
-                  : '还没有素材；询盘、回价、到货、实拍、打包时上传的图片和视频会自动汇总到这里',
+              // 只用营销实拍、发品素材筛空时也是「无结果」，给「清空筛选」（UI-139 第 6 批 C5）
+              // 有关键词时说明写「没有找到「…」」，只有下拉条件时写「换个条件」（复审：说明按生效的条件写）
+              emptyText: listEmpty({
                 loading,
-              ),
+                filtered: !!query || marketing !== 'all' || listing !== 'all',
+                keyword: query,
+                noun: '型号',
+                empty: {
+                  title: '还没有素材',
+                  description:
+                    '询盘、回价、到货、实拍、打包时上传的图片和视频会自动汇总到这里',
+                },
+              }),
             }}
             pagination={{
               ...PAGER_STYLE,

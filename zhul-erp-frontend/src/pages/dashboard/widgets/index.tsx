@@ -144,6 +144,7 @@ export const WIDGETS: Record<string, React.FC> = {
     title: '销售漏斗',
     period: '本月',
     help: '各级是本月各自新增的数量，比例 = 本级 ÷ 上一级；一张询盘可多次报价，比例超过 100% 时不显示',
+    emptyAction: { label: '登记商机', link: '/crm/opportunities' },
   }),
   'revenue-trend': RevenueHeroWidget,
   'daily-orders': DailyOrdersWidget,

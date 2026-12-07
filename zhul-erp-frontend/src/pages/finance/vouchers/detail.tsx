@@ -808,6 +808,7 @@ const VoucherMonthPage: React.FC = () => {
       {d.generated && (
         <Card style={{ padding: 20 }}>
           <Segmented<number>
+            aria-label="凭证类别"
             value={category}
             onChange={setCategory}
             style={{ marginBottom: 16 }}

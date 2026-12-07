@@ -168,7 +168,7 @@ const ManualMergeModal: React.FC<{
               setPicked(undefined);
             }}
           />
-          {error && <div style={{ color: palette.red }}>{error}</div>}
+          {error && <div style={{ color: palette.redInk }}>{error}</div>}
           {searching && !error && (
             <div
               style={{

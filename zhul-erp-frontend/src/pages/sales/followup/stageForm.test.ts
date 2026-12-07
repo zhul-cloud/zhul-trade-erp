@@ -210,12 +210,12 @@ describe('needsAfterSales 与 stageEffect', () => {
         satisfaction: 1,
         reviewStatus: 2,
       }),
-    ).toContain('进入 A6');
+    ).toContain('进入「邀请评价」');
     expect(
       stageEffect('satisfaction', { ...emptyAnswers(), satisfaction: 2 }),
     ).toContain('售后结束');
     expect(stageEffect('review', { ...emptyAnswers(), reviewStatus: 6 })).toBe(
-      '仍在 A6，按提醒规则继续',
+      '仍在「邀请评价」，按提醒规则继续',
     );
     expect(stageEffect('review', emptyAnswers())).toBeUndefined();
   });
@@ -313,13 +313,13 @@ describe('客户经营', () => {
 
   it('保存后的阶段说明', () => {
     expect(stageEffect('account', { ...base(), accountAnswer: 1 }, g4)).toMatch(
-      /G5.*新建询盘/,
+      /复购机会.*新建询盘/,
     );
     expect(stageEffect('account', { ...base(), accountAnswer: 2 }, g4)).toBe(
-      '进入 G6 交叉销售',
+      '进入「交叉销售」',
     );
     expect(stageEffect('account', { ...base(), accountAnswer: 3 }, g4)).toBe(
-      '回到 G4 需求挖掘',
+      '回到「需求挖掘」',
     );
     const g7 = { ...item(5, 'G7'), strategic: true } as FollowupItem;
     expect(
@@ -328,7 +328,7 @@ describe('客户经营', () => {
         { ...base(), accountAnswer: 3, quarterReview: true },
         g7,
       ),
-    ).toMatch(/^留在 G7 长期合作；回顾日期/);
+    ).toMatch(/^留在「长期合作」；回顾日期/);
     expect(stageEffect('account', base(), g4)).toBeUndefined();
   });
 
@@ -399,10 +399,10 @@ describe('主动开发', () => {
     ).toBeUndefined();
   });
 
-  it('提示文字：首封进入 D5，回复进入 D6，信号进入 D7', () => {
+  it('提示文字：首封进入多轮跟进，回复进入建立连接，信号进入需求发现', () => {
     expect(
       stageEffect('develop', { ...emptyAnswers(), touchResult: 1 }, dev('D4')),
-    ).toContain('进入 D5');
+    ).toContain('进入「多轮跟进」');
     expect(
       stageEffect(
         'develop',
@@ -412,10 +412,10 @@ describe('主动开发', () => {
     ).toBe('触达次数为 3');
     expect(
       stageEffect('develop', { ...emptyAnswers(), touchResult: 2 }, dev('D5')),
-    ).toContain('D6');
+    ).toContain('建立连接');
     expect(
       stageEffect('develop', { ...emptyAnswers(), touchResult: 3 }, dev('D6')),
-    ).toContain('D7');
+    ).toContain('需求发现');
   });
 
   it('AI 预填：用触达答案，没有时按「没回复」情况推断，已选的不覆盖', () => {

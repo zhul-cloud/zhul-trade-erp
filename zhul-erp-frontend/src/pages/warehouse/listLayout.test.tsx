@@ -14,7 +14,7 @@ import Receipts from './receipts';
 
 /** openspec doc-list-unify：状态放在搜索条件栏的下拉，主内容区放主操作 */
 jest.mock('@umijs/max', () => ({
-  history: { push: jest.fn() },
+  history: { push: jest.fn(), replace: jest.fn() },
   Link: ({ children }: { children?: unknown }) => children ?? null,
   request: jest.fn(),
   useAccess: () => ({
@@ -41,7 +41,7 @@ const pickStatus = async (label: RegExp) => {
   });
 };
 
-it('采购入库：状态在搜索条件栏，切到已入库请求入库单', async () => {
+it('采购入库：待收货、已入库是视图页签（工作队列显示数量），切到已入库请求入库单', async () => {
   const urls: string[] = [];
   (request as jest.Mock).mockImplementation((url: string) => {
     urls.push(url);
@@ -50,9 +50,11 @@ it('采购入库：状态在搜索条件栏，切到已入库请求入库单', a
     return Promise.resolve(page());
   });
   render(React.createElement(App, null, React.createElement(Receipts)));
-  expect(await screen.findByText('待收货 · 3')).toBeTruthy();
+  expect(await screen.findByRole('tab', { name: '待收货 3' })).toBeTruthy();
   expect(screen.getByRole('button', { name: /直接收货/ })).toBeTruthy();
-  await pickStatus(/^已入库$/);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: '已入库' }));
+  });
   await waitFor(() =>
     expect(urls).toContain('/api/v1/warehouse/receipts/page'),
   );

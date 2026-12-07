@@ -1,5 +1,5 @@
 import { history, Link, useAccess } from '@umijs/max';
-import type { CheckboxProps, TableColumnsType, TableProps } from 'antd';
+import type { TableColumnsType, TableProps } from 'antd';
 import {
   App,
   Button,
@@ -37,7 +37,7 @@ import {
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
-import { fillWidth } from '@/components/TableColumns';
+import { fillWidth, selectionLabels } from '@/components/TableColumns';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { auditColumns } from '@/pages/purchase/components';
@@ -642,6 +642,7 @@ const CustomerListPage: React.FC = () => {
         <>
           <Form form={form} component={false}>
             <FilterCard
+              instant
               onSearch={() => search()}
               onReset={reset}
               // 列宽 110：客户名称、客户编码、主要联系人、建档状态排一行
@@ -669,10 +670,7 @@ const CustomerListPage: React.FC = () => {
                       })),
                       { showSearch: { optionFilterProp: 'label' } },
                     )}
-                  {select('status', '状态', STATUS_OPTIONS, {
-                    // 状态下拉切换后立即查询（interface-style）
-                    onChange: () => search(),
-                  })}
+                  {select('status', '状态', STATUS_OPTIONS)}
                 </>
               }
             >
@@ -689,19 +687,13 @@ const CustomerListPage: React.FC = () => {
               </FilterField>
               {input('customerCode', '客户编码', '客户编码')}
               {input('contactName', '主要联系人', '联系人姓名')}
-              {select(
-                'profileStatus',
-                '建档状态',
-                [
-                  { value: 'done', label: withCount('已建档', counts?.done) },
-                  {
-                    value: 'pending',
-                    label: withCount('待完善', counts?.pending),
-                  },
-                ],
-                // 切换建档状态立即查询（doc-list-unify 状态下拉的写法）
-                { onChange: () => search() },
-              )}
+              {select('profileStatus', '建档状态', [
+                { value: 'done', label: withCount('已建档', counts?.done) },
+                {
+                  value: 'pending',
+                  label: withCount('待完善', counts?.pending),
+                },
+              ])}
             </FilterCard>
           </Form>
 
@@ -768,13 +760,9 @@ const CustomerListPage: React.FC = () => {
                 scroll={{ x: tableScrollX(columnsSet.columns) }}
                 onChange={onTableChange}
                 rowSelection={{
+                  ...selectionLabels((r: CustomerListItem) => r.displayName),
                   selectedRowKeys: selected,
                   onChange: setSelected,
-                  // antd 的类型里没有 aria-label，但会透传给复选框；读屏靠它知道选的是哪一行
-                  getCheckboxProps: (r: CustomerListItem) =>
-                    ({
-                      'aria-label': `选择 ${r.displayName}`,
-                    }) as unknown as Partial<CheckboxProps>,
                 }}
                 pagination={{
                   ...PAGER_STYLE,

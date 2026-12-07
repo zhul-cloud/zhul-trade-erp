@@ -2,11 +2,13 @@ import { useAccess } from '@umijs/max';
 import { Button, Input, type InputRef, Select } from 'antd';
 import { Pencil, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorState } from '@/components/EmptyState';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { useSidePanel } from '@/components/SidePanel';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { getUserOptions } from '@/services/zhul/users';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { AccountInquiryModal } from './AccountPanel';
 import {
   BatchBar,
@@ -44,6 +46,7 @@ import {
   type Overview,
   PERM_RECORD,
   PERM_TEAM,
+  readBizError,
   type Today,
 } from './service';
 import TeamView, { type TeamJump } from './TeamView';
@@ -130,24 +133,34 @@ const FollowupPage: React.FC = () => {
       .catch(() => setOwners([]));
   }, [canTeam]);
 
+  /**
+   * 概览、今日待办取失败时就地写原因加重试：不再用空数据兜底（原来今日待办失败显示「今天的跟进都处理完了」，
+   * 概览失败板块条一直是骨架，UI-139 第 6 批 C6）；只认最后一次请求，切范围时先发后到的不冲掉当前结果
+   */
+  const [overviewError, setOverviewError] = useState<string>();
+  const [todayError, setTodayError] = useState<string>();
+  const latestTop = useLatestRequest();
   const loadTop = useCallback(() => {
+    const current = latestTop();
+    setOverviewError(undefined);
+    setTodayError(undefined);
     followupApi
       .overview(ownerScope)
-      .then(setOverview)
-      .catch(() => setOverview(undefined));
+      .then((o) => current() && setOverview(o))
+      .catch((e) => {
+        if (!current()) return;
+        setOverview(undefined);
+        setOverviewError(readBizError(e).message);
+      });
     followupApi
       .today(ownerScope)
-      .then(setToday)
-      .catch(() =>
-        setToday({
-          overdue: [],
-          today: [],
-          handled: [],
-          weekRemaining: 0,
-          tomorrow: 0,
-        }),
-      );
-  }, [ownerScope]);
+      .then((t) => current() && setToday(t))
+      .catch((e) => {
+        if (!current()) return;
+        setToday(undefined);
+        setTodayError(readBizError(e).message);
+      });
+  }, [ownerScope, latestTop]);
 
   const loadList = useCallback(
     (p: number) => {
@@ -374,12 +387,29 @@ const FollowupPage: React.FC = () => {
         <TeamView onJump={jump} />
       ) : (
         <>
-          <FlowChain
-            overview={overview}
-            active={boardNo}
-            onSelect={(b) => b !== boardNo && switchBoard(b)}
-          />
-          {boardNo === VIEW_TODAY ? (
+          {overviewError ? (
+            <Card style={{ padding: 0, marginBottom: 16 }}>
+              <ErrorState
+                compact
+                message={`跟进概览没能加载：${overviewError}`}
+                onRetry={loadTop}
+              />
+            </Card>
+          ) : (
+            <FlowChain
+              overview={overview}
+              active={boardNo}
+              onSelect={(b) => b !== boardNo && switchBoard(b)}
+            />
+          )}
+          {boardNo === VIEW_TODAY && todayError ? (
+            <Card style={{ padding: 0 }}>
+              <ErrorState
+                message={`今日待办没能加载：${todayError}`}
+                onRetry={loadTop}
+              />
+            </Card>
+          ) : boardNo === VIEW_TODAY ? (
             <TodayList
               today={today}
               canRecord={canRecord}

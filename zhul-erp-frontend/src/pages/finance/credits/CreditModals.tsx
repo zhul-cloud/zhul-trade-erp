@@ -384,7 +384,7 @@ export const WithdrawModal: React.FC<{
           />
           {errs.error('amount')}
           {over && (
-            <div style={{ fontSize: 12, color: palette.red, marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: palette.redInk, marginTop: 4 }}>
               可用余额只有 {formatAmount(account.available, cur)}
               {account.occupied > 0 &&
                 `，其余被 ${account.occupiers.map((o) => o.sourceNo).join('、')} 占用`}

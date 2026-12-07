@@ -875,6 +875,8 @@ const MyTasksPage: React.FC = () => {
       />
       {/* 任务队列：各队列的操作不同，用视图页签（复审 S3） */}
       <ViewTabs
+        // 工作队列：数量为 0 也写出来，表示这一项处理完了（用户决定 7）
+        queue
         activeKey={view}
         onChange={(k) =>
           leave(() => {
@@ -894,6 +896,7 @@ const MyTasksPage: React.FC = () => {
       {/* 搜索区用公共 FilterCard，紧接视图页签拼成一张卡（D72，UI-117） */}
       {view !== 'sales' && (
         <FilterCard
+          instant
           onSearch={() =>
             leave(() => {
               setSearch(keyword.trim());
@@ -1055,7 +1058,7 @@ const MyTasksPage: React.FC = () => {
                   <span
                     style={{
                       marginLeft: 'auto',
-                      color: t.timeout ? palette.red : palette.mute,
+                      color: t.timeout ? palette.redInk : palette.mute,
                     }}
                   >
                     {t.shared ? '比价任务 · ' : ''}
@@ -1253,6 +1256,7 @@ const MyTasksPage: React.FC = () => {
             {plates.unmatched}
             {detail.items.length > 1 && (
               <Segmented
+                aria-label="型号筛选"
                 style={{ justifySelf: 'start' }}
                 value={itemFilter}
                 onChange={(v) => setItemFilter(v as ItemFilter)}
@@ -1707,6 +1711,7 @@ const MyTasksPage: React.FC = () => {
                     <div
                       style={{
                         display: 'grid',
+                        // lint-ui-ignore doc-columns: 行内回价表单的输入区与说明并排，不是单据详情两栏
                         gridTemplateColumns: 'minmax(0, 1fr) 340px',
                         gap: 20,
                         alignItems: 'start',
@@ -2008,7 +2013,10 @@ const MyTasksPage: React.FC = () => {
                                 </Space.Compact>
                                 {err && (
                                   <span
-                                    style={{ color: palette.red, fontSize: 12 }}
+                                    style={{
+                                      color: palette.redInk,
+                                      fontSize: 12,
+                                    }}
                                   >
                                     {err}
                                   </span>

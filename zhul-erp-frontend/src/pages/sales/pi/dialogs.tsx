@@ -29,10 +29,10 @@ import {
   Send,
   TriangleAlert,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Dropzone, limitFiles } from '@/components/Dropzone';
-import { EmptyState } from '@/components/EmptyState';
+import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip } from '@/components/ListLayout';
@@ -592,6 +592,7 @@ export const useBankOptions = (
     bankOptionsApi
       .options()
       .then(setList)
+      // lint-ui-ignore swallow-error: 下拉选项取不到时选项为空，不影响主流程
       .catch(() => setList([]));
   }, []);
   return useMemo(
@@ -859,8 +860,15 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     [pi],
   );
 
+  // 只在打开时初始化一次：弹窗开着时 PI 被重新拉取（如另一处登记了到账），不重置已填的金额、银行、日期（复审，UI-139 第 6 批）
+  const inited = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      inited.current = false;
+      return;
+    }
+    if (inited.current) return;
+    inited.current = true;
     const foreign =
       pi?.currencyCode && pi.currencyCode !== 'CNY'
         ? pi.currencyCode
@@ -876,15 +884,17 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         setSystemRate(null);
       });
     const slip = slips[0];
-    setAmount(slip ? slip.amount : null);
-    setReceived(slip?.receivedAmount ?? null);
+    // 已收齐还挂着水单（多半是重复上传）：不预填金额，避免一点「登记」就把重复水单入账（用户决定 12，UI-139 第 6 批）
+    const dup = (pi?.remainingAmount ?? 0) <= 0 && !!slip;
+    setAmount(slip && !dup ? slip.amount : null);
+    setReceived(dup ? null : (slip?.receivedAmount ?? null));
     setBankId(undefined);
     setSlipId(slip?.id);
     setDate(dayjs());
     setFeeDiff(false);
     setNote('');
     setMethod(slip?.paymentMethod);
-  }, [open, slips, pi?.currencyCode]);
+  }, [open, slips, pi?.currencyCode, pi?.remainingAmount]);
 
   // 默认取订单所属事业部适用的默认账户（spec system/bank-account）
   const ownBanks = bu.enabled
@@ -1073,7 +1083,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   ) => (
     <div style={{ minWidth: 0 }}>
       <FieldLabel required={opts?.required}>
-        {name} {opts?.help && <HelpTip title={opts.help} />}
+        {name} {opts?.help && <HelpTip title={opts.help} heading={name} />}
       </FieldLabel>
       {input}
       {opts?.below}
@@ -1163,10 +1173,24 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             <Lock size={14} aria-hidden style={{ flex: 'none' }} />
             到账记录保存后不能修改，登记错误时作废后重新登记
           </span>
-          <Button onClick={onClose}>取消</Button>
-          <Button type="primary" loading={busy} onClick={submit}>
-            {mismatch ? '确认没收错，继续保存' : '登记'}
-          </Button>
+          {paidWithSlips ? (
+            // 疑似重复水单：默认动作是关掉去删重复水单，「仍要登记」降为次按钮（用户决定 12）
+            <>
+              <Button loading={busy} onClick={submit}>
+                仍要登记
+              </Button>
+              <Button type="primary" onClick={onClose}>
+                关闭
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={onClose}>取消</Button>
+              <Button type="primary" loading={busy} onClick={submit}>
+                {mismatch ? '确认没收错，继续保存' : '登记'}
+              </Button>
+            </>
+          )}
         </div>
       }
     >
@@ -1530,9 +1554,20 @@ export const ReasonModal: React.FC<{
   description?: React.ReactNode;
   placeholder?: string;
   okText: string;
+  /** 确认按钮用错误色；这里的作废到账、取消订单都是，默认 true（与仓库 ReasonModal 写法一致，lint:ui reason-danger） */
+  danger?: boolean;
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
-}> = ({ open, title, description, placeholder, okText, onClose, onSubmit }) => {
+}> = ({
+  open,
+  title,
+  description,
+  placeholder,
+  okText,
+  danger = true,
+  onClose,
+  onSubmit,
+}) => {
   const { palette } = useAppTheme();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1551,7 +1586,7 @@ export const ReasonModal: React.FC<{
         </Button>,
         <Button
           key="ok"
-          danger
+          danger={danger}
           type="primary"
           loading={busy}
           disabled={!reason.trim()}
@@ -1597,21 +1632,26 @@ export const AddItemsModal: React.FC<{
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [quotations, setQuotations] = useState<CandidateQuotation[]>();
+  /** 取失败就地说明加重试，不当作「没有可添加的报价单」（UI-139 第 6 批复审 C6） */
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
 
+  // retry 只用来触发重新取数
   useEffect(() => {
     if (!open || !pi) return undefined;
     const { live, cancel } = liveRequests();
     setPicked(new Set());
     setQuotations(undefined);
+    setError(undefined);
     live(piApi.candidateQuotations(pi.customerId))
       .then((list) =>
         setQuotations(list.filter((q) => q.currencyCode === pi.currencyCode)),
       )
-      .catch(() => setQuotations([]));
+      .catch((e) => setError(readBizError(e).message));
     return cancel;
-  }, [open, pi]);
+  }, [open, pi, retry]);
 
   const present = new Set(pi?.version.items.map((i) => i.quotationItemId));
 
@@ -1652,7 +1692,13 @@ export const AddItemsModal: React.FC<{
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
         只列出同一客户、币种为 {pi?.currencyCode} 的已发送 / 部分成交报价单。
       </div>
-      {!quotations ? (
+      {error ? (
+        <ErrorState
+          compact
+          message={`报价单没能加载：${error}`}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
+      ) : !quotations ? (
         <Skeleton active paragraph={{ rows: 6 }} />
       ) : quotations.length === 0 ? (
         <EmptyState compact title="没有可添加的报价单" />

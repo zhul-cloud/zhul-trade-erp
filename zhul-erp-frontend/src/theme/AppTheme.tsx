@@ -181,6 +181,10 @@ const globalCss = (
   /* 行内提醒（rowAlert）：首个单元格左侧 3px 色条，不整行铺底色 */
   .ant-table-tbody > tr.zhul-row-alert-error > td:first-child { box-shadow: inset 3px 0 0 ${p.red}; }
   .ant-table-tbody > tr.zhul-row-alert-warning > td:first-child { box-shadow: inset 3px 0 0 ${p.orange}; }
+  /* 主卡（MainCard）里不显示 ProTable 自带的选择提示条：已选数统一由操作行的 SelectionCount 写，避免两条选择栏（UI-139 第 6 批 C9） */
+  .zhul-main-card .ant-pro-table-alert { display: none; }
+  /* 帮助图标（HelpTip）：可聚焦的按钮，悬停或键盘聚焦时加深，焦点框由上面的 :focus-visible 统一画（UI-139 第 6 批 N2） */
+  .zhul-help-tip:hover, .zhul-help-tip:focus-visible { color: ${p.sub} !important; }
   /* 悬停复制（CopyText，D27）：复制图标平时隐藏，悬停内容或键盘聚焦时出现；占位不变，出现时不挤动文字 */
   .zhul-copy { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
   .zhul-copy-btn { all: unset; flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: ${p.mute}; cursor: pointer; opacity: 0; transition: opacity .15s; }
@@ -253,6 +257,10 @@ const globalCss = (
   }
   .zhul-link:hover { color: ${link.hover}; }
   .zhul-link:active { color: ${link.active}; }
+  /* 危险文字按钮（删除、移除、作废）：常规字重的原色红在白底只有约 3.2:1，用深一档（2026-12-05 用户决定，UI-139 第 6 批）；
+     实心的危险主按钮不受影响，深色主题的 redInk 就是原色 */
+  .ant-btn.ant-btn-color-dangerous.ant-btn-variant-link:not(:disabled),
+  .ant-btn.ant-btn-color-dangerous.ant-btn-variant-text:not(:disabled) { color: ${p.redInk}; }
   /* 表格里的单号、来源单号与「查看」等文字链接（ui-redesign D23）：平时墨色，悬停主题色加下划线；单号列（首列或勾选列后一列）600。
      表格不再满屏主题色，也不和警告标签撞色；按钮（删除等）不受影响 */
   /* 自己用 grid 画的表格（供应链跟进的分组表）根节点加 zhul-grid-table，同样适用 */

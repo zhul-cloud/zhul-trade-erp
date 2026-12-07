@@ -383,6 +383,7 @@ const BargainStatsPage: React.FC = () => {
         }
         right={
           <Segmented<string>
+            aria-label="分组方式"
             value={groupBy}
             onChange={(v) => setGroupBy(v as BargainGroupBy)}
             options={(Object.keys(GROUP_TITLES) as BargainGroupBy[]).map(
