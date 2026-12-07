@@ -157,7 +157,7 @@ const CashRecon: React.FC<{
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <b style={{ fontSize: 16 }}>收付款核对</b>
         <span style={{ color: palette.mute, fontSize: 12 }}>CNY</span>
-        <Tooltip title="按公司账户一侧核对：收款、结汇取入账，付款、客户退款取付出。单据结账后被修改时会不相符，需反结账重新生成">
+        <Tooltip title="按资金账户一侧核对：收款、结汇取入账，付款、客户退款取付出。单据结账后被修改时会不相符，需反结账重新生成">
           <Info
             size={14}
             style={{ color: palette.mute, cursor: 'help' }}
@@ -394,7 +394,7 @@ const PreviewIssues: React.FC<{
   }[] = [
     ...(d.missingAccounts ?? []).map((a) => ({
       key: `bank-${a.bankAccountId}`,
-      title: `公司账户「${a.label}」没有设置 T+ 科目`,
+      title: `资金账户「${a.label}」没有设置 T+ 科目`,
       sub: `涉及 ${a.voucherCount} 张凭证`,
       action: (
         <Button type="link" size="small" onClick={() => onSetup('banks')}>
@@ -753,7 +753,7 @@ const VoucherMonthPage: React.FC = () => {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title={`公司账户${missingAccounts.map((a) => `「${a.label}」`).join('')}还没有设置科目`}
+          title={`资金账户${missingAccounts.map((a) => `「${a.label}」`).join('')}还没有设置科目`}
           action={
             <Button
               type="link"

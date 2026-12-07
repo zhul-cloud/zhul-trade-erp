@@ -17,6 +17,14 @@ import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { attrTone } from '@/theme/palette';
 import { formatAmount } from '@/utils/format';
+import {
+  canPay,
+  holds,
+  isPersonal,
+  isPlatform,
+  PAY_SCENARIO,
+  payDefault,
+} from '@/utils/fundAccount';
 import { ACCEPT_PROOF } from '../payables/components';
 import {
   type AdvanceItem,
@@ -41,6 +49,12 @@ export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   [BX_STATUS.PAID]: { label: '已报销', tone: 'green' },
   [BX_STATUS.WITHDRAWN]: { label: '已撤回', tone: 'mute' },
 };
+/** 报销付款默认账户：先取「报销」的默认账户（同一分类），再取该分类第一个 */
+const pickFor = (list: BankOption[], method: number) => {
+  const own = list.filter((a) => isPersonal(a) === (method === 3));
+  return (payDefault(own, PAY_SCENARIO.REIMBURSE) ?? own[0])?.id;
+};
+
 export const keyOf = (i: AdvanceItem) => `${i.sourceType}:${i.sourceId}`;
 
 /** 来源单号：单据类型标签 + 单号 */
@@ -117,10 +131,16 @@ export const PayModal: React.FC<{
     bankOptionsApi
       .options()
       .then((list) => {
-        const ok = list.filter((a) => a.enabled && a.currencyCode === 'CNY');
+        // 报销只用人民币银行卡付（不能用支付宝、微信余额、平台账户，openspec fund-accounts D12）
+        const ok = list.filter(
+          (a) =>
+            canPay(a) &&
+            holds(a, 'CNY') &&
+            !isPlatform(a) &&
+            (a.payChannel ?? 1) === 1,
+        );
         setAccounts(ok);
-        const pub = ok.filter((a) => a.accountType !== 2);
-        setAccountId((pub.find((a) => a.isDefault) ?? pub[0])?.id);
+        setAccountId(pickFor(ok, 1));
       })
       .catch(() => setAccounts([]));
   }, [target]);
@@ -221,11 +241,7 @@ export const PayModal: React.FC<{
             value={method}
             onChange={(m) => {
               setMethod(m);
-              // 公司对公选对公账户，私对私选对私账户
-              const list = accounts.filter(
-                (a) => (a.accountType === 2) === (m === 3),
-              );
-              setAccountId((list.find((a) => a.isDefault) ?? list[0])?.id);
+              setAccountId(pickFor(accounts, m));
             }}
             options={[
               { label: '公司对公', value: 1 },
@@ -241,10 +257,10 @@ export const PayModal: React.FC<{
             style={{ width: '100%' }}
             value={accountId}
             onChange={setAccountId}
-            placeholder={method === 3 ? '选择对私账户' : '选择对公账户'}
-            notFoundContent={`没有${method === 3 ? '对私' : '对公'}的人民币账户，请先在「收款账户」里添加`}
+            placeholder={method === 3 ? '选择个人银行卡' : '选择公司账户'}
+            notFoundContent={`没有${method === 3 ? '个人' : '公司'}的人民币银行卡，请先在「资金账户」里添加`}
             options={accounts
-              .filter((a) => (a.accountType === 2) === (method === 3))
+              .filter((a) => isPersonal(a) === (method === 3))
               .map((a) => ({
                 value: a.id,
                 label: <BankAccountLabel account={a} name />,

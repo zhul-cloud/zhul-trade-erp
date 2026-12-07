@@ -21,6 +21,7 @@ import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { supplierPayAccounts } from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
 import { amountTotals, type Group, groupPayables } from './batch';
 import { ACCEPT_PROOF, Field, newKey, PayeeAccountPicker } from './components';
@@ -109,28 +110,25 @@ export const BatchPayModal: React.FC<{
     return cancel;
   }, [open, groups]);
 
-  // 我方账户按币种与付款方式（对公 / 对私）筛选；没选或不在范围内时选第一个
+  // 我方账户按币种与付款方式（公司 / 个人银行卡）筛选；没选或不在范围内时选默认账户（openspec fund-accounts）
   const accountsOf = (currency: string) =>
-    accounts.filter(
-      (a) =>
-        a.currencyCode === currency &&
-        (a.accountType === 2) === (method === METHOD.PRIVATE),
-    );
+    supplierPayAccounts(accounts, method, 1, currency);
   useEffect(() => {
     setInputs((cur) => {
       const next = { ...cur };
       for (const g of groups) {
         const v = next[g.key];
         if (!v) continue;
-        const list = accounts.filter(
-          (a) =>
-            a.currencyCode === g.currency &&
-            (a.accountType === 2) === (method === METHOD.PRIVATE),
+        const { list, preferred } = supplierPayAccounts(
+          accounts,
+          method,
+          1,
+          g.currency,
         );
         if (!list.some((a) => a.id === v.bankAccountId)) {
           next[g.key] = {
             ...next[g.key],
-            bankAccountId: (list.find((a) => a.isDefault) ?? list[0])?.id,
+            bankAccountId: preferred?.id,
           };
         }
         // 对方账户同样按方式过滤：原选择不在范围内时改选默认账户，没有就清空，不提交看不到的账户（audit UI-074）
@@ -251,7 +249,7 @@ export const BatchPayModal: React.FC<{
           const v = inputs[g.key];
           if (!v) return null;
           const problem = problems[i];
-          const own = accountsOf(g.currency);
+          const own = accountsOf(g.currency).list;
           return (
             <div
               key={g.key}
@@ -310,7 +308,7 @@ export const BatchPayModal: React.FC<{
                       value: a.id,
                       label: <BankAccountLabel account={a} name />,
                     }))}
-                    notFoundContent={`没有${method === METHOD.PRIVATE ? '对私' : '对公'}的 ${g.currency} 账户，请先在「收款账户」里添加`}
+                    notFoundContent={`没有能付 ${g.currency} 的${method === METHOD.PRIVATE ? '个人银行卡' : '公司'}账户，请先在「资金账户」里添加`}
                   />
                 </Field>
                 <Field label="对方收款账户" flex>

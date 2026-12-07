@@ -29,6 +29,9 @@ export interface FxSettlement {
   feeAmountCny?: number;
   bankAccountId?: number;
   bankAccountName?: string;
+  /** 转出账户（openspec fund-accounts） */
+  outAccountId?: number;
+  outAccountName?: string;
   remark?: string;
   migrated: boolean;
   /** 1-有效、2-已作废 */
@@ -92,6 +95,8 @@ export const fxApi = {
     /** 结汇手续费（原币），银行从结汇金额里扣 */
     feeAmount?: number;
     bankAccountId: number;
+    /** 转出账户：资金起算日之后必选 */
+    outAccountId?: number;
     remark?: string;
     idempotencyKey: string;
     businessUnitId?: number;

@@ -40,7 +40,13 @@ export const sourcePath = (p: Pick<Payable, 'sourceType' | 'sourceId'>) =>
       : '/logistics/statements';
 
 /** 付款方式 */
-export const METHOD = { COMPANY: 1, ADVANCE: 2, PRIVATE: 3 } as const;
+/** 付款方式：1-公司对公、2-员工垫付、3-私对私、4-账户扣款（平台或银行直接从余额里扣，openspec fund-accounts） */
+export const METHOD = {
+  COMPANY: 1,
+  ADVANCE: 2,
+  PRIVATE: 3,
+  DEDUCT: 4,
+} as const;
 
 /** OVERDUE 已逾期、SOON 7 天内到期、NORMAL 未到期、WAITING 待入库 */
 export type DueState = 'OVERDUE' | 'SOON' | 'NORMAL' | 'WAITING';

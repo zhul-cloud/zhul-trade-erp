@@ -80,6 +80,8 @@ public class PaymentService {
     private final PayableSyncService sync;
     private final PayableQueryService query;
     private final BankAccountMapper bankAccountMapper;
+    private final BankAccountService bankAccountService;
+    private final com.zhul.erp.modules.finance.support.FundPosting fundPosting;
     private final SupplierBankAccountMapper supplierAccountMapper;
     private final DocumentNumberService documentNumberService;
     private final AttachmentService attachments;
@@ -105,7 +107,7 @@ public class PaymentService {
             if (!perm.has(FinanceConstants.PERM_REGISTER)) {
                 throw new BizException("没有「付款登记」权限，公司对公付款由财务登记");
             }
-            requireAccount(req.getBankAccountId(), false);
+            requireAccount(req.getBankAccountId(), method);
         } else if (method == FinanceConstants.METHOD_ADVANCE) {
             if (!perm.has(FinanceConstants.PERM_ADVANCE) && !perm.has(FinanceConstants.PERM_REGISTER)) {
                 throw new BizException("没有「垫付登记」权限");
@@ -114,7 +116,12 @@ public class PaymentService {
             if (!perm.has(FinanceConstants.PERM_REGISTER)) {
                 throw new BizException("没有「付款登记」权限，私对私付款由财务登记");
             }
-            requireAccount(req.getBankAccountId(), true);
+            requireAccount(req.getBankAccountId(), method);
+        } else if (method == FinanceConstants.METHOD_DEDUCT) {
+            if (!perm.has(FinanceConstants.PERM_REGISTER)) {
+                throw new BizException("没有「付款登记」权限，账户扣款由财务登记");
+            }
+            requireAccount(req.getBankAccountId(), method);
         } else {
             throw new BizException("付款方式无效");
         }
@@ -173,9 +180,9 @@ public class PaymentService {
         copyPayee(anchor, pay);
         pay.setMethod(method);
         pay.setPayChannel(channel);
-        boolean viaAccount = method == FinanceConstants.METHOD_COMPANY || method == FinanceConstants.METHOD_PRIVATE;
+        boolean viaAccount = method != FinanceConstants.METHOD_ADVANCE;
         pay.setBankAccountId(viaAccount ? req.getBankAccountId() : null);
-        pay.setPayerAccount(method == FinanceConstants.METHOD_PRIVATE
+        pay.setPayerAccount(method == FinanceConstants.METHOD_PRIVATE || method == FinanceConstants.METHOD_DEDUCT
                 ? accountLabel(bankAccountMapper.selectById(req.getBankAccountId())) : "");
         pay.setAdvanceUser(method == FinanceConstants.METHOD_ADVANCE ? SecurityUtils.getCurrentUsername() : "");
         // 支付宝、微信扫对方收款码付款，不选对方银行账户，快照记「支付宝收款码」等
@@ -194,6 +201,7 @@ public class PaymentService {
         pay.setIdempotencyKey(req.getIdempotencyKey());
         periods.requireMoneyOpen(pay.getPayDate(), "登记");
         paymentMapper.insert(pay);
+        fundPosting.payment(pay, null);
         allocate(pay, targets, credits);
         attachments.attach(OWNER_TYPE, pay.getId(), req.getAttachmentIds());
         // 外币采购订单付款后实际汇率变化，重算库存批次成本（openspec inventory-costing）
@@ -435,6 +443,7 @@ public class PaymentService {
         pay.setIdempotencyKey(req.getIdempotencyKey());
         periods.requireMoneyOpen(pay.getPayDate(), "登记");
         paymentMapper.insert(pay);
+        fundPosting.payment(pay, null);
         PaymentAllocationDO a = new PaymentAllocationDO();
         a.setTenantId(pay.getTenantId());
         a.setPaymentId(pay.getId());
@@ -518,6 +527,7 @@ public class PaymentService {
         pay.setIdempotencyKey(idempotencyKey);
         periods.requireMoneyOpen(pay.getPayDate(), "登记");
         paymentMapper.insert(pay);
+        fundPosting.payment(pay, null);
         PaymentAllocationDO a = new PaymentAllocationDO();
         a.setTenantId(pay.getTenantId());
         a.setPaymentId(pay.getId());
@@ -594,6 +604,7 @@ public class PaymentService {
         pay.setVoidBy(SecurityUtils.getCurrentUsername());
         pay.setVoidReason(reason.trim());
         paymentMapper.updateById(pay);
+        fundPosting.voidPayment(pay, pay.getVoidReason());
         allocationMapper.update(null, new LambdaUpdateWrapper<PaymentAllocationDO>()
                 .eq(PaymentAllocationDO::getPaymentId, id)
                 .isNull(PaymentAllocationDO::getDeletedAt)
@@ -1029,16 +1040,21 @@ public class PaymentService {
     }
 
     /** 付款账户：公司对公选对公账户，私对私选对私账户；personal 为空时（供应商退款收款）不限类型 */
-    private void requireAccount(Long id, Boolean personal) {
+    /**
+     * 我方账户（openspec fund-accounts）：公司对公须选公司账户、私对私须选个人账户，账户扣款可选任意能付款的账户（含平台）；
+     * method 为空时是供应商退款收回，只要求账户启用。
+     */
+    private void requireAccount(Long id, Integer method) {
         if (id == null) {
-            throw new BizException("请选择付款账户");
+            throw new BizException(method == null ? "请选择收款账户" : "请选择付款账户");
         }
-        BankAccountDO b = bankAccountMapper.selectById(id);
-        if (b == null || !Objects.equals(b.getTenantId(), PiStore.tenantId())) {
-            throw new BizException("付款账户不存在");
+        BankAccountDO b = method == null ? bankAccountService.requireEnabled(Math.toIntExact(id))
+                : bankAccountService.requirePay(Math.toIntExact(id));
+        if (method != null && method == FinanceConstants.METHOD_COMPANY && !Objects.equals(b.getCategory(), BankAccountService.CAT_COMPANY)) {
+            throw new BizException(BankAccountService.isPlatform(b) ? "平台账户不能付供应商，请选择公司账户" : "公司对公请选择公司账户");
         }
-        if (personal != null && personal != FinanceConstants.isPrivateAccount(b)) {
-            throw new BizException(personal ? "私对私请选择对私账户" : "公司对公请选择对公账户");
+        if (method != null && method == FinanceConstants.METHOD_PRIVATE && !BankAccountService.isPersonal(b)) {
+            throw new BizException("私对私请选择个人账户");
         }
     }
 
@@ -1110,7 +1126,7 @@ public class PaymentService {
     }
 
     static String accountLabel(BankAccountDO b) {
-        return b == null ? "" : (b.getBankName() + " · " + b.getAccountName() + " " + BankAccountService.mask(b.getAccountNo())).trim();
+        return BankAccountService.label(b);
     }
 
     private static boolean samePayee(PayableDO a, PayableDO b) {

@@ -37,6 +37,7 @@ class PartTimeSettlementContractTest extends InquiryContractSupport {
         jdbc.update("update sys_config set config_value = '3.00' where config_key = 'finance.part-time.piece-price' and tenant_id = 0");
         jdbc.update("insert into tenant_bank_account (tenant_id, account_type, pay_channel, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 2, 2, 'CNY', '支付宝', '张总', '13800008866', 0)");
+        syncFundAccounts();
         // 我方用支付宝余额付给对方支付宝（BUS-112：之前不传付款渠道，一律按银行卡，钱包账户被拒）
         privateAccount = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class);
         loginAsAdmin("it_pt_admin");

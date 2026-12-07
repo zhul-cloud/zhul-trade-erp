@@ -365,7 +365,7 @@ public class PiServiceImpl implements PiService {
         // 带出本事业部该币种的默认账户（spec system/bank-account）
         BankAccountDO bank = bankAccountService.defaultFor(customer.getBusinessUnitId(), picked.currency());
         v.setBankAccountId(bank == null ? null : bank.getId());
-        v.setBankAccountJson(bank == null ? null : store.toJson(PiDefaults.bankSnapshot(bank)));
+        v.setBankAccountJson(bank == null ? null : store.toJson(PiDefaults.bankSnapshot(bank, picked.currency())));
         v.setDiscountType(SalesConstants.DISCOUNT_NONE);
         v.setDiscountValue(BigDecimal.ZERO);
         versionMapper.insert(v);

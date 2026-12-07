@@ -217,6 +217,12 @@ public final class TenantTables {
             Map.entry("exchange_rate", Policy.SHARED_READ),
             Map.entry("exchange_rate_log", Policy.PRIVATE),
             Map.entry("tenant_bank_account", Policy.PRIVATE),
+            Map.entry("fin_fund_account_currency", Policy.PRIVATE),
+            Map.entry("fin_fund_account_bu", Policy.PRIVATE),
+            Map.entry("fin_fund_account_default", Policy.PRIVATE),
+            Map.entry("fin_fund_txn", Policy.PRIVATE),
+            Map.entry("fin_fund_transfer", Policy.PRIVATE),
+            Map.entry("fin_fund_reconcile", Policy.PRIVATE),
             Map.entry("transit_time", Policy.SHARED_READ),
             // 系统通知
             Map.entry("notification", Policy.PRIVATE),

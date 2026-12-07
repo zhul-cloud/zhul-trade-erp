@@ -96,7 +96,7 @@ public class ReceiptRows {
             vo.setPayer(r.getPayer());
             vo.setReceiptDate(r.getReceiptDate());
             BankAccountDO b = r.getBankAccountId() == null ? null : banks.get(r.getBankAccountId());
-            vo.setBankAccountName(b == null ? null : b.getBankName() + " " + BankAccountService.mask(b.getAccountNo()));
+            vo.setBankAccountName(b == null ? null : BankAccountService.label(b));
             vo.setBusinessUnitId(r.getBusinessUnitId());
             vo.setBuMismatch(Integer.valueOf(1).equals(r.getBuMismatch()));
             vo.setNote(r.getNote());

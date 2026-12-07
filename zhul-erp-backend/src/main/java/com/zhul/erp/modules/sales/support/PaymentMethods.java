@@ -60,6 +60,14 @@ public class PaymentMethods {
         return m;
     }
 
+    /** 任意启用的付款方式（线上、线下都可） */
+    public Method any(String code) {
+        if (!StringUtils.hasText(code)) {
+            throw new BizException("请选择付款方式");
+        }
+        return require(code);
+    }
+
     private Method require(String code) {
         return enabled().stream().filter(d -> code.trim().equals(d.getItemCode())).findFirst().map(PaymentMethods::of)
                 .orElseThrow(() -> new BizException("付款方式不存在或已停用"));

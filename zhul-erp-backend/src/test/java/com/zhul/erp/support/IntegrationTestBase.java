@@ -160,6 +160,21 @@ public abstract class IntegrationTestBase {
         }
         jdbc.update("insert into tenant_bank_account (tenant_id, account_type, pay_channel, platform_method, currency_code, bank_name, "
                 + "account_name, account_no, is_default, status) values (?, 1, 4, ?, ?, '平台', 'IT 平台账户', '', 1, 1)", tenant, method, currency);
+        syncFundAccounts();
         return jdbc.queryForObject(find, Integer.class, tenant, method, currency);
+    }
+
+    /** 测试直接插入的资金账户：按迁移 V1.5.81 的规则补齐分类、币种、适用事业部与默认用途（只处理还没补过的） */
+    protected void syncFundAccounts() {
+        String fresh = "not exists (select 1 from fin_fund_account_currency c where c.account_id = a.id)";
+        jdbc.update("update tenant_bank_account a set category = case when pay_channel = 4 then 1 when account_type = 2 then 2 else 3 end, "
+                + "alias = case when pay_channel = 4 then left(bank_name, 64) else '' end where " + fresh);
+        jdbc.update("insert into fin_fund_account_bu (tenant_id, account_id, business_unit_id) "
+                + "select tenant_id, id, business_unit_id from tenant_bank_account a where business_unit_id is not null and " + fresh);
+        jdbc.update("insert into fin_fund_account_default (tenant_id, account_id, purpose, code) select tenant_id, id, 1, "
+                + "case when pay_channel = 4 and platform_method <> '' then platform_method else 'TT' end "
+                + "from tenant_bank_account a where is_default = 1 and status = 1 and " + fresh);
+        jdbc.update("insert into fin_fund_account_currency (tenant_id, account_id, currency_code, opening_balance) "
+                + "select tenant_id, id, currency_code, 0 from tenant_bank_account a where currency_code <> '' and " + fresh);
     }
 }

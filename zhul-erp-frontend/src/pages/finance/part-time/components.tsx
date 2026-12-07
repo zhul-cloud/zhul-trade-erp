@@ -29,6 +29,13 @@ import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import {
+  canPay,
+  holds,
+  isPersonal,
+  PAY_SCENARIO,
+  payDefault,
+} from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
 import {
   type PtPending,
@@ -247,11 +254,12 @@ export const SettleModal: React.FC<{
     setAccountsError(undefined);
     live(bankOptionsApi.options())
       .then((list) => {
+        // 兼职结算用个人账户付人民币，默认「兼职结算」的默认账户（openspec fund-accounts）
         const priv = list.filter(
-          (a) => a.enabled && a.accountType === 2 && a.currencyCode === 'CNY',
+          (a) => canPay(a) && isPersonal(a) && holds(a, 'CNY'),
         );
         setAccounts(priv);
-        setBankId((priv.find((a) => a.isDefault) ?? priv[0])?.id);
+        setBankId((payDefault(priv, PAY_SCENARIO.PART_TIME) ?? priv[0])?.id);
         // 上次的收款人只用来预填，取不到照常手填
         return live(ptApi.lastPayee(person.userId)).catch(() => undefined);
       })
@@ -443,7 +451,7 @@ export const SettleModal: React.FC<{
               status={errs.status('bank')}
               value={bankId}
               onChange={setBankId}
-              placeholder="选择对私账户"
+              placeholder="选择个人账户"
               aria-label="我方付款账户"
               options={accounts.map((a) => ({
                 value: a.id,
@@ -457,7 +465,7 @@ export const SettleModal: React.FC<{
                     onRetry={() => setRetry((n) => n + 1)}
                   />
                 ) : (
-                  '没有人民币对私账户，请先在「收款账户」里添加'
+                  '没有人民币个人账户，请先在「资金账户」里添加'
                 )
               }
             />

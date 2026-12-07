@@ -30,7 +30,7 @@ public abstract class SalesContractSupport extends InquiryContractSupport {
             "purchase_receipt_item", "purchase_receipt", "supplier_shipment_item", "supplier_shipment", "purchase_order_log", "purchase_order_attachment", "purchase_order_fee",
             "purchase_order_item", "purchase_order", "purchase_requirement", "sales_order_fee", "sales_order_partial_cancel", "sales_order_item", "sales_order", "payment_receipt",
             "proforma_invoice_send_log", "proforma_invoice_fee", "proforma_invoice_item", "proforma_invoice_version", "proforma_invoice",
-            "quotation_send_log", "quotation_version", "quotation_fee", "quotation_item", "quotation", "tenant_bank_account", "document_sequence",
+            "quotation_send_log", "quotation_version", "quotation_fee", "quotation_item", "quotation", "fin_fund_reconcile", "fin_fund_transfer", "fin_fund_txn", "fin_fund_account_default", "fin_fund_account_bu", "fin_fund_account_currency", "tenant_bank_account", "document_sequence",
             "customer_party", "exchange_rate", "exchange_rate_log"};
 
     protected String admin;
@@ -69,6 +69,7 @@ public abstract class SalesContractSupport extends InquiryContractSupport {
         }
         jdbc.update("delete from supplier where tenant_id = 0 and supplier_code like 'ITSUP%'");
         jdbc.update("delete from sys_config where tenant_id = 0 and config_key like 'inventory.%'");
+        jdbc.update("delete from sys_config where tenant_id = 0 and config_key like 'finance.fund.%'");
     }
 
     /** 这些明细表本用例生成的行都带上了商品（spec product/document-product-link「单据明细关联商品」一路带下去） */
@@ -206,6 +207,7 @@ public abstract class SalesContractSupport extends InquiryContractSupport {
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, swift_code, is_default) "
                 + "values (0, ?, 'JPMorgan Chase Bank N.A., Singapore Branch', 'Fuzhou Fouwell Technology Co., Ltd.', '10141740757803', 'CHASSGSGXXX', 1)",
                 currency);
+        syncFundAccounts();
     }
 
     protected JsonNode createPi(List<Long> quotationItemIds) throws Exception {

@@ -68,7 +68,7 @@ export const useVoucherExport = (
               ...((err.detail?.items as string[] | undefined) ?? []),
               ...(
                 (err.detail?.accounts as { label: string }[] | undefined) ?? []
-              ).map((x) => `公司账户「${x.label}」`),
+              ).map((x) => `资金账户「${x.label}」`),
             ];
             modal.confirm({
               title: `还不能导出 ${month}`,
@@ -486,7 +486,7 @@ export const AccountDrawer: React.FC<{
               key: 'banks',
               label: (
                 <span>
-                  公司账户
+                  资金账户
                   {missingBanks > 0 && (
                     <span
                       style={{
@@ -512,7 +512,7 @@ export const AccountDrawer: React.FC<{
                       marginBottom: 12,
                     }}
                   >
-                    每个公司账户对应一个 T+ 科目，收付款凭证按账户取科目
+                    每个资金账户对应一个 T+ 科目，收付款凭证按账户取科目
                   </div>
                   {[...(banks ?? [])]
                     .sort(
@@ -525,9 +525,13 @@ export const AccountDrawer: React.FC<{
                       const v = bankForm[key];
                       const empty = !v.code.trim();
                       const personal = b.accountType === 2;
-                      const title = personal
-                        ? `${b.accountName} · ${b.bankName}`
-                        : b.bankName;
+                      const platform = b.payChannel === 4;
+                      // 资金账户三类（openspec fund-accounts）：平台账户写名称，个人写户名与银行
+                      const title = platform
+                        ? b.label
+                        : personal
+                          ? `${b.accountName} · ${b.bankName}`
+                          : b.bankName;
                       return (
                         <div
                           key={key}
@@ -564,8 +568,20 @@ export const AccountDrawer: React.FC<{
                                 {title}
                               </span>
                               <span style={{ flex: 'none' }}>
-                                <Pill tone={personal ? 'purple' : 'blue'}>
-                                  {personal ? '对私' : '对公'}
+                                <Pill
+                                  tone={
+                                    platform
+                                      ? 'brown'
+                                      : personal
+                                        ? 'purple'
+                                        : 'blue'
+                                  }
+                                >
+                                  {platform
+                                    ? '平台'
+                                    : personal
+                                      ? '个人'
+                                      : '公司'}
                                 </Pill>
                               </span>
                               {empty && (
@@ -615,7 +631,7 @@ export const AccountDrawer: React.FC<{
                       );
                     })}
                   {(banks ?? []).length === 0 &&
-                    tableEmpty('还没有启用的公司账户', undefined, true)}
+                    tableEmpty('还没有启用的资金账户', undefined, true)}
                 </div>
               ),
             },

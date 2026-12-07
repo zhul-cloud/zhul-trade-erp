@@ -61,6 +61,8 @@ public class AttachmentController {
             Map.entry(AttachmentService.PURCHASE_RETURN, List.of("/purchase/returns")),
             Map.entry(AttachmentService.OTHER_OUTBOUND, List.of("/warehouse/other-outbounds")),
             Map.entry(AttachmentService.COST_ADJUST, List.of("/finance/cost-adjustments")),
+            Map.entry(AttachmentService.FUND_TRANSFER, List.of("/finance/fund-transfers")),
+            Map.entry(AttachmentService.FUND_RECONCILE, List.of("/finance/fund-balances")),
             Map.entry(AttachmentService.REFUND_REQUEST, List.of("/finance/refunds", "/sales/after-sales", "/sales/orders")),
             Map.entry(AttachmentService.SOURCING_QUOTE, List.of("/inquiry/my-tasks", "/inquiry/sourcing-board",
                     "/inquiry/price-history", "/inquiry/customer-inquiries", "/quotation/quotations")));
