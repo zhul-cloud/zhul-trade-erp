@@ -90,6 +90,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private final PiService piService;
     private final BankAccountService bankAccountService;
     private final com.zhul.erp.modules.finance.support.FundPosting fundPosting;
+    private final com.zhul.erp.modules.finance.support.FundLedger fundLedger;
     private final FileStorageService fileStorage;
     private final CurrentUserResolver currentUser;
     private final LogService logService;
@@ -529,7 +530,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             String other = ownerNo(dup);
             throw new BizException("平台订单号 " + orderNo + " 已登记过" + (other == null ? "" : "（" + other + "）"));
         }
-        // 平台收款不用选账户：按「付款方式 + 币种 + 事业部」取默认账户，找不到时拦截（openspec fund-accounts D3）
+        // 平台收款不用选账户：按「付款方式 + 币种 + 事业部」取默认账户（openspec fund-accounts D3）；
+        // 找不到时，起算日之后拦截，起算日之前或还没设起算日照旧不挂账户（D8，v1.74.0 漏了这一条，平台收款全被拦）
         BankAccountDO account;
         if (req.getBankAccountId() != null) {
             account = bankAccountService.requireReceive(req.getBankAccountId(), o.currency());
@@ -540,7 +542,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             }
         } else {
             account = bankAccountService.receiveDefault(method.code(), o.currency(), o.unitId());
-            if (account == null) {
+            if (account == null && fundLedger.active(req.getReceiptDate())) {
                 throw new BizException("「" + method.name() + "」的 " + o.currency() + " 还没有默认收款账户，请财务在「资金账户」里设置");
             }
         }
@@ -551,7 +553,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setKind(SalesConstants.KIND_RECEIPT);
         r.setCurrencyCode(o.currency());
         setMethod(r, method);
-        r.setBankAccountId(account.getId());
+        r.setBankAccountId(account == null ? null : account.getId());
         r.setPlatformOrderNo(orderNo);
         ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.estimate(o.unitId(), o.currency()));
         r.setFeeDiff(BigDecimal.ZERO);
@@ -564,7 +566,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setOperatorId(currentUserId());
         receiptDocs.number(r);
         periods.requireMoneyOpen(r.getReceiptDate(), "登记");
-        r.setBuMismatch(mismatch(account.getId(), o.unitId()));
+        r.setBuMismatch(mismatch(account == null ? null : account.getId(), o.unitId()));
         receiptMapper.insert(r);
         fundPosting.receipt(r, o.no());
         receiptDocs.log(r, "登记", "平台收款 " + o.no() + "：" + ReceiptDocs.money(r) + "，平台订单号 " + orderNo);
