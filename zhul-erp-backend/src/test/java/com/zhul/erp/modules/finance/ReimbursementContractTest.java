@@ -76,9 +76,11 @@ class ReimbursementContractTest extends SalesContractSupport {
         bankAccount("USD");
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'CNY', '招商银行', '基本户', '6225888866886688', 0)");
+        syncFundAccounts();
         account = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Long.class);
         jdbc.update("insert into tenant_bank_account (tenant_id, account_type, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 2, 'CNY', '招商银行', '张总', '6225888866881234', 0)");
+        syncFundAccounts();
         personalAccount = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Long.class);
     }
 
@@ -121,7 +123,7 @@ class ReimbursementContractTest extends SalesContractSupport {
         acc.put("bankName", "支付宝");
         acc.put("accountName", "张总");
         acc.put("accountNo", "zhang@example.com");
-        assertEquals("支付宝、微信账户只能是对私账户",
+        assertEquals("支付宝、微信账户只能是个人账户",
                 fail(call(json(post("/api/v1/system/bank-accounts"), write(acc)), admin)).path("message").asText());
         acc.put("accountType", 2);
         long alipay = ok(call(json(post("/api/v1/system/bank-accounts"), write(acc)), admin)).path("id").asLong();
@@ -375,10 +377,10 @@ class ReimbursementContractTest extends SalesContractSupport {
         money("0.00", ok(call(get(PY + "/stats"), admin)).path("reimburse"));
 
         // 私对私：法人个人账户付给员工，只能选对私账户
-        assertEquals("私对私请选择对私账户", fail(call(json(post(BX + "/" + id + "/pay"), write(Map.of("method", 3, "bankAccountId", account,
+        assertEquals("私对私请选择个人账户", fail(call(json(post(BX + "/" + id + "/pay"), write(Map.of("method", 3, "bankAccountId", account,
                 "payDate", LocalDate.now().toString(), "attachmentIds", List.of(upload("REIMBURSE", admin))))), admin))
                 .path("message").asText());
-        assertEquals("公司对公请选择对公账户", fail(call(json(post(BX + "/" + id + "/pay"), write(Map.of("method", 1,
+        assertEquals("公司对公请选择公司账户", fail(call(json(post(BX + "/" + id + "/pay"), write(Map.of("method", 1,
                 "bankAccountId", personalAccount, "payDate", LocalDate.now().toString(),
                 "attachmentIds", List.of(upload("REIMBURSE", admin))))), admin)).path("message").asText());
         JsonNode personal = ok(call(json(post(BX + "/" + id + "/pay"), write(Map.of("method", 3, "bankAccountId", personalAccount,
@@ -598,7 +600,7 @@ class ReimbursementContractTest extends SalesContractSupport {
         body.put("payeeAccountNo", "138 0000 0000");
         body.put("allocations", List.of());
         body.put("attachmentIds", List.of(upload("EXPENSE", admin)));
-        assertEquals("私对私请选择对私账户", fail(call(json(post(FE), write(body)), admin)).path("message").asText());
+        assertEquals("私对私请选择个人账户", fail(call(json(post(FE), write(body)), admin)).path("message").asText());
         body.put("bankAccountId", personalAccount);
         body.put("payeeAccountNo", "");
         assertEquals("请填写对方户名和账号", fail(call(json(post(FE), write(body)), admin)).path("message").asText());

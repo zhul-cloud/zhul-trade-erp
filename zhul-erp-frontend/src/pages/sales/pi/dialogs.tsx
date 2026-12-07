@@ -42,6 +42,12 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount, formatRate } from '@/utils/format';
+import {
+  canReceive,
+  coversUnit,
+  holds,
+  receiveDefault,
+} from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
 import { useBusy } from '@/utils/useBusy';
 import { CHANNEL, KIND, PartyAddress, Pill } from '../components';
@@ -569,13 +575,19 @@ export const PartyModal: React.FC<{
 
 // ---------------------------------------------------------------- 收款账户
 
-/** 收款账户选项：按币种筛；withRmb 时外币单据另列人民币账户（人民币收款，openspec rmb-wallet-receipt） */
+/**
+ * 收款账户选项（openspec fund-accounts）：只列用于收款、持有单据币种的账户；一个账户可以有多个币种，
+ * 这里把 currencyCode 换成这张单据用到的币种，isDefault 换成「银行转账」的默认账户。
+ * withRmb 时外币单据另列只有人民币的账户（人民币收款，openspec rmb-wallet-receipt）；
+ * pi 时只列填了收款信息的账户（能印在 PI 上）。
+ */
 export const useBankOptions = (
   currency?: string,
-  opts?: { withRmb?: boolean },
+  opts?: { withRmb?: boolean; pi?: boolean },
 ) => {
   const [list, setList] = useState<BankOption[]>([]);
   const withRmb = !!opts?.withRmb;
+  const piOnly = !!opts?.pi;
   useEffect(() => {
     bankOptionsApi
       .options()
@@ -584,13 +596,26 @@ export const useBankOptions = (
   }, []);
   return useMemo(
     () =>
-      list.filter(
-        (b) =>
-          !currency ||
-          b.currencyCode === currency ||
-          (withRmb && isRmbAccount(currency, b.currencyCode)),
-      ),
-    [list, currency, withRmb],
+      list
+        .filter(canReceive)
+        .filter(
+          (b) =>
+            !piOnly ||
+            (!!b.accountNo &&
+              !!b.bankName &&
+              b.payChannel !== 2 &&
+              b.payChannel !== 3),
+        )
+        .flatMap((b): BankOption[] => {
+          const isDefault = !!b.receiveMethods?.includes('TT');
+          if (!currency) return [b];
+          if (holds(b, currency))
+            return [{ ...b, currencyCode: currency, isDefault }];
+          if (withRmb && currency !== 'CNY' && holds(b, 'CNY'))
+            return [{ ...b, currencyCode: 'CNY', isDefault: false }];
+          return [];
+        }),
+    [list, currency, withRmb, piOnly],
   );
 };
 
@@ -861,14 +886,20 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     setMethod(slip?.paymentMethod);
   }, [open, slips, pi?.currencyCode]);
 
-  // 默认取订单所属事业部的默认账户（spec system/bank-account）
+  // 默认取订单所属事业部适用的默认账户（spec system/bank-account）
   const ownBanks = bu.enabled
-    ? banks.filter((b) => b.businessUnitId === pi?.businessUnitId)
+    ? banks.filter((b) => coversUnit(b, pi?.businessUnitId))
     : banks;
   const sameCurrency = (b: BankOption) => b.currencyCode === pi?.currencyCode;
   const ownSame = ownBanks.filter(sameCurrency);
   const ownRmb = ownBanks.filter((b) => !sameCurrency(b));
   const ownDefault = (
+    receiveDefault(
+      ownSame,
+      method ?? 'TT',
+      pi?.currencyCode,
+      pi?.businessUnitId,
+    ) ??
     ownSame.find((b) => b.isDefault) ??
     ownSame[0] ??
     ownBanks[0]
@@ -893,9 +924,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   const mismatch =
     bu.enabled &&
     !!chosenBank &&
-    chosenBank.businessUnitId != null &&
     pi?.businessUnitId != null &&
-    chosenBank.businessUnitId !== pi.businessUnitId;
+    !coversUnit(chosenBank, pi.businessUnitId);
   const unitName = (id?: number) =>
     bu.units.find((u) => u.id === id)?.name ?? '';
   // 默认只列本单据事业部的账户，其他事业部的展开后分组列出；已选中其他事业部的账户时一直展开（spec sales/payment-receipt）
@@ -904,8 +934,10 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     if (open) setShowOther(false);
   }, [open]);
   const otherBanks = bu.enabled
-    ? banks.filter((b) => b.businessUnitId !== pi?.businessUnitId)
+    ? banks.filter((b) => !coversUnit(b, pi?.businessUnitId))
     : [];
+  const unitsText = (b: BankOption) =>
+    (b.businessUnitIds ?? []).map((id) => unitName(id)).join('、');
   const otherChosen = otherBanks.some((b) => b.id === bankId);
   const bankOption = (b: BankOption, unit?: boolean) => ({
     value: b.id,
@@ -915,7 +947,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         currency={unit && !sameCurrency(b)}
         hint={
           unit
-            ? unitName(b.businessUnitId)
+            ? unitsText(b)
             : b.isDefault && sameCurrency(b)
               ? '默认'
               : sameCurrency(b)
@@ -1171,7 +1203,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         <Alert
           type="warning"
           showIcon
-          title={`还没有 ${cur} 收款账户，请先在「系统管理 → 收款账户」中添加`}
+          title={`还没有 ${cur} 收款账户，请先在「业务设置 → 资金账户」中添加，或给已有账户加上这个币种`}
           style={{ marginBottom: 16 }}
         />
       )}
@@ -1275,7 +1307,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
               可能收错账户
             </div>
             <div style={{ marginTop: 6, color: palette.sub, fontSize: 13 }}>
-              这个账户属于「{unitName(chosenBank?.businessUnitId)}
+              这个账户属于「{chosenBank ? unitsText(chosenBank) : ''}
               」，订单属于「
               {unitName(pi?.businessUnitId)}」。
             </div>

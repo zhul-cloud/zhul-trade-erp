@@ -66,6 +66,8 @@ public class CustomerRefundService {
 
     private static final String MENU = "退款管理";
 
+    private final com.zhul.erp.modules.finance.support.FundLedger fundLedger;
+    private final com.zhul.erp.modules.finance.support.FundPosting fundPosting;
     private final CustomerRefundMapper refundMapper;
     private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
     private final com.zhul.erp.modules.system.service.BankAccountService bankAccountService;
@@ -202,8 +204,12 @@ public class CustomerRefundService {
         f.setRefundRequestId(refundRequestId);
         f.setReason(req.getReason());
         f.setBankAccountId(refundAccount(method, req.getBankAccountId(), defaultAccount(pos.receipts())));
+        if (!toCredit) {
+            fundLedger.requireAccount(f.getBankAccountId(), f.getRefundDate(), "退款");
+        }
         periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);
+        fundPosting.refund(f, o.getSoNo());
         afterSalesLogs.add(f.getAfterSalesId(), com.zhul.erp.modules.aftersales.constants.AfterSalesConstants.LOG_REFUND,
                 "退款单 " + f.getRefundNo() + "：" + MoneyText.of(o.getCurrencyCode(), amount) + "，" + FinanceConstants.REFUND_METHOD_NAMES.get(method),
                 null);
@@ -234,8 +240,10 @@ public class CustomerRefundService {
                 a.currencyCode(), amount, actualCny, method, methodName, payeeAccount, remark);
         f.setReason("");
         f.setBankAccountId(refundAccount(method, bankAccountId, null));
+        fundLedger.requireAccount(f.getBankAccountId(), f.getRefundDate(), "余额提现");
         periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);
+        fundPosting.refund(f, "余额提现");
         docLogs.add(DocumentType.TK, f.getId(), "登记", "余额提现：" + MoneyText.of(a.currencyCode(), amount)
                 + "，" + (StringUtils.hasText(methodName) ? methodName : FinanceConstants.REFUND_METHOD_NAMES.get(method)));
         return f;
@@ -273,6 +281,7 @@ public class CustomerRefundService {
         f.setVoidReason(w);
         f.setVoidedAt(java.time.LocalDateTime.now());
         refundMapper.updateById(f);
+        fundPosting.voidRefund(f, w);
         // 由退款申请生成的退款单作废后，申请回到「待财务处理」（spec finance/refund-request）
         if (f.getRefundRequestId() != null) {
             RefundRequestDO q = requestMapper.selectById(f.getRefundRequestId());
@@ -494,14 +503,14 @@ public class CustomerRefundService {
 
     /**
      * 退款账户（spec finance/customer-refund「退款账户」）：转客户余额不填；银行汇款、其他方式必选；
-     * 原路退回平台不选时取 fallback（最近一笔平台到账的收款账户）。选了的须是启用的公司账户。
+     * 原路退回平台不选时取 fallback（最近一笔平台到账的收款账户）。选了的须是启用、能付款的资金账户（含平台账户）。
      */
     private Integer refundAccount(int method, Integer requested, Integer fallback) {
         if (method == FinanceConstants.REFUND_TO_CREDIT) {
             return null;
         }
         if (requested != null) {
-            return bankAccountService.requireEnabled(requested).getId();
+            return bankAccountService.requirePay(requested).getId();
         }
         if (method == FinanceConstants.REFUND_PLATFORM) {
             return fallback;

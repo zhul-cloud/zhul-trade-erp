@@ -15,7 +15,13 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Plus, Search, Trash2 } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Callout } from '@/components/Callout';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -61,9 +67,17 @@ import {
   useDictTexts,
 } from '@/utils/dict';
 import { formatAmount, formatMoney } from '@/utils/format';
+import {
+  canPay,
+  holds,
+  isPersonal,
+  PAY_SCENARIO,
+  payDefault,
+} from '@/utils/fundAccount';
 import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import { fundApi } from '../fund-balances/service';
 import {
   ACCEPT_PROOF,
   PayStatusPill,
@@ -131,8 +145,9 @@ export const ExpenseDrawer: React.FC<{
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<number>(METHOD.COMPANY);
   const [advanceUserId, setAdvanceUserId] = useState<number>();
-  // 私对私：我方对私账户、对方收款方式与账号（spec finance/expense「录入费用单」）
-  const [privateAccounts, setPrivateAccounts] = useState<BankOption[]>([]);
+  // 私对私：我方个人账户、对方收款方式与账号（spec finance/expense「录入费用单」）；账户扣款：我方能付款的账户
+  const [payAccounts, setPayAccounts] = useState<BankOption[]>([]);
+  const [balances, setBalances] = useState<Record<string, number>>({});
   const [bankAccountId, setBankAccountId] = useState<number>();
   const [payeeChannel, setPayeeChannel] = useState(1);
   const [payeeAccountName, setPayeeAccountName] = useState('');
@@ -141,6 +156,9 @@ export const ExpenseDrawer: React.FC<{
   const [files, setFiles] = useState<Attachment[]>([]);
   const [allocs, setAllocs] = useState<AllocRow[]>([]);
   const [bu] = useBusinessUnits();
+  const canDeduct = !!(useAccess() as Record<string, boolean>)[
+    'finance:payment:register'
+  ];
   const [unit, setUnit] = useState<number>(PUBLIC_UNIT);
   /** 用户这次打开后自己选过事业部：之后到达的默认事业部不再覆盖 */
   const unitTouched = useRef(false);
@@ -224,29 +242,61 @@ export const ExpenseDrawer: React.FC<{
       .soItems()
       .then(setOptions)
       .catch(() => setOptions([]));
-    if (!e)
+    if (!e) {
       bankOptionsApi
         .options()
-        .then((list) =>
-          setPrivateAccounts(
-            list.filter((a) => a.enabled && a.accountType === 2),
+        .then((list) => setPayAccounts(list.filter(canPay)))
+        .catch(() => setPayAccounts([]));
+      // 余额只在有「资金余额」权限时显示
+      fundApi
+        .balances()
+        .then((b) =>
+          setBalances(
+            Object.fromEntries(
+              b.accounts.flatMap((a) =>
+                a.lines.map((l) => [
+                  `${a.accountId}:${l.currencyCode}`,
+                  l.balance,
+                ]),
+              ),
+            ),
           ),
         )
-        .catch(() => setPrivateAccounts([]));
+        .catch(() => setBalances({}));
+    }
   }, [open, editing]);
 
-  // 私对私的付款账户按币种列出，默认选默认账户
-  const currencyPrivate = privateAccounts.filter(
-    (a) => a.currencyCode === currency,
+  // 付款账户：账户有费用币种或人民币才能选（只有人民币时按人民币出账，openspec fund-accounts D4）；
+  // 私对私只列个人账户，默认「私对私 · 银行卡」的默认账户；账户扣款列全部能付款的账户（含平台）
+  const methodAccounts = useMemo(
+    () =>
+      payAccounts.filter(
+        (a) =>
+          (holds(a, currency) || holds(a, 'CNY')) &&
+          (method === METHOD.DEDUCT || isPersonal(a)),
+      ),
+    [payAccounts, currency, method],
   );
   useEffect(() => {
-    if (method !== METHOD.PRIVATE || editing) return;
+    if ((method !== METHOD.PRIVATE && method !== METHOD.DEDUCT) || editing)
+      return;
     setBankAccountId((cur) =>
-      cur && currencyPrivate.some((a) => a.id === cur)
+      cur && methodAccounts.some((a) => a.id === cur)
         ? cur
-        : (currencyPrivate.find((a) => a.isDefault) ?? currencyPrivate[0])?.id,
+        : method === METHOD.PRIVATE
+          ? (
+              payDefault(methodAccounts, PAY_SCENARIO.PRIV_BANK) ??
+              methodAccounts[0]
+            )?.id
+          : undefined,
     );
-  }, [method, editing, currencyPrivate]);
+  }, [method, editing, methodAccounts]);
+  const balanceText = (a: BankOption) => {
+    const cur = holds(a, currency) ? currency : 'CNY';
+    const v = balances[`${a.id}:${cur}`];
+    return v == null ? cur : `余额 ${formatAmount(v, cur)}`;
+  };
+  const deductAccount = payAccounts.find((a) => a.id === bankAccountId);
 
   // 默认事业部单独补：新建时信息晚到也只填事业部，不重置已填写的内容（UI-018）
   useEffect(() => {
@@ -263,9 +313,9 @@ export const ExpenseDrawer: React.FC<{
       amount: !amount && '请填写金额',
       bank:
         !editing &&
-        method === METHOD.PRIVATE &&
+        (method === METHOD.PRIVATE || method === METHOD.DEDUCT) &&
         !bankAccountId &&
-        '请选择付款账户',
+        (method === METHOD.DEDUCT ? '请选择扣款账户' : '请选择付款账户'),
       payeeName:
         !editing &&
         method === METHOD.PRIVATE &&
@@ -278,9 +328,11 @@ export const ExpenseDrawer: React.FC<{
         '请填写对方账号',
       files:
         !editing &&
-        method === METHOD.PRIVATE &&
+        (method === METHOD.PRIVATE || method === METHOD.DEDUCT) &&
         files.length === 0 &&
-        '私对私请上传付款凭证',
+        (method === METHOD.DEDUCT
+          ? '账户扣款请上传扣费截图'
+          : '私对私请上传付款凭证'),
     },
     open,
   );
@@ -311,6 +363,7 @@ export const ExpenseDrawer: React.FC<{
       amount,
       method,
       advanceUserId: method === METHOD.ADVANCE ? advanceUserId : undefined,
+      ...(!editing && method === METHOD.DEDUCT ? { bankAccountId } : {}),
       ...(isPrivate
         ? {
             bankAccountId,
@@ -579,16 +632,47 @@ export const ExpenseDrawer: React.FC<{
                 { label: '公司对公', value: METHOD.COMPANY },
                 { label: '员工垫付', value: METHOD.ADVANCE },
                 { label: '私对私', value: METHOD.PRIVATE },
+                // 账户扣款同时登记付款，要有「付款登记」权限
+                ...(canDeduct || method === METHOD.DEDUCT
+                  ? [{ label: '账户扣款', value: METHOD.DEDUCT }]
+                  : []),
               ]}
             />
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
-              {method === METHOD.PRIVATE
-                ? '私对私保存后视为已付：同时生成应付单和私对私付款单，不进报销'
-                : method === METHOD.ADVANCE
-                  ? '进入垫付人的待报销，凭证必传'
-                  : '保存后生成应付，在应付单付款'}
+              {method === METHOD.DEDUCT
+                ? `平台或银行直接从余额里扣的钱。保存即视为已付：同时生成已付清的应付单和一张账户扣款付款单${
+                    deductAccount && amount
+                      ? `，${deductAccount.label ?? deductAccount.bankName} ${
+                          holds(deductAccount, currency) ? currency : 'CNY'
+                        } 余额减少${holds(deductAccount, currency) ? ` ${formatMoney(amount)}` : ''}`
+                      : ''
+                  }`
+                : method === METHOD.PRIVATE
+                  ? '私对私保存后视为已付：同时生成应付单和私对私付款单，不进报销'
+                  : method === METHOD.ADVANCE
+                    ? '进入垫付人的待报销，凭证必传'
+                    : '保存后生成应付，在应付单付款'}
             </div>
           </div>
+          {method === METHOD.DEDUCT && !editing && (
+            <div style={SPAN2}>
+              {label('扣款账户')}
+              <Select
+                status={errs.status('bank')}
+                style={{ width: '100%' }}
+                value={bankAccountId}
+                onChange={setBankAccountId}
+                aria-label="扣款账户"
+                placeholder="钱从哪个账户扣的"
+                options={methodAccounts.map((a) => ({
+                  value: a.id,
+                  label: <BankAccountLabel account={a} hint={balanceText(a)} />,
+                }))}
+                notFoundContent={`没有能付 ${currency} 的账户，请先在「资金账户」里添加`}
+              />
+              {errs.error('bank')}
+            </div>
+          )}
           {method === METHOD.PRIVATE && !editing && (
             <>
               <div>
@@ -599,12 +683,18 @@ export const ExpenseDrawer: React.FC<{
                   value={bankAccountId}
                   onChange={setBankAccountId}
                   aria-label="付款账户"
-                  placeholder="选择对私账户"
-                  options={currencyPrivate.map((a) => ({
+                  placeholder="选择个人账户"
+                  options={methodAccounts.map((a) => ({
                     value: a.id,
-                    label: <BankAccountLabel account={a} name />,
+                    label: (
+                      <BankAccountLabel
+                        account={a}
+                        name
+                        hint={balanceText(a)}
+                      />
+                    ),
                   }))}
-                  notFoundContent={`没有对私的 ${currency} 账户，请先在「收款账户」里添加`}
+                  notFoundContent={`没有能付 ${currency} 的个人账户，请先在「资金账户」里添加`}
                 />
                 {errs.error('bank')}
               </div>
@@ -1016,16 +1106,24 @@ const ExpensePage: React.FC = () => {
       key: 'pay',
       width: 170,
       render: (_, r) =>
-        r.method === METHOD.COMPANY || r.method === METHOD.PRIVATE ? (
+        r.method === METHOD.COMPANY ||
+        r.method === METHOD.PRIVATE ||
+        r.method === METHOD.DEDUCT ? (
           <Space size={6}>
             <Pill
               tone={
                 r.method === METHOD.PRIVATE
                   ? PAY_WAY_TONE.private
-                  : PAY_WAY_TONE.public
+                  : r.method === METHOD.DEDUCT
+                    ? PAY_WAY_TONE.deduct
+                    : PAY_WAY_TONE.public
               }
             >
-              {r.method === METHOD.PRIVATE ? '私对私' : '公司对公'}
+              {r.method === METHOD.PRIVATE
+                ? '私对私'
+                : r.method === METHOD.DEDUCT
+                  ? '账户扣款'
+                  : '公司对公'}
             </Pill>
             <PayStatusPill status={r.payStatus} />
           </Space>
@@ -1179,6 +1277,7 @@ const ExpensePage: React.FC = () => {
                   { value: METHOD.COMPANY, label: '公司对公' },
                   { value: METHOD.ADVANCE, label: '员工垫付' },
                   { value: METHOD.PRIVATE, label: '私对私' },
+                  { value: METHOD.DEDUCT, label: '账户扣款' },
                 ]}
               />
             </FilterField>

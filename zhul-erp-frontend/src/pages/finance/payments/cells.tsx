@@ -22,12 +22,14 @@ export const PaymentStatusCell: React.FC<{ row: Payment }> = ({ row: r }) => {
   );
 };
 
-/** 付款方式：公司对公 / 员工垫付 / 私对私（· 支付宝、微信）；退款没有付款方式写「—」 */
+/** 付款方式：公司对公 / 员工垫付 / 私对私（· 支付宝、微信）/ 账户扣款；退款没有付款方式写「—」 */
 export const PaymentMethodCell: React.FC<{ row: Payment }> = ({ row: r }) =>
   r.kind === 2 ? (
     <>—</>
   ) : r.method === METHOD.ADVANCE ? (
     <Pill tone={PAY_WAY_TONE.advance}>员工垫付</Pill>
+  ) : r.method === METHOD.DEDUCT ? (
+    <Pill tone={PAY_WAY_TONE.deduct}>账户扣款</Pill>
   ) : r.method === METHOD.PRIVATE ? (
     <Pill tone={PAY_WAY_TONE.private}>
       私对私

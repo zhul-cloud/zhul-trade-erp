@@ -175,6 +175,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         // 结汇先进先出跳过余额抵扣：USD 1,000 只分摊到银行到账，余额抵扣的人民币价值不变（spec finance/fx-settlement）
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'CNY', '招商银行', '基本户', '6225888866886688', 0)");
+        syncFundAccounts();
         Map<String, Object> fx = new HashMap<>();
         fx.put("settleDate", LocalDate.now().toString());
         fx.put("currencyCode", "USD");

@@ -183,6 +183,7 @@ const FxSettlementDetail: React.FC = () => {
             label: '入账人民币',
             value: <b>{formatAmount(s.amountCny, 'CNY')}</b>,
           },
+          { label: '转出账户', value: s.outAccountName ?? '—' },
           { label: '入账账户', value: s.bankAccountName },
           {
             label: '分摊',

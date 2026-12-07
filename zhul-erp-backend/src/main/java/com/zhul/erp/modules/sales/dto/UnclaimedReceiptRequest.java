@@ -20,6 +20,8 @@ public class UnclaimedReceiptRequest {
     @NotNull(message = "请选择收款账户")
     private Integer bankAccountId;
     private String paymentMethod;
+    /** 事业部：账户适用多个事业部时必选；只适用一个时取该事业部 */
+    private Integer businessUnitId;
     @Size(max = 128, message = "付款人不能超过 128 个字符")
     private String payer;
     @Size(max = 300, message = "说明不能超过 300 字")

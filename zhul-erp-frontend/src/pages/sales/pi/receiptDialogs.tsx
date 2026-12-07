@@ -14,15 +14,17 @@ import {
 import dayjs from 'dayjs';
 import { Info, Paperclip, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { BankAccountLabel } from '@/components/BankAccountLabel';
 import { EmptyState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import FundCategoryIcon from '@/components/FundCategoryIcon';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
+import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import { usePaymentMethods } from '@/utils/dict';
 import { formatAmount, formatRate } from '@/utils/format';
+import { receiveDefault } from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
 import { KIND, Pill } from '../components';
 import {
@@ -109,47 +111,31 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  /** 平台账户（BUS-115）：按付款方式、币种筛，默认带出本事业部的默认账户 */
-  const [platformAccounts, setPlatformAccounts] = useState<BankOption[]>();
-  const [accountId, setAccountId] = useState<number>();
+  /** 平台收款自动进「付款方式 + 币种 + 事业部」的默认账户，不用选（openspec fund-accounts D5，原型 D2） */
+  const [accounts, setAccounts] = useState<BankOption[]>();
   const cur = pi?.currencyCode ?? 'USD';
   const unitId = pi?.businessUnitId;
+  const [bu] = useBusinessUnits();
 
   useEffect(() => {
     if (!open) return undefined;
     const { live, cancel } = liveRequests();
-    setPlatformAccounts(undefined);
-    live(bankOptionsApi.options(true))
-      .then((list) =>
-        setPlatformAccounts(
-          list.filter(
-            (b) => b.enabled && b.payChannel === 4 && b.currencyCode === cur,
-          ),
-        ),
-      )
-      .catch(() => setPlatformAccounts([]));
+    setAccounts(undefined);
+    live(bankOptionsApi.options())
+      .then(setAccounts)
+      .catch(() => setAccounts([]));
     return cancel;
-  }, [open, cur]);
+  }, [open]);
 
-  const accounts = useMemo(
-    () => (platformAccounts ?? []).filter((b) => b.platformMethod === method),
-    [platformAccounts, method],
+  const account = useMemo(
+    () => receiveDefault(accounts ?? [], method, cur, unitId),
+    [accounts, method, cur, unitId],
   );
-  useEffect(() => {
-    const sameUnit = accounts.filter(
-      (b) =>
-        unitId == null ||
-        b.businessUnitId == null ||
-        b.businessUnitId === unitId,
-    );
-    setAccountId(
-      (sameUnit.find((b) => b.isDefault) ?? sameUnit[0] ?? accounts[0])?.id,
-    );
-  }, [accounts, unitId]);
-  const noAccount = platformAccounts !== undefined && accounts.length === 0;
+  const noAccount = accounts !== undefined && !!method && !account;
   const methodName = usePaymentMethods(true).find(
     (m) => m.code === method,
   )?.name;
+  const unitLabel = bu.enabled && unitId != null ? unitName(bu, unitId) : '';
 
   useEffect(() => {
     if (!open) return;
@@ -171,7 +157,7 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
     try {
       const res = await pi.platformReceipt({
         paymentMethod: method,
-        bankAccountId: accountId,
+        bankAccountId: account?.id,
         platformOrderNo: orderNo.trim(),
         amount,
         platformFee: fee ?? 0,
@@ -191,7 +177,6 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
     {
       method: !method && '请选择付款方式',
       orderNo: !orderNo.trim() && '请填写平台订单号',
-      account: !noAccount && !accountId && '请选择收款账户',
       amount: !amount && '请填写客户付款金额',
       fee: feeError && '平台手续费不能超过付款金额',
       date: !date && '请选择到账日期',
@@ -234,7 +219,7 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
       ]}
     >
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
-        客户通过阿里巴巴信用保障、中国制造网等平台付款：不需要水单，登记即计入到账（按客户付款金额）。
+        客户通过阿里巴巴信用保障、中国制造网等平台付款：不需要水单，登记即计入到账（按客户付款金额），实收进平台账户。
       </div>
       <div
         style={{
@@ -258,56 +243,6 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
             aria-label="平台订单号"
           />
           {errs.error('orderNo')}
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <FieldLabel required>收款账户</FieldLabel>
-          <Select
-            style={{ width: '100%' }}
-            status={errs.status('account')}
-            loading={platformAccounts === undefined}
-            value={accountId}
-            onChange={setAccountId}
-            placeholder="请选择收款账户"
-            aria-label="收款账户"
-            options={accounts.map((b) => ({
-              value: b.id,
-              label: (
-                <BankAccountLabel
-                  account={{
-                    ...b,
-                    bankName: b.accountName,
-                    accountName: undefined,
-                  }}
-                  hint={b.isDefault ? '默认' : undefined}
-                />
-              ),
-            }))}
-          />
-          {errs.error('account')}
-          {noAccount ? (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginTop: 8 }}
-              title={`还没有「${methodName ?? '这个平台'}」${cur} 的平台账户`}
-              action={
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() => {
-                    onClose();
-                    history.push('/system/bank-account');
-                  }}
-                >
-                  去添加
-                </Button>
-              }
-            />
-          ) : (
-            <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
-              按付款方式、币种和事业部自动带出默认账户，可以改
-            </div>
-          )}
         </div>
         <div>
           <FieldLabel required>客户付款金额</FieldLabel>
@@ -355,13 +290,55 @@ export const PlatformReceiptModal = <T extends ReceiptResult>({
           />
           {errs.error('date')}
         </div>
-        <div>
-          <FieldLabel>实收</FieldLabel>
-          <b style={{ ...num, fontSize: 16, color: palette.ink }}>
-            {formatAmount(Math.max(net, 0), cur)}
-          </b>
-        </div>
       </div>
+      {noAccount ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginTop: 12 }}
+          title={`「${methodName ?? '这个付款方式'}」的 ${cur} 还没有默认收款账户`}
+          description="请财务在「资金账户」里给平台账户勾上这个收款方式"
+          action={
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                onClose();
+                history.push('/system/bank-account');
+              }}
+            >
+              去设置
+            </Button>
+          }
+        />
+      ) : (
+        account && (
+          <div
+            style={{
+              marginTop: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '12px 16px',
+              borderRadius: 10,
+              background: palette.neutralSoft,
+            }}
+          >
+            <FundCategoryIcon category={account.category ?? 1} size={32} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, color: palette.ink }}>
+                实收{' '}
+                <span style={num}>{formatAmount(Math.max(net, 0), cur)}</span>{' '}
+                进入「{account.label ?? account.bankName}」
+              </div>
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 2 }}>
+                {[methodName, cur, unitLabel].filter(Boolean).join(' · ')}{' '}
+                的默认账户，不用选
+              </div>
+            </div>
+          </div>
+        )
+      )}
       <FxEstimateHint currency={cur} />
       {after < 0 && amount != null && (
         <div style={{ marginTop: 12, fontSize: 13, color: palette.orange }}>

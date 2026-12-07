@@ -16,6 +16,8 @@ import com.zhul.erp.modules.finance.entity.FxSettlementDO;
 import com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementMapper;
 import com.zhul.erp.modules.finance.support.FxRates;
+import com.zhul.erp.modules.finance.support.FundLedger;
+import com.zhul.erp.modules.finance.constants.FundConstants;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.dto.ReceiptRowVO;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
@@ -68,6 +70,7 @@ public class FxSettlementService {
     private final FxSettlementAllocationMapper allocationMapper;
     private final PaymentReceiptMapper receiptMapper;
     private final BankAccountService bankAccountService;
+    private final FundLedger fundLedger;
     private final BankAccountMapper bankAccountMapper;
     private final DocumentNumberService documentNumberService;
     private final LogService logService;
@@ -94,16 +97,29 @@ public class FxSettlementService {
         if (req.getSettleDate().isAfter(LocalDate.now())) {
             throw new BizException("结汇日期不能晚于今天");
         }
-        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
-        if (!FxRates.CNY.equals(bank.getCurrencyCode())) {
-            throw new BizException("入账账户须为人民币账户");
+        BankAccountDO bank = bankAccountService.requireReceive(req.getBankAccountId(), null);
+        if (!bankAccountService.supports(bank.getId(), FxRates.CNY)) {
+            throw new BizException("入账账户须有人民币");
         }
+        // 转出账户（openspec fund-accounts D5）：须有结汇币种；起算日之后必选
+        BankAccountDO out = req.getOutAccountId() == null ? null : bankAccountService.requireEnabled(req.getOutAccountId());
+        if (out != null && !bankAccountService.supports(out.getId(), currency)) {
+            throw new BizException("转出账户「" + BankAccountService.label(out) + "」没有 " + currency);
+        }
+        fundLedger.requireAccount(req.getOutAccountId(), req.getSettleDate(), "结汇单");
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
         BigDecimal amountCny = req.getAmountCny().setScale(2, RoundingMode.HALF_UP);
-        // 事业部：只分摊本事业部的到账；没选时取入账账户的事业部
-        Integer unit = businessUnitService.enabled()
-                ? businessUnitService.require(req.getBusinessUnitId() != null ? req.getBusinessUnitId() : bank.getBusinessUnitId())
-                : null;
+        // 事业部：只分摊本事业部的到账；没选时取转出账户（只适用一个事业部时），其次入账账户的
+        Integer unit = null;
+        if (businessUnitService.enabled()) {
+            Integer guess = req.getBusinessUnitId() != null ? req.getBusinessUnitId()
+                    : out != null && bankAccountService.singleUnit(out.getId()) != null ? bankAccountService.singleUnit(out.getId())
+                    : bankAccountService.singleUnit(bank.getId());
+            if (guess == null) {
+                throw new BizException("请选择事业部");
+            }
+            unit = businessUnitService.require(guess);
+        }
         List<PaymentReceiptDO> open = lockOpen(unit, currency);
         BigDecimal balance = open.stream().map(FxSettlementService::unsettled).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (amount.compareTo(balance) > 0) {
@@ -132,6 +148,7 @@ public class FxSettlementService {
         s.setFeeAmount(fee);
         s.setFeeAmountCny(feeCny);
         s.setBankAccountId(bank.getId());
+        s.setOutAccountId(out == null ? null : out.getId());
         s.setRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         s.setMigrated(0);
         s.setStatus(FinanceConstants.FX_VALID);
@@ -140,6 +157,13 @@ public class FxSettlementService {
         s.setIdempotencyKey(req.getIdempotencyKey());
         periods.requireMoneyOpen(s.getSettleDate(), "登记");
         settlementMapper.insert(s);
+        // 两条流水：转出账户减结汇金额（含手续费），入账账户加实际入账人民币
+        if (out != null) {
+            fundLedger.post(new FundLedger.Entry(out.getId(), s.getSettleDate(), currency, amount.negate(), FundConstants.TXN_FX_OUT,
+                    FundConstants.SRC_FX, s.getId(), s.getSettleNo(), unit, BankAccountService.label(bank), "结汇转出"));
+        }
+        fundLedger.post(new FundLedger.Entry(bank.getId(), s.getSettleDate(), FxRates.CNY, amountCny, FundConstants.TXN_FX_IN,
+                FundConstants.SRC_FX, s.getId(), s.getSettleNo(), unit, out == null ? "" : BankAccountService.label(out), "结汇入账"));
 
         // 先进先出：按到账日期、登记先后分摊；人民币按汇率折算，手续费按分摊的结汇金额比例分，尾差都放在最后一笔
         BigDecimal left = amount;
@@ -222,6 +246,7 @@ public class FxSettlementService {
         s.setVoidedBy(SecurityUtils.getCurrentUsername());
         s.setVoidedAt(now);
         settlementMapper.updateById(s);
+        fundLedger.reverse(FundConstants.SRC_FX, s.getId(), s.getVoidReason());
         // 作废后估算汇率回到上一张有效结汇单（或系统汇率）。按主键合并：已扣减的到账以内存里这份为准，
         // 不能被 lockOpen 查出的数据库旧版本覆盖（实体按全字段比较相等，放进 Set 会两份都留下，audit BUS-008）
         Map<Long, PaymentReceiptDO> all = new LinkedHashMap<>(receipts);
@@ -404,7 +429,8 @@ public class FxSettlementService {
         Map<Long, ReceiptRowVO> receipts = !withAllocations || allocs.isEmpty() ? Map.of()
                 : receiptRows.of(receiptMapper.selectBatchIds(allocs.stream().map(FxSettlementAllocationDO::getReceiptId).distinct().toList()))
                 .stream().collect(Collectors.toMap(ReceiptRowVO::getId, Function.identity()));
-        Set<Integer> bankIds = rows.stream().map(FxSettlementDO::getBankAccountId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Integer> bankIds = rows.stream().flatMap(s -> java.util.stream.Stream.of(s.getBankAccountId(), s.getOutAccountId()))
+                .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Integer, BankAccountDO> banks = bankIds.isEmpty() ? Map.of()
                 : bankAccountMapper.selectBatchIds(bankIds).stream().collect(Collectors.toMap(BankAccountDO::getId, b -> b));
         Map<String, Long> latestIds = new HashMap<>();
@@ -430,7 +456,10 @@ public class FxSettlementService {
             vo.setFeeAmountCny(s.getFeeAmountCny());
             vo.setBankAccountId(s.getBankAccountId());
             BankAccountDO b = s.getBankAccountId() == null ? null : banks.get(s.getBankAccountId());
-            vo.setBankAccountName(b == null ? null : b.getBankName() + " " + BankAccountService.mask(b.getAccountNo()));
+            vo.setBankAccountName(b == null ? null : BankAccountService.label(b));
+            vo.setOutAccountId(s.getOutAccountId());
+            BankAccountDO ob = s.getOutAccountId() == null ? null : banks.get(s.getOutAccountId());
+            vo.setOutAccountName(ob == null ? null : BankAccountService.label(ob));
             vo.setRemark(s.getRemark());
             vo.setMigrated(Objects.equals(s.getMigrated(), 1));
             vo.setStatus(s.getStatus());

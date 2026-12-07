@@ -61,6 +61,8 @@ export const ledgerApi = {
     amount: number;
     receiptDate: string;
     bankAccountId: number;
+    /** 账户适用多个事业部时必选（openspec fund-accounts） */
+    businessUnitId?: number;
     paymentMethod?: string;
     payer?: string;
     note?: string;

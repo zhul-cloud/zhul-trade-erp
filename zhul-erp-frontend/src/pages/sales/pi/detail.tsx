@@ -103,6 +103,7 @@ import {
   formatMoney,
   formatRate,
 } from '@/utils/format';
+import { coversUnit } from '@/utils/fundAccount';
 import { tableScrollX } from '@/utils/tableScroll';
 import { useBusy } from '@/utils/useBusy';
 import {
@@ -494,10 +495,10 @@ const PiDetail: React.FC = () => {
   const cur = pi?.currencyCode ?? 'USD';
   const rate = pi?.exchangeRate ?? 1;
   const [bu] = useBusinessUnits();
-  // 只能选本事业部的收款账户（spec system/bank-account）
-  const allBanks = useBankOptions(pi?.currencyCode);
+  // 只能选适用本事业部、填了收款信息的账户（spec system/bank-account、openspec fund-accounts）
+  const allBanks = useBankOptions(pi?.currencyCode, { pi: true });
   const banks = bu.enabled
-    ? allBanks.filter((b) => b.businessUnitId === pi?.businessUnitId)
+    ? allBanks.filter((b) => coversUnit(b, pi?.businessUnitId))
     : allBanks;
 
   useEffect(() => {
@@ -1233,7 +1234,7 @@ const PiDetail: React.FC = () => {
             aria-label="收款账户"
           />,
           banks.length === 0
-            ? `请先在「业务设置 → 收款账户」中${bu.enabled ? '为本事业部' : ''}添加 ${cur} 账户，没有收款账户不能发送`
+            ? `请先在「业务设置 → 资金账户」中${bu.enabled ? '为本事业部' : ''}添加 ${cur} 账户，没有收款账户不能发送`
             : `默认取 ${cur} 默认收款账户；发送后不受账户修改影响`,
         )}
         {field(
@@ -2629,7 +2630,7 @@ const PiDetail: React.FC = () => {
         showIcon
         icon={<TriangleAlert size="1em" />}
         style={{ marginBottom: 16 }}
-        title={`还没有 ${cur} 收款账户，PI 发送前需要选择收款账户（在「系统管理 → 收款账户」中维护）`}
+        title={`还没有 ${cur} 收款账户，PI 发送前需要选择收款账户（在「业务设置 → 资金账户」中维护）`}
       />
     )
   );

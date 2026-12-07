@@ -25,6 +25,8 @@ public class FxSettlementVO {
     private BigDecimal feeAmountCny;
     private Integer bankAccountId;
     private String bankAccountName;
+    private Integer outAccountId;
+    private String outAccountName;
     private String remark;
     private Boolean migrated;
     /** 1-有效、2-已作废 */

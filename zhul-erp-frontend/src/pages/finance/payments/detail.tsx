@@ -56,9 +56,11 @@ const REIMBURSE_NAMES: Record<number, string> = {
 const methodName = (p: Payment) =>
   p.method === METHOD.ADVANCE
     ? '员工垫付'
-    : p.method === METHOD.PRIVATE
-      ? `私对私${p.payChannel && p.payChannel !== 1 ? ` · ${PAY_CHANNEL_NAMES[p.payChannel]}` : ''}`
-      : '公司对公';
+    : p.method === METHOD.DEDUCT
+      ? '账户扣款'
+      : p.method === METHOD.PRIVATE
+        ? `私对私${p.payChannel && p.payChannel !== 1 ? ` · ${PAY_CHANNEL_NAMES[p.payChannel]}` : ''}`
+        : '公司对公';
 
 /** 付款单详情（change finance-cash-docs）：明细为核销的应付单，生效后只改备注与附件 */
 const PaymentDetail: React.FC = () => {
@@ -161,7 +163,12 @@ const PaymentDetail: React.FC = () => {
             hidden: p.kind === 2,
           },
           {
-            label: p.method === METHOD.PRIVATE ? '付款个人账户' : '付款账户',
+            label:
+              p.method === METHOD.PRIVATE
+                ? '付款个人账户'
+                : p.method === METHOD.DEDUCT
+                  ? '扣款账户'
+                  : '付款账户',
             value: p.method === METHOD.PRIVATE ? p.payerAccount : p.accountName,
             hidden: p.method === METHOD.ADVANCE,
           },
