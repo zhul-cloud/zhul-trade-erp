@@ -227,15 +227,21 @@ public class FundService {
         BigDecimal running = opening;
         List<FundTxnVO> vos = new ArrayList<>(rows.size());
         for (FundTxnDO x : rows) {
+            // 方向按单据类型定（冲销流水跟原单同方向、金额为负），表格的收入、支出、调整列与顶部算式一致
+            int direction;
             if (x.getTxnType() == FundConstants.TXN_ADJUST) {
                 adjust = adjust.add(x.getAmount());
+                direction = 3;
             } else if (INCOME_TYPES.contains(x.getTxnType())) {
                 income = income.add(x.getAmount());
+                direction = 1;
             } else {
                 expense = expense.subtract(x.getAmount());
+                direction = 2;
             }
             running = running.add(x.getAmount());
             FundTxnVO v = new FundTxnVO();
+            v.setDirection(direction);
             v.setId(x.getId());
             v.setTxnDate(x.getTxnDate());
             v.setTxnType(x.getTxnType());
@@ -257,6 +263,9 @@ public class FundService {
         java.util.Collections.reverse(vos);
         if (StringUtils.hasText(q.getSourceType())) {
             vos = vos.stream().filter(v -> q.getSourceType().equals(v.getSourceType())).collect(java.util.stream.Collectors.toList());
+        }
+        if (q.getBusinessUnitId() != null) {
+            vos = vos.stream().filter(v -> q.getBusinessUnitId().equals(v.getBusinessUnitId())).collect(java.util.stream.Collectors.toList());
         }
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 50 : Math.min(q.getPageSize(), 500);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
@@ -326,6 +335,10 @@ public class FundService {
             }
             if (req.getStartDate() == null) {
                 throw new BizException("请填写资金起算日");
+            }
+            // 起算日之前已登记的单据不会补记流水，设成过去的日期余额会漏掉这段时间的收付款
+            if (req.getStartDate().isBefore(LocalDate.now())) {
+                throw new BizException("资金起算日不能早于今天：之前已登记的单据不会补记流水");
             }
             boolean posted = txnMapper.selectCount(new LambdaQueryWrapper<FundTxnDO>().eq(FundTxnDO::getTenantId, t)
                     .isNull(FundTxnDO::getDeletedAt)) > 0;
@@ -431,6 +444,14 @@ public class FundService {
         if (req.getTransferDate().isAfter(LocalDate.now())) {
             throw new BizException("转账日期不能晚于今天");
         }
+        // 起算日前的转账不记流水，保存了也不影响余额，直接拦下
+        LocalDate start = ledger.startDate();
+        if (start == null) {
+            throw new BizException("请先在「资金账户」设置资金起算日");
+        }
+        if (req.getTransferDate().isBefore(start)) {
+            throw new BizException("转账日期不能早于资金起算日 " + start);
+        }
         String currency = currency(req.getCurrencyCode());
         BankAccountDO out = accounts.requirePay(req.getOutAccountId());
         BankAccountDO in = accounts.requireReceive(req.getInAccountId(), null);
@@ -455,8 +476,8 @@ public class FundService {
         ledger.post(new FundLedger.Entry(in.getId(), x.getTransferDate(), currency, x.getAmount(), FundConstants.TXN_TRANSFER_IN,
                 FundConstants.SRC_TRANSFER, x.getId(), x.getTransferNo(), null, BankAccountService.label(out), x.getRemark()));
         attachments.attach(AttachmentService.FUND_TRANSFER, x.getId(), req.getAttachmentIds());
-        docLogs.add(DocumentType.ZZ, x.getId(), "登记", BankAccountService.label(out) + " → " + BankAccountService.label(in)
-                + "，" + currency + " " + x.getAmount().toPlainString());
+        // 账户已在明细里，日志只写金额（千分位、两位小数，与页面金额一致）
+        docLogs.add(DocumentType.ZZ, x.getId(), "登记", currency + " " + String.format(java.util.Locale.ROOT, "%,.2f", x.getAmount()));
         logService.recordOperateLog(MENU_TRANSFER, "登记转账单", null, Map.of("transferNo", x.getTransferNo(),
                 "out", BankAccountService.label(out), "in", BankAccountService.label(in), "amount", currency + " " + x.getAmount()));
         return transfer(x.getId());
@@ -578,7 +599,8 @@ public class FundService {
         }
         BankAccountDO a = requireAccount(req.getAccountId());
         String currency = currency(req.getCurrencyCode());
-        FundAccountCurrencyDO c = requireCurrency(a, currency);
+        // 锁住「账户 + 币种」行：同一账户币种的对账排队进行，不会两人同时各记一笔差额调整
+        FundAccountCurrencyDO c = lockCurrency(a, currency);
         LocalDate day = req.getReconcileDate();
         if (day.isBefore(start)) {
             throw new BizException("对账日期不能早于资金起算日 " + start);
@@ -692,6 +714,16 @@ public class FundService {
             throw new BizException("资金账户不存在");
         }
         return a;
+    }
+
+    private FundAccountCurrencyDO lockCurrency(BankAccountDO a, String currency) {
+        FundAccountCurrencyDO c = currencyMapper.selectOne(new LambdaQueryWrapper<FundAccountCurrencyDO>()
+                .eq(FundAccountCurrencyDO::getAccountId, a.getId()).eq(FundAccountCurrencyDO::getCurrencyCode, currency)
+                .last("LIMIT 1 FOR UPDATE"));
+        if (c == null) {
+            throw new BizException("「" + BankAccountService.label(a) + "」没有 " + currency);
+        }
+        return c;
     }
 
     private FundAccountCurrencyDO requireCurrency(BankAccountDO a, String currency) {

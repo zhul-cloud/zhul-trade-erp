@@ -60,6 +60,14 @@ const FundTransfersPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [accounts, setAccounts] = useState<BankOption[]>([]);
   const [creating, setCreating] = useState(false);
+  // 还没设起算日时不能登记转账（起算日前的转账不记流水）；读不到设置（没有权限）时照常显示，由后端拦
+  const [noStartDate, setNoStartDate] = useState(false);
+  useEffect(() => {
+    fundApi
+      .settings()
+      .then((s) => setNoStartDate(!s.startDate))
+      .catch(() => setNoStartDate(false));
+  }, []);
 
   useEffect(() => {
     bankOptionsApi
@@ -180,7 +188,8 @@ const FundTransfersPage: React.FC = () => {
       <PageHeader
         help="同币种账户之间的调拨，如公司户转到个人卡。换汇请登记结汇单；银行收的转账手续费用费用单「账户扣款」登记"
         extra={
-          canTransfer && (
+          canTransfer &&
+          !noStartDate && (
             <Button
               type="primary"
               icon={<ArrowLeftRight size="1em" />}

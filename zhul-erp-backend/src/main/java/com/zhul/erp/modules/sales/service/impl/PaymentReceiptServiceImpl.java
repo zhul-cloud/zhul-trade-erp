@@ -662,6 +662,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setClaimedBy(currentUserId());
         r.setClaimedAt(LocalDateTime.now());
         receiptMapper.updateById(r);
+        fundPosting.retagReceipt(r);
         receiptDocs.log(r, "认领", "认领到 " + o.no() + (rmb ? "，" + before + " 按人民币收款抵扣 "
                 + MoneyText.of(o.currency(), r.getAmount()) + "，折合汇率 " + r.getExchangeRate().toPlainString() : ""));
         refresh(o);

@@ -1,10 +1,18 @@
 import { Link, useAccess, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { App, Button, DatePicker, Segmented, Skeleton, Table } from 'antd';
+import {
+  App,
+  Button,
+  DatePicker,
+  Segmented,
+  Select,
+  Skeleton,
+  Table,
+} from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CircleX, Download, Scale } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { listEmpty, tableEmpty } from '@/components/EmptyState';
+import { listEmpty } from '@/components/EmptyState';
 import FundCategoryIcon from '@/components/FundCategoryIcon';
 import { Panel } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
@@ -19,10 +27,11 @@ import {
 import { ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { SUB_ROW } from '@/theme/selection';
-import { useBusinessUnits } from '@/utils/businessUnit';
+import { unitFilterOptions, useBusinessUnits } from '@/utils/businessUnit';
 import { formatMoney } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE } from '@/utils/pageSize';
+import { tableScrollX } from '@/utils/tableScroll';
 import { ReconcileModal } from './dialogs';
 import {
   type FundLedger,
@@ -35,7 +44,10 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const PAGE_SIZE = 50;
 
 /** 类型标签：按单据类型取色，同一类型全站同色 */
-const TYPE_TONE: Record<string, React.ComponentProps<typeof Pill>['tone']> = {
+export const TYPE_TONE: Record<
+  string,
+  React.ComponentProps<typeof Pill>['tone']
+> = {
   SK: 'green',
   TK: 'red',
   PY: 'orange',
@@ -65,6 +77,13 @@ const TABS = [
 
 type Row = FundTxn & { opening?: boolean };
 
+/** 按方向拆成收入、支出、调整三列：支出写正数，冲销写负数 */
+const split = (r: FundTxn) => ({
+  in: r.direction === 1 ? r.amount : undefined,
+  out: r.direction === 2 ? -r.amount : undefined,
+  adjust: r.direction === 3 ? r.amount : undefined,
+});
+
 /** 导出当前条件下的全部流水（CSV，Excel 可直接打开） */
 const exportCsv = (l: FundLedger, rows: FundTxn[]) => {
   const cell = (v: unknown) => {
@@ -72,8 +91,8 @@ const exportCsv = (l: FundLedger, rows: FundTxn[]) => {
     return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const lines = [
-    ['日期', '类型', '单号', '对方 / 说明', '收入', '支出', '余额'],
-    [l.dateFrom, '期初', '', '', '', '', l.opening],
+    ['日期', '类型', '单号', '对方 / 说明', '收入', '支出', '调整', '余额'],
+    [l.dateFrom, '期初', '', '', '', '', '', l.opening],
     ...[...rows]
       .reverse()
       .map((r) => [
@@ -81,8 +100,9 @@ const exportCsv = (l: FundLedger, rows: FundTxn[]) => {
         r.txnTypeName,
         r.sourceNo ?? '',
         [r.counterparty, r.note].filter(Boolean).join(' · '),
-        r.amount > 0 ? r.amount : '',
-        r.amount < 0 ? -r.amount : '',
+        split(r).in ?? '',
+        split(r).out ?? '',
+        split(r).adjust ?? '',
         r.balance,
       ]),
   ];
@@ -107,6 +127,7 @@ const FundLedgerPage: React.FC = () => {
   const [bu] = useBusinessUnits();
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [type, setType] = useState('');
+  const [unit, setUnit] = useState<number>();
   const [page, setPage] = useState(1);
   const [data, setData] = useState<FundLedger>();
   const [account, setAccount] = useState<BankOption>();
@@ -116,9 +137,10 @@ const FundLedgerPage: React.FC = () => {
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [voiding, setVoiding] = useState<FundReconcile>();
   const [exporting, setExporting] = useState(false);
+  const shortName = account?.alias || account?.bankName || data?.label;
   usePageTitle(
-    data ? `${data.label} · ${currency}` : undefined,
-    data ? `${data.label} · ${currency}` : undefined,
+    data ? `${shortName} · ${currency}` : undefined,
+    data ? `${shortName} · ${currency}` : undefined,
   );
 
   const query = useCallback(
@@ -129,10 +151,11 @@ const FundLedgerPage: React.FC = () => {
         dateFrom: range?.[0].format('YYYY-MM-DD'),
         dateTo: range?.[1].format('YYYY-MM-DD'),
         sourceType: type || undefined,
+        businessUnitId: unit,
         page: p,
         pageSize: size,
       }),
-    [accountId, currency, range, type],
+    [accountId, currency, range, type, unit],
   );
 
   const latest = useLatestRequest();
@@ -170,6 +193,11 @@ const FundLedgerPage: React.FC = () => {
   if (error) return <ErrorHint page message={error} onRetry={load} />;
   if (!data) return <Skeleton active paragraph={{ rows: 12 }} />;
 
+  /** 流水的事业部只在启用事业部时显示 */
+  const unitOf = (id?: number) =>
+    !bu.enabled || id == null
+      ? ''
+      : (bu.units.find((u) => u.id === id)?.name ?? '');
   const unitText = (ids?: number[]) =>
     !bu.enabled
       ? ''
@@ -180,9 +208,12 @@ const FundLedgerPage: React.FC = () => {
             .filter(Boolean)
             .join('、');
   const sub = [
-    account?.alias && account.bankName && account.bankName !== account.alias
-      ? [account.bankName, account.accountNoMasked].join(' ')
-      : account?.accountNoMasked,
+    account?.alias
+      ? account.bankName !== account.alias
+        ? account.bankName
+        : ''
+      : account?.accountName,
+    account?.accountNoMasked,
     unitText(account?.businessUnitIds),
   ]
     .filter(Boolean)
@@ -212,13 +243,13 @@ const FundLedgerPage: React.FC = () => {
     {
       title: '日期',
       dataIndex: 'txnDate',
-      width: 80,
+      width: 72,
       render: (v: string) => <span style={num}>{v?.slice(5)}</span>,
     },
     {
       title: '类型',
       key: 'type',
-      width: 110,
+      width: 96,
       render: (_, r) => (
         <Pill tone={r.opening ? 'gray' : (TYPE_TONE[r.sourceType] ?? 'gray')}>
           {r.reversal ? `${r.txnTypeName}冲销` : r.txnTypeName}
@@ -228,7 +259,7 @@ const FundLedgerPage: React.FC = () => {
     {
       title: '单号',
       key: 'no',
-      width: 170,
+      width: 150,
       render: (_, r) =>
         r.opening ? null : DOC_PATH[r.sourceType] ? (
           <Link
@@ -244,7 +275,8 @@ const FundLedgerPage: React.FC = () => {
     {
       title: '对方 / 说明',
       key: 'who',
-      width: 300,
+      width: 230,
+      ellipsis: true,
       render: (_, r) =>
         r.opening ? (
           <b style={{ color: palette.ink }}>
@@ -254,49 +286,61 @@ const FundLedgerPage: React.FC = () => {
           </b>
         ) : (
           <div style={{ minWidth: 0 }}>
-            <div style={{ color: palette.ink }}>{r.counterparty || '—'}</div>
-            {r.note && (
-              <div style={{ fontSize: 12, color: palette.mute }}>{r.note}</div>
+            <div
+              style={{
+                color: palette.ink,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {r.counterparty || r.note || '—'}
+            </div>
+            {((r.counterparty && r.note) || unitOf(r.businessUnitId)) && (
+              <div
+                style={{
+                  fontSize: 12,
+                  color: palette.mute,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {[r.counterparty ? r.note : '', unitOf(r.businessUnitId)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
             )}
           </div>
         ),
     },
-    ...(bu.enabled
-      ? [
-          {
-            title: '事业部',
-            key: 'unit',
-            width: 130,
-            render: (_: unknown, r: Row) =>
-              r.businessUnitId == null
-                ? ''
-                : (bu.units.find((u) => u.id === r.businessUnitId)?.name ?? ''),
-          },
-        ]
-      : []),
     {
       title: '收入',
       key: 'in',
-      width: 130,
+      width: 120,
       align: 'right',
       render: (_, r) =>
-        !r.opening && r.amount > 0 ? (
-          <span style={{ ...num, color: palette.green }}>
-            {formatMoney(r.amount)}
-          </span>
-        ) : null,
+        r.opening || split(r).in == null ? null : (
+          <span style={num}>{formatMoney(split(r).in)}</span>
+        ),
     },
     {
       title: '支出',
       key: 'out',
-      width: 130,
+      width: 120,
       align: 'right',
       render: (_, r) =>
-        !r.opening && r.amount < 0 ? (
-          <span style={{ ...num, color: palette.red }}>
-            {formatMoney(r.amount)}
-          </span>
-        ) : null,
+        r.opening || split(r).out == null ? null : (
+          <span style={num}>{formatMoney(split(r).out)}</span>
+        ),
+    },
+    {
+      title: '调整',
+      key: 'adjust',
+      width: 100,
+      align: 'right',
+      render: (_, r) =>
+        r.opening || split(r).adjust == null ? null : (
+          <span style={num}>{formatMoney(split(r).adjust)}</span>
+        ),
     },
     {
       title: '余额',
@@ -312,7 +356,8 @@ const FundLedgerPage: React.FC = () => {
     ['收入', data.income, '+'],
     // lint-ui-ignore minus-sign: 算式里的运算符
     ['支出', data.expense, '−'],
-    ['调整', data.adjust, '±'],
+    // lint-ui-ignore minus-sign: 算式里的运算符
+    ['调整', Math.abs(data.adjust), data.adjust < 0 ? '−' : '+'],
     ['期末', data.closing, '='],
   ];
 
@@ -335,9 +380,13 @@ const FundLedgerPage: React.FC = () => {
               fontSize: 20,
               fontWeight: 600,
               color: palette.ink,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             }}
+            title={data.label}
           >
-            {data.label} · {currency}
+            {shortName} · {currency}
           </h1>
           {sub && (
             <div className="num" style={{ fontSize: 13, color: palette.sub }}>
@@ -410,7 +459,7 @@ const FundLedgerPage: React.FC = () => {
                   style={{
                     fontSize: 20,
                     fontWeight: 600,
-                    color: label === '期末' ? palette.primary : palette.ink,
+                    color: palette.ink,
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -422,21 +471,44 @@ const FundLedgerPage: React.FC = () => {
         </div>
       </Panel>
       <Panel style={{ padding: 16, minWidth: 0, marginBottom: 16 }}>
-        <Segmented
-          value={type}
-          onChange={(v) => {
-            setType(v);
-            setPage(1);
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+            marginBottom: 12,
           }}
-          options={TABS}
-          style={{ marginBottom: 12 }}
-        />
+        >
+          <Segmented
+            value={type}
+            onChange={(v) => {
+              setType(v);
+              setPage(1);
+            }}
+            options={TABS}
+          />
+          {bu.enabled && (
+            <Select
+              allowClear
+              value={unit}
+              onChange={(v) => {
+                setUnit(v);
+                setPage(1);
+              }}
+              options={unitFilterOptions(bu, false)}
+              placeholder="全部事业部"
+              style={{ width: 180 }}
+              aria-label="事业部"
+            />
+          )}
+        </div>
         <Table<Row>
           rowKey="id"
           loading={loading}
           columns={columns}
           dataSource={rows}
-          scroll={{ x: 1100 }}
+          scroll={{ x: tableScrollX(columns) }}
           rowClassName={(r) => (r.opening ? SUB_ROW : '')}
           locale={{
             emptyText: listEmpty({
@@ -470,89 +542,112 @@ const FundLedgerPage: React.FC = () => {
         >
           对账记录
         </h2>
-        <Table<FundReconcile>
-          rowKey="id"
-          size="small"
-          pagination={false}
-          dataSource={reconciles}
-          locale={{ emptyText: tableEmpty('还没有对账记录', false) }}
-          scroll={{ x: 900 }}
-          columns={[
-            { title: '对账日期', dataIndex: 'reconcileDate', width: 110 },
-            {
-              title: '系统余额',
-              dataIndex: 'systemBalance',
-              width: 130,
-              align: 'right',
-              render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
-            },
-            {
-              title: '实际余额',
-              dataIndex: 'actualBalance',
-              width: 130,
-              align: 'right',
-              render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
-            },
-            {
-              title: '差额',
-              dataIndex: 'diffAmount',
-              width: 160,
-              align: 'right',
-              render: (v: number, r) =>
-                Number(v) === 0 ? (
-                  <span style={{ color: palette.mute }}>没有差额</span>
-                ) : (
-                  <span
-                    style={{
-                      ...num,
-                      color: v < 0 ? palette.red : palette.green,
-                    }}
-                  >
-                    {r.diffKind} {formatMoney(v)}
-                  </span>
+        {reconciles.length === 0 ? (
+          // 没有对账记录时压成一行，直接给下一步（评审：大片留白没有出路）
+          <div style={{ fontSize: 13, color: palette.mute }}>
+            还没有对账记录
+            {canReconcile && (
+              <>
+                {' · '}
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto' }}
+                  onClick={() => setReconcileOpen(true)}
+                >
+                  去对账
+                </Button>
+              </>
+            )}
+          </div>
+        ) : (
+          <Table<FundReconcile>
+            rowKey="id"
+            size="small"
+            pagination={false}
+            dataSource={reconciles}
+            scroll={{ x: 900 }}
+            columns={[
+              { title: '对账日期', dataIndex: 'reconcileDate', width: 110 },
+              {
+                title: '系统余额',
+                dataIndex: 'systemBalance',
+                width: 130,
+                align: 'right',
+                render: (v: number) => (
+                  <span style={num}>{formatMoney(v)}</span>
                 ),
-            },
-            {
-              title: '说明',
-              dataIndex: 'note',
-              width: 220,
-              ellipsis: true,
-              render: (v?: string) => v || '—',
-            },
-            {
-              title: '状态',
-              key: 'status',
-              width: 150,
-              render: (_, r) =>
-                r.status === 2 ? (
-                  <span title={r.voidReason}>
-                    <Pill tone="mute">已作废</Pill>
-                  </span>
-                ) : (
-                  <Pill tone="green">有效</Pill>
+              },
+              {
+                title: '实际余额',
+                dataIndex: 'actualBalance',
+                width: 130,
+                align: 'right',
+                render: (v: number) => (
+                  <span style={num}>{formatMoney(v)}</span>
                 ),
-            },
-            {
-              title: '操作',
-              key: 'op',
-              fixed: 'right',
-              width: rowActionsWidth(1),
-              render: (_, r) =>
-                r.latest && canReconcile ? (
-                  <RowActions
-                    inline={[
-                      {
-                        key: 'void',
-                        label: '作废',
-                        icon: <CircleX size={16} />,
-                        onClick: () => setVoiding(r),
-                      },
-                    ]}
-                  />
-                ) : null,
-            },
-          ]}
-        />
+              },
+              {
+                title: '差额',
+                dataIndex: 'diffAmount',
+                width: 160,
+                align: 'right',
+                render: (v: number, r) =>
+                  Number(v) === 0 ? (
+                    <span style={{ color: palette.mute }}>没有差额</span>
+                  ) : (
+                    <span
+                      style={{
+                        ...num,
+                        color: v < 0 ? palette.red : palette.green,
+                      }}
+                    >
+                      {r.diffKind} {formatMoney(v)}
+                    </span>
+                  ),
+              },
+              {
+                title: '说明',
+                dataIndex: 'note',
+                width: 220,
+                ellipsis: true,
+                render: (v?: string) => v || '—',
+              },
+              {
+                title: '状态',
+                key: 'status',
+                width: 150,
+                render: (_, r) =>
+                  r.status === 2 ? (
+                    <span title={r.voidReason}>
+                      <Pill tone="mute">已作废</Pill>
+                    </span>
+                  ) : (
+                    <Pill tone="green">有效</Pill>
+                  ),
+              },
+              {
+                title: '操作',
+                key: 'op',
+                fixed: 'right',
+                width: rowActionsWidth(1),
+                render: (_, r) =>
+                  r.latest && canReconcile ? (
+                    <RowActions
+                      inline={[
+                        {
+                          key: 'void',
+                          label: '作废',
+                          icon: <CircleX size={16} />,
+                          onClick: () => setVoiding(r),
+                        },
+                      ]}
+                    />
+                  ) : null,
+              },
+            ]}
+          />
+        )}
       </Panel>
       <ReconcileModal
         open={reconcileOpen}

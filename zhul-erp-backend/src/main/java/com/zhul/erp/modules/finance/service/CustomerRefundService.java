@@ -206,6 +206,11 @@ public class CustomerRefundService {
         f.setBankAccountId(refundAccount(method, req.getBankAccountId(), defaultAccount(pos.receipts())));
         if (!toCredit) {
             fundLedger.requireAccount(f.getBankAccountId(), f.getRefundDate(), "退款");
+            // 账户没有退款币种、只能出人民币时，按实际退出的人民币记账，不能用平均汇率估算（spec finance/customer-refund）
+            if (f.getBankAccountId() != null && !"CNY".equals(o.getCurrencyCode()) && req.getAmountCny() == null
+                    && !bankAccountService.supports(f.getBankAccountId(), o.getCurrencyCode())) {
+                throw new BizException("这个账户没有 " + o.getCurrencyCode() + "，请填写实际退出人民币");
+            }
         }
         periods.requireMoneyOpen(f.getRefundDate(), "登记");
         refundMapper.insert(f);

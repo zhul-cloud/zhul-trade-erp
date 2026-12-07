@@ -1,6 +1,6 @@
 import { App, DatePicker, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { ArrowRight, Info } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -109,7 +109,7 @@ export const TransferModal: React.FC<{
   const [date, setDate] = useState<Dayjs>(dayjs());
   const [remark, setRemark] = useState('');
   const [saving, setSaving] = useState(false);
-  const { map } = useBalanceMap(open);
+  const { data: balances, map } = useBalanceMap(open);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -285,7 +285,12 @@ export const TransferModal: React.FC<{
             <DatePicker
               value={date}
               allowClear={false}
-              disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+              // 起算日前的转账不记流水，后端也会拦
+              disabledDate={(d) =>
+                d.isAfter(dayjs(), 'day') ||
+                (!!balances?.startDate &&
+                  d.isBefore(dayjs(balances.startDate), 'day'))
+              }
               onChange={(d) => d && setDate(d)}
               style={{ width: '100%' }}
               aria-label="日期"
@@ -532,22 +537,8 @@ export const ReconcileModal: React.FC<{
           </Strip>
         )}
         {diff ? (
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              fontSize: 13,
-              color: palette.sub,
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: palette.neutralSoft,
-            }}
-          >
-            <Info
-              size={14}
-              aria-hidden
-              style={{ flex: 'none', marginTop: 3 }}
-            />
+          // 紧跟算式条的一行说明，不再另起一块灰底（评审：两块灰底层次重复）
+          <div style={{ fontSize: 12, color: palette.sub, marginTop: -6 }}>
             <span>
               保存后生成一条 {date.format('MM-DD')}「{kind}」
               <span style={num}>{formatMoney(diff)}</span>，余额对齐为{' '}

@@ -15,6 +15,7 @@ import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
 import { ledgerPath } from '@/pages/finance/fund-balances';
+import { TYPE_TONE } from '@/pages/finance/fund-balances/ledger';
 import {
   type FundTransfer,
   fundApi,
@@ -23,7 +24,6 @@ import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { ReasonModal } from '@/pages/warehouse/components';
-import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 
@@ -39,7 +39,6 @@ interface Line {
 
 /** 转账单详情（单据页统一规范）：表头 + 明细（转出、转入两行），有效时只改备注与附件，录错作废重登 */
 const FundTransferDetail: React.FC = () => {
-  const { palette } = useAppTheme();
   const id = Number(useParams<{ id: string }>().id);
   const { message } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
@@ -107,9 +106,7 @@ const FundTransferDetail: React.FC = () => {
       title: '方向',
       dataIndex: 'direction',
       width: 90,
-      render: (v: string) => (
-        <Pill tone={v === '转出' ? 'orange' : 'green'}>{v}</Pill>
-      ),
+      render: (v: string) => <Pill tone={TYPE_TONE.ZZ}>{v}</Pill>,
     },
     {
       title: '账户',
@@ -130,7 +127,7 @@ const FundTransferDetail: React.FC = () => {
       width: 160,
       align: 'right',
       render: (v: number) => (
-        <b style={{ ...num, color: v < 0 ? palette.red : palette.green }}>
+        <b style={num}>
           {v > 0 ? '+' : ''}
           {formatAmount(v, cur).replace(`${cur} `, '')}
         </b>
@@ -149,7 +146,6 @@ const FundTransferDetail: React.FC = () => {
         }
         sub={
           <>
-            {t.outAccountName} → {t.inAccountName} ·{' '}
             <UserName value={t.createBy} /> ·{' '}
             {formatDateTime(t.createTime).slice(0, 16)} 创建
           </>
@@ -175,10 +171,7 @@ const FundTransferDetail: React.FC = () => {
         <InfoGrid
           items={[
             { label: '转账日期', value: t.transferDate },
-            { label: '币种', value: cur },
             { label: '金额', value: <b>{formatAmount(t.amount, cur)}</b> },
-            { label: '转出账户', value: t.outAccountName },
-            { label: '转入账户', value: t.inAccountName },
             {
               label: '作废',
               value: t.voidReason ?? '',

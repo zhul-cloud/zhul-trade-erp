@@ -16,11 +16,9 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
-  Ban,
   CalendarDays,
   ChevronDown,
   ChevronUp,
-  CircleCheck,
   Pencil,
   Plus,
 } from 'lucide-react';
@@ -32,6 +30,7 @@ import FundCategoryIcon from '@/components/FundCategoryIcon';
 import { PageHeader, Panel, QuickFilters } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { StatusSwitch } from '@/components/StatusSwitch';
 import {
   type FundSettings,
   fundApi,
@@ -43,7 +42,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { SUB_ROW } from '@/theme/selection';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { usePaymentMethods } from '@/utils/dict';
-import { formatNumber } from '@/utils/format';
+import { formatMoney, formatNumber } from '@/utils/format';
 import {
   FUND_CATEGORY,
   FUND_CATEGORY_NAMES,
@@ -319,6 +318,7 @@ const AccountModal: React.FC<{
             >
               <QuickFilters
                 label="币种"
+                hideLabel
                 value={currencies}
                 onChange={(v) => form.setFieldsValue({ currencyCodes: v })}
                 options={CURRENCIES.map((c) => ({ value: c, label: c }))}
@@ -354,6 +354,7 @@ const AccountModal: React.FC<{
               >
                 <QuickFilters
                   label="默认收款方式"
+                  hideLabel
                   value={receiveMethods}
                   onChange={(v) => form.setFieldsValue({ receiveMethods: v })}
                   options={methods.map((m) => ({
@@ -534,6 +535,7 @@ const ScenarioChips: React.FC<{
 }> = ({ options, value, onChange }) => (
   <QuickFilters
     label="默认付款场景"
+    hideLabel
     value={(value ?? []).filter((s) => options.includes(s))}
     onChange={(v) => onChange?.(v)}
     options={options.map((s) => ({ value: s, label: PAY_SCENARIO_NAMES[s] }))}
@@ -660,6 +662,8 @@ const StartModal: React.FC<{
               onChange={setDate}
               allowClear={false}
               disabled={!canEdit || data.startDateLocked}
+              // 起算日之前已登记的单据不会补记流水，只能选今天或以后
+              disabledDate={(d) => d.isBefore(dayjs(), 'day')}
               style={{ width: 220 }}
               aria-label="资金起算日"
             />
@@ -673,7 +677,6 @@ const StartModal: React.FC<{
             size="small"
             pagination={false}
             rowKey={(r) => ('c' in r ? `g${r.c}` : key(r))}
-            scroll={{ y: 440 }}
             locale={{ emptyText: tableEmpty('还没有启用的资金账户', false) }}
             dataSource={grouped.flatMap((g) => [
               { c: g.c } as const,
@@ -731,10 +734,13 @@ const StartModal: React.FC<{
                       onChange={(v) =>
                         setValues((s) => ({ ...s, [key(r)]: v }))
                       }
-                      formatter={(v) =>
-                        v == null
-                          ? ''
-                          : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+                      // 输入时原样显示，离开输入框后按千分位、两位小数显示（金额显示规范）
+                      formatter={(v, info) =>
+                        info.userTyping
+                          ? info.input
+                          : v == null || `${v}` === ''
+                            ? ''
+                            : formatMoney(Number(v))
                       }
                       parser={(v) => Number((v ?? '').replace(/,/g, ''))}
                       style={{ width: 170 }}
@@ -812,7 +818,7 @@ const BankAccountPage: React.FC = () => {
     {
       title: '账户',
       key: 'account',
-      width: 260,
+      width: 240,
       render: (_, r) => (
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 600, color: palette.ink }}>
@@ -837,18 +843,18 @@ const BankAccountPage: React.FC = () => {
     {
       title: '用途',
       key: 'uses',
-      width: 130,
+      width: 110,
       render: (_, r) => (
         <span style={{ display: 'inline-flex', gap: 6 }}>
-          {r.canReceive && <Pill tone="green">收款</Pill>}
-          {r.canPay && <Pill tone="cyan">付款</Pill>}
+          {r.canReceive && <Pill tone="gray">收款</Pill>}
+          {r.canPay && <Pill tone="gray">付款</Pill>}
         </span>
       ),
     },
     {
       title: '币种',
       key: 'currencies',
-      width: 110,
+      width: 90,
       render: (_, r) => r.currencies.map((c) => c.currencyCode).join(' · '),
     },
     ...(bu.enabled
@@ -856,7 +862,7 @@ const BankAccountPage: React.FC = () => {
           {
             title: '适用事业部',
             key: 'units',
-            width: 150,
+            width: 140,
             render: (_: unknown, r: BankAccount) =>
               r.businessUnitIds.length === 0
                 ? '全部'
@@ -869,7 +875,7 @@ const BankAccountPage: React.FC = () => {
     {
       title: '默认用于',
       key: 'defaults',
-      width: 300,
+      width: 240,
       render: (_, r) => {
         const lines = [
           r.receiveMethods.length > 0 &&
@@ -891,18 +897,33 @@ const BankAccountPage: React.FC = () => {
     {
       title: '状态',
       key: 'enabled',
-      width: 90,
+      width: 80,
+      // 与全站列表一致用小号开关（D78）；停用仍要确认并写明后果
       render: (_, r) => (
-        <Pill tone={r.enabled ? 'green' : 'mute'}>
-          {r.enabled ? '启用' : '停用'}
-        </Pill>
+        <StatusSwitch
+          checked={r.enabled}
+          name={accountTitle(r)}
+          disabled={!canEdit}
+          onChange={(on) =>
+            on
+              ? run(() => bankAccountApi.setEnabled(r.id, true), '已启用')
+              : confirmDanger({
+                  title: `停用「${accountTitle(r)}」？`,
+                  content:
+                    '停用后新单据不能再选这个账户，它的默认用途一并清除；已有单据和流水不受影响。',
+                  okText: '停用',
+                  onOk: () =>
+                    run(() => bankAccountApi.setEnabled(r.id, false), '已停用'),
+                })
+          }
+        />
       ),
     },
     {
       title: '操作',
       fixed: 'right',
       key: 'actions',
-      width: rowActionsWidth(2),
+      width: rowActionsWidth(1),
       hidden: !canEdit,
       render: (_, r) => (
         <RowActions
@@ -917,29 +938,6 @@ const BankAccountPage: React.FC = () => {
               },
             },
           ]}
-          more={[
-            r.enabled
-              ? {
-                  key: 'off',
-                  label: '停用',
-                  icon: <Ban size={16} />,
-                  danger: true,
-                }
-              : { key: 'on', label: '启用', icon: <CircleCheck size={16} /> },
-          ]}
-          onMore={(key) => {
-            if (key === 'off')
-              confirmDanger({
-                title: `停用「${accountTitle(r)}」？`,
-                content:
-                  '停用后新单据不能再选这个账户，它的默认用途一并清除；已有单据和流水不受影响。',
-                okText: '停用',
-                onOk: () =>
-                  run(() => bankAccountApi.setEnabled(r.id, false), '已停用'),
-              });
-            if (key === 'on')
-              run(() => bankAccountApi.setEnabled(r.id, true), '已启用');
-          }}
         />
       ),
     },

@@ -2,6 +2,7 @@ package com.zhul.erp.modules.finance.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.finance.constants.FundConstants;
@@ -131,6 +132,13 @@ public class FundLedger {
                 .isNull(FundTxnDO::getReversalOf).eq(FundTxnDO::getReversed, 0).isNull(FundTxnDO::getDeletedAt)
                 .orderByAsc(FundTxnDO::getId));
         for (FundTxnDO o : open) {
+            // 先把原流水标为已冲销（带 reversed=0 条件）：同一单据并发作废时只有一个事务改得到，另一个跳过，不会冲两次
+            int marked = txnMapper.update(null, new LambdaUpdateWrapper<FundTxnDO>()
+                    .set(FundTxnDO::getReversed, 1).set(FundTxnDO::getUpdateTime, java.time.LocalDateTime.now())
+                    .eq(FundTxnDO::getId, o.getId()).eq(FundTxnDO::getReversed, 0));
+            if (marked == 0) {
+                continue;
+            }
             FundTxnDO r = new FundTxnDO();
             r.setTenantId(o.getTenantId());
             r.setAccountId(o.getAccountId());
@@ -147,9 +155,15 @@ public class FundLedger {
             r.setReversalOf(o.getId());
             r.setReversed(0);
             txnMapper.insert(r);
-            o.setReversed(1);
-            txnMapper.updateById(o);
         }
+    }
+
+    /** 单据换了事业部（到账认领、取消认领）：它的流水（含冲销）跟着改，账户流水按事业部筛选才准 */
+    public void retag(String sourceType, Long sourceId, Integer businessUnitId) {
+        txnMapper.update(null, new LambdaUpdateWrapper<FundTxnDO>()
+                .set(FundTxnDO::getBusinessUnitId, businessUnitId).set(FundTxnDO::getUpdateTime, java.time.LocalDateTime.now())
+                .eq(FundTxnDO::getTenantId, tenantId()).eq(FundTxnDO::getSourceType, sourceType)
+                .eq(FundTxnDO::getSourceId, sourceId).isNull(FundTxnDO::getDeletedAt));
     }
 
     // ---------------------------------------------------------------- 余额

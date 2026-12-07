@@ -117,6 +117,7 @@ class FundLedgerTest {
         in.setSourceType(FundConstants.SRC_FX);
         in.setSourceId(9L);
         when(txns.selectList(any())).thenReturn(List.of(out, in));
+        when(txns.update(any(), any())).thenReturn(1);
         LocalDate day = LocalDate.of(2027, 2, 3);
         ledger.reverse(FundConstants.SRC_FX, 9L, "汇率录错", day);
         ArgumentCaptor<FundTxnDO> c = ArgumentCaptor.forClass(FundTxnDO.class);
@@ -125,7 +126,24 @@ class FundLedgerTest {
         assertEquals(new BigDecimal("-7000.00"), c.getAllValues().get(1).getAmount());
         assertEquals(day, c.getAllValues().get(0).getTxnDate(), "冲销记在作废当天");
         assertEquals(1L, c.getAllValues().get(0).getReversalOf());
-        assertEquals(1, out.getReversed());
-        assertEquals(1, in.getReversed());
+        verify(txns, times(2)).update(any(), any());
+    }
+
+    @Test
+    void reverse_skipsEntryAlreadyMarkedByAnotherVoid() {
+        FundTxnDO o = new FundTxnDO();
+        o.setId(1L);
+        o.setTenantId(1000);
+        o.setAccountId(1003);
+        o.setCurrencyCode("CNY");
+        o.setAmount(new BigDecimal("-500.00"));
+        o.setTxnType(FundConstants.TXN_CUSTOMER_REFUND);
+        o.setSourceType(FundConstants.SRC_REFUND);
+        o.setSourceId(7L);
+        when(txns.selectList(any())).thenReturn(List.of(o));
+        // 并发作废：另一个事务已把它标成已冲销，这里改到 0 行，不再冲第二次
+        when(txns.update(any(), any())).thenReturn(0);
+        ledger.reverse(FundConstants.SRC_REFUND, 7L, "重复作废");
+        verify(txns, never()).insert(any(FundTxnDO.class));
     }
 }

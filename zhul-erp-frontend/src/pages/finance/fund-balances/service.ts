@@ -49,6 +49,8 @@ export interface FundTxn {
   txnTypeName: string;
   amount: number;
   balance: number;
+  /** 方向：1-收入、2-支出、3-调整（与顶部算式一致；冲销流水跟原单同方向、金额为负） */
+  direction?: number;
   /** SK 收款、PY 付款、TK 退款、JH 结汇、ZZ 转账、DZ 对账 */
   sourceType: string;
   sourceId: number;
@@ -156,6 +158,8 @@ export const fundApi = {
     dateFrom?: string;
     dateTo?: string;
     sourceType?: string;
+    /** 按事业部筛选流水，汇总仍按整个账户 */
+    businessUnitId?: number;
     page?: number;
     pageSize?: number;
   }) => get<FundLedger>(`${API}/ledger`, q),

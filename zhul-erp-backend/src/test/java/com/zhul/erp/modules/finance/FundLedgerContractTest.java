@@ -31,7 +31,8 @@ class FundLedgerContractTest extends SalesContractSupport {
     private static final String FX = "/api/v1/finance/fx-settlements";
     private static final String FE = "/api/v1/finance/expenses";
     private static final String PAY = "/api/v1/finance/payments";
-    private static final LocalDate START = LocalDate.now().minusDays(10);
+    /** 起算日只能是今天或以后（之前已登记的单据不会补记流水） */
+    private static final LocalDate START = LocalDate.now();
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 'I', 'H', 'D', 'R'};
 
     private int usd;
@@ -99,7 +100,20 @@ class FundLedgerContractTest extends SalesContractSupport {
 
     @Test
     void transfer_sameCurrencyOnly_voidRestores() throws Exception {
+        // 起算日不能设成过去：那段时间已登记的单据不会补记流水
+        Map<String, Object> past = new HashMap<>();
+        past.put("startDate", START.minusDays(1).toString());
+        assertTrue(fail(call(json(put(FUNDS + "/settings"), write(past)), admin)).path("message").asText().startsWith("资金起算日不能早于今天"));
+
         Map<String, Object> t = new HashMap<>();
+        // 起算日前的转账不记流水，直接拦下
+        t.put("transferDate", START.minusDays(1).toString());
+        t.put("outAccountId", cny);
+        t.put("inAccountId", personal);
+        t.put("currencyCode", "CNY");
+        t.put("amount", "2000");
+        assertTrue(fail(call(json(post(FUNDS + "/transfers"), write(t)), admin)).path("message").asText().startsWith("转账日期不能早于资金起算日"));
+
         t.put("transferDate", LocalDate.now().toString());
         t.put("outAccountId", cny);
         t.put("inAccountId", personal);
@@ -196,7 +210,7 @@ class FundLedgerContractTest extends SalesContractSupport {
         Map<String, Object> r = new HashMap<>();
         r.put("accountId", cny);
         r.put("currencyCode", "CNY");
-        r.put("reconcileDate", LocalDate.now().minusDays(1).toString());
+        r.put("reconcileDate", LocalDate.now().toString());
         r.put("actualBalance", "4990");
         assertEquals("平台、公司账户有差额时请写明原因", fail(call(json(post(FUNDS + "/reconciles"), write(r)), admin)).path("message").asText());
         r.put("note", "银行年费");
@@ -204,6 +218,25 @@ class FundLedgerContractTest extends SalesContractSupport {
         money("-10", new BigDecimal(first.path("diffAmount").asText()));
         assertEquals("未登记收支", first.path("diffKind").asText());
         money("4990", balance(cny, "CNY"));
+        // 流水每行的方向与顶部算式一致：对账调整只进「调整」，各列相加等于算式各项
+        JsonNode ledger = ok(call(get(FUNDS + "/ledger?accountId=" + cny + "&currencyCode=CNY&dateFrom=" + START
+                + "&dateTo=" + LocalDate.now()), admin));
+        BigDecimal in = BigDecimal.ZERO;
+        BigDecimal out = BigDecimal.ZERO;
+        BigDecimal adj = BigDecimal.ZERO;
+        for (JsonNode x : ledger.path("records")) {
+            BigDecimal amt = new BigDecimal(x.path("amount").asText());
+            switch (x.path("direction").asInt()) {
+                case 1 -> in = in.add(amt);
+                case 2 -> out = out.subtract(amt);
+                case 3 -> adj = adj.add(amt);
+                default -> throw new AssertionError("流水没有方向：" + x);
+            }
+        }
+        money(ledger.path("income").asText(), in);
+        money(ledger.path("expense").asText(), out);
+        money(ledger.path("adjust").asText(), adj);
+        money("-10", adj);
 
         r.put("reconcileDate", LocalDate.now().toString());
         r.put("actualBalance", "4990");

@@ -199,6 +199,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         r.setBusinessUnitId(accountUnit);
         r.setBuMismatch(0);
         receiptMapper.updateById(r);
+        fundPosting.retagReceipt(r);
         receiptDocs.log(r, "取消认领", "从 " + (pi != null ? pi.getPiNo() : so.getSoNo()) + " 退回未认领" + (offset.equals(ReceiptDocs.money(r)) ? "" : "（原抵扣 " + offset + "）") + "：" + why);
         if (pi != null) {
             summary.refresh(pi);

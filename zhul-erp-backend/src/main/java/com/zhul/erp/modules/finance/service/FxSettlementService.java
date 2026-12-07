@@ -102,7 +102,7 @@ public class FxSettlementService {
             throw new BizException("入账账户须有人民币");
         }
         // 转出账户（openspec fund-accounts D5）：须有结汇币种；起算日之后必选
-        BankAccountDO out = req.getOutAccountId() == null ? null : bankAccountService.requireEnabled(req.getOutAccountId());
+        BankAccountDO out = req.getOutAccountId() == null ? null : bankAccountService.requireReceive(req.getOutAccountId(), null);
         if (out != null && !bankAccountService.supports(out.getId(), currency)) {
             throw new BizException("转出账户「" + BankAccountService.label(out) + "」没有 " + currency);
         }

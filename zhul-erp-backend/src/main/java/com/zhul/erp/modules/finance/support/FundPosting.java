@@ -37,6 +37,11 @@ public class FundPosting {
                 r.getPaymentMethodName() == null ? "" : r.getPaymentMethodName()));
     }
 
+    /** 到账认领、取消认领后事业部变了，流水跟着改 */
+    public void retagReceipt(PaymentReceiptDO r) {
+        ledger.retag(FundConstants.SRC_RECEIPT, r.getId(), r.getBusinessUnitId());
+    }
+
     public void voidReceipt(PaymentReceiptDO r, String reason) {
         ledger.reverse(FundConstants.SRC_RECEIPT, r.getId(), reason);
     }

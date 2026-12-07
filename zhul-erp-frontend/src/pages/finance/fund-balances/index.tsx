@@ -15,7 +15,7 @@ import FundCategoryIcon, {
   FUND_CATEGORY_LOOK,
 } from '@/components/FundCategoryIcon';
 import { PageHeader, Panel } from '@/components/ListLayout';
-import { MetricGrid, MetricTile } from '@/components/MetricCard';
+import { MetricCard, MetricGrid } from '@/components/MetricCard';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { Pill } from '@/pages/inquiry/shared/components';
@@ -23,13 +23,9 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
-import {
-  formatAmount,
-  formatMoney,
-  formatRate,
-  formatYuan,
-} from '@/utils/format';
+import { formatAmount, formatMoney, formatRate } from '@/utils/format';
 import { FUND_CATEGORY, FUND_CATEGORY_NAMES } from '@/utils/fundAccount';
+import { tableScrollX } from '@/utils/tableScroll';
 import { ReconcileModal, type ReconcileTarget, TransferModal } from './dialogs';
 import {
   type FundBalanceAccount,
@@ -92,7 +88,7 @@ const FundBalancesPage: React.FC = () => {
     {
       title: '账户',
       key: 'account',
-      width: 260,
+      width: 280,
       render: (_, r) => (
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 600, color: palette.ink }}>
@@ -111,7 +107,7 @@ const FundBalancesPage: React.FC = () => {
         </div>
       ),
     },
-    { title: '币种', dataIndex: 'currencyCode', width: 90 },
+    { title: '币种', dataIndex: 'currencyCode', width: 72 },
     {
       title: '余额',
       dataIndex: 'balance',
@@ -149,7 +145,7 @@ const FundBalancesPage: React.FC = () => {
     {
       title: '上次对账',
       key: 'reconcile',
-      width: 280,
+      width: 220,
       render: (_, r) =>
         r.lastReconcileDate ? (
           <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
@@ -180,24 +176,23 @@ const FundBalancesPage: React.FC = () => {
             {
               key: 'ledger',
               label: '流水',
-              icon: <List size={16} />,
+              icon: <List size={18} />,
               onClick: () =>
                 history.push(ledgerPath(r.account.accountId, r.currencyCode)),
             },
+            canReconcile && {
+              key: 'reconcile',
+              label: '对账',
+              icon: <Scale size={18} />,
+              onClick: () =>
+                setReconcile({
+                  target: {
+                    accountId: r.account.accountId,
+                    currencyCode: r.currencyCode,
+                  },
+                }),
+            },
           ]}
-          more={
-            canReconcile
-              ? [{ key: 'reconcile', label: '对账', icon: <Scale size={16} /> }]
-              : []
-          }
-          onMore={() =>
-            setReconcile({
-              target: {
-                accountId: r.account.accountId,
-                currencyCode: r.currencyCode,
-              },
-            })
-          }
         />
       ),
     },
@@ -312,12 +307,13 @@ const FundBalancesPage: React.FC = () => {
     <div>
       {header}
       <MetricGrid cols={4} style={{ marginBottom: 16 }}>
-        <MetricTile
+        <MetricCard
           icon={<Wallet size={18} />}
           family="neutral"
           label="合计（折人民币）"
-          value={formatYuan(Number(data.totalCny).toFixed(2))}
-          sub={
+          currency="CNY"
+          value={formatMoney(data.totalCny)}
+          hint={
             rates.length
               ? `按${date.isSame(dayjs(), 'day') ? '今日' : ''}系统汇率 ${rates
                   .map(([c, r]) => `${c} ${formatRate(r)}`)
@@ -328,19 +324,17 @@ const FundBalancesPage: React.FC = () => {
         {groups.map((g) => {
           const Icon = FUND_CATEGORY_LOOK[g.c].icon;
           return (
-            <MetricTile
+            <MetricCard
               key={g.c}
               icon={<Icon size={18} />}
               family={FUND_CATEGORY_LOOK[g.c].family}
               label={FUND_CATEGORY_NAMES[g.c]}
-              value={formatYuan(g.total.toFixed(2))}
-              sub={
-                g.foreign.size
-                  ? [...g.foreign]
-                      .map(([c, v]) => formatAmount(v, c))
-                      .join(' · ')
-                  : `${g.accounts.length} 个账户`
-              }
+              currency="CNY"
+              value={formatMoney(g.total)}
+              hint={[
+                `${g.accounts.length} 个账户`,
+                ...[...g.foreign].map(([c, v]) => formatAmount(v, c)),
+              ].join(' · ')}
             />
           );
         })}
@@ -378,7 +372,7 @@ const FundBalancesPage: React.FC = () => {
                 >
                   小计{' '}
                   <b style={{ ...num, color: palette.ink }}>
-                    {formatYuan(g.total.toFixed(2))}
+                    {formatAmount(g.total, 'CNY')}
                   </b>
                 </span>
               </div>
@@ -387,7 +381,7 @@ const FundBalancesPage: React.FC = () => {
                 columns={columns}
                 dataSource={g.rows}
                 pagination={false}
-                scroll={{ x: 1000 }}
+                scroll={{ x: tableScrollX(columns) }}
               />
             </Panel>
           ))}

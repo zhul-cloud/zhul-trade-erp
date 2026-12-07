@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 /** 一笔资金流水 */
 @Data
 public class FundTxnVO {
+    /** 方向（1-收入、2-支出、3-调整），与流水汇总的算式一致 */
+    private Integer direction;
     private Long id;
     private LocalDate txnDate;
     private Integer txnType;

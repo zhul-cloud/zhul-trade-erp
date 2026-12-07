@@ -4,7 +4,7 @@
 -- 回退：DROP TABLE fin_fund_account_currency, fin_fund_account_bu, fin_fund_account_default, fin_fund_txn, fin_fund_transfer, fin_fund_reconcile;
 --       ALTER TABLE tenant_bank_account DROP COLUMN category, DROP COLUMN alias, DROP COLUMN can_receive, DROP COLUMN can_pay, DROP COLUMN purpose_note;
 --       ALTER TABLE fin_fx_settlement DROP COLUMN out_account_id;
---       删除 resource 100137、100138、110262、110263、110264 及 role_resource、tenant_package 中的引用，菜单 100080 改回「收款账户」；
+--       删除 resource 100137、100138、110262、110263、110264 及 role_resource、tenant_package 中的引用，菜单 100080 改回「收款账户」、按钮 110181 改回「管理收款账户」；
 --       删除 sys_config 中 config_key = 'finance.fund.start-date' 的行与字典项 payment_method / LC。
 
 ALTER TABLE `tenant_bank_account`
