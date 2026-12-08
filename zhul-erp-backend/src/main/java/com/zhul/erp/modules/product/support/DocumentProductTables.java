@@ -55,7 +55,7 @@ public final class DocumentProductTables {
 
     /** 带 product_id 但不是单据明细的表（以 product 开头的商品资料表另行排除） */
     public static final Map<String, String> NOT_DOCUMENT = Map.of(
-            "listing_task", "发品任务：只能选已建档商品，候选不会出现在这里，合并不涉及",
+            "listing_task", "发品任务：不是单据；已建档商品合并时按 ProductMasterTables 转给主商品或关闭",
             "inv_batch", "库存表：商品合并时由 InventoryMerge 按余额生成「商品合并」流水转到主商品，不批量改指向（流水只增不改）",
             "inv_move", "库存表：商品合并时由 InventoryMerge 按余额生成「商品合并」流水转到主商品，不批量改指向（流水只增不改）",
             "inv_balance", "库存表：商品合并时由 InventoryMerge 按余额生成「商品合并」流水转到主商品，不批量改指向（流水只增不改）",
@@ -64,7 +64,7 @@ public final class DocumentProductTables {
             "inv_cost_adjust_item", "成本调整明细：系统生成的历史记录，记调整当时的商品，合并不改",
             "inv_period_ledger", "月结快照：结账时的历史数字，合并不改",
             "inv_period_cogs", "月结快照：结账时的历史数字，合并不改",
-            "website_product", "站点商品：跟着发品任务建，只指向已建档商品；合并后旧商品的站点页面由运营在站点上处理，不改指向");
+            "website_product", "站点商品：不是单据；已建档商品合并时按 ProductMasterTables 转给主商品或关闭，两边都已上线不能合并");
 
     public static Optional<Entry> find(String table) {
         return ENTRIES.stream().filter(e -> e.table().equals(table)).findFirst();
