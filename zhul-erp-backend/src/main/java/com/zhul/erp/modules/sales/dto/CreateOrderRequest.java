@@ -34,6 +34,8 @@ public class CreateOrderRequest {
 
     @Data
     public static class Line {
+        /** 修改订单时：原有型号行的 ID；新增的型号为空 */
+        private Long id;
         /** 商品档案（必填）：型号、品牌、品类以商品档案为准 */
         private Long productId;
         /** 只用于识别空行；保存时以商品档案的型号为准 */

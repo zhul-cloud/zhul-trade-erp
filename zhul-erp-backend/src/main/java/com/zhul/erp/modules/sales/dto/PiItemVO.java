@@ -56,4 +56,11 @@ public class PiItemVO {
     private String hsCode;
     private String originCountry;
     private String remark;
+    /**
+     * 修改订单（已转订单的 PI 正在编辑的新版本）：对应订单行的数量、单价与能改什么（OrderEditScope：0-不能改、1-只能改单价、2-都可以）；
+     * 订单里没有的（新增）三项都为空
+     */
+    private Integer orderQuantity;
+    private BigDecimal orderUnitPrice;
+    private Integer orderEditScope;
 }

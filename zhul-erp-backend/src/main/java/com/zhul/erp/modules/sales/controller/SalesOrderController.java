@@ -52,6 +52,12 @@ public class SalesOrderController {
         return Result.ok(service.create(req));
     }
 
+    @PutMapping("/orders/{id}/items")
+    @PreAuthorize("@perm.canAccessMenu('/sales/orders') and @perm.has('sales:order:create')")
+    public Result<SalesOrderVO> editManual(@PathVariable Long id, @Valid @RequestBody com.zhul.erp.modules.sales.dto.EditOrderRequest req) {
+        return Result.ok(service.editManual(id, req));
+    }
+
     @PostMapping("/orders/{id}/sales-date")
     @PreAuthorize("@perm.canAccessMenu('/sales/orders')")
     public Result<SalesOrderVO> salesDate(@PathVariable Long id, @Valid @RequestBody SalesDateRequest req) {
