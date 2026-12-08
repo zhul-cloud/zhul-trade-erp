@@ -70,6 +70,8 @@ public class PurchaseOrderVO implements ShipFields {
     private List<PaymentTermDTO> paymentTerms;
     private String paymentTermsText;
     private String contractNo;
+    /** 表头备注 */
+    private String remark;
     private BigDecimal contractAmount;
     /** 合同金额 − 合计（原币），合同金额为空时为空 */
     private BigDecimal contractDiff;

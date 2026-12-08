@@ -394,6 +394,8 @@ export interface PurchaseOrder {
   contractNo?: string;
   contractAmount?: number | null;
   contractDiff?: number | null;
+  /** 表头备注（BUS-120） */
+  remark?: string;
   cancelReason?: string;
   cancelledByName?: string;
   cancelledAt?: string;
@@ -514,6 +516,9 @@ export const poApi = {
   /** 我已核对：清除下单后更新的型号备注的标红 */
   remarkChecked: (id: number) =>
     send<PurchaseOrder>('POST', `${PO}/${id}/remark-checked`),
+  /** 表头备注，改动记进操作记录（BUS-120） */
+  remark: (id: number, remark: string) =>
+    send<PurchaseOrder>('PUT', `${PO}/${id}/remark`, { remark }),
   convertShop: (id: number) =>
     send<PurchaseOrder>('POST', `${PO}/${id}/convert-shop`),
   confirm: (id: number, orderDate: string, expectedShipDate: string) =>

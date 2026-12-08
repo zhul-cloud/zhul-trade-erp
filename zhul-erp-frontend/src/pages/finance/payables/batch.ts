@@ -73,3 +73,10 @@ export const currencyTotals = (rows: Payable[]) => {
     .map(([c, v]) => formatAmount(round2(v), c))
     .join(' · ');
 };
+
+/** 这些应付单共同的事业部：都属于同一个事业部时返回它，跨事业部或认不出时为空（BUS-123） */
+export const commonUnit = (rows: Pick<Payable, 'businessUnitId'>[]) => {
+  const ids = new Set(rows.map((r) => r.businessUnitId));
+  const [only] = [...ids];
+  return ids.size === 1 && only != null ? only : undefined;
+};

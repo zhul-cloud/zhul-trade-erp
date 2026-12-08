@@ -55,6 +55,7 @@ import {
   supplierPayAccounts,
 } from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
+import { commonUnit } from './batch';
 import { DueNowHint, dueNowOf } from './dueNow';
 import {
   MethodHint,
@@ -511,9 +512,15 @@ export const RegisterPaymentDrawer: React.FC<{
   // 支付宝、微信付款可选同渠道账户或个人银行卡（audit BUS-096）；平台账户不能付供应商（openspec fund-accounts）
   const channel = method === METHOD.PRIVATE ? payChannel : PAY_CHANNEL.BANK;
   const wallet = channel !== PAY_CHANNEL.BANK;
+  // 付款单据的事业部：已分配的应付单都在同一个事业部时按它列账户、带出默认账户；还没分配时看入口那张（BUS-123）
+  const payUnit = commonUnit(
+    allocated.length > 0
+      ? rows.filter((r) => (alloc[r.id] ?? 0) > 0)
+      : rows.filter((r) => r.id === anchor),
+  );
   const { list: currencyAccounts, preferred } = useMemo(
-    () => supplierPayAccounts(accounts, method, channel, currency),
-    [accounts, currency, method, channel],
+    () => supplierPayAccounts(accounts, method, channel, currency, payUnit),
+    [accounts, currency, method, channel, payUnit],
   );
 
   // 对方账户按付款方式过滤：换方式后原选择不在范围内时改选默认账户
@@ -697,7 +704,7 @@ export const RegisterPaymentDrawer: React.FC<{
               value={payees.find((p) => p.anchorId === anchor)?.key}
               options={payees.map((p) => ({
                 value: p.key,
-                label: `${p.payeeName}（${p.currencyCode}）未付 ${formatAmount(p.unpaid, p.currencyCode)}${p.credit > 0 ? `，欠款 ${formatAmount(p.credit, p.currencyCode)}` : ''}`,
+                label: `${p.payeeName}（${p.currencyCode}）未付 ${formatAmount(p.unpaid, p.currencyCode)}${p.credit > 0 ? `，供应商欠 ${formatAmount(p.credit, p.currencyCode)}` : ''}`,
               }))}
               onChange={(k) =>
                 setAnchor(payees.find((p) => p.key === k)?.anchorId)
@@ -960,7 +967,7 @@ export const RegisterPaymentDrawer: React.FC<{
           <Callout>
             <div
               style={{ fontWeight: 600, color: palette.ink }}
-            >{`这家收款方有欠款 ${formatAmount(
+            >{`这家收款方欠我们 ${formatAmount(
               creditRows.reduce((s, r) => s + r.creditAmount, 0),
               currency,
             )}，可以抵扣`}</div>
@@ -982,7 +989,7 @@ export const RegisterPaymentDrawer: React.FC<{
                         refill(amount ?? 0, next);
                       }}
                     >
-                      {r.payableNo}（{r.sourceNo}）欠款{' '}
+                      {r.payableNo}（{r.sourceNo}）供应商欠{' '}
                       {formatAmount(r.creditAmount, currency)}
                     </Checkbox>
                     {!!credits[r.id] && (
@@ -1173,7 +1180,7 @@ export const RefundModal: React.FC<{
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
         <Field
-          label={`退款金额（${currency}，欠款 ${formatAmount(payable?.creditAmount, currency)}）`}
+          label={`退款金额（${currency}，供应商欠 ${formatAmount(payable?.creditAmount, currency)}）`}
           required
         >
           <InputNumber<number>

@@ -23,7 +23,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
 import { supplierPayAccounts } from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
-import { amountTotals, type Group, groupPayables } from './batch';
+import { amountTotals, commonUnit, type Group, groupPayables } from './batch';
 import { ACCEPT_PROOF, Field, newKey, PayeeAccountPicker } from './components';
 import { DueNowHint } from './dueNow';
 import { MethodHint, methodMismatch, suggestMethod } from './payMethod';
@@ -111,20 +111,16 @@ export const BatchPayModal: React.FC<{
   }, [open, groups]);
 
   // 我方账户按币种与付款方式（公司 / 个人银行卡）筛选；没选或不在范围内时选默认账户（openspec fund-accounts）
-  const accountsOf = (currency: string) =>
-    supplierPayAccounts(accounts, method, 1, currency);
+  // 一组应付单都在同一个事业部时按它列账户、带出默认账户（BUS-123）
+  const accountsOf = (g: Group) =>
+    supplierPayAccounts(accounts, method, 1, g.currency, commonUnit(g.rows));
   useEffect(() => {
     setInputs((cur) => {
       const next = { ...cur };
       for (const g of groups) {
         const v = next[g.key];
         if (!v) continue;
-        const { list, preferred } = supplierPayAccounts(
-          accounts,
-          method,
-          1,
-          g.currency,
-        );
+        const { list, preferred } = accountsOf(g);
         if (!list.some((a) => a.id === v.bankAccountId)) {
           next[g.key] = {
             ...next[g.key],
@@ -249,7 +245,7 @@ export const BatchPayModal: React.FC<{
           const v = inputs[g.key];
           if (!v) return null;
           const problem = problems[i];
-          const own = accountsOf(g.currency).list;
+          const own = accountsOf(g).list;
           return (
             <div
               key={g.key}

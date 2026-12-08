@@ -21,6 +21,7 @@ import {
   ChevronUp,
   Pencil,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
@@ -822,6 +823,13 @@ const BankAccountPage: React.FC = () => {
   const confirmDanger = useConfirmDanger();
   const columns: TableColumnsType<BankAccount> = [
     {
+      // 系统编号：沟通、对账时用来指认是哪个账户（UI-144）
+      title: '账户编号',
+      key: 'id',
+      width: 88,
+      render: (_, r) => <span className="num">{r.id}</span>,
+    },
+    {
       title: '账户',
       key: 'account',
       width: 240,
@@ -929,7 +937,7 @@ const BankAccountPage: React.FC = () => {
       title: '操作',
       fixed: 'right',
       key: 'actions',
-      width: rowActionsWidth(1),
+      width: rowActionsWidth(2),
       hidden: !canEdit,
       render: (_, r) => (
         <RowActions
@@ -944,6 +952,23 @@ const BankAccountPage: React.FC = () => {
               },
             },
           ]}
+          more={[
+            {
+              key: 'delete',
+              label: '删除',
+              icon: <Trash2 size={16} />,
+              danger: true,
+            },
+          ]}
+          onMore={() =>
+            confirmDanger({
+              title: `删除「${accountTitle(r)}」？`,
+              content:
+                '只能删除没用过的账户；已被单据、流水或期初余额用过的不能删除，请改为停用。',
+              okText: '删除',
+              onOk: () => run(() => bankAccountApi.remove(r.id), '已删除'),
+            })
+          }
         />
       ),
     },
