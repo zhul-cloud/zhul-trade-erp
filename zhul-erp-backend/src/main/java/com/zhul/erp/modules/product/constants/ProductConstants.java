@@ -18,6 +18,11 @@ public final class ProductConstants {
     /** 建档状态：已驳回（不是有效型号） */
     public static final int ARCHIVE_REJECTED = 4;
 
+    /** 合并类型：候选并入已建档商品 */
+    public static final int MERGE_CANDIDATE = 1;
+    /** 合并类型：已建档商品并入另一个已建档商品（openspec product-merge-archived） */
+    public static final int MERGE_ARCHIVED = 2;
+
     /** 识别到品牌时的品牌键：#品牌ID（与候选池同一套规则） */
     public static String brandKeyOf(Long brandId) {
         return "#" + brandId;

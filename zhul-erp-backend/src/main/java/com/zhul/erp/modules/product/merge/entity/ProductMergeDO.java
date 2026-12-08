@@ -22,7 +22,11 @@ public class ProductMergeDO {
     /** 主商品 */
     private Long toProductId;
     /** 被并入商品的品牌 / 型号快照 */
+    /** 合并类型（1-候选并入、2-已建档合并） */
+    private Integer mergeType;
     private String fromLabel;
+    /** 资料搬移明细（已建档合并），JSON */
+    private String masterMoved;
     /** 各明细表改指向的条数（JSON） */
     private String affected;
     /** 合并原因 */

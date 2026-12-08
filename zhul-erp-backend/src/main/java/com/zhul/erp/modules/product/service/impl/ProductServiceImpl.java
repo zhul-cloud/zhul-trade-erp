@@ -68,6 +68,8 @@ public class ProductServiceImpl implements ProductService {
 
     private final com.zhul.erp.modules.product.candidate.repository.ProductHeatMapper heatMapper;
     private final ProductMapper productMapper;
+    /** 合并记录（合并服务间接依赖商品服务，延迟取用） */
+    private final org.springframework.beans.factory.ObjectProvider<com.zhul.erp.modules.product.merge.service.ProductMergeService> mergeInfo;
     private final ProductBrandMapper brandMapper;
     private final ProductCategoryMapper categoryMapper;
     private final ProductSeriesMapper seriesMapper;
@@ -95,8 +97,10 @@ public class ProductServiceImpl implements ProductService {
                               IndustryScope industryScope, ProductWriteGuard productWriteGuard,
                               ProductOrderCodes orderCodes, ApplicationEventPublisher events,
                               ObjectProvider<com.zhul.erp.modules.product.candidate.service.ProductArchiver> candidateLinks,
-                              com.zhul.erp.modules.product.repository.ProductMediaMapper mediaMapper) {
+                              com.zhul.erp.modules.product.repository.ProductMediaMapper mediaMapper,
+                              org.springframework.beans.factory.ObjectProvider<com.zhul.erp.modules.product.merge.service.ProductMergeService> mergeInfo) {
         this.mediaMapper = mediaMapper;
+        this.mergeInfo = mergeInfo;
         this.events = events;
         this.candidateLinks = candidateLinks;
         this.heatMapper = heatMapper;
@@ -270,6 +274,8 @@ public class ProductServiceImpl implements ProductService {
         vo.setUsageCount(usageCount(id));
         vo.setCompleteness(completenessService.compute(List.of(product)).get(id));
         vo.setOrderCodes(orderCodes.codesOf(id));
+        var merges = mergeInfo.getIfAvailable();
+        vo.setMerge(merges == null ? null : merges.info(product));
         return vo;
     }
 
@@ -719,6 +725,7 @@ public class ProductServiceImpl implements ProductService {
         vo.setLifecycleStatus(product.getLifecycleStatus());
         vo.setLifecycleSource(product.getLifecycleSource());
         vo.setStatus(product.getStatus());
+        vo.setArchiveStatus(product.getArchiveStatus());
         vo.setDeleted(product.getDeletedAt() != null);
         vo.setCreateTime(product.getCreateTime());
         vo.setCreateBy(product.getCreateBy());

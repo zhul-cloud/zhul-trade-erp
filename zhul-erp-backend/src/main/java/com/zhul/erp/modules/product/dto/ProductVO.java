@@ -30,6 +30,10 @@ public class ProductVO {
     private Integer lifecycleStatus;
     private String lifecycleSource;
     private Integer status;
+    /** 建档状态（1-候选、2-已建档、3-已并入、4-已驳回） */
+    private Integer archiveStatus;
+    /** 已并入时：合并记录与保留的商品（仅详情返回） */
+    private com.zhul.erp.modules.product.merge.dto.ProductMergeInfoVO merge;
     /** 所属租户（0-平台） */
     private Integer ownerTenantId;
     /** 当前账号能否修改该商品（平台账号、或商品属于本租户；不含按钮权限） */
