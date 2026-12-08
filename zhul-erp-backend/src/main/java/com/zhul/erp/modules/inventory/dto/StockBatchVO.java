@@ -32,6 +32,11 @@ public class StockBatchVO {
     private Long supplierId;
     private String supplierName;
     private List<Reservation> reservations;
+    /** 批次的来源销售订单（按订单采购入库的才有），库存退回时可以选「重新采购」 */
+    private Long soItemId;
+    private String soNo;
+    /** 这个批次按来源订单预占的数量：重新采购时可以一并退回（openspec stock-return-repurchase） */
+    private Integer orderReserved;
 
     @Data
     public static class Reservation {

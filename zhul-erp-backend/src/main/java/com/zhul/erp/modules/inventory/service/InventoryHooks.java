@@ -514,6 +514,53 @@ public class InventoryHooks {
         return b == null ? null : b.getId();
     }
 
+    /**
+     * 库存退回后重新采购：这个批次给订单型号行的预占先释放 qty，再由退货预占取用（openspec stock-return-repurchase D5）。
+     * 不良库存没有按订单预占，释放不到就跳过；返回实际释放的数量。
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public int releaseOrderOnBatch(Long soItemId, Long batchId, int status, int qty, Doc doc) {
+        if (soItemId == null || batchId == null || qty <= 0) {
+            return 0;
+        }
+        List<Line> lines = new ArrayList<>();
+        int left = qty;
+        for (InvReservationDO r : posting.reservations(Target.soItem(soItemId))) {
+            if (left <= 0) {
+                break;
+            }
+            if (!Objects.equals(r.getBatchId(), batchId) || r.getStockStatus() != status) {
+                continue;
+            }
+            int n = Math.min(left, r.getQuantity());
+            lines.add(Line.of(new Loc(r.getWarehouseId(), r.getProductId(), batchId, status), InvConstants.OP_RELEASE, n,
+                    Target.soItem(soItemId), doc));
+            left -= n;
+        }
+        posting.post(lines);
+        return qty - left;
+    }
+
+    /** 重新采购的采购退货单作废：退货预占释放后，把之前释放的订单预占在同一批次上恢复（可用不够时有多少恢复多少） */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void reserveOrderOnBatch(Long soItemId, Long batchId, int status, Long warehouseId, int qty, Doc doc) {
+        if (soItemId == null || batchId == null || qty <= 0) {
+            return;
+        }
+        List<Line> lines = new ArrayList<>();
+        int left = qty;
+        for (InvBalanceDO b : freeBalances(batchId, status, warehouseId)) {
+            if (left == 0) {
+                break;
+            }
+            int n = Math.min(left, b.getOnHand() - b.getReserved());
+            lines.add(Line.of(new Loc(b.getWarehouseId(), b.getProductId(), batchId, status), InvConstants.OP_RESERVE, n,
+                    Target.soItem(soItemId), doc));
+            left -= n;
+        }
+        posting.post(lines);
+    }
+
     /** 释放采购退货单行的退货预占，最多 qty（作废、减少数量、差异重新打开） */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void releaseReturn(Long returnItemId, int qty, Doc doc) {

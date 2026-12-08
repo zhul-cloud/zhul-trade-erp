@@ -242,9 +242,23 @@ public class InventoryQueryService {
                     + " WHERE i.tenant_id = ? AND i.id IN (" + String.join(",", poItems.stream().map(x -> "?").toList()) + ")",
                     concat(PiStore.tenantId(), poItems)).forEach(r -> pos.put(((Number) r.get("id")).longValue(), r));
         }
+        Map<Long, String> soNos = new HashMap<>();
+        List<Long> soItems = batches.values().stream().map(InvBatchDO::getSoItemId).filter(Objects::nonNull).distinct().toList();
+        if (!soItems.isEmpty()) {
+            jdbc.queryForList("SELECT i.id, o.so_no FROM sales_order_item i JOIN sales_order o ON o.id = i.so_id AND o.tenant_id = i.tenant_id"
+                    + " WHERE i.tenant_id = ? AND i.id IN (" + String.join(",", soItems.stream().map(x -> "?").toList()) + ")",
+                    concat(PiStore.tenantId(), soItems)).forEach(r -> soNos.put(((Number) r.get("id")).longValue(), (String) r.get("so_no")));
+        }
         return rows.stream().map(b -> {
             InvBatchDO t = batches.get(b.getBatchId());
             StockBatchVO v = new StockBatchVO();
+            if (t != null && t.getSoItemId() != null && t.getPoItemId() != null) {
+                v.setSoItemId(t.getSoItemId());
+                v.setSoNo(soNos.get(t.getSoItemId()));
+                v.setOrderReserved(rs.stream().filter(r -> Objects.equals(r.getBatchId(), b.getBatchId())
+                        && Objects.equals(r.getStockStatus(), b.getStockStatus()) && r.getTargetType() == InvConstants.TARGET_SO_ITEM
+                        && Objects.equals(r.getTargetId(), t.getSoItemId())).mapToInt(InvReservationDO::getQuantity).sum());
+            }
             Map<String, Object> po = t == null || t.getPoItemId() == null ? null : pos.get(t.getPoItemId());
             if (po != null) {
                 v.setPoId(((Number) po.get("po_id")).longValue());

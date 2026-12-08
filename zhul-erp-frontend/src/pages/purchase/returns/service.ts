@@ -22,9 +22,13 @@ export const PR_SOURCE = {
   /** 库存查询对公司仓库的批次选「退回供应商」 */
   STOCK: 5,
 };
-/** 售后退货、库存退回：完成时登记供应商退款或抵扣，冲减应付 */
-export const creditsPayable = (sourceType?: number) =>
-  sourceType === PR_SOURCE.AFTER_SALES || sourceType === PR_SOURCE.STOCK;
+/**
+ * 售后退货、库存退回：完成时登记供应商退款或抵扣，冲减应付。
+ * 库存退回后重新采购的不冲减：订购数量减少已经让应付变少（openspec stock-return-repurchase）
+ */
+export const creditsPayable = (sourceType?: number, reorder?: boolean) =>
+  !reorder &&
+  (sourceType === PR_SOURCE.AFTER_SALES || sourceType === PR_SOURCE.STOCK);
 
 export const PR_SOURCE_OPTIONS = [
   { value: 1, label: '售后退货' },
@@ -61,6 +65,8 @@ export interface PurchaseReturn {
   supplierName?: string;
   sourceType: number;
   sourceTypeName: string;
+  /** 库存退回后重新采购 */
+  reorder?: boolean;
   /** 售后退货是退货入库单，到货差异是采购入库单 */
   sourceId?: number;
   sourceNo?: string;

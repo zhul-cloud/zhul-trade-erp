@@ -39,6 +39,16 @@ export type RequirementStatus =
   | 'closed'
   | 'orderCancelled';
 
+/** 重新采购：采购退货单与原采购订单 */
+export interface ReorderRef {
+  returnId: number;
+  returnNo: string;
+  poId?: number;
+  poNo?: string;
+  supplierName?: string;
+  quantity: number;
+}
+
 export interface Requirement {
   id: number;
   /** 型号备注（业务员填写，只在系统内显示，openspec item-remark） */
@@ -74,6 +84,8 @@ export interface Requirement {
   /** 超过时限多少小时（没超时为空，刚超时不到 1 小时为 0） */
   overdueHours?: number | null;
   purchaseOrders: PoRef[];
+  /** 库存退回后重新采购、回到这条需求的数量（openspec stock-return-repurchase） */
+  reorders?: ReorderRef[];
   createTime: string;
   createBy?: string;
   updateTime: string;
