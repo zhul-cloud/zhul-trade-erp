@@ -1,6 +1,7 @@
 import { history } from '@umijs/max';
 import {
   App,
+  Checkbox,
   DatePicker,
   Input,
   InputNumber,
@@ -75,11 +76,15 @@ const BatchPicker: React.FC<{
   batches?: StockBatch[];
   qty: Record<string, number | null>;
   onChange: (k: string, v: number | null) => void;
-}> = ({ batches, qty, onChange }) => {
+  /** 每个批次能出的数量（默认可出数量）；重新采购时加上按来源订单预占的 */
+  maxOf?: (b: StockBatch) => number;
+}> = ({ batches, qty, onChange, maxOf = (b) => b.free }) => {
   const { palette } = useAppTheme();
   if (!batches) return <Skeleton active paragraph={{ rows: 2 }} />;
-  const free = batches.filter((b) => b.free > 0);
-  const reserved = batches.reduce((s, b) => s + b.reserved, 0);
+  const free = batches.filter((b) => maxOf(b) > 0);
+  const reserved =
+    batches.reduce((s, b) => s + b.reserved, 0) -
+    free.reduce((s, b) => s + maxOf(b) - b.free, 0);
   return (
     <>
       {free.length === 0 && (
@@ -100,11 +105,16 @@ const BatchPicker: React.FC<{
             }}
           >
             <span style={{ flex: 1, minWidth: 0, color: palette.ink }}>
-              {b.batchNo} · {b.stockStatusName} · 可出 {b.free}
+              {b.batchNo} · {b.stockStatusName} · 可出 {maxOf(b)}
+              {b.soNo && maxOf(b) > b.free && (
+                <span style={{ color: palette.mute }}>
+                  （含 {b.soNo} 预占 {maxOf(b) - b.free}）
+                </span>
+              )}
             </span>
             <InputNumber
               min={0}
-              max={b.free}
+              max={maxOf(b)}
               precision={0}
               value={qty[key(b)] ?? null}
               placeholder="0"
@@ -443,22 +453,34 @@ export const ReturnToSupplierModal: React.FC<{
   });
   const [remark, setRemark] = useState('');
   const [saving, setSaving] = useState(false);
+  const [reorder, setReorder] = useState(false);
   const source = useMemo(
     () => batches?.find((b) => b.supplierId != null),
     [batches],
   );
+  // 重新采购只能选来自同一张采购订单、按销售订单采购的批次（openspec stock-return-repurchase）
+  const reorderable = useMemo(
+    () => batches?.find((b) => b.soItemId != null && b.poId != null),
+    [batches],
+  );
+  const maxOf = (b: StockBatch) => {
+    if (!reorder) return b.free;
+    if (b.poId !== reorderable?.poId || b.soItemId == null) return 0;
+    return b.free + (b.orderReserved ?? 0);
+  };
 
   useEffect(() => {
     setQty({});
     setRemark('');
     setSupplier({ name: '' });
+    setReorder(false);
   }, [target]);
   useEffect(() => {
     if (source)
       setSupplier({ id: source.supplierId, name: source.supplierName ?? '' });
   }, [source]);
 
-  const lines = linesOf(batches, qty);
+  const lines = linesOf(batches, qty).filter((x) => x.q <= maxOf(x.b));
   const total = lines.reduce((s, x) => s + x.q, 0);
   const shop = source?.supplierId === 0;
 
@@ -475,10 +497,13 @@ export const ReturnToSupplierModal: React.FC<{
 
     setSaving(true);
     try {
+      const sourcePo =
+        supplier.id === source?.supplierId ? source?.poId : undefined;
       const r = await stockApi.returnToSupplier({
         supplierId: supplier.id,
-        poId: supplier.id === source?.supplierId ? source?.poId : undefined,
+        poId: reorder ? reorderable?.poId : sourcePo,
         remark: remark.trim(),
+        reorder,
         lines: lines.map((x) => ({
           batchId: x.b.batchId,
           stockStatus: x.b.stockStatus,
@@ -545,9 +570,40 @@ export const ReturnToSupplierModal: React.FC<{
           <BatchPicker
             batches={batches}
             qty={qty}
+            maxOf={maxOf}
             onChange={(k, v) => setQty((q) => ({ ...q, [k]: v }))}
           />
           {errs.error('lines')}
+          {reorderable && (
+            <div
+              style={{
+                ...choiceCard(palette, reorder),
+                marginTop: 14,
+                padding: '12px 14px',
+                borderRadius: 10,
+              }}
+            >
+              <Checkbox
+                checked={reorder}
+                onChange={(e) => {
+                  setReorder(e.target.checked);
+                  setQty({});
+                  if (e.target.checked && reorderable.supplierId != null)
+                    setSupplier({
+                      id: reorderable.supplierId,
+                      name: reorderable.supplierName ?? '',
+                    });
+                }}
+              >
+                <span style={{ fontWeight: 600 }}>重新采购</span>
+              </Checkbox>
+              <div style={{ color: palette.mute, fontSize: 13, marginTop: 4 }}>
+                {reorder
+                  ? `${reorderable.soNo ?? '销售订单'} 的这 ${total || ''} 个回到采购需求，采购员可以改到其他供应商下单；${reorderable.poNo} 的订购数量和应付随之减少，已付的部分成为供应商欠款`
+                  : `退回后让 ${reorderable.soNo ?? '销售订单'} 重新采购，换一家供应商`}
+              </div>
+            </div>
+          )}
           <Label>说明</Label>
           <Input
             status={errs.status('remark')}
@@ -558,7 +614,8 @@ export const ReturnToSupplierModal: React.FC<{
           />
           {errs.error('remark')}
           <Callout style={{ marginTop: 14 }}>
-            生成采购退货单（来源「库存退回」，待寄出），这 {total || ''}{' '}
+            生成采购退货单（来源「库存退回{reorder ? ' · 重新采购' : ''}
+            」，待寄出），这 {total || ''}{' '}
             个显示为「退货待寄出」，不能再被取用；快递、运费和供应商退款在采购退货单上登记。
           </Callout>
         </>

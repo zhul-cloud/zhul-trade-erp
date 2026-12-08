@@ -135,6 +135,11 @@ export interface StockBatch {
   poNo?: string;
   supplierId?: number;
   supplierName?: string;
+  /** 来源销售订单（按订单采购入库的批次才有），库存退回时可以选「重新采购」 */
+  soItemId?: number;
+  soNo?: string;
+  /** 按来源订单预占的数量：重新采购时可以一并退回 */
+  orderReserved?: number;
   reservations: {
     targetType: number;
     targetId: number;
@@ -403,6 +408,8 @@ export const stockApi = {
     supplierId: number;
     poId?: number;
     remark: string;
+    /** 重新采购：退回数量从原采购订单扣回，回到销售订单的采购需求 */
+    reorder?: boolean;
     lines: PickLine[];
   }) =>
     send<{ id: number; returnNo: string }>(

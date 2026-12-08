@@ -19,6 +19,8 @@ public class StockReturnRequest {
     private Long poId;
     @Size(max = 500, message = "备注最多 500 字")
     private String remark;
+    /** 重新采购：退回数量从原采购订单行扣回、回到销售订单的采购需求（openspec stock-return-repurchase） */
+    private Boolean reorder;
     @NotEmpty(message = "请选择要退回的批次")
     @Valid
     private List<Line> lines;

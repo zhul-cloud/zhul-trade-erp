@@ -9,7 +9,10 @@ import org.apache.ibatis.annotations.Select;
 import java.util.Collection;
 import java.util.List;
 
-/** 发货、入库数量的实时汇总（不落库），口径见 design.md「数量口径」 */
+/**
+ * 发货、入库数量的实时汇总（不落库），口径见 design.md「数量口径」。库存退回后重新采购的数量（采购退货单未作废）
+ * 已从采购订单行的订购数量扣回，已发、合格入库也同样扣掉（openspec stock-return-repurchase D3）。
+ */
 @Mapper
 public interface ReceivingQtyMapper {
 
@@ -27,6 +30,9 @@ public interface ReceivingQtyMapper {
             + "WHERE ri.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status = 1 AND ri.po_item_id IN " + IDS
             + " UNION ALL SELECT d.po_item_id, -d.quantity FROM receiving_discrepancy d "
             + "WHERE d.deleted_at IS NULL AND d.status = 2 AND d.resolution IN (3, 4) AND d.po_item_id IN " + IDS
+            + " UNION ALL SELECT pri.po_item_id, -pri.quantity FROM purchase_return_item pri "
+            + "JOIN purchase_return pr ON pr.id = pri.purchase_return_id "
+            + "WHERE pri.deleted_at IS NULL AND pr.deleted_at IS NULL AND pr.reorder = 1 AND pr.status IN (1, 2, 3) AND pri.po_item_id IN " + IDS
             + ") x GROUP BY x.id</script>")
     List<IdQty> shippedByPoItem(@Param("ids") Collection<Long> ids);
 
@@ -37,6 +43,9 @@ public interface ReceivingQtyMapper {
             + "WHERE ri.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status = 1 AND ri.po_item_id IN " + IDS
             + " UNION ALL SELECT d.po_item_id, d.quantity FROM receiving_discrepancy d "
             + "WHERE d.deleted_at IS NULL AND d.status = 2 AND d.resolution = 5 AND d.po_item_id IN " + IDS
+            + " UNION ALL SELECT pri.po_item_id, -pri.quantity FROM purchase_return_item pri "
+            + "JOIN purchase_return pr ON pr.id = pri.purchase_return_id "
+            + "WHERE pri.deleted_at IS NULL AND pr.deleted_at IS NULL AND pr.reorder = 1 AND pr.status IN (1, 2, 3) AND pri.po_item_id IN " + IDS
             + ") x GROUP BY x.id</script>")
     List<IdQty> qualifiedByPoItem(@Param("ids") Collection<Long> ids);
 
@@ -50,6 +59,9 @@ public interface ReceivingQtyMapper {
             + " UNION ALL SELECT ri.so_item_id, -d.quantity FROM receiving_discrepancy d "
             + "JOIN purchase_receipt_item ri ON ri.id = d.receipt_item_id "
             + "WHERE d.deleted_at IS NULL AND d.status = 2 AND d.resolution IN (3, 4) AND ri.so_item_id IN " + IDS
+            + " UNION ALL SELECT pri.so_item_id, -pri.quantity FROM purchase_return_item pri "
+            + "JOIN purchase_return pr ON pr.id = pri.purchase_return_id "
+            + "WHERE pri.deleted_at IS NULL AND pr.deleted_at IS NULL AND pr.reorder = 1 AND pr.status IN (1, 2, 3) AND pri.so_item_id IN " + IDS
             + ") x GROUP BY x.id</script>")
     List<IdQty> shippedBySoItem(@Param("ids") Collection<Long> ids);
 
@@ -73,6 +85,9 @@ public interface ReceivingQtyMapper {
             + "WHERE d.deleted_at IS NULL AND d.status = 2 AND d.resolution = 5 AND ri.so_item_id IN " + IDS
             + " UNION ALL SELECT h.so_item_id, -h.quantity FROM stock_hold h "
             + "WHERE h.deleted_at IS NULL AND h.source_type = 2 AND h.so_item_id IN " + IDS
+            + " UNION ALL SELECT pri.so_item_id, -pri.quantity FROM purchase_return_item pri "
+            + "JOIN purchase_return pr ON pr.id = pri.purchase_return_id "
+            + "WHERE pri.deleted_at IS NULL AND pr.deleted_at IS NULL AND pr.reorder = 1 AND pr.status IN (1, 2, 3) AND pri.so_item_id IN " + IDS
             + ") x GROUP BY x.id</script>")
     List<IdQty> qualifiedBySoItem(@Param("ids") Collection<Long> ids);
 }

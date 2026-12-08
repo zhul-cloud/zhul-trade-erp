@@ -22,6 +22,8 @@ public class PurchaseReturnDO {
     private String returnNo;
     private Long supplierId;
     private Integer sourceType;
+    /** 库存退回时选了「重新采购」：退回数量从原采购订单行扣回、回到采购需求（0-否、1-是） */
+    private Integer reorder;
     private Long poId;
     private Long returnReceiptId;
     private Long purchaseReceiptId;

@@ -80,7 +80,7 @@ const PurchaseReturnDetail: React.FC = () => {
     try {
       const x = await purchaseReturnApi.detail(id);
       setP(x);
-      if (creditsPayable(x.sourceType) && x.poId)
+      if (creditsPayable(x.sourceType, x.reorder) && x.poId)
         payableApi
           .bySource(SOURCE.PO, x.poId)
           .then(setPayable)
@@ -223,7 +223,7 @@ const PurchaseReturnDetail: React.FC = () => {
                       : `（${formatAmount(p.refundCny ?? 0, 'CNY')}）`
                   }`
                 : undefined,
-            hidden: !creditsPayable(p.sourceType),
+            hidden: !creditsPayable(p.sourceType, p.reorder),
           },
           {
             label: '完成说明',
@@ -454,9 +454,11 @@ const PurchaseReturnDetail: React.FC = () => {
         description={
           afterSales
             ? '数量回到退货入库单「待处理」，可重新选择去向。'
-            : fromStock
-              ? '退货预占释放，货回到可用库存。'
-              : '对应的到货差异重新打开，可重新处理。'
+            : fromStock && p.reorder
+              ? `退货预占释放，货重新按订单预占；${p.poNo ?? '原采购订单'} 的订购数量加回，这部分已排到其他采购订单时不能作废。`
+              : fromStock
+                ? '退货预占释放，货回到可用库存。'
+                : '对应的到货差异重新打开，可重新处理。'
         }
         okText="作废"
         onCancel={() => setDialog(undefined)}

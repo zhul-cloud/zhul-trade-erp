@@ -18,6 +18,8 @@ public class PurchaseReturnVO {
     private String supplierName;
     private Integer sourceType;
     private String sourceTypeName;
+    /** 库存退回后重新采购 */
+    private Boolean reorder;
     /** 来源单号：售后退货为退货入库单号，到货差异为采购入库单号 */
     private Long sourceId;
     private String sourceNo;

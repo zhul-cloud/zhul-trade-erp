@@ -114,6 +114,7 @@ public class PurchaseReturnService {
     private final InventoryHooks inventory;
     private final InventoryWarehouses inventoryWarehouses;
     private final InventoryProducts inventoryProducts;
+    private final com.zhul.erp.modules.purchase.purchasereturn.support.StockReorder stockReorder;
 
     @SuppressWarnings("java:S107")
     public PurchaseReturnService(PurchaseReturnMapper mapper, PurchaseReturnItemMapper itemMapper, SupplierMapper supplierMapper,
@@ -124,7 +125,8 @@ public class PurchaseReturnService {
                                  AfterSalesLogs afterSalesLogs, PayableSyncService payables,
                                  DocumentNumberService numbers, CurrentUserResolver currentUser, LogService logService,
                                  @Lazy DiscrepancyService discrepancyService, InventoryHooks inventory,
-                                 InventoryWarehouses inventoryWarehouses, InventoryProducts inventoryProducts) {
+                                 InventoryWarehouses inventoryWarehouses, InventoryProducts inventoryProducts,
+                                 com.zhul.erp.modules.purchase.purchasereturn.support.StockReorder stockReorder) {
         this.mapper = mapper;
         this.itemMapper = itemMapper;
         this.supplierMapper = supplierMapper;
@@ -149,6 +151,7 @@ public class PurchaseReturnService {
         this.inventory = inventory;
         this.inventoryWarehouses = inventoryWarehouses;
         this.inventoryProducts = inventoryProducts;
+        this.stockReorder = stockReorder;
     }
 
     // ---------------------------------------------------------------- 生成（调用方事务内）
@@ -225,7 +228,12 @@ public class PurchaseReturnService {
         if (batches.values().stream().map(InvBatchDO::getProductId).distinct().count() > 1) {
             throw new BizException("一次只能退同一个商品的批次");
         }
-        PurchaseOrderDO po = req.getPoId() == null ? null : support.po(req.getPoId(), false);
+        // 重新采购：先锁原采购订单并检查数量（加锁顺序：采购订单 → 采购需求，同到货差异）
+        boolean reorder = Boolean.TRUE.equals(req.getReorder());
+        PurchaseOrderDO po = reorder
+                ? stockReorder.check(req.getLines().stream().map(l -> new com.zhul.erp.modules.purchase.purchasereturn.support.StockReorder.Line(
+                        batches.get(l.getBatchId()).getPoItemId(), l.getQuantity())).toList(), req.getPoId())
+                : req.getPoId() == null ? null : support.po(req.getPoId(), false);
         if (req.getSupplierId() == 0) {
             if (po == null || !Objects.equals(po.getSupplierId(), 0L)) {
                 throw new BizException("请选择供应商");
@@ -242,14 +250,17 @@ public class PurchaseReturnService {
         PurchaseReturnDO p = newReturn(PiStore.tenantId(), req.getSupplierId(), PurchaseReturnConstants.SRC_STOCK, po);
         p.setOwnerId(me());
         p.setRemark(trim(req.getRemark()));
+        p.setReorder(reorder ? 1 : 0);
         mapper.insert(p);
         List<String> text = new ArrayList<>();
+        List<PurchaseReturnItemDO> created = new ArrayList<>();
         for (StockReturnRequest.Line l : req.getLines()) {
             InvBatchDO b = batches.get(l.getBatchId());
             PurchaseReturnItemDO i = new PurchaseReturnItemDO();
             i.setTenantId(p.getTenantId());
             i.setPurchaseReturnId(p.getId());
-            i.setPoItemId(po != null && poItem != null && Objects.equals(poItem.getPoId(), po.getId()) ? poItem.getId() : null);
+            i.setPoItemId(reorder ? b.getPoItemId()
+                    : po != null && poItem != null && Objects.equals(poItem.getPoId(), po.getId()) ? poItem.getId() : null);
             i.setSoItemId(b.getSoItemId());
             i.setProductId(b.getProductId());
             i.setModel(poItem != null ? poItem.getModel() : label.model());
@@ -259,10 +270,19 @@ public class PurchaseReturnService {
             i.setBatchId(b.getId());
             i.setStockStatus(l.getStockStatus());
             itemMapper.insert(i);
+            created.add(i);
+            if (reorder) {
+                // 按订单预占的货先释放给退货（销售订单这部分改为重新采购）
+                inventory.releaseOrderOnBatch(b.getSoItemId(), b.getId(), l.getStockStatus(), l.getQuantity(), releaseDoc(p, i));
+            }
             inventory.reserveForReturn(i.getId(), b.getId(), List.of(l.getStockStatus()), own, l.getQuantity(), reserveDoc(p, i), true);
             text.add(b.getBatchNo() + (l.getStockStatus() == InvConstants.DEFECTIVE ? " 不良" : " 合格") + " × " + l.getQuantity());
         }
-        docLogs.add(DocumentType.PR, p.getId(), "生成", "库存退回：" + label.model() + "，" + String.join("、", text));
+        if (reorder) {
+            stockReorder.apply(p, po, created);
+        }
+        docLogs.add(DocumentType.PR, p.getId(), "生成", (reorder ? "库存退回（重新采购）：" : "库存退回：") + label.model() + "，"
+                + String.join("、", text) + (reorder ? "，退回的数量回到采购需求" : ""));
         logService.recordOperateLog(PurchaseReturnConstants.MENU, "库存退回供应商", null, Map.of("returnNo", p.getReturnNo(),
                 "items", text));
         return detail(p.getId());
@@ -335,12 +355,18 @@ public class PurchaseReturnService {
         }
     }
 
+    /** 退款或抵扣冲减应付：重新采购的不冲减，订购数量减少已经让应付变少（openspec stock-return-repurchase D2） */
+    private static boolean refundable(PurchaseReturnDO p) {
+        return PurchaseReturnConstants.refundable(p.getSourceType()) && !Objects.equals(p.getReorder(), 1);
+    }
+
     private PurchaseReturnDO newReturn(Integer tenantId, Long supplierId, int source, PurchaseOrderDO po) {
         PurchaseReturnDO p = new PurchaseReturnDO();
         p.setTenantId(tenantId);
         p.setReturnNo(numbers.next(DocumentType.PR));
         p.setSupplierId(supplierId == null ? 0L : supplierId);
         p.setSourceType(source);
+        p.setReorder(0);
         p.setPoId(po == null ? null : po.getId());
         p.setStatus(PurchaseReturnConstants.PENDING);
         p.setCarrier("");
@@ -367,6 +393,9 @@ public class PurchaseReturnService {
         requireStatus(p, PurchaseReturnConstants.PENDING, "寄出后不能修改数量");
         if (p.getSourceType() != PurchaseReturnConstants.SRC_AFTER_SALES && p.getSourceType() != PurchaseReturnConstants.SRC_STOCK) {
             throw new BizException("到货差异生成的采购退货单数量随差异，不能修改");
+        }
+        if (Objects.equals(p.getReorder(), 1)) {
+            throw new BizException("重新采购的采购退货单不能修改数量，请作废后重新退回");
         }
         Map<Long, PurchaseReturnItemDO> items = itemsOf(List.of(id)).getOrDefault(id, List.of()).stream()
                 .collect(Collectors.toMap(PurchaseReturnItemDO::getId, x -> x));
@@ -456,7 +485,7 @@ public class PurchaseReturnService {
         if (p.getShipDate() != null && req.getSignedDate().isBefore(p.getShipDate())) {
             throw new BizException("签收日期不能早于寄出日期");
         }
-        boolean afterSales = PurchaseReturnConstants.refundable(p.getSourceType());
+        boolean afterSales = refundable(p);
         if (afterSales && req.getRefundAmount() == null) {
             throw new BizException("请填写供应商退款或抵扣金额（没有就填 0）");
         }
@@ -504,7 +533,7 @@ public class PurchaseReturnService {
         p.setRefundCny(BigDecimal.ZERO.setScale(2));
         mapper.updateById(p);
         syncCosts(p);
-        if (po != null && PurchaseReturnConstants.refundable(p.getSourceType())) {
+        if (po != null && refundable(p)) {
             payables.syncPurchaseOrder(po.getId(), new com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger(com.zhul.erp.modules.inventory.constants.InvConstants.CA_PO_FEE, "PR", p.getId(), p.getReturnNo()));
         }
         docLogs.add(DocumentType.PR, id, "重新打开", why);
@@ -524,13 +553,25 @@ public class PurchaseReturnService {
         requireStatus(p, PurchaseReturnConstants.PENDING, "已寄出的采购退货单不能作废");
         String voidReason = why.length() > 200 ? why.substring(0, 200) : why;
         if (p.getSourceType() == PurchaseReturnConstants.SRC_STOCK) {
-            // 库存退回：释放退货预占，货回到可用库存
+            // 库存退回：释放退货预占，货回到可用库存；重新采购的先把数量加回原采购订单（先锁采购订单）
+            if (Objects.equals(p.getReorder(), 1)) {
+                stockReorder.undo(p, itemsOf(List.of(id)).getOrDefault(id, List.of()));
+            }
             p = lock(id);
             requireStatus(p, PurchaseReturnConstants.PENDING, "已寄出的采购退货单不能作废");
             p.setStatus(PurchaseReturnConstants.VOID);
             p.setVoidReason(voidReason);
             mapper.updateById(p);
             releaseAll(p);
+            if (Objects.equals(p.getReorder(), 1)) {
+                // 不再重新采购：货重新按订单预占
+                for (PurchaseReturnItemDO i : itemsOf(List.of(id)).getOrDefault(id, List.of())) {
+                    if (i.getStockStatus() != null && i.getStockStatus() == InvConstants.GOOD) {
+                        inventory.reserveOrderOnBatch(i.getSoItemId(), i.getBatchId(), InvConstants.GOOD, i.getWarehouseId(), i.getQuantity(),
+                                reserveDoc(p, i));
+                    }
+                }
+            }
         } else if (p.getSourceType() != PurchaseReturnConstants.SRC_AFTER_SALES) {
             // 到货差异来源按「重新打开差异」处理（加锁顺序同差异页：采购订单 → 差异 → 采购退货单），差异重新打开时随之作废本单
             for (PurchaseReturnItemDO i : itemsOf(List.of(id)).getOrDefault(id, List.of())) {
@@ -833,7 +874,9 @@ public class PurchaseReturnService {
             v.setSupplierName(p.getSupplierId() != null && p.getSupplierId() > 0 ? suppliers.get(p.getSupplierId())
                     : p.getPoId() == null ? null : shopNames.get(p.getPoId()));
             v.setSourceType(p.getSourceType());
-            v.setSourceTypeName(PurchaseReturnConstants.SOURCE_NAMES.get(p.getSourceType()));
+            boolean reorder = Objects.equals(p.getReorder(), 1);
+            v.setReorder(reorder);
+            v.setSourceTypeName(PurchaseReturnConstants.SOURCE_NAMES.get(p.getSourceType()) + (reorder ? " · 重新采购" : ""));
             boolean afterSales = p.getSourceType() == PurchaseReturnConstants.SRC_AFTER_SALES;
             if (p.getSourceType() != PurchaseReturnConstants.SRC_STOCK) {
                 v.setSourceId(afterSales ? p.getReturnReceiptId() : p.getPurchaseReceiptId());

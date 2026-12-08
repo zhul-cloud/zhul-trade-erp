@@ -430,6 +430,83 @@ class InventoryFlowContractTest extends SalesContractSupport {
         assertStock(new int[]{3, 0, 3}, stock(product, 1), "寄出：不良 1 出库");
     }
 
+    private JsonNode reorder(long sup, long batchId, int qty) throws Exception {
+        return call(json(post(PRN + "/from-stock"), write(Map.of("supplierId", sup, "reorder", true, "lines",
+                List.of(Map.of("batchId", batchId, "stockStatus", 1, "quantity", qty))))), lin);
+    }
+
+    private int poQty(long poItem) {
+        return jdbc.queryForObject("select quantity from purchase_order_item where id = ?", Integer.class, poItem);
+    }
+
+    private java.math.BigDecimal payable(long poId) {
+        return jdbc.queryForObject("select amount from fin_payable where source_type = 1 and source_id = ? and deleted_at is null", java.math.BigDecimal.class, poId);
+    }
+
+    /** 当前租户里型号的采购需求（全部视图） */
+    private JsonNode requirementOf(String model) throws Exception {
+        for (JsonNode r : ok(call(json(post(REQ + "/page"), write(Map.of("page", 1, "pageSize", 50, "view", "all"))), admin)).path("records")) {
+            if (model.equals(r.path("model").asText())) {
+                return r;
+            }
+        }
+        throw new IllegalStateException("没有采购需求 " + model);
+    }
+
+    /** openspec stock-return-repurchase：库存退回勾「重新采购」，订购数量扣回、回到采购需求；作废还原；退款不另冲应付 */
+    @Test
+    void stockReturn_reorder_backToRequirement_voidRestores() throws Exception {
+        long sup = supplier("华控自动化", null);
+        JsonNode po = orderedPo(sup, l("A-1", 2, "1000", "200"));
+        long poId = po.path("id").asLong();
+        long poItem = item(po, 0);
+        long product = productOfPoItem(poItem);
+        long soItem = soItemOfPoItem(poItem);
+        accept(ship(poId, Map.of(poItem, 2)), new int[]{2, 2, 0});
+        long batch = jdbc.queryForObject("select id from inv_batch where tenant_id = 0 and product_id = ? and source_type = 1", Long.class, product);
+        java.math.BigDecimal full = payable(poId);
+        assertEquals(2, reservedFor(soItem));
+
+        assertEquals("A-1 最多只能重新采购 2 个", fail(reorder(sup, batch, 3)).path("message").asText());
+
+        JsonNode pr = ok(reorder(sup, batch, 1));
+        long prId = pr.path("id").asLong();
+        assertEquals("库存退回 · 重新采购", pr.path("sourceTypeName").asText());
+        assertTrue(pr.path("reorder").asBoolean());
+        assertEquals(poId, pr.path("poId").asLong());
+        assertEquals(1, poQty(poItem), "订购 2 → 1");
+        assertEquals(0, full.divide(java.math.BigDecimal.valueOf(2)).compareTo(payable(poId)), "应付随订购数量减半");
+        assertEquals(1, reservedFor(soItem), "订单预占 1 个给了退货");
+        assertStock(new int[]{2, 0, 2}, stock(product, 1), "订单 1 + 退货 1");
+        JsonNode req = requirementOf("A-1");
+        assertEquals(1, req.path("availableQty").asInt(), "回到采购需求");
+        assertEquals(pr.path("returnNo").asText(), req.path("reorders").get(0).path("returnNo").asText());
+        assertEquals(1, req.path("reorders").get(0).path("quantity").asInt());
+        assertEquals("重新采购的采购退货单不能修改数量，请作废后重新退回", fail(call(json(put(PRN + "/" + prId + "/quantities"),
+                write(Map.of("items", List.of(Map.of("itemId", pr.path("items").get(0).path("id").asLong(), "quantity", 0))))), lin))
+                .path("message").asText());
+
+        // 已排到其他采购订单（可下单数量不够）时不能作废
+        jdbc.update("update purchase_requirement set quantity = quantity - 1 where so_item_id = ?", soItem);
+        assertEquals("这部分数量已经排到其他采购订单，不能作废", fail(call(json(post(PRN + "/" + prId + "/void"), "{\"reason\":\"不退了\"}"), lin))
+                .path("message").asText());
+        jdbc.update("update purchase_requirement set quantity = quantity + 1 where so_item_id = ?", soItem);
+
+        ok(call(json(post(PRN + "/" + prId + "/void"), "{\"reason\":\"不退了\"}"), lin));
+        assertEquals(2, poQty(poItem), "作废：订购数量加回");
+        assertEquals(0, full.compareTo(payable(poId)));
+        assertEquals(2, reservedFor(soItem), "货重新按订单预占");
+        assertEquals(0, requirementOf("A-1").path("availableQty").asInt());
+
+        // 再退一次并完成：供应商退款不另外冲减应付
+        long pr2 = ok(reorder(sup, batch, 1)).path("id").asLong();
+        ok(call(json(post(PRN + "/" + pr2 + "/ship"), write(Map.of("shipDate", LocalDate.now().toString(), "carrier", "顺丰",
+                "trackingNo", "SF99887767", "companyPaid", true))), lin));
+        ok(call(json(post(PRN + "/" + pr2 + "/complete"), write(Map.of("signedDate", LocalDate.now().toString(), "refundAmount", "800"))), lin));
+        assertEquals(0, full.divide(java.math.BigDecimal.valueOf(2)).compareTo(payable(poId)), "只按订购数量减少，不再减退款");
+        assertStock(new int[]{1, 0, 1}, stock(product, 1), "寄出：退回的 1 个出库");
+    }
+
     // ---------------------------------------------------------------- 仓库档案与库存模式
 
     /** spec warehouse/inventory「库存模式」「仓库档案」：改模式写操作日志；自有仓可改名，货代仓不能 */
