@@ -51,6 +51,8 @@ public class BankAccountServiceImpl implements BankAccountService {
     public static final int CHANNEL_WECHAT = 3;
     /** 平台账户（阿里巴巴、XT、PayPal 等） */
     public static final int CHANNEL_PLATFORM = 4;
+    /** 状态（0-停用、1-启用、2-已删除）：已删除的不再显示，也不能再用（audit BUS-122） */
+    public static final int STATUS_DELETED = 2;
     private static final String TT = "TT";
     private static final String CNY = "CNY";
     private static final Map<String, String> SCENARIO_NAMES = Map.of(PAY_CORP, "公司对公", PAY_PRIV_BANK, "私对私 · 银行卡",
@@ -65,6 +67,7 @@ public class BankAccountServiceImpl implements BankAccountService {
     private final LogService logService;
     private final BusinessUnitService businessUnitService;
     private final PaymentMethods paymentMethods;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     /** 一次请求内读到的账户与子表 */
     private record Snapshot(List<BankAccountDO> accounts, Map<Integer, List<FundAccountCurrencyDO>> currencies,
@@ -153,6 +156,53 @@ public class BankAccountServiceImpl implements BankAccountService {
                 Map.of("account", BankAccountService.label(a), "enabled", enabled));
     }
 
+    /** 用到我方资金账户的单据与流水（表、列、名称）；删除前逐个查（audit BUS-122） */
+    private static final List<String[]> ACCOUNT_REFS = List.of(
+            new String[]{"payment_receipt", "bank_account_id", "收款记录"},
+            new String[]{"proforma_invoice_version", "bank_account_id", "PI"},
+            new String[]{"fin_payment", "bank_account_id", "付款单"},
+            new String[]{"fin_customer_refund", "bank_account_id", "客户退款"},
+            new String[]{"fin_fx_settlement", "bank_account_id", "结汇单"},
+            new String[]{"fin_fx_settlement", "out_account_id", "结汇单"},
+            new String[]{"fin_part_time_settlement", "bank_account_id", "兼职结算"},
+            new String[]{"fin_reimbursement", "pay_account_id", "报销单"},
+            new String[]{"fin_fund_transfer", "out_account_id", "转账单"},
+            new String[]{"fin_fund_transfer", "in_account_id", "转账单"},
+            new String[]{"fin_fund_txn", "account_id", "资金流水"},
+            new String[]{"fin_fund_reconcile", "account_id", "对账记录"});
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(Integer id) {
+        BankAccountDO a = require(id);
+        int t = a.getTenantId();
+        // 被单据、流水用过的只能停用：删除后这些单据就找不到付款或收款账户了
+        Map<String, Long> used = new LinkedHashMap<>();
+        for (String[] r : ACCOUNT_REFS) {
+            Long n = jdbc.queryForObject("SELECT COUNT(*) FROM `" + r[0] + "` WHERE tenant_id = ? AND `" + r[1] + "` = ?",
+                    Long.class, t, id);
+            if (n != null && n > 0) {
+                used.merge(r[2], n, Long::sum);
+            }
+        }
+        boolean opening = snapshot().cur(id).stream().anyMatch(c -> c.getOpeningBalance() != null && c.getOpeningBalance().signum() != 0);
+        if (opening) {
+            used.put("期初余额", 1L);
+        }
+        if (!used.isEmpty()) {
+            throw new BizException("这个账户已被" + used.entrySet().stream().map(e -> e.getKey().equals("期初余额") ? "期初余额"
+                    : e.getKey() + " " + e.getValue() + " 条").collect(Collectors.joining("、")) + "用过，不能删除，可以停用");
+        }
+        // 账户表是基础表（只有 status，没有 deleted_at）：标为已删除，不物理删除；子表的币种、事业部、默认用途一并清掉
+        a.setStatus(STATUS_DELETED);
+        a.setIsDefault(0);
+        mapper.updateById(a);
+        currencyMapper.delete(new LambdaQueryWrapper<FundAccountCurrencyDO>().eq(FundAccountCurrencyDO::getAccountId, id));
+        buMapper.delete(new LambdaQueryWrapper<FundAccountBuDO>().eq(FundAccountBuDO::getAccountId, id));
+        defaultMapper.delete(new LambdaQueryWrapper<FundAccountDefaultDO>().eq(FundAccountDefaultDO::getAccountId, id));
+        logService.recordOperateLog(MENU, "删除资金账户", Map.of("account", BankAccountService.label(a)), null);
+    }
+
     @Override
     public BankAccountDO defaultFor(Integer businessUnitId, String currencyCode) {
         BankAccountDO a = receiveDefault(TT, currencyCode, businessUnitId);
@@ -177,14 +227,19 @@ public class BankAccountServiceImpl implements BankAccountService {
     }
 
     @Override
-    public BankAccountDO payDefault(String scenario) {
+    public BankAccountDO payDefault(String scenario, Integer businessUnitId) {
         if (!StringUtils.hasText(scenario)) {
             return null;
         }
         Snapshot s = snapshot();
+        boolean units = businessUnitService.enabled();
+        // 指定了事业部的账户优先，「全部事业部」的兜底；单据没有事业部时只认全部事业部的（BUS-123）
         return s.accounts().stream()
                 .filter(a -> Objects.equals(a.getStatus(), 1) && s.defaults(a.getId(), PURPOSE_PAY).contains(scenario))
-                .min(Comparator.comparing(BankAccountDO::getId)).orElse(null);
+                .filter(a -> !units || s.unitsOf(a.getId()).isEmpty()
+                        || businessUnitId != null && s.unitsOf(a.getId()).contains(businessUnitId))
+                .min(Comparator.comparing((BankAccountDO a) -> units && s.unitsOf(a.getId()).isEmpty())
+                        .thenComparing(BankAccountDO::getId)).orElse(null);
     }
 
     @Override
@@ -491,7 +546,8 @@ public class BankAccountServiceImpl implements BankAccountService {
     }
 
     /**
-     * 同一组「付款方式 + 币种 + 事业部」只能有一个默认收款账户；每个付款场景只能有一个默认账户。
+     * 同一组「付款方式 + 币种 + 事业部」只能有一个默认收款账户；同一组「付款场景 + 事业部」只能有一个默认付款账户
+     * （事业部财务独立核算，各事业部可以有自己的付款卡，BUS-123）。
      * 「全部事业部」的账户只作兜底：与指定了事业部的账户不算冲突，查找时指定的优先（BUS-119）。
      */
     private void requireNoConflict(BankAccountDO a, Plan plan, Snapshot s) {
@@ -510,19 +566,39 @@ public class BankAccountServiceImpl implements BankAccountService {
                     continue;
                 }
                 List<Integer> ou = s.unitsOf(o.getId());
-                boolean overlap = !units || plan.units().isEmpty() && ou.isEmpty() || plan.units().stream().anyMatch(ou::contains);
-                if (overlap) {
-                    String unit = !units ? "" : " · " + (plan.units().isEmpty() ? (ou.isEmpty() ? "全部事业部" : unitNames.getOrDefault(ou.get(0), ""))
-                            : unitNames.getOrDefault(plan.units().stream().filter(u -> ou.isEmpty() || ou.contains(u)).findFirst().orElse(plan.units().get(0)), ""));
+                if (overlap(units, plan.units(), ou)) {
+                    String unit = units ? " · " + unitName(plan.units(), ou, unitNames) : "";
                     throw new BizException(methodName(m) + " · " + shared.get(0) + unit + " 已由「" + BankAccountService.label(o) + "」设为默认");
                 }
             }
             for (String sc : plan.pay()) {
-                if (s.defaults(o.getId(), PURPOSE_PAY).contains(sc)) {
-                    throw new BizException("「" + SCENARIO_NAMES.get(sc) + "」已由「" + BankAccountService.label(o) + "」设为默认");
+                if (!s.defaults(o.getId(), PURPOSE_PAY).contains(sc)) {
+                    continue;
+                }
+                List<Integer> ou = s.unitsOf(o.getId());
+                if (overlap(units, plan.units(), ou)) {
+                    throw new BizException("「" + SCENARIO_NAMES.get(sc) + "」" + unitText(units, plan.units(), ou, unitNames)
+                            + "已由「" + BankAccountService.label(o) + "」设为默认");
                 }
             }
         }
+    }
+
+    /** 两个账户的适用事业部是否重叠：都是全部事业部，或有共同的事业部；全部事业部与指定事业部不算重叠（只作兜底） */
+    private static boolean overlap(boolean units, List<Integer> mine, List<Integer> other) {
+        return !units || mine.isEmpty() && other.isEmpty() || mine.stream().anyMatch(other::contains);
+    }
+
+    private static String unitName(List<Integer> mine, List<Integer> other, Map<Integer, String> names) {
+        if (mine.isEmpty()) {
+            return other.isEmpty() ? "全部事业部" : names.getOrDefault(other.get(0), "");
+        }
+        return names.getOrDefault(mine.stream().filter(u -> other.isEmpty() || other.contains(u)).findFirst().orElse(mine.get(0)), "");
+    }
+
+    /** 付款冲突提示里的事业部：「（中国制造网事业部）」；未启用事业部时为空 */
+    private static String unitText(boolean units, List<Integer> mine, List<Integer> other, Map<Integer, String> names) {
+        return units ? "（" + unitName(mine, other, names) + "）" : "";
     }
 
     private String methodName(String code) {
@@ -537,7 +613,8 @@ public class BankAccountServiceImpl implements BankAccountService {
 
     private Snapshot snapshot() {
         int t = tenantId();
-        List<BankAccountDO> accounts = mapper.selectList(new LambdaQueryWrapper<BankAccountDO>().eq(BankAccountDO::getTenantId, t));
+        List<BankAccountDO> accounts = mapper.selectList(new LambdaQueryWrapper<BankAccountDO>().eq(BankAccountDO::getTenantId, t)
+                .ne(BankAccountDO::getStatus, STATUS_DELETED));
         Map<Integer, List<FundAccountCurrencyDO>> cur = new HashMap<>();
         currencyMapper.selectList(new LambdaQueryWrapper<FundAccountCurrencyDO>().eq(FundAccountCurrencyDO::getTenantId, t)
                         .orderByAsc(FundAccountCurrencyDO::getId))
@@ -560,7 +637,7 @@ public class BankAccountServiceImpl implements BankAccountService {
 
     private BankAccountDO require(Integer id) {
         BankAccountDO a = id == null ? null : mapper.selectById(id);
-        if (a == null || !Objects.equals(a.getTenantId(), tenantId())) {
+        if (a == null || !Objects.equals(a.getTenantId(), tenantId()) || Objects.equals(a.getStatus(), STATUS_DELETED)) {
             throw new BizException("资金账户不存在");
         }
         return a;

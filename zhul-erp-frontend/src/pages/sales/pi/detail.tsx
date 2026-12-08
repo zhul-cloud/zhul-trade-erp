@@ -1,4 +1,10 @@
-import { history, useAccess, useParams, useSearchParams } from '@umijs/max';
+import {
+  history,
+  Link,
+  useAccess,
+  useParams,
+  useSearchParams,
+} from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   Alert,
@@ -648,12 +654,33 @@ const PiDetail: React.FC = () => {
       apply(res);
       setSentPrompt(undefined);
       message.success(
-        current.editable
-          ? `已发送，Rev.${res.currentVersionNo} 为当前有效版本`
-          : '已记一次发送',
+        current.status === PI_STATUS.CONVERTED && current.editable
+          ? `已发送，订单 ${res.order?.soNo ?? ''} 已按 Rev.${res.currentVersionNo} 同步`
+          : current.editable
+            ? `已发送，Rev.${res.currentVersionNo} 为当前有效版本`
+            : '已记一次发送',
       );
     } catch (e) {
-      message.error(readBizError(e).message);
+      const text = readBizError(e).message;
+      if (current.status === PI_STATUS.CONVERTED && current.editable) {
+        // 修改订单被挡住（型号已下单、已出库）：列出原因，订单不变
+        modal.error({
+          title: '订单里有型号不能这样改',
+          content: (
+            <div style={{ display: 'grid', gap: 8 }}>
+              <span style={{ color: palette.sub }}>
+                Rev.{current.editingVersionNo} 还没有发送，订单不变
+              </span>
+              {text.split('；').map((t) => (
+                <span key={t}>{t}</span>
+              ))}
+            </div>
+          ),
+          okText: '回去修改',
+        });
+      } else {
+        message.error(text);
+      }
     }
   };
 
@@ -669,6 +696,8 @@ const PiDetail: React.FC = () => {
 
   const v = pi.version;
   const revising = editable && pi.currentVersionNo > 0;
+  /** 已转订单的 PI 出了新版本：修改订单，发送后订单同步（openspec sales-order-edit-before-payment） */
+  const orderEdit = editable && pi.status === PI_STATUS.CONVERTED;
   /** 收款操作返回的是默认版本；查看历史版本时按当前查看的版本重新加载，避免页面内容与「正在查看 Rev.n」不一致 */
   const applyReceipt = (res: Pi) => (viewVersion ? load() : apply(res));
   const hasCost = v.items.some((i) => i.costPrice != null);
@@ -872,7 +901,7 @@ const PiDetail: React.FC = () => {
                 onClick: () =>
                   confirmDanger({
                     title: `放弃 Rev.${pi.editingVersionNo}？`,
-                    content: `放弃后回到 Rev.${pi.currentVersionNo}，这次的修改不保留。`,
+                    content: `放弃后回到 Rev.${pi.currentVersionNo}，这次的修改不保留${orderEdit ? '，订单不变' : ''}。`,
                     okText: '放弃',
                     onOk: () =>
                       act(() => piApi.abandon(pi.id), '已放弃这个版本'),
@@ -891,7 +920,11 @@ const PiDetail: React.FC = () => {
       ])}
       <Dropdown menu={sentMenu} trigger={['click']}>
         <Button type="primary" icon={<Send size={16} />}>
-          {revising ? `发送 Rev.${pi.editingVersionNo}` : '标为已发送'}{' '}
+          {orderEdit
+            ? '发送并同步订单'
+            : revising
+              ? `发送 Rev.${pi.editingVersionNo}`
+              : '标为已发送'}{' '}
           <ChevronDown size={14} aria-hidden />
         </Button>
       </Dropdown>
@@ -965,6 +998,21 @@ const PiDetail: React.FC = () => {
           )}
         </>
       )}
+      {pi.status === PI_STATUS.CONVERTED &&
+        pi.order &&
+        (pi.editingVersionNo
+          ? textBtn(
+              `继续修改 Rev.${pi.editingVersionNo}`,
+              <Pencil size={16} />,
+              () => showVersion(),
+            )
+          : !pi.order.editBlock &&
+            textBtn('修改订单（出新版本）', <Pencil size={16} />, () =>
+              act(
+                () => piApi.revise(pi.id),
+                '已生成新版本，改好后发送，订单随之同步',
+              ),
+            ))}
       {pi.status === PI_STATUS.CLOSED && (
         <Button
           type="primary"
@@ -1455,17 +1503,44 @@ const PiDetail: React.FC = () => {
       title: '数量',
       key: 'qty',
       width: 80,
-      render: (_, d) => (
-        <InputNumber
-          size="small"
-          min={1}
-          precision={0}
-          value={d.quantity}
-          onChange={(x) => updateItem(d.id, { quantity: x ?? 0 })}
-          style={{ width: '100%' }}
-          aria-label="数量"
-        />
-      ),
+      render: (_, d) => {
+        const src = itemById.get(d.id) as PiItem;
+        const scope = orderEdit ? src.orderEditScope : undefined;
+        const locked = scope === 0 || scope === 1;
+        const input = (
+          <InputNumber
+            size="small"
+            min={1}
+            precision={0}
+            value={d.quantity}
+            disabled={locked}
+            onChange={(x) => updateItem(d.id, { quantity: x ?? 0 })}
+            style={{ width: '100%' }}
+            aria-label="数量"
+          />
+        );
+        if (!orderEdit) return input;
+        return (
+          <div style={{ display: 'grid', gap: 2 }}>
+            {input}
+            {locked ? (
+              <span style={{ fontSize: 12, color: palette.sub }}>
+                {scope === 1 ? '已下单，只能改单价' : '已出库，不能改'}
+              </span>
+            ) : scope == null ? (
+              <span>
+                <Pill tone="green">新增</Pill>
+              </span>
+            ) : (
+              src.orderQuantity !== d.quantity && (
+                <span style={{ fontSize: 12, color: palette.orange }}>
+                  订单 {src.orderQuantity}
+                </span>
+              )
+            )}
+          </div>
+        );
+      },
     },
     {
       title: '单价',
@@ -1473,10 +1548,15 @@ const PiDetail: React.FC = () => {
       width: 150,
       render: (_, d) => {
         const src = itemById.get(d.id) as PiItem;
+        // 修改订单时对比订单单价，否则对比报价
+        const base =
+          orderEdit && src.orderUnitPrice != null
+            ? src.orderUnitPrice
+            : src.quotedPrice;
         const changed =
-          src.quotedPrice != null &&
+          base != null &&
           d.unitPrice != null &&
-          Math.abs(src.quotedPrice - d.unitPrice) > 0.001;
+          Math.abs(base - d.unitPrice) > 0.001;
         return (
           <div style={{ display: 'grid', gap: 2 }}>
             <InputNumber
@@ -1486,13 +1566,15 @@ const PiDetail: React.FC = () => {
               precision={2}
               value={d.unitPrice}
               status={changed ? 'warning' : undefined}
+              disabled={orderEdit && src.orderEditScope === 0}
               onChange={(x) => updateItem(d.id, { unitPrice: x })}
               style={{ width: '100%' }}
               aria-label="单价"
             />
             {changed && (
               <span style={{ fontSize: 12, color: palette.orange }}>
-                报价 {formatAmount(src.quotedPrice as number, cur)}
+                {orderEdit && src.orderUnitPrice != null ? '订单' : '报价'}{' '}
+                {formatAmount(base as number, cur)}
               </span>
             )}
           </div>
@@ -1592,26 +1674,46 @@ const PiDetail: React.FC = () => {
       title: '',
       key: 'del',
       width: 44,
-      render: (_, d) => (
-        <Tooltip title="移出这张 PI">
-          <Button
-            size="small"
-            type="text"
-            icon={<Trash2 size="1em" />}
-            aria-label="删除型号行"
-            onClick={() => {
-              if (draft.items.length <= 1) {
-                message.warning('PI 至少保留一个型号');
-                return;
+      render: (_, d) => {
+        const scope = orderEdit
+          ? (itemById.get(d.id) as PiItem).orderEditScope
+          : undefined;
+        const locked = scope === 0 || scope === 1;
+        if (locked)
+          return (
+            <ReasonButton
+              size="small"
+              type="text"
+              icon={<Trash2 size="1em" />}
+              aria-label="删除型号行"
+              disabledReason={
+                scope === 1
+                  ? '已向供应商下单，不能删除；不要了请在订单上用部分取消'
+                  : '已出库，不能删除'
               }
-              setDraft({
-                ...draft,
-                items: draft.items.filter((i) => i.id !== d.id),
-              });
-            }}
-          />
-        </Tooltip>
-      ),
+            />
+          );
+        return (
+          <Tooltip title="移出这张 PI">
+            <Button
+              size="small"
+              type="text"
+              icon={<Trash2 size="1em" />}
+              aria-label="删除型号行"
+              onClick={() => {
+                if (draft.items.length <= 1) {
+                  message.warning('PI 至少保留一个型号');
+                  return;
+                }
+                setDraft({
+                  ...draft,
+                  items: draft.items.filter((i) => i.id !== d.id),
+                });
+              }}
+            />
+          </Tooltip>
+        );
+      },
     },
   ];
 
@@ -2629,6 +2731,28 @@ const PiDetail: React.FC = () => {
       showIcon
       style={{ marginBottom: 16 }}
       title={`正在查看 Rev.${v.versionNo}（只读）${v.sentAt ? `，${formatDateTime(v.sentAt).slice(0, 16)} 发送` : ''}`}
+    />
+  ) : orderEdit ? (
+    <Alert
+      type="warning"
+      showIcon
+      icon={<GitBranch size="1em" />}
+      style={{ marginBottom: 16 }}
+      title={
+        <>
+          修改订单{' '}
+          {pi.order && (
+            <Link
+              to={PATHS.order(pi.order.id)}
+              className="zhul-link zhul-link-doc"
+            >
+              {pi.order.soNo}
+            </Link>
+          )}
+          ：发送后订单按 Rev.{pi.editingVersionNo}{' '}
+          同步，订单号不变；放弃则订单不变。已向供应商下单的型号只能改单价
+        </>
+      }
     />
   ) : revising ? (
     <Alert

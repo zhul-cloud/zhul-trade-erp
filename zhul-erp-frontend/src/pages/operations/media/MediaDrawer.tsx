@@ -388,12 +388,10 @@ const ReferencePanel: React.FC<{ brand: string; model: string }> = ({
         .filter((i) => i.canSend && i.kind !== 3)
         .slice(0, MAX_DOWNLOAD);
       if (list.length === 0) return;
-      await downloadAll(
-        await mediaApi.urls(
-          list.map((i) => refOf(i, b, m)),
-          true,
-        ),
-      );
+      const refs = list.map((i) => refOf(i, b, m));
+      if (refs.length > 1)
+        await mediaApi.downloadZip(refs, `素材-${b}-${m}.zip`);
+      else await downloadAll(await mediaApi.urls(refs, true));
     } catch (e) {
       message.error(readBizError(e).message);
     }
@@ -574,12 +572,11 @@ export const MediaDrawer: React.FC<{
     if (!model) return;
     const list = all.filter((i) => selected.has(itemKey(i)));
     try {
-      await downloadAll(
-        await mediaApi.urls(
-          list.map((i) => refOf(i, brand, model)),
-          true,
-        ),
-      );
+      // 一个直接下载，多个打成 zip：浏览器会拦下连续的多个下载，只能下到第一个（BUS-121）
+      const refs = list.map((i) => refOf(i, brand, model));
+      if (refs.length > 1)
+        await mediaApi.downloadZip(refs, `素材-${brand}-${model}.zip`);
+      else await downloadAll(await mediaApi.urls(refs, true));
     } catch (e) {
       message.error(readBizError(e).message);
     }

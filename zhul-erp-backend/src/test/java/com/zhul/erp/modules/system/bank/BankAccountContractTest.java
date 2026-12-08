@@ -13,6 +13,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -120,6 +121,66 @@ class BankAccountContractTest extends TenantContractSupport {
         });
         assertEquals(xtId, picked[0], "指定了该事业部的账户优先");
         assertEquals(allId, picked[1], "其他事业部用「全部事业部」的账户兜底");
+    }
+
+    @Test
+    void payDefault_perBusinessUnit() throws Exception {
+        // BUS-123：兴业个人卡是阿里国际站的私对私付款卡、招行个人卡是制造网的，两个事业部各设默认不冲突
+        jdbc.update("insert into department (tenant_id, pid, name, level, status, is_business_unit) values (?, 0, '阿里国际站', 1, 1, 1)", TENANT_A);
+        jdbc.update("insert into department (tenant_id, pid, name, level, status, is_business_unit) values (?, 0, '中国制造网', 1, 1, 1)", TENANT_A);
+        int ali = jdbc.queryForObject("select min(id) from department where tenant_id = ?", Integer.class, TENANT_A);
+        int mic = jdbc.queryForObject("select max(id) from department where tenant_id = ?", Integer.class, TENANT_A);
+        String a = token("it_bank_admin", TENANT_A);
+        Map<String, Object> cib = personalCard("兴业银行", "622908123456789012", List.of(ali));
+        int cibId = ok(call(json(post(API), write(cib)), a)).path("id").asInt();
+        Map<String, Object> cmb = personalCard("招商银行", "621483123456789012", List.of(mic));
+        int cmbId = ok(call(json(post(API), write(cmb)), a)).path("id").asInt();
+
+        Map<String, Object> dup = personalCard("建设银行", "621700123456789012", List.of(mic));
+        assertEquals("「私对私 · 银行卡」（中国制造网）已由「招商银行 · 张总 ****9012」设为默认",
+                fail(call(json(post(API), write(dup)), a)).path("message").asText(), "同一事业部仍只能有一个默认");
+        dup.put("businessUnitIds", List.of());
+        int allId = ok(call(json(post(API), write(dup)), a)).path("id").asInt();
+
+        Integer[] picked = new Integer[3];
+        com.zhul.erp.framework.tenant.TenantContext.runAs(TENANT_A, () -> {
+            picked[0] = bankAccounts.payDefault("PRIV_BANK", ali).getId();
+            picked[1] = bankAccounts.payDefault("PRIV_BANK", mic).getId();
+            picked[2] = bankAccounts.payDefault("PRIV_BANK", null).getId();
+        });
+        assertEquals(cibId, picked[0]);
+        assertEquals(cmbId, picked[1]);
+        assertEquals(allId, picked[2], "不知道事业部时用「全部事业部」的默认");
+    }
+
+    @Test
+    void delete_onlyUnusedAccounts() throws Exception {
+        // BUS-122：没用过的账户可以删除（标为已删除，不再显示）；有期初或单据的只能停用
+        String a = token("it_bank_admin", TENANT_A);
+        int unused = ok(call(json(post(API), write(company(List.of("CNY"), "工商银行", "6222021234567890"))), a)).path("id").asInt();
+        int opened = ok(call(json(post(API), write(company(List.of("CNY"), "农业银行", "6228481234567890"))), a)).path("id").asInt();
+        jdbc.update("update fin_fund_account_currency set opening_balance = 100 where account_id = ?", opened);
+
+        ok(call(delete(API + "/" + unused), a));
+        JsonNode list = ok(call(get(API), a));
+        assertEquals(1, list.size(), "删除的账户不再显示");
+        assertEquals(2, jdbc.queryForObject("select status from tenant_bank_account where id = ?", Integer.class, unused),
+                "只标为已删除，不物理删除");
+        assertEquals("资金账户不存在", fail(call(delete(API + "/" + unused), a)).path("message").asText());
+        assertEquals("这个账户已被期初余额用过，不能删除，可以停用", fail(call(delete(API + "/" + opened), a)).path("message").asText());
+    }
+
+    private static Map<String, Object> personalCard(String bank, String no, List<Integer> units) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("category", 2);
+        m.put("payChannel", 1);
+        m.put("currencyCodes", List.of("CNY"));
+        m.put("bankName", bank);
+        m.put("accountName", "张总");
+        m.put("accountNo", no);
+        m.put("businessUnitIds", units);
+        m.put("payScenarios", List.of("PRIV_BANK"));
+        return m;
     }
 
     @Test

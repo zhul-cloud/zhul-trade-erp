@@ -303,10 +303,11 @@ class PiContractTest extends SalesContractSupport {
     void convertedCannotRevise_receiptBlocksVoid_draftDeletable() throws Exception {
         long c = customer("ACROBOT", "India");
         long id = ok(createPi(quotationItemIds(quotation(c, 2, "USD", null, FOUR[0])))).path("id").asLong();
-        jdbc.update("update proforma_invoice set status = 3, current_version_no = 1, editing_version_no = null where id = ?", id);
-        jdbc.update("insert into sales_order (tenant_id, so_no, pi_id, customer_id, owner_id, status) values (0, 'SO20261008001', ?, ?, ?, 1)",
+        // 已转订单且客户已付款（待到账）：不能出新版本（openspec sales-order-edit-before-payment）
+        jdbc.update("update proforma_invoice set status = 3, receipt_status = 2, current_version_no = 1, editing_version_no = null where id = ?", id);
+        jdbc.update("insert into sales_order (tenant_id, so_no, pi_id, source, customer_id, owner_id, status) values (0, 'SO20261008001', ?, 1, ?, ?, 1)",
                 id, c, ADMIN_USER);
-        assertEquals("PI 已转成订单 SO20261008001，需要修改请先取消订单",
+        assertEquals("PI 已转成订单 SO20261008001，客户已上传水单，订单不能再改；少要的型号请用部分取消",
                 fail(call(post(PI + "/" + id + "/revise"), admin)).path("message").asText());
 
         long id2 = ok(createPi(quotationItemIds(quotation(c, 2, "USD", null, FOUR[1])))).path("id").asLong();

@@ -438,6 +438,25 @@ class ListingTaskContractTest extends TenantContractSupport {
         assertEquals("这个型号还没有发品素材", fail(call(get(API + "/" + id + "/media/zip"), a)).path("message").asText());
     }
 
+    @Test
+    void mediaLibrary_selectedZip_packsAllSelected() throws Exception {
+        // BUS-121：素材库选中多张「下载选中」打成一个包，浏览器连续下载会被拦下只剩一张
+        storedMedia("L-3", "it-listing/sel-1.png", "营销图.png", 1, "img-1".getBytes(StandardCharsets.UTF_8));
+        storedMedia("L-3", "it-listing/sel-2.png", "营销图.png", 1, "img-2".getBytes(StandardCharsets.UTF_8));
+        storedMedia("L-3", "it-listing/sel-3.png", "细节.png", 1, "img-3".getBytes(StandardCharsets.UTF_8));
+        List<Map<String, Object>> refs = jdbc.queryForList("select id from media_item where tenant_id = ? and model = 'L-3' order by id", Long.class, A)
+                .stream().<Map<String, Object>>map(i -> Map.of("itemId", i, "brand", BRAND, "model", "L-3")).toList();
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/media/zip"))
+                .header("Authorization", "Bearer " + a).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(write(Map.of("refs", refs)))).build();
+        HttpResponse<byte[]> res = HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, res.statusCode(), new String(res.body(), StandardCharsets.UTF_8));
+        Matcher name = Pattern.compile("filename\\*=UTF-8''([^;]+)").matcher(res.headers().firstValue("Content-Disposition").orElse(""));
+        assertTrue(name.find());
+        assertEquals("素材-ITLBrand-L-3.zip", URLDecoder.decode(name.group(1), StandardCharsets.UTF_8));
+        assertEquals(List.of("营销图.png", "营销图 (2).png", "细节.png"), new ArrayList<>(zipEntries(res).keySet()));
+    }
+
     /** 像解压软件一样从文件末尾的目录读：包被截断或后面追加了别的内容（如错误 JSON）时打不开 */
     /** 通过真实端口下载 */
     private HttpResponse<byte[]> download(String path, String token) throws Exception {

@@ -15,7 +15,16 @@ public interface SalesOrderService {
 
     SalesOrderVO convert(Long piId, com.zhul.erp.modules.sales.dto.ConvertOrderRequest req);
 
+    /**
+     * 修改订单（openspec sales-order-edit-before-payment）：已转订单的 PI 新版本发送时，在同一事务内按新版本同步订单，订单号不变。
+     * 调用方已锁 PI 并检查过订单可以修改。
+     */
+    void syncFromPi(com.zhul.erp.modules.sales.entity.ProformaInvoiceDO pi, com.zhul.erp.modules.sales.entity.PiVersionDO v);
+
     SalesOrderVO create(com.zhul.erp.modules.sales.dto.CreateOrderRequest req);
+
+    /** 修改未付款的手动订单：改价、改量、增删型号、改费用（openspec sales-order-edit-before-payment） */
+    SalesOrderVO editManual(Long id, com.zhul.erp.modules.sales.dto.EditOrderRequest req);
 
     /** 在原订单上新建费用订单（只有费用行，不走采购与出运） */
     SalesOrderVO createFeeOrder(Long originalId, com.zhul.erp.modules.sales.dto.CreateFeeOrderRequest req);

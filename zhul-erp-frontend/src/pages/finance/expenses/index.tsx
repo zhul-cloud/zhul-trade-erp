@@ -70,6 +70,7 @@ import {
 import { formatAmount, formatMoney } from '@/utils/format';
 import {
   canPay,
+  coversUnit,
   holds,
   isPersonal,
   PAY_SCENARIO,
@@ -269,14 +270,17 @@ export const ExpenseDrawer: React.FC<{
 
   // 付款账户：账户有费用币种或人民币才能选（只有人民币时按人民币出账，openspec fund-accounts D4）；
   // 私对私只列个人账户，默认「私对私 · 银行卡」的默认账户；账户扣款列全部能付款的账户（含平台）
+  // 归属某个事业部的费用只列适用它的账户、带出它的默认账户；公共费用不限（BUS-123）
+  const payUnit = unit != null && unit !== PUBLIC_UNIT ? unit : undefined;
   const methodAccounts = useMemo(
     () =>
       payAccounts.filter(
         (a) =>
           (holds(a, currency) || holds(a, 'CNY')) &&
+          coversUnit(a, payUnit) &&
           (method === METHOD.DEDUCT || isPersonal(a)),
       ),
-    [payAccounts, currency, method],
+    [payAccounts, currency, method, payUnit],
   );
   useEffect(() => {
     if ((method !== METHOD.PRIVATE && method !== METHOD.DEDUCT) || editing)
@@ -286,12 +290,12 @@ export const ExpenseDrawer: React.FC<{
         ? cur
         : method === METHOD.PRIVATE
           ? (
-              payDefault(methodAccounts, PAY_SCENARIO.PRIV_BANK) ??
+              payDefault(methodAccounts, PAY_SCENARIO.PRIV_BANK, payUnit) ??
               methodAccounts[0]
             )?.id
           : undefined,
     );
-  }, [method, editing, methodAccounts]);
+  }, [method, editing, methodAccounts, payUnit]);
   const balanceText = (a: BankOption) => {
     const cur = holds(a, currency) ? currency : 'CNY';
     const v = balances[`${a.id}:${cur}`];

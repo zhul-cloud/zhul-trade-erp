@@ -55,6 +55,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos from '@/components/DocFields/SourceNos';
+import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -1326,6 +1327,13 @@ const PurchaseOrderDetail: React.FC = () => {
             }}
           />
         )}
+        {/* 表头备注：与其他单据一致用备注卡片，随时可改，已取消的只读（BUS-120）；附件是上面的供应商合同 */}
+        <DocFilesCard
+          remark={po.remark}
+          editable={canEdit && po.status !== PO_STATUS.CANCELLED}
+          onRemark={(text) => poApi.remark(po.id, text)}
+          onChanged={load}
+        />
       </DocColumns>
 
       <Card style={{ marginBottom: 16, padding: 20 }}>
@@ -1589,32 +1597,42 @@ const PurchaseOrderDetail: React.FC = () => {
             ),
           )}
           {editable && (
-            <Button
-              size="small"
-              type="dashed"
-              icon={<Plus size="1em" />}
-              style={{ width: 120 }}
-              onClick={() =>
-                setDraft((d) =>
-                  d
-                    ? {
-                        ...d,
-                        fees: [
-                          ...d.fees,
-                          {
-                            key: ++feeKey,
-                            feeName: '',
-                            feeType: FEE_TYPE.CHARGE,
-                            amount: null,
-                          },
-                        ],
-                      }
-                    : d,
-                )
-              }
-            >
-              添加费用或优惠
-            </Button>
+            // 费用、优惠分两个入口：原来一个按钮默认加「费用」，供应商补偿被当成费用加进合计（UI-143，PO20261205007）
+            <Space>
+              {(
+                [
+                  [FEE_TYPE.CHARGE, '添加费用'],
+                  [FEE_TYPE.DISCOUNT, '添加优惠'],
+                ] as const
+              ).map(([type, label]) => (
+                <Button
+                  key={type}
+                  size="small"
+                  type="dashed"
+                  icon={<Plus size="1em" />}
+                  onClick={() =>
+                    setDraft((d) =>
+                      d
+                        ? {
+                            ...d,
+                            fees: [
+                              ...d.fees,
+                              {
+                                key: ++feeKey,
+                                feeName: '',
+                                feeType: type,
+                                amount: null,
+                              },
+                            ],
+                          }
+                        : d,
+                    )
+                  }
+                >
+                  {label}
+                </Button>
+              ))}
+            </Space>
           )}
         </div>
       </Card>

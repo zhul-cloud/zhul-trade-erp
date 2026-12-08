@@ -161,15 +161,16 @@ const BatchRows: React.FC<{
       width: rowActionsWidth(2),
       fixed: 'right',
       render: (_, b) =>
-        b.free > 0 ? (
+        b.free > 0 || (b.orderReserved ?? 0) > 0 ? (
           <RowActions
             inline={[
-              canOut && {
-                key: 'out',
-                label: '其他出库',
-                icon: <PackageMinus size={18} />,
-                onClick: () => onOutbound(targetOf(row)),
-              },
+              canOut &&
+                b.free > 0 && {
+                  key: 'out',
+                  label: '其他出库',
+                  icon: <PackageMinus size={18} />,
+                  onClick: () => onOutbound(targetOf(row)),
+                },
               canReturn && {
                 key: 'return',
                 label: '退回供应商',

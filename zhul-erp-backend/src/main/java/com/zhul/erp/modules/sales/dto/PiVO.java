@@ -86,6 +86,8 @@ public class PiVO {
         private String soNo;
         private Integer status;
         private LocalDateTime createTime;
+        /** 不能出新版本修改订单的原因；为空表示客户还没付款、可以修改（openspec sales-order-edit-before-payment） */
+        private String editBlock;
     }
 
     @Data

@@ -109,6 +109,8 @@ export interface Payable {
   sourceType: number;
   sourceId: number;
   sourceNo: string;
+  /** 采购订单对应的销售订单都在同一个事业部时为该事业部；登记付款按它带出默认付款账户（BUS-123） */
+  businessUnitId?: number;
   currencyCode: string;
   amount: number;
   exchangeRate: number;

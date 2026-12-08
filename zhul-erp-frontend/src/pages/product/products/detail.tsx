@@ -54,6 +54,8 @@ import {
   useProductContent,
 } from './cards/SeoCard';
 import { SpecCard } from './cards/SpecCard';
+import { MergeDialog } from './MergeDialog';
+import { MergedView } from './MergedView';
 
 const scrollToCard = (anchor: string) => {
   const card = document.getElementById(anchor);
@@ -297,6 +299,7 @@ const DetailInner: React.FC = () => {
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [deleting, runDelete] = useBusy();
   const [unsavedCount, setUnsavedCount] = useState(0);
   const unsaved = useRef(new Map<string, UnsavedEntry>());
@@ -398,10 +401,36 @@ const DetailInner: React.FC = () => {
     );
   }
 
+  if (product.archiveStatus === 3) {
+    return <MergedView product={product} model={model ?? ''} />;
+  }
+
   const c = product.completeness;
   const doneOf = (key: string): boolean | undefined =>
     c?.modules.find((m) => m.key === key)?.done;
   const usage = product.usageCount ?? 0;
+  // 合并：有商品管理权限都能做，不限维护方（商品是各公司共用的，openspec product-merge-archived D5）；只合并已建档商品
+  const moreItems = [
+    ...(access['product:product:edit'] && product.archiveStatus === 2
+      ? [
+          {
+            key: 'merge',
+            label: '合并到其他商品…',
+            onClick: () => setMergeOpen(true),
+          },
+        ]
+      : []),
+    ...(canEdit
+      ? [
+          {
+            key: 'delete',
+            danger: true,
+            label: '删除商品…',
+            onClick: () => setDeleteOpen(true),
+          },
+        ]
+      : []),
+  ];
   const common = { productId: product.id, readOnly, onChanged: load };
 
   return (
@@ -454,26 +483,14 @@ const DetailInner: React.FC = () => {
               </Pill>
             )}
             {canEdit && (
-              <>
-                <Button onClick={toggleStatus}>
-                  {product.status === 1 ? '停用' : '启用'}
-                </Button>
-                <Dropdown
-                  menu={{
-                    items: [
-                      {
-                        key: 'delete',
-                        danger: true,
-                        label: '删除商品…',
-                        onClick: () => setDeleteOpen(true),
-                      },
-                    ],
-                  }}
-                  trigger={['click']}
-                >
-                  <Button aria-label="更多操作">更多</Button>
-                </Dropdown>
-              </>
+              <Button onClick={toggleStatus}>
+                {product.status === 1 ? '停用' : '启用'}
+              </Button>
+            )}
+            {moreItems.length > 0 && (
+              <Dropdown menu={{ items: moreItems }} trigger={['click']}>
+                <Button aria-label="更多操作">更多</Button>
+              </Dropdown>
             )}
           </>
         }
@@ -672,6 +689,17 @@ const DetailInner: React.FC = () => {
           </Button>
         </section>
       )}
+
+      <MergeDialog
+        open={mergeOpen}
+        productId={product.id}
+        model={model ?? ''}
+        onClose={() => setMergeOpen(false)}
+        onMerged={() => {
+          setMergeOpen(false);
+          load();
+        }}
+      />
 
       <Modal
         open={deleteOpen}

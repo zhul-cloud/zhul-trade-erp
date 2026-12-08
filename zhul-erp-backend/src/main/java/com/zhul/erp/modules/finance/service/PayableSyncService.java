@@ -463,6 +463,8 @@ public class PayableSyncService {
                         .eq(PurchaseReturnDO::getStatus,
                                 PurchaseReturnConstants.DONE)
                         .eq(PurchaseReturnDO::getMigrated, 0)
+                        // 重新采购的退款不冲减：订购数量减少已经让应付变少（openspec stock-return-repurchase D2）
+                        .eq(PurchaseReturnDO::getReorder, 0)
                         .isNull(PurchaseReturnDO::getDeletedAt))
                 .stream().map(r -> nz(r.getRefundAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);
     }

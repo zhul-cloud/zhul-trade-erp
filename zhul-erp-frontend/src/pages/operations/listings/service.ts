@@ -10,6 +10,7 @@ import type {
   MarketingPlatform,
   ProductContent,
 } from '@/pages/product/service';
+import { saveZip } from '@/utils/saveZip';
 
 const API = '/api/v1/listing-tasks';
 const quiet = { skipErrorHandler: true } as const;
@@ -206,37 +207,3 @@ export const listingApi = {
 };
 
 export { readBizError } from '@/pages/inquiry/shared/service';
-
-/** 下载打包好的 zip；接口报错时（返回 JSON）抛出业务提示 */
-async function saveZip(
-  url: string,
-  params: Record<string, string>,
-  fallbackName: string,
-) {
-  const res = await request<Blob>(url, {
-    method: 'GET',
-    params,
-    responseType: 'blob',
-    getResponse: true,
-    ...quiet,
-  });
-  const data = res.data as Blob;
-  if (data.type.includes('json')) {
-    const body = JSON.parse(await data.text()) as { message?: string };
-    throw new Error(body.message || '下载失败，请稍后重试');
-  }
-  const disposition =
-    (res.headers as Record<string, string | undefined>)?.[
-      'content-disposition'
-    ] ?? '';
-  const match = /filename\*=UTF-8''([^;]+)/.exec(disposition);
-  const name = match ? decodeURIComponent(match[1]) : fallbackName;
-  const href = window.URL.createObjectURL(data);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.URL.revokeObjectURL(href);
-}

@@ -23,6 +23,8 @@ export const ProductSelect: React.FC<{
   initialOption?: ProductOption;
   status?: 'warning' | 'error';
   'aria-label'?: string;
+  /** 不出现在结果里的商品（如合并时的当前商品） */
+  excludeId?: number;
 }> = ({
   value,
   onChange,
@@ -33,6 +35,7 @@ export const ProductSelect: React.FC<{
   footer,
   modelOnly,
   initialOption,
+  excludeId,
   ...rest
 }) => {
   const [options, setOptions] = useState<ProductOption[]>(
@@ -69,15 +72,17 @@ export const ProductSelect: React.FC<{
 
   const selectOptions = useMemo(
     () =>
-      options.map((o) => ({
-        value: o.id,
-        // 品牌、品类可能为空（未定品牌的商品），空的不拼，避免显示 undefined
-        label: [o.mpnDisplay, o.brandName, o.categoryName]
-          .filter(Boolean)
-          .join(' · '),
-        candidate: !!o.candidate,
-      })),
-    [options],
+      options
+        .filter((o) => o.id !== excludeId)
+        .map((o) => ({
+          value: o.id,
+          // 品牌、品类可能为空（未定品牌的商品），空的不拼，避免显示 undefined
+          label: [o.mpnDisplay, o.brandName, o.categoryName]
+            .filter(Boolean)
+            .join(' · '),
+          candidate: !!o.candidate,
+        })),
+    [options, excludeId],
   );
 
   return (

@@ -63,6 +63,8 @@ public class PayableQueryService {
     private final com.zhul.erp.framework.security.DataScopeResolver dataScopeResolver;
     private final BankAccountMapper bankAccountMapper;
     private final AttachmentService attachments;
+    private final com.zhul.erp.modules.purchase.repository.PurchaseOrderItemMapper poItemMapper;
+    private final com.zhul.erp.modules.sales.repository.SalesOrderMapper salesOrderMapper;
 
     public PageResult<PayableVO> page(PayableQuery q) {
         int size = q.getPageSize() == null ? 20 : Math.min(Math.max(q.getPageSize(), 1), MAX_PAGE_SIZE);
@@ -119,6 +121,7 @@ public class PayableQueryService {
         Map<Long, List<PayableInstallmentDO>> insts = installmentsOf(p.getRecords().stream().map(PayableDO::getId).toList());
         List<PayableVO> rows = p.getRecords().stream().map(d -> toVo(d, insts.getOrDefault(d.getId(), List.of()))).toList();
         fillTerms(rows);
+        fillUnits(rows);
         return PageResult.of(p.getTotal(), rows);
     }
 
@@ -286,7 +289,48 @@ public class PayableQueryService {
                         .thenComparing(PayableDO::getId))
                 .toList();
         Map<Long, List<PayableInstallmentDO>> insts = installmentsOf(list.stream().map(PayableDO::getId).toList());
-        return list.stream().map(p -> toVo(p, insts.getOrDefault(p.getId(), List.of()))).toList();
+        List<PayableVO> rows = list.stream().map(p -> toVo(p, insts.getOrDefault(p.getId(), List.of()))).toList();
+        fillUnits(rows);
+        return rows;
+    }
+
+    /**
+     * 采购订单的应付按对应销售订单认事业部：都属于同一个事业部时填上，跨事业部或没有销售订单时留空（audit BUS-123）。
+     * 登记付款按它带出该事业部的默认付款账户。
+     */
+    private void fillUnits(List<PayableVO> rows) {
+        List<Long> poIds = rows.stream().filter(r -> Objects.equals(r.getSourceType(), FinanceConstants.SOURCE_PURCHASE_ORDER))
+                .map(PayableVO::getSourceId).distinct().toList();
+        if (poIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Set<Long>> soByPo = new HashMap<>();
+        poItemMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.purchase.entity.PurchaseOrderItemDO>()
+                        .select(com.zhul.erp.modules.purchase.entity.PurchaseOrderItemDO::getPoId,
+                                com.zhul.erp.modules.purchase.entity.PurchaseOrderItemDO::getSoId)
+                        .in(com.zhul.erp.modules.purchase.entity.PurchaseOrderItemDO::getPoId, poIds)
+                        .isNotNull(com.zhul.erp.modules.purchase.entity.PurchaseOrderItemDO::getSoId))
+                .forEach(i -> soByPo.computeIfAbsent(i.getPoId(), k -> new java.util.HashSet<>()).add(i.getSoId()));
+        List<Long> soIds = soByPo.values().stream().flatMap(Set::stream).distinct().toList();
+        if (soIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Integer> unitBySo = new HashMap<>();
+        salesOrderMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.sales.entity.SalesOrderDO>()
+                        .select(com.zhul.erp.modules.sales.entity.SalesOrderDO::getId,
+                                com.zhul.erp.modules.sales.entity.SalesOrderDO::getBusinessUnitId)
+                        .in(com.zhul.erp.modules.sales.entity.SalesOrderDO::getId, soIds))
+                .forEach(o -> unitBySo.put(o.getId(), o.getBusinessUnitId()));
+        for (PayableVO r : rows) {
+            if (!Objects.equals(r.getSourceType(), FinanceConstants.SOURCE_PURCHASE_ORDER)) {
+                continue;
+            }
+            Set<Integer> units = soByPo.getOrDefault(r.getSourceId(), Set.of()).stream().map(unitBySo::get)
+                    .collect(Collectors.toSet());
+            if (units.size() == 1 && !units.contains(null)) {
+                r.setBusinessUnitId(units.iterator().next());
+            }
+        }
     }
 
     /** 同一收款方（类型 + 供应商或店铺）、同一币种的应付单（不含已删除） */

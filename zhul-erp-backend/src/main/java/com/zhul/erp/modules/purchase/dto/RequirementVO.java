@@ -52,6 +52,19 @@ public class RequirementVO {
     private java.time.LocalDateTime updateTime;
     private String updateBy;
 
+    /** 库存退回后重新采购的数量（回到这条需求的部分），见 openspec stock-return-repurchase */
+    private List<ReorderRef> reorders;
+
+    @Data
+    public static class ReorderRef {
+        private Long returnId;
+        private String returnNo;
+        private Long poId;
+        private String poNo;
+        private String supplierName;
+        private Integer quantity;
+    }
+
     @Data
     public static class PoRef {
         private Long id;
