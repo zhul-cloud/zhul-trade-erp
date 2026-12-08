@@ -142,7 +142,10 @@ const RegisterModal: React.FC<{
         canReceive(a) && holds(a, 'CNY') && (!bu.enabled || coversUnit(a, u)),
     );
     setAccounts(ok);
-    setAccountId((payDefault(ok, PAY_SCENARIO.FX_IN) ?? ok[0])?.id);
+    setAccountId(
+      (payDefault(ok, PAY_SCENARIO.FX_IN, bu.enabled ? u : undefined) ?? ok[0])
+        ?.id,
+    );
   };
 
   // 换了币种或事业部：转出账户不再适用时换成第一个适用的

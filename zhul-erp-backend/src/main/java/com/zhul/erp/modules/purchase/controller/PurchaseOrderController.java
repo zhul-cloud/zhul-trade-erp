@@ -115,6 +115,14 @@ public class PurchaseOrderController {
         return Result.ok(service.remarkChecked(id));
     }
 
+    /** 表头备注（audit BUS-120） */
+    @PutMapping("/{id}/remark")
+    @PreAuthorize(EDIT)
+    public Result<PurchaseOrderVO> remark(@PathVariable Long id,
+                                          @jakarta.validation.Valid @RequestBody com.zhul.erp.modules.system.doclog.DocRemarkRequest req) {
+        return Result.ok(service.updateRemark(id, req.getRemark()));
+    }
+
     @PostMapping("/{id}/invoice")
     @PreAuthorize(EDIT)
     public Result<PurchaseOrderVO> registerInvoice(@PathVariable Long id, @Valid @RequestBody RegisterInvoiceRequest req) {

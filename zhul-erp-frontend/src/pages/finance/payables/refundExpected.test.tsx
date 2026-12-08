@@ -61,7 +61,7 @@ it('勾选待退款后按待退款筛选，未付下一行显示欠款与待退�
   expect(
     await screen.findByText('待退款 今天', {}, { timeout: 5000 }),
   ).toBeTruthy();
-  expect(screen.getByText('欠款 2,000.00')).toBeTruthy();
+  expect(screen.getByText('供应商欠 2,000.00')).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /更多筛选/ }));
   });

@@ -497,6 +497,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         vo.setPaymentTerms(PaymentTerms.fromJson(p.getPaymentTerms()));
         vo.setPaymentTermsText(PaymentTerms.text(vo.getPaymentTerms()));
         vo.setContractNo(p.getContractNo());
+        vo.setRemark(p.getRemark() == null ? "" : p.getRemark());
         vo.setContractAmount(p.getContractAmount());
         vo.setContractDiff(p.getContractAmount() == null ? null : p.getContractAmount().subtract(p.getTotalAmount()));
         vo.setCancelReason(p.getCancelReason());
@@ -1287,6 +1288,26 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .set(PurchaseOrderItemDO::getUpdateTime, LocalDateTime.now()));
         if (n > 0) {
             logs.add(po.getId(), "核对型号备注", "已与供应商核对 " + n + " 个型号的备注", currentUser.resolve());
+        }
+        return detail(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PurchaseOrderVO updateRemark(Long id, String remark) {
+        PurchaseOrderDO po = lockVisible(id);
+        if (po.getStatus() == PurchaseConstants.PO_CANCELLED) {
+            throw new BizException("采购订单已取消，备注不能再改");
+        }
+        String before = po.getRemark() == null ? "" : po.getRemark();
+        String after = remark == null ? "" : remark.trim();
+        if (after.length() > 500) {
+            throw new BizException("备注最多 500 字");
+        }
+        if (!after.equals(before)) {
+            orderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrderDO>().eq(PurchaseOrderDO::getId, id)
+                    .set(PurchaseOrderDO::getRemark, after).set(PurchaseOrderDO::getUpdateTime, LocalDateTime.now()));
+            logs.add(id, "修改备注", (before.isEmpty() ? "无" : before) + " → " + (after.isEmpty() ? "无" : after), currentUser.resolve());
         }
         return detail(id);
     }

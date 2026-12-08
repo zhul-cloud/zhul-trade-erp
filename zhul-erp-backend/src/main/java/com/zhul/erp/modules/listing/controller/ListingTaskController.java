@@ -46,6 +46,7 @@ public class ListingTaskController {
 
     private final ListingTaskService service;
     private final SiteTaskFlow siteTasks;
+    private final com.zhul.erp.modules.media.support.MediaZip mediaZip;
 
     @PostMapping("/page")
     @PreAuthorize(VIEW)
@@ -119,8 +120,8 @@ public class ListingTaskController {
         return zip(service.taskZip(id, "reference".equals(source)));
     }
 
-    private ResponseEntity<StreamingResponseBody> zip(ListingTaskService.ZipPlan plan) {
-        StreamingResponseBody body = out -> service.writeZip(plan, out);
+    private ResponseEntity<StreamingResponseBody> zip(com.zhul.erp.modules.media.support.MediaZip.Plan plan) {
+        StreamingResponseBody body = out -> mediaZip.write(plan, out);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(plan.fileName(), StandardCharsets.UTF_8).build().toString())

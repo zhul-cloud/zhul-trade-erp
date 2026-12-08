@@ -8,7 +8,7 @@ export const FUND_CATEGORY_NAMES: Record<number, string> = {
   3: '公司',
 };
 
-/** 默认付款场景：一个场景只有一个默认账户 */
+/** 默认付款场景：一个场景在每个事业部只有一个默认账户（BUS-123） */
 export const PAY_SCENARIO = {
   CORP: 'CORP',
   PRIV_BANK: 'PRIV_BANK',
@@ -51,11 +51,13 @@ export const currenciesOf = (a: Account) =>
 export const holds = (a: Account, currency?: string) =>
   !!currency && currenciesOf(a).includes(currency);
 
+const unitIdsOf = (a: Account) =>
+  a.businessUnitIds ?? (a.businessUnitId != null ? [a.businessUnitId] : []);
+
 /** 适用这个事业部：没设适用事业部的账户全部适用 */
 export const coversUnit = (a: Account, unitId?: number) => {
   if (unitId == null) return true;
-  const ids =
-    a.businessUnitIds ?? (a.businessUnitId != null ? [a.businessUnitId] : []);
+  const ids = unitIdsOf(a);
   return ids.length === 0 || ids.includes(unitId);
 };
 
@@ -89,24 +91,44 @@ export const receiveDefault = <T extends BankOption>(
       )
     : undefined;
 
-/** 付款场景的默认账户 */
-export const payDefault = <T extends BankOption>(list: T[], scenario: string) =>
-  list.find((a) => canPay(a) && a.payScenarios?.includes(scenario));
+/**
+ * 付款场景 + 事业部的默认账户：指定了这个事业部的优先，「全部事业部」的兜底（BUS-123）；
+ * 不知道事业部时（没启用事业部、公共费用、跨事业部的付款）先取全部事业部的，没有再取任一个
+ */
+export const payDefault = <T extends BankOption>(
+  list: T[],
+  scenario: string,
+  unitId?: number,
+) => {
+  const hit = list.filter(
+    (a) => canPay(a) && a.payScenarios?.includes(scenario),
+  );
+  return (
+    (unitId != null
+      ? hit.find((a) => unitIdsOf(a).includes(unitId))
+      : undefined) ??
+    hit.find((a) => unitIdsOf(a).length === 0) ??
+    (unitId == null ? hit[0] : undefined)
+  );
+};
 
 /**
  * 付供应商、费用的我方付款账户（spec finance/supplier-payment）：能付款、有付款币种或人民币；
  * 公司对公只列公司账户；私对私银行卡只列个人银行卡，支付宝、微信列同渠道的个人账户与个人银行卡；平台账户不能付供应商。
- * method：1-公司对公、3-私对私；channel：1-银行卡、2-支付宝、3-微信
+ * method：1-公司对公、3-私对私；channel：1-银行卡、2-支付宝、3-微信；
+ * unitId：付款单据所属事业部，有时只列适用这个事业部的账户、带出它的默认账户（BUS-123）
  */
 export const supplierPayAccounts = <T extends BankOption>(
   list: T[],
   method: number,
   channel: number,
   currency?: string,
+  unitId?: number,
 ) => {
   const ok = list.filter(
     (a) =>
       canPay(a) &&
+      coversUnit(a, unitId) &&
       (!currency || holds(a, currency) || holds(a, 'CNY')) &&
       (method === 3 ? isPersonal(a) : isCompany(a)) &&
       (method !== 3 ||
@@ -121,5 +143,5 @@ export const supplierPayAccounts = <T extends BankOption>(
         : channel === 3
           ? PAY_SCENARIO.PRIV_WECHAT
           : PAY_SCENARIO.PRIV_BANK;
-  return { list: ok, preferred: payDefault(ok, scenario) ?? ok[0] };
+  return { list: ok, preferred: payDefault(ok, scenario, unitId) ?? ok[0] };
 };

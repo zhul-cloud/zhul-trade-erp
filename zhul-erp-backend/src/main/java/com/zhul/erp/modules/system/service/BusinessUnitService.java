@@ -421,7 +421,9 @@ public class BusinessUnitService {
                 .eq(PaymentReceiptDO::getTenantId, t).isNull(PaymentReceiptDO::getBusinessUnitId));
         // 资金账户的适用事业部存子表（openspec fund-accounts D2）：还没限定事业部的账户一并归到这个事业部
         List<Integer> unscoped = bankAccountMapper.selectList(new LambdaQueryWrapper<BankAccountDO>().select(BankAccountDO::getId)
-                .eq(BankAccountDO::getTenantId, t).isNull(BankAccountDO::getBusinessUnitId)).stream().map(BankAccountDO::getId).toList();
+                .eq(BankAccountDO::getTenantId, t).isNull(BankAccountDO::getBusinessUnitId)
+                .ne(BankAccountDO::getStatus, com.zhul.erp.modules.system.service.impl.BankAccountServiceImpl.STATUS_DELETED))
+                .stream().map(BankAccountDO::getId).toList();
         bankAccountMapper.update(null, new LambdaUpdateWrapper<BankAccountDO>().set(BankAccountDO::getBusinessUnitId, unitId)
                 .eq(BankAccountDO::getTenantId, t).isNull(BankAccountDO::getBusinessUnitId));
         for (Integer accountId : unscoped) {

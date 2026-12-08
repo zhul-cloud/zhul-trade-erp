@@ -19,6 +19,9 @@ public interface PurchaseOrderService {
     /** 采购核对过下单后更新的型号备注：清除本单所有行的标红（openspec item-remark） */
     PurchaseOrderVO remarkChecked(Long id);
 
+    /** 改表头备注，取消的单也能改；改动记进操作记录 */
+    PurchaseOrderVO updateRemark(Long id, String remark);
+
     PageResult<PurchaseOrderListVO> page(PurchaseOrderPageQuery q);
 
     /** 符合列表条件的张数（含数据权限），口径同 page */

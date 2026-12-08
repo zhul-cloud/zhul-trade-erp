@@ -103,4 +103,6 @@ export const bankAccountApi = {
     send<BankAccount>('PUT', `${API}/${id}`, body),
   setEnabled: (id: number, enabled: boolean) =>
     send<void>('PUT', `${API}/${id}/enabled`, undefined, { enabled }),
+  /** 只能删除没被单据、流水、期初用过的账户；用过的后端报错，提示停用（BUS-122） */
+  remove: (id: number) => send<void>('DELETE', `${API}/${id}`),
 };

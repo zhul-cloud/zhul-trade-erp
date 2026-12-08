@@ -45,14 +45,17 @@ public interface BankAccountService {
 
     void setEnabled(Integer id, boolean enabled);
 
+    /** 删除没被单据、流水、期初用过的账户；用过的报错，只能停用 */
+    void delete(Integer id);
+
     /** PI 的默认收款账户：「银行转账 + 币种 + 事业部」的默认账户，须填了收款信息；没有返回 null */
     BankAccountDO defaultFor(Integer businessUnitId, String currencyCode);
 
     /** 某付款方式、币种、事业部的默认收款账户，没有返回 null */
     BankAccountDO receiveDefault(String methodCode, String currencyCode, Integer businessUnitId);
 
-    /** 某付款场景的默认账户，没有返回 null */
-    BankAccountDO payDefault(String scenario);
+    /** 某付款场景、事业部的默认付款账户（指定事业部的优先，全部事业部的兜底），没有返回 null */
+    BankAccountDO payDefault(String scenario, Integer businessUnitId);
 
     /** 当前租户的启用账户，不存在或已停用时抛业务异常 */
     BankAccountDO requireEnabled(Integer id);
