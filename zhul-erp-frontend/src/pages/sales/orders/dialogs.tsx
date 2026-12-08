@@ -21,6 +21,7 @@ import { Callout } from '@/components/Callout';
 import { MethodCards, RadioDot, WizardSteps } from '@/components/CreateMethod';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
+import { ReasonButton } from '@/components/ReasonButton';
 import { selectionLabels } from '@/components/TableColumns';
 import { ProductSelect } from '@/pages/product/components/ProductSelect';
 import { useCountries } from '@/pages/product/components/useCountries';
@@ -35,6 +36,7 @@ import { liveRequests } from '@/utils/liveRequests';
 import { KIND, Pill, RECEIPT_STATUS, ReceiptStatusPill } from '../components';
 import {
   type CreateOrderLine,
+  type EditScope,
   FEE_COLLECTION,
   type Order,
   type OrderCandidatePi,
@@ -288,6 +290,8 @@ interface Line extends Partial<CreateOrderLine> {
   initial?: ProductOption;
   /** 「再下一单」原订单的型号；没有商品档案时提示先建档 */
   reorderModel?: string;
+  /** 修改订单：原有型号能改什么（0-不能改、1-只能改单价、2-都可以）；新增的为空 */
+  scope?: EditScope | null;
 }
 
 let lineSeq = 0;
@@ -456,7 +460,9 @@ export const CreateOrderDrawer: React.FC<{
   onDone: (order: Order) => void;
   /** 「再下一单」：按选好的型号与费用预填（spec sales/sales-order「再下一单」，先在 ReorderPickModal 里选） */
   reorder?: ReorderDraft;
-}> = ({ open, onClose, onDone, reorder }) => {
+  /** 修改未付款的手动订单：客户、币种、日期不变，改型号与费用（openspec sales-order-edit-before-payment） */
+  edit?: Order;
+}> = ({ open, onClose, onDone, reorder, edit }) => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const { zhOf } = useCountries();
@@ -487,6 +493,45 @@ export const CreateOrderDrawer: React.FC<{
     setFiles([]);
     setRemark('');
     setSource(undefined);
+    if (edit) {
+      setCustomerId(edit.customerId);
+      setCurrency(edit.currencyCode);
+      setLines(
+        edit.items
+          .filter((i) => i.quantity > 0)
+          .map((i) => ({
+            key: ++lineSeq,
+            id: i.id,
+            scope: i.editScope,
+            productId: i.productId ?? undefined,
+            model: i.model,
+            brand: i.brand,
+            category: i.category,
+            initial: i.productId
+              ? {
+                  id: i.productId,
+                  mpnDisplay: i.model,
+                  brandName: i.brand ?? '',
+                  categoryName: i.category ?? '',
+                  productName: '',
+                }
+              : undefined,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            costPrice: i.costPrice ?? null,
+            purchaserId: i.purchaserId ?? null,
+            stockType: i.stockType ?? STOCK.SPOT,
+          })),
+      );
+      setFees(
+        edit.fees.map((f) => ({
+          key: ++feeSeq,
+          feeName: f.feeName,
+          amount: f.amount,
+        })),
+      );
+      return;
+    }
     searchCustomers('')
       .then((list) => setCustomerOptions(toOptions(list)))
       .catch(() => undefined);
@@ -541,7 +586,7 @@ export const CreateOrderDrawer: React.FC<{
         amount: f.amount,
       })),
     );
-  }, [open, reorder]);
+  }, [open, reorder, edit]);
 
   const toOptions = (
     list: {
@@ -578,6 +623,23 @@ export const CreateOrderDrawer: React.FC<{
     if (!customerId || !date) return;
     setBusy(true);
     try {
+      if (edit) {
+        const saved = await orderApi.editManual(edit.id, {
+          items: filled.map((l) => ({
+            id: l.id,
+            productId: l.productId as number,
+            quantity: l.quantity ?? 1,
+            unitPrice: l.unitPrice ?? 0,
+            costPrice: l.costPrice ?? null,
+            purchaserId: l.purchaserId ?? null,
+            stockType: l.stockType,
+          })),
+          fees: toFeeInputs(fees),
+        });
+        message.success(`已修改订单 ${saved.soNo}`);
+        onDone(saved);
+        return;
+      }
       const order = await orderApi.create({
         customerId,
         currencyCode: currency,
@@ -617,7 +679,9 @@ export const CreateOrderDrawer: React.FC<{
       open={open}
       onClose={onClose}
       size="min(1240px, 96vw)"
-      title={source ? '再下一单' : '手动创建订单'}
+      title={
+        edit ? `修改订单 ${edit.soNo}` : source ? '再下一单' : '手动创建订单'
+      }
       footer={
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div>
@@ -634,12 +698,17 @@ export const CreateOrderDrawer: React.FC<{
             loading={busy}
             onClick={submit}
           >
-            创建订单
+            {edit ? '保存修改' : '创建订单'}
           </Button>
         </div>
       }
     >
-      {source ? (
+      {edit ? (
+        <div style={{ color: palette.mute, fontSize: 13, marginBottom: 16 }}>
+          {edit.customerName} · {edit.currencyCode}
+          。客户还没付款，可以改价、改数量、增删型号和费用，保存即生效；已向供应商下单的型号只能改单价。
+        </div>
+      ) : source ? (
         <Callout
           style={{ marginBottom: 16 }}
         >{`已复制 ${source} 的客户、型号、数量、单价和费用，请核对后创建；订单号、销售日期、收款与进度都重新开始。`}</Callout>
@@ -650,6 +719,7 @@ export const CreateOrderDrawer: React.FC<{
         </div>
       )}
       <div
+        hidden={!!edit}
         style={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr) 140px 180px 180px',
@@ -746,6 +816,7 @@ export const CreateOrderDrawer: React.FC<{
           >
             <ProductSelect
               style={{ flex: '1 1 0', minWidth: 220 }}
+              disabled={l.id != null}
               modelOnly
               initialOption={l.initial}
               status={l.reorderModel && !l.productId ? 'warning' : undefined}
@@ -823,6 +894,7 @@ export const CreateOrderDrawer: React.FC<{
               style={{ width: 80 }}
               min={1}
               precision={0}
+              disabled={l.scope === 0 || l.scope === 1}
               value={l.quantity}
               onChange={(v) => patch(l.key, { quantity: v ?? undefined })}
               aria-label="数量"
@@ -831,6 +903,7 @@ export const CreateOrderDrawer: React.FC<{
               style={{ width: 120 }}
               min={0}
               precision={2}
+              disabled={l.scope === 0}
               value={l.unitPrice}
               onChange={(v) => patch(l.key, { unitPrice: v ?? undefined })}
               aria-label="单价"
@@ -870,16 +943,30 @@ export const CreateOrderDrawer: React.FC<{
             >
               {formatAmount(amountOf(l), currency)}
             </b>
-            <Button
-              type="text"
-              size="small"
-              icon={<Trash2 size="1em" />}
-              disabled={lines.length === 1}
-              onClick={() =>
-                setLines((ls) => ls.filter((x) => x.key !== l.key))
-              }
-              aria-label="删除型号"
-            />
+            {l.scope === 0 || l.scope === 1 ? (
+              <ReasonButton
+                type="text"
+                size="small"
+                icon={<Trash2 size="1em" />}
+                disabledReason={
+                  l.scope === 1
+                    ? '已向供应商下单，不能删除；不要了请用部分取消'
+                    : '已出库，不能删除'
+                }
+                aria-label="删除型号"
+              />
+            ) : (
+              <Button
+                type="text"
+                size="small"
+                icon={<Trash2 size="1em" />}
+                disabled={lines.length === 1}
+                onClick={() =>
+                  setLines((ls) => ls.filter((x) => x.key !== l.key))
+                }
+                aria-label="删除型号"
+              />
+            )}
           </div>
         ))}
       </div>
@@ -898,7 +985,7 @@ export const CreateOrderDrawer: React.FC<{
         </div>
         <FeeRowsEditor rows={fees} currency={currency} onChange={setFees} />
       </div>
-      <div style={{ marginTop: 16 }}>
+      <div hidden={!!edit} style={{ marginTop: 16 }}>
         <b style={{ display: 'block' }}>附件</b>
         <div style={{ fontSize: 12, color: palette.mute, margin: '4px 0 8px' }}>
           上传 PI、合同、客户 PO 等资料，建好后在订单详情里也能补传
@@ -919,7 +1006,7 @@ export const CreateOrderDrawer: React.FC<{
           )}
         </div>
       </div>
-      <div style={{ marginTop: 16 }}>
+      <div hidden={!!edit} style={{ marginTop: 16 }}>
         <b style={{ display: 'block', marginBottom: 8 }}>备注</b>
         <Input.TextArea
           rows={2}
@@ -931,10 +1018,12 @@ export const CreateOrderDrawer: React.FC<{
           aria-label="备注"
         />
       </div>
-      <Callout style={{ marginTop: 16 }}>
-        新 /
-        老客户自动判断：这个客户之前有有效订单的记为老客户。汇率取当前系统汇率。
-      </Callout>
+      {!edit && (
+        <Callout style={{ marginTop: 16 }}>
+          新 /
+          老客户自动判断：这个客户之前有有效订单的记为老客户。汇率取当前系统汇率。
+        </Callout>
+      )}
     </Drawer>
   );
 };
