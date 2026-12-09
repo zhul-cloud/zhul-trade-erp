@@ -100,11 +100,16 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     private static final int KEYWORD_LIMIT = 500;
     private static final String LIVE_ITEMS = "FROM purchase_order_item pi WHERE pi.po_id = purchase_order.id AND pi.deleted_at IS NULL";
+    /**
+     * 表头排序白名单。预计发货：「逾期未发」视图默认从早到晚排（2026-12-09 用户决定 7，UI-139 第 8 批）；
+     * 草稿还没有预计发货日期，正序、倒序都排在最后（ISNULL 在前）。
+     */
     private static final Map<String, String> SORTS = Map.of(
             "itemCount", "(SELECT COUNT(*) " + LIVE_ITEMS + ")",
             "totalQuantity", "(SELECT COALESCE(SUM(pi.quantity), 0) " + LIVE_ITEMS + ")",
             "totalAmount", "total_amount_cny",
-            "bargainAmount", "bargain_amount");
+            "bargainAmount", "bargain_amount",
+            "expectedShipDate", "ISNULL(expected_ship_date), expected_ship_date");
 
     private final PurchaseOrderMapper orderMapper;
     private final PurchaseOrderItemMapper itemMapper;

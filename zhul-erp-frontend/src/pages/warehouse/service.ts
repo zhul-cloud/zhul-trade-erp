@@ -538,7 +538,6 @@ export const shootApi = {
     keyword?: string;
     status?: number;
   }) => send<PageResult<ShootTask>>('POST', `${SHOOT}/page`, q),
-  counts: () => get<{ pending: number }>(`${SHOOT}/counts`),
   detail: (id: number) => get<ShootDetail>(`${SHOOT}/${id}`),
   addMedia: (id: number, attachmentId: number) =>
     send<ShootDetail>('POST', `${SHOOT}/${id}/media`, { attachmentId }),

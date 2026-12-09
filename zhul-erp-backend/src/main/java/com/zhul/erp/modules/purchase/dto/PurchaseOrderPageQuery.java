@@ -26,7 +26,7 @@ public class PurchaseOrderPageQuery {
     private String invoiceStatus;
     private LocalDate orderFrom;
     private LocalDate orderTo;
-    /** itemCount / totalQuantity / totalAmount / bargainAmount */
+    /** itemCount / totalQuantity / totalAmount / bargainAmount / expectedShipDate */
     private String sortField;
     /** ascend / descend */
     private String sortOrder;

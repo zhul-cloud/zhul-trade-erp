@@ -565,7 +565,7 @@ const MSG = {
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   statusCount:
-    'StatusSelect 的选项要带数量（count）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
+    'StatusSelect 的每一项都要带数量（count），只给待办状态的数不够（UI-139 第 8 批）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -1776,6 +1776,13 @@ function checkSource(src, rel) {
 
   // 列表筛选即查（用户决定 5）：传了 onSearch 的 FilterCard 要写 instant；状态筛选用 StatusSelect
   if (isPage) {
+    /** 本文件从别处导入的名字（status-count 用：导入的选项常量看不到有没有数量） */
+    const importedNames = new Set();
+    for (const st of sf.statements) {
+      const b = ts.isImportDeclaration(st) && st.importClause?.namedBindings;
+      if (b && ts.isNamedImports(b))
+        for (const e of b.elements) importedNames.add(e.name.text);
+    }
     walk(sf, (n) => {
       const el = ts.isJsxElement(n)
         ? n.openingElement
@@ -1828,11 +1835,24 @@ function checkSource(src, rel) {
             ? opt.initializer.expression
             : undefined;
         // 变量取离用处最近的那一层作用域里的声明（同名变量在别的函数里也有时，不取错）
-        if (expr && ts.isIdentifier(expr)) expr = nearestDecl(el, expr.text);
+        const name = expr && ts.isIdentifier(expr) ? expr.text : undefined;
+        if (name) expr = nearestDecl(el, name);
+        // 从别的文件导入的选项常量看不到有没有数量，同样报出来：写上数量，或写 lint-ui-ignore status-count 说明，
+        // 让例外在 lint 层面可见，不只靠代码注释（UI-139 第 8 批复审：询价看板「全部任务」曾因此漏网）
+        if (!expr && name && importedNames.has(name)) {
+          push(
+            'status-count',
+            'error',
+            MSG.statusCount,
+            lineOf(el.getStart(sf)),
+          );
+          return;
+        }
         // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查。
-        // 至少一项带数量即可：有的页只给待办状态的数量（发货差异「待处理」、拍摄「待拍摄」）
+        // 每一项都要带数量（2026-12-09 用户决定 8，UI-139 第 8 批）：第 7 批只要求至少一项，
+        // 到货差异、售后、退货、实拍任务只给待办状态的数，切到别的状态时看不出有多少
         const objs = optionObjects(expr);
-        if (objs && !objs.some(optionHasCount))
+        if (objs && !objs.every(optionHasCount))
           push(
             'status-count',
             'error',

@@ -9,7 +9,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -96,13 +96,9 @@ const AfterSalesPage: React.FC = () => {
   const [rows, setRows] = useState<AfterSales[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [counts, setCounts] = useState<{
-    open: number;
-    waiting: number;
-    overdue: number;
-    dueSoon: number;
-    closedThisMonth: number;
-  }>();
+  const [counts, setCounts] = useState<{ closedThisMonth: number }>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（含快捷筛选，UI-139 第 8 批） */
+  const [statusCounts, setStatusCounts] = useState<StatusCounts>();
   /** 快捷筛选的数量：按当前除状态外的条件算 */
   const [quickCounts, setQuickCounts] = useState<{
     overdue: number;
@@ -117,7 +113,7 @@ const AfterSalesPage: React.FC = () => {
     const current = latest();
     setLoading(true);
     setError(undefined);
-    // 数量单独取：数量接口失败只是不带数，不让整张表变空
+    // 顶部「本月结案」单独取：取不到只是显示「—」，不让整张表变空
     afterSalesApi
       .counts()
       .then(setCounts)
@@ -140,11 +136,13 @@ const AfterSalesPage: React.FC = () => {
       if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
+      setStatusCounts(res.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      setStatusCounts(undefined);
       setError(readBizError(e).message);
     } finally {
       if (current()) setLoading(false);
@@ -442,20 +440,31 @@ const AfterSalesPage: React.FC = () => {
                   {
                     value: AS_UNCLOSED,
                     label: '未结案',
-                    count: counts && (counts.open ?? 0) + (counts.waiting ?? 0),
+                    count:
+                      statusCounts &&
+                      (statusCounts[AS_STATUS.OPEN] ?? 0) +
+                        (statusCounts[AS_STATUS.WAITING] ?? 0),
                   },
                   {
                     value: AS_STATUS.OPEN,
                     label: '处理中',
-                    count: counts?.open,
+                    count: statusCounts?.[AS_STATUS.OPEN],
                   },
                   {
                     value: AS_STATUS.WAITING,
                     label: '待客户确认',
-                    count: counts?.waiting,
+                    count: statusCounts?.[AS_STATUS.WAITING],
                   },
-                  { value: AS_STATUS.CLOSED, label: '已结案' },
-                  { value: AS_STATUS.CANCELLED, label: '已撤销' },
+                  {
+                    value: AS_STATUS.CLOSED,
+                    label: '已结案',
+                    count: statusCounts?.[AS_STATUS.CLOSED],
+                  },
+                  {
+                    value: AS_STATUS.CANCELLED,
+                    label: '已撤销',
+                    count: statusCounts?.[AS_STATUS.CANCELLED],
+                  },
                 ]}
               />
             </Form.Item>

@@ -3,6 +3,7 @@ package com.zhul.erp.modules.aftersales.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.aftersales.constants.AfterSalesConstants;
 import com.zhul.erp.modules.aftersales.dto.DisposeReturnRequest;
 import com.zhul.erp.modules.aftersales.dto.ReceiveReturnRequest;
@@ -64,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -430,53 +432,65 @@ public class ReturnReceiptService {
 
     // ---------------------------------------------------------------- 查看
 
+    /** 列表带各状态的数量，口径为列表除状态外的同一组条件（UI-139 第 8 批） */
     public PageResult<ReturnReceiptVO> page(ReturnQuery q) {
-        LambdaQueryWrapper<ReturnReceiptDO> w = new LambdaQueryWrapper<ReturnReceiptDO>()
-                .eq(ReturnReceiptDO::getTenantId, PiStore.tenantId())
-                .isNull(ReturnReceiptDO::getDeletedAt);
+        Supplier<LambdaQueryWrapper<ReturnReceiptDO>> conditions = pageConditions(q);
+        Map<Integer, Long> counts = StatusCounts.of(mapper, conditions.get(), ReturnReceiptDO::getStatus);
+        LambdaQueryWrapper<ReturnReceiptDO> w = conditions.get();
         if (q.getStatus() != null) {
             w.eq(ReturnReceiptDO::getStatus, q.getStatus());
-        }
-        if (StringUtils.hasText(q.getKeyword())) {
-            String kw = q.getKeyword().trim();
-            Set<Long> soIds = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>().select(SalesOrderDO::getId)
-                            .eq(SalesOrderDO::getTenantId, PiStore.tenantId()).like(SalesOrderDO::getSoNo, kw).last("LIMIT 200"))
-                    .stream().map(SalesOrderDO::getId).collect(Collectors.toSet());
-            Set<Long> returnIds = returnMapper.selectList(new LambdaQueryWrapper<SalesReturnDO>().select(SalesReturnDO::getId)
-                            .eq(SalesReturnDO::getTenantId, PiStore.tenantId())
-                            .and(x -> x.like(SalesReturnDO::getReturnNo, kw).or().like(SalesReturnDO::getTrackingNo, kw)).last("LIMIT 200"))
-                    .stream().map(SalesReturnDO::getId).collect(Collectors.toSet());
-            Set<Long> asIds = afterSalesMapper.selectList(new LambdaQueryWrapper<AfterSalesDO>().select(AfterSalesDO::getId)
-                            .eq(AfterSalesDO::getTenantId, PiStore.tenantId()).like(AfterSalesDO::getAsNo, kw).last("LIMIT 200"))
-                    .stream().map(AfterSalesDO::getId).collect(Collectors.toSet());
-            Set<Long> byModel = itemMapper.selectList(new LambdaQueryWrapper<ReturnReceiptItemDO>().select(ReturnReceiptItemDO::getReceiptId)
-                            .eq(ReturnReceiptItemDO::getTenantId, PiStore.tenantId()).like(ReturnReceiptItemDO::getModel, kw)
-                            .isNull(ReturnReceiptItemDO::getDeletedAt).last("LIMIT 500"))
-                    .stream().map(ReturnReceiptItemDO::getReceiptId).collect(Collectors.toSet());
-            w.and(x -> {
-                x.like(ReturnReceiptDO::getReceiptNo, kw);
-                if (!soIds.isEmpty()) {
-                    x.or().in(ReturnReceiptDO::getSoId, soIds);
-                }
-                if (!returnIds.isEmpty()) {
-                    x.or().in(ReturnReceiptDO::getSalesReturnId, returnIds);
-                }
-                if (!byModel.isEmpty()) {
-                    x.or().in(ReturnReceiptDO::getId, byModel);
-                }
-                if (!asIds.isEmpty()) {
-                    x.or().in(ReturnReceiptDO::getAfterSalesId, asIds);
-                }
-            });
         }
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = mapper.selectCount(w);
         if (total == 0) {
-            return PageResult.of(0L, List.of());
+            return PageResult.<ReturnReceiptVO>of(0L, List.of()).withStatusCounts(counts);
         }
         w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(mapper.selectList(w), false));
+        return PageResult.of(total, toVos(mapper.selectList(w), false)).withStatusCounts(counts);
+    }
+
+    /** 列表除状态外的条件（租户、关键词），列表与状态计数共用；关键词先查出的 ID 只查一次 */
+    private Supplier<LambdaQueryWrapper<ReturnReceiptDO>> pageConditions(ReturnQuery q) {
+        String kw = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
+        Set<Long> soIds = kw == null ? Set.of() : orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>().select(SalesOrderDO::getId)
+                        .eq(SalesOrderDO::getTenantId, PiStore.tenantId()).like(SalesOrderDO::getSoNo, kw).last("LIMIT 200"))
+                .stream().map(SalesOrderDO::getId).collect(Collectors.toSet());
+        Set<Long> returnIds = kw == null ? Set.of() : returnMapper.selectList(new LambdaQueryWrapper<SalesReturnDO>().select(SalesReturnDO::getId)
+                        .eq(SalesReturnDO::getTenantId, PiStore.tenantId())
+                        .and(x -> x.like(SalesReturnDO::getReturnNo, kw).or().like(SalesReturnDO::getTrackingNo, kw)).last("LIMIT 200"))
+                .stream().map(SalesReturnDO::getId).collect(Collectors.toSet());
+        Set<Long> asIds = kw == null ? Set.of() : afterSalesMapper.selectList(new LambdaQueryWrapper<AfterSalesDO>().select(AfterSalesDO::getId)
+                        .eq(AfterSalesDO::getTenantId, PiStore.tenantId()).like(AfterSalesDO::getAsNo, kw).last("LIMIT 200"))
+                .stream().map(AfterSalesDO::getId).collect(Collectors.toSet());
+        Set<Long> byModel = kw == null ? Set.of() : itemMapper.selectList(new LambdaQueryWrapper<ReturnReceiptItemDO>()
+                        .select(ReturnReceiptItemDO::getReceiptId)
+                        .eq(ReturnReceiptItemDO::getTenantId, PiStore.tenantId()).like(ReturnReceiptItemDO::getModel, kw)
+                        .isNull(ReturnReceiptItemDO::getDeletedAt).last("LIMIT 500"))
+                .stream().map(ReturnReceiptItemDO::getReceiptId).collect(Collectors.toSet());
+        return () -> {
+            LambdaQueryWrapper<ReturnReceiptDO> w = new LambdaQueryWrapper<ReturnReceiptDO>()
+                    .eq(ReturnReceiptDO::getTenantId, PiStore.tenantId())
+                    .isNull(ReturnReceiptDO::getDeletedAt);
+            if (kw != null) {
+                w.and(x -> {
+                    x.like(ReturnReceiptDO::getReceiptNo, kw);
+                    if (!soIds.isEmpty()) {
+                        x.or().in(ReturnReceiptDO::getSoId, soIds);
+                    }
+                    if (!returnIds.isEmpty()) {
+                        x.or().in(ReturnReceiptDO::getSalesReturnId, returnIds);
+                    }
+                    if (!byModel.isEmpty()) {
+                        x.or().in(ReturnReceiptDO::getId, byModel);
+                    }
+                    if (!asIds.isEmpty()) {
+                        x.or().in(ReturnReceiptDO::getAfterSalesId, asIds);
+                    }
+                });
+            }
+            return w;
+        };
     }
 
     public Map<String, Long> counts() {

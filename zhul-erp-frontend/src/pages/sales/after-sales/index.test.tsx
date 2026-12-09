@@ -37,15 +37,13 @@ jest.mock('./service', () => ({
 beforeEach(() => {
   mockSearch = '';
   jest.clearAllMocks();
+  // 状态下拉的数量随列表返回（UI-139 第 8 批）：处理中 3、待客户确认 1、已结案 5
   (afterSalesApi.page as jest.Mock).mockResolvedValue({
     total: 0,
     records: [],
+    statusCounts: { 1: 3, 2: 1, 3: 5 },
   });
   (afterSalesApi.counts as jest.Mock).mockResolvedValue({
-    open: 3,
-    waiting: 1,
-    overdue: 2,
-    dueSoon: 1,
     closedThisMonth: 4,
   });
   // 快捷筛选的数量按当前条件取：逾期 2，逾期或快到期 3
@@ -185,6 +183,8 @@ it('默认按未结案多状态查询，选具体状态时只传 status', async 
   expect(await screen.findByText('未结案 · 4')).toBeTruthy();
 
   fireEvent.mouseDown(screen.getByLabelText('状态'));
+  // 每一项都带数量，已结案的也给（UI-139 第 8 批）
+  expect(await screen.findByText('已结案 · 5')).toBeTruthy();
   fireEvent.click(await screen.findByText('待客户确认 · 1'));
   await waitFor(() =>
     expect(lastQuery()).toMatchObject({ status: AS_STATUS.WAITING }),
