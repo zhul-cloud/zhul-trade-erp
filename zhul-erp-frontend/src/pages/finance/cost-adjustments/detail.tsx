@@ -216,14 +216,14 @@ const CostAdjustDetail: React.FC = () => {
     },
   ];
 
-  // 带正负号的人民币，按个人涨跌色设置着色（与 SignedMoney 一致，D65）；0 为次要色 CNY 0.00
-  const signed = (v?: number) => {
+  // 带正负号的人民币；分项用正文色，只有合计按个人涨跌色设置着色（用户 2026-12-09 决定，对比图 R57）；0 为次要色 CNY 0.00
+  const signed = (v?: number, result = false) => {
     const n = Number(v ?? 0);
     return {
       value: n,
       currency: 'CNY',
       signed: true,
-      color: n === 0 ? palette.mute : deltaOf(n),
+      color: n === 0 ? palette.mute : result ? deltaOf(n) : undefined,
     };
   };
   const main = (
@@ -247,7 +247,7 @@ const CostAdjustDetail: React.FC = () => {
               ...signed(r.cogsAmount),
             },
             { op: '+', label: '其他出库调整', ...signed(r.otherAmount) },
-            { op: '=', label: '合计', ...signed(r.totalAmount) },
+            { op: '=', label: '合计', ...signed(r.totalAmount, true) },
           ]}
         />
       </Card>
