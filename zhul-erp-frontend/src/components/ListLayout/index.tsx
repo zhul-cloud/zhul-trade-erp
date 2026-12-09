@@ -1406,6 +1406,8 @@ export const QuickFilters: React.FC<{
   value: string[];
   onChange: (value: string[]) => void;
   label?: string;
+  /** 放在已有字段标题的表单里时不再显示可见标签，只留给读屏 */
+  hideLabel?: boolean;
   /** 工作队列：数量为 0 也写出来（用户决定 7） */
   queue?: boolean;
   /**
@@ -1413,7 +1415,15 @@ export const QuickFilters: React.FC<{
    * 看不看状态，用户从数字上看不出来，有数量的都写
    */
   help?: React.ReactNode;
-}> = ({ options, value, onChange, label = '快捷筛选', queue, help }) => {
+}> = ({
+  options,
+  value,
+  onChange,
+  label = '快捷筛选',
+  hideLabel,
+  queue,
+  help,
+}) => {
   const { palette } = useAppTheme();
   return (
     <fieldset
@@ -1429,13 +1439,15 @@ export const QuickFilters: React.FC<{
       }}
     >
       <legend className="zhul-sr-only">{label}</legend>
-      <span
-        aria-hidden
-        className="zhul-quick-label"
-        style={{ fontSize: 13, color: palette.mute }}
-      >
-        {label}
-      </span>
+      {!hideLabel && (
+        <span
+          aria-hidden
+          className="zhul-quick-label"
+          style={{ fontSize: 13, color: palette.mute }}
+        >
+          {label}
+        </span>
+      )}
       {help && <HelpTip title={help} heading={label} />}
       {options.map((o) => {
         const on = value.includes(o.value);

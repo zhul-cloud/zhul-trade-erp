@@ -28,12 +28,15 @@ describe('统计期间（UI-139 C4）', () => {
   });
 
   it('统计页的快捷期间统一为当月、上个月、近半年；今天、近 7 天等认作自定义', () => {
+    // 固定在月中：每月 7 号「近 7 天」正好是 1–7 号，与当月重合，用真实日期会在那天失败
+    jest.useFakeTimers({ now: new Date(2026, 11, 15, 10) });
     expect(matchPreset(presetRange('lastMonth'))).toBe('lastMonth');
     expect(matchPreset(presetRange('halfYear'))).toBe('halfYear');
     expect(matchPreset(presetRange('week'))).toBe(
       // 1 号时近 7 天跨月，不会和当月重合；其余日子也不是统一的快捷期间
       'custom',
     );
+    jest.useRealTimers();
   });
 
   it('外部改了期间（空态里点「看上个月」），快捷期间跟着选中', () => {

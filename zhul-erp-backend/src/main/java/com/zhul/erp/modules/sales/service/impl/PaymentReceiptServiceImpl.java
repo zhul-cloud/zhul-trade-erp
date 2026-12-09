@@ -44,7 +44,6 @@ import com.zhul.erp.modules.sales.support.ReceiptMoney;
 import com.zhul.erp.modules.sales.support.ReceiptRows;
 import com.zhul.erp.modules.sales.support.PiSummary;
 import com.zhul.erp.modules.system.entity.BankAccountDO;
-import com.zhul.erp.modules.system.repository.BankAccountMapper;
 import com.zhul.erp.modules.system.entity.SysConfigDO;
 import com.zhul.erp.modules.system.repository.SysConfigMapper;
 import com.zhul.erp.modules.system.service.BankAccountService;
@@ -82,7 +81,6 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private static final String CNY = "CNY";
     private static final Set<Integer> RECEIVABLE = Set.of(SalesConstants.PI_SENT, SalesConstants.PI_CONVERTED);
 
-    private final BankAccountMapper bankAccountMapper;
     private final ReceiptDocs receiptDocs;
     private final PaymentReceiptMapper receiptMapper;
     private final com.zhul.erp.modules.inventory.service.InventoryPeriods periods;
@@ -91,6 +89,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     private final PiSummary summary;
     private final PiService piService;
     private final BankAccountService bankAccountService;
+    private final com.zhul.erp.modules.finance.support.FundPosting fundPosting;
+    private final com.zhul.erp.modules.finance.support.FundLedger fundLedger;
     private final FileStorageService fileStorage;
     private final CurrentUserResolver currentUser;
     private final LogService logService;
@@ -346,11 +346,12 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             throw new BizException("到账金额需要大于 0");
         }
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
-        BankAccountDO bank = bankAccountService.requireBank(req.getBankAccountId());
-        // 外币单据可以用人民币账户收款（openspec rmb-wallet-receipt）：amount 是抵扣金额，另填实收人民币
-        boolean rmb = !CNY.equals(o.currency()) && CNY.equals(bank.getCurrencyCode());
-        if (!rmb && !bank.getCurrencyCode().equals(o.currency())) {
-            throw new BizException("收款账户币种（" + bank.getCurrencyCode() + "）与" + o.label() + "币种（" + o.currency() + "）不同");
+        BankAccountDO bank = bankAccountService.requireReceive(req.getBankAccountId(), null);
+        // 外币单据可以用人民币账户收款（openspec rmb-wallet-receipt）：账户没有单据币种、有人民币时，amount 是抵扣金额，另填实收人民币
+        boolean own = bankAccountService.supports(bank.getId(), o.currency());
+        boolean rmb = !own && !CNY.equals(o.currency()) && bankAccountService.supports(bank.getId(), CNY);
+        if (!own && !rmb) {
+            throw new BizException("「" + BankAccountService.label(bank) + "」没有" + o.label().trim() + "的币种 " + o.currency() + "，请换一个账户");
         }
         if (rmb && (req.getReceivedAmount() == null || req.getReceivedAmount().setScale(2, RoundingMode.HALF_UP).signum() <= 0)) {
             throw new BizException("请填写实收人民币");
@@ -386,7 +387,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setFeeDiff(feeDiff);
         r.setReceiptDate(req.getReceiptDate());
         r.setBankAccountId(bank.getId());
-        r.setBuMismatch(mismatch(bank.getBusinessUnitId(), o.unitId()));
+        r.setBuMismatch(mismatch(bank.getId(), o.unitId()));
         r.setSlipId(req.getSlipId());
         r.setFileKeys("[]");
         r.setNote(trim(req.getNote(), 300));
@@ -396,6 +397,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         receiptDocs.number(r);
         periods.requireMoneyOpen(r.getReceiptDate(), "登记");
         receiptMapper.insert(r);
+        fundPosting.receipt(r, o.no());
         receiptDocs.log(r, "登记", "确认到账 " + o.no() + "：" + ReceiptDocs.money(r) + (slip == null ? "" : "，对应 " + slip.getReceiptDate() + " 的水单"));
         refresh(o);
         notifyReceived(o, r);
@@ -407,7 +409,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         after2.put("netAmountCny", r.getNetAmountCny());
         after2.put("paymentMethod", method.name());
         after2.put("feeDiff", feeDiff);
-        after2.put("bank", bank.getBankName() + " " + BankAccountService.mask(bank.getAccountNo()));
+        after2.put("bank", BankAccountService.label(bank));
         after2.put("receiptStatus", SalesConstants.RECEIPT_STATUS_NAMES.get(o.receiptStatus()));
         logService.recordOperateLog(o.menu(), "登记到账", null, after2);
     }
@@ -454,6 +456,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setVoidReason(trim(why, 200));
         r.setVoidedAt(java.time.LocalDateTime.now());
         receiptMapper.updateById(r);
+        fundPosting.voidReceipt(r, r.getVoidReason());
         receiptDocs.log(r, "作废", r.getVoidReason());
         refresh(o);
         logService.recordOperateLog(o.menu(), "作废到账",
@@ -527,7 +530,22 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             String other = ownerNo(dup);
             throw new BizException("平台订单号 " + orderNo + " 已登记过" + (other == null ? "" : "（" + other + "）"));
         }
-        BankAccountDO account = bankAccountService.requirePlatform(req.getBankAccountId(), method.code(), method.name(), o.currency());
+        // 平台收款不用选账户：按「付款方式 + 币种 + 事业部」取默认账户（openspec fund-accounts D3）；
+        // 找不到时，起算日之后拦截，起算日之前或还没设起算日照旧不挂账户（D8，v1.74.0 漏了这一条，平台收款全被拦）
+        BankAccountDO account;
+        if (req.getBankAccountId() != null) {
+            account = bankAccountService.requireReceive(req.getBankAccountId(), o.currency());
+            // 指定账户时须是平台账户；绑定了收款平台的，平台要一致（BUS-115）
+            if (!BankAccountService.isPlatform(account)
+                    || StringUtils.hasText(account.getPlatformMethod()) && !method.code().equals(account.getPlatformMethod())) {
+                throw new BizException("收款账户需要是「" + method.name() + "」的平台账户");
+            }
+        } else {
+            account = bankAccountService.receiveDefault(method.code(), o.currency(), o.unitId());
+            if (account == null && fundLedger.active(req.getReceiptDate())) {
+                throw new BizException("「" + method.name() + "」的 " + o.currency() + " 还没有默认收款账户，请财务在「资金账户」里设置");
+            }
+        }
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
         PaymentReceiptDO r = new PaymentReceiptDO();
         r.setTenantId(o.tenantId());
@@ -535,7 +553,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setKind(SalesConstants.KIND_RECEIPT);
         r.setCurrencyCode(o.currency());
         setMethod(r, method);
-        r.setBankAccountId(account.getId());
+        r.setBankAccountId(account == null ? null : account.getId());
         r.setPlatformOrderNo(orderNo);
         ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.estimate(o.unitId(), o.currency()));
         r.setFeeDiff(BigDecimal.ZERO);
@@ -548,7 +566,9 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setOperatorId(currentUserId());
         receiptDocs.number(r);
         periods.requireMoneyOpen(r.getReceiptDate(), "登记");
+        r.setBuMismatch(mismatch(account == null ? null : account.getId(), o.unitId()));
         receiptMapper.insert(r);
+        fundPosting.receipt(r, o.no());
         receiptDocs.log(r, "登记", "平台收款 " + o.no() + "：" + ReceiptDocs.money(r) + "，平台订单号 " + orderNo);
         refresh(o);
         notifyReceived(o, r);
@@ -631,8 +651,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         }
         o.bind(r);
         if (r.getBankAccountId() != null) {
-            BankAccountDO bank = bankAccountMapper.selectById(r.getBankAccountId());
-            r.setBuMismatch(mismatch(bank == null ? null : bank.getBusinessUnitId(), o.unitId()));
+            r.setBuMismatch(mismatch(r.getBankAccountId(), o.unitId()));
         }
         String before = ReceiptDocs.money(r);
         if (rmb) {
@@ -645,6 +664,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setClaimedBy(currentUserId());
         r.setClaimedAt(LocalDateTime.now());
         receiptMapper.updateById(r);
+        fundPosting.retagReceipt(r);
         receiptDocs.log(r, "认领", "认领到 " + o.no() + (rmb ? "，" + before + " 按人民币收款抵扣 "
                 + MoneyText.of(o.currency(), r.getAmount()) + "，折合汇率 " + r.getExchangeRate().toPlainString() : ""));
         refresh(o);
@@ -1009,9 +1029,9 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         }
     }
 
-    /** 收款账户与订单不属于同一事业部（公司没有事业部时都为空，不算不一致） */
-    private static int mismatch(Integer accountUnit, Integer orderUnit) {
-        return accountUnit != null && orderUnit != null && !accountUnit.equals(orderUnit) ? 1 : 0;
+    /** 收款账户不适用订单的事业部（公司没有事业部、账户适用全部事业部时不算不一致） */
+    private int mismatch(Integer accountId, Integer orderUnit) {
+        return accountId != null && !bankAccountService.covers(accountId, orderUnit) ? 1 : 0;
     }
 
     private PaymentReceiptDO record(Owner o, Long id, int kind) {

@@ -248,7 +248,7 @@ export const CompleteModal: React.FC<{
   const [payable, setPayable] = useState<Payable | null>();
   const [busy, setBusy] = useState(false);
   // 售后退货、库存退回：登记供应商退款或抵扣，冲减应付
-  const afterSales = creditsPayable(data?.sourceType);
+  const afterSales = creditsPayable(data?.sourceType, data?.reorder);
   useEffect(() => {
     if (!data) return;
     setDate(dayjs());
@@ -320,6 +320,12 @@ export const CompleteModal: React.FC<{
           />
           {errs.error('date')}
         </div>
+        {data.reorder && (
+          <div style={{ color: palette.mute, fontSize: 13 }}>
+            重新采购：{data.poNo}{' '}
+            的应付已随订购数量减少，供应商的退款在应付管理登记
+          </div>
+        )}
         {afterSales && (
           <>
             <div>

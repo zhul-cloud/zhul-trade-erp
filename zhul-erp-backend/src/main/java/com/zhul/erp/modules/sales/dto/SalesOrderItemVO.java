@@ -20,6 +20,8 @@ public class SalesOrderItemVO extends PiItemVO {
     private Integer cancelledQuantity;
     /** 最多还能部分取消的数量 = 剩余数量 − 已出库（含出库中、已交货代、已出运） */
     private Integer cancellableQty;
+    /** 订单可以修改时，这个型号能改什么（OrderEditScope：0-不能改、1-只能改单价、2-价格数量删除都可以）；订单不能修改时为空 */
+    private Integer editScope;
     /** 已出库（出库中、已交货代、已出运）的数量 */
     private Integer outboundQty;
     private String progressCode;

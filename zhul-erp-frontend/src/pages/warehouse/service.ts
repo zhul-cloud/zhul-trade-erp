@@ -73,7 +73,9 @@ export type OwnerType =
   | 'FX_SETTLEMENT'
   | 'PART_TIME'
   | 'OTHER_OUTBOUND'
-  | 'COST_ADJUST';
+  | 'COST_ADJUST'
+  | 'FUND_TRANSFER'
+  | 'FUND_RECONCILE';
 
 export interface ShipmentItem {
   id: number;

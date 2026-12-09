@@ -9,9 +9,11 @@ import com.zhul.erp.modules.media.dto.MediaItemVO;
 import com.zhul.erp.modules.media.dto.MediaModelQuery;
 import com.zhul.erp.modules.media.dto.MediaModelVO;
 import com.zhul.erp.modules.media.dto.MediaReferenceVO;
+import com.zhul.erp.modules.media.dto.MediaRef;
 import com.zhul.erp.modules.media.dto.MediaUrlRequest;
 import com.zhul.erp.modules.media.service.MediaLibraryService;
 import com.zhul.erp.modules.media.service.MediaReferenceService;
+import com.zhul.erp.modules.media.support.MediaZip;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,6 +40,7 @@ public class MediaLibraryController {
 
     private final MediaLibraryService service;
     private final MediaReferenceService references;
+    private final MediaZip mediaZip;
 
     @PostMapping("/models/page")
     @PreAuthorize(VIEW)
@@ -63,6 +66,23 @@ public class MediaLibraryController {
     @PreAuthorize(VIEW)
     public Result<List<FileLink>> urls(@Valid @RequestBody MediaUrlRequest req) {
         return Result.ok(service.links(req.getRefs(), req.isDownload()));
+    }
+
+    /** 选中的可发客户素材打成一个 zip 下载（浏览器会拦下连续的多个下载，只能下到一个，audit BUS-121） */
+    @PostMapping("/zip")
+    @PreAuthorize(VIEW)
+    public org.springframework.http.ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> zip(
+            @Valid @RequestBody MediaUrlRequest req) {
+        MediaRef first = req.getRefs().get(0);
+        String base = "素材-" + (first.getBrand() == null || first.getBrand().isBlank() ? "" : first.getBrand().trim() + "-")
+                + (first.getModel() == null ? "" : first.getModel().trim());
+        MediaZip.Plan plan = mediaZip.plan(req.getRefs(), base);
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment()
+                                .filename(plan.fileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .contentType(org.springframework.http.MediaType.parseMediaType("application/zip"))
+                .body(out -> mediaZip.write(plan, out));
     }
 
     @PostMapping("/flags")

@@ -48,7 +48,14 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
 import { attrTone } from '@/theme/palette';
 import { formatAmount, formatMoney, formatRate } from '@/utils/format';
+import {
+  canReceive,
+  holds,
+  receiveDefault,
+  supplierPayAccounts,
+} from '@/utils/fundAccount';
 import { liveRequests } from '@/utils/liveRequests';
+import { commonUnit } from './batch';
 import { DueNowHint, dueNowOf } from './dueNow';
 import {
   MethodHint,
@@ -501,21 +508,19 @@ export const RegisterPaymentDrawer: React.FC<{
       : 0;
   const withDiscount = discountOn && discountAmount > 0;
   const balanced = allocTotal === target && target > 0;
-  // 公司对公选对公账户，私对私选对私账户（收款账户里的账户类型）；私对私再按付款渠道选：
-  // 银行卡付款只能选银行账户，支付宝、微信付款可选同渠道余额账户或对私银行卡（audit BUS-096）
+  // 公司对公只列公司账户，私对私只列个人账户；私对私再按付款渠道选：银行卡付款只能选个人银行卡，
+  // 支付宝、微信付款可选同渠道账户或个人银行卡（audit BUS-096）；平台账户不能付供应商（openspec fund-accounts）
   const channel = method === METHOD.PRIVATE ? payChannel : PAY_CHANNEL.BANK;
   const wallet = channel !== PAY_CHANNEL.BANK;
-  const currencyAccounts = useMemo(
-    () =>
-      accounts.filter((a) => {
-        const own = a.payChannel ?? PAY_CHANNEL.BANK;
-        return (
-          a.currencyCode === currency &&
-          (a.accountType === 2) === (method === METHOD.PRIVATE) &&
-          (own === channel || (wallet && own === PAY_CHANNEL.BANK))
-        );
-      }),
-    [accounts, currency, method, channel, wallet],
+  // 付款单据的事业部：已分配的应付单都在同一个事业部时按它列账户、带出默认账户；还没分配时看入口那张（BUS-123）
+  const payUnit = commonUnit(
+    allocated.length > 0
+      ? rows.filter((r) => (alloc[r.id] ?? 0) > 0)
+      : rows.filter((r) => r.id === anchor),
+  );
+  const { list: currencyAccounts, preferred } = useMemo(
+    () => supplierPayAccounts(accounts, method, channel, currency, payUnit),
+    [accounts, currency, method, channel, payUnit],
   );
 
   // 对方账户按付款方式过滤：换方式后原选择不在范围内时改选默认账户
@@ -535,10 +540,8 @@ export const RegisterPaymentDrawer: React.FC<{
   useEffect(() => {
     if (method === METHOD.ADVANCE) return;
     if (accountId && currencyAccounts.some((a) => a.id === accountId)) return;
-    setAccountId(
-      (currencyAccounts.find((a) => a.isDefault) ?? currencyAccounts[0])?.id,
-    );
-  }, [method, accountId, currencyAccounts]);
+    setAccountId(preferred?.id);
+  }, [method, accountId, currencyAccounts, preferred]);
 
   const refill = (next: number, nextCredits = credits) => {
     const extra = Object.values(nextCredits).reduce((s, v) => s + (v || 0), 0);
@@ -701,7 +704,7 @@ export const RegisterPaymentDrawer: React.FC<{
               value={payees.find((p) => p.anchorId === anchor)?.key}
               options={payees.map((p) => ({
                 value: p.key,
-                label: `${p.payeeName}（${p.currencyCode}）未付 ${formatAmount(p.unpaid, p.currencyCode)}${p.credit > 0 ? `，欠款 ${formatAmount(p.credit, p.currencyCode)}` : ''}`,
+                label: `${p.payeeName}（${p.currencyCode}）未付 ${formatAmount(p.unpaid, p.currencyCode)}${p.credit > 0 ? `，供应商欠 ${formatAmount(p.credit, p.currencyCode)}` : ''}`,
               }))}
               onChange={(k) =>
                 setAnchor(payees.find((p) => p.key === k)?.anchorId)
@@ -835,7 +838,7 @@ export const RegisterPaymentDrawer: React.FC<{
             <Field
               label={
                 method === METHOD.PRIVATE
-                  ? `我方付款账户（对私${wallet ? ` · ${PAY_CHANNEL_NAMES[channel]}` : ''}）`
+                  ? `我方付款账户（个人${wallet ? ` · ${PAY_CHANNEL_NAMES[channel]}` : ''}）`
                   : '我方付款账户'
               }
               required
@@ -849,9 +852,22 @@ export const RegisterPaymentDrawer: React.FC<{
                 placeholder={`选择 ${currency} 账户`}
                 options={currencyAccounts.map((a) => ({
                   value: a.id,
-                  label: <BankAccountLabel account={a} name />,
+                  label: (
+                    <BankAccountLabel
+                      account={a}
+                      name
+                      hint={[
+                        a.id === preferred?.id && a.payScenarios?.length
+                          ? '默认'
+                          : '',
+                        holds(a, currency) ? '' : '按人民币付',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    />
+                  ),
                 }))}
-                notFoundContent={`没有${method === METHOD.PRIVATE ? `对私${wallet ? `银行卡或${PAY_CHANNEL_NAMES[channel]}` : ''}` : '对公'}的 ${currency} 账户，请先在「收款账户」里添加`}
+                notFoundContent={`没有能付 ${currency} 的${method === METHOD.PRIVATE ? `个人${wallet ? `银行卡或${PAY_CHANNEL_NAMES[channel]}` : '银行卡'}` : '公司'}账户，请先在「资金账户」里添加`}
               />
               {errs.error('account')}
             </Field>
@@ -951,7 +967,7 @@ export const RegisterPaymentDrawer: React.FC<{
           <Callout>
             <div
               style={{ fontWeight: 600, color: palette.ink }}
-            >{`这家收款方有欠款 ${formatAmount(
+            >{`这家收款方欠我们 ${formatAmount(
               creditRows.reduce((s, r) => s + r.creditAmount, 0),
               currency,
             )}，可以抵扣`}</div>
@@ -973,7 +989,7 @@ export const RegisterPaymentDrawer: React.FC<{
                         refill(amount ?? 0, next);
                       }}
                     >
-                      {r.payableNo}（{r.sourceNo}）欠款{' '}
+                      {r.payableNo}（{r.sourceNo}）供应商欠{' '}
                       {formatAmount(r.creditAmount, currency)}
                     </Checkbox>
                     {!!credits[r.id] && (
@@ -1102,11 +1118,20 @@ export const RefundModal: React.FC<{
     bankOptionsApi
       .options()
       .then((list) => {
+        // 供应商退回的钱进哪个账户：能收款、有这个币种或人民币
         const ok = list.filter(
-          (a) => a.enabled && a.currencyCode === payable.currencyCode,
+          (a) =>
+            canReceive(a) &&
+            (holds(a, payable.currencyCode) || holds(a, 'CNY')),
         );
         setAccounts(ok);
-        setAccountId((ok.find((a) => a.isDefault) ?? ok[0])?.id);
+        setAccountId(
+          (
+            receiveDefault(ok, 'TT', payable.currencyCode) ??
+            ok.find((a) => holds(a, payable.currencyCode)) ??
+            ok[0]
+          )?.id,
+        );
       })
       .catch(() => setAccounts([]));
   }, [payable]);
@@ -1155,7 +1180,7 @@ export const RefundModal: React.FC<{
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
         <Field
-          label={`退款金额（${currency}，欠款 ${formatAmount(payable?.creditAmount, currency)}）`}
+          label={`退款金额（${currency}，供应商欠 ${formatAmount(payable?.creditAmount, currency)}）`}
           required
         >
           <InputNumber<number>

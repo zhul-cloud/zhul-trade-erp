@@ -25,6 +25,8 @@ public class PayableVO {
     private Integer sourceType;
     private Long sourceId;
     private String sourceNo;
+    /** 采购订单对应的销售订单都属于同一个事业部时为该事业部，否则为空；登记付款按它带出默认付款账户（audit BUS-123） */
+    private Integer businessUnitId;
     private String currencyCode;
     private BigDecimal amount;
     private BigDecimal exchangeRate;

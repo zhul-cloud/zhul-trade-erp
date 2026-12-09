@@ -220,9 +220,14 @@ public class PiDefaults {
     }
 
     public static BankSnapshotDTO bankSnapshot(BankAccountDO a) {
+        return bankSnapshot(a, a.getCurrencyCode());
+    }
+
+    /** 收款信息快照；多币种账户记 PI 的币种 */
+    public static BankSnapshotDTO bankSnapshot(BankAccountDO a, String currencyCode) {
         BankSnapshotDTO b = new BankSnapshotDTO();
         b.setId(a.getId());
-        b.setCurrencyCode(a.getCurrencyCode());
+        b.setCurrencyCode(currencyCode);
         b.setBankName(a.getBankName());
         b.setAccountName(a.getAccountName());
         b.setAccountNo(a.getAccountNo());

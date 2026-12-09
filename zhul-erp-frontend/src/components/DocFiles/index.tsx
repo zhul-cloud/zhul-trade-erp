@@ -605,7 +605,9 @@ export const DocFilesCard: React.FC<{
   return (
     <Card style={{ padding: 20, marginBottom: 16, ...style }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
-        <b style={{ color: palette.ink, fontSize: 16 }}>{remarkLabel}与附件</b>
+        <b style={{ color: palette.ink, fontSize: 16 }}>
+          {list.length > 0 ? `${remarkLabel}与附件` : remarkLabel}
+        </b>
         {total > 0 && (
           <span style={{ color: palette.mute, marginLeft: 8 }}>{total}</span>
         )}

@@ -92,6 +92,7 @@ public class PurchaseRequirementServiceImpl implements PurchaseRequirementServic
     private final LogService logService;
     private final SysConfigMapper sysConfigMapper;
     private final com.zhul.erp.modules.purchase.support.OrderPurchaseProgress progress;
+    private final com.zhul.erp.modules.purchase.purchasereturn.support.StockReorder stockReorder;
 
     // ---------------------------------------------------------------- 列表与统计
 
@@ -318,6 +319,8 @@ public class PurchaseRequirementServiceImpl implements PurchaseRequirementServic
         int overdueHours = overdueHours();
         LocalDateTime now = LocalDateTime.now();
         Map<Long, com.zhul.erp.modules.sales.support.ItemRemarks.Remark> remarks = itemRemarks.ofSoItems(rows.stream().map(PurchaseRequirementDO::getSoItemId).toList());
+        Map<Long, List<com.zhul.erp.modules.purchase.purchasereturn.support.StockReorder.Ref>> reorders = stockReorder.bySoItem(
+                rows.stream().map(PurchaseRequirementDO::getSoItemId).toList());
         List<RequirementVO> out = new ArrayList<>(rows.size());
         for (PurchaseRequirementDO r : rows) {
             RequirementQty.Qty x = q.getOrDefault(r.getId(), RequirementQty.Qty.ZERO);
@@ -375,6 +378,17 @@ public class PurchaseRequirementServiceImpl implements PurchaseRequirementServic
                 refs.add(ref);
             }
             vo.setPurchaseOrders(refs);
+            vo.setReorders(reorders.getOrDefault(r.getSoItemId(), List.of()).stream().map(x0 -> {
+                RequirementVO.ReorderRef rr = new RequirementVO.ReorderRef();
+                PurchaseOrderDO p = pos.get(x0.poId());
+                rr.setReturnId(x0.returnId());
+                rr.setReturnNo(x0.returnNo());
+                rr.setPoId(x0.poId());
+                rr.setPoNo(p == null ? null : p.getPoNo());
+                rr.setSupplierName(p == null ? null : suppliers.get(p.getSupplierId()));
+                rr.setQuantity(x0.quantity());
+                return rr;
+            }).toList());
             vo.setCreateTime(r.getCreateTime());
             vo.setCreateBy(r.getCreateBy());
             vo.setUpdateTime(r.getUpdateTime());

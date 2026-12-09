@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /** spec sales/payment-receipt：付款方式、实际入账人民币、平台收款、未认领到账与认领、收款记录统计 */
 class ReceiptManagementContractTest extends SalesContractSupport {
@@ -99,6 +100,27 @@ class ReceiptManagementContractTest extends SalesContractSupport {
     }
 
     @Test
+    void platformReceipt_noDefaultAccount_savedWithoutAccountUntilStartDate() throws Exception {
+        // v1.74.0 漏了 D8：还没设起算日时，平台收款找不到默认账户也照旧保存、不挂账户；起算日之后才拦（hotfix 1.74.1）
+        long pi = pi1000("No Default Yet Ltd");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("paymentMethod", "MIC");
+        body.put("platformOrderNo", "MIC-NODEF-1");
+        body.put("amount", "300");
+        body.put("receiptDate", LocalDate.now().toString());
+        JsonNode r = ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin)).path("receipts").get(0);
+        assertEquals(0, jdbc.queryForObject("select count(*) from payment_receipt where id = ? and bank_account_id is not null",
+                Integer.class, r.path("id").asLong()));
+
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("startDate", LocalDate.now().toString());
+        ok(call(json(put("/api/v1/finance/funds/settings"), write(settings)), admin));
+        body.put("platformOrderNo", "MIC-NODEF-2");
+        assertEquals("「中国制造网」的 USD 还没有默认收款账户，请财务在「资金账户」里设置",
+                fail(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin)).path("message").asText());
+    }
+
+    @Test
     void platformReceipt_grossCountsFeeSeparated_duplicateAndOfflineRejected_voidOwnOnly() throws Exception {
         long id = pi1000("Hoorain HTF");
         String piNo = jdbc.queryForObject("select pi_no from proforma_invoice where id = ?", String.class, id);
@@ -119,7 +141,12 @@ class ReceiptManagementContractTest extends SalesContractSupport {
         wrong.put("platformOrderNo", "WRONG-1");
         wrong.put("amount", "100");
         wrong.put("receiptDate", LocalDate.now().toString());
-        assertEquals("请选择收款账户", fail(call(json(post(PI + "/" + other + "/platform-receipts"), write(wrong)), admin)).path("message").asText());
+        // 不选账户时记到该平台的默认收款账户（openspec fund-accounts D5）
+        long third = pi1000("Auto Default Ltd");
+        JsonNode auto = ok(call(json(post(PI + "/" + third + "/platform-receipts"), write(wrong)), admin)).path("receipts").get(0);
+        assertEquals(platformAccount("proforma_invoice", third, "ALIBABA_TA"), jdbc.queryForObject(
+                "select bank_account_id from payment_receipt where id = ?", Integer.class, auto.path("id").asLong()));
+        wrong.put("platformOrderNo", "WRONG-2");
         wrong.put("bankAccountId", platformAccount("proforma_invoice", other, "MIC"));
         assertEquals("收款账户需要是「阿里巴巴信用保障」的平台账户",
                 fail(call(json(post(PI + "/" + other + "/platform-receipts"), write(wrong)), admin)).path("message").asText());

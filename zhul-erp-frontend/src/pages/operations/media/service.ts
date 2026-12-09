@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import { saveZip } from '@/utils/saveZip';
 
 const API = '/api/v1/media';
 const quiet = { skipErrorHandler: true } as const;
@@ -132,6 +133,9 @@ export const mediaApi = {
   /** 预览或下载链接，一次最多 50 个 */
   urls: (refs: MediaRef[], download: boolean) =>
     send<FileLink[]>('POST', `${API}/urls`, { refs, download }),
+  /** 选中的素材打成一个 zip 下载：浏览器会拦下连续的多个下载（BUS-121） */
+  downloadZip: (refs: MediaRef[], fallbackName: string) =>
+    saveZip(`${API}/zip`, {}, fallbackName, { refs }),
   flag: (ref: MediaRef, change: { canSend?: boolean; forListing?: boolean }) =>
     send<MediaItem>('POST', `${API}/flags`, { ref, ...change }),
   uploadNetwork: (brand: string, model: string, file: File, note?: string) => {

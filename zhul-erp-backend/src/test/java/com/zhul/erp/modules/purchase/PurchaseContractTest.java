@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /** spec purchase/purchase-requirement、purchase/purchase-order 与 sales/sales-order 的采购联动 */
 class PurchaseContractTest extends SalesContractSupport {
@@ -588,6 +589,20 @@ class PurchaseContractTest extends SalesContractSupport {
         po = ok(call(delete(PO + "/" + id + "/attachments/" + att), admin));
         assertEquals(0, po.path("attachments").size());
         assertEquals("合同文件不存在", fail(call(get(PO + "/" + id + "/attachments/" + att + "/url"), admin)).path("message").asText());
+    }
+
+    @Test
+    void headerRemark_savedAndLogged() throws Exception {
+        // BUS-120：采购订单表头备注，改动记进操作记录
+        long sup = supplier("华控自动化", null);
+        orderFrom(sup, l("A-1", 1, "100", "20"));
+        long id = drafts(sup).get(0);
+        JsonNode po = ok(call(json(put(PO + "/" + id + "/remark"), "{\"remark\":\"供应商同意补偿 400\"}"), admin));
+        assertEquals("供应商同意补偿 400", po.path("remark").asText());
+        assertEquals(1, jdbc.queryForObject("select count(*) from purchase_order_log where po_id = ? and action = '修改备注' "
+                + "and content = '无 → 供应商同意补偿 400'", Integer.class, id));
+        assertEquals("备注最多 500 字", fail(call(json(put(PO + "/" + id + "/remark"), write(java.util.Map.of("remark", "长".repeat(501)))), admin))
+                .path("message").asText());
     }
 
     // ---------------------------------------------------------------- 采购员候选

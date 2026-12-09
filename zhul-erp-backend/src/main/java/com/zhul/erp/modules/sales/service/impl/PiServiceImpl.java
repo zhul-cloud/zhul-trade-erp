@@ -65,6 +65,7 @@ import com.zhul.erp.modules.sales.support.PiCalculator;
 import com.zhul.erp.modules.sales.support.PiClosing;
 import com.zhul.erp.modules.sales.support.PiDefaults;
 import com.zhul.erp.modules.sales.support.PiEditor;
+import com.zhul.erp.modules.sales.support.OrderEditScope;
 import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.sales.support.ReceiptViews;
 import com.zhul.erp.modules.sales.support.PiSummary;
@@ -116,6 +117,11 @@ public class PiServiceImpl implements PiService {
     private final PiVersionMapper versionMapper;
     private final PiItemMapper itemMapper;
     private final PiFeeMapper feeMapper;
+    private final com.zhul.erp.modules.sales.repository.SalesOrderFeeMapper orderFeeMapper;
+    private final com.zhul.erp.modules.sales.repository.SalesOrderItemMapper orderItemMapper;
+    private final OrderEditScope editScope;
+    /** 修改订单：PI 新版本发送后同步订单（订单服务依赖 PI 服务，延迟取用） */
+    private final org.springframework.beans.factory.ObjectProvider<com.zhul.erp.modules.sales.service.SalesOrderService> salesOrders;
     private final PiSendLogMapper sendLogMapper;
     private final PaymentReceiptMapper receiptMapper;
     private final SalesOrderMapper orderMapper;
@@ -365,7 +371,7 @@ public class PiServiceImpl implements PiService {
         // 带出本事业部该币种的默认账户（spec system/bank-account）
         BankAccountDO bank = bankAccountService.defaultFor(customer.getBusinessUnitId(), picked.currency());
         v.setBankAccountId(bank == null ? null : bank.getId());
-        v.setBankAccountJson(bank == null ? null : store.toJson(PiDefaults.bankSnapshot(bank)));
+        v.setBankAccountJson(bank == null ? null : store.toJson(PiDefaults.bankSnapshot(bank, picked.currency())));
         v.setDiscountType(SalesConstants.DISCOUNT_NONE);
         v.setDiscountValue(BigDecimal.ZERO);
         versionMapper.insert(v);
@@ -602,7 +608,12 @@ public class PiServiceImpl implements PiService {
         if (pi.getStatus() == SalesConstants.PI_CLOSED) {
             throw new BizException(SalesConstants.CLOSED_MESSAGE);
         }
-        PiVersionDO editing = pi.getStatus() == SalesConstants.PI_CONVERTED ? null : store.version(id, pi.getEditingVersionNo());
+        boolean converted = pi.getStatus() == SalesConstants.PI_CONVERTED;
+        PiVersionDO editing = store.version(id, pi.getEditingVersionNo());
+        if (converted && editing != null) {
+            // 修改订单的新版本：订单还没付款才能发送，发送后订单同步（openspec sales-order-edit-before-payment）
+            store.requireOrderEditable(pi);
+        }
         int versionNo;
         if (editing != null) {
             List<PiItemDO> items = store.items(editing.getId());
@@ -620,7 +631,7 @@ public class PiServiceImpl implements PiService {
             editing.setSentAt(now);
             versionMapper.updateById(editing);
             boolean firstSend = pi.getStatus() == SalesConstants.PI_DRAFT;
-            pi.setStatus(SalesConstants.PI_SENT);
+            pi.setStatus(converted ? SalesConstants.PI_CONVERTED : SalesConstants.PI_SENT);
             pi.setCurrentVersionNo(editing.getVersionNo());
             pi.setEditingVersionNo(null);
             pi.setSentAt(now);
@@ -629,6 +640,9 @@ public class PiServiceImpl implements PiService {
             summary.refresh(pi);
             followupHooks.piSent(pi, firstSend);
             versionNo = editing.getVersionNo();
+            if (converted) {
+                salesOrders.getObject().syncFromPi(pi, editing);
+            }
             logService.recordOperateLog(SalesConstants.MENU_PI, firstSend ? "发送 PI" : "发送 PI 新版本",
                     Map.of("piNo", pi.getPiNo()), Map.of("piNo", pi.getPiNo(), "version", "Rev." + versionNo,
                             "total", pi.getCurrencyCode() + " " + pi.getTotalAmount(), "channel", SalesConstants.CHANNEL_NAMES.get(channel)));
@@ -650,9 +664,8 @@ public class PiServiceImpl implements PiService {
     @Transactional(rollbackFor = Exception.class)
     public PiVO revise(Long id) {
         ProformaInvoiceDO pi = store.lockVisible(id);
-        if (pi.getStatus() == SalesConstants.PI_CONVERTED) {
-            throw new BizException(store.convertedMessage(pi));
-        }
+        // 已转订单、客户还没付款：出新版本修改订单（openspec sales-order-edit-before-payment）
+        SalesOrderDO order = pi.getStatus() == SalesConstants.PI_CONVERTED ? store.requireOrderEditable(pi) : null;
         if (pi.getStatus() == SalesConstants.PI_VOID) {
             throw new BizException("PI 已作废，不能修改");
         }
@@ -688,7 +701,8 @@ public class PiServiceImpl implements PiService {
             s.setUpdateBy(null);
             itemMapper.insert(s);
         }
-        List<PiFeeDO> fees = store.fees(cur.getId());
+        // 修改订单时费用从订单取（订单上可能单独改过费用）
+        List<PiFeeDO> fees = order == null ? store.fees(cur.getId()) : orderFees(order, cur);
         for (PiFeeDO f : fees) {
             f.setId(null);
             f.setVersionId(v.getId());
@@ -703,6 +717,46 @@ public class PiServiceImpl implements PiService {
         logService.recordOperateLog(SalesConstants.MENU_PI, "修改 PI（生成新版本）", Map.of("piNo", pi.getPiNo(), "version", "Rev." + cur.getVersionNo()),
                 Map.of("piNo", pi.getPiNo(), "version", "Rev." + next));
         return detail(id, null);
+    }
+
+    /** 修改订单的新版本：每行对上订单行的数量、单价与能改什么（新增的行三项为空） */
+    private void compareWithOrder(List<PiItemVO> items, SalesOrderDO order) {
+        if (order == null) {
+            return;
+        }
+        List<com.zhul.erp.modules.sales.entity.SalesOrderItemDO> lines = orderItemMapper.selectList(
+                new LambdaQueryWrapper<com.zhul.erp.modules.sales.entity.SalesOrderItemDO>()
+                        .eq(com.zhul.erp.modules.sales.entity.SalesOrderItemDO::getSoId, order.getId())
+                        .isNull(com.zhul.erp.modules.sales.entity.SalesOrderItemDO::getDeletedAt));
+        Map<String, com.zhul.erp.modules.sales.entity.SalesOrderItemDO> byKey = new HashMap<>();
+        lines.forEach(l -> byKey.put(OrderEditScope.lineKey(l), l));
+        Map<Long, Integer> scope = editScope.of(lines.stream().map(com.zhul.erp.modules.sales.entity.SalesOrderItemDO::getId).toList());
+        for (PiItemVO x : items) {
+            var l = byKey.get(OrderEditScope.lineKey(x.getInquiryItemId(), x.getQuotationItemId()));
+            if (l != null) {
+                x.setOrderQuantity(l.getQuantity());
+                x.setOrderUnitPrice(l.getUnitPrice());
+                x.setOrderEditScope(scope.get(l.getId()));
+            }
+        }
+    }
+
+    /** 订单当前的费用行，转成 PI 费用行（修改订单出新版本时用） */
+    private List<PiFeeDO> orderFees(SalesOrderDO o, PiVersionDO cur) {
+        return orderFeeMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.sales.entity.SalesOrderFeeDO>()
+                        .eq(com.zhul.erp.modules.sales.entity.SalesOrderFeeDO::getSoId, o.getId())
+                        .isNull(com.zhul.erp.modules.sales.entity.SalesOrderFeeDO::getDeletedAt)
+                        .orderByAsc(com.zhul.erp.modules.sales.entity.SalesOrderFeeDO::getSortOrder))
+                .stream().map(x -> {
+                    PiFeeDO f = new PiFeeDO();
+                    f.setTenantId(cur.getTenantId());
+                    f.setFeeName(x.getFeeName());
+                    f.setFeeType(x.getFeeType());
+                    f.setAmount(x.getAmount());
+                    f.setAmountCny(x.getAmountCny());
+                    f.setRemark(x.getRemark());
+                    return f;
+                }).toList();
     }
 
     private static void copyHeader(PiVersionDO s, PiVersionDO t) {
@@ -907,8 +961,8 @@ public class PiServiceImpl implements PiService {
         vo.setCurrentVersionNo(pi.getCurrentVersionNo());
         vo.setEditingVersionNo(pi.getEditingVersionNo());
         vo.setCredit(creditUsage.panel(pi));
-        vo.setEditable(Objects.equals(v.getVersionNo(), pi.getEditingVersionNo())
-                && pi.getStatus() != SalesConstants.PI_CONVERTED && pi.getStatus() != SalesConstants.PI_VOID
+        // 已转订单的 PI 只有在出了新版本（修改订单）时才有正在编辑的版本
+        vo.setEditable(Objects.equals(v.getVersionNo(), pi.getEditingVersionNo()) && pi.getStatus() != SalesConstants.PI_VOID
                 && pi.getStatus() != SalesConstants.PI_CLOSED);
         vo.setValidUntil(pi.getValidUntil());
         Long days = expiredDays(pi);
@@ -923,6 +977,9 @@ public class PiServiceImpl implements PiService {
         }
         List<PiItemDO> items = store.items(v.getId());
         vo.setVersion(toVersionVo(v, items, store.fees(v.getId())));
+        if (pi.getStatus() == SalesConstants.PI_CONVERTED && Objects.equals(v.getVersionNo(), pi.getEditingVersionNo())) {
+            compareWithOrder(vo.getVersion().getItems(), store.activeOrder(id));
+        }
         // 已发送的当前有效版本：型号与询盘型号当前的单据型号不同时提示（spec sales/proforma-invoice「真实型号变更后的 PI」）
         if (pi.getStatus() == SalesConstants.PI_SENT && Objects.equals(v.getVersionNo(), pi.getCurrentVersionNo())
                 && !Objects.equals(v.getVersionNo(), pi.getEditingVersionNo())) {
@@ -958,6 +1015,7 @@ public class PiServiceImpl implements PiService {
             o.setSoNo(order.getSoNo());
             o.setStatus(order.getStatus());
             o.setCreateTime(order.getCreateTime());
+            o.setEditBlock(store.orderEditBlock(order, pi));
             vo.setOrder(o);
         }
         Set<Long> quotationIds = items.stream().map(PiItemDO::getQuotationId).collect(Collectors.toCollection(TreeSet::new));

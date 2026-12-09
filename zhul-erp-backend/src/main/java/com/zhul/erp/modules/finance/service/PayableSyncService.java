@@ -169,7 +169,8 @@ public class PayableSyncService {
         }
         boolean active = Objects.equals(e.getStatus(), FinanceConstants.FE_VALID)
                 && (Objects.equals(e.getMethod(), FinanceConstants.METHOD_COMPANY)
-                || Objects.equals(e.getMethod(), FinanceConstants.METHOD_PRIVATE));
+                || Objects.equals(e.getMethod(), FinanceConstants.METHOD_PRIVATE)
+                || Objects.equals(e.getMethod(), FinanceConstants.METHOD_DEDUCT));
         PayableDO p = lockBySource(FinanceConstants.SOURCE_EXPENSE, expenseId);
         boolean created = p == null;
         if (created) {
@@ -462,6 +463,8 @@ public class PayableSyncService {
                         .eq(PurchaseReturnDO::getStatus,
                                 PurchaseReturnConstants.DONE)
                         .eq(PurchaseReturnDO::getMigrated, 0)
+                        // 重新采购的退款不冲减：订购数量减少已经让应付变少（openspec stock-return-repurchase D2）
+                        .eq(PurchaseReturnDO::getReorder, 0)
                         .isNull(PurchaseReturnDO::getDeletedAt))
                 .stream().map(r -> nz(r.getRefundAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);
     }

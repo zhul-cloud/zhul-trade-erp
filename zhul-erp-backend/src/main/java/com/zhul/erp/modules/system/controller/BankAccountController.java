@@ -7,6 +7,7 @@ import com.zhul.erp.modules.system.service.BankAccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** 收款账户：列表需要「收款账户」菜单（账号脱敏）；启用账户选项供开 PI 与登记到账使用；维护需要「管理收款账户」 */
+/** 资金账户：列表需要「资金账户」菜单（账号脱敏）；启用账户选项供开 PI、收付款等单据使用；维护需要「管理资金账户」 */
 @RestController
 @RequestMapping("/api/v1/system/bank-accounts")
 @RequiredArgsConstructor
@@ -33,9 +34,13 @@ public class BankAccountController {
     }
 
     @GetMapping("/options")
-    @PreAuthorize("@perm.canAccessMenu('/sales/pi') or @perm.canAccessMenu('/finance/receipts') or @perm.canAccessMenu('/system/bank-account')")
-    public Result<List<BankAccountVO>> options(@RequestParam(defaultValue = "false") boolean includePlatform) {
-        return Result.ok(service.enabledOptions(includePlatform));
+    @PreAuthorize("@perm.canAccessMenu('/sales/pi') or @perm.canAccessMenu('/finance/receipts') or @perm.canAccessMenu('/system/bank-account')"
+            + " or @perm.canAccessMenu('/finance/payments') or @perm.canAccessMenu('/finance/payables') or @perm.canAccessMenu('/finance/refunds')"
+            + " or @perm.canAccessMenu('/finance/credits') or @perm.canAccessMenu('/finance/reimbursements') or @perm.canAccessMenu('/finance/expenses')"
+            + " or @perm.canAccessMenu('/finance/fx-settlements') or @perm.canAccessMenu('/finance/part-time-settlements')"
+            + " or @perm.canAccessMenu('/finance/fund-balances') or @perm.canAccessMenu('/finance/fund-transfers')")
+    public Result<List<BankAccountVO>> options() {
+        return Result.ok(service.enabledOptions());
     }
 
     @GetMapping("/{id}")
@@ -56,17 +61,17 @@ public class BankAccountController {
         return Result.ok(service.update(id, req));
     }
 
-    @PutMapping("/{id}/default")
-    @PreAuthorize("@perm.has('system:bank-account:edit')")
-    public Result<Void> setDefault(@PathVariable Integer id) {
-        service.setDefault(id);
-        return Result.ok();
-    }
-
     @PutMapping("/{id}/enabled")
     @PreAuthorize("@perm.has('system:bank-account:edit')")
     public Result<Void> setEnabled(@PathVariable Integer id, @RequestParam boolean enabled) {
         service.setEnabled(id, enabled);
+        return Result.ok();
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("@perm.has('system:bank-account:edit')")
+    public Result<Void> delete(@PathVariable Integer id) {
+        service.delete(id);
         return Result.ok();
     }
 }

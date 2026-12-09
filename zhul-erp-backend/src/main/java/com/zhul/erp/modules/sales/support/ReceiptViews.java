@@ -81,7 +81,7 @@ public class ReceiptViews {
             vo.setReceiptDate(r.getReceiptDate());
             vo.setBankAccountId(r.getBankAccountId());
             BankAccountDO b = r.getBankAccountId() == null ? null : banks.get(r.getBankAccountId());
-            vo.setBankAccountName(b == null ? null : b.getBankName() + " " + BankAccountService.mask(b.getAccountNo()));
+            vo.setBankAccountName(b == null ? null : BankAccountService.label(b));
             vo.setSlipId(r.getSlipId());
             vo.setFiles(slipFiles(r.getFileKeys()));
             vo.setNote(r.getNote());

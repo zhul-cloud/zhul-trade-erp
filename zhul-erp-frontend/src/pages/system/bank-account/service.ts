@@ -2,9 +2,6 @@ import { request } from '@umijs/max';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
 
-/** 账户类型：1-对公、2-对私 */
-export const ACCOUNT_TYPE = { PUBLIC: 1, PRIVATE: 2 } as const;
-
 /** 付款渠道：1-银行卡、2-支付宝、3-微信（后两种只能是对私账户）、4-平台（只能是对公账户，BUS-115） */
 export const PAY_CHANNEL = {
   BANK: 1,
@@ -21,13 +18,27 @@ export const PAY_CHANNEL_NAMES: Record<number, string> = {
 
 export interface BankAccount {
   id: number;
+  /** 分类：1-平台、2-个人、3-公司 */
+  category: number;
+  /** 平台账户的名称（如「阿里巴巴」），其他账户的简称 */
+  alias?: string;
+  /** 显示名 */
+  label: string;
+  canReceive: boolean;
+  canPay: boolean;
+  purposeNote?: string;
+  currencies: { currencyCode: string; openingBalance?: number }[];
+  /** 适用事业部，空为全部 */
+  businessUnitIds: number[];
+  /** 默认收款方式（付款方式编码） */
+  receiveMethods: string[];
+  /** 默认付款场景 */
+  payScenarios: string[];
   accountType: number;
   /** 付款渠道：1-银行卡、2-支付宝、3-微信、4-平台 */
   payChannel?: number;
   /** 收款平台：平台账户的线上付款方式编码（如 ALIBABA_TA） */
   platformMethod?: string;
-  /** 所属事业部（公司设置了事业部时必选；默认账户按事业部 + 币种各一个） */
-  businessUnitId?: number;
   currencyCode: string;
   bankName: string;
   accountName: string;
@@ -38,22 +49,26 @@ export interface BankAccount {
   bankCode?: string;
   branchCode?: string;
   remark?: string;
-  isDefault: boolean;
   enabled: boolean;
   updateTime?: string;
   updateBy?: string;
 }
 
 export interface SaveBankAccount {
-  accountType: number;
+  category: number;
+  alias?: string;
+  canReceive: boolean;
+  canPay: boolean;
+  purposeNote?: string;
+  currencyCodes: string[];
+  businessUnitIds?: number[];
+  receiveMethods?: string[];
+  payScenarios?: string[];
   payChannel?: number;
   platformMethod?: string;
-  /** 所属事业部（公司设置了事业部时必选；默认账户按事业部 + 币种各一个） */
-  businessUnitId?: number;
-  currencyCode: string;
-  bankName: string;
-  accountName: string;
-  accountNo: string;
+  bankName?: string;
+  accountName?: string;
+  accountNo?: string;
   swiftCode?: string;
   country?: string;
   bankAddress?: string;
@@ -86,7 +101,8 @@ export const bankAccountApi = {
   create: (body: SaveBankAccount) => send<BankAccount>('POST', API, body),
   update: (id: number, body: SaveBankAccount) =>
     send<BankAccount>('PUT', `${API}/${id}`, body),
-  setDefault: (id: number) => send<void>('PUT', `${API}/${id}/default`),
   setEnabled: (id: number, enabled: boolean) =>
     send<void>('PUT', `${API}/${id}/enabled`, undefined, { enabled }),
+  /** 只能删除没被单据、流水、期初用过的账户；用过的后端报错，提示停用（BUS-122） */
+  remove: (id: number) => send<void>('DELETE', `${API}/${id}`),
 };

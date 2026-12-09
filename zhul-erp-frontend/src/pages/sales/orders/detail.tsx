@@ -92,6 +92,7 @@ import CreditInfo from '../pi/CreditInfo';
 import { ConfirmReceiptModal, ReasonModal, SlipModal } from '../pi/dialogs';
 import { ClaimReceiptModal, PlatformReceiptModal } from '../pi/receiptDialogs';
 import {
+  type EditScope,
   FEE_COLLECTION,
   type Order,
   type OrderItem,
@@ -106,6 +107,7 @@ import OrderCostCard from './CostCard';
 import { DeleteOrderModal } from './deleteOrder';
 import {
   CreateFeeOrderModal,
+  CreateOrderDrawer,
   EditFeesModal,
   manualSteps,
   PaymentDueDateModal,
@@ -170,6 +172,7 @@ const OrderDetail: React.FC = () => {
   const [selected, setSelected] = useState<number[]>([]);
   const [dialog, setDialog] = useState<Dialog>();
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [feesOpen, setFeesOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
@@ -231,6 +234,12 @@ const OrderDetail: React.FC = () => {
     (o.source === 1 || o.source === 2) &&
     !!access['sales:order:create'];
   const completed = o.progressCode === 'COMPLETED';
+  /** PI 转成的订单：客户还没付款时可以在 PI 上出新版本修改（openspec sales-order-edit-before-payment） */
+  // 手动订单用新建订单的抽屉直接改（要有新建订单权限）
+  const editKind =
+    o.source === 1 || (o.source === 2 && !!access['sales:order:create']);
+  const orderEditable = editKind && !o.editBlock;
+  const showOrderEdit = editKind && active && !completed && !o.migrated;
   // 进行中、已取消的订单可以删；已完成、历史迁移的不显示
   const canDelete = !!access['sales:order:delete'] && !completed && !o.migrated;
   const orderedModels = o.items.filter(
@@ -813,6 +822,18 @@ const OrderDetail: React.FC = () => {
       align: 'right',
       render: (_, r) => <b style={num}>{formatMoney(r.amount)}</b>,
     },
+    ...(orderEditable
+      ? [
+          {
+            title: '付款前可改',
+            key: 'editScope',
+            width: 130,
+            render: (_: unknown, r: OrderItem) => (
+              <EditScopePill scope={r.editScope} />
+            ),
+          },
+        ]
+      : []),
     {
       title: '进度',
       dataIndex: 'progressCode',
@@ -1847,7 +1868,7 @@ const OrderDetail: React.FC = () => {
   const itemsSection = !fee && (
     <Section
       title="型号明细"
-      help={`成交内容（型号、单价、费用）不能直接改：\n减少型号数量用「部分取消」，其他变更请取消订单。\n手动创建的订单，有「修改订单费用」权限的人可以改费用。\n销售日期、${manual ? '约定付款日、' : ''}进度、采购员、现货 / 期货可以随时改，改动写操作日志`}
+      help={`成交内容（型号、单价、费用）不能直接改：\n客户还没付款时，用「修改订单」在 PI 上出新版本，发送后订单同步；\n付款后减少型号数量用「部分取消」，其他变更请取消订单。\n手动创建的订单，有「修改订单费用」权限的人可以改费用。\n销售日期、${manual ? '约定付款日、' : ''}进度、采购员、现货 / 期货可以随时改，改动写操作日志`}
       meta={`${liveItems.length} 个型号 · ${liveItems.reduce((n, i) => n + i.quantity, 0)} 件`}
       style={{ marginTop: 16 }}
     >
@@ -2024,8 +2045,41 @@ const OrderDetail: React.FC = () => {
       : '还没有入库的货，到货入库后才能发货通知'
     : undefined;
 
+  // 修改订单：手动订单打开编辑抽屉；PI 转成的已有正在修改的版本直接去 PI，否则确认后出新版本再去
+  const editOrder = () => {
+    if (o.source === 2) {
+      setEditOpen(true);
+      return;
+    }
+    const piId = o.piId as number;
+    if (o.editingVersionNo) {
+      history.push(PATHS.pi(piId));
+      return;
+    }
+    modal.confirm({
+      title: '修改订单',
+      content: `会给 ${o.piNo} 出新版本，在 PI 上改好并发送给客户后，${o.soNo} 按新版本同步，订单号不变。`,
+      okText: '去 PI 修改',
+      onOk: async () => {
+        await piApi.revise(piId);
+        history.push(PATHS.pi(piId));
+      },
+    });
+  };
+
   const headerActions = (
     <>
+      {showOrderEdit && (
+        <ReasonButton
+          type="text"
+          icon={<Pencil size={16} />}
+          disabledReason={o.editBlock ?? undefined}
+          style={orderEditable ? { color: palette.link } : undefined}
+          onClick={editOrder}
+        >
+          {o.editingVersionNo ? `修改中 Rev.${o.editingVersionNo}` : '修改订单'}
+        </ReasonButton>
+      )}
       {tracking && access.salesAfterSales && (
         <Button
           type="text"
@@ -2363,6 +2417,17 @@ const OrderDetail: React.FC = () => {
           }
         }}
       />
+      {o.source === 2 && (
+        <CreateOrderDrawer
+          open={editOpen}
+          edit={editOpen ? o : undefined}
+          onClose={() => setEditOpen(false)}
+          onDone={(saved) => {
+            setEditOpen(false);
+            setO(saved);
+          }}
+        />
+      )}
       {canDelete && (
         <DeleteOrderModal
           order={o}
@@ -2381,3 +2446,11 @@ const OrderDetail: React.FC = () => {
 };
 
 export default OrderDetail;
+
+/** 修改订单时这个型号能改什么（OrderEditScope） */
+function EditScopePill({ scope }: { scope?: EditScope | null }) {
+  if (scope === 2) return <Pill tone="green">价格、数量、删除</Pill>;
+  if (scope === 1) return <Pill tone="orange">只能改价格</Pill>;
+  if (scope === 0) return <Pill tone="mute">已出库，不能改</Pill>;
+  return null;
+}

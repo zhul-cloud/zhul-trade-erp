@@ -265,6 +265,55 @@ const RequirementList: React.FC = () => {
     </React.Fragment>
   );
 
+  /** 库存退回后重新采购的数量：悬停看采购退货单与原采购订单（openspec stock-return-repurchase） */
+  const reorderPill = (r: Requirement) => {
+    const list = r.reorders ?? [];
+    if (list.length === 0) return null;
+    const n = list.reduce((s, x) => s + x.quantity, 0);
+    return (
+      <Popover
+        title={`退回重采 ${n} 个`}
+        content={
+          <div style={{ display: 'grid', gap: 6, fontSize: 12 }}>
+            {list.map((x) => (
+              <div key={x.returnId}>
+                <button
+                  type="button"
+                  className="zhul-link"
+                  onClick={() =>
+                    history.push(`/purchase/returns/${x.returnId}`)
+                  }
+                >
+                  {x.returnNo}
+                </button>
+                <span style={{ color: palette.mute }}>
+                  {' '}
+                  × {x.quantity} · 原采购订单{' '}
+                </span>
+                {x.poId != null && (
+                  <button
+                    type="button"
+                    className="zhul-link"
+                    onClick={() => history.push(PATHS.order(x.poId as number))}
+                  >
+                    {x.poNo}
+                  </button>
+                )}
+                {x.supplierName && (
+                  <span style={{ color: palette.mute }}> {x.supplierName}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        }
+      >
+        <span style={{ cursor: 'default' }}>
+          <Pill tone="orange">退回重采 {n}</Pill>
+        </span>
+      </Popover>
+    );
+  };
+
   // 两行（D21）：状态标签，下面一行第一张采购订单，多张时「等 N 张」悬停看全部；删除数量接在后面；
   // 第二行单行省略，供应商名再长也不折行
   const statusCell = (r: Requirement) => {
@@ -280,8 +329,9 @@ const RequirementList: React.FC = () => {
       .join(' · ');
     return (
       <div style={{ minWidth: 0 }}>
-        <div style={{ display: 'flex' }}>
+        <div style={{ display: 'flex', gap: 4 }}>
           <ReqStatusPill status={r.status} name={r.statusName} />
+          {reorderPill(r)}
         </div>
         {(first || removed) && (
           // 单号、「等 N 张」不收缩，始终露出；只有供应商名、删除说明放不下时省略（悬停看全文）

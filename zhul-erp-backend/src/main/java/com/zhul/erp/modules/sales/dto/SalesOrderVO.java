@@ -112,6 +112,12 @@ public class SalesOrderVO {
     private List<SalesOrderItemVO> items;
     /** 能否部分取消（有效、未完成、非历史迁移）；completed 时前端提示走售后 */
     private Boolean partialCancelable;
+    /**
+     * 修改订单（openspec sales-order-edit-before-payment）：不能修改的原因，可以修改时为空。
+     * PI 转成的订单在 PI 上出新版本修改；editingVersionNo 为 PI 正在修改的版本号（没有为空）
+     */
+    private String editBlock;
+    private Integer editingVersionNo;
     /** PI 合计（PI 转成的订单）；部分取消后与订单合计不同 */
     private java.math.BigDecimal piTotalAmount;
     /** 部分取消记录（新的在前） */

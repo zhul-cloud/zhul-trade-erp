@@ -73,6 +73,7 @@ class PayableContractTest extends SalesContractSupport {
         bankAccount("USD");
         jdbc.update("insert into tenant_bank_account (tenant_id, currency_code, bank_name, account_name, account_no, is_default) "
                 + "values (0, 'CNY', '招商银行', '基本户', '6225888866886688', 0)");
+        syncFundAccounts();
         account = jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Long.class);
     }
 
@@ -230,6 +231,10 @@ class PayableContractTest extends SalesContractSupport {
         assertEquals("第 1 期 30% 下单后，" + md + " 到期", row.path("dueNowNote").asText());
         JsonNode openRow = ok(call(get(AP + "/" + apId + "/open"), admin)).get(0);
         money("3000.00", openRow.path("dueNowAmount"));
+        assertTrue(blank(openRow.path("businessUnitId")), "销售订单没有事业部时不认");
+        // BUS-123：采购订单的销售订单都在同一个事业部时，应付带出该事业部，登记付款按它带出默认付款账户
+        jdbc.update("update sales_order set business_unit_id = 77 where id in (select so_id from purchase_order_item where po_id = ?)", poId);
+        assertEquals(77, ok(call(get(AP + "/" + apId + "/open"), admin)).get(0).path("businessUnitId").asInt());
 
         // 财务登记预付：核销第 1 期
         JsonNode paid = ok(pay(payBody(1, "3000.00", Map.of(apId, "3000.00"), admin), admin));

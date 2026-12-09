@@ -769,6 +769,32 @@ export default [
         component: './finance/fx-settlements/detail',
       },
       {
+        path: '/finance/fund-balances',
+        name: 'fundBalances',
+        icon: 'wallet',
+        access: 'financeFundBalances',
+        component: './finance/fund-balances',
+      },
+      {
+        path: '/finance/fund-balances/ledger',
+        hideInMenu: true,
+        access: 'financeFundBalances',
+        component: './finance/fund-balances/ledger',
+      },
+      {
+        path: '/finance/fund-transfers',
+        name: 'fundTransfers',
+        icon: 'swap',
+        access: 'financeFundTransfers',
+        component: './finance/fund-transfers',
+      },
+      {
+        path: '/finance/fund-transfers/:id',
+        hideInMenu: true,
+        access: 'financeFundTransfers',
+        component: './finance/fund-transfers/detail',
+      },
+      {
         path: '/finance/part-time-settlements',
         name: 'partTimeSettlements',
         icon: 'team',

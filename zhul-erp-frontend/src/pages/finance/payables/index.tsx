@@ -269,7 +269,8 @@ const PayableManagement: React.FC = () => {
             <div>
               <CellAlert>
                 <span style={{ whiteSpace: 'nowrap' }}>
-                  欠款 {formatMoney(r.creditAmount)}
+                  {/* 多付的部分是供应商欠我们的，单写「欠款」会被看成我们欠供应商（UI-143） */}
+                  供应商欠 {formatMoney(r.creditAmount)}
                 </span>
                 {r.refundExpectedAt && (
                   <>

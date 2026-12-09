@@ -398,6 +398,10 @@ export interface Product {
   status: number;
   deleted?: boolean;
   usageCount?: number;
+  /** 建档状态（1-候选、2-已建档、3-已并入、4-已驳回） */
+  archiveStatus?: number;
+  /** 已并入时的合并记录 */
+  merge?: ProductMergeInfo;
   warnings?: string[];
   completeness?: Completeness;
   /** 列表：主图地址，没有主图为空（openspec product-list-media-code） */
@@ -561,7 +565,71 @@ export const productApi = {
     call<void>(`${BASE}/products/${id}`, { method: 'DELETE' }),
   restore: (id: number) =>
     call<Product>(`${BASE}/products/${id}/restore`, { method: 'POST' }),
+  /** 合并前检查：把 id 并入 into（只读） */
+  mergeCheck: (id: number, into: number) =>
+    call<MergeCheck>(`${BASE}/products/${id}/merge-check`, {
+      params: { into },
+    }),
+  /** 并入另一个已建档商品，不能撤销 */
+  merge: (id: number, targetId: number, reason: string) =>
+    call<Product>(`${BASE}/products/${id}/merge`, {
+      method: 'POST',
+      data: { targetId, reason },
+    }),
 };
+
+// ---------- 已建档商品合并（openspec product-merge-archived） ----------
+
+export interface MergeBrief {
+  id: number;
+  model: string;
+  brandName?: string;
+  categoryName?: string;
+  archiveStatus: number;
+}
+
+export interface MergeCheck {
+  from: MergeBrief;
+  to: MergeBrief;
+  /** 单据引用：本公司按类型，其他公司只给条数 */
+  docs: {
+    label: string;
+    fromOwn: number;
+    fromOther: number;
+    toOwn: number;
+    toOther: number;
+  }[];
+  fromStock: number;
+  toStock: number;
+  master: {
+    label: string;
+    fromCount: number;
+    toCount: number;
+    moving: number;
+    action: string;
+  }[];
+  specDiffs: MergeSpecDiff[];
+  /** 不能合并的原因，空数组表示可以合并 */
+  blocks: string[];
+}
+
+export interface MergeSpecDiff {
+  label: string;
+  fromValue?: string;
+  toValue?: string;
+}
+
+/** 已并入商品的合并记录 */
+export interface ProductMergeInfo {
+  intoId: number;
+  intoModel?: string;
+  operatorName?: string;
+  mergedAt?: string;
+  reason?: string;
+  docs?: Record<string, number>;
+  master?: Record<string, number>;
+  specDiffs?: MergeSpecDiff[];
+}
 
 // ---------- 规格 / 型号关系 ----------
 

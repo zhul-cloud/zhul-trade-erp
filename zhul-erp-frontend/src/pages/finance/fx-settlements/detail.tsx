@@ -288,6 +288,7 @@ const FxSettlementDetail: React.FC = () => {
         }
         sub={
           <>
+            {s.outAccountName ? `${s.outAccountName} → ` : ''}
             {s.bankAccountName ?? '—'} · <UserName value={s.createBy} /> ·{' '}
             {formatDateTime(s.createTime).slice(0, 16)} 创建
           </>

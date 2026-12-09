@@ -85,13 +85,14 @@ const ExpenseDetail: React.FC = () => {
   const valid = e.status === 1;
   const canEdit = !!e.editable && !!access['finance:expense:edit'];
   const isPrivate = e.method === METHOD.PRIVATE;
-  // 公司对公、私对私走应付单付款
-  const company = e.method === METHOD.COMPANY || isPrivate;
+  const isDeduct = e.method === METHOD.DEDUCT;
+  // 公司对公、私对私、账户扣款走应付单付款
+  const company = e.method === METHOD.COMPANY || isPrivate || isDeduct;
   const voidBlocked = e.partTimeSettlementId
     ? `由兼职结算单 ${e.partTimeSettlementNo} 生成，请到兼职结算单作废`
     : e.locked
-      ? isPrivate
-        ? '私对私已经付款，请先在付款单里作废这笔付款'
+      ? isPrivate || isDeduct
+        ? `${isDeduct ? '账户扣款已生成付款单' : '私对私已经付款'}，请先在付款单里作废这笔付款`
         : company
           ? '已经付款，不能作废'
           : '已在报销单里，不能作废'
@@ -100,7 +101,8 @@ const ExpenseDetail: React.FC = () => {
 
   const pay = company ? (
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-      {isPrivate ? '私对私' : '公司对公'} <PayStatusPill status={e.payStatus} />
+      {isPrivate ? '私对私' : isDeduct ? '账户扣款' : '公司对公'}{' '}
+      <PayStatusPill status={e.payStatus} />
     </span>
   ) : (
     // 报销单号在关联单据卡，这里只写方式和垫付人（UI-139 C14：原来一格里挤着「员工垫付 · 人 · BX…」）

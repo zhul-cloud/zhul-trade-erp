@@ -33,8 +33,15 @@ export interface BankSnapshot {
   branchCode?: string;
 }
 
+/** 修改订单时型号能改什么：0-不能改、1-只能改单价、2-价格数量删除都可以（openspec sales-order-edit-before-payment） */
+export type EditScope = 0 | 1 | 2;
+
 export interface PiItem {
   id: number;
+  /** 已转订单的 PI 正在修改的新版本：对应订单行的数量、单价与能改什么；订单里没有的（新增）为空 */
+  orderQuantity?: number | null;
+  orderUnitPrice?: number | null;
+  orderEditScope?: EditScope | null;
   lineNo: number;
   quotationId: number;
   quotationNo?: string;
@@ -311,7 +318,14 @@ export interface Pi {
   }[];
   receipts: Receipt[];
   credit?: CreditPanel;
-  order?: { id: number; soNo: string; status: number; createTime: string };
+  order?: {
+    id: number;
+    soNo: string;
+    status: number;
+    createTime: string;
+    /** 不能出新版本修改订单的原因；为空表示可以修改 */
+    editBlock?: string | null;
+  };
   quotations: { id: number; quotationNo: string; status: number }[];
   hasBankAccount: boolean;
   createTime: string;
@@ -598,6 +612,8 @@ export interface OrderItem extends PiItem {
   cancelledQuantity?: number;
   /** 最多还能部分取消的数量 = 剩余数量 − 已出库（出库中、已交货代、已出运） */
   cancellableQty?: number;
+  /** 订单可以修改时，这个型号能改什么；订单不能修改时为空 */
+  editScope?: EditScope | null;
   /** 已出库（出库中、已交货代、已出运）的数量 */
   outboundQty?: number;
   progressCode: string;
@@ -764,6 +780,10 @@ export interface Order {
   completable: boolean;
   /** 有效且不是历史迁移：显示「部分取消」（已完成时置灰，提示走售后） */
   partialCancelable?: boolean;
+  /** 不能修改订单的原因，为空表示客户还没付款、可以在 PI 上出新版本修改 */
+  editBlock?: string | null;
+  /** PI 正在修改的版本号（修改订单进行中） */
+  editingVersionNo?: number | null;
   /** PI 合计（PI 转成的订单；部分取消后与订单合计不同） */
   piTotalAmount?: number | null;
   /** 详情：后端按算式核对的合计 = 型号小计 + 各费用行 − 折扣；和 totalAmount 不等时页面提示核对 */
@@ -929,10 +949,26 @@ export interface BankOption {
   accountNo?: string;
   accountNoMasked: string;
   swiftCode?: string;
+  /** 有任何默认用途（兼容旧判断；按用途取默认见 utils/fundAccount） */
   isDefault: boolean;
   enabled: boolean;
-  /** 所属事业部 */
+  /** 只适用一个事业部时为该事业部，否则为空 */
   businessUnitId?: number;
+  /** 分类：1-平台、2-个人、3-公司 */
+  category?: number;
+  /** 显示名：平台账户的名称，或「银行 · 户名 ****1234」 */
+  label?: string;
+  alias?: string;
+  canReceive?: boolean;
+  canPay?: boolean;
+  /** 账户持有的币种（一个账户可以多个） */
+  currencies?: { currencyCode: string; openingBalance?: number }[];
+  /** 适用事业部，空为全部 */
+  businessUnitIds?: number[];
+  /** 默认收款方式（付款方式编码） */
+  receiveMethods?: string[];
+  /** 默认付款场景 */
+  payScenarios?: string[];
 }
 
 // ---------------------------------------------------------------- 请求
@@ -1193,6 +1229,8 @@ export interface ReorderDraft {
 }
 
 export interface CreateOrderLine {
+  /** 修改手动订单时：原有型号行 ID；新增的为空 */
+  id?: number;
   /** 商品档案 ID（必填）：型号、品牌、品类以商品档案为准 */
   productId: number;
   /** 只用于前端识别空行，后端不使用 */
@@ -1274,6 +1312,11 @@ export const orderApi = {
     /** 费用行（选填，如运费） */
     fees?: OrderFeeInput[];
   }) => send<Order>('POST', SO, body),
+  /** 修改未付款的手动订单：型号行与费用整体提交（openspec sales-order-edit-before-payment） */
+  editManual: (
+    id: number,
+    body: { items: CreateOrderLine[]; fees: OrderFeeInput[] },
+  ) => send<Order>('PUT', `${SO}/${id}/items`, body),
   /** 从原订单新建费用订单（只有费用行，如另收的运费） */
   createFeeOrder: (
     id: number,
@@ -1460,9 +1503,6 @@ export const chainApi = {
 };
 
 export const bankOptionsApi = {
-  /** includePlatform：含平台账户（登记平台收款、退款用）；其他地方只用银行账户（BUS-115） */
-  options: (includePlatform = false) =>
-    get<BankOption[]>('/api/v1/system/bank-accounts/options', {
-      includePlatform,
-    }),
+  /** 全部启用的资金账户（平台、个人、公司）；各单据按用途、币种、事业部再筛，见 utils/fundAccount */
+  options: () => get<BankOption[]>('/api/v1/system/bank-accounts/options'),
 };

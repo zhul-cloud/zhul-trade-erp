@@ -67,6 +67,8 @@ public class PurchaseOrderDO {
     /** JSON，见 PaymentTerms；空串为未填 */
     private String paymentTerms;
     private String contractNo;
+    /** 表头备注（audit BUS-120） */
+    private String remark;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal contractAmount;
     private String cancelReason;

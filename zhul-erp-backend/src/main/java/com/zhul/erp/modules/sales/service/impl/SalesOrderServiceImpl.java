@@ -150,6 +150,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final com.zhul.erp.modules.system.service.DictItemService dictItemService;
     private final com.zhul.erp.modules.sales.support.OrderDeleteCheck deleteCheck;
+    private final com.zhul.erp.modules.sales.support.OrderEditScope editScope;
+    private final com.zhul.erp.modules.purchase.repository.PurchaseRequirementMapper requirementMapper;
 
     // ---------------------------------------------------------------- 转订单与取消
 
@@ -297,6 +299,244 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         return detail(o.getId());
     }
 
+    // ---------------------------------------------------------------- 修改订单（openspec sales-order-edit-before-payment）
+
+    /**
+     * 事务边界：订单型号行与合计、费用、采购需求（增减、草稿采购单同步）、库存预占释放、报价成交状态、进度与 PI 汇总在 PI 发送的同一事务内；
+     * 锁顺序 PI → 订单 → 采购需求 → 采购订单，与部分取消一致。型号行按询盘型号对上：对上的改价改量，新版本多出的新增，订单多出的删除。
+     * 已向供应商下单的型号只能改单价；已出库（交货代、出运、出库中）的型号不能改。
+     */
+    @Override
+    public void syncFromPi(ProformaInvoiceDO pi, PiVersionDO v) {
+        SalesOrderDO o = lockOrder(piStore.activeOrder(pi.getId()).getId());
+        String block = piStore.orderEditBlock(o, pi);
+        if (block != null) {
+            throw new BizException("PI 已转成订单 " + o.getSoNo() + "，" + block);
+        }
+        Long operator = currentUserId();
+        List<SalesOrderItemDO> current = orderItems(o.getId());
+        Map<String, SalesOrderItemDO> byInquiry = new HashMap<>();
+        current.forEach(i -> byInquiry.put(com.zhul.erp.modules.sales.support.OrderEditScope.lineKey(i), i));
+        List<PiItemDO> next = piStore.items(v.getId());
+        if (next.isEmpty()) {
+            throw new BizException("PI 没有型号，不能发送");
+        }
+        Map<Long, Integer> scope = editScope.of(current.stream().map(SalesOrderItemDO::getId).toList());
+        Set<Long> kept = new HashSet<>();
+        List<String> errors = new ArrayList<>();
+        for (PiItemDO n : next) {
+            SalesOrderItemDO cur = byInquiry.get(lineKey(n));
+            if (cur == null) {
+                continue;
+            }
+            kept.add(cur.getId());
+            boolean qty = !Objects.equals(n.getQuantity(), cur.getQuantity());
+            boolean price = n.getUnitPrice().compareTo(cur.getUnitPrice()) != 0;
+            if (!qty && !price) {
+                continue;
+            }
+            int s = scope.get(cur.getId());
+            if (s == com.zhul.erp.modules.sales.support.OrderEditScope.NONE) {
+                errors.add(cur.getModel() + " 已出库，不能修改");
+            } else if (qty && s == com.zhul.erp.modules.sales.support.OrderEditScope.PRICE) {
+                errors.add(cur.getModel() + " 已向供应商下单，不能改数量；少要的请在订单上用部分取消");
+            }
+        }
+        for (SalesOrderItemDO cur : current) {
+            if (kept.contains(cur.getId())) {
+                continue;
+            }
+            int s = scope.get(cur.getId());
+            if (s == com.zhul.erp.modules.sales.support.OrderEditScope.NONE) {
+                errors.add(cur.getModel() + " 已出库，不能删除");
+            } else if (s == com.zhul.erp.modules.sales.support.OrderEditScope.PRICE) {
+                errors.add(cur.getModel() + " 已向供应商下单，不能删除；不要了请在订单上用部分取消");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new BizException(String.join("；", errors));
+        }
+
+        List<String> text = new ArrayList<>();
+        Set<Long> reduced = new HashSet<>();
+        Set<Long> touched = new HashSet<>();
+        // 1. 对上的型号：改价、改量（采购需求随数量增减）
+        for (PiItemDO n : next) {
+            SalesOrderItemDO cur = byInquiry.get(lineKey(n));
+            if (cur == null) {
+                continue;
+            }
+            int before = cur.getQuantity();
+            BigDecimal priceBefore = cur.getUnitPrice();
+            cur.setPiItemId(n.getId());
+            cur.setLineNo(n.getLineNo());
+            cur.setQuantity(n.getQuantity());
+            cur.setOriginalQuantity(n.getQuantity());
+            cur.setUnitPrice(n.getUnitPrice());
+            cur.setAmount(n.getAmount());
+            cur.setAmountCny(n.getAmountCny());
+            cur.setCostPrice(n.getCostPrice());
+            cur.setMarginRate(n.getMarginRate());
+            cur.setNetProfit(n.getNetProfit());
+            cur.setNetProfitCny(n.getNetProfitCny());
+            cur.setCustomerNote(Objects.requireNonNullElse(n.getRemark(), ""));
+            orderItemMapper.updateById(cur);
+            if (priceBefore.compareTo(n.getUnitPrice()) != 0) {
+                text.add(cur.getModel() + " 单价 " + o.getCurrencyCode() + " " + priceBefore + " → " + n.getUnitPrice());
+            }
+            if (before != n.getQuantity()) {
+                text.add(cur.getModel() + " 数量 " + before + " → " + n.getQuantity());
+                touched.add(cur.getId());
+                if (n.getQuantity() < before) {
+                    requirementReduction.apply(o, cur, before - n.getQuantity(), operator);
+                    reduced.add(cur.getId());
+                } else {
+                    addRequirement(cur, n.getQuantity() - before, operator);
+                }
+            }
+        }
+        // 2. 订单多出的型号：删除（需求撤出草稿、关闭）
+        Set<Long> lost = new HashSet<>();
+        for (SalesOrderItemDO cur : current) {
+            if (kept.contains(cur.getId())) {
+                continue;
+            }
+            requirementReduction.apply(o, cur, cur.getQuantity(), operator);
+            cur.setDeletedAt(LocalDateTime.now());
+            orderItemMapper.updateById(cur);
+            reduced.add(cur.getId());
+            touched.add(cur.getId());
+            lost.add(cur.getQuotationItemId());
+            text.add("删除 " + cur.getModel());
+        }
+        // 3. 新版本多出的型号：新增（照转订单：先关联商品，再生成采购需求）
+        List<PiItemDO> added = next.stream().filter(n -> !byInquiry.containsKey(lineKey(n))).toList();
+        if (!added.isEmpty()) {
+            List<SalesOrderItemDO> created = addItems(o, added);
+            created.forEach(x -> text.add("新增 " + x.getModel() + " × " + x.getQuantity()));
+            requirementLifecycle.onOrderCreated(o, created);
+            productArchiver.sync(created.stream().map(SalesOrderItemDO::getInquiryItemId).filter(Objects::nonNull).toList());
+        }
+        // 4. 费用与合计取新版本
+        replaceFees(o, piStore.fees(v.getId()));
+        o.setPiVersionNo(v.getVersionNo());
+        o.setBuyerJson(v.getBuyerJson());
+        o.setConsigneeJson(v.getConsigneeJson());
+        o.setDiscountAmount(v.getDiscountAmount());
+        o.setDiscountAmountCny(v.getDiscountAmountCny());
+        o.setItemAmount(v.getItemAmount());
+        o.setFeeAmount(v.getFeeAmount());
+        o.setTotalAmount(v.getTotalAmount());
+        o.setTotalAmountCny(v.getTotalAmountCny());
+        o.setNetProfit(v.getNetProfit());
+        o.setNetProfitCny(v.getNetProfitCny());
+        o.setMarginRate(v.getMarginRate());
+        o.setDeliveryTime(v.getDeliveryTime());
+        o.setPaymentTerm(v.getPaymentTerm());
+        o.setIncoterm(v.getIncoterm());
+        o.setIncotermPlace(v.getIncotermPlace());
+        o.setPortOfShipment(v.getPortOfShipment());
+        // 报价成交：新增的成交，删除的若不在其他有效订单里则不再成交
+        lost.removeAll(wonElsewhere(lost, o.getId()));
+        lost.removeIf(Objects::isNull);
+        deals.apply(added.stream().map(PiItemDO::getQuotationItemId).filter(Objects::nonNull).collect(Collectors.toSet()), lost);
+        recompute(o, orderItems(o.getId()), progress.ordered());
+        if (!reduced.isEmpty()) {
+            inventoryHooks.orderReduced(o.getId(), o.getSoNo(), reduced, "修改订单");
+        }
+        purchaseProgress.sync(touched);
+        piSummary.refresh(pi);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("soNo", o.getSoNo());
+        after.put("version", "Rev." + v.getVersionNo());
+        after.put("items", text);
+        after.put("total", o.getCurrencyCode() + " " + o.getTotalAmount());
+        logService.recordOperateLog(SalesConstants.MENU_SO, "修改订单", null, after);
+        followupHooks.orderChanged(o.getId());
+    }
+
+    private static String lineKey(PiItemDO i) {
+        return com.zhul.erp.modules.sales.support.OrderEditScope.lineKey(i.getInquiryItemId(), i.getQuotationItemId());
+    }
+
+    /** 修改订单增加的数量回到采购需求（关闭的需求重新打开），有采购员和供应商的排入草稿 */
+    private void addRequirement(SalesOrderItemDO item, int more, Long operator) {
+        com.zhul.erp.modules.purchase.entity.PurchaseRequirementDO r = requirementMapper.selectOne(
+                new LambdaQueryWrapper<com.zhul.erp.modules.purchase.entity.PurchaseRequirementDO>()
+                        .eq(com.zhul.erp.modules.purchase.entity.PurchaseRequirementDO::getSoItemId, item.getId())
+                        .isNull(com.zhul.erp.modules.purchase.entity.PurchaseRequirementDO::getDeletedAt)
+                        .orderByDesc(com.zhul.erp.modules.purchase.entity.PurchaseRequirementDO::getId)
+                        .last("LIMIT 1"));
+        if (r == null) {
+            return;
+        }
+        requirementMapper.lockByIds(List.of(r.getId()));
+        r = requirementMapper.selectById(r.getId());
+        r.setQuantity(r.getQuantity() + more);
+        r.setStatus(com.zhul.erp.modules.purchase.constants.PurchaseConstants.REQ_ACTIVE);
+        requirementMapper.updateById(r);
+        requirementLifecycle.placeAvailable(List.of(r), "订单修改增加 " + more + " 个", operator);
+    }
+
+    /** 新版本新增的型号行（照 PI 转订单） */
+    private List<SalesOrderItemDO> addItems(SalesOrderDO o, List<PiItemDO> items) {
+        Map<Long, com.zhul.erp.modules.inquiry.item.entity.InquiryItemDO> first = docModelLookup.items(
+                items.stream().map(PiItemDO::getInquiryItemId).toList());
+        List<Long> unsynced = items.stream().filter(i -> productOf(i, first) == null).map(PiItemDO::getInquiryItemId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (!unsynced.isEmpty()) {
+            productArchiver.sync(unsynced);
+        }
+        Map<Long, com.zhul.erp.modules.inquiry.item.entity.InquiryItemDO> docs = unsynced.isEmpty() ? first
+                : docModelLookup.items(items.stream().map(PiItemDO::getInquiryItemId).toList());
+        List<String> unlinked = items.stream().filter(i -> productOf(i, docs) == null)
+                .map(i -> StringUtils.hasText(i.getModel()) ? i.getModel().trim() : "第 " + i.getLineNo() + " 行").distinct().toList();
+        if (!unlinked.isEmpty()) {
+            throw new BizException(String.join("、", unlinked) + " 还没有真实型号，先回填真实型号");
+        }
+        Map<Long, Long> purchasers = purchasersOf(items.stream().map(PiItemDO::getQuotationItemId).toList());
+        List<SalesOrderItemDO> created = new ArrayList<>(items.size());
+        for (PiItemDO i : items) {
+            SalesOrderItemDO x = toOrderItem(o, i);
+            x.setProductId(productOf(i, docs));
+            var src = docs.get(i.getInquiryItemId());
+            if (src != null) {
+                x.setModel(DocModels.docModel(src));
+                x.setCustomerModel(DocModels.customerModel(src));
+            }
+            x.setStockType(stockOf(i.getLeadTime()));
+            x.setProgressCode(SalesConstants.PROGRESS_PENDING);
+            x.setPurchaserId(purchasers.get(i.getQuotationItemId()));
+            orderItemMapper.insert(x);
+            created.add(x);
+        }
+        return created;
+    }
+
+    /** 订单费用换成新版本的（旧的软删除） */
+    private void replaceFees(SalesOrderDO o, List<PiFeeDO> fees) {
+        LocalDateTime now = LocalDateTime.now();
+        for (SalesOrderFeeDO f : orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
+                .eq(SalesOrderFeeDO::getSoId, o.getId())
+                .isNull(SalesOrderFeeDO::getDeletedAt))) {
+            f.setDeletedAt(now);
+            orderFeeMapper.updateById(f);
+        }
+        int sort = 1;
+        for (PiFeeDO f : fees) {
+            SalesOrderFeeDO x = new SalesOrderFeeDO();
+            x.setTenantId(o.getTenantId());
+            x.setSoId(o.getId());
+            x.setFeeName(f.getFeeName());
+            x.setFeeType(f.getFeeType());
+            x.setAmount(f.getAmount());
+            x.setAmountCny(f.getAmountCny());
+            x.setRemark(f.getRemark());
+            x.setSortOrder(sort++);
+            orderFeeMapper.insert(x);
+        }
+    }
+
     /** 销售日期默认值：这张 PI 最早一笔有效水单的付款日期或有效到账的到账日期，都没有时取当天 */
     private LocalDate defaultSalesDate(Long piId) {
         return receiptMapper.selectList(new LambdaQueryWrapper<PaymentReceiptDO>()
@@ -371,41 +611,13 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         if (lines.isEmpty()) {
             throw new BizException("请至少添加一个型号");
         }
-        // 型号必须从商品档案选择，品牌、品类以档案为准（spec sales-order「手动创建销售订单」）
-        List<com.zhul.erp.modules.product.dto.ProductOptionVO> products = new ArrayList<>(lines.size());
-        for (int n = 0; n < lines.size(); n++) {
-            Long productId = lines.get(n).getProductId();
-            if (productId == null) {
-                throw new BizException("第 " + (n + 1) + " 行请从商品档案选择型号");
-            }
-            com.zhul.erp.modules.product.dto.ProductOptionVO p = productLookup.selectable(productId);
-            if (p == null) {
-                throw new BizException("第 " + (n + 1) + " 行的商品不存在或已停用，请重新选择");
-            }
-            products.add(p);
-        }
+        List<com.zhul.erp.modules.product.dto.ProductOptionVO> products = manualProducts(lines);
         String currency = StringUtils.hasText(req.getCurrencyCode()) ? req.getCurrencyCode().trim().toUpperCase(Locale.ROOT) : "USD";
         BigDecimal rate = exchangeRateService.require(currency).rate();
         LocalDate salesDate = req.getSalesDate() == null ? LocalDate.now() : req.getSalesDate();
         requirePastOrToday(salesDate);
         requireDueNotBeforeSales(req.getPaymentDueDate(), salesDate);
-        Set<Long> purchaserIds = lines.stream().map(CreateOrderRequest.Line::getPurchaserId).filter(Objects::nonNull).collect(Collectors.toSet());
-        requireUsers(purchaserIds);
-        for (int n = 0; n < lines.size(); n++) {
-            CreateOrderRequest.Line l = lines.get(n);
-            if (l.getQuantity() == null || l.getQuantity() <= 0) {
-                throw new BizException("第 " + (n + 1) + " 个型号的数量需要大于 0");
-            }
-            if (l.getUnitPrice() == null || l.getUnitPrice().signum() < 0) {
-                throw new BizException("请填写第 " + (n + 1) + " 个型号的单价");
-            }
-            if (l.getCostPrice() != null && l.getCostPrice().signum() < 0) {
-                throw new BizException("第 " + (n + 1) + " 个型号的采购成本价不能为负数");
-            }
-            if (l.getStockType() != null && !SalesConstants.STOCK_NAMES.containsKey(l.getStockType())) {
-                throw new BizException("现货 / 期货不正确");
-            }
-        }
+        checkManualLines(lines);
         boolean returning = orderMapper.selectCount(new LambdaQueryWrapper<SalesOrderDO>()
                 .eq(SalesOrderDO::getTenantId, tenant)
                 .eq(SalesOrderDO::getCustomerId, customer.getId())
@@ -445,38 +657,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         List<SalesOrderItemDO> rows = new ArrayList<>(lines.size());
         int lineNo = 1;
         for (int n = 0; n < lines.size(); n++) {
-            CreateOrderRequest.Line l = lines.get(n);
-            com.zhul.erp.modules.product.dto.ProductOptionVO product = products.get(n);
-            SalesOrderItemDO x = new SalesOrderItemDO();
-            x.setTenantId(tenant);
-            x.setLineNo(lineNo++);
-            x.setPiItemId(0L);
-            x.setQuotationId(0L);
-            x.setQuotationItemId(0L);
-            x.setCustomerInquiryId(0L);
-            x.setInquiryItemId(0L);
-            x.setProductId(product.getId());
-            x.setModel(product.getMpnDisplay());
-            x.setBrand(Objects.requireNonNullElse(product.getBrandName(), ""));
-            x.setCategory(Objects.requireNonNullElse(product.getCategoryName(), ""));
-            x.setDescription("");
-            x.setDescriptionEn("");
-            x.setItemCondition(0);
-            x.setLeadTime(0);
-            x.setWarranty("");
-            x.setQuantity(l.getQuantity());
-            x.setOriginalQuantity(l.getQuantity());
-            x.setCancelledQuantity(0);
-            x.setUnitPrice(l.getUnitPrice().setScale(2, RoundingMode.HALF_UP));
-            x.setAmount(x.getUnitPrice().multiply(BigDecimal.valueOf(l.getQuantity())).setScale(2, RoundingMode.HALF_UP));
-            x.setAmountCny(x.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
-            x.setCostPrice(l.getCostPrice() == null ? null : l.getCostPrice().setScale(2, RoundingMode.HALF_UP));
-            x.setHsCode("");
-            x.setOriginCountry("");
-            x.setRemark("");
-            x.setStockType(l.getStockType() == null ? SalesConstants.STOCK_SPOT : l.getStockType());
-            x.setProgressCode(SalesConstants.PROGRESS_PENDING);
-            x.setPurchaserId(l.getPurchaserId());
+            SalesOrderItemDO x = manualRow(tenant, lineNo++, products.get(n), lines.get(n), rate);
             total = total.add(x.getAmount());
             rows.add(x);
         }
@@ -509,6 +690,232 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         logService.recordOperateLog(SalesConstants.MENU_SO, "手动创建销售订单", null, after);
         followupHooks.orderChanged(o.getId());
         return detail(o.getId());
+    }
+
+    /** 型号必须从商品档案选择，品牌、品类以档案为准（spec sales-order「手动创建销售订单」） */
+    private List<com.zhul.erp.modules.product.dto.ProductOptionVO> manualProducts(List<CreateOrderRequest.Line> lines) {
+        List<com.zhul.erp.modules.product.dto.ProductOptionVO> products = new ArrayList<>(lines.size());
+        for (int n = 0; n < lines.size(); n++) {
+            Long productId = lines.get(n).getProductId();
+            if (productId == null) {
+                throw new BizException("第 " + (n + 1) + " 行请从商品档案选择型号");
+            }
+            com.zhul.erp.modules.product.dto.ProductOptionVO p = productLookup.selectable(productId);
+            if (p == null) {
+                throw new BizException("第 " + (n + 1) + " 行的商品不存在或已停用，请重新选择");
+            }
+            products.add(p);
+        }
+        return products;
+    }
+
+    private void checkManualLines(List<CreateOrderRequest.Line> lines) {
+        requireUsers(lines.stream().map(CreateOrderRequest.Line::getPurchaserId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        for (int n = 0; n < lines.size(); n++) {
+            CreateOrderRequest.Line l = lines.get(n);
+            if (l.getQuantity() == null || l.getQuantity() <= 0) {
+                throw new BizException("第 " + (n + 1) + " 个型号的数量需要大于 0");
+            }
+            if (l.getUnitPrice() == null || l.getUnitPrice().signum() < 0) {
+                throw new BizException("请填写第 " + (n + 1) + " 个型号的单价");
+            }
+            if (l.getCostPrice() != null && l.getCostPrice().signum() < 0) {
+                throw new BizException("第 " + (n + 1) + " 个型号的采购成本价不能为负数");
+            }
+            if (l.getStockType() != null && !SalesConstants.STOCK_NAMES.containsKey(l.getStockType())) {
+                throw new BizException("现货 / 期货不正确");
+            }
+        }
+    }
+
+    /** 手动订单的型号行：金额 = 单价 × 数量，人民币 = 金额 × 订单汇率（HALF_UP 两位小数） */
+    private static SalesOrderItemDO manualRow(int tenant, int lineNo, com.zhul.erp.modules.product.dto.ProductOptionVO product,
+                                              CreateOrderRequest.Line l, BigDecimal rate) {
+        SalesOrderItemDO x = new SalesOrderItemDO();
+        x.setTenantId(tenant);
+        x.setLineNo(lineNo);
+        x.setPiItemId(0L);
+        x.setQuotationId(0L);
+        x.setQuotationItemId(0L);
+        x.setCustomerInquiryId(0L);
+        x.setInquiryItemId(0L);
+        x.setProductId(product.getId());
+        x.setModel(product.getMpnDisplay());
+        x.setBrand(Objects.requireNonNullElse(product.getBrandName(), ""));
+        x.setCategory(Objects.requireNonNullElse(product.getCategoryName(), ""));
+        x.setDescription("");
+        x.setDescriptionEn("");
+        x.setItemCondition(0);
+        x.setLeadTime(0);
+        x.setWarranty("");
+        x.setQuantity(l.getQuantity());
+        x.setOriginalQuantity(l.getQuantity());
+        x.setCancelledQuantity(0);
+        x.setCostPrice(l.getCostPrice() == null ? null : l.getCostPrice().setScale(2, RoundingMode.HALF_UP));
+        x.setHsCode("");
+        x.setOriginCountry("");
+        x.setRemark("");
+        x.setStockType(l.getStockType() == null ? SalesConstants.STOCK_SPOT : l.getStockType());
+        x.setProgressCode(SalesConstants.PROGRESS_PENDING);
+        x.setPurchaserId(l.getPurchaserId());
+        priceRow(x, l.getUnitPrice(), rate);
+        return x;
+    }
+
+    private static void priceRow(SalesOrderItemDO x, BigDecimal unitPrice, BigDecimal rate) {
+        x.setUnitPrice(unitPrice.setScale(2, RoundingMode.HALF_UP));
+        x.setAmount(x.getUnitPrice().multiply(BigDecimal.valueOf(x.getQuantity())).setScale(2, RoundingMode.HALF_UP));
+        x.setAmountCny(x.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
+    }
+
+    /**
+     * 修改手动订单（openspec sales-order-edit-before-payment）。事务边界：型号行、费用、合计、采购需求增减（草稿采购单同步）、
+     * 库存预占释放、进度与收款状态在同一本地事务内；锁顺序 订单 → 采购需求 → 采购订单。逐行可改范围同 PI 转成的订单（OrderEditScope）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public SalesOrderVO editManual(Long id, com.zhul.erp.modules.sales.dto.EditOrderRequest req) {
+        visible(id);
+        SalesOrderDO o = lockOrder(id);
+        if (!Objects.equals(o.getSource(), SalesConstants.SO_MANUAL)) {
+            throw new BizException("PI 转成的订单请在 PI 上出新版本修改");
+        }
+        String block = piStore.orderEditBlock(o, null);
+        if (block != null) {
+            throw new BizException(block);
+        }
+        List<CreateOrderRequest.Line> lines = req.getItems() == null ? List.of()
+                : req.getItems().stream().filter(l -> l != null && (l.getId() != null || l.getProductId() != null)).toList();
+        if (lines.isEmpty()) {
+            throw new BizException("请至少保留一个型号");
+        }
+        checkManualLines(lines);
+        List<SalesOrderItemDO> current = orderItems(id);
+        Map<Long, SalesOrderItemDO> byId = new HashMap<>();
+        current.forEach(i -> byId.put(i.getId(), i));
+        Map<Long, Integer> scope = editScope.of(byId.keySet());
+        Set<Long> kept = new HashSet<>();
+        List<String> errors = new ArrayList<>();
+        for (CreateOrderRequest.Line l : lines) {
+            if (l.getId() == null) {
+                continue;
+            }
+            SalesOrderItemDO cur = byId.get(l.getId());
+            if (cur == null || !kept.add(l.getId())) {
+                throw new BizException("型号不属于这张订单，请刷新后再试");
+            }
+            boolean qty = !Objects.equals(l.getQuantity(), cur.getQuantity());
+            boolean price = l.getUnitPrice().compareTo(cur.getUnitPrice()) != 0;
+            int s = scope.get(cur.getId());
+            if ((qty || price) && s == com.zhul.erp.modules.sales.support.OrderEditScope.NONE) {
+                errors.add(cur.getModel() + " 已出库，不能修改");
+            } else if (qty && s == com.zhul.erp.modules.sales.support.OrderEditScope.PRICE) {
+                errors.add(cur.getModel() + " 已向供应商下单，不能改数量；少要的请用部分取消");
+            }
+        }
+        for (SalesOrderItemDO cur : current) {
+            if (kept.contains(cur.getId())) {
+                continue;
+            }
+            int s = scope.get(cur.getId());
+            if (s == com.zhul.erp.modules.sales.support.OrderEditScope.NONE) {
+                errors.add(cur.getModel() + " 已出库，不能删除");
+            } else if (s == com.zhul.erp.modules.sales.support.OrderEditScope.PRICE) {
+                errors.add(cur.getModel() + " 已向供应商下单，不能删除；不要了请用部分取消");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new BizException(String.join("；", errors));
+        }
+        List<CreateOrderRequest.Line> added = lines.stream().filter(l -> l.getId() == null).toList();
+        List<com.zhul.erp.modules.product.dto.ProductOptionVO> products = manualProducts(added);
+
+        Long operator = currentUserId();
+        BigDecimal rate = o.getExchangeRate();
+        List<String> text = new ArrayList<>();
+        Set<Long> reduced = new HashSet<>();
+        Set<Long> touched = new HashSet<>();
+        for (CreateOrderRequest.Line l : lines) {
+            if (l.getId() == null) {
+                continue;
+            }
+            SalesOrderItemDO cur = byId.get(l.getId());
+            int before = cur.getQuantity();
+            BigDecimal priceBefore = cur.getUnitPrice();
+            cur.setQuantity(l.getQuantity());
+            cur.setOriginalQuantity(l.getQuantity());
+            cur.setCostPrice(l.getCostPrice() == null ? null : l.getCostPrice().setScale(2, RoundingMode.HALF_UP));
+            priceRow(cur, l.getUnitPrice(), rate);
+            orderItemMapper.updateById(cur);
+            if (priceBefore.compareTo(cur.getUnitPrice()) != 0) {
+                text.add(cur.getModel() + " 单价 " + o.getCurrencyCode() + " " + priceBefore + " → " + cur.getUnitPrice());
+            }
+            if (before != cur.getQuantity()) {
+                text.add(cur.getModel() + " 数量 " + before + " → " + cur.getQuantity());
+                touched.add(cur.getId());
+                if (cur.getQuantity() < before) {
+                    requirementReduction.apply(o, cur, before - cur.getQuantity(), operator);
+                    reduced.add(cur.getId());
+                } else {
+                    addRequirement(cur, cur.getQuantity() - before, operator);
+                }
+            }
+        }
+        for (SalesOrderItemDO cur : current) {
+            if (kept.contains(cur.getId())) {
+                continue;
+            }
+            requirementReduction.apply(o, cur, cur.getQuantity(), operator);
+            cur.setDeletedAt(LocalDateTime.now());
+            orderItemMapper.updateById(cur);
+            reduced.add(cur.getId());
+            touched.add(cur.getId());
+            text.add("删除 " + cur.getModel());
+        }
+        int lineNo = current.stream().mapToInt(SalesOrderItemDO::getLineNo).max().orElse(0) + 1;
+        List<SalesOrderItemDO> created = new ArrayList<>(added.size());
+        for (int n = 0; n < added.size(); n++) {
+            SalesOrderItemDO x = manualRow(o.getTenantId(), lineNo++, products.get(n), added.get(n), rate);
+            x.setSoId(o.getId());
+            orderItemMapper.insert(x);
+            created.add(x);
+            text.add("新增 " + x.getModel() + " × " + x.getQuantity());
+        }
+        if (!created.isEmpty()) {
+            requirementLifecycle.onOrderCreated(o, created);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (SalesOrderFeeDO f : orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
+                .eq(SalesOrderFeeDO::getSoId, o.getId()).isNull(SalesOrderFeeDO::getDeletedAt))) {
+            f.setDeletedAt(now);
+            orderFeeMapper.updateById(f);
+        }
+        List<SalesOrderFeeDO> feeRows = feeRows(o.getTenantId(), req.getFees(), rate);
+        feeRows.forEach(f -> {
+            f.setSoId(o.getId());
+            orderFeeMapper.insert(f);
+        });
+        List<SalesOrderItemDO> items = orderItems(o.getId());
+        BigDecimal itemAmount = items.stream().map(SalesOrderItemDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal feeAmount = feeRows.stream().map(SalesOrderFeeDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalBefore = o.getTotalAmount();
+        o.setItemAmount(itemAmount);
+        o.setFeeAmount(feeAmount);
+        o.setTotalAmount(itemAmount.add(feeAmount));
+        o.setTotalAmountCny(o.getTotalAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
+        recompute(o, items, progress.ordered());
+        if (!reduced.isEmpty()) {
+            inventoryHooks.orderReduced(o.getId(), o.getSoNo(), reduced, "修改订单");
+        }
+        purchaseProgress.sync(touched);
+        piSummary.refreshOrder(orderMapper.selectById(id));
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("soNo", o.getSoNo());
+        after.put("items", text);
+        after.put("total", o.getCurrencyCode() + " " + totalBefore + " → " + o.getTotalAmount());
+        logService.recordOperateLog(SalesConstants.MENU_SO, "修改订单", null, after);
+        followupHooks.orderChanged(id);
+        return detail(id);
     }
 
     /** 手动订单的费用行：普通费用，人民币 = 原币 × 订单汇率（HALF_UP 两位小数） */
@@ -1791,6 +2198,16 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         boolean editable = active && !MigratedGuard.isMigrated(o.getMigrated());
         vo.setTrackable(editable && !completed && !fee);
         vo.setPartialCancelable(editable && !fee);
+        if (Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI) || Objects.equals(o.getSource(), SalesConstants.SO_MANUAL)) {
+            vo.setEditBlock(piStore.orderEditBlock(o, Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI) ? pi : null));
+            if (vo.getEditBlock() == null) {
+                Map<Long, Integer> scope = editScope.of(vo.getItems().stream().map(SalesOrderItemVO::getId).toList());
+                vo.getItems().forEach(x -> x.setEditScope(scope.get(x.getId())));
+            }
+            vo.setEditingVersionNo(pi == null ? null : pi.getEditingVersionNo());
+        } else {
+            vo.setEditBlock("这类订单不能修改型号与金额");
+        }
         vo.setPiTotalAmount(pi == null ? null : pi.getTotalAmount());
         vo.setPartialCancels(partialCancelRecords(o.getId()));
         int lastRank = OrderProgress.rank(ordered, OrderProgress.last(ordered).code());

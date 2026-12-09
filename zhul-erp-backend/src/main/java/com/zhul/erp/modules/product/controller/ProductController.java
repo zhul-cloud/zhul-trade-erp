@@ -67,6 +67,7 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final com.zhul.erp.modules.product.merge.service.ProductMergeService mergeService;
     private final ProductLookupService lookupService;
     private final ProductSpecificationService specificationService;
     private final ProductRelationshipService relationshipService;
@@ -132,6 +133,23 @@ public class ProductController {
     public Result<Void> delete(@PathVariable Long id) {
         productService.delete(id);
         return Result.ok();
+    }
+
+    /** 合并前检查：把 id 并入 into（openspec product-merge-archived） */
+    @GetMapping("/{id}/merge-check")
+    @PreAuthorize("@perm.has('product:product:edit')")
+    public Result<com.zhul.erp.modules.product.merge.dto.ProductMergeCheckVO> mergeCheck(@PathVariable Long id,
+                                                                                       @org.springframework.web.bind.annotation.RequestParam Long into) {
+        return Result.ok(mergeService.check(id, into));
+    }
+
+    /** 已建档商品并入另一个已建档商品，不能撤销 */
+    @PostMapping("/{id}/merge")
+    @PreAuthorize("@perm.has('product:product:edit')")
+    public Result<ProductVO> merge(@PathVariable Long id,
+                                   @Valid @RequestBody com.zhul.erp.modules.product.merge.dto.MergeProductRequest req) {
+        mergeService.mergeArchived(id, req.getTargetId(), req.getReason());
+        return Result.ok(productService.getById(id));
     }
 
     @PostMapping("/{id}/restore")

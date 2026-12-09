@@ -375,7 +375,7 @@ it('月份详情：收付款核对、不生成凭证的单据、缺科目的公�
     screen.getByText('SK20261028004').closest('a')?.getAttribute('href'),
   ).toBe('/finance/receipts/31');
   expect(
-    screen.getByText('公司账户「法人 · 招商银行 CNY ****1234」还没有设置科目'),
+    screen.getByText('资金账户「法人 · 招商银行 CNY ****1234」还没有设置科目'),
   ).toBeTruthy();
   // 2 张库存凭证 1 张导出过：部分导出；收付款凭证暂不导出，不计入导出状态
   expect(screen.getByText('部分导出')).toBeTruthy();
@@ -561,13 +561,13 @@ it('科目设置：公司账户的 T+ 科目，未设置的个数显示在页签
   await act(async () => {
     fireEvent.click(await screen.findByRole('button', { name: /科目设置/ }));
   });
-  const tab = await screen.findByRole('tab', { name: /公司账户/ });
+  const tab = await screen.findByRole('tab', { name: /资金账户/ });
   expect(tab.textContent).toContain('1');
   await act(async () => {
     fireEvent.click(tab);
   });
-  // 每行标对公 / 对私，没设科目的挂「未设置」
-  expect(screen.getByText('对私')).toBeTruthy();
+  // 每行标平台 / 个人 / 公司，没设科目的挂「未设置」
+  expect(screen.getByText('个人')).toBeTruthy();
   expect(screen.getByText('未设置')).toBeTruthy();
   await act(async () => {
     fireEvent.change(
@@ -625,22 +625,22 @@ it('科目设置：一个页签取数失败不影响其他页签，失败的页�
   });
   // 业务科目照常显示，可以编辑
   expect(await screen.findByLabelText('库存商品科目编码')).toBeTruthy();
-  // 停在业务科目页签也看得出公司账户没加载：标签后有错误图标
-  const bankTab = screen.getByRole('tab', { name: /公司账户/ });
+  // 停在业务科目页签也看得出资金账户没加载：标签后有错误图标
+  const bankTab = screen.getByRole('tab', { name: /资金账户/ });
   expect(bankTab.querySelector('[aria-label="没能加载"]')).toBeTruthy();
   await act(async () => {
     fireEvent.click(bankTab);
   });
-  expect(await screen.findByText(/公司账户没能加载/)).toBeTruthy();
+  expect(await screen.findByText(/资金账户没能加载/)).toBeTruthy();
   const accountCalls = calls.filter((u) => u.endsWith('/accounts')).length;
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
   });
-  expect(await screen.findByText('还没有启用的公司账户')).toBeTruthy();
+  expect(await screen.findByText('还没有启用的资金账户')).toBeTruthy();
   expect(bankCalls).toBe(2);
   expect(
     screen
-      .getByRole('tab', { name: /公司账户/ })
+      .getByRole('tab', { name: /资金账户/ })
       .querySelector('[aria-label="没能加载"]'),
   ).toBeNull();
   // 只重取失败的页签
@@ -649,7 +649,7 @@ it('科目设置：一个页签取数失败不影响其他页签，失败的页�
   );
 });
 
-/** 第 7 批复审：预览问题的「去设置」带 initialTab='banks'，打开后直接在公司账户页签（原来被取数 effect 覆盖回业务科目） */
+/** 第 7 批复审：预览问题的「去设置」带 initialTab='banks'，打开后直接在资金账户页签（原来被取数 effect 覆盖回业务科目） */
 it('科目设置：传 initialTab 打开时定位到对应页签', async () => {
   (request as jest.Mock).mockResolvedValue({ data: [] });
   render(
@@ -665,11 +665,11 @@ it('科目设置：传 initialTab 打开时定位到对应页签', async () => {
       }),
     ),
   );
-  const bankTab = await screen.findByRole('tab', { name: /公司账户/ });
+  const bankTab = await screen.findByRole('tab', { name: /资金账户/ });
   await waitFor(() =>
     expect(bankTab.getAttribute('aria-selected')).toBe('true'),
   );
-  expect(await screen.findByText('还没有启用的公司账户')).toBeTruthy();
+  expect(await screen.findByText('还没有启用的资金账户')).toBeTruthy();
 });
 
 // ---------------------------------------------------------------- 未结账月份预览（openspec finance-voucher-preview 3.1–3.2）
@@ -770,7 +770,7 @@ it('月份详情预览：问题清单、没有导出、刷新重新计算', asyn
   expect(screen.getByText(/按当前单据实时计算，结账时正式生成/)).toBeTruthy();
   expect(
     screen.getByText(
-      '公司账户「法人 · 招商银行 CNY ****1234」没有设置 T+ 科目',
+      '资金账户「法人 · 招商银行 CNY ****1234」没有设置 T+ 科目',
     ),
   ).toBeTruthy();
   expect(
