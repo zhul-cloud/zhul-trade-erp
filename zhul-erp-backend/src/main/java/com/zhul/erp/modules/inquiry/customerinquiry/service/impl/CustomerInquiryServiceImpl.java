@@ -1416,8 +1416,10 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         added = claimAttachments(fileBytes(current.stream().filter(a -> keep.contains(a.getId())).toList()), added,
                 inquiry.getTenantId());
         int urgent = Boolean.TRUE.equals(req.getUrgent()) ? 1 : 0;
-        // 备注在详情页「备注与附件」卡里修改，修改弹窗不再传；不传时保留原值（openspec quote-pi-inquiry-docs）
-        String remark = req.getRemark() == null ? Objects.requireNonNullElse(inquiry.getRemark(), "") : req.getRemark().trim();
+        // 备注在详情页「备注与附件」卡里修改（锁行写入），修改弹窗不再传；不传时不写这一列，
+        // 免得这里读到的旧值盖掉别人刚在卡片上保存的备注（openspec quote-pi-inquiry-docs）
+        boolean remarkGiven = req.getRemark() != null;
+        String remark = remarkGiven ? req.getRemark().trim() : null;
 
         Map<Integer, String> sources = dictItemService.intLabels(DictTypes.SOURCE_CHANNEL);
         Map<String, Object> before = new LinkedHashMap<>();
@@ -1429,7 +1431,9 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         diff(before, after, "报价截止", inquiry.getQuoteDeadline(), req.getQuoteDeadline());
         diff(before, after, "紧急", Objects.equals(inquiry.getUrgent(), 1) ? "是" : "否", urgent == 1 ? "是" : "否");
         diff(before, after, "关联商机", opportunityCode(inquiry.getOpportunityId()), opportunityCode(req.getOpportunityId()));
-        diff(before, after, "备注", inquiry.getRemark(), remark);
+        if (remarkGiven) {
+            diff(before, after, "备注", inquiry.getRemark(), remark);
+        }
         List<String> removedFiles = removed.stream().filter(a -> !Objects.equals(a.getKind(), InquiryConstants.ATTACHMENT_KIND_NAMEPLATE))
                 .map(CustomerInquiryAttachmentDO::getFileName).toList();
         List<String> removedPlates = removed.stream().filter(a -> Objects.equals(a.getKind(), InquiryConstants.ATTACHMENT_KIND_NAMEPLATE))
@@ -1457,7 +1461,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 .set(CustomerInquiryDO::getQuoteDeadline, req.getQuoteDeadline())
                 .set(CustomerInquiryDO::getUrgent, urgent)
                 .set(CustomerInquiryDO::getOpportunityId, req.getOpportunityId())
-                .set(CustomerInquiryDO::getRemark, remark)
+                .set(remarkGiven, CustomerInquiryDO::getRemark, remark)
                 .set(CustomerInquiryDO::getUpdateTime, LocalDateTime.now()));
         LocalDateTime now = LocalDateTime.now();
         for (CustomerInquiryAttachmentDO a : removed) {

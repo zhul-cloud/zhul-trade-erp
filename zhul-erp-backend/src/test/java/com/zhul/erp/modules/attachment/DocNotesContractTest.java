@@ -1,11 +1,20 @@
 package com.zhul.erp.modules.attachment;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.zhul.erp.framework.tenant.TenantContext;
+import com.zhul.erp.modules.quotation.entity.QuotationDO;
+import com.zhul.erp.modules.quotation.repository.QuotationMapper;
+import com.zhul.erp.modules.sales.entity.ProformaInvoiceDO;
+import com.zhul.erp.modules.sales.repository.ProformaInvoiceMapper;
 import com.zhul.erp.support.TenantContractSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,6 +35,9 @@ class DocNotesContractTest extends TenantContractSupport {
     /** IntegrationTestBase.loginWithResources 建的测试用户 ID */
     private static final long ME = 99000002L;
     private static final long SOMEONE_ELSE = 99000097L;
+
+    @Autowired private QuotationMapper quotationMapper;
+    @Autowired private ProformaInvoiceMapper piMapper;
 
     @BeforeEach
     void data() {
@@ -155,5 +167,67 @@ class DocNotesContractTest extends TenantContractSupport {
         fail(call(json(put(base + "/remark"), remarkBody("改不了")), token));
         fail(call(json(post(base + "/files"), attachBody(uploaded("CUSTOMER_INQUIRY"))), token));
         assertFalse(ok(call(get(base), token)).path("docEditable").asBoolean());
+    }
+
+    /**
+     * 保存草稿、发送、作废等都是整行 updateById：拿着改备注之前读出的旧数据整行写回，也不能把刚存的内部备注盖掉
+     * （实体上的 updateStrategy = NEVER）。
+     */
+    @Test
+    void wholeRowUpdateKeepsInternalRemark() throws Exception {
+        String token = login("it_note_row", "/quotation/quotations", "/sales/pi");
+        long quotationId = id("quotation", "quotation_no", "ITNT-QM");
+        long piId = id("proforma_invoice", "pi_no", "ITNT-PM");
+        QuotationDO[] staleQuotation = new QuotationDO[1];
+        ProformaInvoiceDO[] stalePi = new ProformaInvoiceDO[1];
+        TenantContext.runAs(0, () -> {
+            staleQuotation[0] = quotationMapper.selectById(quotationId);
+            stalePi[0] = piMapper.selectById(piId);
+        });
+
+        ok(call(json(put("/api/v1/quotations/" + quotationId + "/internal-remark"), remarkBody("底价 USD 420")), token));
+        ok(call(json(put("/api/v1/sales/pis/" + piId + "/internal-remark"), remarkBody("客户分两批付款")), token));
+
+        TenantContext.runAs(0, () -> {
+            quotationMapper.updateById(staleQuotation[0]);
+            piMapper.updateById(stalePi[0]);
+        });
+        assertEquals("底价 USD 420", jdbc.queryForObject("select internal_remark from quotation where id = ?", String.class,
+                quotationId));
+        assertEquals("客户分两批付款", jdbc.queryForObject("select internal_remark from proforma_invoice where id = ?",
+                String.class, piId));
+    }
+
+    /** 从收款台打开 PI 的人（只有收款台菜单）只能看，改不了内部备注和附件 */
+    @Test
+    void receiptsOnlyUserCannotEditPiNotes() throws Exception {
+        String token = login("it_note_rc", "/finance/receipts");
+        String base = "/api/v1/sales/pis/" + id("proforma_invoice", "pi_no", "ITNT-PM");
+
+        assertEquals(403, perform(json(put(base + "/internal-remark"), remarkBody("x")), token).getStatus());
+        assertEquals(403, perform(json(post(base + "/attachments"), attachBody(uploaded("PI"))), token).getStatus());
+        assertEquals("", jdbc.queryForObject("select internal_remark from proforma_invoice where pi_no = 'ITNT-PM'",
+                String.class));
+    }
+
+    /** 修改询盘不传备注时不碰备注：卡片上刚存的备注不会被修改弹窗读到的旧值盖掉 */
+    @Test
+    void editingInquiryWithoutRemarkKeepsRemark() throws Exception {
+        String token = login("it_note_iqe", "/inquiry/customer-inquiries");
+        long mine = id("customer_inquiry", "inquiry_code", "ITNT-IM");
+        String base = "/api/v1/inquiry/customer-inquiries/" + mine;
+
+        ok(call(json(put(base + "/remark"), remarkBody("老客户的子公司")), token));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("source", 1);
+        body.put("inquiryDate", LocalDate.now().toString());
+        body.put("quoteDeadline", LocalDate.now().plusDays(3).toString());
+        body.put("urgent", true);
+        body.put("keepAttachmentIds", List.of());
+        ok(call(json(put(base), write(body)), token));
+
+        assertEquals(1, jdbc.queryForObject("select urgent from customer_inquiry where id = ?", Integer.class, mine),
+                "其他字段照常修改");
+        assertEquals("老客户的子公司", jdbc.queryForObject("select remark from customer_inquiry where id = ?", String.class, mine));
     }
 }
