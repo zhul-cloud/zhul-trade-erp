@@ -24,6 +24,7 @@ const cfg = (o: Partial<ConfigItem>): ConfigItem => ({
   createTime: '2026-12-01 10:00:00',
   updateBy: 'sys',
   updateTime: '2026-12-01 10:00:00',
+  own: true,
   ...o,
 });
 

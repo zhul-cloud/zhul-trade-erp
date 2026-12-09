@@ -47,33 +47,34 @@ import {
 
 /** 页头帮助：平台的值是各公司的默认值，公司修改另存本公司一份（ConfigServiceImpl.updateValue）；外观租户看不到也不能改 */
 const PAGE_HELP =
-  '平台设的值是各公司的默认值，公司修改后只影响本公司；\n系统名称、Logo 等外观由平台统一设置。';
+  '平台设的值是各公司的默认值，公司修改后只影响本公司；\n系统名称、Logo 等外观由平台统一设置';
 
-/** 帮助图标里只放配置键，可复制 */
-const KeyTip: React.FC<{ configKey: string }> = ({ configKey }) => {
-  const copy = useCopy();
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      配置键：<span className="num">{configKey}</span>
-      <button
-        type="button"
-        aria-label="复制配置键"
-        title="复制"
-        onClick={() => copy(configKey)}
-        style={{
-          display: 'inline-flex',
-          padding: 2,
-          border: 0,
-          background: 'transparent',
-          color: 'inherit',
-          cursor: 'pointer',
-        }}
-      >
-        <Copy size={12} aria-hidden />
-      </button>
-    </span>
-  );
-};
+/**
+ * 帮助图标里只放配置键，可复制。写成返回元素的函数、在行内直接调用（不包成组件）：
+ * HelpTip 从 title 的子节点里取文字做按钮的描述（aria-describedby），包成组件就取不到，读屏听不到配置键。
+ * 复制只是鼠标用户的便捷功能：浮层随焦点离开图标关闭，键盘进不去；键盘、读屏用户从按钮描述里听到配置键
+ */
+const keyTip = (configKey: string, copy: (text: string) => void) => (
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+    配置键：<span className="num">{configKey}</span>
+    <button
+      type="button"
+      aria-label="复制配置键"
+      title="复制"
+      onClick={() => copy(configKey)}
+      style={{
+        display: 'inline-flex',
+        padding: 2,
+        border: 0,
+        background: 'transparent',
+        color: 'inherit',
+        cursor: 'pointer',
+      }}
+    >
+      <Copy size={12} aria-hidden />
+    </button>
+  </span>
+);
 
 /** 「谁 · 什么时候改的」：只给有人改过的项（初始化写入的不算） */
 const ModifiedBy: React.FC<{ item: ConfigItem }> = ({ item }) => {
@@ -196,11 +197,14 @@ const SettingRow: React.FC<{
   onDelete,
 }) => {
   const { palette: p } = useAppTheme();
+  const copy = useCopy();
   const kind = editKind(item);
   const image = isImageConfig(item);
   const value = displayValue(item);
   const on = item.configValue === 'true';
   const numeric = item.configType === 'INTEGER' || isGradeKey(item.configKey);
+  // 图片已设置叫「更换」，还没有叫「设置」
+  const dialogVerb = image ? (value ? '更换' : '设置') : '修改';
   const textBtn: React.CSSProperties = {
     paddingInline: 6,
     fontSize: 13,
@@ -285,7 +289,7 @@ const SettingRow: React.FC<{
           </span>
           <HelpTip
             label={`${item.configName}的配置键`}
-            title={<KeyTip configKey={item.configKey} />}
+            title={keyTip(item.configKey, copy)}
           />
           {needsRestart(item.remark) && <Pill tone="gray">重启后生效</Pill>}
         </div>
@@ -330,14 +334,15 @@ const SettingRow: React.FC<{
             type="text"
             size="small"
             style={textBtn}
-            aria-label={`${image ? '更换' : '修改'}${item.configName}`}
+            aria-label={`${dialogVerb}${item.configName}`}
             onClick={() => onDialog(item)}
           >
-            {image ? '更换' : '修改'}
+            {dialogVerb}
           </Button>
         )}
-        {canDelete && item.isBuiltin !== 1 && (
+        {canDelete && item.isBuiltin !== 1 && item.own && (
           <MoreActions
+            label={`更多操作：${item.configName}`}
             items={[
               {
                 key: 'delete',
@@ -361,8 +366,8 @@ const SettingSection: React.FC<
   } & Omit<
     React.ComponentProps<typeof SettingRow>,
     'item' | 'first' | 'busy'
-  > & { busyId?: number }
-> = ({ section, busyId, ...rest }) => {
+  > & { busyKey?: string }
+> = ({ section, busyKey, ...rest }) => {
   const { palette: p } = useAppTheme();
   const anchor = useFormSection<HTMLElement>(section.title);
   const id = `config-section-${section.title}`;
@@ -390,7 +395,7 @@ const SettingSection: React.FC<
           key={item.configKey}
           item={item}
           first={i === 0}
-          busy={busyId === item.id}
+          busy={busyKey === item.configKey}
           {...rest}
         />
       ))}
@@ -416,7 +421,8 @@ const ConfigPage: React.FC = () => {
   const [list, setList] = useState<ConfigItem[]>();
   const [error, setError] = useState<string>();
   const [keyword, setKeyword] = useState('');
-  const [busyId, setBusyId] = useState<number>();
+  // 按配置键记：公司第一次拨平台模板的开关时另存本公司副本，id 会变，撤销时按 id 就对不上这一行
+  const [busyKey, setBusyKey] = useState<string>();
   const [dialogItem, setDialogItem] = useState<ConfigItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const latest = useLatestRequest();
@@ -438,16 +444,16 @@ const ConfigPage: React.FC = () => {
   }, [load]);
 
   const setSwitch = async (item: ConfigItem, on: boolean) => {
-    setBusyId(item.id);
+    setBusyKey(item.configKey);
     try {
       await updateConfigValue(item.id, String(on));
     } catch {
       // 请求层已按后端原因提示，开关保持原样
-      setBusyId(undefined);
+      setBusyKey(undefined);
       return false;
     }
     await load();
-    setBusyId(undefined);
+    setBusyKey(undefined);
     return true;
   };
 
@@ -520,7 +526,7 @@ const ConfigPage: React.FC = () => {
             keyword={kw}
             canEdit={canEdit}
             canDelete={canDelete}
-            busyId={busyId}
+            busyKey={busyKey}
             onToggle={toggle}
             onSaved={load}
             onDialog={setDialogItem}
@@ -538,8 +544,10 @@ const ConfigPage: React.FC = () => {
         extra={
           <>
             {canAdd && (
+              // 与右侧 40 高的搜索框齐平（按钮全局 36 高，不和 40 高的输入框并排）
               <Button
                 icon={<Plus size="1em" />}
+                style={{ height: 40 }}
                 onClick={() => setCreateOpen(true)}
               >
                 新增自定义配置

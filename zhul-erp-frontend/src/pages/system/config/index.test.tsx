@@ -9,7 +9,7 @@ import {
 import { App } from 'antd';
 import React from 'react';
 import ConfigPage from './index';
-import { getConfigs, updateConfigValue } from './service';
+import { deleteConfig, getConfigs, updateConfigValue } from './service';
 
 let mockAccess: Record<string, boolean> = {};
 let mockPlatform = true;
@@ -49,6 +49,7 @@ const cfg = (o: Record<string, unknown>) => ({
   createTime: '2026-12-01 10:00:00',
   updateBy: 'sys',
   updateTime: '2026-12-01 10:00:00',
+  own: true,
   ...o,
 });
 
@@ -139,6 +140,8 @@ beforeEach(() => {
   mockPlatform = true;
   (getConfigs as jest.Mock).mockResolvedValue(LIST);
   (updateConfigValue as jest.Mock).mockClear();
+  (deleteConfig as jest.Mock).mockClear();
+  (getConfigs as jest.Mock).mockClear();
 });
 
 describe('系统配置分组设置页（UI-139 第 8 批 R56）', () => {
@@ -233,5 +236,135 @@ describe('系统配置分组设置页（UI-139 第 8 批 R56）', () => {
       fireEvent.click(save());
     });
     expect(updateConfigValue).toHaveBeenCalledWith(3, '12');
+  });
+  it('帮助图标的读屏描述里有配置键（复审：传组件元素时取不到文字）', async () => {
+    await renderPage();
+    const btn = screen.getByRole('button', {
+      name: '询价任务超时（小时）的配置键',
+    });
+    const descId = btn.getAttribute('aria-describedby');
+    expect(descId).toBeTruthy();
+    expect(document.getElementById(descId as string)?.textContent).toBe(
+      '配置键：inquiry.sourcing.timeout-hours',
+    );
+  });
+
+  it('取数失败写原因，点「重试」重新取', async () => {
+    (getConfigs as jest.Mock).mockRejectedValueOnce(
+      new Error('服务暂时不可用，请稍后重试'),
+    );
+    render(React.createElement(App, null, React.createElement(ConfigPage)));
+    const retry = await screen.findByRole('button', { name: /重\s*试/ });
+    expect(screen.getByText('服务暂时不可用，请稍后重试')).toBeTruthy();
+    fireEvent.click(retry);
+    await screen.findByRole('navigation', { name: '设置分组' });
+    expect(getConfigs).toHaveBeenCalledTimes(2);
+  });
+
+  it('只有本公司的自定义项给「更多 → 删除」，确认后删除', async () => {
+    (getConfigs as jest.Mock).mockResolvedValue([
+      cfg({
+        id: 11,
+        configKey: 'custom.mine',
+        configName: '本公司自建',
+        isBuiltin: 0,
+      }),
+      cfg({
+        id: 12,
+        configKey: 'custom.platform',
+        configName: '平台自建',
+        isBuiltin: 0,
+        own: false,
+      }),
+      cfg({ id: 13, configKey: 'custom.builtin', configName: '内置项' }),
+    ]);
+    await renderPage();
+    expect(
+      screen.queryByRole('button', { name: '更多操作：平台自建' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: '更多操作：内置项' }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: '更多操作：本公司自建' }),
+    );
+    fireEvent.click(await screen.findByText('删除'));
+    const ok = await screen.findByRole('button', { name: /删\s*除/ });
+    await act(async () => {
+      fireEvent.click(ok);
+    });
+    await waitFor(() => expect(deleteConfig).toHaveBeenCalledWith(11));
+  });
+
+  it('JSON 在弹窗里改，保存后重新取数', async () => {
+    (getConfigs as jest.Mock).mockResolvedValue([
+      cfg({
+        id: 21,
+        configKey: 'quotation.tiers',
+        configName: '分层毛利',
+        configType: 'JSON',
+        configValue: '[1]',
+        configGroup: 'quotation',
+      }),
+    ]);
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: '修改分层毛利' }));
+    const box = (await screen.findByRole('textbox', {
+      name: '配置值',
+    })) as HTMLTextAreaElement;
+    expect(box.value).toBe('[1]');
+    fireEvent.change(box, { target: { value: '[1,2]' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    });
+    await waitFor(() =>
+      expect(updateConfigValue).toHaveBeenCalledWith(21, '[1,2]'),
+    );
+    expect(getConfigs).toHaveBeenCalledTimes(2);
+  });
+
+  it('加密的 JSON 弹窗里不预填「****」', async () => {
+    (getConfigs as jest.Mock).mockResolvedValue([
+      cfg({
+        id: 22,
+        configKey: 'custom.secret-json',
+        configName: '加密 JSON',
+        configType: 'JSON',
+        configValue: '****',
+        isEncrypted: 1,
+        isBuiltin: 0,
+      }),
+    ]);
+    await renderPage();
+    expect(screen.getByText('已设置')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '修改加密 JSON' }));
+    const box = (await screen.findByRole('textbox', {
+      name: '配置值',
+    })) as HTMLTextAreaElement;
+    expect(box.value).toBe('');
+  });
+
+  it('图片有图时入口叫「更换」，没有时叫「设置」', async () => {
+    (getConfigs as jest.Mock).mockResolvedValue([
+      cfg({
+        id: 31,
+        configKey: 'sys.site.logo',
+        configName: '系统 Logo',
+        configType: 'URL',
+        configValue: '/logo.png',
+        configGroup: 'sys',
+      }),
+      cfg({
+        id: 32,
+        configKey: 'sys.login.background',
+        configName: '登录页背景',
+        configType: 'URL',
+        configValue: '',
+        configGroup: 'sys',
+      }),
+    ]);
+    await renderPage();
+    expect(screen.getByRole('button', { name: '更换系统 Logo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '设置登录页背景' })).toBeTruthy();
   });
 });

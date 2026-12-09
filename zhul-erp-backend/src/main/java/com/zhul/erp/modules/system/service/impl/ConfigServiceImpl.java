@@ -294,6 +294,7 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     private List<ConfigVO> toVoList(List<SysConfigDO> list) {
+        int tenantId = effectiveTenantId();
         List<ConfigVO> result = new ArrayList<>(list.size());
         for (SysConfigDO config : list) {
             ConfigVO vo = new ConfigVO();
@@ -312,6 +313,7 @@ public class ConfigServiceImpl implements ConfigService {
             vo.setCreateTime(config.getCreateTime());
             vo.setUpdateBy(config.getUpdateBy());
             vo.setUpdateTime(config.getUpdateTime());
+            vo.setOwn(config.getTenantId() != null && config.getTenantId() == tenantId);
             result.add(vo);
         }
         return result;

@@ -235,7 +235,8 @@ export const ConfigEditDialog: React.FC<{
       submitter={{ searchConfig: { submitText: '保存' } }}
       name="configEdit"
       title={
-        item && `${isImageConfig(item) ? '更换' : '修改'}${item.configName}`
+        item &&
+        `${isImageConfig(item) ? (item.configValue ? '更换' : '设置') : '修改'}${item.configName}`
       }
       width={520}
       open={!!item}
@@ -257,7 +258,10 @@ export const ConfigEditDialog: React.FC<{
           return false;
         }
       }}
-      initialValues={item ? { value: item.configValue } : {}}
+      // 加密项接口只给「****」，不预填，要改就重新输入
+      initialValues={
+        item && item.isEncrypted !== 1 ? { value: item.configValue } : {}
+      }
       modalProps={{ destroyOnHidden: true, mask: { closable: false } }}
     >
       {item && (
@@ -289,7 +293,7 @@ export const ConfigEditDialog: React.FC<{
           {renderValueEditor(
             item.configType,
             'value',
-            false,
+            item.isEncrypted === 1,
             true,
             APPEARANCE_IMAGE_KEYS.includes(item.configKey),
           )}

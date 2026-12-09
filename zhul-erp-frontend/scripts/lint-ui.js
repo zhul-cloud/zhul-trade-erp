@@ -117,6 +117,7 @@ const RULE_NAMES = new Set([
   'retry-close',
   'summary-late',
   'search-highlight',
+  'help-tip-text',
 ]);
 
 /**
@@ -919,6 +920,28 @@ function checkSource(src, rel) {
       );
     if (onlyIcons) return;
     push('font-scale', 'error', MSG.fontScale, lineOf(fs.getStart(sf)));
+  });
+
+  // 帮助图标的说明要让读屏读到：HelpTip 从 title 的子节点里取文字作按钮描述（aria-describedby），
+  // 传自定义组件元素（<KeyTip />）时取到空串，读屏只听到按钮名（UI-139 第 8 批复审）
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText(sf) !== 'title') return;
+    const opening = n.parent.parent;
+    if (tagName(opening) !== 'HelpTip') return;
+    const bad = leafExprs(n.initializer?.expression).some((e) => {
+      const el = ts.isJsxElement(e) ? e.openingElement : e;
+      return (
+        (ts.isJsxSelfClosingElement(el) || ts.isJsxOpeningElement(el)) &&
+        /^(?!(React\.)?Fragment$)[A-Z]/.test(tagName(el))
+      );
+    });
+    if (bad)
+      push(
+        'help-tip-text',
+        'error',
+        'HelpTip 的 title 不要传自定义组件元素（读屏取不到里面的文字）：直接写文字或元素，或调用返回元素的函数（UI-139 第 8 批）',
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 表格操作列：title 为「操作」的列用 RowActions（审批、工作队列等例外写 lint-ui-ignore 并说明）

@@ -1055,6 +1055,24 @@ describe('lint:ui 复审补充', () => {
     expect(rules('<marker id="a" />')).not.toContain('search-highlight:error');
   });
 
+  it('HelpTip 的 title 不传自定义组件元素（UI-139 第 8 批复审）', () => {
+    expect(rules('<HelpTip label="x" title={<KeyTip k={k} />} />')).toContain(
+      'help-tip-text:error',
+    );
+    expect(
+      rules("<HelpTip title={ok ? <Tip>a</Tip> : 'b'} />", COMP),
+    ).toContain('help-tip-text:error');
+    // 文字、原生元素、调用函数、Fragment 都不报；别的组件的 title 不管
+    for (const src of [
+      "<HelpTip title={'说明'} />",
+      '<HelpTip title={<span>配置键：{k}</span>} />',
+      '<HelpTip title={keyTip(k, copy)} />',
+      '<HelpTip title={<>a<b>b</b></>} />',
+      '<Tooltip title={<KeyTip k={k} />} />',
+    ])
+      expect(rules(src)).not.toContain('help-tip-text:error');
+  });
+
   it('页面级页签用 ViewTabs，范围切换用 ScopeSwitch（复审 S3）', () => {
     expect(rules('<Tabs activeKey={tab} items={items} />')).toContain(
       'page-tabs:error',

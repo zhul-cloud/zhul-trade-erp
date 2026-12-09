@@ -16,6 +16,8 @@ export interface ConfigItem {
   createTime: string;
   updateBy: string;
   updateTime: string;
+  /** 是不是本公司自己的行（平台账号看平台的行也算）；只有自己的自定义项能删除 */
+  own: boolean;
 }
 
 /** 全部配置（平台模板与本公司副本合并，同一个键一项），按写入先后排；设置页按分组成节、页内搜索，不分页 */
