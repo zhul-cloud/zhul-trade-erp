@@ -114,12 +114,12 @@ class AfterSalesSlaContractTest extends SalesContractSupport {
         assertEquals(1, page.path("total").asInt());
         assertEquals(s2, page.path("records").get(0).path("id").asLong());
         assertEquals("OVERDUE", page.path("records").get(0).path("dueState").asText());
-        assertEquals(1, ok(call(get(AS + "/counts"), admin)).path("overdue").asInt());
+        assertEquals(1, ok(call(json(post(AS + "/page"), write(Map.of("overdue", true, "countOnly", true))), admin)).path("total").asInt());
 
         // 结案后不提醒
         JsonNode closed = ok(call(json(post(AS + "/" + s2 + "/close"), write(Map.of("reasonCode", "QUALITY", "result", "已解决"))), admin));
         assertFalse(closed.hasNonNull("dueAt"));
-        assertEquals(0, ok(call(get(AS + "/counts"), admin)).path("overdue").asInt());
+        assertEquals(0, ok(call(json(post(AS + "/page"), write(Map.of("overdue", true, "countOnly", true))), admin)).path("total").asInt());
     }
 
     @Test
@@ -133,6 +133,6 @@ class AfterSalesSlaContractTest extends SalesContractSupport {
         assertEquals(2, page.path("total").asInt());
         List<Long> ids = List.of(page.path("records").get(0).path("id").asLong(), page.path("records").get(1).path("id").asLong());
         assertTrue(ids.contains(soon) && ids.contains(late), ids.toString());
-        assertEquals(1, ok(call(get(AS + "/counts"), admin)).path("dueSoon").asInt());
+        assertEquals(2, ok(call(json(post(AS + "/page"), write(Map.of("dueSoon", true, "countOnly", true))), admin)).path("total").asInt());
     }
 }

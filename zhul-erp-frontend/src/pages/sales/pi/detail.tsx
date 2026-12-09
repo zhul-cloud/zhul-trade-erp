@@ -35,7 +35,6 @@ import {
   FileCheck,
   FileText,
   GitBranch,
-  Inbox,
   Landmark,
   Lock,
   Paperclip,
@@ -43,11 +42,9 @@ import {
   Plus,
   Redo2,
   Send,
-  Store,
   Trash2,
   TriangleAlert,
   Undo2,
-  Upload,
 } from 'lucide-react';
 import React, {
   useCallback,
@@ -77,6 +74,12 @@ import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
+  DocFilesCard,
+  type DocNotes,
+  INTERNAL_REMARK,
+  PRINTED_REMARK_LABEL,
+} from '@/components/DocFiles';
+import {
   CardTitle,
   HelpTip,
   moreMenuItems,
@@ -87,6 +90,12 @@ import {
 } from '@/components/ListLayout';
 import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
+import {
+  ReceiptEntry,
+  type ReceiptMethod,
+  ReceiptRecordsHead,
+  receiptPermsOf,
+} from '@/components/ReceiptEntry';
 import { rowAlert } from '@/components/RowAlert';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
 import { useQuoteDicts, useWide } from '@/pages/inquiry/shared/components';
@@ -385,7 +394,7 @@ const diffVersions = (
     ['paymentTerm', '付款条件'],
     ['portOfShipment', '起运港'],
     ['validUntil', '有效期至'],
-    ['remark', '备注'],
+    ['remark', PRINTED_REMARK_LABEL],
   ] as const) {
     if ((base[key] ?? '') !== (next[key] ?? ''))
       rows.push({
@@ -416,6 +425,8 @@ const PiDetail: React.FC = () => {
   const filePreview = useFilePreview();
   const { leadTimeOptions } = useQuoteDicts();
   const [pi, setPi] = useState<Pi>();
+  /** 内部备注与附件：单独存，改它们不重取详情、不冲掉正在编辑的版本 */
+  const [notes, setNotes] = useState<DocNotes>();
   usePageTitle(pi ? `形式发票 ${pi.piNo}` : undefined, pi?.piNo);
   const [convertOpen, setConvertOpen] = useState(false);
   /** 刚由「生成英文描述」填入英文的行 */
@@ -449,6 +460,11 @@ const PiDetail: React.FC = () => {
 
   const apply = useCallback((res: Pi) => {
     setPi(res);
+    setNotes({
+      remark: res.internalRemark ?? '',
+      files: res.files ?? [],
+      editable: !!res.docEditable,
+    });
     const d = toDraft(res.version);
     setDraft(d);
     setSaved(JSON.stringify(toSave(d)));
@@ -1313,12 +1329,12 @@ const PiDetail: React.FC = () => {
       </div>
       <div style={{ marginTop: 16 }}>
         {field(
-          '备注（显示在 PI 上）',
+          PRINTED_REMARK_LABEL,
           <Input
             value={draft.remark}
             maxLength={500}
             onChange={(e) => setDraft({ ...draft, remark: e.target.value })}
-            aria-label="备注"
+            aria-label={PRINTED_REMARK_LABEL}
           />,
         )}
       </div>
@@ -1398,7 +1414,7 @@ const PiDetail: React.FC = () => {
               {cur} {formatRate(rate)}
             </span>,
           )}
-          {v.remark && infoItem('备注', v.remark)}
+          {v.remark && infoItem(PRINTED_REMARK_LABEL, v.remark)}
         </div>
       </Card>
     </>
@@ -2353,10 +2369,18 @@ const PiDetail: React.FC = () => {
 
   const canSlip = access['sales:pi:receipt-slip'];
   const canConfirm = access['sales:pi:receipt-confirm'];
-  const canPlatform = access['sales:pi:platform-receipt'];
-  const canClaim = access['sales:pi:claim-receipt'];
-  const receivable =
-    pi.status === PI_STATUS.SENT || pi.status === PI_STATUS.CONVERTED;
+  // 只有已发送、已转订单的 PI 能登记收款
+  const receiptPerms = receiptPermsOf(
+    access,
+    pi.status === PI_STATUS.SENT || pi.status === PI_STATUS.CONVERTED,
+  );
+  const pickReceipt = (m: ReceiptMethod) =>
+    ({
+      slip: setSlipOpen,
+      claim: setClaimOpen,
+      platform: setPlatformOpen,
+      confirm: setReceiptOpen,
+    })[m](true);
 
   const receiptsCard = pi.status !== PI_STATUS.DRAFT && (
     <Card style={{ padding: 20 }}>
@@ -2433,60 +2457,21 @@ const PiDetail: React.FC = () => {
           </div>
         )}
       </div>
-      {receivable && (canSlip || canConfirm || canPlatform || canClaim) && (
-        <div
-          style={{ display: 'flex', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}
-        >
-          {canSlip && (
-            <Button
-              icon={<Upload size="1em" />}
-              onClick={() => setSlipOpen(true)}
-            >
-              上传水单
-            </Button>
-          )}
-          {canClaim && (
-            <Button
-              icon={<Inbox size="1em" />}
-              onClick={() => setClaimOpen(true)}
-            >
-              认领到账
-            </Button>
-          )}
-          {canPlatform && (
-            <Button
-              icon={<Store size="1em" />}
-              onClick={() => setPlatformOpen(true)}
-            >
-              登记平台收款
-            </Button>
-          )}
-          {/* 卡内按钮用次按钮，页头的「转成订单」才是这一页的主操作（UI-139 C8） */}
-          {canConfirm && (
-            <Button
-              icon={<Landmark size="1em" />}
-              onClick={() => setReceiptOpen(true)}
-            >
-              登记到账
-            </Button>
-          )}
-        </div>
-      )}
+      {/* 按角色露 1 个入口，其余收进「其他方式」；已全部到账时不显示，补登从收款记录标题进（R53，UI-139 第 8 批） */}
+      <ReceiptEntry
+        perms={receiptPerms}
+        remaining={pi.remainingAmount}
+        onPick={pickReceipt}
+        style={{ marginBottom: 6 }}
+      />
       <CreditInfo credit={pi.credit} currency={cur} />
       {/* 收款记录用小标题 + 分隔线列出，不套描边卡，金额右对齐（同销售订单收款卡，ui-redesign R8-2） */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          gap: 6,
-          borderTop: `1px solid ${palette.hairline}`,
-          paddingTop: 12,
-          fontSize: 13,
-        }}
-      >
-        <b style={{ color: palette.ink }}>收款记录</b>
-        <span style={{ color: palette.mute }}>{pi.receipts.length}</span>
-      </div>
+      <ReceiptRecordsHead
+        count={pi.receipts.length}
+        perms={receiptPerms}
+        remaining={pi.remainingAmount}
+        onPick={pickReceipt}
+      />
       {pi.receipts.length === 0 ? (
         <div style={{ color: palette.mute, fontSize: 13, marginTop: 6 }}>
           还没有收款记录。客户付款后让客户发来水单并上传。
@@ -2868,6 +2853,25 @@ const PiDetail: React.FC = () => {
           reloadKey={`${pi.status}-${pi.order?.id}`}
         />
       </div>
+      {/* 备注与附件放最后；卡里是内部备注，印在 PI 上的备注在基本信息里（原型 R55） */}
+      {notes && (
+        <DocFilesCard
+          {...INTERNAL_REMARK}
+          ownerType="PI"
+          files={notes.files}
+          remark={notes.remark}
+          editable={notes.editable}
+          onRemark={(text) =>
+            piApi.saveInternalRemark(pi.id, text).then(setNotes)
+          }
+          onAttach={(ids) => piApi.attach(pi.id, ids).then(setNotes)}
+          onRemove={(fileId) =>
+            piApi.removeAttachment(pi.id, fileId).then(setNotes)
+          }
+          onChanged={() => undefined}
+          style={{ marginTop: 16, marginBottom: 0 }}
+        />
+      )}
     </>
   );
   const main = (

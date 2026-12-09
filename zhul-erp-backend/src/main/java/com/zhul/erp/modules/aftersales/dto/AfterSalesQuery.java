@@ -24,4 +24,6 @@ public class AfterSalesQuery {
     private Boolean overdue;
     /** 已逾期或 1 小时内到期（工作台「售后要更新客户」进入） */
     private Boolean dueSoon;
+    /** 只要总数（快捷筛选的数量）：不返回行和各状态数量，省掉对应的查询（UI-139 第 8 批） */
+    private Boolean countOnly;
 }

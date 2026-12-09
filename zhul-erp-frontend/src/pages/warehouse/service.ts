@@ -75,7 +75,11 @@ export type OwnerType =
   | 'OTHER_OUTBOUND'
   | 'COST_ADJUST'
   | 'FUND_TRANSFER'
-  | 'FUND_RECONCILE';
+  | 'FUND_RECONCILE'
+  // 报价单、PI、询盘单（补充资料）的单据附件（openspec quote-pi-inquiry-docs）
+  | 'QUOTATION'
+  | 'PI'
+  | 'CUSTOMER_INQUIRY';
 
 export interface ShipmentItem {
   id: number;
@@ -534,7 +538,6 @@ export const shootApi = {
     keyword?: string;
     status?: number;
   }) => send<PageResult<ShootTask>>('POST', `${SHOOT}/page`, q),
-  counts: () => get<{ pending: number }>(`${SHOOT}/counts`),
   detail: (id: number) => get<ShootDetail>(`${SHOOT}/${id}`),
   addMedia: (id: number, attachmentId: number) =>
     send<ShootDetail>('POST', `${SHOOT}/${id}/media`, { attachmentId }),

@@ -41,10 +41,12 @@ interface Values {
   quoteDeadline: Dayjs;
   urgent: boolean;
   opportunityId: number;
-  remark?: string;
 }
 
-/** 编辑询盘（原型 10-30询盘修改 F2）：客户、询盘内容与型号不在这里改 */
+/**
+ * 编辑询盘（原型 10-30询盘修改 F2）：客户、询盘内容与型号不在这里改；
+ * 备注在详情页「备注与附件」卡里改，这里不再重复（一个字段一个入口，openspec quote-pi-inquiry-docs）
+ */
 const EditInquiryModal: React.FC<{
   detail: InquiryDetail;
   open: boolean;
@@ -80,7 +82,6 @@ const EditInquiryModal: React.FC<{
       quoteDeadline: dayjs(inq.quoteDeadline),
       urgent: inq.urgent,
       opportunityId: inq.opportunityId || NO_OPP,
-      remark: detail.remark,
     });
     inquiryApi
       .opportunityOptions(inq.customerId)
@@ -127,7 +128,6 @@ const EditInquiryModal: React.FC<{
           fileKey: f.fileKey,
           fileName: f.fileName,
         })),
-        remark: v.remark?.trim() || undefined,
       });
       message.success('询盘已修改');
       onSaved();
@@ -305,7 +305,7 @@ const EditInquiryModal: React.FC<{
             />
           </div>
         </Form.Item>
-        <div style={{ marginBottom: 16 }}>
+        <div>
           <NameplateUploader
             value={addedPlates}
             onChange={setAddedPlates}
@@ -320,14 +320,6 @@ const EditInquiryModal: React.FC<{
             hint="补传的铭牌图片不解析，先放进「未对应型号」，保存后在详情里对应到型号。采购能看到铭牌图片，不要放带客户信息的图片。"
           />
         </div>
-        <Form.Item
-          name="remark"
-          label="备注"
-          style={{ marginBottom: 0 }}
-          rules={[{ max: 500, message: '备注不能超过 500 字' }]}
-        >
-          <Input.TextArea rows={2} maxLength={500} showCount />
-        </Form.Item>
       </Form>
     </Modal>
   );

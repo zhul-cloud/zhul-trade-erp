@@ -15,9 +15,14 @@ import com.zhul.erp.modules.quotation.service.impl.QuotationDocumentServiceImpl;
 import com.zhul.erp.modules.quotation.support.QuotationRenderModels;
 import com.zhul.erp.modules.quotation.support.QuotationStore;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
+import com.zhul.erp.modules.document.support.RenderModel;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +33,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** PDF / 图片转换服务不可用：预览给出提示，PDF 导出报错、Excel 不受影响 */
+/**
+ * PDF / 图片转换服务不可用：预览给出提示，PDF 导出报错、Excel 不受影响；
+ * 内部备注不进文字报价、导出、预览与 PDF（openspec quote-pi-inquiry-docs，四者共用同一份渲染数据）
+ */
 class QuotationDocumentServiceTest {
 
     private final QuotationStore store = mock(QuotationStore.class);
@@ -78,6 +86,23 @@ class QuotationDocumentServiceTest {
         PreviewVO vo = service.preview(req);
         assertThat(vo.getUnavailable()).isTrue();
         assertThat(vo.getMessage()).isEqualTo("预览暂时不可用，不影响编辑与导出 Excel");
+    }
+
+    @Test
+    void internalRemarkStaysOutOfCustomerFiles() throws Exception {
+        QuotationDO q = quotation();
+        q.setRemark("Lead time subject to stock.");
+        q.setInternalRemark("客户要求 12 月底前到货，底价 USD 420");
+        RenderModel model = QuotationRenderModels.build(q, store.items(1L), List.of(), null, null, store.labels(), null);
+        assertThat(model.toString()).contains("Lead time subject to stock.").doesNotContain("底价 USD 420");
+        StringBuilder all = new StringBuilder();
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(service.export(1L, "xlsx", null).content()))) {
+            DataFormatter fmt = new DataFormatter();
+            for (Row r : wb.getSheetAt(0)) {
+                r.forEach(c -> all.append(fmt.formatCellValue(c)).append('|'));
+            }
+        }
+        assertThat(all.toString()).contains("Lead time subject to stock.").doesNotContain("底价 USD 420");
     }
 
     @Test

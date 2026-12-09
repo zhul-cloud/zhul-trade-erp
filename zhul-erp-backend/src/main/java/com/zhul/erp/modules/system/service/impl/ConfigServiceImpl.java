@@ -3,14 +3,12 @@ package com.zhul.erp.modules.system.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.common.exception.BizException;
-import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.ResultCode;
 import com.zhul.erp.common.utils.AesUtils;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.framework.tenant.TenantScope;
 import com.zhul.erp.modules.masterdata.customerprofile.support.CustomerGradeSettings;
 import com.zhul.erp.modules.system.dto.AppearanceVO;
-import com.zhul.erp.modules.system.dto.ConfigGroupCountVO;
 import com.zhul.erp.modules.system.dto.ConfigVO;
 import com.zhul.erp.modules.system.dto.SaveConfigRequest;
 import com.zhul.erp.modules.system.entity.SysConfigDO;
@@ -29,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import com.zhul.erp.framework.storage.StorageArea;
 import com.zhul.erp.framework.storage.FileStorageService;
 
@@ -68,41 +65,8 @@ public class ConfigServiceImpl implements ConfigService {
 
 
     @Override
-    public PageResult<ConfigVO> listAll(Integer page, Integer pageSize, String keyword, String group) {
-        List<SysConfigDO> merged = loadMergedActive();
-
-        if (StringUtils.hasText(keyword)) {
-            String kw = keyword.toLowerCase();
-            merged = merged.stream()
-                    .filter(c -> c.getConfigKey().toLowerCase().contains(kw)
-                            || c.getConfigName().toLowerCase().contains(kw))
-                    .collect(Collectors.toList());
-        }
-        if (StringUtils.hasText(group)) {
-            merged = merged.stream().filter(c -> group.equals(c.getConfigGroup())).collect(Collectors.toList());
-        }
-        merged.sort((a, b) -> {
-            int cmp = a.getConfigGroup().compareTo(b.getConfigGroup());
-            return cmp != 0 ? cmp : b.getUpdateTime().compareTo(a.getUpdateTime());
-        });
-
-        long total = merged.size();
-        int from = Math.min((page - 1) * pageSize, merged.size());
-        int to = Math.min(from + pageSize, merged.size());
-        List<ConfigVO> records = toVoList(merged.subList(from, to));
-        return PageResult.of(total, records);
-    }
-
-    @Override
-    public List<ConfigGroupCountVO> groupCounts() {
-        List<SysConfigDO> merged = loadMergedActive();
-        Map<String, Long> counts = merged.stream()
-                .collect(Collectors.groupingBy(SysConfigDO::getConfigGroup, LinkedHashMap::new, Collectors.counting()));
-        List<ConfigGroupCountVO> result = new ArrayList<>();
-        for (Map.Entry<String, Long> e : counts.entrySet()) {
-            result.add(new ConfigGroupCountVO(e.getKey(), e.getValue()));
-        }
-        return result;
+    public List<ConfigVO> listAll() {
+        return toVoList(loadMergedActive());
     }
 
     private List<SysConfigDO> loadMergedActive() {
@@ -110,14 +74,16 @@ public class ConfigServiceImpl implements ConfigService {
         List<SysConfigDO> all = sysConfigMapper.selectList(
                 new LambdaQueryWrapper<SysConfigDO>()
                         .isNull(SysConfigDO::getDeletedAt)
-                        .and(w -> w.eq(SysConfigDO::getTenantId, tenantId).or().eq(SysConfigDO::getTenantId, 0)));
+                        .and(w -> w.eq(SysConfigDO::getTenantId, tenantId).or().eq(SysConfigDO::getTenantId, 0))
+                        .orderByAsc(SysConfigDO::getId));
 
-        // 模板（tenant_id=0）优先放入，租户专属覆盖行后放入以覆盖同 key 的模板值
+        // 模板（tenant_id=0）优先放入，租户专属覆盖行后放入以覆盖同 key 的模板值；
+        // 覆盖时保留模板的位置，所以列表按模板写入的先后排（页面按分组成节，组内顺序与迁移里写的一致），本公司自建的排在后面
         Map<String, SysConfigDO> merged = new LinkedHashMap<>();
         all.stream().filter(c -> c.getTenantId() == 0).forEach(c -> merged.put(c.getConfigKey(), c));
         all.stream().filter(c -> c.getTenantId() != 0).forEach(c -> merged.put(c.getConfigKey(), c));
         if (tenantId != 0) {
-            // 外观由平台统一管理，租户的列表与分组计数里不出现
+            // 外观由平台统一管理，租户的列表里不出现
             GLOBAL_APPEARANCE_KEYS.forEach(merged::remove);
         }
         return new ArrayList<>(merged.values());
@@ -328,14 +294,16 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     private List<ConfigVO> toVoList(List<SysConfigDO> list) {
+        int tenantId = effectiveTenantId();
         List<ConfigVO> result = new ArrayList<>(list.size());
         for (SysConfigDO config : list) {
             ConfigVO vo = new ConfigVO();
             vo.setId(config.getId());
             vo.setConfigKey(config.getConfigKey());
             vo.setConfigName(config.getConfigName());
+            // 加密项只告诉页面有没有设置（「已设置」或「未设置」），不返回密文
             vo.setConfigValue(config.getIsEncrypted() != null && config.getIsEncrypted() == 1
-                    ? MASK : config.getConfigValue());
+                    ? (StringUtils.hasText(config.getConfigValue()) ? MASK : "") : config.getConfigValue());
             vo.setConfigType(config.getConfigType());
             vo.setIsBuiltin(config.getIsBuiltin());
             vo.setIsEncrypted(config.getIsEncrypted());
@@ -345,6 +313,7 @@ public class ConfigServiceImpl implements ConfigService {
             vo.setCreateTime(config.getCreateTime());
             vo.setUpdateBy(config.getUpdateBy());
             vo.setUpdateTime(config.getUpdateTime());
+            vo.setOwn(config.getTenantId() != null && config.getTenantId() == tenantId);
             result.add(vo);
         }
         return result;

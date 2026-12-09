@@ -60,6 +60,12 @@ public class PiVO {
     /** 来源报价单 */
     private List<QuotationBrief> quotations;
     private Boolean hasBankAccount;
+    /** 内部备注：只在系统内显示，整张 PI 一份（openspec quote-pi-inquiry-docs） */
+    private String internalRemark;
+    /** PI 附件（备注与附件卡） */
+    private List<com.zhul.erp.modules.attachment.dto.AttachmentVO> files;
+    /** 能否改内部备注、增删附件：已作废的只读，没有 PI 菜单（收款台打开）的只读 */
+    private Boolean docEditable;
     private LocalDateTime createTime;
 
     @Data

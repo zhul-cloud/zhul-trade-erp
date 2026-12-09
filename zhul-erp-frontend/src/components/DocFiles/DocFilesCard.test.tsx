@@ -8,7 +8,7 @@ import {
 import { App } from 'antd';
 import React from 'react';
 import { PaneContext } from '@/components/PageTabs/hooks';
-import { DocFilesCard } from './index';
+import { DocFilesCard, INTERNAL_REMARK } from './index';
 
 jest.mock('@umijs/max', () => ({
   request: jest.fn(),
@@ -276,4 +276,45 @@ it('remarkLabel 与 remarkRequired：用单据自己的叫法，清空不能保�
   }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   expect(onRemark).not.toHaveBeenCalled();
+});
+
+/** 报价单、PI 的内部备注（UI-139 第 8 批，原型 R55）：有内容时顶部写「客户看不到」，为空时只写「没有内部备注」 */
+it('remarkHint：内部备注有内容时提示客户看不到，为空时写没有内部备注', () => {
+  const { unmount } = mountFiles({
+    ...INTERNAL_REMARK,
+    remark: '底价 USD 420',
+  });
+  expect(screen.getByText('客户看不到')).toBeTruthy();
+  expect(screen.getByText('底价 USD 420')).toBeTruthy();
+  unmount();
+  mountFiles({ ...INTERNAL_REMARK, remark: '' });
+  expect(screen.queryByText('客户看不到')).toBeNull();
+  expect(screen.getByText('没有内部备注')).toBeTruthy();
+});
+
+/**
+ * 内部备注的读屏名与提示叫「内部备注」，不和基本信息里印在单据上的备注混淆；标题仍是「备注与附件」；
+ * 编辑时「客户看不到」写在字数左侧，正在打字时也看得到（UI-139 第 8 批复审）
+ */
+it('remarkName：内部备注的读屏名、保存提示叫内部备注，编辑时仍提示客户看不到', async () => {
+  const onRemark = jest.fn().mockResolvedValue(undefined);
+  mountFiles({
+    ...INTERNAL_REMARK,
+    remark: '底价 USD 420',
+    ownerType: 'QUOTATION',
+    files: [],
+    onAttach: jest.fn(),
+    onRemove: jest.fn(),
+    onRemark,
+  });
+  expect(screen.getByText('备注与附件', { selector: 'b' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '编辑内部备注' }));
+  const box = screen.getByRole('textbox', { name: '内部备注' });
+  const hint = screen.getByText('客户看不到');
+  const save = screen.getByRole('button', { name: /保\s*存/ });
+  expect(hint.parentElement).toBe(save.parentElement);
+  fireEvent.change(box, { target: { value: '底价 USD 400' } });
+  fireEvent.click(save);
+  await waitFor(() => expect(onRemark).toHaveBeenCalledWith('底价 USD 400'));
+  expect(await screen.findByText('内部备注已保存')).toBeTruthy();
 });

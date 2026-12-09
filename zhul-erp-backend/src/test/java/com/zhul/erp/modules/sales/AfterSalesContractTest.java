@@ -177,7 +177,7 @@ class AfterSalesContractTest extends SalesContractSupport {
         assertTrue(a.path("overdue").asBoolean());
         assertEquals(10, a.path("items").get(0).path("shippedQty").asInt());
         assertEquals(10, a.path("items").get(0).path("returnableQty").asInt());
-        assertEquals(1, ok(call(get(AS + "/counts"), admin)).path("overdue").asInt());
+        assertEquals(1, ok(call(json(post(AS + "/page"), write(Map.of("overdue", true, "countOnly", true))), admin)).path("total").asInt());
         assertEquals(1, ok(call(json(post(AS + "/page"), write(Map.of("keyword", "A-1"))), admin)).path("total").asInt());
 
         // 改等级要写原因并留痕；原因、方案

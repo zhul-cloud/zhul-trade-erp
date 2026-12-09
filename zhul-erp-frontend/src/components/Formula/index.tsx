@@ -219,8 +219,14 @@ const Formula: React.FC<{
       <div style={style}>
         <div
           data-formula
-          // 各卡等高（结论卡数字 20 号更高），运算符在卡间垂直居中
-          style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}
+          // 各卡等高（结论卡数字 20 号更高），运算符在卡间垂直居中；各卡按内容定宽再均分剩余，
+          // 放不下时整卡换行，金额不截成省略号（原来等宽，成本调整的合计被截成「CNY +10....」，UI-139 第 7 批实测）
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'stretch',
+            gap: 8,
+          }}
         >
           {items.map((it, i) => {
             const result = i === last;
@@ -230,8 +236,7 @@ const Formula: React.FC<{
                 {it.op && i > 0 && <OpMark op={it.op} size={16} />}
                 <div
                   style={{
-                    flex: 1,
-                    minWidth: 0,
+                    flex: '1 0 auto',
                     border: `1px solid ${result ? 'transparent' : palette.hairline}`,
                     background: result ? palette.inset : undefined,
                     borderRadius: 12,
@@ -250,10 +255,7 @@ const Formula: React.FC<{
                         : (it.color ?? palette.ink),
                       marginTop: 4,
                       whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
                     }}
-                    title={typeof v === 'string' ? v : undefined}
                   >
                     {v ?? <Pending />}
                   </div>

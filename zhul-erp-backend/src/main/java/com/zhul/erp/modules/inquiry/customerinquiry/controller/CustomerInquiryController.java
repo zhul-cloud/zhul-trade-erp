@@ -52,6 +52,7 @@ public class CustomerInquiryController {
     private final CustomerInquiryService service;
     private final PriceHistoryService priceHistoryService;
     private final com.zhul.erp.modules.inquiry.sourcing.service.SourcingTaskService sourcingTaskService;
+    private final com.zhul.erp.modules.inquiry.customerinquiry.service.InquiryNotesService notesService;
 
     @PostMapping("/attachments")
     public Result<UploadedFileVO> upload(@RequestPart("file") MultipartFile file) {
@@ -167,6 +168,26 @@ public class CustomerInquiryController {
     public Result<Void> update(@PathVariable Long id, @Valid @RequestBody UpdateCustomerInquiryRequest req) {
         service.update(id, req);
         return Result.ok();
+    }
+
+    // ---------------------------------------------------------------- 备注与补充附件（openspec quote-pi-inquiry-docs）
+    // 补充附件用 /files：/attachments 是录入、追加时的原始附件（另一张表、另一套 ID），两者不混用
+
+    @PutMapping("/{id}/remark")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> saveRemark(@PathVariable Long id,
+            @Valid @RequestBody com.zhul.erp.modules.system.doclog.DocRemarkRequest req) {
+        return Result.ok(notesService.saveRemark(id, req.getRemark()));
+    }
+
+    @PostMapping("/{id}/files")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> attachFiles(@PathVariable Long id,
+            @Valid @RequestBody com.zhul.erp.modules.system.doclog.DocAttachRequest req) {
+        return Result.ok(notesService.attach(id, req.getIds()));
+    }
+
+    @DeleteMapping("/{id}/files/{attachmentId}")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> removeFile(@PathVariable Long id, @PathVariable Long attachmentId) {
+        return Result.ok(notesService.removeAttachment(id, attachmentId));
     }
 
     /** 业务员填写或清空真实型号（spec inquiry/inquiry-intake「业务员填写真实型号」），权限同修改询盘 */

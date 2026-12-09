@@ -116,6 +116,10 @@ const RULE_NAMES = new Set([
   'formula-flat',
   'retry-close',
   'summary-late',
+  'receipt-entry',
+  'printed-remark',
+  'search-highlight',
+  'help-tip-text',
 ]);
 
 /**
@@ -313,6 +317,14 @@ const LINE_RULES = [
     ),
   },
   {
+    id: 'printed-remark',
+    level: 'error',
+    pages: true,
+    message:
+      '印在单据上的备注统一叫 PRINTED_REMARK_LABEL（「备注（印在单据上）」，@/components/DocFiles），不各写各的「显示在报价单上」「会显示在 PI 上」；只给自己人看的写在「备注与附件」卡的内部备注（UI-139 第 8 批）',
+    re: /备注[（(](会)?(显示|印|打印)在[^）)]*上[）)]/,
+  },
+  {
     id: 'primary-soft',
     level: 'error',
     message:
@@ -361,6 +373,14 @@ const LINE_RULES = [
     message:
       '页面里看不同对象或视图用公共 ViewTabs（下划线页签，数量写「名称 N」）；按状态过滤用搜索区的状态下拉，同一批数据换分组用主卡右侧的分段（复审 S3）。卡片、抽屉里的分区页签写 lint-ui-ignore page-tabs 说明',
     re: /<Tabs\b/,
+  },
+  {
+    id: 'search-highlight',
+    level: 'error',
+    pages: true,
+    message:
+      '搜索命中高亮用公共 HighlightText（每一处命中都标出，主题色浅底、文字颜色不变），页面里不再各写一份 <mark>（UI-139 第 8 批）',
+    re: /<mark[\s>]/,
   },
   {
     id: 'scope-switch',
@@ -481,6 +501,15 @@ const LINE_RULES = [
     re: /onRetry(?:=\{|:)\s*(?:\(\)\s*=>\s*(?:\{\s*\}|(?:undefined|null)\b|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\(\)|\{?\s*set\w*(?:Open|Visible)\(false\))|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\s*[},]|noop\b)/,
   },
   {
+    id: 'receipt-entry',
+    level: 'error',
+    pages: true,
+    message:
+      '收款卡的登记入口用公共 ReceiptEntry / ReceiptRecordsHead（src/components/ReceiptEntry）：剩余大于 0 时按角色只露 1 个常用入口（能确认到账露「登记到账」，否则露「上传水单」），其余收进「其他方式」，只剩一项时直接作为第二个按钮；已全部到账不显示入口，补登从「收款记录」右侧「补登收款」进（R53，2026-12-09 用户决定 1，UI-139 第 8 批）。不要在页面里并排写上传水单、认领到账、登记平台收款、登记到账几个按钮',
+    // 按钮文字单独成行（Biome 格式化后的写法）或写在同一行的 >文字< 都拦
+    re: /^\s*(?:上传水单|认领到账|登记平台收款|登记到账)\s*$|>\s*(?:上传水单|认领到账|登记平台收款|登记到账)\s*</,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -536,7 +565,7 @@ const MSG = {
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   statusCount:
-    'StatusSelect 的选项要带数量（count）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
+    'StatusSelect 的每一项都要带数量（count），只给待办状态的数不够（UI-139 第 8 批）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -910,6 +939,28 @@ function checkSource(src, rel) {
       );
     if (onlyIcons) return;
     push('font-scale', 'error', MSG.fontScale, lineOf(fs.getStart(sf)));
+  });
+
+  // 帮助图标的说明要让读屏读到：HelpTip 从 title 的子节点里取文字作按钮描述（aria-describedby），
+  // 传自定义组件元素（<KeyTip />）时取到空串，读屏只听到按钮名（UI-139 第 8 批复审）
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText(sf) !== 'title') return;
+    const opening = n.parent.parent;
+    if (tagName(opening) !== 'HelpTip') return;
+    const bad = leafExprs(n.initializer?.expression).some((e) => {
+      const el = ts.isJsxElement(e) ? e.openingElement : e;
+      return (
+        (ts.isJsxSelfClosingElement(el) || ts.isJsxOpeningElement(el)) &&
+        /^(?!(React\.)?Fragment$)[A-Z]/.test(tagName(el))
+      );
+    });
+    if (bad)
+      push(
+        'help-tip-text',
+        'error',
+        'HelpTip 的 title 不要传自定义组件元素（读屏取不到里面的文字）：直接写文字或元素，或调用返回元素的函数（UI-139 第 8 批）',
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 表格操作列：title 为「操作」的列用 RowActions（审批、工作队列等例外写 lint-ui-ignore 并说明）
@@ -1725,6 +1776,13 @@ function checkSource(src, rel) {
 
   // 列表筛选即查（用户决定 5）：传了 onSearch 的 FilterCard 要写 instant；状态筛选用 StatusSelect
   if (isPage) {
+    /** 本文件从别处导入的名字（status-count 用：导入的选项常量看不到有没有数量） */
+    const importedNames = new Set();
+    for (const st of sf.statements) {
+      const b = ts.isImportDeclaration(st) && st.importClause?.namedBindings;
+      if (b && ts.isNamedImports(b))
+        for (const e of b.elements) importedNames.add(e.name.text);
+    }
     walk(sf, (n) => {
       const el = ts.isJsxElement(n)
         ? n.openingElement
@@ -1777,11 +1835,24 @@ function checkSource(src, rel) {
             ? opt.initializer.expression
             : undefined;
         // 变量取离用处最近的那一层作用域里的声明（同名变量在别的函数里也有时，不取错）
-        if (expr && ts.isIdentifier(expr)) expr = nearestDecl(el, expr.text);
+        const name = expr && ts.isIdentifier(expr) ? expr.text : undefined;
+        if (name) expr = nearestDecl(el, name);
+        // 从别的文件导入的选项常量看不到有没有数量，同样报出来：写上数量，或写 lint-ui-ignore status-count 说明，
+        // 让例外在 lint 层面可见，不只靠代码注释（UI-139 第 8 批复审：询价看板「全部任务」曾因此漏网）
+        if (!expr && name && importedNames.has(name)) {
+          push(
+            'status-count',
+            'error',
+            MSG.statusCount,
+            lineOf(el.getStart(sf)),
+          );
+          return;
+        }
         // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查。
-        // 至少一项带数量即可：有的页只给待办状态的数量（发货差异「待处理」、拍摄「待拍摄」）
+        // 每一项都要带数量（2026-12-09 用户决定 8，UI-139 第 8 批）：第 7 批只要求至少一项，
+        // 到货差异、售后、退货、实拍任务只给待办状态的数，切到别的状态时看不出有多少
         const objs = optionObjects(expr);
-        if (objs && !objs.some(optionHasCount))
+        if (objs && !objs.every(optionHasCount))
           push(
             'status-count',
             'error',

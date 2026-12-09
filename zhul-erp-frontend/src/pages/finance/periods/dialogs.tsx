@@ -64,8 +64,8 @@ export const PeriodTiles: React.FC<{
           label: '在库成本调整',
           value: Number(p.stockAdjustAmount ?? 0),
           currency: 'CNY',
+          // 算式里的分项只靠正负号区分，不着涨跌色；涨跌色只给调整合计（用户 2026-12-09 决定，对比图 R57）
           signed: true,
-          color: p.stockAdjustAmount ? deltaOf(p.stockAdjustAmount) : undefined,
         },
         {
           op: '=',
