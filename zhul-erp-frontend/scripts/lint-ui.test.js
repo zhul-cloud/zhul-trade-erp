@@ -1670,9 +1670,11 @@ const x = sub('AI 没有返回结果', palette.redInk);`,
       expect(rules(ok)).not.toContain('status-select:error');
   });
 
-  it('status-count：StatusSelect 的选项要带数量（UI-139 第 7 批）', () => {
+  it('status-count：StatusSelect 的每一项都要带数量（UI-139 第 7、8 批）', () => {
     for (const bad of [
       "const x = <StatusSelect options={[{ value: 1, label: '启用' }, { value: 0, label: '已停用' }]} />;",
+      // 只给待办状态的数不够，每一项都要有（第 8 批）
+      "const x = <StatusSelect options={[{ value: 1, label: '待处理', count: c?.[1] }, { value: 2, label: '已处理' }]} />;",
       'const x = <StatusSelect options={Object.entries(M).map(([k, v]) => ({ value: k, label: v.label }))} />;',
       // 同文件的变量也查
       "const O = [{ value: 1, label: '启用' }];\nconst x = <StatusSelect options={O} />;",
@@ -1684,7 +1686,7 @@ const x = sub('AI 没有返回结果', palette.redInk);`,
     ])
       expect(rules(bad)).toContain('status-count:error');
     for (const ok of [
-      "const x = <StatusSelect options={[{ value: 1, label: '启用', count: c?.[1] }]} />;",
+      "const x = <StatusSelect options={[{ value: 1, label: '启用', count: c?.[1] }, { value: 0, label: '已停用', count: c?.[0] }]} />;",
       "const O = [{ value: 1, label: withCount('待验收', n) }];\nconst x = <StatusSelect options={O} />;",
       'const x = <StatusSelect options={L.map((k) => { return { value: k, label: k, count: c?.[k] }; })} />;',
       "function A() { const O = [{ value: 1, label: '启用', count: 1 }]; return <StatusSelect options={O} />; }\nfunction B() { const O = [{ value: 1, label: '启用' }]; return null; }",

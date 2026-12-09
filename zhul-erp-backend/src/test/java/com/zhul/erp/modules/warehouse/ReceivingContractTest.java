@@ -798,6 +798,25 @@ class ReceivingContractTest extends SalesContractSupport {
         assertEquals(1, ok(call(json(post(PO + "/page"), write(Map.of("shipProgress", "RECEIVED"))), lin)).path("total").asInt());
     }
 
+    /** 「逾期未发」按预计发货日期排：表头排序白名单收 expectedShipDate（2026-12-09 用户决定 7，UI-139 第 8 批） */
+    @Test
+    void overdueShip_sortByExpectedShipDate() throws Exception {
+        long sup = supplier("华控自动化", null);
+        long late = orderedPo(sup, l("A-1", 5, "1000", "200")).path("id").asLong();
+        long early = orderedPo(sup, l("B-1", 3, "1000", "200")).path("id").asLong();
+        // 后建的那张预计发货更早：排序结果不是按 ID 或更新时间碰巧对上
+        jdbc.update("update purchase_order set expected_ship_date = ? where id = ?", LocalDate.now().minusDays(2), late);
+        jdbc.update("update purchase_order set expected_ship_date = ? where id = ?", LocalDate.now().minusDays(9), early);
+        JsonNode asc = ok(call(json(post(PO + "/page"), write(Map.of("shipProgress", "OVERDUE", "sortField", "expectedShipDate",
+                "sortOrder", "ascend"))), lin));
+        assertEquals(2, asc.path("total").asInt());
+        assertEquals(early, asc.path("records").get(0).path("id").asLong(), "从早到晚");
+        assertEquals(late, asc.path("records").get(1).path("id").asLong());
+        JsonNode desc = ok(call(json(post(PO + "/page"), write(Map.of("shipProgress", "OVERDUE", "sortField", "expectedShipDate",
+                "sortOrder", "descend"))), lin));
+        assertEquals(late, desc.path("records").get(0).path("id").asLong(), "倒序");
+    }
+
     @Test
     void arrivalEstimate_rulesDefaultsAndOverdue() throws Exception {
         long sup = supplier("华控自动化", null);

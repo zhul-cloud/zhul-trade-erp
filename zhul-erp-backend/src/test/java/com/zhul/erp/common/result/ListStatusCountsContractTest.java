@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -70,6 +71,11 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
         jdbc.update("delete from fin_part_time_settlement where tenant_id = 0 and settle_no like 'ITSC%'");
         jdbc.update("delete from purchase_return where tenant_id = 0 and return_no like 'ITSC%'");
         jdbc.update("delete from opportunity where tenant_id = 0 and opportunity_code like 'OPPITSC%'");
+        jdbc.update("delete from receiving_discrepancy where tenant_id in (0, ?) and model like 'ITSC%'", OTHER_TENANT);
+        jdbc.update("delete from shoot_task where tenant_id in (0, ?) and model like 'ITSC%'", OTHER_TENANT);
+        jdbc.update("delete from after_sales where tenant_id in (0, ?) and as_no like 'ITSC%'", OTHER_TENANT);
+        jdbc.update("delete from sales_return where tenant_id in (0, ?) and return_no like 'ITSC%'", OTHER_TENANT);
+        jdbc.update("delete from return_receipt where tenant_id in (0, ?) and receipt_no like 'ITSC%'", OTHER_TENANT);
     }
 
     private JsonNode call(MockHttpServletRequestBuilder r) throws Exception {
@@ -255,5 +261,86 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
         assertCounts(call(get(page).param("keyword", "OPPITSC").param("stage", "ACTIVE")
                 .param("from", today.minusDays(7).toString()).param("to", today.toString())),
                 "S1", 2, "S2", 1, "ACTIVE", 3, "CLOSED", 0);
+    }
+
+    // ---------------------------------------------------------------- 第 8 批：到货差异、售后、销售退货、退货入库、实拍任务（2026-12-09 用户决定 8）
+
+    @Test
+    void discrepancies() throws Exception {
+        // 少发（类型 1）待处理 2、不良（类型 2）待处理 1；状态（1-待处理、2-已处理）
+        jdbc.update("insert into receiving_discrepancy (tenant_id, model, type, status) values "
+                + "(0, 'ITSC-DF1', 1, 1), (0, 'ITSC-DF2', 1, 1), (0, 'ITSC-DF3', 2, 1)");
+        // 另一个租户的同型号差异（待处理、已处理各 1）不算
+        jdbc.update("insert into receiving_discrepancy (tenant_id, model, type, status) values (?, 'ITSC-DF8', 1, 1), (?, 'ITSC-DF9', 1, 2)",
+                OTHER_TENANT, OTHER_TENANT);
+        String page = "/api/v1/purchase/discrepancies/page";
+        JsonNode handled = postJson(page, Map.of("keyword", "ITSC-DF", "status", 2));
+        assertEquals(0, handled.path("total").asInt());
+        assertCounts(handled, 1, 3);
+        assertCounts(postJson(page, Map.of("keyword", "ITSC-DF", "status", 2, "type", 2)), 1, 1);
+    }
+
+    @Test
+    void shoots() throws Exception {
+        // 待拍摄 2、已完成 1；状态（1-待拍摄、2-已完成、3-已跳过）
+        jdbc.update("insert into shoot_task (tenant_id, model, brand, status) values "
+                + "(0, 'ITSC-ST1', 'ITSCB', 1), (0, 'ITSC-ST2', 'ITSCB', 1), (0, 'ITSC-ST3', 'ITSCB', 2)");
+        jdbc.update("insert into shoot_task (tenant_id, model, brand, status) values (?, 'ITSC-ST1', 'ITSCB', 1), (?, 'ITSC-ST9', 'ITSCB', 2)",
+                OTHER_TENANT, OTHER_TENANT);
+        String page = "/api/v1/warehouse/shoots/page";
+        JsonNode skipped = postJson(page, Map.of("keyword", "ITSC-ST", "status", 3));
+        assertEquals(0, skipped.path("total").asInt());
+        assertCounts(skipped, 1, 2, 2, 1);
+        assertCounts(postJson(page, Map.of("keyword", "ITSC-ST1", "status", 3)), 1, 1);
+    }
+
+    @Test
+    void afterSales() throws Exception {
+        // 负责人 1：处理中 2（一张已过截止时间）、待客户确认 1；负责人 2：已结案 1；状态（1-处理中、2-待客户确认、3-已结案、4-已撤销）
+        LocalDateTime past = LocalDateTime.now().minusHours(2);
+        jdbc.update("insert into after_sales (tenant_id, as_no, customer_id, owner_id, status, due_at) values "
+                + "(0, 'ITSC-AS1', 0, 1, 1, ?), (0, 'ITSC-AS2', 0, 1, 1, null), (0, 'ITSC-AS3', 0, 1, 2, null), (0, 'ITSC-AS4', 0, 2, 3, null)",
+                past);
+        jdbc.update("insert into after_sales (tenant_id, as_no, customer_id, owner_id, status) values (?, 'ITSC-AS1', 0, 1, 1), (?, 'ITSC-AS9', 0, 2, 3)",
+                OTHER_TENANT, OTHER_TENANT);
+        String page = "/api/v1/sales/after-sales/page";
+        JsonNode cancelled = postJson(page, Map.of("keyword", "ITSC-AS", "status", 4));
+        assertEquals(0, cancelled.path("total").asInt());
+        assertCounts(cancelled, 1, 2, 2, 1, 3, 1);
+        assertCounts(postJson(page, Map.of("keyword", "ITSC-AS", "status", 4, "ownerId", 2)), 3, 1);
+        // 「需要更新客户」快捷筛选也算在条件里：只剩已过截止时间的那张
+        assertCounts(postJson(page, Map.of("keyword", "ITSC-AS", "status", 4, "overdue", true)), 1, 1);
+    }
+
+    @Test
+    void salesReturns() throws Exception {
+        // 仅退货（处理方式 1）：待确认 1、待入库 1、已入库 1；退货退款（2）：待确认 1；状态（1-待确认、2-待入库、3-已入库、4-已作废）
+        jdbc.update("insert into sales_return (tenant_id, return_no, after_sales_id, so_id, handling, status) values "
+                + "(0, 'ITSC-TH1', 0, 0, 1, 1), (0, 'ITSC-TH2', 0, 0, 2, 1), (0, 'ITSC-TH3', 0, 0, 1, 2), (0, 'ITSC-TH4', 0, 0, 1, 3)");
+        jdbc.update("insert into sales_return (tenant_id, return_no, after_sales_id, so_id, handling, status) values "
+                + "(?, 'ITSC-TH1', 0, 0, 1, 1), (?, 'ITSC-TH9', 0, 0, 1, 2)", OTHER_TENANT, OTHER_TENANT);
+        String page = "/api/v1/sales/returns/page";
+        JsonNode voided = postJson(page, Map.of("keyword", "ITSC-TH", "status", 4));
+        assertEquals(0, voided.path("total").asInt());
+        assertCounts(voided, 1, 2, 2, 1, 3, 1);
+        assertCounts(postJson(page, Map.of("keyword", "ITSC-TH", "status", 4, "handling", 2)), 1, 1);
+        // 客户名下没有订单：一张也查不到，数量全为 0
+        JsonNode noOrder = postJson(page, Map.of("keyword", "ITSC-TH", "customerId", -1));
+        assertEquals(0, noOrder.path("total").asInt());
+        assertCounts(noOrder);
+    }
+
+    @Test
+    void returnReceipts() throws Exception {
+        // 待入库 2、待处理 1、已处理 1；状态（1-待入库、2-待处理、3-已处理、4-已作废）
+        jdbc.update("insert into return_receipt (tenant_id, receipt_no, sales_return_id, after_sales_id, so_id, status) values "
+                + "(0, 'ITSC-RR1', 0, 0, 0, 1), (0, 'ITSC-RR2', 0, 0, 0, 1), (0, 'ITSC-RR3', 0, 0, 0, 2), (0, 'ITSC-RR4', 0, 0, 0, 3)");
+        jdbc.update("insert into return_receipt (tenant_id, receipt_no, sales_return_id, after_sales_id, so_id, status) values "
+                + "(?, 'ITSC-RR1', 0, 0, 0, 1), (?, 'ITSC-RR9', 0, 0, 0, 2)", OTHER_TENANT, OTHER_TENANT);
+        String page = "/api/v1/warehouse/returns/page";
+        JsonNode voided = postJson(page, Map.of("keyword", "ITSC-RR", "status", 4));
+        assertEquals(0, voided.path("total").asInt());
+        assertCounts(voided, 1, 2, 2, 1, 3, 1);
+        assertCounts(postJson(page, Map.of("keyword", "ITSC-RR3", "status", 4)), 2, 1);
     }
 }

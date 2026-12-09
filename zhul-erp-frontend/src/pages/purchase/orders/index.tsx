@@ -70,6 +70,8 @@ interface Filters {
 }
 
 type Sort = { field?: string; order?: 'ascend' | 'descend' };
+/** 「逾期未发」视图默认按预计发货日期从早到晚排，最该催的在最前（2026-12-09 用户决定 7，UI-139 第 8 批） */
+const OVERDUE_SORT: Sort = { field: 'expectedShipDate', order: 'ascend' };
 
 /** 帮助文字：help-texts.md「采购订单」，口径取自 PurchaseOrderServiceImpl.stats() */
 export const HELP = {
@@ -117,7 +119,13 @@ const PurchaseOrderList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const [sort, setSort] = useState<Sort>({});
+  /** 用户点表头选的排序；没点过（undefined）时按视图默认：「逾期未发」按预计发货，其余按更新时间 */
+  const [userSort, setSort] = useState<Sort>();
+  const sort =
+    userSort ?? (filters.shipProgress === 'OVERDUE' ? OVERDUE_SORT : {});
+  // 依赖只用字段和方向两个值：sort 每次渲染都是新对象
+  const sortField = sort.order ? sort.field : undefined;
+  const sortOrder = sort.order;
   const [rows, setRows] = useState<PoListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<PoStats>();
@@ -144,8 +152,8 @@ const PurchaseOrderList: React.FC = () => {
       stockType: filters.stockType,
       orderFrom: filters.range?.[0]?.format('YYYY-MM-DD'),
       orderTo: filters.range?.[1]?.format('YYYY-MM-DD'),
-      sortField: sort.order ? sort.field : undefined,
-      sortOrder: sort.order,
+      sortField,
+      sortOrder,
       page,
       pageSize,
     };
@@ -158,7 +166,7 @@ const PurchaseOrderList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sort]);
+  }, [filters, page, pageSize, sortField, sortOrder]);
 
   useEffect(() => {
     load();
@@ -228,6 +236,8 @@ const PurchaseOrderList: React.FC = () => {
       title: '预计发货',
       dataIndex: 'expectedShipDate',
       width: 100,
+      sorter: true,
+      sortOrder: sortOf('expectedShipDate'),
       // 逾期天数已写在「状态」第二行（第 7 批），这里只把日期标成错误色，不再重复「已过 N 天」
       render: (v: string | null | undefined, r) =>
         v ? (
@@ -564,6 +574,8 @@ const PurchaseOrderList: React.FC = () => {
               ]}
               value={filters.shipProgress === 'OVERDUE' ? [QUICK_OVERDUE] : []}
               onChange={(v) => {
+                // 切换视图时排序回到该视图的默认（逾期未发按预计发货从早到晚），之后点表头以用户为准
+                setSort(undefined);
                 if (v.includes(QUICK_OVERDUE)) {
                   // 同原统计卡：筛逾期未发时只按这一个条件（统计不分日期），方便催货；
                   // 其他条件在搜索条件卡片里一并清空，显示的和实际查询一致

@@ -9,7 +9,7 @@ import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -66,7 +66,8 @@ const ReturnsPage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<ReturnReceipt[]>([]);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<{ pending: number; received: number }>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 8 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「没有退货」（UI-139 C6） */
   const [error, setError] = useState<string>();
@@ -103,11 +104,6 @@ const ReturnsPage: React.FC = () => {
     const current = latest();
     setLoading(true);
     setError(undefined);
-    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
-    returnApi
-      .counts()
-      .then(setCounts)
-      .catch(() => setCounts(undefined));
     try {
       const res = await returnApi.page({
         page,
@@ -118,11 +114,13 @@ const ReturnsPage: React.FC = () => {
       if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      setCounts(undefined);
       setError(readBizError(e).message);
     } finally {
       if (current()) setLoading(false);
@@ -314,15 +312,23 @@ const ReturnsPage: React.FC = () => {
               {
                 value: RT_STATUS.PENDING,
                 label: '待入库',
-                count: counts?.pending,
+                count: counts?.[RT_STATUS.PENDING],
               },
               {
                 value: RT_STATUS.RECEIVED,
                 label: '待处理',
-                count: counts?.received,
+                count: counts?.[RT_STATUS.RECEIVED],
               },
-              { value: RT_STATUS.DONE, label: '已处理' },
-              { value: RT_STATUS.VOID, label: '已作废' },
+              {
+                value: RT_STATUS.DONE,
+                label: '已处理',
+                count: counts?.[RT_STATUS.DONE],
+              },
+              {
+                value: RT_STATUS.VOID,
+                label: '已作废',
+                count: counts?.[RT_STATUS.VOID],
+              },
             ]}
           />
         </FilterField>
@@ -354,7 +360,7 @@ const ReturnsPage: React.FC = () => {
                     setPage(1);
                   },
                   // 待入库清空、待处理还有：去处理就是这一步要做的事，用主按钮（第 7 批）
-                  action: counts?.received ? (
+                  action: counts?.[RT_STATUS.RECEIVED] ? (
                     <Button
                       type="primary"
                       onClick={() => {
@@ -362,7 +368,7 @@ const ReturnsPage: React.FC = () => {
                         setPage(1);
                       }}
                     >
-                      看待处理 · {counts.received}
+                      看待处理 · {counts[RT_STATUS.RECEIVED]}
                     </Button>
                   ) : undefined,
                 },

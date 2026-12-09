@@ -3,6 +3,7 @@ package com.zhul.erp.modules.warehouse.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -49,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * 到货差异：验收时按入库行生成（少发 / 不良 / 多发），负责人为采购订单的采购员，由采购员选择处理方式。
@@ -155,41 +157,52 @@ public class DiscrepancyService {
 
     // ---------------------------------------------------------------- 列表
 
+    /** 列表带各状态的数量，口径为列表除状态外的同一组条件（UI-139 第 8 批） */
     public PageResult<DiscrepancyVO> page(DiscrepancyPageQuery q) {
-        LambdaQueryWrapper<ReceivingDiscrepancyDO> w = scoped();
-        if (q.getType() != null) {
-            w.eq(ReceivingDiscrepancyDO::getType, q.getType());
-        }
+        Supplier<LambdaQueryWrapper<ReceivingDiscrepancyDO>> conditions = pageConditions(q);
+        Map<Integer, Long> counts = StatusCounts.of(discrepancyMapper, conditions.get(), ReceivingDiscrepancyDO::getStatus);
+        LambdaQueryWrapper<ReceivingDiscrepancyDO> w = conditions.get();
         if (q.getStatus() != null) {
             w.eq(ReceivingDiscrepancyDO::getStatus, q.getStatus());
-        }
-        if (StringUtils.hasText(q.getKeyword())) {
-            String kw = q.getKeyword().trim();
-            Set<Long> poIds = support.poIdsByKeyword(kw);
-            List<Long> receiptIds = receiptMapper.selectList(new LambdaQueryWrapper<PurchaseReceiptDO>()
-                            .select(PurchaseReceiptDO::getId)
-                            .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
-                            .like(PurchaseReceiptDO::getGrNo, kw)
-                            .last("LIMIT 500"))
-                    .stream().map(PurchaseReceiptDO::getId).toList();
-            w.and(x -> {
-                x.like(ReceivingDiscrepancyDO::getModel, kw);
-                if (!poIds.isEmpty()) {
-                    x.or().in(ReceivingDiscrepancyDO::getPoId, poIds);
-                }
-                if (!receiptIds.isEmpty()) {
-                    x.or().in(ReceivingDiscrepancyDO::getReceiptId, receiptIds);
-                }
-            });
         }
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = discrepancyMapper.selectCount(w);
         if (total == 0) {
-            return PageResult.of(0L, List.of());
+            return PageResult.<DiscrepancyVO>of(0L, List.of()).withStatusCounts(counts);
         }
         w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(discrepancyMapper.selectList(w)));
+        return PageResult.of(total, toVos(discrepancyMapper.selectList(w))).withStatusCounts(counts);
+    }
+
+    /** 列表除状态外的条件（租户、数据范围、差异类型、关键词），列表与状态计数共用；关键词先查出的 ID 只查一次 */
+    private Supplier<LambdaQueryWrapper<ReceivingDiscrepancyDO>> pageConditions(DiscrepancyPageQuery q) {
+        String kw = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
+        Set<Long> poIds = kw == null ? Set.of() : support.poIdsByKeyword(kw);
+        List<Long> receiptIds = kw == null ? List.of() : receiptMapper.selectList(new LambdaQueryWrapper<PurchaseReceiptDO>()
+                        .select(PurchaseReceiptDO::getId)
+                        .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
+                        .like(PurchaseReceiptDO::getGrNo, kw)
+                        .last("LIMIT 500"))
+                .stream().map(PurchaseReceiptDO::getId).toList();
+        return () -> {
+            LambdaQueryWrapper<ReceivingDiscrepancyDO> w = scoped();
+            if (q.getType() != null) {
+                w.eq(ReceivingDiscrepancyDO::getType, q.getType());
+            }
+            if (kw != null) {
+                w.and(x -> {
+                    x.like(ReceivingDiscrepancyDO::getModel, kw);
+                    if (!poIds.isEmpty()) {
+                        x.or().in(ReceivingDiscrepancyDO::getPoId, poIds);
+                    }
+                    if (!receiptIds.isEmpty()) {
+                        x.or().in(ReceivingDiscrepancyDO::getReceiptId, receiptIds);
+                    }
+                });
+            }
+            return w;
+        };
     }
 
     public long countPending() {

@@ -536,7 +536,7 @@ const MSG = {
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
   statusCount:
-    'StatusSelect 的选项要带数量（count）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
+    'StatusSelect 的每一项都要带数量（count），只给待办状态的数不够（UI-139 第 8 批）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
@@ -1779,9 +1779,10 @@ function checkSource(src, rel) {
         // 变量取离用处最近的那一层作用域里的声明（同名变量在别的函数里也有时，不取错）
         if (expr && ts.isIdentifier(expr)) expr = nearestDecl(el, expr.text);
         // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查。
-        // 至少一项带数量即可：有的页只给待办状态的数量（发货差异「待处理」、拍摄「待拍摄」）
+        // 每一项都要带数量（2026-12-09 用户决定 8，UI-139 第 8 批）：第 7 批只要求至少一项，
+        // 到货差异、售后、退货、实拍任务只给待办状态的数，切到别的状态时看不出有多少
         const objs = optionObjects(expr);
-        if (objs && !objs.some(optionHasCount))
+        if (objs && !objs.every(optionHasCount))
           push(
             'status-count',
             'error',

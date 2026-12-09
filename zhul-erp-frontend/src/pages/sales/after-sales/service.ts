@@ -1,5 +1,5 @@
 import { request } from '@umijs/max';
-import type { Attachment } from '@/pages/warehouse/service';
+import type { Attachment, PageResult } from '@/pages/warehouse/service';
 
 const AS = '/api/v1/sales/after-sales';
 const TH = '/api/v1/sales/returns';
@@ -320,7 +320,7 @@ export interface PlanBody {
 
 export const afterSalesApi = {
   page: (q: AfterSalesQuery) =>
-    send<{ total: number; records: AfterSales[] }>('POST', `${AS}/page`, q),
+    send<PageResult<AfterSales>>('POST', `${AS}/page`, q),
   /**
    * 快捷筛选的数量（UI-139 第 7 批）：按列表同样的条件只取总数，和点开后的条数一致；
    * 页码、条数由这里定，调用方传筛选条件和 overdue / dueSoon
@@ -492,8 +492,7 @@ export interface ReturnQuery {
 
 export const salesReturnApi = {
   page: (q: ReturnQuery) =>
-    send<{ total: number; records: SalesReturn[] }>('POST', `${TH}/page`, q),
-  counts: () => get<{ confirming: number; pending: number }>(`${TH}/counts`),
+    send<PageResult<SalesReturn>>('POST', `${TH}/page`, q),
   detail: (id: number) => get<SalesReturn>(`${TH}/${id}`),
   create: (body: SaveSalesReturn) => send<SalesReturn>('POST', TH, body),
   update: (id: number, body: SaveSalesReturn) =>
@@ -599,8 +598,7 @@ export interface DisposeLine {
 
 export const returnApi = {
   page: (q: ReturnQuery) =>
-    send<{ total: number; records: ReturnReceipt[] }>('POST', `${RT}/page`, q),
-  counts: () => get<{ pending: number; received: number }>(`${RT}/counts`),
+    send<PageResult<ReturnReceipt>>('POST', `${RT}/page`, q),
   detail: (id: number) => get<ReturnReceipt>(`${RT}/${id}`),
   receive: (
     id: number,

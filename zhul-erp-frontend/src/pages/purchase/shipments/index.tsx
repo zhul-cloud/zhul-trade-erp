@@ -94,7 +94,7 @@ const SupplierShipments: React.FC = () => {
       {tab === 'shipments' ? (
         <ShipmentsTab />
       ) : (
-        <DiffsTab pending={pending} onChanged={refreshCount} />
+        <DiffsTab onChanged={refreshCount} />
       )}
     </div>
   );
@@ -365,10 +365,7 @@ const ShipmentsTab: React.FC = () => {
 
 // ---------------------------------------------------------------- 到货差异
 
-const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
-  pending,
-  onChanged,
-}) => {
+const DiffsTab: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const { palette } = useAppTheme();
   const { message, modal } = App.useApp();
   const access = useAccess();
@@ -390,6 +387,8 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [handling, setHandling] = useState<Discrepancy>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 8 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -398,6 +397,7 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
       const res = await discrepancyApi.page({ ...query, page, pageSize });
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
@@ -602,8 +602,8 @@ const DiffsTab: React.FC<{ pending?: number; onChanged: () => void }> = ({
             value={status}
             onChange={setStatus}
             options={[
-              { value: 1, label: '待处理', count: pending },
-              { value: 2, label: '已处理' },
+              { value: 1, label: '待处理', count: counts?.[1] },
+              { value: 2, label: '已处理', count: counts?.[2] },
             ]}
           />
         </FilterField>

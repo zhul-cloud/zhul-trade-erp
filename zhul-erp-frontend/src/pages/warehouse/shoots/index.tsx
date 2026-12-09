@@ -15,7 +15,7 @@ import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { tableEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -154,7 +154,8 @@ const Shoots: React.FC = () => {
   const access = useAccess();
   const canEdit = !!access['warehouse:shoot:edit'];
   const [status, setStatus] = useState<number | 'all'>(1);
-  const [pending, setPending] = useState<number>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 8 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [keyword, setKeyword] = useState('');
   const [query, setQuery] = useState<string>();
   const [page, setPage] = useState(1);
@@ -177,24 +178,18 @@ const Shoots: React.FC = () => {
       });
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       setError(readBizError(e).message);
     } finally {
       setLoading(false);
     }
   }, [query, status, page, pageSize]);
-  const refreshCount = useCallback(() => {
-    shootApi
-      .counts()
-      .then((c) => setPending(c.pending))
-      .catch(() => setPending(undefined));
-  }, []);
   useEffect(() => {
     load();
   }, [load]);
   // 从其他页面返回时重新取数（audit UI-055）
   useOnReactivate(load);
-  useEffect(refreshCount, [refreshCount]);
 
   const columns: TableColumnsType<ShootTask> = [
     {
@@ -347,9 +342,9 @@ const Shoots: React.FC = () => {
               setPage(1);
             }}
             options={[
-              { value: 1, label: '待拍摄', count: pending },
-              { value: 2, label: '已完成' },
-              { value: 3, label: '已跳过' },
+              { value: 1, label: '待拍摄', count: counts?.[1] },
+              { value: 2, label: '已完成', count: counts?.[2] },
+              { value: 3, label: '已跳过', count: counts?.[3] },
             ]}
           />
         </FilterField>
@@ -393,10 +388,7 @@ const Shoots: React.FC = () => {
         id={open}
         canEdit={canEdit}
         onClose={() => setOpen(undefined)}
-        onChanged={() => {
-          load();
-          refreshCount();
-        }}
+        onChanged={load}
       />
     </div>
   );

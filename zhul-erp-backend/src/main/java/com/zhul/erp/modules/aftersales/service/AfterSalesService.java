@@ -3,6 +3,7 @@ package com.zhul.erp.modules.aftersales.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.modules.aftersales.constants.AfterSalesConstants;
@@ -75,6 +76,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -449,59 +451,72 @@ public class AfterSalesService {
 
     // ---------------------------------------------------------------- 查看
 
+    /** 列表带各状态的数量，口径为列表除状态外的同一组条件（含逾期、快到期快捷筛选；UI-139 第 8 批） */
     public PageResult<AfterSalesVO> page(AfterSalesQuery q) {
-        LambdaQueryWrapper<AfterSalesDO> w = scoped();
+        Supplier<LambdaQueryWrapper<AfterSalesDO>> conditions = pageConditions(q);
+        Map<Integer, Long> counts = StatusCounts.of(mapper, conditions.get(), AfterSalesDO::getStatus);
+        LambdaQueryWrapper<AfterSalesDO> w = conditions.get();
         if (q.getStatus() != null) {
             w.eq(AfterSalesDO::getStatus, q.getStatus());
         }
         if (q.getStatuses() != null && !q.getStatuses().isEmpty()) {
             w.in(AfterSalesDO::getStatus, q.getStatuses());
         }
-        if (q.getCustomerId() != null) {
-            w.eq(AfterSalesDO::getCustomerId, q.getCustomerId());
-        }
-        if (StringUtils.hasText(q.getLevelCode())) {
-            w.eq(AfterSalesDO::getLevelCode, q.getLevelCode());
-        }
-        if (StringUtils.hasText(q.getReasonCode())) {
-            w.eq(AfterSalesDO::getReasonCode, q.getReasonCode());
-        }
-        if (q.getOwnerId() != null) {
-            w.eq(AfterSalesDO::getOwnerId, q.getOwnerId());
-        }
-        if (Boolean.TRUE.equals(q.getOverdue())) {
-            dueBefore(w, LocalDateTime.now());
-        } else if (Boolean.TRUE.equals(q.getDueSoon())) {
-            dueBefore(w, LocalDateTime.now().plusMinutes(AfterSalesConstants.DUE_SOON_MINUTES));
-        }
-        if (StringUtils.hasText(q.getKeyword())) {
-            String kw = q.getKeyword().trim();
-            Set<Long> soIds = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>().select(SalesOrderDO::getId)
-                            .eq(SalesOrderDO::getTenantId, PiStore.tenantId()).like(SalesOrderDO::getSoNo, kw).last("LIMIT 200"))
-                    .stream().map(SalesOrderDO::getId).collect(Collectors.toSet());
-            Set<Long> byModel = itemMapper.selectList(new LambdaQueryWrapper<AfterSalesItemDO>().select(AfterSalesItemDO::getAfterSalesId)
-                            .eq(AfterSalesItemDO::getTenantId, PiStore.tenantId()).like(AfterSalesItemDO::getModel, kw)
-                            .isNull(AfterSalesItemDO::getDeletedAt).last("LIMIT 500"))
-                    .stream().map(AfterSalesItemDO::getAfterSalesId).collect(Collectors.toSet());
-            w.and(x -> {
-                x.like(AfterSalesDO::getAsNo, kw);
-                if (!soIds.isEmpty()) {
-                    x.or().in(AfterSalesDO::getSoId, soIds);
-                }
-                if (!byModel.isEmpty()) {
-                    x.or().in(AfterSalesDO::getId, byModel);
-                }
-            });
-        }
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = mapper.selectCount(w);
         if (total == 0) {
-            return PageResult.of(0L, List.of());
+            return PageResult.<AfterSalesVO>of(0L, List.of()).withStatusCounts(counts);
         }
         w.last("ORDER BY " + (isQueueView(q) ? QUEUE_ORDER : "") + "update_time DESC, id DESC LIMIT "
                 + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(mapper.selectList(w)));
+        return PageResult.of(total, toVos(mapper.selectList(w))).withStatusCounts(counts);
+    }
+
+    /** 列表除状态外的条件（租户、数据范围、筛选、逾期、关键词），列表与状态计数共用；关键词先查出的 ID 只查一次 */
+    private Supplier<LambdaQueryWrapper<AfterSalesDO>> pageConditions(AfterSalesQuery q) {
+        String kw = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
+        Set<Long> soIds = kw == null ? Set.of() : orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>().select(SalesOrderDO::getId)
+                        .eq(SalesOrderDO::getTenantId, PiStore.tenantId()).like(SalesOrderDO::getSoNo, kw).last("LIMIT 200"))
+                .stream().map(SalesOrderDO::getId).collect(Collectors.toSet());
+        Set<Long> byModel = kw == null ? Set.of() : itemMapper.selectList(new LambdaQueryWrapper<AfterSalesItemDO>()
+                        .select(AfterSalesItemDO::getAfterSalesId)
+                        .eq(AfterSalesItemDO::getTenantId, PiStore.tenantId()).like(AfterSalesItemDO::getModel, kw)
+                        .isNull(AfterSalesItemDO::getDeletedAt).last("LIMIT 500"))
+                .stream().map(AfterSalesItemDO::getAfterSalesId).collect(Collectors.toSet());
+        // 逾期的截止时刻只取一次，列表和计数用同一个时刻
+        LocalDateTime dueAt = Boolean.TRUE.equals(q.getOverdue()) ? LocalDateTime.now()
+                : Boolean.TRUE.equals(q.getDueSoon()) ? LocalDateTime.now().plusMinutes(AfterSalesConstants.DUE_SOON_MINUTES) : null;
+        return () -> {
+            LambdaQueryWrapper<AfterSalesDO> w = scoped();
+            if (q.getCustomerId() != null) {
+                w.eq(AfterSalesDO::getCustomerId, q.getCustomerId());
+            }
+            if (StringUtils.hasText(q.getLevelCode())) {
+                w.eq(AfterSalesDO::getLevelCode, q.getLevelCode());
+            }
+            if (StringUtils.hasText(q.getReasonCode())) {
+                w.eq(AfterSalesDO::getReasonCode, q.getReasonCode());
+            }
+            if (q.getOwnerId() != null) {
+                w.eq(AfterSalesDO::getOwnerId, q.getOwnerId());
+            }
+            if (dueAt != null) {
+                dueBefore(w, dueAt);
+            }
+            if (kw != null) {
+                w.and(x -> {
+                    x.like(AfterSalesDO::getAsNo, kw);
+                    if (!soIds.isEmpty()) {
+                        x.or().in(AfterSalesDO::getSoId, soIds);
+                    }
+                    if (!byModel.isEmpty()) {
+                        x.or().in(AfterSalesDO::getId, byModel);
+                    }
+                });
+            }
+            return w;
+        };
     }
 
     /**

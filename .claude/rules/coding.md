@@ -70,7 +70,10 @@ PRIMARY KEY (`id`)
 - 带状态下拉的列表分页接口随结果返回 `statusCounts`（状态值 → 条数）：列表查询与计数共用一个「除状态外的条件」方法，
   计数用 `StatusCounts.of(mapper, 条件, 状态列)`，结果用 `PageResult.withStatusCounts` 带上，口径与列表一致（租户、数据范围、
   其他筛选都带上），不另写一套计数 SQL；报价、采购订单、应付放在 stats 接口里只按数据范围数是待统一的旧写法，新接口不要照抄
-  （2026-12-05，UI-139 第 7 批，见 ui-design-patterns「状态一律放在搜索条件区的下拉里」）
+  （2026-12-05，UI-139 第 7 批，见 ui-design-patterns「状态一律放在搜索条件区的下拉里」）。返回全部状态的数量，不只待办状态
+  （2026-12-09，UI-139 第 8 批）；关键词要先查出一批 ID 时，「除状态外的条件」方法先查好再返回
+  `Supplier<LambdaQueryWrapper<…>>`，列表和计数各取一个新条件、ID 只查一次（如 `DiscrepancyService.pageConditions`）；
+  列表为空时也要带上数量
 
 ## 安全规范（阿里规约）
 

@@ -394,6 +394,8 @@ const SourcingBoardPage: React.FC = () => {
             {tab === ALL && (
               <>
                 <FilterField label="状态">
+                  {/* 例外：暂不带数量。这里的状态由询价任务状态和询价单状态组合得出（SourcingTaskServiceImpl.history），
+                      不是单列，StatusCounts.of 用不上，要逐个状态计数；列表在 AllTasksTable 里取，数量还要往上传（UI-139 第 8 批，待定） */}
                   <StatusSelect<number>
                     value={allState}
                     onChange={setAllState}
