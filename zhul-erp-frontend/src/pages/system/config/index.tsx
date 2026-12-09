@@ -1,272 +1,475 @@
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import {
-  ModalForm,
-  ProFormDependency,
-  ProFormDigit,
-  ProFormSelect,
-  ProFormSwitch,
-  ProFormText,
-  ProFormTextArea,
-  ProTable,
-} from '@ant-design/pro-components';
 import { useAccess } from '@umijs/max';
-import { App, Button, Form, Input, Upload } from 'antd';
-import {
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  TriangleAlert,
-  UploadIcon,
-} from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
-import { useColumnSettings } from '@/components/ColumnSettings';
+import { App, Button, Input, InputNumber, Switch } from 'antd';
+import { Copy, Plus, Search, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import EllipsisText, { ellipsisRender } from '@/components/EllipsisText';
+import { useCopy } from '@/components/CopyText';
+import EllipsisText from '@/components/EllipsisText';
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/EmptyState';
+import { FormSections, useFormSection } from '@/components/FormSections';
+import { HighlightText } from '@/components/HighlightText';
 import {
-  FilterCard,
-  FilterField,
-  MainCard,
+  HelpTip,
+  MoreActions,
   PageHeader,
-  ViewTabs,
+  Panel,
 } from '@/components/ListLayout';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
-import { proAuditColumns } from '@/components/UserName';
+import { Pill } from '@/components/Pill';
+import { SettingEdit } from '@/components/SettingEdit';
+import { useUndoMessage } from '@/components/UndoMessage';
+import { formatShortTime, useUserName } from '@/components/UserName';
+import { readBizError } from '@/pages/crm/opportunity/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MONO_FONT } from '@/theme/fonts';
-import { APPEARANCE_IMAGE_KEYS } from '@/utils/appearance';
-import { usePagination } from '@/utils/pageSize';
-import { tableScrollX } from '@/utils/tableScroll';
-import { CONFIG_KEY_MESSAGE, CONFIG_KEY_PATTERN } from './configKey';
-import { formatGradeValue, GradeValueField, isGradeKey } from './gradeConfig';
-import { GROUP_OPTIONS, groupLabel } from './groupLabel';
-import type { ConfigGroupCount, ConfigItem, ConfigType } from './service';
+import { useLatestRequest } from '@/utils/liveRequests';
+import { isPlatformAccount } from '@/utils/platform';
+import { ConfigEditDialog, CreateConfigDialog } from './dialogs';
 import {
-  createConfig,
-  deleteConfig,
-  getConfigGroupCounts,
-  getConfigList,
-  updateConfigValue,
-  uploadConfigImage,
-} from './service';
+  checkGrade,
+  GradeSegmentsInput,
+  gradeHint,
+  isGradeKey,
+} from './gradeConfig';
+import type { ConfigItem } from './service';
+import { deleteConfig, getConfigs, updateConfigValue } from './service';
+import {
+  type ConfigSection,
+  displayValue,
+  editKind,
+  filterConfigs,
+  groupConfigs,
+  isImageConfig,
+  keyOnlyHit,
+  needsRestart,
+  userModified,
+  valueUnit,
+} from './settings';
 
-const ImageUrlField: React.FC<{ name: string; allowEmpty?: boolean }> = ({
-  name,
-  allowEmpty,
-}) => {
-  const { palette: p } = useAppTheme();
-  const { message } = App.useApp();
-  const form = Form.useFormInstance();
-  const value = Form.useWatch(name, form);
-  const [uploading, setUploading] = useState(false);
+/** 页头帮助：平台的值是各公司的默认值，公司修改另存本公司一份（ConfigServiceImpl.updateValue）；外观租户看不到也不能改 */
+const PAGE_HELP =
+  '平台设的值是各公司的默认值，公司修改后只影响本公司；\n系统名称、Logo 等外观由平台统一设置。';
 
-  const handleUpload = async (file: File) => {
-    setUploading(true);
-    try {
-      const url = await uploadConfigImage(file);
-      if (url) {
-        form.setFieldValue(name, url);
-        form.validateFields([name]).catch(() => undefined);
-        message.success('图片上传成功');
-      } else {
-        message.error('上传没有返回图片地址，请重新上传');
-      }
-    } catch {
-      // 请求层已按后端原因提示（UI-139 C6）
-    } finally {
-      setUploading(false);
-    }
-    return false;
-  };
-
+/** 帮助图标里只放配置键，可复制 */
+const KeyTip: React.FC<{ configKey: string }> = ({ configKey }) => {
+  const copy = useCopy();
   return (
-    <>
-      <ProFormText
-        name={name}
-        label="配置值"
-        placeholder={
-          allowEmpty
-            ? '留空使用默认样式；或填写图片地址、点击右侧上传图片'
-            : '以 http/https 开头或以 / 开头的相对路径，或点击右侧上传图片'
-        }
-        rules={[
-          { required: !allowEmpty, message: '请输入配置值' },
-          {
-            pattern: /^(https?:\/\/|\/).*/,
-            message: '请输入合法的 URL 地址',
-          },
-        ]}
-        fieldProps={{
-          addonAfter: (
-            <Upload
-              showUploadList={false}
-              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-              beforeUpload={handleUpload}
-            >
-              <span
-                style={{
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <UploadIcon
-                  size="1em"
-                  className={uploading ? 'zhul-spin' : undefined}
-                />
-                上传图片
-              </span>
-            </Upload>
-          ),
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      配置键：<span className="num">{configKey}</span>
+      <button
+        type="button"
+        aria-label="复制配置键"
+        title="复制"
+        onClick={() => copy(configKey)}
+        style={{
+          display: 'inline-flex',
+          padding: 2,
+          border: 0,
+          background: 'transparent',
+          color: 'inherit',
+          cursor: 'pointer',
         }}
-      />
-      {value && (
-        <div style={{ marginTop: -8, marginBottom: 16 }}>
-          <img
-            src={value}
-            alt="预览"
-            style={{
-              maxHeight: 80,
-              maxWidth: '100%',
-              borderRadius: 6,
-              border: `1px solid ${p.hairline}`,
-              display: 'block',
-            }}
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-            onLoad={(e) => {
-              e.currentTarget.style.display = 'block';
-            }}
-          />
-        </div>
-      )}
-    </>
+      >
+        <Copy size={12} aria-hidden />
+      </button>
+    </span>
   );
 };
 
-/** 配置类型的中文名（ui-redesign S9：不把 STRING 等技术枚举展示给用户；类型是属性，不着色） */
-const TYPE_LABEL: Record<ConfigType, string> = {
-  STRING: '文本',
-  INTEGER: '整数',
-  BOOLEAN: '开关',
-  JSON: 'JSON',
-  URL: '链接',
+/** 「谁 · 什么时候改的」：只给有人改过的项（初始化写入的不算） */
+const ModifiedBy: React.FC<{ item: ConfigItem }> = ({ item }) => {
+  const { palette: p } = useAppTheme();
+  const name = useUserName(item.updateBy);
+  return (
+    <div style={{ fontSize: 12, lineHeight: '20px', color: p.mute }}>
+      {name} · <span className="num">{formatShortTime(item.updateTime)}</span>{' '}
+      修改
+    </div>
+  );
 };
 
-const ConfigPage: React.FC = () => {
-  const pager = usePagination(20);
+/** 普通值：点「修改」在小浮层里改；经营等级按段输入，整数带单位，加密项重新输入 */
+const ValueEdit: React.FC<{ item: ConfigItem; onSaved: () => void }> = ({
+  item,
+  onSaved,
+}) => {
   const { palette: p } = useAppTheme();
-  const actionRef = useRef<ActionType>(undefined);
+  const { message } = App.useApp();
+  const [draft, setDraft] = useState('');
+  const key = item.configKey;
+  const grade = isGradeKey(key);
+  const encrypted = item.isEncrypted === 1;
+  const error = grade ? checkGrade(key, draft) : undefined;
+  const hint = error ? (
+    <span style={{ color: p.redInk }}>{error}</span>
+  ) : grade ? (
+    gradeHint(key)
+  ) : needsRestart(item.remark) ? (
+    '该配置修改后需重启服务生效'
+  ) : undefined;
+  const label = item.configName;
+  return (
+    <SettingEdit
+      ink
+      placement="bottomRight"
+      width={grade ? 440 : item.configType === 'INTEGER' ? 280 : 360}
+      title={`修改${label}`}
+      hint={hint}
+      onOpen={() => setDraft(encrypted ? '' : (item.configValue ?? ''))}
+      saveDisabled={
+        !draft.trim() || (!encrypted && draft === item.configValue) || !!error
+      }
+      onSave={async () => {
+        try {
+          await updateConfigValue(item.id, draft);
+          message.success('保存成功');
+          onSaved();
+          return true;
+        } catch {
+          // 请求层已按后端原因提示，留在浮层里改（UI-139 C6）
+          return false;
+        }
+      }}
+    >
+      {grade ? (
+        <GradeSegmentsInput configKey={key} value={draft} onChange={setDraft} />
+      ) : item.configType === 'INTEGER' ? (
+        <InputNumber
+          aria-label={label}
+          autoFocus
+          precision={0}
+          style={{ width: '100%' }}
+          suffix={valueUnit(item)}
+          value={
+            draft === '' || !Number.isFinite(Number(draft))
+              ? null
+              : Number(draft)
+          }
+          onChange={(v) => setDraft(v == null ? '' : String(v))}
+        />
+      ) : encrypted ? (
+        <Input.Password
+          aria-label={label}
+          autoFocus
+          maxLength={4096}
+          placeholder={
+            item.configValue ? '已设置，修改请重新输入' : '请输入配置值'
+          }
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      ) : (
+        <Input.TextArea
+          aria-label={label}
+          autoFocus
+          autoSize={{ minRows: 1, maxRows: 6 }}
+          maxLength={4096}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      )}
+    </SettingEdit>
+  );
+};
+
+/** 一项设置：左边名称、说明、谁改的；右边格式化后的值和「修改」（或开关） */
+const SettingRow: React.FC<{
+  item: ConfigItem;
+  keyword: string;
+  first: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  busy: boolean;
+  onToggle: (item: ConfigItem, on: boolean) => void;
+  onSaved: () => void;
+  onDialog: (item: ConfigItem) => void;
+  onDelete: (item: ConfigItem) => void;
+}> = ({
+  item,
+  keyword,
+  first,
+  canEdit,
+  canDelete,
+  busy,
+  onToggle,
+  onSaved,
+  onDialog,
+  onDelete,
+}) => {
+  const { palette: p } = useAppTheme();
+  const kind = editKind(item);
+  const image = isImageConfig(item);
+  const value = displayValue(item);
+  const on = item.configValue === 'true';
+  const numeric = item.configType === 'INTEGER' || isGradeKey(item.configKey);
+  const textBtn: React.CSSProperties = {
+    paddingInline: 6,
+    fontSize: 13,
+    color: p.ink,
+  };
+
+  let shown: React.ReactNode;
+  if (kind === 'switch') {
+    shown = canEdit ? (
+      <Switch
+        aria-label={item.configName}
+        checked={on}
+        loading={busy}
+        onChange={(v) => onToggle(item, v)}
+      />
+    ) : (
+      <span style={{ fontSize: 14, color: p.ink }}>{on ? '开启' : '关闭'}</span>
+    );
+  } else if (image && value) {
+    shown = (
+      <span
+        style={{
+          width: 40,
+          height: 40,
+          flex: 'none',
+          borderRadius: 8,
+          overflow: 'hidden',
+          background: p.inset,
+          border: `1px solid ${p.hairline}`,
+          display: 'grid',
+          placeItems: 'center',
+        }}
+      >
+        <img
+          src={value}
+          alt={item.configName}
+          style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+        />
+      </span>
+    );
+  } else if (value === undefined) {
+    shown = <span style={{ fontSize: 14, color: p.mute }}>未设置</span>;
+  } else {
+    shown = (
+      <span
+        className={numeric ? 'num' : undefined}
+        style={{ minWidth: 0, fontSize: 14, color: p.ink, textAlign: 'right' }}
+      >
+        <EllipsisText
+          text={value}
+          lines={2}
+          style={
+            item.configType === 'JSON' ? { fontFamily: MONO_FONT } : undefined
+          }
+        />
+      </span>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 24,
+        padding: '14px 0',
+        borderTop: first ? undefined : `1px solid ${p.hairline}`,
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 6,
+            minHeight: 22,
+          }}
+        >
+          <span style={{ fontSize: 14, fontWeight: 600, color: p.ink }}>
+            <HighlightText text={item.configName} keyword={keyword} />
+          </span>
+          <HelpTip
+            label={`${item.configName}的配置键`}
+            title={<KeyTip configKey={item.configKey} />}
+          />
+          {needsRestart(item.remark) && <Pill tone="gray">重启后生效</Pill>}
+        </div>
+        {item.remark && (
+          <div
+            style={{
+              marginTop: 2,
+              fontSize: 13,
+              lineHeight: '20px',
+              color: p.mute,
+            }}
+          >
+            <HighlightText text={item.remark} keyword={keyword} />
+          </div>
+        )}
+        {keyOnlyHit(item, keyword) && (
+          <div style={{ fontSize: 12, lineHeight: '20px', color: p.mute }}>
+            配置键：
+            <span className="num">
+              <HighlightText text={item.configKey} keyword={keyword} />
+            </span>
+          </div>
+        )}
+        {userModified(item) && <ModifiedBy item={item} />}
+      </div>
+      <div
+        style={{
+          flex: '0 1 320px',
+          minWidth: 0,
+          display: 'flex',
+          justifyContent: 'flex-end',
+          alignItems: 'flex-start',
+          gap: 8,
+        }}
+      >
+        {shown}
+        {canEdit && kind === 'popover' && (
+          <ValueEdit item={item} onSaved={onSaved} />
+        )}
+        {canEdit && kind === 'dialog' && (
+          <Button
+            type="text"
+            size="small"
+            style={textBtn}
+            aria-label={`${image ? '更换' : '修改'}${item.configName}`}
+            onClick={() => onDialog(item)}
+          >
+            {image ? '更换' : '修改'}
+          </Button>
+        )}
+        {canDelete && item.isBuiltin !== 1 && (
+          <MoreActions
+            items={[
+              {
+                key: 'delete',
+                label: '删除',
+                icon: <Trash2 size={16} />,
+                danger: true,
+              },
+            ]}
+            onClick={() => onDelete(item)}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** 一节（一个分组）：登记进分区目录，标题后写项数（搜索时为命中数） */
+const SettingSection: React.FC<
+  {
+    section: ConfigSection;
+  } & Omit<
+    React.ComponentProps<typeof SettingRow>,
+    'item' | 'first' | 'busy'
+  > & { busyId?: number }
+> = ({ section, busyId, ...rest }) => {
+  const { palette: p } = useAppTheme();
+  const anchor = useFormSection<HTMLElement>(section.title);
+  const id = `config-section-${section.title}`;
+  return (
+    <section
+      ref={anchor.ref}
+      {...anchor.props}
+      className="zhul-card"
+      aria-labelledby={id}
+      style={{ padding: '16px 24px 2px', marginBottom: 16 }}
+    >
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+        <h2
+          id={id}
+          style={{ margin: 0, fontSize: 16, fontWeight: 600, color: p.ink }}
+        >
+          {section.title}
+        </h2>
+        <span className="num" style={{ fontSize: 13, color: p.mute }}>
+          {section.items.length}
+        </span>
+      </div>
+      {section.items.map((item, i) => (
+        <SettingRow
+          key={item.configKey}
+          item={item}
+          first={i === 0}
+          busy={busyId === item.id}
+          {...rest}
+        />
+      ))}
+    </section>
+  );
+};
+
+/**
+ * 系统配置（UI-139 第 8 批，原型 R56）：分组设置页。左侧分区目录（FormSections），右侧按分组成节、不分页；
+ * 普通值点「修改」就地改，是非类直接拨开关（提示里可撤销），JSON 与图片开弹窗；搜索在页内过滤并高亮命中。
+ */
+const ConfigPage: React.FC = () => {
+  const { palette: p } = useAppTheme();
   const { message } = App.useApp();
   const confirmDanger = useConfirmDanger();
-  const access = useAccess();
+  const undoMessage = useUndoMessage();
+  const access = useAccess() as Record<string, unknown>;
+  const canEdit = !!access['system:config:edit'];
+  const canDelete = !!access['system:config:delete'];
+  // 新增自定义配置只给平台管理员（平台账号且有新增权限）
+  const canAdd = !!access['system:config:add'] && isPlatformAccount();
 
+  const [list, setList] = useState<ConfigItem[]>();
+  const [error, setError] = useState<string>();
   const [keyword, setKeyword] = useState('');
-  /** 关键词点「查询」或回车才生效 */
-  const [draftKeyword, setDraftKeyword] = useState('');
-  // 首次查询返回前没有总数，主卡不显示「共 0 条」
-  const [total, setTotal] = useState<number>();
-  const [activeGroup, setActiveGroup] = useState<string>('ALL');
-  const [groupCounts, setGroupCounts] = useState<ConfigGroupCount[]>([]);
-
+  const [busyId, setBusyId] = useState<number>();
+  const [dialogItem, setDialogItem] = useState<ConfigItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [editingConfig, setEditingConfig] = useState<ConfigItem | null>(null);
+  const latest = useLatestRequest();
 
-  const canAdd = !!(access as Record<string, unknown>)['system:config:add'];
-  const canEdit = !!(access as Record<string, unknown>)['system:config:edit'];
-  const canDelete = !!(access as Record<string, unknown>)[
-    'system:config:delete'
-  ];
-
-  const loadGroupCounts = async () => {
-    setGroupCounts(await getConfigGroupCounts());
-  };
+  const load = useCallback(async () => {
+    const current = latest();
+    try {
+      const rows = await getConfigs();
+      if (!current()) return;
+      setList(rows);
+      setError(undefined);
+    } catch (e) {
+      if (current()) setError(readBizError(e).message);
+    }
+  }, [latest]);
 
   useEffect(() => {
-    loadGroupCounts();
-  }, []);
+    load();
+  }, [load]);
 
-  const totalCount = groupCounts.reduce((sum, g) => sum + g.count, 0);
-
-  const reload = () => {
-    actionRef.current?.reload();
-    loadGroupCounts();
-  };
-
-  const openEdit = (record: ConfigItem) => {
-    setEditingConfig(record);
-    setEditOpen(true);
-  };
-
-  const handleEditFinish = async (
-    values: Record<string, any>,
-  ): Promise<boolean> => {
-    if (!editingConfig) return false;
-    const raw = values.value;
-    const value =
-      editingConfig.configType === 'BOOLEAN'
-        ? String(!!raw)
-        : raw == null
-          ? ''
-          : String(raw);
+  const setSwitch = async (item: ConfigItem, on: boolean) => {
+    setBusyId(item.id);
     try {
-      await updateConfigValue(editingConfig.id, value);
-      message.success('保存成功');
-      setEditOpen(false);
-      setEditingConfig(null);
-      reload();
-      return true;
+      await updateConfigValue(item.id, String(on));
     } catch {
-      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
+      // 请求层已按后端原因提示，开关保持原样
+      setBusyId(undefined);
       return false;
     }
+    await load();
+    setBusyId(undefined);
+    return true;
   };
 
-  const handleCreateFinish = async (
-    values: Record<string, any>,
-  ): Promise<boolean> => {
-    const raw = values.configValue;
-    const configValue =
-      values.configType === 'BOOLEAN'
-        ? String(!!raw)
-        : raw == null
-          ? ''
-          : String(raw);
-    const payload = {
-      configKey: values.configKey,
-      configName: values.configName,
-      configValue,
-      configType: values.configType,
-      configGroup: values.configGroup,
-      isEncrypted: values.isEncrypted ? 1 : 0,
-      remark: values.remark,
-    };
-    try {
-      await createConfig(payload);
-      message.success('新增成功');
-      setCreateOpen(false);
-      setActiveGroup(payload.configGroup);
-      reload();
-      return true;
-    } catch {
-      // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
-      return false;
-    }
+  const toggle = async (item: ConfigItem, on: boolean) => {
+    if (!(await setSwitch(item, on))) return;
+    undoMessage({
+      key: `config-switch-${item.configKey}`,
+      text: `${on ? '已开启' : '已关闭'}${item.configName}`,
+      onUndo: () => setSwitch(item, !on),
+    });
   };
 
-  const handleDelete = (record: ConfigItem) => {
+  const remove = (item: ConfigItem) => {
     confirmDanger({
-      title: `删除配置项「${record.configName}」？`,
+      title: `删除配置项「${item.configName}」？`,
       width: 480,
-      content: `键：${record.configKey}。删除后不可恢复，请确认没有业务代码依赖这个配置键。`,
+      content: `键：${item.configKey}。删除后不可恢复，请确认没有业务代码依赖这个配置键。`,
       onOk: async () => {
         try {
-          await deleteConfig(record.id);
+          await deleteConfig(item.id);
           message.success('删除成功');
-          reload();
+          load();
         } catch {
           // 请求层已按后端原因提示，这里不再叠一条「xx失败」（UI-139 C6）
         }
@@ -274,465 +477,98 @@ const ConfigPage: React.FC = () => {
     });
   };
 
-  const renderValue = (record: ConfigItem) => {
-    if (record.isEncrypted === 1) {
-      return <span style={{ fontFamily: MONO_FONT }}>****</span>;
-    }
-    if (record.configType === 'BOOLEAN') {
-      // 开关显示「开启 / 关闭」，不显示 true / false（S9）
-      return record.configValue === 'true' ? '开启' : '关闭';
-    }
-    // 空值写「未设置」，经营等级参数按段写成读得懂的一行；其余用正文字体单行省略、悬停看全文，
-    // 等宽字体只留给 JSON 这类代码值（UI-139 第 6 批 C17）
-    if (record.configValue == null || record.configValue === '') {
-      return <span style={{ color: p.mute }}>未设置</span>;
-    }
-    const grade = formatGradeValue(record.configKey, record.configValue);
-    return (
-      <EllipsisText
-        text={grade ?? record.configValue}
-        style={
-          record.configType === 'JSON' ? { fontFamily: MONO_FONT } : undefined
-        }
-      />
+  const kw = keyword.trim();
+  const sections = list ? groupConfigs(filterConfigs(list, kw)) : [];
+  const counts = Object.fromEntries(
+    sections.map((s) => [s.title, s.items.length]),
+  );
+
+  let body: React.ReactNode;
+  if (error && !list) {
+    body = (
+      <Panel>
+        <ErrorState message={error} onRetry={load} />
+      </Panel>
     );
-  };
-
-  const columns: ProColumns<ConfigItem>[] = [
-    // 名称在前、配置键在后（ui-redesign S9、P17：技术键是次要信息）
-    {
-      fixed: 'left',
-      title: '配置名称',
-      dataIndex: 'configName',
-      // 名称是主信息给 220：「经营等级 R 分界（天）」「建议跟进间隔 S,A,B,C」一行放得下；技术键收窄（UI-139 C10）
-      width: 220,
-      render: ellipsisRender,
-    },
-    {
-      title: '配置键',
-      dataIndex: 'configKey',
-      width: 180,
-      render: (_, r) => (
-        <EllipsisText
-          text={r.configKey}
-          style={{ fontFamily: MONO_FONT, color: p.mute }}
-        />
-      ),
-    },
-    {
-      title: '类型',
-      dataIndex: 'configType',
-      width: 90,
-      render: (_, r) => TYPE_LABEL[r.configType] ?? r.configType,
-    },
-    {
-      title: '配置值',
-      dataIndex: 'configValue',
-      width: 220,
-      render: (_, r) => renderValue(r),
-    },
-    {
-      title: '来源',
-      dataIndex: 'isBuiltin',
-      width: 90,
-      render: (_, r) => (r.isBuiltin === 1 ? '内置' : '自定义'),
-    },
-    ...proAuditColumns<ConfigItem>(),
-    {
-      title: '操作',
-      fixed: 'right',
-      valueType: 'option',
-      // 编辑放行内，删除收进「更多」（ui-redesign S6）
-      width: rowActionsWidth(2),
-      render: (_, r) => (
-        <RowActions
-          inline={[
-            canEdit && {
-              key: 'edit',
-              label: '编辑',
-              icon: <Pencil size={18} />,
-              onClick: () => openEdit(r),
-            },
-          ]}
-          more={[
-            canDelete &&
-              r.isBuiltin !== 1 && {
-                key: 'delete',
-                label: '删除',
-                icon: <Trash2 size={16} />,
-                danger: true,
-              },
-          ]}
-          onMore={() => handleDelete(r)}
-        />
-      ),
-    },
-  ];
-  const columnsSet = useColumnSettings('system-config', columns);
-
-  const needsRestart = (remark?: string) => !!remark && remark.includes('重启');
-
-  const renderValueEditor = (
-    type: ConfigType,
-    name: string,
-    isEncrypted?: boolean,
-    isEdit?: boolean,
-    allowEmpty?: boolean,
-  ) => {
-    switch (type) {
-      case 'INTEGER':
-        return (
-          <ProFormDigit
-            name={name}
-            label="配置值"
-            rules={[{ required: true, message: '请输入配置值' }]}
+  } else if (!list) {
+    body = (
+      <Panel style={{ padding: '8px 24px' }}>
+        <TableSkeleton />
+      </Panel>
+    );
+  } else if (!sections.length) {
+    body = (
+      <Panel>
+        {kw ? (
+          <EmptyState
+            kind="noResult"
+            title={`没有找到“${kw}”`}
+            action={<Button onClick={() => setKeyword('')}>清除关键词</Button>}
           />
-        );
-      case 'BOOLEAN':
-        return <ProFormSwitch name={name} label="配置值" />;
-      case 'JSON':
-        return (
-          <ProFormTextArea
-            name={name}
-            label="配置值"
-            fieldProps={{ rows: 5, style: { fontFamily: MONO_FONT } }}
-            rules={[
-              { required: true, message: '请输入配置值' },
-              {
-                validator: (_: unknown, value: string) => {
-                  if (!value) return Promise.resolve();
-                  try {
-                    JSON.parse(value);
-                    return Promise.resolve();
-                  } catch {
-                    return Promise.reject(new Error('JSON 格式不合法'));
-                  }
-                },
-              },
-            ]}
+        ) : (
+          <EmptyState title="还没有系统配置" />
+        )}
+      </Panel>
+    );
+  } else {
+    body = (
+      <FormSections label="设置分组" counts={counts}>
+        {sections.map((s) => (
+          <SettingSection
+            key={s.title}
+            section={s}
+            keyword={kw}
+            canEdit={canEdit}
+            canDelete={canDelete}
+            busyId={busyId}
+            onToggle={toggle}
+            onSaved={load}
+            onDialog={setDialogItem}
+            onDelete={remove}
           />
-        );
-      case 'URL':
-        return <ImageUrlField key={name} name={name} allowEmpty={allowEmpty} />;
-      default:
-        if (isEncrypted) {
-          return (
-            <ProFormText.Password
-              name={name}
-              label="配置值"
-              placeholder={
-                isEdit ? '（已配置，修改请重新输入）' : '请输入配置值'
-              }
-              fieldProps={{ maxLength: 4096 }}
-              rules={
-                isEdit ? [] : [{ required: true, message: '请输入配置值' }]
-              }
-            />
-          );
-        }
-        return (
-          <ProFormTextArea
-            name={name}
-            label="配置值"
-            fieldProps={{ rows: 3, maxLength: 4096, showCount: true }}
-            rules={[{ required: true, message: '请输入配置值' }]}
-          />
-        );
-    }
-  };
+        ))}
+      </FormSections>
+    );
+  }
 
   return (
     <>
       <PageHeader
+        help={PAGE_HELP}
         extra={
-          canAdd && (
-            <Button
-              type="primary"
-              icon={<Plus size="1em" />}
-              onClick={() => setCreateOpen(true)}
-            >
-              新增自定义配置
-            </Button>
-          )
-        }
-      />
-      {/* 配置分组是不同类的内容，用页签；数量写「名称 N」 */}
-      <ViewTabs
-        activeKey={activeGroup}
-        onChange={(key) => setActiveGroup(key)}
-        items={[
-          { key: 'ALL', label: '全部', count: totalCount },
-          ...groupCounts.map((g) => ({
-            key: g.group,
-            label: groupLabel(g.group),
-            count: g.count,
-          })),
-        ]}
-      />
-      <FilterCard
-        instant
-        onSearch={() => {
-          // 关键词没变时条件不变，表格不会自己刷新，点查询也要重新取数
-          setKeyword(draftKeyword.trim());
-          actionRef.current?.reload();
-        }}
-        onReset={() => {
-          setDraftKeyword('');
-          setKeyword('');
-          setActiveGroup('ALL');
-        }}
-      >
-        <FilterField label="关键词" span={2}>
-          <Input
-            allowClear
-            prefix={<Search size={16} />}
-            placeholder="配置键或配置名称"
-            aria-label="关键词"
-            value={draftKeyword}
-            onChange={(e) => setDraftKeyword(e.target.value)}
-            onPressEnter={() => setKeyword(draftKeyword.trim())}
-          />
-        </FilterField>
-      </FilterCard>
-      <MainCard settings={columnsSet.settings} count={total}>
-        <ProTable<ConfigItem>
-          scroll={{ x: tableScrollX(columnsSet.columns) }}
-          actionRef={actionRef}
-          rowKey="id"
-          columns={columnsSet.columns}
-          search={false}
-          options={false}
-          toolBarRender={false}
-          pagination={pager}
-          request={async (params) => {
-            const res = await getConfigList({
-              current: params.current,
-              pageSize: params.pageSize,
-              keyword,
-              group: activeGroup === 'ALL' ? undefined : activeGroup,
-            });
-            setTotal(res.total ?? 0);
-            return res;
-          }}
-          params={{ keyword, activeGroup }}
-        />
-      </MainCard>
-
-      {/* 编辑配置值 */}
-      <ModalForm
-        submitter={{ searchConfig: { submitText: '保存' } }}
-        name="configEdit"
-        title="编辑配置"
-        width={520}
-        open={editOpen}
-        onOpenChange={(open) => {
-          setEditOpen(open);
-          if (!open) setEditingConfig(null);
-        }}
-        layout="vertical"
-        onFinish={handleEditFinish}
-        initialValues={
-          editingConfig
-            ? {
-                value:
-                  editingConfig.configType === 'BOOLEAN'
-                    ? editingConfig.configValue === 'true'
-                    : editingConfig.isEncrypted === 1
-                      ? undefined
-                      : editingConfig.configValue,
-              }
-            : {}
-        }
-        modalProps={{ destroyOnHidden: true, maskClosable: false }}
-      >
-        {editingConfig && (
           <>
-            <div
-              style={{
-                background: p.inset,
-                border: `1px solid ${p.hairline}`,
-                borderRadius: 10,
-                padding: 16,
-                marginBottom: 24,
-              }}
-            >
-              <InfoRow label="配置键" value={editingConfig.configKey} mono />
-              <InfoRow label="配置名称" value={editingConfig.configName} />
-              <InfoRow
-                label="类型"
-                value={
-                  TYPE_LABEL[editingConfig.configType] ??
-                  editingConfig.configType
-                }
-              />
-              <InfoRow
-                label="来源"
-                value={editingConfig.isBuiltin === 1 ? '内置' : '自定义'}
-              />
-              {/* 经营等级参数的说明由输入框下方的填写说明给出，不重复（R50） */}
-              {editingConfig.remark && !isGradeKey(editingConfig.configKey) && (
-                <div style={{ fontSize: 12, color: p.mute, marginTop: 8 }}>
-                  {editingConfig.remark}
-                </div>
-              )}
-            </div>
-
-            {/* 经营等级的分界、权重是逗号串：按段输入并校验个数和顺序，写错会把客户分级算错 */}
-            {isGradeKey(editingConfig.configKey) ? (
-              <GradeValueField
-                configKey={editingConfig.configKey}
-                name="value"
-              />
-            ) : (
-              renderValueEditor(
-                editingConfig.configType,
-                'value',
-                editingConfig.isEncrypted === 1,
-                true,
-                APPEARANCE_IMAGE_KEYS.includes(editingConfig.configKey),
-              )
+            {canAdd && (
+              <Button
+                icon={<Plus size="1em" />}
+                onClick={() => setCreateOpen(true)}
+              >
+                新增自定义配置
+              </Button>
             )}
+            <Input
+              allowClear
+              aria-label="搜索设置"
+              placeholder="搜索设置名称或说明"
+              prefix={<Search size={16} style={{ color: p.mute }} />}
+              style={{ width: 280, height: 40 }}
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
           </>
-        )}
-
-        {editingConfig && needsRestart(editingConfig.remark) && (
-          <div
-            style={{
-              background: p.orangeSoft,
-              borderRadius: 8,
-              padding: '10px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              marginTop: 8,
-            }}
-          >
-            <TriangleAlert size="1em" style={{ color: p.orange }} />
-            <span style={{ color: p.orange, fontSize: 12 }}>
-              该配置修改后需重启服务生效
-            </span>
-          </div>
-        )}
-      </ModalForm>
-
-      {/* 新增自定义配置 */}
-      <ModalForm
-        submitter={{ searchConfig: { submitText: '保存' } }}
-        name="configCreate"
-        title="新增自定义配置"
-        width={520}
+        }
+      />
+      {body}
+      <ConfigEditDialog
+        item={dialogItem}
+        onClose={() => setDialogItem(null)}
+        onSaved={load}
+      />
+      <CreateConfigDialog
         open={createOpen}
-        onOpenChange={setCreateOpen}
-        layout="vertical"
-        onFinish={handleCreateFinish}
-        initialValues={{
-          configType: 'STRING',
-          configGroup: 'custom',
-          isEncrypted: false,
-        }}
-        modalProps={{ destroyOnHidden: true, maskClosable: false }}
-      >
-        <ProFormText
-          name="configKey"
-          label="配置键"
-          placeholder="点分多段命名，如 custom.order.auto-close"
-          fieldProps={{ maxLength: 128 }}
-          rules={[
-            { required: true, message: '请输入配置键' },
-            { pattern: CONFIG_KEY_PATTERN, message: CONFIG_KEY_MESSAGE },
-            {
-              validator: (_, value) =>
-                value && String(value).startsWith('sys.')
-                  ? Promise.reject(
-                      new Error(
-                        'sys. 为系统保留前缀，自定义配置请使用其他前缀',
-                      ),
-                    )
-                  : Promise.resolve(),
-            },
-          ]}
-        />
-        <ProFormText
-          name="configName"
-          label="配置名称"
-          placeholder="请输入配置名称"
-          fieldProps={{ maxLength: 128 }}
-          rules={[
-            {
-              required: true,
-              min: 1,
-              max: 128,
-              message: '请输入1~128字符的配置名称',
-            },
-          ]}
-        />
-        <ProFormSelect
-          name="configType"
-          label="配置类型"
-          rules={[{ required: true }]}
-          options={(Object.keys(TYPE_LABEL) as ConfigType[]).map((t) => ({
-            label: TYPE_LABEL[t],
-            value: t,
-          }))}
-        />
-        <ProFormDependency name={['configType', 'isEncrypted']}>
-          {({ configType, isEncrypted }) =>
-            renderValueEditor(
-              configType ?? 'STRING',
-              'configValue',
-              isEncrypted,
-              false,
-            )
-          }
-        </ProFormDependency>
-        <ProFormSelect
-          name="configGroup"
-          label="配置分组"
-          rules={[{ required: true }]}
-          options={GROUP_OPTIONS.map((g) => ({
-            label: groupLabel(g),
-            value: g,
-          }))}
-        />
-        <ProFormSwitch name="isEncrypted" label="是否加密" />
-        <ProFormTextArea
-          name="remark"
-          label="备注"
-          placeholder="填写配置说明（选填，最长256字符）"
-          fieldProps={{ rows: 3, maxLength: 256, showCount: true }}
-        />
-      </ModalForm>
+        onClose={() => setCreateOpen(false)}
+        onCreated={load}
+      />
     </>
-  );
-};
-
-const InfoRow: React.FC<{ label: string; value: string; mono?: boolean }> = ({
-  label,
-  value,
-  mono,
-}) => {
-  const { palette: p } = useAppTheme();
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 6,
-      }}
-    >
-      <span style={{ fontSize: 12, color: p.mute }}>{label}</span>
-      <span
-        style={{
-          fontSize: 13,
-          fontWeight: 600,
-          color: p.ink,
-          fontFamily: mono ? MONO_FONT : undefined,
-        }}
-      >
-        {value}
-      </span>
-    </div>
   );
 };
 

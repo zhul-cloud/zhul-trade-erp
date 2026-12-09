@@ -1043,6 +1043,18 @@ describe('lint:ui 复审补充', () => {
       'currency-symbol:error',
     );
   });
+  it('搜索命中高亮用公共 HighlightText（UI-139 第 8 批）', () => {
+    expect(
+      rules('<mark style={{ background: palette.primarySoft }}>{hit}</mark>'),
+    ).toContain('search-highlight:error');
+    expect(rules('<mark>{hit}</mark>')).toContain('search-highlight:error');
+    // 公共组件本身不报；不是 mark 的标签不报
+    expect(rules('<mark style={s}>{hit}</mark>', COMP)).not.toContain(
+      'search-highlight:error',
+    );
+    expect(rules('<marker id="a" />')).not.toContain('search-highlight:error');
+  });
+
   it('页面级页签用 ViewTabs，范围切换用 ScopeSwitch（复审 S3）', () => {
     expect(rules('<Tabs activeKey={tab} items={items} />')).toContain(
       'page-tabs:error',

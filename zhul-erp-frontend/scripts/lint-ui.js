@@ -116,6 +116,7 @@ const RULE_NAMES = new Set([
   'formula-flat',
   'retry-close',
   'summary-late',
+  'search-highlight',
 ]);
 
 /**
@@ -361,6 +362,14 @@ const LINE_RULES = [
     message:
       '页面里看不同对象或视图用公共 ViewTabs（下划线页签，数量写「名称 N」）；按状态过滤用搜索区的状态下拉，同一批数据换分组用主卡右侧的分段（复审 S3）。卡片、抽屉里的分区页签写 lint-ui-ignore page-tabs 说明',
     re: /<Tabs\b/,
+  },
+  {
+    id: 'search-highlight',
+    level: 'error',
+    pages: true,
+    message:
+      '搜索命中高亮用公共 HighlightText（每一处命中都标出，主题色浅底、文字颜色不变），页面里不再各写一份 <mark>（UI-139 第 8 批）',
+    re: /<mark[\s>]/,
   },
   {
     id: 'scope-switch',

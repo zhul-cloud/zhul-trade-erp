@@ -42,6 +42,26 @@ it('单行省略样式', () => {
   expect(el.style.overflow).toBe('hidden');
 });
 
+/** UI-139 第 8 批：设置页的长文本值最多两行，超出两行时悬停才显示全文 */
+it('lines=2 时按行数截断，高度超出才弹全文', async () => {
+  render(React.createElement(EllipsisText, { text: '两行说明', lines: 2 }));
+  const el = screen.getByText('两行说明');
+  expect(el.style.whiteSpace).toBe('');
+  Object.defineProperty(el, 'clientHeight', { configurable: true, value: 44 });
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 66 });
+  await hover(el);
+  expect(document.querySelector('.ant-tooltip')?.textContent).toBe('两行说明');
+});
+
+it('lines=2 时没超出两行不弹提示', async () => {
+  render(React.createElement(EllipsisText, { text: '短说明', lines: 2 }));
+  const el = screen.getByText('短说明');
+  Object.defineProperty(el, 'clientHeight', { configurable: true, value: 22 });
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 22 });
+  await hover(el);
+  expect(document.querySelector('.ant-tooltip')).toBeNull();
+});
+
 it('没有内容时显示破折号', () => {
   render(React.createElement(EllipsisText, { text: '' }));
   expect(screen.getByText('—')).toBeTruthy();

@@ -18,35 +18,9 @@ export interface ConfigItem {
   updateTime: string;
 }
 
-export interface ConfigGroupCount {
-  group: string;
-  count: number;
-}
-
-export async function getConfigList(params: {
-  current?: number;
-  pageSize?: number;
-  keyword?: string;
-  group?: string;
-}): Promise<{ data: ConfigItem[]; total: number; success: boolean }> {
-  const res = await request('/api/v1/system/configs', {
-    method: 'GET',
-    params: {
-      page: params.current,
-      pageSize: params.pageSize,
-      keyword: params.keyword,
-      group: params.group,
-    },
-  });
-  return {
-    data: res.data?.records ?? [],
-    total: res.data?.total ?? 0,
-    success: true,
-  };
-}
-
-export const getConfigGroupCounts = (): Promise<ConfigGroupCount[]> =>
-  request('/api/v1/system/configs/group-counts', { method: 'GET' }).then(
+/** 全部配置（平台模板与本公司副本合并，同一个键一项），按写入先后排；设置页按分组成节、页内搜索，不分页 */
+export const getConfigs = (): Promise<ConfigItem[]> =>
+  request('/api/v1/system/configs', { method: 'GET' }).then(
     (r) => r.data ?? [],
   );
 

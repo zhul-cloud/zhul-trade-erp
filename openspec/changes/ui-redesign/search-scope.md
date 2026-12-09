@@ -96,7 +96,7 @@
 | 部门管理 | 部门名称（前端过滤，不区分大小写） | `system/dept/index.tsx:77` | 无 |
 | 菜单管理 | 菜单名称（前端过滤，不区分大小写） | `system/menu/index.tsx:117` | 无 |
 | 字典管理 | 字典名称 | `system/service/impl/DictTypeServiceImpl:34` | 无 |
-| 系统配置 | 配置键、配置名称（不区分大小写） | `system/service/impl/ConfigServiceImpl:73` | 无 |
+| 系统配置 | 配置名称、说明、配置键（前端页内过滤，不区分大小写；只有配置键命中时在说明下写出配置键；2026-12-09 UI-139 第 8 批改成分组设置页） | `system/config/settings.ts` 的 `filterConfigs` | 无（提示「搜索设置名称或说明」，配置键平时收在帮助图标里） |
 | 国家档案 | 国家名称（不区分大小写） | `masterdata/customerprofile/service/CountryProfileService:79` | 无 |
 | 操作日志 | 操作名称、操作人姓名（两个输入框） | `system/service/impl/LogServiceImpl:177` | 无 |
 | 登录日志 | 用户名、IP 地址（两个输入框，IP 支持网段） | `system/service/impl/LogServiceImpl:399` | 无 |

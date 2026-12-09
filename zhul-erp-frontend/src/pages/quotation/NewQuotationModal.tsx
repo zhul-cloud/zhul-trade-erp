@@ -30,6 +30,7 @@ import React, {
 } from 'react';
 import { MethodCards, WizardSteps } from '@/components/CreateMethod';
 import FieldLabel from '@/components/FieldLabel';
+import { HighlightText } from '@/components/HighlightText';
 import {
   CustomerTypePill,
   LevelPill,
@@ -83,34 +84,6 @@ const useSentinel = (onReach: () => void, enabled: boolean) => {
     return () => io.disconnect();
   }, [enabled]);
   return ref;
-};
-
-/** 把命中的关键字高亮 */
-const Highlight: React.FC<{ text: string; keyword?: string }> = ({
-  text,
-  keyword,
-}) => {
-  const { palette } = useAppTheme();
-  const kw = keyword?.trim();
-  if (!kw) return <>{text}</>;
-  const i = text.toLowerCase().indexOf(kw.toLowerCase());
-  if (i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark
-        style={{
-          background: palette.primarySoft, // lint-ui-ignore primary-soft: 搜索命中高亮
-          color: palette.link,
-          padding: 0,
-          borderRadius: 3,
-        }}
-      >
-        {text.slice(i, i + kw.length)}
-      </mark>
-      {text.slice(i + kw.length)}
-    </>
-  );
 };
 
 const GroupLabel: React.FC<{ status: number; count?: number }> = ({
@@ -542,7 +515,7 @@ const ItemRow: React.FC<{
             color: disabled ? palette.mute : palette.ink,
           }}
         >
-          <Highlight text={item.model} keyword={keyword} />
+          <HighlightText text={item.model} keyword={keyword} />
         </div>
         <div style={{ fontSize: 12, color: palette.mute }}>
           {[item.brand, item.category, `${item.quantity} pcs`]
@@ -830,7 +803,7 @@ export const PickItemsPanel: React.FC<{
                       )}
                     </button>
                     <span style={{ color: palette.link, fontWeight: 600 }}>
-                      <Highlight text={inq.inquiryCode} keyword={keyword} />
+                      <HighlightText text={inq.inquiryCode} keyword={keyword} />
                     </span>
                     <Pill
                       tone={

@@ -27,3 +27,42 @@ export const groupLabel = (group: string): string =>
 
 /** 新增自定义配置可选的分组代码；系统分组只放平台内置配置，不在这里出现 */
 export const GROUP_OPTIONS = ['basic', 'security', 'mail', 'custom'];
+
+/**
+ * 设置页上显示在哪一节（UI-139 第 8 批，原型 R56）：只有 1–2 项的单据、商品、供应并进「基础」。
+ * 只改显示，配置键和库里的 config_group 不变（内置配置的分组仍是键的第一段）。
+ */
+const MERGED_INTO: Record<string, string> = {
+  document: 'basic',
+  product: 'basic',
+  supply: 'basic',
+};
+
+export const displayGroup = (group: string): string =>
+  MERGED_INTO[group] ?? group;
+
+/**
+ * 设置页各节的先后：按业务流程 客户 → 询价 → 报价 → 销售 → 采购 → 财务 → 基础 → 视频，
+ * 其他已有分组（库存、安全、邮件、其他）和对照表里没有的排在后面，「系统」放最后。
+ */
+const GROUP_ORDER = [
+  'customer',
+  'inquiry',
+  'quotation',
+  'sales',
+  'purchase',
+  'finance',
+  'basic',
+  'video',
+  'inventory',
+  'security',
+  'mail',
+  'custom',
+];
+
+/** 节的排序值：越小越靠前；对照表里没有的排在已知分组之后、「系统」之前 */
+export const groupRank = (group: string): number => {
+  if (group === 'sys') return GROUP_ORDER.length + 1;
+  const i = GROUP_ORDER.indexOf(group);
+  return i < 0 ? GROUP_ORDER.length : i;
+};

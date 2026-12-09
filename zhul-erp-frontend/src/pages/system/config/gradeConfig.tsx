@@ -1,4 +1,4 @@
-import { Form, InputNumber } from 'antd';
+import { InputNumber } from 'antd';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
 
@@ -168,13 +168,21 @@ export const checkGrade = (key: string, csv?: string): string | undefined => {
   return undefined;
 };
 
-/** 逗号串 ↔ 多个数字框；空的段保留为空串，交给校验提示「第 N 个不是数字」 */
-const SegmentsInput: React.FC<{
-  rule: GradeRule;
+/** 填写说明（设置页「修改」浮层里写在分段输入下方，值不合规时换成校验提示） */
+export const gradeHint = (key: string): string | undefined =>
+  GRADE_RULES[key]?.hint;
+
+/**
+ * 逗号串 ↔ 多个数字框；空的段保留为空串，交给校验提示「第 N 个不是数字」。
+ * 设置页的「修改」浮层用它（UI-139 第 8 批 R56），保存前用 checkGrade 校验。
+ */
+export const GradeSegmentsInput: React.FC<{
+  configKey: string;
   value?: string;
   onChange?: (v: string) => void;
-}> = ({ rule, value, onChange }) => {
+}> = ({ configKey, value, onChange }) => {
   const { palette: p } = useAppTheme();
+  const rule = GRADE_RULES[configKey];
   const cur = splitCsv(value);
   const parts = rule.parts.map((_, i) => cur[i]?.trim() ?? '');
   return (
@@ -219,30 +227,5 @@ const SegmentsInput: React.FC<{
         </div>
       ))}
     </div>
-  );
-};
-
-/** 经营等级参数的编辑框：分段输入 + 填写说明 + 与后端一致的校验 */
-export const GradeValueField: React.FC<{ configKey: string; name: string }> = ({
-  configKey,
-  name,
-}) => {
-  const rule = GRADE_RULES[configKey];
-  return (
-    <Form.Item
-      name={name}
-      label="配置值"
-      extra={rule.hint}
-      rules={[
-        {
-          validator: (_, v?: string) => {
-            const err = checkGrade(configKey, v);
-            return err ? Promise.reject(new Error(err)) : Promise.resolve();
-          },
-        },
-      ]}
-    >
-      <SegmentsInput rule={rule} />
-    </Form.Item>
   );
 };
