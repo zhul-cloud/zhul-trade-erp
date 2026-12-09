@@ -154,6 +154,7 @@ export const FIELD_LABEL: Record<string, string> = {
   recommendedQuoteId: '推荐回价',
   remain: '剩余数量',
   remark: '备注',
+  internalRemark: '内部备注',
   requirements: '采购需求',
   result: '结果',
   salesDate: '销售日期',
