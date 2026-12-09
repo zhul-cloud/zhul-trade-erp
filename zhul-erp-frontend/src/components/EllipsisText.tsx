@@ -4,13 +4,16 @@ import React, { useRef, useState } from 'react';
 /**
  * 单行显示，放不下时以省略号结尾；只有真的被截断时，鼠标移上去才用提示显示完整内容。
  * 用于表格单元格、卡片里的长文本，避免低分辨率下换行把行撑高（audit UI-041）。
+ * lines 大于 1 时最多显示这么多行，超出的以省略号结尾（设置页的长文本值最多两行，UI-139 第 8 批）。
  */
 const EllipsisText: React.FC<{
   text?: React.ReactNode;
   /** 提示里显示的完整内容，默认与 text 相同 */
   tip?: React.ReactNode;
   style?: React.CSSProperties;
-}> = ({ text, tip, style }) => {
+  /** 最多几行，默认 1 */
+  lines?: number;
+}> = ({ text, tip, style, lines = 1 }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   if (text === undefined || text === null || text === '') return <>—</>;
@@ -22,17 +25,31 @@ const EllipsisText: React.FC<{
       // 每次要打开时再量一次：没被截断就不弹
       onOpenChange={(next) => {
         const el = ref.current;
-        setOpen(next && !!el && el.scrollWidth > el.clientWidth);
+        const cut =
+          !!el &&
+          (lines > 1
+            ? el.scrollHeight > el.clientHeight
+            : el.scrollWidth > el.clientWidth);
+        setOpen(next && cut);
       }}
     >
       <span
         ref={ref}
         style={{
-          display: 'block',
           maxWidth: '100%',
           overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
+          ...(lines > 1
+            ? {
+                display: '-webkit-box',
+                WebkitBoxOrient: 'vertical',
+                WebkitLineClamp: lines,
+                overflowWrap: 'anywhere',
+              }
+            : {
+                display: 'block',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }),
           ...style,
         }}
       >

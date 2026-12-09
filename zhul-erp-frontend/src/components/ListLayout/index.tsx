@@ -140,6 +140,7 @@ const HELP_TRIGGER: ('hover' | 'focus')[] = ['hover', 'focus'];
  *   传 heading 时卡片顶部显示小标题（页头、指标、表头、搜索条件的帮助自动带上名称）。
  */
 export const HelpTip: React.FC<{
+  /** 说明：文字或元素（取其中的文字作读屏描述）；不要传自定义组件元素，取不到文字（lint:ui help-tip-text） */
   title: React.ReactNode;
   /** 读屏用的文字：title 不是纯文字时写上，否则读屏只能读到「说明」 */
   label?: string;
@@ -607,7 +608,9 @@ export const MoreActions: React.FC<{
   /** 可直接写 `条件 && { ... }`，假值会被略过 */
   items: (MoreAction | false | null | undefined | '' | 0)[];
   onClick: (key: string) => void;
-}> = ({ items, onClick }) => {
+  /** 读屏名称，默认「更多操作」；一页有多个时写上是哪一项的（「更多操作：xx」） */
+  label?: string;
+}> = ({ items, onClick, label = '更多操作' }) => {
   const list = items.filter(Boolean) as MoreAction[];
   if (list.length === 0) return null;
   const menuItems = moreMenuItems(list);
@@ -624,7 +627,7 @@ export const MoreActions: React.FC<{
         type="text"
         shape="circle"
         icon={<Ellipsis size={18} />}
-        aria-label="更多操作"
+        aria-label={label}
       />
     </Dropdown>
   );

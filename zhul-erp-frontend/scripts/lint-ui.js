@@ -118,6 +118,8 @@ const RULE_NAMES = new Set([
   'summary-late',
   'receipt-entry',
   'printed-remark',
+  'search-highlight',
+  'help-tip-text',
 ]);
 
 /**
@@ -371,6 +373,14 @@ const LINE_RULES = [
     message:
       '页面里看不同对象或视图用公共 ViewTabs（下划线页签，数量写「名称 N」）；按状态过滤用搜索区的状态下拉，同一批数据换分组用主卡右侧的分段（复审 S3）。卡片、抽屉里的分区页签写 lint-ui-ignore page-tabs 说明',
     re: /<Tabs\b/,
+  },
+  {
+    id: 'search-highlight',
+    level: 'error',
+    pages: true,
+    message:
+      '搜索命中高亮用公共 HighlightText（每一处命中都标出，主题色浅底、文字颜色不变），页面里不再各写一份 <mark>（UI-139 第 8 批）',
+    re: /<mark[\s>]/,
   },
   {
     id: 'scope-switch',
@@ -929,6 +939,28 @@ function checkSource(src, rel) {
       );
     if (onlyIcons) return;
     push('font-scale', 'error', MSG.fontScale, lineOf(fs.getStart(sf)));
+  });
+
+  // 帮助图标的说明要让读屏读到：HelpTip 从 title 的子节点里取文字作按钮描述（aria-describedby），
+  // 传自定义组件元素（<KeyTip />）时取到空串，读屏只听到按钮名（UI-139 第 8 批复审）
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText(sf) !== 'title') return;
+    const opening = n.parent.parent;
+    if (tagName(opening) !== 'HelpTip') return;
+    const bad = leafExprs(n.initializer?.expression).some((e) => {
+      const el = ts.isJsxElement(e) ? e.openingElement : e;
+      return (
+        (ts.isJsxSelfClosingElement(el) || ts.isJsxOpeningElement(el)) &&
+        /^(?!(React\.)?Fragment$)[A-Z]/.test(tagName(el))
+      );
+    });
+    if (bad)
+      push(
+        'help-tip-text',
+        'error',
+        'HelpTip 的 title 不要传自定义组件元素（读屏取不到里面的文字）：直接写文字或元素，或调用返回元素的函数（UI-139 第 8 批）',
+        lineOf(n.getStart(sf)),
+      );
   });
 
   // 表格操作列：title 为「操作」的列用 RowActions（审批、工作队列等例外写 lint-ui-ignore 并说明）

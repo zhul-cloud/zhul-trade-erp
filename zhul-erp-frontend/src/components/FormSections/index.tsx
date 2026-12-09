@@ -39,6 +39,9 @@ import { useAppTheme } from '@/theme/AppTheme';
  * 编辑已有记录时缺必填要处理，警告浅底并在顶部 Callout 列出（`tone="warn"`）；点保存校验失败后错误色（`tone="error"`），
  * 错误仍由页面现有的错误汇总列出。都填齐后 Callout 消失、目录不显示数字，不加绿色对勾。
  * 版面窄时（AppTheme `FORM_TOC_MIN_WIDTH`，带右栏 `FORM_TOC_SIDE_MIN_WIDTH`）目录收起，缺项数回到分区标题旁。
+ *
+ * 设置页（系统配置，UI-139 第 8 批 R56）也用这个目录：不传 `items`，`counts` 传每节有几项（搜索时为命中数），
+ * 目录右侧用次要色数字写出；`label` 写目录的读屏名（如「设置分组」）。
  */
 
 export type SectionItem = {
@@ -116,6 +119,8 @@ const CountChip: React.FC<{
 
 const countText = (n: number) => (n > 0 ? `，还差 ${n} 项` : '');
 
+const NO_ITEMS: SectionItem[] = [];
+
 /**
  * 分区卡登记：返回的 `ref`、`props` 挂到卡片根节点，`badge`（还差几项，版面窄、目录收起时才显示）放在标题后。
  * 不在 FormSections 里时 `props` 为空、`badge` 为 null。
@@ -147,9 +152,13 @@ export const useFormSection = <T extends HTMLElement = HTMLElement>(
 };
 
 export const FormSections: React.FC<{
-  /** 还差的项（必填没填、格式不对） */
-  items: SectionItem[];
-  tone: SectionTone;
+  /** 还差的项（必填没填、格式不对）；设置页不传 */
+  items?: SectionItem[];
+  tone?: SectionTone;
+  /** 每节有几项（设置页：分组的项数，搜索时为命中数），目录右侧用次要色数字写出；和缺项数不同，不着色 */
+  counts?: Record<string, number>;
+  /** 目录的读屏名，默认「表单分区」 */
+  label?: string;
   /** 顶部是否列出缺项：编辑已有记录、且页面没在显示提交后的错误汇总时传 true */
   callout?: boolean;
   /** 右栏（站点配置的状态卡）：不进目录，宽 340 */
@@ -162,8 +171,10 @@ export const FormSections: React.FC<{
   children: React.ReactNode;
 }> = ({
   ref,
-  items,
-  tone,
+  items = NO_ITEMS,
+  tone = 'neutral',
+  counts: sizes,
+  label = '表单分区',
   callout,
   side,
   stickyTop = TOP_BAR_BOTTOM + 16,
@@ -316,7 +327,7 @@ export const FormSections: React.FC<{
       style={{ '--zhul-fs-top': `${stickyTop}px` } as React.CSSProperties}
     >
       <div ref={root} className={`zhul-fs-grid${side ? ' zhul-fs-side' : ''}`}>
-        <nav className="zhul-fs-toc" aria-label="表单分区">
+        <nav className="zhul-fs-toc" aria-label={label}>
           <ul>
             {sections.map((s) => {
               const current = (active ?? sections[0].title) === s.title;
@@ -330,6 +341,16 @@ export const FormSections: React.FC<{
                     onClick={() => go(s.title)}
                   >
                     <span className="zhul-fs-label">{s.title}</span>
+                    {sizes?.[s.title] !== undefined && (
+                      <>
+                        <span className="num zhul-fs-size" aria-hidden>
+                          {sizes[s.title]}
+                        </span>
+                        <span className="zhul-sr-only">
+                          ，{sizes[s.title]} 项
+                        </span>
+                      </>
+                    )}
                     {n > 0 && <CountChip n={n} tone={tone} />}
                     <span className="zhul-sr-only">{countText(n)}</span>
                   </button>

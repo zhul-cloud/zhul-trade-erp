@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { useUndoMessage } from '@/components/UndoMessage';
 import { Card } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/warehouse/service';
@@ -46,7 +47,7 @@ const PostCard: React.FC<{
   onSave: (poBuyer: boolean, userIds: number[]) => Promise<boolean>;
 }> = ({ data, candidates, canEdit, onSave }) => {
   const { palette, mode } = useAppTheme();
-  const { message } = App.useApp();
+  const undoMessage = useUndoMessage();
   const confirmDanger = useConfirmDanger();
   const [adding, setAdding] = useState(false);
   const [specified, setSpecified] = useState(!data.poBuyer);
@@ -92,25 +93,10 @@ const PostCard: React.FC<{
     onSave(false, rest).then((ok) => {
       if (!ok) return;
       // 用保存提示的同一个 key 覆盖「已保存」，不叠两条；撤销按移除当时的名单恢复，期间另做的改动会被覆盖
-      message.open({
+      undoMessage({
         key: SAVE_MSG_KEY,
-        type: 'success',
-        duration: 6,
-        content: (
-          <span>
-            已移除{u.name}{' '}
-            <button
-              type="button"
-              className="zhul-link"
-              onClick={() => {
-                message.destroy(SAVE_MSG_KEY);
-                onSave(false, ids);
-              }}
-            >
-              撤销
-            </button>
-          </span>
-        ),
+        text: `已移除${u.name}`,
+        onUndo: () => onSave(false, ids),
       });
     });
   };

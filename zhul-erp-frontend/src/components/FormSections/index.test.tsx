@@ -153,6 +153,21 @@ describe('FormSections 分区目录', () => {
     expect(document.querySelector('.zhul-fs-side')).not.toBeNull();
   });
 
+  it('设置页：不传缺项，目录写每节的项数、读屏名自定（UI-139 第 8 批 R56）', () => {
+    render(
+      <FormSections label="设置分组" counts={{ 客户: 15, 询价: 2 }}>
+        <Card title="客户" />
+        <Card title="询价" />
+      </FormSections>,
+    );
+    const nav = screen.getByRole('navigation', { name: '设置分组' });
+    expect(
+      Array.from(nav.querySelectorAll('button')).map((b) => b.textContent),
+    ).toEqual(['客户15，15 项', '询价2，2 项']);
+    expect(nav.querySelectorAll('.zhul-fs-size')).toHaveLength(2);
+    expect(document.querySelector('.zhul-fs-count')).toBeNull();
+  });
+
   it('不在 FormSections 里时分区卡什么都不加', () => {
     render(<Card title="基本信息" />);
     expect(document.querySelector('[data-form-section]')).toBeNull();
