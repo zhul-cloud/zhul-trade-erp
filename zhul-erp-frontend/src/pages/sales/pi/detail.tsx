@@ -77,6 +77,12 @@ import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import {
+  DocFilesCard,
+  type DocNotes,
+  INTERNAL_REMARK,
+  PRINTED_REMARK_LABEL,
+} from '@/components/DocFiles';
+import {
   CardTitle,
   HelpTip,
   moreMenuItems,
@@ -385,7 +391,7 @@ const diffVersions = (
     ['paymentTerm', '付款条件'],
     ['portOfShipment', '起运港'],
     ['validUntil', '有效期至'],
-    ['remark', '备注'],
+    ['remark', PRINTED_REMARK_LABEL],
   ] as const) {
     if ((base[key] ?? '') !== (next[key] ?? ''))
       rows.push({
@@ -416,6 +422,8 @@ const PiDetail: React.FC = () => {
   const filePreview = useFilePreview();
   const { leadTimeOptions } = useQuoteDicts();
   const [pi, setPi] = useState<Pi>();
+  /** 内部备注与附件：单独存，改它们不重取详情、不冲掉正在编辑的版本 */
+  const [notes, setNotes] = useState<DocNotes>();
   usePageTitle(pi ? `形式发票 ${pi.piNo}` : undefined, pi?.piNo);
   const [convertOpen, setConvertOpen] = useState(false);
   /** 刚由「生成英文描述」填入英文的行 */
@@ -449,6 +457,11 @@ const PiDetail: React.FC = () => {
 
   const apply = useCallback((res: Pi) => {
     setPi(res);
+    setNotes({
+      remark: res.internalRemark ?? '',
+      files: res.files ?? [],
+      editable: !!res.docEditable,
+    });
     const d = toDraft(res.version);
     setDraft(d);
     setSaved(JSON.stringify(toSave(d)));
@@ -1313,12 +1326,12 @@ const PiDetail: React.FC = () => {
       </div>
       <div style={{ marginTop: 16 }}>
         {field(
-          '备注（显示在 PI 上）',
+          PRINTED_REMARK_LABEL,
           <Input
             value={draft.remark}
             maxLength={500}
             onChange={(e) => setDraft({ ...draft, remark: e.target.value })}
-            aria-label="备注"
+            aria-label={PRINTED_REMARK_LABEL}
           />,
         )}
       </div>
@@ -1398,7 +1411,7 @@ const PiDetail: React.FC = () => {
               {cur} {formatRate(rate)}
             </span>,
           )}
-          {v.remark && infoItem('备注', v.remark)}
+          {v.remark && infoItem(PRINTED_REMARK_LABEL, v.remark)}
         </div>
       </Card>
     </>
@@ -2868,6 +2881,25 @@ const PiDetail: React.FC = () => {
           reloadKey={`${pi.status}-${pi.order?.id}`}
         />
       </div>
+      {/* 备注与附件放最后；卡里是内部备注，印在 PI 上的备注在基本信息里（原型 R55） */}
+      {notes && (
+        <DocFilesCard
+          {...INTERNAL_REMARK}
+          ownerType="PI"
+          files={notes.files}
+          remark={notes.remark}
+          editable={notes.editable}
+          onRemark={(text) =>
+            piApi.saveInternalRemark(pi.id, text).then(setNotes)
+          }
+          onAttach={(ids) => piApi.attach(pi.id, ids).then(setNotes)}
+          onRemove={(fileId) =>
+            piApi.removeAttachment(pi.id, fileId).then(setNotes)
+          }
+          onChanged={() => undefined}
+          style={{ marginTop: 16, marginBottom: 0 }}
+        />
+      )}
     </>
   );
   const main = (

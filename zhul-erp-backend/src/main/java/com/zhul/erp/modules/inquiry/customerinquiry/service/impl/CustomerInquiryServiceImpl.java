@@ -169,6 +169,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     private final InquiryCategories inquiryCategories;
     private final CustomerInquiryAppendMapper appendMapper;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
+    private final com.zhul.erp.modules.inquiry.customerinquiry.service.InquiryNotesService notesService;
 
     // ---------------------------------------------------------------- 附件
 
@@ -506,6 +507,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         vo.setOpenAppend(open == null ? null : toAppendVo(open));
         vo.setRemark(inquiry.getRemark());
         vo.setAttachments(attachments(inquiry.getId()));
+        vo.setFiles(notesService.files(inquiry.getId()));
+        vo.setDocEditable(com.zhul.erp.modules.inquiry.customerinquiry.service.InquiryNotesService.editable(inquiry));
         vo.setNameplates(nameplates(inquiry.getId(), null));
 
         List<SourcingTaskDO> tasks = taskMapper.selectList(new LambdaQueryWrapper<SourcingTaskDO>()
@@ -1413,7 +1416,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         added = claimAttachments(fileBytes(current.stream().filter(a -> keep.contains(a.getId())).toList()), added,
                 inquiry.getTenantId());
         int urgent = Boolean.TRUE.equals(req.getUrgent()) ? 1 : 0;
-        String remark = req.getRemark() == null ? "" : req.getRemark().trim();
+        // 备注在详情页「备注与附件」卡里修改，修改弹窗不再传；不传时保留原值（openspec quote-pi-inquiry-docs）
+        String remark = req.getRemark() == null ? Objects.requireNonNullElse(inquiry.getRemark(), "") : req.getRemark().trim();
 
         Map<Integer, String> sources = dictItemService.intLabels(DictTypes.SOURCE_CHANNEL);
         Map<String, Object> before = new LinkedHashMap<>();

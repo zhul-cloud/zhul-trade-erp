@@ -24,6 +24,8 @@ import com.zhul.erp.modules.finance.repository.ExpenseMapper;
 import com.zhul.erp.modules.finance.repository.ReimbursementMapper;
 import com.zhul.erp.modules.finance.repository.RefundRequestMapper;
 import com.zhul.erp.modules.finance.service.PaymentService;
+import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO;
+import com.zhul.erp.modules.inquiry.customerinquiry.repository.CustomerInquiryMapper;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.logistics.entity.CourierWaybillDO;
 import com.zhul.erp.modules.logistics.entity.LogisticsShipmentDO;
@@ -37,6 +39,8 @@ import com.zhul.erp.modules.purchase.entity.PurchaseOrderDO;
 import com.zhul.erp.modules.purchase.purchasereturn.entity.PurchaseReturnDO;
 import com.zhul.erp.modules.purchase.purchasereturn.repository.PurchaseReturnMapper;
 import com.zhul.erp.modules.purchase.repository.PurchaseOrderMapper;
+import com.zhul.erp.modules.quotation.entity.QuotationDO;
+import com.zhul.erp.modules.quotation.repository.QuotationMapper;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
 import com.zhul.erp.modules.sales.entity.ProformaInvoiceDO;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
@@ -85,6 +89,8 @@ public class AttachmentOwnerScope {
     private final ReimbursementMapper reimbursementMapper;
     private final ExpenseMapper expenseMapper;
     private final CourierWaybillMapper waybillMapper;
+    private final QuotationMapper quotationMapper;
+    private final CustomerInquiryMapper inquiryMapper;
 
     public boolean canSee(BizAttachmentDO a) {
         if (a.getOwnerId() == null || a.getOwnerId() == 0) {
@@ -95,6 +101,10 @@ public class AttachmentOwnerScope {
         Long id = a.getOwnerId();
         return switch (a.getOwnerType()) {
             case AttachmentService.SALES_ORDER -> orderVisible(salesOrderMapper.selectById(id));
+            // 报价单、PI、询盘单：与各自详情一致，按负责人的数据范围（openspec quote-pi-inquiry-docs）
+            case AttachmentService.QUOTATION -> quotationVisible(quotationMapper.selectById(id));
+            case AttachmentService.PI -> piVisible(piMapper.selectById(id));
+            case AttachmentService.CUSTOMER_INQUIRY -> inquiryVisible(inquiryMapper.selectById(id));
             case AttachmentService.AFTER_SALES -> afterSalesVisible(afterSalesMapper.selectById(id));
             case AttachmentService.AFTER_SALES_LOG -> anyMenu("/warehouse/returns", "/finance/refunds")
                     || afterSalesVisible(afterSalesOf(afterSalesLogMapper.selectById(id)));
@@ -167,6 +177,18 @@ public class AttachmentOwnerScope {
         }
         ProformaInvoiceDO pi = r.getPiId() == null ? null : piMapper.selectById(r.getPiId());
         return pi != null && dataScopeResolver.current().canSee(pi.getOwnerId());
+    }
+
+    private boolean quotationVisible(QuotationDO q) {
+        return q != null && q.getDeletedAt() == null && dataScopeResolver.current().canSee(q.getOwnerId());
+    }
+
+    private boolean piVisible(ProformaInvoiceDO pi) {
+        return pi != null && pi.getDeletedAt() == null && dataScopeResolver.current().canSee(pi.getOwnerId());
+    }
+
+    private boolean inquiryVisible(CustomerInquiryDO i) {
+        return i != null && i.getDeletedAt() == null && dataScopeResolver.current().canSee(i.getOwnerId());
     }
 
     private boolean orderVisible(SalesOrderDO o) {

@@ -75,7 +75,11 @@ export type OwnerType =
   | 'OTHER_OUTBOUND'
   | 'COST_ADJUST'
   | 'FUND_TRANSFER'
-  | 'FUND_RECONCILE';
+  | 'FUND_RECONCILE'
+  // 报价单、PI、询盘单（补充资料）的单据附件（openspec quote-pi-inquiry-docs）
+  | 'QUOTATION'
+  | 'PI'
+  | 'CUSTOMER_INQUIRY';
 
 export interface ShipmentItem {
   id: number;

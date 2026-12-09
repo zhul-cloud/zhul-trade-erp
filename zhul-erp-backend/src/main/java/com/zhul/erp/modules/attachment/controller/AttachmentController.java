@@ -54,6 +54,10 @@ public class AttachmentController {
             Map.entry(AttachmentService.CREDIT, List.of("/finance/credits")),
             Map.entry(AttachmentService.OTHER_INCOME, List.of("/finance/other-incomes")),
             Map.entry(AttachmentService.SALES_ORDER, List.of("/sales/orders")),
+            // 与详情接口的菜单一致：PI 详情收款台也能打开（openspec quote-pi-inquiry-docs）
+            Map.entry(AttachmentService.QUOTATION, List.of("/quotation/quotations")),
+            Map.entry(AttachmentService.PI, List.of("/sales/pi", "/finance/receipts")),
+            Map.entry(AttachmentService.CUSTOMER_INQUIRY, List.of("/inquiry/customer-inquiries")),
             Map.entry(AttachmentService.AFTER_SALES, List.of("/sales/after-sales", "/sales/orders")),
             Map.entry(AttachmentService.AFTER_SALES_LOG, List.of("/sales/after-sales", "/warehouse/returns", "/finance/refunds")),
             Map.entry(AttachmentService.SALES_RETURN, List.of("/sales/returns", "/sales/after-sales")),

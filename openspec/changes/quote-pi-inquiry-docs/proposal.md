@@ -29,13 +29,13 @@
 
 **数据库**
 
-- 迁移 V1.5.81：`quotation`、`proforma_invoice` 各加 `internal_remark varchar(500) NOT NULL DEFAULT ''`。询盘单沿用现有 `customer_inquiry.remark`。不建新表，附件存现有业务附件表。
+- 迁移 V1.5.86（原计划 V1.5.81，已被其他变更占用）：`quotation`、`proforma_invoice` 各加 `internal_remark varchar(500) NOT NULL DEFAULT ''`。询盘单沿用现有 `customer_inquiry.remark`。不建新表，附件存现有业务附件表。
 - 回退：删除两列即可，没有其他数据依赖。
 
 **后端**
 
 - `AttachmentService` 新增归属 `QUOTATION`、`PI`、`CUSTOMER_INQUIRY`（单据附件格式与数量规则）；`AttachmentOwnerScope` 按三张单据负责人的数据范围判断可见。
-- 三张单据的详情接口返回附件、内部备注（询盘为备注）与是否可编辑；新增改内部备注、挂附件、删附件接口。
+- 三张单据的详情接口返回附件、内部备注（询盘为备注）与是否可编辑；新增改内部备注、挂附件、删附件接口（只返回卡片内容 `DocNotesVO`）。
 
 **前端**
 

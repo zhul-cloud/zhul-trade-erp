@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CirclePlay,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   Image,
@@ -41,6 +42,28 @@ export const DOC_FILE_ACCEPT =
 export const DOC_FILE_MAX = 20;
 /** 单据备注最多字数 */
 const REMARK_MAX = 500;
+
+/**
+ * 报价单、PI 表头上会印在单据上的备注：基本信息与版本对比里统一这样叫，与卡片里的内部备注区分
+ * （openspec quote-pi-inquiry-docs，UI-139 第 8 批）
+ */
+export const PRINTED_REMARK_LABEL = '备注（印在单据上）';
+
+/**
+ * 内部备注（报价单、PI）的卡片写法：有内容时备注框顶部写「客户看不到」，为空时写「没有内部备注」。
+ * 用法：`<DocFilesCard {...INTERNAL_REMARK} …/>`
+ */
+export const INTERNAL_REMARK = {
+  remarkHint: '客户看不到',
+  remarkEmptyText: '没有内部备注',
+} as const;
+
+/** 「备注与附件」卡的内容：改备注、挂附件、删附件的接口只返回这一块（不整页重取，编辑中的草稿不会被冲掉） */
+export interface DocNotes {
+  remark: string;
+  files: Attachment[];
+  editable: boolean;
+}
 
 export const isExcel = (name: string) => /\.xlsx?$/i.test(name);
 
@@ -440,6 +463,13 @@ export const DocFilesCard: React.FC<{
   remarkLabel?: string;
   /** 备注必填：内容为空时「保存」置灰并就地提示 */
   remarkRequired?: boolean;
+  /**
+   * 备注有内容时在备注框顶部写一行提示（eye-off 图标加文字，如内部备注的「客户看不到」；锁形图标已用来表示只读）。
+   * 报价单、PI 直接展开 INTERNAL_REMARK（UI-139 第 8 批）
+   */
+  remarkHint?: string;
+  /** 备注为空时的文字，默认「没有{remarkLabel}」 */
+  remarkEmptyText?: string;
   style?: React.CSSProperties;
 }> = ({
   ownerType,
@@ -455,6 +485,8 @@ export const DocFilesCard: React.FC<{
   filesLockedReason,
   remarkLabel = '备注',
   remarkRequired,
+  remarkHint,
+  remarkEmptyText,
   style,
 }) => {
   const { palette } = useAppTheme();
@@ -617,28 +649,51 @@ export const DocFilesCard: React.FC<{
       {editing === undefined ? (
         <div
           style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'start',
+            display: 'grid',
+            gap: 4,
             padding: '10px 12px',
             borderRadius: 8,
             background: palette.inset,
             fontSize: 13,
-            whiteSpace: 'pre-wrap',
           }}
         >
-          <span style={{ flex: 1, color: remark ? palette.ink : palette.mute }}>
-            {remark || `没有${remarkLabel}`}
-          </span>
-          {editable && (
-            <Button
-              type="text"
-              size="small"
-              aria-label={`编辑${remarkLabel}`}
-              icon={<Pencil size="1em" />}
-              onClick={() => setEditing(remark ?? '')}
-            />
+          {remark && remarkHint && (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 12,
+                color: palette.mute,
+              }}
+            >
+              <EyeOff size={12} aria-hidden />
+              {remarkHint}
+            </span>
           )}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'start',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            <span
+              style={{ flex: 1, color: remark ? palette.ink : palette.mute }}
+            >
+              {remark || remarkEmptyText || `没有${remarkLabel}`}
+            </span>
+            {editable && (
+              <Button
+                type="text"
+                size="small"
+                aria-label={`编辑${remarkLabel}`}
+                icon={<Pencil size="1em" />}
+                onClick={() => setEditing(remark ?? '')}
+              />
+            )}
+          </div>
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>

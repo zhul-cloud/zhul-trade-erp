@@ -26,7 +26,14 @@ public class QuotationVO {
     private String incoterm;
     private String incotermPlace;
     private LocalDate validUntil;
+    /** 印在报价单上的备注（随版本） */
     private String remark;
+    /** 内部备注：只在系统内显示，整张报价单一份（openspec quote-pi-inquiry-docs） */
+    private String internalRemark;
+    /** 报价单附件（备注与附件卡） */
+    private List<com.zhul.erp.modules.attachment.dto.AttachmentVO> files;
+    /** 能否改内部备注、增删附件：已作废的只读 */
+    private Boolean docEditable;
     private Integer status;
     private String statusName;
     private String lostReason;

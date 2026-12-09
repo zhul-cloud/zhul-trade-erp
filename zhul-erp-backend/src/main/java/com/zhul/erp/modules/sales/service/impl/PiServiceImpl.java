@@ -147,6 +147,7 @@ public class PiServiceImpl implements PiService {
     private final ObjectMapper objectMapper;
     private final com.zhul.erp.modules.finance.service.CreditUsageService creditUsage;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
+    private final com.zhul.erp.modules.sales.service.PiNotesService notesService;
 
     // ---------------------------------------------------------------- 候选报价单
 
@@ -1026,6 +1027,9 @@ public class PiServiceImpl implements PiService {
             b.setStatus(q.getStatus());
             return b;
         }).toList());
+        vo.setInternalRemark(pi.getInternalRemark());
+        vo.setFiles(notesService.files(id));
+        vo.setDocEditable(notesService.editable(pi));
         vo.setHasBankAccount(bankAccountService.defaultFor(pi.getBusinessUnitId(), pi.getCurrencyCode()) != null || v.getBankAccountId() != null);
         vo.setCreateTime(pi.getCreateTime());
         return vo;

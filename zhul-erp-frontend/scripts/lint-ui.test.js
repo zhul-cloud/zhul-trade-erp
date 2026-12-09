@@ -7,6 +7,21 @@ const rules = (src, rel = PAGE) =>
   checkSource(src, rel).map((i) => `${i.rule}:${i.level}`);
 
 describe('lint:ui', () => {
+  it('印在单据上的备注用公共常量，不各写各的（UI-139 第 8 批）', () => {
+    expect(rules("const a = '备注（显示在报价单上）';")).toContain(
+      'printed-remark:error',
+    );
+    expect(rules('const a = <div>备注（会显示在 PI 上）</div>;')).toContain(
+      'printed-remark:error',
+    );
+    expect(rules('const a = { label: PRINTED_REMARK_LABEL };')).not.toContain(
+      'printed-remark:error',
+    );
+    // 公共组件里定义常量本身不拦
+    expect(
+      rules("export const PRINTED_REMARK_LABEL = '备注（印在单据上）';", COMP),
+    ).not.toContain('printed-remark:error');
+  });
   it('查出渐变与发光', () => {
     expect(
       rules("const a = { background: 'linear-gradient(90deg, red, blue)' };"),
