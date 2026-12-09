@@ -8,12 +8,12 @@ import DocModelCell, {
 import {
   DocColumns,
   DocLogCard,
-  InfoGrid,
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
+import Formula from '@/components/Formula';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { fillWidth } from '@/components/TableColumns';
@@ -63,6 +63,7 @@ const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
 const CostAdjustDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { palette } = useAppTheme();
+  const { of: deltaOf } = useDeltaColor();
   const [r, setR] = useState<CostAdjust>();
   const [error, setError] = useState<string>();
   usePageTitle(r ? `成本调整单 ${r.adjustNo}` : undefined, r?.adjustNo);
@@ -215,27 +216,41 @@ const CostAdjustDetail: React.FC = () => {
     },
   ];
 
+  // 带正负号的人民币，按个人涨跌色设置着色（与 SignedMoney 一致，D65）；0 为次要色 CNY 0.00
+  const signed = (v?: number) => {
+    const n = Number(v ?? 0);
+    return {
+      value: n,
+      currency: 'CNY',
+      signed: true,
+      color: n === 0 ? palette.mute : deltaOf(n),
+    };
+  };
   const main = (
     <>
-      {/* 所属月份、调整日期、来源单号已在页头说明行，基本信息只放调整金额（UI-139 C14：原来来源单号字段里又带「来源单号」前缀） */}
-      <InfoGrid
-        title="调整金额"
-        items={[
-          {
-            label: '在库调整',
-            value: <SignedMoney value={r.stockAmount} yuan />,
-          },
-          {
-            label: '销售成本调整',
-            value: <SignedMoney value={r.cogsAmount} yuan />,
-          },
-          {
-            label: '其他出库调整',
-            value: <SignedMoney value={r.otherAmount} yuan />,
-          },
-          { label: '合计', value: <SignedMoney value={r.totalAmount} yuan /> },
-        ]}
-      />
+      {/* 所属月份、调整日期、来源单号已在页头说明行，基本信息只放调整金额（UI-139 C14：原来来源单号字段里又带「来源单号」前缀）。
+          三部分按算式排、合计放最后（公共算式组件，UI-139 第 7 批 C1）；合计 = 三部分之和，后端同样相加，不另舍入 */}
+      <Card style={{ padding: 20, marginBottom: 16 }}>
+        <SectionTitle>调整金额</SectionTitle>
+        <Formula
+          variant="tiles"
+          items={[
+            {
+              label: '在库调整',
+              help: '进库存金额',
+              ...signed(r.stockAmount),
+            },
+            {
+              op: '+',
+              label: '销售成本调整',
+              help: '进订单成本',
+              ...signed(r.cogsAmount),
+            },
+            { op: '+', label: '其他出库调整', ...signed(r.otherAmount) },
+            { op: '=', label: '合计', ...signed(r.totalAmount) },
+          ]}
+        />
+      </Card>
       <Card style={{ padding: 20, marginBottom: 16 }}>
         <SectionTitle>
           明细

@@ -72,9 +72,11 @@ const NewInquiryModal: React.FC<{
   open: boolean;
   /** 预选的客户（如从商机跳转来） */
   presetCustomerId?: number;
+  /** 预填的询盘内容（如询价记录搜不到的品牌、型号） */
+  presetContent?: string;
   onClose: () => void;
   onCreated: (inquiry: CustomerInquiry, startParse: boolean) => void;
-}> = ({ open, presetCustomerId, onClose, onCreated }) => {
+}> = ({ open, presetCustomerId, presetContent, onClose, onCreated }) => {
   // 国家按中文名显示（同 CountryText）；下拉选项是纯文字，用不了国旗组件
   const { find: findCountry } = useCountries();
   const { levelOptions } = useLevels();
@@ -217,6 +219,7 @@ const NewInquiryModal: React.FC<{
     setAppendable(undefined);
     linkSeq.current++;
     search().catch(() => undefined);
+    if (presetContent) form.setFieldValue('rawContent', presetContent);
     if (presetCustomerId) {
       getCustomer(presetCustomerId)
         .then((c) => {
@@ -230,6 +233,18 @@ const NewInquiryModal: React.FC<{
         .catch(() => undefined);
     }
   }, [open]);
+
+  // 弹窗已开着时又从询价记录带着型号跳过来（第 7 批复审）：上面只在打开时跑，这里补上新内容。
+  // 已经写了内容就接在后面另起一行，不覆盖正在写的询盘
+  useEffect(() => {
+    if (!open || !presetContent) return;
+    const current: string = form.getFieldValue('rawContent') ?? '';
+    if (current.includes(presetContent)) return;
+    form.setFieldValue(
+      'rawContent',
+      current.trim() ? `${current.trimEnd()}\n${presetContent}` : presetContent,
+    );
+  }, [open, presetContent]);
 
   // 一次选多个文件时整批加入，合计上限按整批计算
   const beforeUpload = (file: File, list: File[]) => {

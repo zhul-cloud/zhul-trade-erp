@@ -1,6 +1,6 @@
 import { history, useAccess, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { DatePicker, Form, Input, Select, Table, Tag } from 'antd';
+import { Button, DatePicker, Form, Input, Select, Table, Tag } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -70,6 +70,8 @@ const PriceHistoryPage: React.FC = () => {
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canSeeSupplier = !!access['inquiry:supplier:view'];
+  /** 能进客户询盘页就能新建询盘单（那页的「新建询盘单」不另设按钮权限） */
+  const canInquire = !!access.inquiryCustomerInquiry;
   const { conditionOptions } = useQuoteDicts();
   const [form] = Form.useForm<Filters>();
   const [params] = useSearchParams();
@@ -86,6 +88,11 @@ const PriceHistoryPage: React.FC = () => {
   };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const reset = () => {
+    form.resetFields();
+    setPage(1);
+    setFilters({});
+  };
   const [rows, setRows] = useState<PriceHistoryGroup[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -264,11 +271,7 @@ const PriceHistoryPage: React.FC = () => {
         <FilterCard
           instant
           onSearch={search}
-          onReset={() => {
-            form.resetFields();
-            setPage(1);
-            setFilters({});
-          }}
+          onReset={reset}
           minColumn={130}
           moreCount={
             [
@@ -389,6 +392,24 @@ const PriceHistoryPage: React.FC = () => {
                 filtered: hasFilter(filters),
                 keyword: filters.model,
                 noun: '询价记录',
+                onClear: reset,
+                // 按型号搜不到：这个型号还没询过价，直接去新建询盘单，询盘内容带上品牌和型号（UI-139 第 7 批）
+                filteredAction: canInquire && filters.model?.trim() && (
+                  <Button
+                    type="primary"
+                    onClick={() =>
+                      history.push(
+                        `${PATHS.inquiries}?newContent=${encodeURIComponent(
+                          [filters.brand?.trim(), filters.model?.trim()]
+                            .filter(Boolean)
+                            .join(' '),
+                        )}`,
+                      )
+                    }
+                  >
+                    发起询价
+                  </Button>
+                ),
                 empty: {
                   title: '还没有询价记录',
                   description: '采购提交回价后会出现在这里',

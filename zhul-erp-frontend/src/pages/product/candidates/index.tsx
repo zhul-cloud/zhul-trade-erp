@@ -176,19 +176,41 @@ export const LevelDots: React.FC<{ level: number; name: string }> = ({
   );
 };
 
-const Heat: React.FC<{ c: Candidate }> = ({ c }) => {
+/**
+ * 可信度的依据：询盘、成交、历史单据次数和其他公司来源，与可信度同一来源（UI-139 第 7 批 N6：
+ * 原来「热度」只数本公司的询盘和订单，可信度「已成交」来自历史单据或其他公司时，同一行写着「未成交」）
+ */
+export const evidenceText = (
+  c: Pick<
+    Candidate,
+    | 'inquiryCount'
+    | 'dealCount'
+    | 'historyCount'
+    | 'importCount'
+    | 'manualCount'
+    | 'otherSourceCount'
+  >,
+) =>
+  [
+    c.inquiryCount > 0 && `询盘 ${c.inquiryCount}`,
+    c.dealCount > 0 && `成交 ${c.dealCount}`,
+    (c.historyCount ?? 0) > 0 && `历史单据 ${c.historyCount}`,
+    (c.importCount ?? 0) > 0 && `导入 ${c.importCount}`,
+    (c.manualCount ?? 0) > 0 && `手动 ${c.manualCount}`,
+    (c.otherSourceCount ?? 0) > 0 && `其他公司 ${c.otherSourceCount}`,
+  ]
+    .filter(Boolean)
+    .join(' · ') || '—';
+
+/** 可信度点 + 第二行依据 */
+const LevelCell: React.FC<{ c: Candidate }> = ({ c }) => {
   const { palette } = useAppTheme();
   return (
-    <div>
-      <b style={{ color: palette.ink }}>询盘 {c.inquiryCount} 次</b>
-      <div
-        style={{
-          fontSize: 12,
-          color: c.dealCount ? palette.greenInk : palette.mute,
-        }}
-      >
-        {c.dealCount ? `成交 ${c.dealCount} 次` : '未成交'}
-      </div>
+    <div style={{ display: 'grid', gap: 2 }}>
+      <LevelDots level={c.level} name={c.levelName} />
+      <span style={{ fontSize: 12, color: palette.mute }}>
+        {evidenceText(c)}
+      </span>
     </div>
   );
 };
@@ -980,7 +1002,9 @@ export const ReviewDrawer: React.FC<{
                   : ''}
               </span>
               <span style={{ flex: 1 }} />
-              <Heat c={c} />
+              <span style={{ fontSize: 12, color: palette.sub }}>
+                {evidenceText(c)}
+              </span>
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               {(c.sources ?? []).map((s, i) => (
@@ -1630,22 +1654,17 @@ const Candidates: React.FC = () => {
       ),
     },
     {
+      // 可信度和依据合成一列，计数与档位同一来源（原「热度」列并入，UI-139 第 7 批）
       title: '可信度',
       key: 'level',
-      width: 140,
-      render: (_, c) => <LevelDots level={c.level} name={c.levelName} />,
+      width: 170,
+      render: (_, c) => <LevelCell c={c} />,
     },
     {
       title: '来源',
       key: 'sources',
       width: 230,
       render: (_, c) => <SourceCell c={c} />,
-    },
-    {
-      title: '热度',
-      key: 'heat',
-      width: 100,
-      render: (_, c) => <Heat c={c} />,
     },
     ...(status === 1
       ? [
@@ -1720,13 +1739,16 @@ const Candidates: React.FC = () => {
       <PageHeader
         help={HELP.page}
         extra={
-          <Button
-            type="primary"
-            icon={<Plus size="1em" />}
-            onClick={() => setImportOpen(true)}
-          >
-            添加候选
-          </Button>
+          // 「添加候选」只属于候选审核：待关联单据页签的事是关联、AI 识别（页签里的按钮），不放这个主按钮（UI-139 第 7 批）
+          view === 'list' && (
+            <Button
+              type="primary"
+              icon={<Plus size="1em" />}
+              onClick={() => setImportOpen(true)}
+            >
+              添加候选
+            </Button>
+          )
         }
       />
       {/* 待关联单据是另一类内容，用页签；候选状态放搜索区的状态下拉（复审 S3），待审核的列和操作随状态变 */}

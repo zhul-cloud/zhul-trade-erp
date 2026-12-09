@@ -30,6 +30,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { FilterResetContext } from '@/components/EmptyState';
+import { type FormulaOp, OpMark } from '@/components/Formula/op';
 import { useAppTheme } from '@/theme/AppTheme';
 import { CARD_SHADOW } from '@/theme/palette';
 import { formatAmount, formatNumber } from '@/utils/format';
@@ -645,6 +646,13 @@ export interface SummaryItem {
   sub?: React.ReactNode;
   /** 旧参数：3 个及以上指标的副文字已收进帮助图标（R35），不再需要按宽度隐藏；保留以兼容调用 */
   subHideable?: boolean;
+  /**
+   * 汇总按算式排（规范「汇总数字按算式排」，UI-139 第 7 批）：本项前面的运算符，第一项不写，减号写半角「-」。
+   * 有任一项写了 op 时整条按算式显示：运算符代替分隔线，最后一个带 op 的是结论（字号最大）；
+   * 结论之后的项是不进算式的参考数，放在算式右边、竖线隔开、次要色（只对 3 个及以上的白卡生效）。
+   * 结论之前的项除第一项外都要写 op，漏写的不会被当成参考数
+   */
+  op?: FormulaOp;
 }
 
 const summaryKeyOf = (it: SummaryItem) => it.key ?? it.label;
@@ -765,6 +773,9 @@ export const SummaryInline: React.FC<{
 const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
   const { palette } = useAppTheme();
   const ref = useRef<HTMLDivElement>(null);
+  const formula = items.some((it) => it.op);
+  // 结论：最后一个写了 op 的项
+  const result = formula ? items.map((it) => !!it.op).lastIndexOf(true) : -1;
   const [stack, setStack] = useState(false);
   const signature = items.map((it) => `${it.label}${it.value}`).join('|');
   useLayoutEffect(() => {
@@ -772,7 +783,12 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const measure = () => {
       let need = 0;
-      for (const cell of Array.from(el.children)) {
+      for (const cell of Array.from(el.children) as HTMLElement[]) {
+        // 算式的运算符单独占位
+        if (cell.dataset.op) {
+          need += cell.offsetWidth;
+          continue;
+        }
         const [name, value] = Array.from(cell.children) as HTMLElement[];
         need += (name?.offsetWidth ?? 0) + (value?.offsetWidth ?? 0) + 8 + 40;
       }
@@ -789,10 +805,13 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
       aria-label="汇总"
       style={{ padding: '14px 0', marginBottom: 16 }}
     >
-      <div ref={ref} style={{ display: 'flex' }}>
+      <div ref={ref} style={{ display: 'flex', alignItems: 'center' }}>
         {items.map((it, i) => {
           // 数值还没回来时副文字先不放进帮助图标，不让人悬停看到「无货 0」一类的 0 值（UI-139 C7）
           const sub = summaryPending(it) ? undefined : it.sub;
+          // 算式：运算符代替分隔线；结论之后的是参考数，竖线隔开、次要色（与 Formula 的 refs 同义）
+          const op = formula && i > 0 ? it.op : undefined;
+          const reference = formula && i > result;
           const tip =
             it.help && sub ? (
               <>
@@ -803,60 +822,66 @@ const SummaryStrip: React.FC<{ items: SummaryItem[] }> = ({ items }) => {
               (it.help ?? sub)
             );
           return (
-            <div
-              key={summaryKeyOf(it)}
-              style={{
-                flex: '1 1 auto',
-                minWidth: 0,
-                padding: '0 20px',
-                borderLeft: i ? `1px solid ${palette.hairline}` : undefined,
-                display: 'flex',
-                flexDirection: stack ? 'column' : 'row',
-                alignItems: stack ? 'flex-start' : 'center',
-                gap: stack ? 2 : 8,
-              }}
-            >
-              <span
+            <React.Fragment key={summaryKeyOf(it)}>
+              {op && <OpMark op={op} size={16} />}
+              <div
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  flex: 'none',
-                  fontSize: 13,
-                  color: palette.mute,
-                  whiteSpace: 'nowrap',
+                  flex: '1 1 auto',
+                  minWidth: 0,
+                  padding: '0 20px',
+                  borderLeft:
+                    i && (!formula || reference)
+                      ? `1px solid ${palette.hairline}`
+                      : undefined,
+                  display: 'flex',
+                  flexDirection: stack ? 'column' : 'row',
+                  alignItems: stack ? 'flex-start' : 'center',
+                  gap: stack ? 2 : 8,
                 }}
               >
-                <span>{it.label}</span>
-                {tip && (
-                  <HelpTip
-                    title={tip}
-                    heading={it.label}
-                    // 口径和副文字合在一起时，读屏也能读到两段
-                    label={
-                      [it.help, sub]
-                        .filter(
-                          (x) => typeof x === 'string' || typeof x === 'number',
-                        )
-                        .join('；') || undefined
-                    }
-                  />
-                )}
-              </span>
-              <span
-                className="num"
-                style={{
-                  flex: 'none',
-                  fontSize: 16,
-                  fontWeight: 600,
-                  lineHeight: '24px',
-                  color: palette.ink,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {summaryValue(it)}
-              </span>
-            </div>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    flex: 'none',
+                    fontSize: 13,
+                    color: palette.mute,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <span>{it.label}</span>
+                  {tip && (
+                    <HelpTip
+                      title={tip}
+                      heading={it.label}
+                      // 口径和副文字合在一起时，读屏也能读到两段
+                      label={
+                        [it.help, sub]
+                          .filter(
+                            (x) =>
+                              typeof x === 'string' || typeof x === 'number',
+                          )
+                          .join('；') || undefined
+                      }
+                    />
+                  )}
+                </span>
+                <span
+                  className="num"
+                  style={{
+                    flex: 'none',
+                    fontSize: i === result ? 20 : 16,
+                    fontWeight: reference ? 400 : 600,
+                    lineHeight: i === result ? '28px' : '24px',
+                    color: reference ? palette.sub : palette.ink,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {summaryValue(it)}
+                </span>
+              </div>
+            </React.Fragment>
           );
         })}
       </div>
@@ -1385,7 +1410,20 @@ export const QuickFilters: React.FC<{
   hideLabel?: boolean;
   /** 工作队列：数量为 0 也写出来（用户决定 7） */
   queue?: boolean;
-}> = ({ options, value, onChange, label = '快捷筛选', hideLabel, queue }) => {
+  /**
+   * 数量的口径：写在「快捷筛选」后的帮助图标里（UI-139 第 7 批）。数量跟不跟上面的搜索条件、
+   * 看不看状态，用户从数字上看不出来，有数量的都写
+   */
+  help?: React.ReactNode;
+}> = ({
+  options,
+  value,
+  onChange,
+  label = '快捷筛选',
+  hideLabel,
+  queue,
+  help,
+}) => {
   const { palette } = useAppTheme();
   return (
     <fieldset
@@ -1410,6 +1448,7 @@ export const QuickFilters: React.FC<{
           {label}
         </span>
       )}
+      {help && <HelpTip title={help} heading={label} />}
       {options.map((o) => {
         const on = value.includes(o.value);
         return (

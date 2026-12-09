@@ -75,6 +75,23 @@ it('寄出：缺快递不提交；填了运费勾公司支付，不带垫付人'
   );
 });
 
+it('寄出：字段上方写寄什么（供应商 · 型号 × 数量，等 N 项）', () => {
+  wrap(
+    React.createElement(ShipModal, {
+      data: {
+        ...data,
+        supplierName: '深圳华强',
+        itemSummary: 'HG-SN52 × 2、MR-J4 × 1',
+      } as never,
+      onClose: () => undefined,
+      onDone: () => undefined,
+    }),
+  );
+  expect(screen.getByTestId('ship-what').textContent).toBe(
+    '深圳华强 · HG-SN52 × 2，等 2 项',
+  );
+});
+
 it('完成：售后退货必须填退款或抵扣，填 0 也可以', async () => {
   (payableApi.bySource as jest.Mock).mockRejectedValue(new Error('无权限'));
   (purchaseReturnApi.complete as jest.Mock).mockResolvedValue({});

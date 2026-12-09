@@ -170,7 +170,14 @@ const OperationsProductDetail: React.FC = () => {
   );
   const [error, setError] = useState<string>();
   const content = useProductContent(id);
-  const [tab, setTab] = useState<Tab>('keywords');
+  // 从发品任务的复制助手跳来时带 ?tab=平台，直接打开那个平台（UI-139 第 7 批）；不是本公司启用的平台时下面回到关键词。
+  // 只在挂载时读一次：每次跳转都在标签栈里新压一页（新 key 重新挂载，PageTabs/model.ts 的 navigated），
+  // 已打开的同一详情不会被复用；挂载后不跟地址变，保活的页面不会被别的页面的地址改掉页签
+  const [tab, setTab] = useState<Tab>(
+    () =>
+      (new URLSearchParams(window.location.search).get('tab') as Tab | null) ??
+      'keywords',
+  );
   const [uploadOpen, setUploadOpen] = useState(false);
   const { download, downloading } = useDownloadPackage();
   const data = content.data;

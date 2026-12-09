@@ -13,7 +13,13 @@ import {
   Undo2,
   Zap,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { PageHeader } from '@/components/ListLayout';
@@ -147,6 +153,9 @@ const VideoTaskDetailPage: React.FC = () => {
   const [busy, setBusy] = useState<string>();
   const [uploading, setUploading] = useState(0);
   const [dragIndex, setDragIndex] = useState<number>();
+  const thumbRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  // 键盘排序后给读屏播报新位置（焦点跟着这张图，换位后不会重新朗读）
+  const [moved, setMoved] = useState('');
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
   // 标签短名带模块前缀：只写型号时和同型号的发品、营销详情同名（UI-139）
@@ -279,15 +288,27 @@ const VideoTaskDetailPage: React.FC = () => {
       true,
     );
 
-  const onDrop = (to: number) => {
-    if (dragIndex === undefined || dragIndex === to) return;
+  const move = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= data.materials.length) return;
     const list = [...data.materials];
-    const [m] = list.splice(dragIndex, 1);
+    const [m] = list.splice(from, 1);
     list.splice(to, 0, m);
-    setDragIndex(undefined);
     setData({ ...data, materials: list });
     saveMaterials(list);
+    // 键盘调整顺序后焦点跟着这张图走，可以连续按方向键
+    requestAnimationFrame(() => thumbRefs.current[m.attachmentId]?.focus());
   };
+  const onDrop = (to: number) => {
+    if (dragIndex === undefined) return;
+    setDragIndex(undefined);
+    move(dragIndex, to);
+  };
+  const toggleUsed = (id: number) =>
+    saveMaterials(
+      data.materials.map((x) =>
+        x.attachmentId === id ? { ...x, used: !x.used } : x,
+      ),
+    );
 
   const addImages = async (files: File[]) => {
     const room = LIMITS.maxImages - data.materials.length;
@@ -549,10 +570,13 @@ const VideoTaskDetailPage: React.FC = () => {
               <span style={{ fontSize: 12, color: palette.mute }}>
                 {locked
                   ? '排队中和生成中不能修改'
-                  : `选用 ${used.length} / 共 ${data.materials.length} 张 · 拖动调整顺序，点图片切换是否选用`}
+                  : `选用 ${used.length} / 共 ${data.materials.length} 张 · 点图片或按空格切换是否选用，拖动或按左右方向键调整顺序`}
               </span>
             }
           >
+            <div aria-live="polite" className="zhul-sr-only">
+              {moved}
+            </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {data.materials.map((m, i) => (
                 <div
@@ -565,32 +589,65 @@ const VideoTaskDetailPage: React.FC = () => {
                     position: 'relative',
                     width: 96,
                     height: 96,
-                    opacity: m.used ? 1 : 0.45,
                     cursor: editable ? 'grab' : undefined,
                   }}
                 >
-                  <Thumb
-                    url={links[m.attachmentId]?.url}
-                    size={96}
-                    title={m.fileName}
-                    onClick={
-                      editable
-                        ? () =>
-                            saveMaterials(
-                              data.materials.map((x) =>
-                                x.attachmentId === m.attachmentId
-                                  ? { ...x, used: !x.used }
-                                  : x,
-                              ),
-                            )
-                        : undefined
-                    }
-                  />
+                  {/* 切换按钮：空格、回车切换是否选用，左右方向键调整顺序（UI-139 第 7 批）；
+                      未选用用灰阶表示，角标和按钮保持原色 */}
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      thumbRefs.current[m.attachmentId] = el;
+                    }}
+                    aria-pressed={m.used}
+                    aria-label={`第 ${i + 1} 张：${m.fileName}，用于视频`}
+                    disabled={!editable}
+                    // 上一次保存还没回来时不响应，按住方向键也不连发：并发保存会让先回来的旧结果把顺序拉回去
+                    onClick={() => {
+                      if (busy !== 'materials') toggleUsed(m.attachmentId);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
+                        return;
+                      e.preventDefault();
+                      if (e.repeat || busy === 'materials') return;
+                      const to = e.key === 'ArrowLeft' ? i - 1 : i + 1;
+                      if (to < 0 || to >= data.materials.length) return;
+                      move(i, to);
+                      setMoved(`已移到第 ${to + 1} 张`);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      padding: 0,
+                      border: 'none',
+                      background: 'none',
+                      borderRadius: 6,
+                      cursor: editable ? 'pointer' : 'default',
+                    }}
+                  >
+                    {/* 灰阶和透明度只加在图上，按钮的焦点框保持主题色 */}
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        filter: m.used ? undefined : 'grayscale(1)',
+                        opacity: m.used ? 1 : 0.6,
+                      }}
+                    >
+                      <Thumb
+                        url={links[m.attachmentId]?.url}
+                        size={96}
+                        title={m.fileName}
+                      />
+                    </span>
+                  </button>
                   <span
+                    aria-hidden
                     style={{
                       position: 'absolute',
                       top: 6,
                       left: 6,
+                      // 角标盖在按钮上，点到角标也要能切换
+                      pointerEvents: 'none',
                       minWidth: 18,
                       height: 18,
                       borderRadius: 4,
@@ -611,16 +668,24 @@ const VideoTaskDetailPage: React.FC = () => {
                     {m.used ? usedIndex.get(m.attachmentId) : '—'}
                   </span>
                   {!m.used && (
+                    // 卡片底配次要色字，照片深浅都看得清，不写死白色
                     <span
+                      aria-hidden
                       style={{
                         position: 'absolute',
                         bottom: 6,
                         left: 6,
+                        pointerEvents: 'none',
+                        padding: '0 4px',
+                        borderRadius: 4,
                         fontSize: 12,
-                        color: '#fff',
+                        lineHeight: '18px',
+                        color: palette.sub,
+                        background: palette.card,
+                        border: `1px solid ${palette.hairline}`,
                       }}
                     >
-                      不用于视频
+                      未选用
                     </span>
                   )}
                   {m.fromShoot && <ShotTag />}
@@ -632,9 +697,12 @@ const VideoTaskDetailPage: React.FC = () => {
                       icon={<Trash2 size="1em" />}
                       style={{
                         position: 'absolute',
-                        top: 2,
-                        right: 2,
-                        color: '#fff',
+                        top: 4,
+                        right: 4,
+                        // 卡片底小圆配正文色图标，做法同播放标记，浅色商品图上也看得见
+                        color: palette.ink,
+                        background: palette.card,
+                        borderRadius: '50%',
                       }}
                       onClick={(e) => {
                         e.stopPropagation();

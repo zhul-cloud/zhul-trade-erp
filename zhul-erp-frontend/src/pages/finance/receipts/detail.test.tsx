@@ -63,10 +63,13 @@ it('估算汇率折出的人民币写「预计人民币 ≈」，按结汇的写
   expect(await screen.findByText('实收人民币')).toBeTruthy();
 });
 
-/** UI-139 第 6 批 C1：部分结汇时拆成已结汇（确定数）+ 未结汇（估算） */
-it('部分结汇时写「已结汇 CNY x + 未结汇 USD y ≈ CNY z」', async () => {
+/** UI-139 第 6 批 C1、第 7 批：部分结汇时按算式拆成已结汇（确定数）+ 未结汇（估算）≈ 预计人民币 */
+it('部分结汇时写「已结汇 CNY x + 未结汇 USD y（≈ CNY w）≈ 预计人民币 CNY z」', async () => {
+  const d = doc(1);
   (receiptDocApi.detail as jest.Mock).mockResolvedValue({
-    ...doc(1),
+    ...d,
+    // 后端：实收人民币 = 已结汇人民币 + 未结汇 × 估算汇率；未结汇人民币 = 实收人民币 − 已结汇人民币
+    receipt: { ...d.receipt, netAmountCny: 3788.8 },
     settlements: [
       {
         settlementId: 1,
@@ -85,10 +88,11 @@ it('部分结汇时写「已结汇 CNY x + 未结汇 USD y ≈ CNY z」', async 
       React.createElement(App, null, React.createElement(ReceiptDocDetail)),
     );
   });
-  expect((await screen.findAllByText('人民币')).length).toBeGreaterThan(0);
-  expect(screen.getAllByText('CNY 2,130.00').length).toBeGreaterThan(0);
-  expect(
-    screen.getAllByText(/\+ 未结汇 USD 232\.00 ≈ CNY 1,658\.80/).length,
-  ).toBeGreaterThan(0);
-  expect(screen.queryByText('预计人民币')).toBeNull();
+  const formula = (await screen.findByText('已结汇')).closest('[data-formula]');
+  expect(formula?.textContent).toMatch(
+    // 运算符：看到的符号 + 读屏念的中文
+    /^已结汇CNY 2,130\.00\+加未结汇USD 232\.00≈ CNY 1,658\.80≈约等于预计人民币.*CNY 3,788\.80$/,
+  );
+  // 结论是估算：名称旁有口径说明
+  expect(screen.getByRole('button', { name: '预计人民币说明' })).toBeTruthy();
 });

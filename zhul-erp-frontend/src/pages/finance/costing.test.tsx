@@ -223,7 +223,12 @@ it('库存月结：没有按钮权限只能查看', async () => {
   expect(screen.queryByRole('button', { name: '更多' })).toBeNull();
   expect(screen.queryByText('操作')).toBeNull();
   // 汇总按算式排：表头带 + − =
-  for (const t of ['+ 本月入库', '− 本月出库', '+ 在库调整', '= 期末库存金额'])
+  for (const t of [
+    '+ 本月入库',
+    '− 本月出库',
+    '+ 在库成本调整',
+    '= 期末库存金额',
+  ])
     expect(screen.getAllByText(t).length).toBeGreaterThan(0);
 });
 

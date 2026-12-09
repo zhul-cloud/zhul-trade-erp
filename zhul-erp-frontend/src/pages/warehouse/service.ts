@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 import { fileUrl } from '@/utils/fileLink';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
@@ -8,6 +9,8 @@ export { readBizError } from '@/pages/crm/opportunity/service';
 export interface PageResult<T> {
   total: number;
   records: T[];
+  /** 各状态的条数（带状态下拉的列表才有，按除状态外的同一组条件计，UI-139 第 7 批） */
+  statusCounts?: StatusCounts;
 }
 
 export interface Audit {

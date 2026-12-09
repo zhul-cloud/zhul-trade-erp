@@ -201,6 +201,7 @@ const CustomerInquiryPage: React.FC = () => {
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
   const [newOpen, setNewOpen] = useState(false);
   const [presetCustomer, setPresetCustomer] = useState<number>();
+  const [presetContent, setPresetContent] = useState<string>();
   const [busyId, setBusyId] = useState<number>();
   const [viewing, setViewing] = useState<CustomerInquiry>();
   const canQuote = !!(useAccess() as Record<string, boolean>).quotationList;
@@ -286,15 +287,29 @@ const CustomerInquiryPage: React.FC = () => {
         setOwners(res.map((u) => ({ value: u.id, label: u.name })));
       })
       .catch(() => setOwners([]));
-    // 从商机查重提示跳过来（?newForCustomer=客户ID）：直接打开新建弹窗并选好客户
-    const preset = Number(searchParams.get('newForCustomer'));
-    if (preset) {
-      setPresetCustomer(preset);
-      setNewOpen(true);
-      searchParams.delete('newForCustomer');
-      setSearchParams(searchParams, { replace: true });
-    }
   }, []);
+
+  // 从别处带着新建意图跳过来，直接打开新建弹窗：商机查重提示带 ?newForCustomer=客户ID（选好客户），
+  // 询价记录按型号搜不到带 ?newContent=品牌 型号（填进询盘内容，UI-139 第 7 批）。
+  // 按参数监听，标签页已打开时再跳过来也生效
+  const presetParam = searchParams.get('newForCustomer');
+  const contentParam = searchParams.get('newContent');
+  useEffect(() => {
+    if (!presetParam && !contentParam) return;
+    setPresetCustomer(Number(presetParam) || undefined);
+    setPresetContent(contentParam || undefined);
+    setNewOpen(true);
+    searchParams.delete('newForCustomer');
+    searchParams.delete('newContent');
+    setSearchParams(searchParams, { replace: true });
+  }, [presetParam, contentParam]);
+
+  /** 页头和空态的「新建」：不带上一次跳转预选的客户和内容 */
+  const openNew = () => {
+    setPresetCustomer(undefined);
+    setPresetContent(undefined);
+    setNewOpen(true);
+  };
 
   const applyFilters = () => {
     setPage(1);
@@ -398,7 +413,7 @@ const CustomerInquiryPage: React.FC = () => {
       width: 190,
       render: (_, r) => {
         if (r.status === STATUS.PARSE_FAILED)
-          return sub('AI 没有返回结果', palette.red);
+          return sub('AI 没有返回结果', palette.redInk);
         if (r.status === STATUS.PENDING_PARSE) return sub('等待解析或手动录入');
         if (r.status === STATUS.PARSING) return sub('解析完成后显示');
         if (r.status === STATUS.PENDING_CONFIRM)
@@ -645,14 +660,7 @@ const CustomerInquiryPage: React.FC = () => {
     <div>
       <PageHeader
         extra={
-          <Button
-            type="primary"
-            icon={<Plus size={18} />}
-            onClick={() => {
-              setPresetCustomer(undefined);
-              setNewOpen(true);
-            }}
-          >
+          <Button type="primary" icon={<Plus size={18} />} onClick={openNew}>
             新建询盘单
           </Button>
         }
@@ -752,7 +760,7 @@ const CustomerInquiryPage: React.FC = () => {
             title="还没有询盘单"
             description="把客户发来的文字、截图或 Excel 交给 AI 解析，几十秒就能拆好给采购。"
             actionText="新建询盘单"
-            onAction={() => setNewOpen(true)}
+            onAction={openNew}
           />
         </MainCard>
       ) : (
@@ -830,6 +838,7 @@ const CustomerInquiryPage: React.FC = () => {
       <NewInquiryModal
         open={newOpen}
         presetCustomerId={presetCustomer}
+        presetContent={presetContent}
         onClose={() => setNewOpen(false)}
         onCreated={async (created, startParse) => {
           setNewOpen(false);

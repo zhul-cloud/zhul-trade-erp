@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 
 export interface PositionItem {
   id: number;
@@ -24,7 +25,13 @@ export async function getPositionList(params: {
   pageSize?: number;
   name?: string;
   status?: number;
-}): Promise<{ data: PositionItem[]; total: number; success: boolean }> {
+}): Promise<{
+  data: PositionItem[];
+  total: number;
+  success: boolean;
+  /** 各状态的条数，按除状态外的同一组条件计（UI-139 第 7 批） */
+  statusCounts?: StatusCounts;
+}> {
   const res = await request('/api/v1/system/positions', {
     method: 'GET',
     params: {
@@ -37,6 +44,7 @@ export async function getPositionList(params: {
   return {
     data: res.data?.records ?? [],
     total: res.data?.total ?? 0,
+    statusCounts: res.data?.statusCounts,
     success: true,
   };
 }

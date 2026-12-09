@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.framework.security.PermissionChecker;
 import com.zhul.erp.framework.security.SecurityUtils;
 import com.zhul.erp.modules.attachment.dto.AttachmentVO;
@@ -729,10 +730,21 @@ public class ReimbursementService {
     public PageResult<ReimbursementVO> page(ReimbursementQuery q) {
         int size = q.getPageSize() == null ? 20 : Math.min(Math.max(q.getPageSize(), 1), MAX_PAGE_SIZE);
         int page = q.getPage() == null ? 1 : Math.max(q.getPage(), 1);
-        LambdaQueryWrapper<ReimbursementDO> w = scoped();
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(reimbursementMapper, filtered(q), ReimbursementDO::getStatus);
+        LambdaQueryWrapper<ReimbursementDO> w = filtered(q);
         if (q.getStatus() != null) {
             w.eq(ReimbursementDO::getStatus, q.getStatus());
         }
+        w.orderByDesc(ReimbursementDO::getUpdateTime).orderByDesc(ReimbursementDO::getId);
+        Page<ReimbursementDO> p = reimbursementMapper.selectPage(new Page<>(page, size), w);
+        return PageResult.of(p.getTotal(), p.getRecords().stream().map(r -> toVo(r, false)).toList())
+                .withStatusCounts(counts);
+    }
+
+    /** 报销单列表除状态外的条件（列表与状态数量共用） */
+    private LambdaQueryWrapper<ReimbursementDO> filtered(ReimbursementQuery q) {
+        LambdaQueryWrapper<ReimbursementDO> w = scoped();
         if (q.getApplicantId() != null) {
             w.eq(ReimbursementDO::getApplicantId, q.getApplicantId());
         }
@@ -746,9 +758,7 @@ public class ReimbursementService {
         if (q.getDateTo() != null) {
             w.lt(ReimbursementDO::getSubmittedAt, q.getDateTo().plusDays(1).atStartOfDay());
         }
-        w.orderByDesc(ReimbursementDO::getUpdateTime).orderByDesc(ReimbursementDO::getId);
-        Page<ReimbursementDO> p = reimbursementMapper.selectPage(new Page<>(page, size), w);
-        return PageResult.of(p.getTotal(), p.getRecords().stream().map(r -> toVo(r, false)).toList());
+        return w;
     }
 
     /** 待付款合计（数据范围内） */

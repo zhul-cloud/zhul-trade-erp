@@ -13,7 +13,7 @@ import { useAppTheme } from '@/theme/AppTheme';
  */
 export const CellAlert: React.FC<{
   tone?: 'warning' | 'error';
-  /** 悬停提示（补充原因） */
+  /** 悬停提示（补充原因）。只放补充说明，数量、金额这类数据要直接显示，键盘和触屏看不到悬停 */
   title?: string;
   children: React.ReactNode;
 }> = ({ tone = 'warning', title, children }) => {

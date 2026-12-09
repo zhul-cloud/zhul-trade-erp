@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.logistics.constants.LogisticsConstants;
 import com.zhul.erp.modules.logistics.dto.ForwarderCountsVO;
 import com.zhul.erp.modules.logistics.dto.ForwarderPageQuery;
@@ -59,22 +60,31 @@ public class ForwarderService {
     public PageResult<ForwarderRowVO> page(ForwarderPageQuery q) {
         int size = q.getPageSize() == null ? 20 : Math.min(Math.max(q.getPageSize(), 1), MAX_PAGE_SIZE);
         int page = q.getPage() == null ? 1 : Math.max(q.getPage(), 1);
-        LambdaQueryWrapper<SupplierDO> w = base();
+        List<Long> placeholders = support.placeholderForwarders();
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(supplierMapper, filtered(q, placeholders), SupplierDO::getStatus);
+        LambdaQueryWrapper<SupplierDO> w = filtered(q, placeholders)
+                .eq(q.getStatus() != null, SupplierDO::getStatus, q.getStatus());
+        w.orderByDesc(SupplierDO::getUpdateTime).orderByDesc(SupplierDO::getId);
+        Page<SupplierDO> p = supplierMapper.selectPage(new Page<>(page, size), w);
+        return PageResult.of(p.getTotal(), rows(p.getRecords())).withStatusCounts(counts);
+    }
+
+    /** 货代列表除状态外的条件（列表与状态数量共用） */
+    private static LambdaQueryWrapper<SupplierDO> filtered(ForwarderPageQuery q, List<Long> placeholders) {
+        LambdaQueryWrapper<SupplierDO> w = base(placeholders);
         if ("company".equals(q.getOwner())) {
             w.isNull(SupplierDO::getCustomerId);
         } else if ("customer".equals(q.getOwner())) {
             w.isNotNull(SupplierDO::getCustomerId);
         }
-        w.eq(q.getCustomerId() != null, SupplierDO::getCustomerId, q.getCustomerId())
-                .eq(q.getStatus() != null, SupplierDO::getStatus, q.getStatus());
+        w.eq(q.getCustomerId() != null, SupplierDO::getCustomerId, q.getCustomerId());
         if (StringUtils.hasText(q.getKeyword())) {
             String k = q.getKeyword().trim();
             w.and(x -> x.like(SupplierDO::getName, k).or().like(SupplierDO::getShortName, k)
                     .or().like(SupplierDO::getContactName, k).or().like(SupplierDO::getContactPhone, k));
         }
-        w.orderByDesc(SupplierDO::getUpdateTime).orderByDesc(SupplierDO::getId);
-        Page<SupplierDO> p = supplierMapper.selectPage(new Page<>(page, size), w);
-        return PageResult.of(p.getTotal(), rows(p.getRecords()));
+        return w;
     }
 
     /** 页签上的数量：全部、公司货代、客户指定 */

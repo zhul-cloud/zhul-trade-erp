@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static com.zhul.erp.support.TestDates.today;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -171,6 +172,13 @@ class OperatingReportContractTest extends SalesContractSupport {
         money(net.toPlainString(), now.path("net"));
         money(new BigDecimal("7777").multiply(BigDecimal.valueOf(month)).add(new BigDecimal("24000")).toPlainString(),
                 report.path("total").path("opexTotal"));
+        // 页头按算式排（UI-139 第 7 批 C1）：每月和全年都满足 销售毛利 - 退款 + 其他收入 - 运营成本 = 预计盈亏
+        Consumer<JsonNode> formula = r -> assertEquals(0, r.path("profit").decimalValue()
+                .subtract(r.path("refund").decimalValue()).add(r.path("otherIncome").decimalValue())
+                .subtract(r.path("opexTotal").decimalValue()).compareTo(r.path("net").decimalValue()),
+                r.path("label").asText() + " 的预计盈亏与算式不符");
+        report.path("rows").forEach(formula);
+        formula.accept(report.path("total"));
         assertTrue(report.path("categories").toString().contains("人员工资"));
         assertTrue(!report.path("categories").toString().contains("订单费用"), "订单费用不是运营成本类别");
 

@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
-import { usePageSize, usePagination } from './pageSize';
+import { createElement } from 'react';
+import { PAGER_STYLE, usePageSize, usePagination } from './pageSize';
 
 jest.mock('@umijs/max', () => ({
   useLocation: () => ({ pathname: '/product/brands' }),
@@ -52,5 +53,22 @@ describe('usePagination', () => {
   it('只有一页时隐藏分页', () => {
     const { result } = renderHook(() => usePagination(20, '', 8));
     expect(result.current.hideOnSinglePage).toBe(true);
+  });
+});
+
+describe('PAGER_STYLE 上一页、下一页的读屏名（UI-139 第 7 批）', () => {
+  it('prev、next 补中文 aria-label，页码原样返回', () => {
+    const btn = createElement('button', { type: 'button' }, 'icon');
+    const label = (type: string) =>
+      (
+        PAGER_STYLE.itemRender(1, type, btn) as {
+          props: Record<string, unknown>;
+        }
+      ).props['aria-label'];
+    expect(label('prev')).toBe('上一页');
+    expect(label('next')).toBe('下一页');
+    expect(label('jump-prev')).toBe('向前 5 页');
+    expect(label('jump-next')).toBe('向后 5 页');
+    expect(PAGER_STYLE.itemRender(3, 'page', btn)).toBe(btn);
   });
 });

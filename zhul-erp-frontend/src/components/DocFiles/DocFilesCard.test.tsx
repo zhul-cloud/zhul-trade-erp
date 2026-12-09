@@ -242,3 +242,38 @@ it('取到的文件显示不出来（文件缺失、格式坏了）也显示「�
   });
   expect(screen.getByText('无法预览')).toBeTruthy();
 });
+
+/** UI-139 第 7 批：其他收入的「说明」必填，卡片用同一个叫法，清空时保存置灰 */
+it('remarkLabel 与 remarkRequired：用单据自己的叫法，清空不能保存', () => {
+  const onRemark = jest.fn().mockResolvedValue(undefined);
+  render(
+    h(
+      App,
+      null,
+      h(
+        PaneContext.Provider,
+        { value: { entryKey: 'e1', active: true } },
+        h(DocFilesCard, {
+          remark: '信保返点',
+          remarkLabel: '说明',
+          remarkRequired: true,
+          editable: true,
+          onRemark,
+          onChanged: () => {},
+        }),
+      ),
+    ),
+  );
+  // 没有附件组时标题只写叫法本身（develop 的规则），有附件组时为「说明与附件」
+  expect(screen.getByText('说明', { selector: 'b' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '编辑说明' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '说明' }), {
+    target: { value: '  ' },
+  });
+  expect(screen.getByText('请填写说明')).toBeTruthy();
+  const save = screen.getByRole('button', {
+    name: '保 存',
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  expect(onRemark).not.toHaveBeenCalled();
+});

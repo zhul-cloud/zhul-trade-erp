@@ -95,7 +95,8 @@ export const IncomeModal: React.FC<{
     {
       category: !category && '请选择类别',
       amount: !amount && '请填写金额',
-      remark: !remark.trim() && '请填写说明',
+      // 修改时说明在详情卡片里改，弹窗不显示这个字段，也不在这里校验（否则原说明为空时点保存没有反应）
+      remark: !editing && !remark.trim() && '请填写说明',
     },
     open,
   );
@@ -194,17 +195,20 @@ export const IncomeModal: React.FC<{
             />
           </div>
         )}
-        <div>
-          {label('说明')}
-          <Input
-            status={errs.status('remark')}
-            maxLength={500}
-            placeholder="如 信保 9 月返点"
-            value={remark}
-            onChange={(e) => setRemark(e.target.value)}
-          />
-          {errs.error('remark')}
-        </div>
+        {/* 修改时说明只在详情页「说明与附件」卡里改，一个字段一个入口（UI-139 第 7 批） */}
+        {!editing && (
+          <div>
+            {label('说明')}
+            <Input
+              status={errs.status('remark')}
+              maxLength={500}
+              placeholder="如 信保 9 月返点"
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+            />
+            {errs.error('remark')}
+          </div>
+        )}
         {editing ? (
           <div style={{ fontSize: 12, color: palette.mute }}>
             日期与金额不能修改，录错请作废后重新登记

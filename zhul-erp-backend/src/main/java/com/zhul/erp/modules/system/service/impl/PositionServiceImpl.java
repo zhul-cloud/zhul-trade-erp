@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.system.dto.PositionDeleteCheckVO;
 import com.zhul.erp.modules.system.dto.PositionVO;
@@ -22,6 +23,7 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -37,10 +39,9 @@ public class PositionServiceImpl implements PositionService {
 
     @Override
     public PageResult<PositionVO> listAll(int page, int pageSize, String name, Integer status) {
-        LambdaQueryWrapper<PositionDO> wrapper = activeWrapper();
-        if (StringUtils.hasText(name)) {
-            wrapper.like(PositionDO::getName, name);
-        }
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(positionMapper, filtered(name), PositionDO::getStatus);
+        LambdaQueryWrapper<PositionDO> wrapper = filtered(name);
         if (status != null) {
             wrapper.eq(PositionDO::getStatus, status);
         }
@@ -48,7 +49,16 @@ public class PositionServiceImpl implements PositionService {
 
         Page<PositionDO> pageParam = new Page<>(page, pageSize);
         Page<PositionDO> result = positionMapper.selectPage(pageParam, wrapper);
-        return PageResult.of(result.getTotal(), toVoList(result.getRecords()));
+        return PageResult.of(result.getTotal(), toVoList(result.getRecords())).withStatusCounts(counts);
+    }
+
+    /** 岗位列表除状态外的条件（列表与状态数量共用） */
+    private LambdaQueryWrapper<PositionDO> filtered(String name) {
+        LambdaQueryWrapper<PositionDO> wrapper = activeWrapper();
+        if (StringUtils.hasText(name)) {
+            wrapper.like(PositionDO::getName, name);
+        }
+        return wrapper;
     }
 
     @Override

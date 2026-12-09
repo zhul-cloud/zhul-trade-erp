@@ -416,7 +416,7 @@ export const forwarderApi = {
       customerId ? { customerId } : undefined,
     ),
   page: (q: ForwarderQuery) =>
-    get<{ total: number; records: ForwarderRow[] }>(`${L}/forwarders/page`, q),
+    get<PageResult<ForwarderRow>>(`${L}/forwarders/page`, q),
   counts: () =>
     get<{ all: number; company: number; customer: number }>(
       `${L}/forwarders/counts`,

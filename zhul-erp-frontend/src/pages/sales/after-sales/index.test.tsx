@@ -31,7 +31,7 @@ jest.mock('./dialogs', () => ({
 }));
 jest.mock('./service', () => ({
   ...jest.requireActual('./service'),
-  afterSalesApi: { page: jest.fn(), counts: jest.fn() },
+  afterSalesApi: { page: jest.fn(), counts: jest.fn(), dueCount: jest.fn() },
 }));
 
 beforeEach(() => {
@@ -48,6 +48,10 @@ beforeEach(() => {
     dueSoon: 1,
     closedThisMonth: 4,
   });
+  // 快捷筛选的数量按当前条件取：逾期 2，逾期或快到期 3
+  (afterSalesApi.dueCount as jest.Mock).mockImplementation(
+    (q: { overdue?: boolean }) => Promise.resolve(q.overdue ? 2 : 3),
+  );
 });
 
 const lastQuery = () => {
@@ -131,6 +135,42 @@ it('两个快捷筛选互斥，打开时状态放开；数量为逾期加快到�
   await waitFor(() => expect(lastQuery()).toMatchObject({ dueSoon: true }));
   expect(lastQuery().overdue).toBeUndefined();
   expect(overdue.getAttribute('aria-pressed')).toBe('false');
+});
+
+it('快捷筛选的数量跟当前条件走（不带状态），帮助写口径', async () => {
+  render(React.createElement(App, null, React.createElement(AfterSalesPage)));
+  await screen.findByRole('button', { name: '需要更新客户 2' });
+  fireEvent.change(screen.getByLabelText('关键词'), {
+    target: { value: 'AS-1' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+  await waitFor(() =>
+    expect(afterSalesApi.dueCount).toHaveBeenCalledWith({
+      keyword: 'AS-1',
+      customerId: undefined,
+      levelCode: undefined,
+      reasonCode: undefined,
+      ownerId: undefined,
+      overdue: true,
+    }),
+  );
+  const calls = (afterSalesApi.dueCount as jest.Mock).mock.calls;
+  expect(calls.every(([q]) => q.status == null && q.statuses == null)).toBe(
+    true,
+  );
+  expect(screen.getByRole('button', { name: '快捷筛选说明' })).toBeTruthy();
+});
+
+/** 第 7 批复审：数量只跟除状态外的条件走，切快捷筛选（会放开状态）不重取 */
+it('切快捷筛选不重取快捷筛选的数量', async () => {
+  render(React.createElement(App, null, React.createElement(AfterSalesPage)));
+  const overdue = await screen.findByRole('button', {
+    name: '需要更新客户 2',
+  });
+  const before = (afterSalesApi.dueCount as jest.Mock).mock.calls.length;
+  fireEvent.click(overdue);
+  await waitFor(() => expect(lastQuery()).toMatchObject({ overdue: true }));
+  expect((afterSalesApi.dueCount as jest.Mock).mock.calls.length).toBe(before);
 });
 
 /** UI-139 第 4 批：默认看未结案（处理中 + 待客户确认），逾期的待客户确认单不再被默认视图漏掉 */

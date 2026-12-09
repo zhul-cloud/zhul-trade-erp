@@ -3,6 +3,7 @@ package com.zhul.erp.modules.purchase.purchasereturn.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.modules.aftersales.constants.AfterSalesConstants;
 import com.zhul.erp.modules.aftersales.entity.AfterSalesDO;
@@ -714,15 +715,17 @@ public class PurchaseReturnService {
     // ---------------------------------------------------------------- 查看
 
     public PageResult<PurchaseReturnVO> page(PurchaseReturnQuery q) {
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> counts = StatusCounts.of(mapper, pageWrapper(q, false), PurchaseReturnDO::getStatus);
         LambdaQueryWrapper<PurchaseReturnDO> w = pageWrapper(q);
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = mapper.selectCount(w);
         if (total == 0) {
-            return PageResult.of(0L, List.of());
+            return PageResult.<PurchaseReturnVO>of(0L, List.of()).withStatusCounts(counts);
         }
         w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toVos(mapper.selectList(w), false));
+        return PageResult.of(total, toVos(mapper.selectList(w), false)).withStatusCounts(counts);
     }
 
     /** 符合列表条件的张数（含数据权限），口径同 page */
@@ -731,8 +734,13 @@ public class PurchaseReturnService {
     }
 
     private LambdaQueryWrapper<PurchaseReturnDO> pageWrapper(PurchaseReturnQuery q) {
+        return pageWrapper(q, true);
+    }
+
+    /** withStatus 为假时不带状态条件（状态下拉的数量用） */
+    private LambdaQueryWrapper<PurchaseReturnDO> pageWrapper(PurchaseReturnQuery q, boolean withStatus) {
         LambdaQueryWrapper<PurchaseReturnDO> w = scoped();
-        if (q.getStatus() != null) {
+        if (withStatus && q.getStatus() != null) {
             w.eq(PurchaseReturnDO::getStatus, q.getStatus());
         }
         if (q.getSupplierId() != null) {

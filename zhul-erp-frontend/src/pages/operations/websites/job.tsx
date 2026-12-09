@@ -724,12 +724,12 @@ const CompareView: React.FC<{
     {
       title: '站点现值',
       dataIndex: 'site',
-      render: (v) => valueCell(v, palette.red),
+      render: (v) => valueCell(v, palette.redInk),
     },
     {
       title: 'ERP 生成值',
       dataIndex: 'erp',
-      render: (v) => valueCell(v, palette.green),
+      render: (v) => valueCell(v, palette.greenInk),
     },
     {
       title: '处理',

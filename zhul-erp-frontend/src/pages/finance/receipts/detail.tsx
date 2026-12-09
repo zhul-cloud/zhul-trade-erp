@@ -15,6 +15,7 @@ import {
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { tableEmpty } from '@/components/EmptyState';
+import Formula from '@/components/Formula';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -43,6 +44,10 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
 /** 折出来的人民币还不是确定数的汇率来源：系统汇率、估算（按结汇、实际入账反算等为确定数） */
 const ESTIMATED_RATE = new Set([1, 3]);
+
+/** 未结汇部分的估算口径（后端 FxRates.estimate：同事业部、同币种最近一张有效结汇单的汇率，没有时取系统汇率） */
+const ESTIMATE_HELP =
+  '未结汇部分按同事业部、同币种最近一张结汇单的汇率估算，没有结汇单时按系统汇率；结汇后以结汇单为准';
 
 const RATE_SOURCE: Record<number, string> = {
   1: '系统汇率',
@@ -165,20 +170,40 @@ const ReceiptDocDetail: React.FC = () => {
                 label: '汇率',
                 value: `${formatRate(r.exchangeRate)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
               },
-              // 部分结汇：拆成「已结汇 CNY x + 未结汇 USD y ≈ CNY z」，已结汇是确定数、未结汇仍是估算（UI-139 第 6 批 C1）
+              // 部分结汇：拆成「已结汇 CNY x + 未结汇 USD y（≈ CNY w）≈ 预计人民币 CNY z」，已结汇是确定数、未结汇仍是估算（UI-139 第 6 批 C1）。
+              // 用公共算式组件（第 7 批）：z 取后端实收人民币，w 取后端未结汇人民币（= z − 已结汇人民币），所以 x + w = z 精确成立；
+              // 结论是估算，用「≈」、次要色不加粗。估算口径取自后端 FxRates.estimate
               partlySettled
                 ? {
                     label: '人民币',
                     value: (
-                      <span>
-                        已结汇 <b>{formatAmount(settledCny, 'CNY')}</b>
-                        <span style={{ color: palette.sub }}>
-                          {' '}
-                          + 未结汇 {formatAmount(d.unsettledAmount, cur)}
-                          {d.unsettledAmountCny != null &&
-                            ` ≈ ${formatAmount(d.unsettledAmountCny, 'CNY')}`}
-                        </span>
-                      </span>
+                      <Formula
+                        items={[
+                          {
+                            label: '已结汇',
+                            value: settledCny,
+                            currency: 'CNY',
+                          },
+                          {
+                            op: '+',
+                            label: '未结汇',
+                            value: d.unsettledAmount,
+                            currency: cur,
+                            sub:
+                              d.unsettledAmountCny != null
+                                ? `≈ ${formatAmount(d.unsettledAmountCny, 'CNY')}`
+                                : undefined,
+                          },
+                          {
+                            op: '≈',
+                            label: '预计人民币',
+                            value: r.netAmountCny,
+                            currency: 'CNY',
+                            estimate: true,
+                            help: ESTIMATE_HELP,
+                          },
+                        ]}
+                      />
                     ),
                   }
                 : // 按系统汇率、估算汇率折的还不是确定数：叫「预计人民币」、前加 ≈、不加粗，结汇后以结汇单为准（UI-139 第 6 批 C1）

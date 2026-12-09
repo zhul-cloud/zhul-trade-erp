@@ -180,14 +180,19 @@ const WarehousesPage: React.FC = () => {
   useOnReactivate(load);
 
   const kw = filters.keyword?.trim().toLowerCase();
-  const rows = (list ?? []).filter(
+  /** 除状态外的条件都满足的仓库：状态下拉的数量按它数（一次取全的短列表，前端数即可，UI-139 第 7 批） */
+  const matched = (list ?? []).filter(
     (w) =>
       (!kw ||
         w.name.toLowerCase().includes(kw) ||
         w.code.toLowerCase().includes(kw)) &&
-      (filters.type == null || w.type === filters.type) &&
-      (filters.status == null || w.status === filters.status),
+      (filters.type == null || w.type === filters.type),
   );
+  const rows = matched.filter(
+    (w) => filters.status == null || w.status === filters.status,
+  );
+  const countOf = (status: number) =>
+    matched.filter((w) => w.status === status).length;
 
   const columns: TableColumnsType<InvWarehouse> = [
     {
@@ -331,8 +336,8 @@ const WarehousesPage: React.FC = () => {
           <Form.Item name="status" noStyle>
             <StatusSelect<number>
               options={[
-                { value: 1, label: '启用' },
-                { value: 0, label: '已停用' },
+                { value: 1, label: '启用', count: countOf(1) },
+                { value: 0, label: '已停用', count: countOf(0) },
               ]}
             />
           </Form.Item>

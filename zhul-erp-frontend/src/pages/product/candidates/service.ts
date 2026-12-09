@@ -48,8 +48,13 @@ export interface Candidate {
   /** 1-询盘出现、2-采购问到有货、3-已成交 */
   level: number;
   levelName: string;
+  /** 询盘次数、成交次数（订单数）、历史单据条数；租户只统计本公司 */
   inquiryCount: number;
   dealCount: number;
+  historyCount?: number;
+  /** 导入、手动来源条数（不带询盘型号，可信度按「询盘出现」算） */
+  importCount?: number;
+  manualCount?: number;
   firstSeenAt?: string;
   lastSeenAt?: string;
   productId?: number | null;

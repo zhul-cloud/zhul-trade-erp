@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 import type { Attachment, DocLog, DocRef } from '@/pages/warehouse/service';
 
 /** 财务管理 → 兼职结算（openspec part-time-sourcing-settlement） */
@@ -137,7 +138,13 @@ export const ptApi = {
     payTo?: string;
     page: number;
     pageSize: number;
-  }) => get<{ total: number; records: PtSettlement[] }>(PT, q),
+  }) =>
+    get<{
+      total: number;
+      records: PtSettlement[];
+      /** 各状态的条数，按除状态外的同一组条件计（UI-139 第 7 批） */
+      statusCounts?: StatusCounts;
+    }>(PT, q),
   detail: (id: number) => get<PtSettlement>(`${PT}/${id}`),
   voidSettlement: (id: number, reason: string) =>
     send<PtSettlement>(`${PT}/${id}/void`, { reason }),

@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 import type { DocLog } from '@/pages/sales/after-sales/service';
 import { PATHS as SALES_PATHS } from '@/pages/sales/components';
 import type { Attachment } from '@/pages/warehouse/service';
@@ -138,8 +139,12 @@ export interface CompleteBody {
 
 export const purchaseReturnApi = {
   page: (q: PurchaseReturnQuery) =>
-    send<{ total: number; records: PurchaseReturn[] }>('POST', `${PR}/page`, q),
-  counts: () => get<{ pending: number; shipped: number }>(`${PR}/counts`),
+    send<{
+      total: number;
+      records: PurchaseReturn[];
+      /** 各状态的条数，按除状态外的同一组条件计（UI-139 第 7 批） */
+      statusCounts?: StatusCounts;
+    }>('POST', `${PR}/page`, q),
   detail: (id: number) => get<PurchaseReturn>(`${PR}/${id}`),
   ofOrder: (poId: number) => get<PurchaseReturn[]>(`${PR}/of-order/${poId}`),
   quantities: (id: number, items: { itemId: number; quantity: number }[]) =>

@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 import type { Attachment, DocLog, DocRef } from '@/pages/warehouse/service';
 import type { FileRef, Payment } from '../payables/service';
 
@@ -141,7 +142,12 @@ export const reimburseApi = {
   submit: (items: { sourceType: number; sourceId: number }[]) =>
     send<Reimbursement[]>('POST', BX, { items }),
   page: (q: ReimbursementQuery) =>
-    get<{ total: number; records: Reimbursement[] }>(BX, q),
+    get<{
+      total: number;
+      records: Reimbursement[];
+      /** 各状态的条数，按除状态外的同一组条件计（UI-139 第 7 批） */
+      statusCounts?: StatusCounts;
+    }>(BX, q),
   pendingTotal: () => get<number>(`${BX}/pending-total`),
   detail: (id: number) => get<Reimbursement>(`${BX}/${id}`),
   withdraw: (id: number, reason: string) =>

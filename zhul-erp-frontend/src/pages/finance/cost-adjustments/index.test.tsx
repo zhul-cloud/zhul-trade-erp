@@ -118,3 +118,31 @@ it('选了所属月份按这个月查，改日期范围清掉月份', async () =
     dateTo: dayjs().format('YYYY-MM-DD'),
   });
 });
+
+/** UI-139 第 7 批复审：拆分三列默认收起，调整合计第二行写调到了哪里，只列非 0 项 */
+it('调整合计第二行写拆分，只列非 0 项', async () => {
+  (costAdjustApi.page as jest.Mock).mockResolvedValue({
+    total: 1,
+    records: [
+      {
+        id: 1,
+        adjustNo: 'CA10001',
+        adjustDate: dayjs().format('YYYY-MM-DD'),
+        periodMonth: dayjs().format('YYYY-MM'),
+        reason: 1,
+        reasonName: '采购价调整',
+        batchCount: 1,
+        firstModel: 'HG-SN52',
+        stockAmount: 3.5,
+        cogsAmount: -1.2,
+        otherAmount: 0,
+        totalAmount: 2.3,
+      },
+    ],
+  });
+  render(
+    React.createElement(App, null, React.createElement(CostAdjustmentsPage)),
+  );
+  expect(await screen.findByText('在库 +3.50 · 销售 -1.20')).toBeTruthy();
+  expect(screen.queryByText(/其他 /)).toBeNull();
+});

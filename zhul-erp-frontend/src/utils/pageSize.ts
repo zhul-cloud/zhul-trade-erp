@@ -1,5 +1,6 @@
 import { useLocation } from '@umijs/max';
-import { useCallback, useState } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { cloneElement, isValidElement, useCallback, useState } from 'react';
 
 const KEY_PREFIX = 'zhul:pageSize:';
 
@@ -40,6 +41,13 @@ export const usePageSize = (
   return [size, update];
 };
 
+const PAGER_LABELS: Record<string, string> = {
+  prev: '上一页',
+  next: '下一页',
+  'jump-prev': '向前 5 页',
+  'jump-next': '向后 5 页',
+};
+
 /**
  * 分页的统一外观（规范「组件标准 · 分页」）：「每页 20 条」、页码多时显示跳页、分页里不重复总数。
  * 自己管理页码的列表写 `pagination={{ ...PAGER_STYLE, current, pageSize, total, onChange }}`，放在最前面，页面自己的设置可覆盖。
@@ -50,6 +58,13 @@ export const PAGER_STYLE = {
   // 总数只写在主卡左上角：ProTable 没传 showTotal 时会自己加「第 1-20 条/总共 N 条」，这里明确不显示
   showTotal: () => null,
   locale: { items_per_page: '条' },
+  // 上一页、下一页、前后跳 5 页只有图标，读屏会念图标名「left / double-left」，补中文名（UI-139 第 7 批）
+  itemRender: (_: number, type: string, el: ReactNode) =>
+    type in PAGER_LABELS && isValidElement(el)
+      ? cloneElement(el as ReactElement<{ 'aria-label'?: string }>, {
+          'aria-label': PAGER_LABELS[type],
+        })
+      : el,
 } as const;
 
 /**

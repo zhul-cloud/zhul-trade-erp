@@ -84,7 +84,28 @@ export const PoStatusCell: React.FC<{ row: PoListItem }> = ({ row: r }) => {
             : '在途',
         )}
       {(r.shipProgress === 'UNSHIPPED' || r.shipProgress === 'PARTIAL') &&
-        sub(palette.mute, `已发 ${r.shippedQty ?? 0} / ${r.totalQty ?? 0} 件`)}
+        (r.overdueDays ? (
+          // 逾期未发：第二行接「逾期 N 天」，一眼看出哪单逾期、逾期多久（UI-139 第 7 批，C11 并到被解释的列第二行）。
+          // 件数压短成「已发 x/y」（不逾期的行同一写法）：三位数件数加两位数逾期天数约 150，
+          // 放得进状态列（采购订单 186、供应商往来 190，去掉内边距 162 以上）；更长时换行，不溢出到右边的列
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              columnGap: 8,
+              fontSize: 12,
+              color: palette.mute,
+            }}
+          >
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+              已发 {r.shippedQty ?? 0}/{r.totalQty ?? 0}
+            </span>
+            <CellAlert tone="error">逾期 {r.overdueDays} 天</CellAlert>
+          </div>
+        ) : (
+          sub(palette.mute, `已发 ${r.shippedQty ?? 0}/${r.totalQty ?? 0}`)
+        ))}
     </div>
   );
 };

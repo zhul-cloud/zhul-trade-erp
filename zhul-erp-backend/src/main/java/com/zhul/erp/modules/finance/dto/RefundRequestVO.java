@@ -48,6 +48,10 @@ public class RefundRequestVO {
     private String rejectReason;
     private Long refundId;
     private String refundNo;
+    /** 详情且申请还没处理完时：同订单已有的其他有效退款单（不含本申请生成的），用于提示重复退款 */
+    private java.util.List<RefundBriefVO> otherRefunds;
+    /** 详情且申请还没处理完时：同订单其他进行中的退款申请 */
+    private java.util.List<RefundBriefVO> otherRequests;
     private LocalDateTime createTime;
     private String createBy;
     private LocalDateTime updateTime;
