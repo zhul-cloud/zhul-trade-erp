@@ -94,7 +94,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+      # Maven 依赖缓存带回退键：pom.xml 一变（每次发版改版本号都会变），setup-java 自带的 cache: maven 整个失效、
+      # 两个分片同时从中央仓库重新下载全部依赖，曾被限流（HTTP 429）导致后端测试失败（2026-12-09 合回 v1.76.0 后）。
+      # 回退到上一份缓存后只补下新增的依赖
+      - name: 缓存 Maven 依赖
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
       # 视频转码测试（framework.storage，在第 2 组）要 ffmpeg，没有时这些用例会被跳过。
       # apt 偶尔会卡住（曾卡 27 分钟直到整个任务超时）：限时 5 分钟，装不上就提示并继续，不拖住整个 CI
       - name: 安装 ffmpeg
