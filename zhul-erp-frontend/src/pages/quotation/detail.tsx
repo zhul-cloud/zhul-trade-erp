@@ -68,6 +68,12 @@ import DocModelCell, {
 import { InfoGrid } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
+import {
+  DocFilesCard,
+  type DocNotes,
+  INTERNAL_REMARK,
+  PRINTED_REMARK_LABEL,
+} from '@/components/DocFiles';
 import { ellipsisRender } from '@/components/EllipsisText';
 import {
   CardTitle,
@@ -410,7 +416,7 @@ const diffQuotations = (base: Quotation, next: Quotation): DiffRow[] => {
   for (const [label, before, after] of [
     ['贸易术语', term(base), term(next)],
     ['有效期至', base.validUntil || '—', next.validUntil || '—'],
-    ['备注', base.remark || '—', next.remark || '—'],
+    [PRINTED_REMARK_LABEL, base.remark || '—', next.remark || '—'],
   ]) {
     if (before !== after) rows.push({ kind: '修改', label, before, after });
   }
@@ -433,6 +439,8 @@ const QuotationDetail: React.FC = () => {
   const wide = useWide();
   const { leadTimeOptions } = useQuoteDicts();
   const [q, setQ] = useState<Quotation>();
+  /** 内部备注与附件：单独存，改它们不重取详情、不冲掉正在编辑的草稿 */
+  const [notes, setNotes] = useState<DocNotes>();
   usePageTitle(q ? `报价单 ${q.quotationNo}` : undefined, q?.quotationNo);
   const [draft, setDraft] = useState<Draft>();
   const [saved, setSaved] = useState<string>('');
@@ -490,6 +498,11 @@ const QuotationDetail: React.FC = () => {
 
   const apply = useCallback((res: Quotation) => {
     setQ(res);
+    setNotes({
+      remark: res.internalRemark ?? '',
+      files: res.files ?? [],
+      editable: !!res.docEditable,
+    });
     const d = toDraft(res);
     setDraft(d);
     setSaved(JSON.stringify(toSave(d)));
@@ -1874,13 +1887,13 @@ const QuotationDetail: React.FC = () => {
       </div>
       <div style={{ marginTop: 12 }}>
         <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-          备注（会显示在报价单上）
+          {PRINTED_REMARK_LABEL}
         </div>
         <Input
           value={draft.remark}
           maxLength={500}
           onChange={(e) => setDraft({ ...draft, remark: e.target.value })}
-          aria-label="备注"
+          aria-label={PRINTED_REMARK_LABEL}
         />
       </div>
     </Card>
@@ -1925,7 +1938,7 @@ const QuotationDetail: React.FC = () => {
           ),
         },
         {
-          label: '备注（显示在报价单上）',
+          label: PRINTED_REMARK_LABEL,
           value: q.remark,
           full: true,
           hidden: !q.remark,
@@ -2557,6 +2570,25 @@ const QuotationDetail: React.FC = () => {
         <div style={{ marginTop: 16 }}>
           <ChainCard type="quotation" id={q.id} reloadKey={q.status} />
         </div>
+      )}
+      {/* 备注与附件放主栏最后；卡里是内部备注，印在单据上的备注在基本信息里（原型 R55） */}
+      {notes && (
+        <DocFilesCard
+          {...INTERNAL_REMARK}
+          ownerType="QUOTATION"
+          files={notes.files}
+          remark={notes.remark}
+          editable={notes.editable}
+          onRemark={(text) =>
+            quotationApi.saveInternalRemark(q.id, text).then(setNotes)
+          }
+          onAttach={(ids) => quotationApi.attach(q.id, ids).then(setNotes)}
+          onRemove={(fileId) =>
+            quotationApi.removeAttachment(q.id, fileId).then(setNotes)
+          }
+          onChanged={() => undefined}
+          style={{ marginTop: 16, marginBottom: 0 }}
+        />
       )}
     </div>
   );

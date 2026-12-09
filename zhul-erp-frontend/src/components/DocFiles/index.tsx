@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CirclePlay,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   Image,
@@ -41,6 +42,30 @@ export const DOC_FILE_ACCEPT =
 export const DOC_FILE_MAX = 20;
 /** 单据备注最多字数 */
 const REMARK_MAX = 500;
+
+/**
+ * 报价单、PI 表头上会印在单据上的备注：基本信息与版本对比里统一这样叫，与卡片里的内部备注区分
+ * （openspec quote-pi-inquiry-docs，UI-139 第 8 批）
+ */
+export const PRINTED_REMARK_LABEL = '备注（印在单据上）';
+
+/**
+ * 内部备注（报价单、PI）的卡片写法：有内容时备注框顶部写「客户看不到」，编辑时字数左侧也写；为空时写「没有内部备注」；
+ * 铅笔、输入框的读屏名和保存提示叫「内部备注」，免得和基本信息里印在单据上的备注混淆（卡片标题仍是「备注与附件」）。
+ * 用法：`<DocFilesCard {...INTERNAL_REMARK} …/>`
+ */
+export const INTERNAL_REMARK = {
+  remarkName: '内部备注',
+  remarkHint: '客户看不到',
+  remarkEmptyText: '没有内部备注',
+} as const;
+
+/** 「备注与附件」卡的内容：改备注、挂附件、删附件的接口只返回这一块（不整页重取，编辑中的草稿不会被冲掉） */
+export interface DocNotes {
+  remark: string;
+  files: Attachment[];
+  editable: boolean;
+}
 
 export const isExcel = (name: string) => /\.xlsx?$/i.test(name);
 
@@ -438,8 +463,20 @@ export const DocFilesCard: React.FC<{
   filesLockedReason?: string;
   /** 备注在这张单据上的叫法（如其他收入叫「说明」），标题、读屏名、提示都跟着用（UI-139 第 7 批） */
   remarkLabel?: string;
+  /**
+   * 只用在读屏名、保存提示、必填提示里的叫法，默认同 remarkLabel；卡片标题仍用 remarkLabel。
+   * 报价单、PI 的内部备注叫「内部备注」，标题仍是「备注与附件」（UI-139 第 8 批）
+   */
+  remarkName?: string;
   /** 备注必填：内容为空时「保存」置灰并就地提示 */
   remarkRequired?: boolean;
+  /**
+   * 备注有内容时在备注框顶部写一行提示，编辑时写在字数左侧（eye-off 图标加文字，如内部备注的「客户看不到」；锁形图标已用来表示只读）。
+   * 报价单、PI 直接展开 INTERNAL_REMARK（UI-139 第 8 批）
+   */
+  remarkHint?: string;
+  /** 备注为空时的文字，默认「没有{remarkLabel}」 */
+  remarkEmptyText?: string;
   style?: React.CSSProperties;
 }> = ({
   ownerType,
@@ -454,7 +491,10 @@ export const DocFilesCard: React.FC<{
   groups,
   filesLockedReason,
   remarkLabel = '备注',
+  remarkName = remarkLabel,
   remarkRequired,
+  remarkHint,
+  remarkEmptyText,
   style,
 }) => {
   const { palette } = useAppTheme();
@@ -539,7 +579,7 @@ export const DocFilesCard: React.FC<{
   const saveRemark = async () => {
     setSaving(true);
     if (
-      await run(() => onRemark((editing ?? '').trim()), `${remarkLabel}已保存`)
+      await run(() => onRemark((editing ?? '').trim()), `${remarkName}已保存`)
     )
       setEditing(undefined);
     setSaving(false);
@@ -602,6 +642,21 @@ export const DocFilesCard: React.FC<{
         </span>
       )
     );
+  // 「客户看不到」一类提示：查看时在备注框顶部，编辑时在字数左侧，正在打字时也看得到
+  const hint = remarkHint && (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        fontSize: 12,
+        color: palette.mute,
+      }}
+    >
+      <EyeOff size={12} aria-hidden />
+      {remarkHint}
+    </span>
+  );
   return (
     <Card style={{ padding: 20, marginBottom: 16, ...style }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
@@ -617,28 +672,38 @@ export const DocFilesCard: React.FC<{
       {editing === undefined ? (
         <div
           style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'start',
+            display: 'grid',
+            gap: 4,
             padding: '10px 12px',
             borderRadius: 8,
             background: palette.inset,
             fontSize: 13,
-            whiteSpace: 'pre-wrap',
           }}
         >
-          <span style={{ flex: 1, color: remark ? palette.ink : palette.mute }}>
-            {remark || `没有${remarkLabel}`}
-          </span>
-          {editable && (
-            <Button
-              type="text"
-              size="small"
-              aria-label={`编辑${remarkLabel}`}
-              icon={<Pencil size="1em" />}
-              onClick={() => setEditing(remark ?? '')}
-            />
-          )}
+          {remark && hint}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'start',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            <span
+              style={{ flex: 1, color: remark ? palette.ink : palette.mute }}
+            >
+              {remark || remarkEmptyText || `没有${remarkLabel}`}
+            </span>
+            {editable && (
+              <Button
+                type="text"
+                size="small"
+                aria-label={`编辑${remarkName}`}
+                icon={<Pencil size="1em" />}
+                onClick={() => setEditing(remark ?? '')}
+              />
+            )}
+          </div>
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
@@ -648,12 +713,13 @@ export const DocFilesCard: React.FC<{
             maxLength={REMARK_MAX}
             value={editing}
             onChange={(e) => setEditing(e.target.value)}
-            aria-label={remarkLabel}
+            aria-label={remarkName}
             aria-invalid={remarkEmpty || undefined}
             status={remarkEmpty ? 'error' : undefined}
           />
           {/* 字数放在按钮行左侧、和按钮同一行：antd 的 showCount 绝对定位在输入框下方，压在「保存」上约 13px（UI-139 第 6 批 C18，7 页实测） */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {hint}
             <span
               aria-live="polite"
               style={{
@@ -665,7 +731,7 @@ export const DocFilesCard: React.FC<{
             >
               {remarkEmpty ? (
                 <span style={{ color: palette.redInk }}>
-                  请填写{remarkLabel}
+                  请填写{remarkName}
                 </span>
               ) : (
                 `${editing.length} / ${REMARK_MAX}`

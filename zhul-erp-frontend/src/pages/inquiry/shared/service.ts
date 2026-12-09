@@ -1,6 +1,8 @@
 import { request } from '@umijs/max';
 import type { ActualModelResult } from '@/components/DocFields/ActualModel';
 import type { ItemRemarkResult } from '@/components/DocFields/ItemRemark';
+import type { DocNotes } from '@/components/DocFiles';
+import type { Attachment } from '@/pages/warehouse/service';
 import { fileUrl } from '@/utils/fileLink';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
@@ -193,8 +195,14 @@ export interface InquiryDetail {
   /** 解析中途自动切换了 AI 连接方式时：最后使用的方式（如 api:openai）与切换记录 */
   parseUsedConnection?: string | null;
   parseFailovers?: { connection: string; reason: string; at?: number }[] | null;
+  /** 询盘备注：只在系统内显示，在「备注与附件」卡里修改 */
   remark: string;
+  /** 录入、追加时的原始附件（供 AI 解析） */
   attachments: InquiryAttachment[];
+  /** 录入之后补充的附件（备注与附件卡），不参与解析（openspec quote-pi-inquiry-docs） */
+  files?: Attachment[];
+  /** 能否改备注、增删补充附件：历史迁移的只读 */
+  docEditable?: boolean;
   /** 铭牌图片（含追加的），inquiryItemId 为对应的型号 */
   nameplates: InquiryAttachment[];
   items: InquiryItem[];
@@ -988,6 +996,13 @@ export const inquiryApi = {
     send<ItemRemarkResult>('PUT', `${INQ}/${id}/items/${itemId}/remark`, {
       remark,
     }),
+  /** 备注与补充附件：补充附件走 /files，与原始附件（/attachments）分开 */
+  saveRemark: (id: number, remark: string) =>
+    send<DocNotes>('PUT', `${INQ}/${id}/remark`, { remark }),
+  attachFiles: (id: number, ids: number[]) =>
+    send<DocNotes>('POST', `${INQ}/${id}/files`, { ids }),
+  removeFile: (id: number, attachmentId: number) =>
+    send<DocNotes>('DELETE', `${INQ}/${id}/files/${attachmentId}`),
   /** 改铭牌图片对应的型号，0 为未对应 */
   linkNameplate: (id: number, attachmentId: number, inquiryItemId: number) =>
     send<void>('PUT', `${INQ}/${id}/nameplates/${attachmentId}`, {

@@ -5,28 +5,28 @@
 
 ## 2. 数据库与公共
 
-- [ ] 2.1 迁移 V1.5.81：`quotation`、`proforma_invoice` 加 `internal_remark`，回退脚本放 `sql/build/rollback/`；验证：本机 Flyway 启动成功
-- [ ] 2.2 `AttachmentService` 新增 `QUOTATION`、`PI`、`CUSTOMER_INQUIRY` 归属（单据附件类）；`AttachmentOwnerScope` 按三张单据负责人的数据范围判断；验证：`AttachmentOwnerScopeContractTest` 补三类可见与不可见用例
+- [x] 2.1 迁移 V1.5.86（原计划 V1.5.81 已被占用）：`quotation`、`proforma_invoice` 加 `internal_remark`，回退脚本放 `sql/build/rollback/`；验证：测试库 Flyway 从 1.5.80 迁到 1.5.86 成功（2026-12-09）
+- [x] 2.2 `AttachmentService` 新增 `QUOTATION`、`PI`、`CUSTOMER_INQUIRY` 归属（单据附件类）；`AttachmentOwnerScope` 按三张单据负责人的数据范围判断；验证：`AttachmentOwnerScopeContractTest` 补三类可见与不可见用例
 
 ## 3. 报价单
 
-- [ ] 3.1 详情返回附件、内部备注、可编辑；改内部备注、挂附件、删附件接口；作废后拒绝修改；验证：契约测试
-- [ ] 3.2 文字报价、导出、预览、PDF 不含内部备注，版本复制与对比不涉及内部备注；验证：`QuotationDocumentServiceTest` 断言
-- [ ] 3.3 详情页加 `DocFilesCard`，原备注标签统一为「备注（印在单据上）」，`DocFilesCard` 新增 `remarkHint`；验证：Jest 与本机 1366 实测
+- [x] 3.1 详情返回附件、内部备注、可编辑；改内部备注、挂附件、删附件接口；作废后拒绝修改；验证：契约测试（`DocNotesContractTest`）
+- [x] 3.2 文字报价、导出、预览、PDF 不含内部备注，版本复制与对比不涉及内部备注；验证：`QuotationDocumentServiceTest` 断言（渲染数据与导出 Excel 都不含内部备注）
+- [ ] 3.3 详情页加 `DocFilesCard`，原备注标签统一为「备注（印在单据上）」，`DocFilesCard` 新增 `remarkHint`；验证：Jest 与本机 1366 实测（代码与 Jest 已完成，1366 实测待做）
 
 ## 4. PI
 
-- [ ] 4.1 详情返回附件、内部备注、可编辑；改内部备注、挂附件、删附件接口；作废后拒绝修改；验证：契约测试
-- [ ] 4.2 导出、预览、PDF 不含内部备注；验证：测试断言
-- [ ] 4.3 详情页加 `DocFilesCard`；验证：Jest 与本机 1366 实测
+- [x] 4.1 详情返回附件、内部备注、可编辑；改内部备注、挂附件、删附件接口；作废后拒绝修改；验证：契约测试
+- [x] 4.2 导出、预览、PDF 不含内部备注；验证：测试断言（`PiRenderTest`）
+- [ ] 4.3 详情页加 `DocFilesCard`；验证：Jest 与本机 1366 实测（代码与 Jest 已完成，1366 实测待做）
 
 ## 5. 询盘单
 
-- [ ] 5.1 详情返回补充附件、可编辑；改备注、挂附件、删附件接口；历史迁移拒绝修改；补充附件不进解析与大小合计；验证：契约测试
-- [ ] 5.2 详情页加 `DocFilesCard`（只列补充附件），备注从基本信息挪进卡片，「原始内容」卡不变；验证：Jest 与本机 1366 实测
+- [x] 5.1 详情返回补充附件、可编辑；改备注、挂附件、删附件接口；历史迁移拒绝修改；补充附件不进解析与大小合计；验证：契约测试
+- [ ] 5.2 详情页加 `DocFilesCard`（只列补充附件），备注从基本信息挪进卡片，「原始内容」卡不变；验证：Jest 与本机 1366 实测（代码与 Jest 已完成，修改弹窗去掉备注；1366 实测待做）
 
 ## 6. 验证与文档
 
 - [ ] 6.1 后端定向测试、前端 lint / lint:ui / tsc / Jest 通过，CI 全绿
 - [ ] 6.2 独立审核者复审；BrowserOS 在 1366 下走查三张单据的上传、预览、删除、备注保存与只读态
-- [ ] 6.3 更新使用手册里报价单、PI、询盘单详情的说明
+- [x] 6.3 更新使用手册里报价单、PI、询盘单详情的说明（新增 `docs/05-使用手册/03-业务域/03-销售管理/报价单PI询盘单的备注与附件-使用手册-V1.0.md`，询盘大附件手册补一行）

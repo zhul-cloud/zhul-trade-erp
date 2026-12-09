@@ -55,6 +55,7 @@ public class QuotationController {
     private final QuoteCandidateService candidateService;
     private final QuotationDocumentService documentService;
     private final com.zhul.erp.modules.quotation.service.QuotationStrategyService strategyService;
+    private final com.zhul.erp.modules.quotation.service.QuotationNotesService notesService;
 
     /** 报价策略「沿用历史价」：同一客户同型号最近的成交价（优先）或报价 */
     @GetMapping("/{id}/price-history")
@@ -196,6 +197,26 @@ public class QuotationController {
     @PostMapping("/{id}/void")
     public Result<QuotationVO> voidQuotation(@PathVariable Long id) {
         return Result.ok(service.voidQuotation(id));
+    }
+
+    // ---------------------------------------------------------------- 内部备注与附件（openspec quote-pi-inquiry-docs）
+
+    @PutMapping("/{id}/internal-remark")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> saveInternalRemark(@PathVariable Long id,
+            @Valid @RequestBody com.zhul.erp.modules.system.doclog.DocRemarkRequest req) {
+        return Result.ok(notesService.saveInternalRemark(id, req.getRemark()));
+    }
+
+    @PostMapping("/{id}/attachments")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> attach(@PathVariable Long id,
+            @Valid @RequestBody com.zhul.erp.modules.system.doclog.DocAttachRequest req) {
+        return Result.ok(notesService.attach(id, req.getIds()));
+    }
+
+    @DeleteMapping("/{id}/attachments/{attachmentId}")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> removeAttachment(@PathVariable Long id,
+                                                                                @PathVariable Long attachmentId) {
+        return Result.ok(notesService.removeAttachment(id, attachmentId));
     }
 
     // ---------------------------------------------------------------- 对外文件

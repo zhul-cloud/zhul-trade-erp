@@ -43,9 +43,14 @@ class PiRenderTest {
         }
     }
 
-    /** 12 个型号 + 运费 + 手续费 + 5% 折扣 */
     private static RenderModel model() {
+        return model("");
+    }
+
+    /** 12 个型号 + 运费 + 手续费 + 5% 折扣 */
+    private static RenderModel model(String internalRemark) {
         ProformaInvoiceDO pi = new ProformaInvoiceDO();
+        pi.setInternalRemark(internalRemark);
         pi.setPiNo("FWPI20261006001");
         pi.setCurrencyCode("USD");
         pi.setExchangeRate(new BigDecimal("7.15"));
@@ -74,6 +79,7 @@ class PiRenderTest {
         v.setDiscountType(SalesConstants.DISCOUNT_PERCENT);
         v.setDiscountValue(new BigDecimal("5"));
         v.setPaymentTerm("T/T 100% in advance");
+        v.setRemark("Printed on PI");
         PiCalculator.applyTotals(v, items, fees, pi.getExchangeRate());
         PartyDTO buyer = new PartyDTO();
         buyer.setName("ACROBOT TECHNOLOGIES PRIVATE LIMITED");
@@ -89,6 +95,23 @@ class PiRenderTest {
         bank.setSwiftCode("CHASSGSGXXX");
         return PiRenderModels.build(pi, v, items, fees, buyer, consignee, bank, null, null,
                 new QuotationRenderModels.Labels(Map.of(), Map.of(), Map.of(), Map.of()), java.time.LocalDate.of(2026, 10, 6));
+    }
+
+    /** 内部备注不进导出、预览与 PDF（openspec quote-pi-inquiry-docs，三者共用同一份渲染数据）；印在 PI 上的备注照常输出 */
+    @Test
+    void internalRemarkStaysOutOfPiFiles() throws Exception {
+        RenderModel m = model("客户分两批付款，已口头确认");
+        assertThat(m.header()).containsEntry("pi.remark", "Printed on PI");
+        assertThat(m.toString()).doesNotContain("客户分两批付款");
+        byte[] out = XlsxRenderer.render(resource("document-template/fouwell-pi-v2.xlsx"), DocTypes.PI, m);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            DataFormatter fmt = new DataFormatter();
+            StringBuilder all = new StringBuilder();
+            for (Row r : wb.getSheetAt(0)) {
+                r.forEach(c -> all.append(fmt.formatCellValue(c)).append('|'));
+            }
+            assertThat(all.toString()).doesNotContain("客户分两批付款");
+        }
     }
 
     @Test

@@ -48,6 +48,7 @@ public class PiController {
 
     private final PiService service;
     private final PiDocumentService documentService;
+    private final com.zhul.erp.modules.sales.service.PiNotesService notesService;
 
     @GetMapping("/candidates/customers")
     @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
@@ -201,6 +202,29 @@ public class PiController {
     @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
     public Result<PreviewVO> preview(@PathVariable Long id, @RequestBody SavePiRequest content) {
         return Result.ok(documentService.preview(id, content));
+    }
+
+    // ---------------------------------------------------------------- 内部备注与附件（openspec quote-pi-inquiry-docs）
+
+    @PutMapping("/{id}/internal-remark")
+    @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> saveInternalRemark(@PathVariable Long id,
+            @Valid @RequestBody com.zhul.erp.modules.system.doclog.DocRemarkRequest req) {
+        return Result.ok(notesService.saveInternalRemark(id, req.getRemark()));
+    }
+
+    @PostMapping("/{id}/attachments")
+    @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> attach(@PathVariable Long id,
+            @Valid @RequestBody com.zhul.erp.modules.system.doclog.DocAttachRequest req) {
+        return Result.ok(notesService.attach(id, req.getIds()));
+    }
+
+    @DeleteMapping("/{id}/attachments/{attachmentId}")
+    @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
+    public Result<com.zhul.erp.modules.system.doclog.DocNotesVO> removeAttachment(@PathVariable Long id,
+                                                                                @PathVariable Long attachmentId) {
+        return Result.ok(notesService.removeAttachment(id, attachmentId));
     }
 
     @DeleteMapping("/{id}")

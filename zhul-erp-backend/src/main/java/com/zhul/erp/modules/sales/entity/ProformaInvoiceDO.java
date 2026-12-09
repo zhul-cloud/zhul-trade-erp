@@ -43,6 +43,12 @@ public class ProformaInvoiceDO {
     private String closeReason;
     private String closeReasonName;
     private String closeNote;
+    /**
+     * 内部备注：只在系统内显示，不印在 PI 上，不随版本复制（openspec quote-pi-inquiry-docs）。
+     * 只由 PiNotesService 用条件更新写入，整行 updateById 不带它
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String internalRemark;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime closedAt;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

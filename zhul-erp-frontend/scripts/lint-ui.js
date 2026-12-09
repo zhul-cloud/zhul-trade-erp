@@ -117,6 +117,7 @@ const RULE_NAMES = new Set([
   'retry-close',
   'summary-late',
   'receipt-entry',
+  'printed-remark',
 ]);
 
 /**
@@ -312,6 +313,14 @@ const LINE_RULES = [
     re: new RegExp(
       `<Pill\\s+tone="(green|orange|red|cyan|info|accent|violet|selected)"[^>]*>\\s*(${ATTR_LABELS.join('|')})\\s*</Pill>`,
     ),
+  },
+  {
+    id: 'printed-remark',
+    level: 'error',
+    pages: true,
+    message:
+      '印在单据上的备注统一叫 PRINTED_REMARK_LABEL（「备注（印在单据上）」，@/components/DocFiles），不各写各的「显示在报价单上」「会显示在 PI 上」；只给自己人看的写在「备注与附件」卡的内部备注（UI-139 第 8 批）',
+    re: /备注[（(](会)?(显示|印|打印)在[^）)]*上[）)]/,
   },
   {
     id: 'primary-soft',
