@@ -45,7 +45,7 @@ class SystemReadPermissionContractTest extends TenantContractSupport {
     @Test
     void salesUser_cannotReadSystemManagement() throws Exception {
         String sales = as("it_sys_sales", MENU_SALES_ORDERS);
-        for (String url : List.of(LOGS, LOGS + "/modules", LOGS + "/1", LOGS + "/export", CONFIGS, CONFIGS + "/group-counts",
+        for (String url : List.of(LOGS, LOGS + "/modules", LOGS + "/1", LOGS + "/export", CONFIGS,
                 ROLES, ROLES + "/all", ROLES + "/stats", ROLES + "/1/delete-check", ROLES + "/admin/depts",
                 MENUS + "/1/delete-check", MENUS + "/role/admin", USERS, USERS + "/stats")) {
             assertEquals(403, status(url, sales), url);
@@ -62,7 +62,6 @@ class SystemReadPermissionContractTest extends TenantContractSupport {
 
         String config = as("it_sys_cfg", MENU_CONFIG);
         assertEquals(200, status(CONFIGS, config));
-        assertEquals(200, status(CONFIGS + "/group-counts", config));
 
         String role = as("it_sys_role", MENU_ROLE);
         assertEquals(200, status(ROLES, role));

@@ -2185,6 +2185,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                     x.setRemark(f.getRemark());
                     return x;
                 }).toList());
+        vo.setFormulaTotal(com.zhul.erp.modules.sales.support.OrderTotals.formulaTotal(o.getItemAmount(), vo.getFees().stream().map(PiFeeVO::getAmount).toList(), o.getDiscountAmount()));
         vo.setCreateTime(o.getCreateTime());
         vo.setCreateByName(o.getCreateBy());
 

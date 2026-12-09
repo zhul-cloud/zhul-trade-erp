@@ -298,7 +298,7 @@ const StocksPage: React.FC = () => {
       align: 'right' as const,
       dataIndex: 'defective',
       width: 70,
-      render: (v: number) => num(v, palette.red),
+      render: (v: number) => num(v, palette.redInk),
     },
     {
       title: '订单预占',
@@ -318,7 +318,7 @@ const StocksPage: React.FC = () => {
       width: 110,
       render: (v: number, r) => (
         <div>
-          {num(v, palette.green)}
+          {num(v, palette.greenInk)}
           {r.returnReserved > 0 && (
             <div
               style={{
@@ -398,25 +398,24 @@ const StocksPage: React.FC = () => {
     <div>
       <PageHeader
         help={HELP.page}
-        summary={
-          summary
-            ? [
-                {
-                  key: 'amount',
-                  label: '库存金额',
-                  value: summary.amountCny ?? 0,
-                  currency: 'CNY',
-                  sub: `${summary.productCount ?? 0} 个商品 · ${summary.warehouseCount ?? 0} 个仓库`,
-                },
-                {
-                  key: 'returnPending',
-                  label: '退货待寄出',
-                  help: HELP.returnPending,
-                  value: `${summary.returnPending ?? 0} 件`,
-                },
-              ]
-            : undefined
-        }
+        // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现（UI-139 C15）
+        summary={[
+          {
+            key: 'amount',
+            label: '库存金额',
+            value: summary && (summary.amountCny ?? 0),
+            currency: 'CNY',
+            sub:
+              summary &&
+              `${summary.productCount ?? 0} 个商品 · ${summary.warehouseCount ?? 0} 个仓库`,
+          },
+          {
+            key: 'returnPending',
+            label: '退货待寄出',
+            help: HELP.returnPending,
+            value: summary && `${summary.returnPending ?? 0} 件`,
+          },
+        ]}
       />
       <FilterCard
         instant

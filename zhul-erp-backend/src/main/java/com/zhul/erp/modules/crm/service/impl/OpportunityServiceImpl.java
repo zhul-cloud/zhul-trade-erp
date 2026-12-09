@@ -6,6 +6,7 @@ import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.constants.DictTypes;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.framework.storage.FileStorageService;
@@ -373,22 +374,21 @@ public class OpportunityServiceImpl implements OpportunityService {
 
     @Override
     public PageResult<OpportunityVO> page(OpportunityPageQuery q) {
-        LambdaQueryWrapper<OpportunityDO> w = scoped();
         OpportunityStageRules.Stages stages = stageRules.load();
-        if (StringUtils.hasText(q.getKeyword())) {
-            // 商机编号，或客户（编号、名称、联系人、邮箱、WhatsApp）匹配（audit UI-103）
-            String kw = q.getKeyword().trim();
-            List<Long> customerIds = customerIdsMatching(kw);
-            w.and(x -> x.like(OpportunityDO::getOpportunityCode, kw)
-                    .or(!customerIds.isEmpty(), y -> y.in(OpportunityDO::getCustomerId, customerIds)));
-        }
-        w.eq(q.getSourceChannel() != null, OpportunityDO::getSourceChannel, q.getSourceChannel())
-                .eq(q.getOwnerId() != null, OpportunityDO::getOwnerId, q.getOwnerId())
-                .ge(q.getFrom() != null, OpportunityDO::getFirstContactDate, q.getFrom())
-                .le(q.getTo() != null, OpportunityDO::getFirstContactDate, q.getTo());
+        List<Long> customerIds = StringUtils.hasText(q.getKeyword())
+                ? customerIdsMatching(q.getKeyword().trim()) : List.of();
+        List<String> active = stages.byCode().values().stream()
+                .filter(s -> s.getCategory() == OpportunityConstants.CATEGORY_ACTIVE).map(OpportunityStageDO::getCode).toList();
+        // 阶段下拉的数量（阶段编码 → 条数）：除阶段外的同一组条件（UI-139 第 7 批）
+        Map<String, Long> counts = new HashMap<>(StatusCounts.of(opportunityMapper, filtered(q, customerIds),
+                OpportunityDO::getStageCode));
+        // 整组合计，口径同下面 ACTIVE / CLOSED 的筛选：已结束 = 不在进行中阶段，含阶段配置里已删除的历史阶段
+        long activeCount = active.stream().mapToLong(c -> counts.getOrDefault(c, 0L)).sum();
+        long allCount = counts.values().stream().mapToLong(Long::longValue).sum();
+        counts.put("ACTIVE", activeCount);
+        counts.put("CLOSED", allCount - activeCount);
+        LambdaQueryWrapper<OpportunityDO> w = filtered(q, customerIds);
         if (StringUtils.hasText(q.getStage())) {
-            List<String> active = stages.byCode().values().stream()
-                    .filter(s -> s.getCategory() == OpportunityConstants.CATEGORY_ACTIVE).map(OpportunityStageDO::getCode).toList();
             switch (q.getStage()) {
                 case "ACTIVE" -> w.in(OpportunityDO::getStageCode, active);
                 case "CLOSED" -> w.notIn(OpportunityDO::getStageCode, active);
@@ -399,7 +399,22 @@ public class OpportunityServiceImpl implements OpportunityService {
         }
         w.orderByDesc(OpportunityDO::getUpdateTime).orderByDesc(OpportunityDO::getId);
         Page<OpportunityDO> page = opportunityMapper.selectPage(new Page<>(q.getPage(), q.getPageSize()), w);
-        return PageResult.of(page.getTotal(), toVos(page.getRecords(), stages));
+        return PageResult.of(page.getTotal(), toVos(page.getRecords(), stages)).withStatusCounts(counts);
+    }
+
+    /** 商机列表除阶段外的条件（列表与阶段数量共用）；customerIds 是关键词命中的客户 */
+    private LambdaQueryWrapper<OpportunityDO> filtered(OpportunityPageQuery q, List<Long> customerIds) {
+        LambdaQueryWrapper<OpportunityDO> w = scoped();
+        if (StringUtils.hasText(q.getKeyword())) {
+            // 商机编号，或客户（编号、名称、联系人、邮箱、WhatsApp）匹配（audit UI-103）
+            String kw = q.getKeyword().trim();
+            w.and(x -> x.like(OpportunityDO::getOpportunityCode, kw)
+                    .or(!customerIds.isEmpty(), y -> y.in(OpportunityDO::getCustomerId, customerIds)));
+        }
+        return w.eq(q.getSourceChannel() != null, OpportunityDO::getSourceChannel, q.getSourceChannel())
+                .eq(q.getOwnerId() != null, OpportunityDO::getOwnerId, q.getOwnerId())
+                .ge(q.getFrom() != null, OpportunityDO::getFirstContactDate, q.getFrom())
+                .le(q.getTo() != null, OpportunityDO::getFirstContactDate, q.getTo());
     }
 
     @Override
@@ -416,7 +431,6 @@ public class OpportunityServiceImpl implements OpportunityService {
         vo.setLastWeekNew(count(scoped().between(OpportunityDO::getFirstContactDate, weekStart.minusWeeks(1),
                 weekStart.minusDays(1))));
         String first = stages.first();
-        vo.setFirstStageCount(count(scoped().eq(OpportunityDO::getStageCode, first)));
         vo.setFirstStageStale(count(scoped().eq(OpportunityDO::getStageCode, first)
                 .lt(OpportunityDO::getStageChangedAt, LocalDateTime.now().minusDays(OpportunityConstants.STALE_DAYS))));
         vo.setMonthNew(count(scoped().between(OpportunityDO::getFirstContactDate, monthStart, today)));

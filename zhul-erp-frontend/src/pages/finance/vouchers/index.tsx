@@ -175,56 +175,59 @@ const VouchersPage: React.FC = () => {
       width: 130,
       render: (v?: string) => (v ? formatDateTime(v).slice(0, 16) : dash),
     },
-    {
-      // lint-ui-ignore row-actions: 生成凭证要显示进度，保留按钮
-      title: '操作',
-      key: 'op',
-      // 「生成收付款凭证」只在上线前结账的月份出现，有这种月份时才加宽
-      width:
-        canExport && rows.some((r) => r.generated && !r.cashGenerated)
-          ? 200
-          : 120,
-      fixed: 'right',
-      render: (_, r) =>
-        r.preview ? (
-          <Link to={voucherPath(r.month)}>预览</Link>
-        ) : !r.generated ? (
-          canExport && (
-            <Button
-              size="small"
-              icon={<FilePlus size="1em" />}
-              loading={generating === r.month}
-              onClick={() => generate(r.month)}
-            >
-              生成凭证
-            </Button>
-          )
-        ) : (
-          <Space size={4}>
-            <Link to={voucherPath(r.month)}>查看</Link>
-            {canExport && !r.cashGenerated && (
-              <Button
-                type="link"
-                size="small"
-                loading={generating === r.month}
-                onClick={() => generate(r.month, true)}
-              >
-                生成收付款凭证
-              </Button>
-            )}
-            {canExport && !!r.exportableVoucherCount && (
-              <Button
-                type="link"
-                size="small"
-                loading={exporting === r.month}
-                onClick={() => exportMonth(r.month, (r.exportCount ?? 0) > 0)}
-              >
-                导出
-              </Button>
-            )}
-          </Space>
-        ),
-    },
+    // 操作列只放真正的动作（生成、生成收付款凭证、导出）；「预览」「查看」与可点的月份重复，去掉（用户决定 4，UI-139 第 7 批 C9）。
+    // 没有导出权限时整列不显示
+    ...(canExport
+      ? [
+          {
+            // lint-ui-ignore row-actions: 生成凭证、导出要显示进度，保留按钮
+            title: '操作',
+            key: 'op',
+            // 「生成收付款凭证」只在上线前结账的月份出现，有这种月份时才加宽
+            width: rows.some((r) => r.generated && !r.cashGenerated)
+              ? 200
+              : 120,
+            fixed: 'right' as const,
+            render: (_: unknown, r: VoucherMonth) =>
+              r.preview ? null : !r.generated ? (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<FilePlus size="1em" />}
+                  loading={generating === r.month}
+                  onClick={() => generate(r.month)}
+                >
+                  生成凭证
+                </Button>
+              ) : (
+                <Space size={4}>
+                  {!r.cashGenerated && (
+                    <Button
+                      type="link"
+                      size="small"
+                      loading={generating === r.month}
+                      onClick={() => generate(r.month, true)}
+                    >
+                      生成收付款凭证
+                    </Button>
+                  )}
+                  {!!r.exportableVoucherCount && (
+                    <Button
+                      type="link"
+                      size="small"
+                      loading={exporting === r.month}
+                      onClick={() =>
+                        exportMonth(r.month, (r.exportCount ?? 0) > 0)
+                      }
+                    >
+                      导出
+                    </Button>
+                  )}
+                </Space>
+              ),
+          },
+        ]
+      : []),
   ];
 
   return (

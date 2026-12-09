@@ -1,5 +1,6 @@
 import { request } from '@umijs/max';
 import type { ItemRemarkResult } from '@/components/DocFields/ItemRemark';
+import type { DocNotes } from '@/components/DocFiles';
 import type { Attachment } from '@/pages/warehouse/service';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
@@ -301,6 +302,11 @@ export interface Pi {
   currentVersionNo: number;
   editingVersionNo?: number | null;
   editable: boolean;
+  /** 内部备注：只在系统内显示，整张 PI 一份（openspec quote-pi-inquiry-docs） */
+  internalRemark?: string;
+  files?: Attachment[];
+  /** 能否改内部备注、增删附件：已作废的、没有 PI 菜单的只读 */
+  docEditable?: boolean;
   version: PiVersion;
   versions: {
     versionNo: number;
@@ -786,6 +792,8 @@ export interface Order {
   editingVersionNo?: number | null;
   /** PI 合计（PI 转成的订单；部分取消后与订单合计不同） */
   piTotalAmount?: number | null;
+  /** 详情：后端按算式核对的合计 = 型号小计 + 各费用行 − 折扣；和 totalAmount 不等时页面提示核对 */
+  formulaTotal?: number | null;
   /** 部分取消记录（新的在前） */
   partialCancels?: PartialCancelRecord[];
   steps: OrderStep[];
@@ -1070,6 +1078,13 @@ export const piApi = {
   revise: (id: number) => send<Pi>('POST', `${PI}/${id}/revise`),
   abandon: (id: number) => send<Pi>('POST', `${PI}/${id}/abandon`),
   voidPi: (id: number) => send<Pi>('POST', `${PI}/${id}/void`),
+  /** 内部备注与附件：只返回卡片内容，不冲掉正在编辑的版本 */
+  saveInternalRemark: (id: number, remark: string) =>
+    send<DocNotes>('PUT', `${PI}/${id}/internal-remark`, { remark }),
+  attach: (id: number, ids: number[]) =>
+    send<DocNotes>('POST', `${PI}/${id}/attachments`, { ids }),
+  removeAttachment: (id: number, attachmentId: number) =>
+    send<DocNotes>('DELETE', `${PI}/${id}/attachments/${attachmentId}`),
   close: (
     id: number,
     body: { reason: string; note?: string; markQuotationLost: boolean },

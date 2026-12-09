@@ -139,6 +139,7 @@ public class QuotationServiceImpl implements QuotationService {
     private final ObjectProvider<com.zhul.erp.modules.quotation.support.QuoteSupplyHints> supplyHints;
     private final ApplicationEventPublisher events;
     private final com.zhul.erp.modules.sales.support.ItemRemarks itemRemarks;
+    private final com.zhul.erp.modules.quotation.service.QuotationNotesService notesService;
 
     /** 带入时还在询价、按无货报的行，记在建议依据上（随版本复制） */
     private static final String PENDING_AS_NO_STOCK = "未回价，按无货报";
@@ -971,6 +972,9 @@ public class QuotationServiceImpl implements QuotationService {
         vo.setIncotermPlace(q.getIncotermPlace());
         vo.setValidUntil(q.getValidUntil());
         vo.setRemark(q.getRemark());
+        vo.setInternalRemark(q.getInternalRemark());
+        vo.setFiles(notesService.files(id));
+        vo.setDocEditable(com.zhul.erp.modules.quotation.service.QuotationNotesService.editable(q));
         vo.setStatus(q.getStatus());
         vo.setStatusName(QuotationConstants.STATUS_NAMES.get(q.getStatus()));
         vo.setLostReason(q.getLostReason());

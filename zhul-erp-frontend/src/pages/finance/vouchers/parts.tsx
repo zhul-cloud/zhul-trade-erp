@@ -1,11 +1,16 @@
 import { App, Button, Drawer, Input, Skeleton, Table, Tabs } from 'antd';
-import { Search } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CircleAlert, Search } from 'lucide-react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { liveRequests } from '@/utils/liveRequests';
 import {
   CATEGORIES,
   type VoucherAccount,
@@ -191,8 +196,23 @@ const PartnerTable: React.FC<{
   );
 };
 
+/** 科目设置的四个页签，各自取数、各自出错（UI-139 第 7 批） */
+type AccountSection = 'accounts' | 'banks' | 'suppliers' | 'customers';
+const ACCOUNT_SECTIONS: AccountSection[] = [
+  'accounts',
+  'banks',
+  'suppliers',
+  'customers',
+];
+const ACCOUNT_SECTION_LABEL: Record<AccountSection, string> = {
+  accounts: '业务科目',
+  banks: '资金账户',
+  suppliers: '供应商往来单位',
+  customers: '客户往来单位',
+};
+
 /**
- * 科目设置（原型 V3、V3b、V10）：业务项的 T+ 科目；公司账户的 T+ 科目（对公、对私、钱包都列）；
+ * 科目设置（原型 V3、V3b、V10）：业务项的 T+ 科目；资金账户的 T+ 科目（公司、个人、平台都列）；
  * 凭证里出现过的供应商、客户的 T+ 往来单位编码。
  */
 export const AccountDrawer: React.FC<{
@@ -200,7 +220,7 @@ export const AccountDrawer: React.FC<{
   canEdit: boolean;
   onClose: () => void;
   onSaved: () => void;
-  /** 打开时定位的页签：accounts 业务科目、banks 公司账户（预览问题的「去设置」） */
+  /** 打开时定位的页签：accounts 业务科目、banks 资金账户（预览问题的「去设置」） */
   initialTab?: string;
 }> = ({ open, canEdit, onClose, onSaved, initialTab }) => {
   const { palette } = useAppTheme();
@@ -220,59 +240,87 @@ export const AccountDrawer: React.FC<{
     {},
   );
   const [saving, setSaving] = useState(false);
-  /** 取数失败：抽屉里写原因加重试，不一直停在骨架屏，也不弹带接口路径的提示（UI-139 第 6 批 C6） */
-  const [loadError, setLoadError] = useState<string>();
-  const [retry, setRetry] = useState(0);
+  /**
+   * 取数失败按页签分开记（UI-139 第 7 批）：四个页签各取各的，一个失败不拖累其他页签，
+   * 失败的页签就地写原因加「重试」，只重取这一个；不一直停在骨架屏，也不弹带接口路径的提示（第 6 批 C6）
+   */
+  const [errors, setErrors] = useState<Partial<Record<AccountSection, string>>>(
+    {},
+  );
+  /** 每次打开换一个号：关掉或重新打开后，上一次没回来的请求不再写入 */
+  const session = useRef(0);
+
+  const loadSection = useCallback((key: AccountSection) => {
+    const token = session.current;
+    const live = () => session.current === token;
+    setErrors((e) => ({ ...e, [key]: undefined }));
+    const fail = (e: unknown) => {
+      if (live()) setErrors((x) => ({ ...x, [key]: readBizError(e).message }));
+    };
+    switch (key) {
+      case 'accounts':
+        setAccounts(undefined);
+        return voucherApi.accounts().then((a) => {
+          if (!live()) return;
+          setAccounts(a);
+          setForm(
+            Object.fromEntries(
+              a.map((x) => [
+                x.itemKey,
+                { code: x.accountCode, name: x.accountName },
+              ]),
+            ),
+          );
+        }, fail);
+      case 'banks':
+        setBanks(undefined);
+        return voucherApi.bankAccounts().then((b) => {
+          if (!live()) return;
+          setBanks(b);
+          setBankForm(
+            Object.fromEntries(
+              b.map((x) => [
+                String(x.bankAccountId),
+                { code: x.accountCode ?? '', name: x.accountTitle ?? '' },
+              ]),
+            ),
+          );
+        }, fail);
+      case 'suppliers':
+        setSuppliers(undefined);
+        return voucherApi.suppliers().then((s) => {
+          if (!live()) return;
+          setSuppliers(s);
+          setCodes(
+            Object.fromEntries(
+              s.map((x) => [x.supplierId, x.partnerCode ?? '']),
+            ),
+          );
+        }, fail);
+      default:
+        setCustomers(undefined);
+        return voucherApi.customers().then((c) => {
+          if (!live()) return;
+          setCustomers(c);
+          setCustomerCodes(
+            Object.fromEntries(
+              c.map((x) => [x.customerId, x.partnerCode ?? '']),
+            ),
+          );
+        }, fail);
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return undefined;
-    const { live, cancel } = liveRequests();
-    setTab('accounts');
-    setAccounts(undefined);
-    setSuppliers(undefined);
-    setBanks(undefined);
-    setCustomers(undefined);
-    setLoadError(undefined);
-    live(
-      Promise.all([
-        voucherApi.accounts(),
-        voucherApi.suppliers(),
-        voucherApi.bankAccounts(),
-        voucherApi.customers(),
-      ]),
-    )
-      .then(([a, s, b, c]) => {
-        setBanks(b);
-        setBankForm(
-          Object.fromEntries(
-            b.map((x) => [
-              String(x.bankAccountId),
-              { code: x.accountCode ?? '', name: x.accountTitle ?? '' },
-            ]),
-          ),
-        );
-        setCustomers(c);
-        setCustomerCodes(
-          Object.fromEntries(c.map((x) => [x.customerId, x.partnerCode ?? ''])),
-        );
-        setAccounts(a);
-        setForm(
-          Object.fromEntries(
-            a.map((x) => [
-              x.itemKey,
-              { code: x.accountCode, name: x.accountName },
-            ]),
-          ),
-        );
-        setSuppliers(s);
-        setCodes(
-          Object.fromEntries(s.map((x) => [x.supplierId, x.partnerCode ?? ''])),
-        );
-      })
-      .catch((e) => setLoadError(readBizError(e).message));
-    return cancel;
-    // retry 只用来触发重新取数
-  }, [open, retry]);
+    session.current += 1;
+    setErrors({});
+    // 各取各的：allSettled 不会因为一个失败而丢掉其他页签的结果
+    Promise.allSettled(ACCOUNT_SECTIONS.map(loadSection));
+    return () => {
+      session.current += 1;
+    };
+  }, [open, loadSection]);
 
   const groups = useMemo(() => {
     const out: { group: string; items: VoucherAccount[] }[] = [];
@@ -358,7 +406,38 @@ export const AccountDrawer: React.FC<{
     }
   };
 
-  const loading = !accounts || !suppliers || !banks || !customers;
+  const loaded: Record<AccountSection, boolean> = {
+    accounts: !!accounts,
+    banks: !!banks,
+    suppliers: !!suppliers,
+    customers: !!customers,
+  };
+  /** 还有页签在取数，或全部取数失败：没有能保存的内容 */
+  const cannotSave =
+    ACCOUNT_SECTIONS.some((k) => !loaded[k] && !errors[k]) ||
+    ACCOUNT_SECTIONS.every((k) => errors[k]);
+  /** 取数失败的页签在标签后加错误色图标：停在别的页签时也看得出哪个没加载（第 7 批复审） */
+  const failMark = (key: AccountSection) =>
+    errors[key] ? (
+      <CircleAlert
+        size={14}
+        role="img"
+        aria-label="没能加载"
+        style={{ marginLeft: 6, color: palette.redInk, verticalAlign: -2 }}
+      />
+    ) : null;
+  /** 页签内容：取数失败就地写原因加重试，取数中骨架屏，取到了才渲染（render 里会读表单值） */
+  const section = (key: AccountSection, render: () => React.ReactNode) =>
+    errors[key] ? (
+      <ErrorState
+        message={`${ACCOUNT_SECTION_LABEL[key]}没能加载：${errors[key]}`}
+        onRetry={() => loadSection(key)}
+      />
+    ) : loaded[key] ? (
+      render()
+    ) : (
+      <Skeleton active paragraph={{ rows: 8 }} />
+    );
 
   return (
     <Drawer
@@ -375,7 +454,7 @@ export const AccountDrawer: React.FC<{
             <Button
               type="primary"
               loading={saving}
-              disabled={loading}
+              disabled={cannotSave}
               onClick={save}
             >
               保存
@@ -384,298 +463,299 @@ export const AccountDrawer: React.FC<{
         </div>
       }
     >
-      {loadError ? (
-        <ErrorState
-          message={`科目设置没能加载：${loadError}`}
-          onRetry={() => setRetry((n) => n + 1)}
-        />
-      ) : loading ? (
-        <Skeleton active paragraph={{ rows: 10 }} />
-      ) : (
-        <Tabs // lint-ui-ignore page-tabs: 科目设置抽屉里的分区页签
-          activeKey={tab}
-          onChange={setTab}
-          items={[
-            {
-              key: 'accounts',
-              label: '业务科目',
-              children: (
-                <div>
-                  <div
-                    style={{
-                      color: palette.sub,
-                      fontSize: 13,
-                      marginBottom: 12,
-                    }}
-                  >
-                    填写 T+ 里的科目编码与名称，导出时按这里的设置取科目
-                  </div>
-                  {groups.map((g) => (
-                    <div
-                      key={g.group}
-                      style={{
-                        border: `1px solid ${palette.hairline}`,
-                        borderRadius: 12,
-                        padding: '12px 16px',
-                        marginBottom: 12,
-                      }}
-                    >
-                      <div style={{ fontWeight: 600, marginBottom: 8 }}>
-                        {g.group === '成本调整对方科目'
-                          ? '成本调整对方科目（按触发原因）'
-                          : g.group}
-                      </div>
-                      {g.items.map((a) => {
-                        const v = form[a.itemKey];
-                        const empty = !v.code.trim();
-                        return (
-                          <div
-                            key={a.itemKey}
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: '1fr 120px 180px',
-                              gap: 8,
-                              alignItems: 'center',
-                              marginBottom: 8,
-                            }}
-                          >
-                            <span
-                              style={{
-                                color: empty ? palette.orange : palette.ink,
-                              }}
-                            >
-                              {a.itemName}
-                            </span>
-                            <Input
-                              aria-label={`${a.itemName}科目编码`}
-                              value={v.code}
-                              placeholder="科目编码"
-                              status={empty ? 'warning' : undefined}
-                              disabled={!canEdit}
-                              maxLength={32}
-                              onChange={(e) =>
-                                setForm((f) => ({
-                                  ...f,
-                                  [a.itemKey]: { ...v, code: e.target.value },
-                                }))
-                              }
-                            />
-                            <Input
-                              aria-label={`${a.itemName}科目名称`}
-                              value={v.name}
-                              placeholder="科目名称"
-                              status={empty ? 'warning' : undefined}
-                              disabled={!canEdit}
-                              maxLength={64}
-                              onChange={(e) =>
-                                setForm((f) => ({
-                                  ...f,
-                                  [a.itemKey]: { ...v, name: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
+      <Tabs // lint-ui-ignore page-tabs: 科目设置抽屉里的分区页签
+        activeKey={tab}
+        onChange={setTab}
+        items={[
+          {
+            key: 'accounts',
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.accounts}
+                {failMark('accounts')}
+              </span>
+            ),
+            children: section('accounts', () => (
+              <div>
+                <div
+                  style={{
+                    color: palette.sub,
+                    fontSize: 13,
+                    marginBottom: 12,
+                  }}
+                >
+                  填写 T+ 里的科目编码与名称，导出时按这里的设置取科目
                 </div>
-              ),
-            },
-            {
-              key: 'banks',
-              label: (
-                <span>
-                  资金账户
-                  {missingBanks > 0 && (
-                    <span
-                      style={{
-                        marginLeft: 6,
-                        padding: '0 6px',
-                        borderRadius: 9,
-                        fontSize: 12,
-                        color: palette.orange,
-                        background: palette.orangeSoft,
-                      }}
-                    >
-                      {missingBanks}
-                    </span>
-                  )}
-                </span>
-              ),
-              children: (
-                <div>
+                {groups.map((g) => (
                   <div
+                    key={g.group}
                     style={{
-                      color: palette.sub,
-                      fontSize: 13,
+                      border: `1px solid ${palette.hairline}`,
+                      borderRadius: 12,
+                      padding: '12px 16px',
                       marginBottom: 12,
                     }}
                   >
-                    每个资金账户对应一个 T+ 科目，收付款凭证按账户取科目
-                  </div>
-                  {[...(banks ?? [])]
-                    .sort(
-                      (a, b) =>
-                        (a.accountType === 2 ? 1 : 0) -
-                        (b.accountType === 2 ? 1 : 0),
-                    )
-                    .map((b, i) => {
-                      const key = String(b.bankAccountId);
-                      const v = bankForm[key];
+                    <div style={{ fontWeight: 600, marginBottom: 8 }}>
+                      {g.group === '成本调整对方科目'
+                        ? '成本调整对方科目（按触发原因）'
+                        : g.group}
+                    </div>
+                    {g.items.map((a) => {
+                      const v = form[a.itemKey];
                       const empty = !v.code.trim();
-                      const personal = b.accountType === 2;
-                      const platform = b.payChannel === 4;
-                      // 资金账户三类（openspec fund-accounts）：平台账户写名称，个人写户名与银行
-                      const title = platform
-                        ? b.label
-                        : personal
-                          ? `${b.accountName} · ${b.bankName}`
-                          : b.bankName;
                       return (
                         <div
-                          key={key}
+                          key={a.itemKey}
                           style={{
                             display: 'grid',
-                            gridTemplateColumns: '1fr 120px 160px',
+                            gridTemplateColumns: '1fr 120px 180px',
                             gap: 8,
                             alignItems: 'center',
-                            padding: '12px 0',
-                            borderTop:
-                              i === 0
-                                ? undefined
-                                : `1px solid ${palette.hairline}`,
+                            marginBottom: 8,
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                minWidth: 0,
-                              }}
-                            >
-                              <span
-                                title={title}
-                                style={{
-                                  minWidth: 0,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {title}
-                              </span>
-                              <span style={{ flex: 'none' }}>
-                                <Pill
-                                  tone={
-                                    platform
-                                      ? 'brown'
-                                      : personal
-                                        ? 'purple'
-                                        : 'blue'
-                                  }
-                                >
-                                  {platform
-                                    ? '平台'
-                                    : personal
-                                      ? '个人'
-                                      : '公司'}
-                                </Pill>
-                              </span>
-                              {empty && (
-                                <span style={{ flex: 'none' }}>
-                                  <Pill tone="orange">未设置</Pill>
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              className="num"
-                              style={{
-                                fontSize: 12,
-                                color: palette.mute,
-                                marginTop: 2,
-                              }}
-                            >
-                              {b.currencyCode} · {b.accountNoMasked}
-                            </div>
-                          </div>
+                          <span
+                            style={{
+                              color: empty ? palette.orange : palette.ink,
+                            }}
+                          >
+                            {a.itemName}
+                          </span>
                           <Input
-                            aria-label={`${b.label}科目编码`}
+                            aria-label={`${a.itemName}科目编码`}
                             value={v.code}
                             placeholder="科目编码"
+                            status={empty ? 'warning' : undefined}
                             disabled={!canEdit}
                             maxLength={32}
                             onChange={(e) =>
-                              setBankForm((f) => ({
+                              setForm((f) => ({
                                 ...f,
-                                [key]: { ...v, code: e.target.value },
+                                [a.itemKey]: { ...v, code: e.target.value },
                               }))
                             }
                           />
                           <Input
-                            aria-label={`${b.label}科目名称`}
+                            aria-label={`${a.itemName}科目名称`}
                             value={v.name}
                             placeholder="科目名称"
+                            status={empty ? 'warning' : undefined}
                             disabled={!canEdit}
                             maxLength={64}
                             onChange={(e) =>
-                              setBankForm((f) => ({
+                              setForm((f) => ({
                                 ...f,
-                                [key]: { ...v, name: e.target.value },
+                                [a.itemKey]: { ...v, name: e.target.value },
                               }))
                             }
                           />
                         </div>
                       );
                     })}
-                  {(banks ?? []).length === 0 &&
-                    tableEmpty('还没有启用的资金账户', undefined, true)}
+                  </div>
+                ))}
+              </div>
+            )),
+          },
+          {
+            key: 'banks',
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.banks}
+                {failMark('banks')}
+                {missingBanks > 0 && (
+                  <span
+                    style={{
+                      marginLeft: 6,
+                      padding: '0 6px',
+                      borderRadius: 9,
+                      fontSize: 12,
+                      color: palette.orange,
+                      background: palette.orangeSoft,
+                    }}
+                  >
+                    {missingBanks}
+                  </span>
+                )}
+              </span>
+            ),
+            children: section('banks', () => (
+              <div>
+                <div
+                  style={{
+                    color: palette.sub,
+                    fontSize: 13,
+                    marginBottom: 12,
+                  }}
+                >
+                  每个资金账户对应一个 T+ 科目，收付款凭证按账户取科目
                 </div>
-              ),
-            },
-            {
-              key: 'suppliers',
-              label: '供应商往来单位',
-              children: (
-                <PartnerTable
-                  kind="供应商"
-                  rows={(suppliers ?? []).map((x) => ({
-                    id: x.supplierId,
-                    name: x.supplierName,
-                    code: x.supplierCode,
-                  }))}
-                  codes={codes}
-                  canEdit={canEdit}
-                  onChange={(id, code) =>
-                    setCodes((c) => ({ ...c, [id]: code }))
-                  }
-                />
-              ),
-            },
-            {
-              key: 'customers',
-              label: '客户往来单位',
-              children: (
-                <PartnerTable
-                  kind="客户"
-                  rows={(customers ?? []).map((x) => ({
-                    id: x.customerId,
-                    name: x.customerName,
-                    code: x.customerCode,
-                  }))}
-                  codes={customerCodes}
-                  canEdit={canEdit}
-                  onChange={(id, code) =>
-                    setCustomerCodes((c) => ({ ...c, [id]: code }))
-                  }
-                />
-              ),
-            },
-          ]}
-        />
-      )}
+                {[...(banks ?? [])]
+                  .sort(
+                    (a, b) =>
+                      (a.accountType === 2 ? 1 : 0) -
+                      (b.accountType === 2 ? 1 : 0),
+                  )
+                  .map((b, i) => {
+                    const key = String(b.bankAccountId);
+                    const v = bankForm[key];
+                    const empty = !v.code.trim();
+                    const personal = b.accountType === 2;
+                    const platform = b.payChannel === 4;
+                    // 资金账户三类（openspec fund-accounts）：平台账户写名称，个人写户名与银行
+                    const title = platform
+                      ? b.label
+                      : personal
+                        ? `${b.accountName} · ${b.bankName}`
+                        : b.bankName;
+                    return (
+                      <div
+                        key={key}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 120px 160px',
+                          gap: 8,
+                          alignItems: 'center',
+                          padding: '12px 0',
+                          borderTop:
+                            i === 0
+                              ? undefined
+                              : `1px solid ${palette.hairline}`,
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              minWidth: 0,
+                            }}
+                          >
+                            <span
+                              title={title}
+                              style={{
+                                minWidth: 0,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {title}
+                            </span>
+                            <span style={{ flex: 'none' }}>
+                              <Pill
+                                tone={
+                                  platform
+                                    ? 'brown'
+                                    : personal
+                                      ? 'purple'
+                                      : 'blue'
+                                }
+                              >
+                                {platform ? '平台' : personal ? '个人' : '公司'}
+                              </Pill>
+                            </span>
+                            {empty && (
+                              <span style={{ flex: 'none' }}>
+                                <Pill tone="orange">未设置</Pill>
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className="num"
+                            style={{
+                              fontSize: 12,
+                              color: palette.mute,
+                              marginTop: 2,
+                            }}
+                          >
+                            {b.currencyCode} · {b.accountNoMasked}
+                          </div>
+                        </div>
+                        <Input
+                          aria-label={`${b.label}科目编码`}
+                          value={v.code}
+                          placeholder="科目编码"
+                          disabled={!canEdit}
+                          maxLength={32}
+                          onChange={(e) =>
+                            setBankForm((f) => ({
+                              ...f,
+                              [key]: { ...v, code: e.target.value },
+                            }))
+                          }
+                        />
+                        <Input
+                          aria-label={`${b.label}科目名称`}
+                          value={v.name}
+                          placeholder="科目名称"
+                          disabled={!canEdit}
+                          maxLength={64}
+                          onChange={(e) =>
+                            setBankForm((f) => ({
+                              ...f,
+                              [key]: { ...v, name: e.target.value },
+                            }))
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                {(banks ?? []).length === 0 &&
+                  tableEmpty('还没有启用的资金账户', undefined, true)}
+              </div>
+            )),
+          },
+          {
+            key: 'suppliers',
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.suppliers}
+                {failMark('suppliers')}
+              </span>
+            ),
+            children: section('suppliers', () => (
+              <PartnerTable
+                kind="供应商"
+                rows={(suppliers ?? []).map((x) => ({
+                  id: x.supplierId,
+                  name: x.supplierName,
+                  code: x.supplierCode,
+                }))}
+                codes={codes}
+                canEdit={canEdit}
+                onChange={(id, code) => setCodes((c) => ({ ...c, [id]: code }))}
+              />
+            )),
+          },
+          {
+            key: 'customers',
+            label: (
+              <span>
+                {ACCOUNT_SECTION_LABEL.customers}
+                {failMark('customers')}
+              </span>
+            ),
+            children: section('customers', () => (
+              <PartnerTable
+                kind="客户"
+                rows={(customers ?? []).map((x) => ({
+                  id: x.customerId,
+                  name: x.customerName,
+                  code: x.customerCode,
+                }))}
+                codes={customerCodes}
+                canEdit={canEdit}
+                onChange={(id, code) =>
+                  setCustomerCodes((c) => ({ ...c, [id]: code }))
+                }
+              />
+            )),
+          },
+        ]}
+      />
     </Drawer>
   );
 };

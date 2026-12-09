@@ -345,6 +345,7 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
           </FilterField>
           <FilterField label="收款状态">
             <Form.Item name="receiptStatus" noStyle>
+              {/* lint-ui-ignore status-count: 列表接口还没返回 statusCounts，待补（UI-139 第 7 批未列入的同类页） */}
               <StatusSelect<number>
                 aria-label="收款状态"
                 options={Object.entries(RECEIPT_META).map(([k, v]) => ({

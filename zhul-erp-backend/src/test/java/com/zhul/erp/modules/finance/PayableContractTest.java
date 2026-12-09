@@ -302,6 +302,10 @@ class PayableContractTest extends SalesContractSupport {
         money("4900.00", ap.path("amount"));
         money("100.00", ap.path("creditAmount"));
         assertEquals(3, ap.path("status").asInt());
+        // 应付详情按算式排（UI-139 第 7 批 C1）：有欠款时 已付 - 应付 = 供应商欠款，未付为 0
+        assertEquals(0, ap.path("paidAmount").decimalValue().subtract(ap.path("amount").decimalValue())
+                .compareTo(ap.path("creditAmount").decimalValue()));
+        money("0.00", ap.path("unpaidAmount"));
 
         // 退款 ¥40，剩余欠款 ¥60 抵扣另一张采购订单
         Map<String, Object> refund = new HashMap<>();
@@ -395,6 +399,9 @@ class PayableContractTest extends SalesContractSupport {
         JsonNode stats = ok(call(get(PY + "/stats"), admin));
         money("860.00", stats.path("advance"));
         money("0.00", stats.path("company"));
+        // 付款管理页头按算式排（UI-139 第 7 批 C1）：公司对公 + 员工垫付 + 私对私 = 付款合计
+        assertEquals(0, stats.path("company").decimalValue().add(stats.path("advance").decimalValue())
+                .add(stats.path("personal").decimalValue()).compareTo(stats.path("total").decimalValue()));
 
         // 登记人本人可以作废
         ok(call(json(post(PY + "/" + first.path("id").asLong() + "/void"), write(Map.of("reason", "重复"))), lin));

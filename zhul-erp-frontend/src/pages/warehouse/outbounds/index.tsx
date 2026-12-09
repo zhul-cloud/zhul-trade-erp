@@ -10,13 +10,13 @@ import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
   MainCard,
   PageHeader,
   SelectionCount,
+  ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
@@ -119,9 +119,11 @@ const Outbounds: React.FC = () => {
     load();
   }, [load]);
 
-  // 从其他页面返回时重新取数（audit UI-055）
-
-  useOnReactivate(load);
+  // 从其他页面返回时重新取数（audit UI-055）；页签上的数量一起刷新，数量常驻页签，过时更显眼
+  useOnReactivate(() => {
+    load();
+    refreshCounts();
+  });
   useEffect(refreshCounts, [refreshCounts]);
 
   const changed = () => {
@@ -339,14 +341,26 @@ const Outbounds: React.FC = () => {
 
   return (
     <div>
-      <PageHeader help="按业务员的发货通知打包：逐箱登记尺寸、重量和箱内型号，交国内快递发往深圳货代；同一客户、同一货代的几张单可以合并打包" />
+      <PageHeader help="按业务员的发货通知打包：逐箱登记尺寸、重量和箱内型号，交国内快递发往深圳货代；同一客户、同一货代的几张单可以合并打包。待交货代可勾选同一家货代的单合成一票快递；已交货代、还没放进出运单的，可以在详情里撤销交货代；「全部」含已撤回的发货通知" />
+      {/* 打包和交货代是两种工作，用页签分开，待办数量为 0 也写出来（UI-139 第 7 批，用户 2026-12-05 决定） */}
+      <ViewTabs
+        queue
+        activeKey={tab}
+        onChange={(k) => changeTab(k as Tab)}
+        items={[
+          { key: 'pending', label: '待打包', count: counts?.pending },
+          { key: 'packed', label: '待交货代', count: counts?.packed },
+          { key: 'handed', label: '已交货代' },
+          { key: 'all', label: '全部' },
+        ]}
+      />
       <FilterCard
         instant
         onSearch={apply}
         onReset={() => {
           setKeyword('');
           setQuery(undefined);
-          changeTab('pending');
+          setPage(1);
         }}
       >
         <FilterField
@@ -364,29 +378,13 @@ const Outbounds: React.FC = () => {
             aria-label="关键词"
           />
         </FilterField>
-        <FilterField
-          label="状态"
-          // 帮助图标固定显示，写各状态共用的说明，前缀宽度不随所选状态跳动（UI-139 C12）；
-          // 合并打包只留一句入口说明，分摊规则在勾选后的提示里
-          help="待交货代可勾选同一家货代的销售出库单合成一票快递；已交货代、还没放进出运单的，可以在详情里撤销交货代；「全部」含已撤回的发货通知"
-        >
-          <StatusSelect<Tab>
-            value={tab === 'all' ? undefined : tab}
-            onChange={(t) => changeTab(t ?? 'all')}
-            options={[
-              { value: 'pending', label: '待打包', count: counts?.pending },
-              { value: 'packed', label: '待交货代', count: counts?.packed },
-              { value: 'handed', label: '已交货代' },
-            ]}
-          />
-        </FilterField>
       </FilterCard>
       {error ? (
         <ErrorHint message={error} onRetry={load} />
       ) : (
         <MainCard
           settings={columnsSet.settings}
-          // 结果数交给 MainCard（单据按「张」），所选状态已写在状态下拉里（UI-139 C15）
+          // 结果数交给 MainCard（单据按「张」），所选状态已写在页签上（UI-139 C15）
           count={selectable && selected.length > 0 ? undefined : total}
           unit="张"
           loading={loading}

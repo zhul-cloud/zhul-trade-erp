@@ -12,7 +12,6 @@ import {
   Ellipsis,
   FileText,
   Headset,
-  Inbox,
   Landmark,
   MapPin,
   Paperclip,
@@ -23,11 +22,11 @@ import {
   Trash2,
   TriangleAlert,
   Undo2,
-  Upload,
   User,
   UserRound,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { CustomerSubLine } from '@/components/DocFields';
 import DocModelCell, {
   DocDescription,
@@ -49,6 +48,11 @@ import { MetricGrid } from '@/components/MetricCard';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { ReasonButton } from '@/components/ReasonButton';
+import {
+  ReceiptEntry,
+  ReceiptRecordsHead,
+  receiptPermsOf,
+} from '@/components/ReceiptEntry';
 import { selectionLabels } from '@/components/TableColumns';
 import RefundModal from '@/pages/finance/refunds/RefundModal';
 import { useWide } from '@/pages/inquiry/shared/components';
@@ -132,6 +136,7 @@ import {
   useGoodsColors,
 } from './parts';
 import { OrderOutbounds, ShipNoticeModal } from './shipNotice';
+import { totalMismatch } from './totalMismatch';
 
 // 金额不折行（audit UI-041）
 const num: React.CSSProperties = {
@@ -1047,6 +1052,7 @@ const OrderDetail: React.FC = () => {
 
   // ---------------------------------------------------------------- 买方 / 条款 / 合计
 
+  const formulaTotal = totalMismatch(o);
   const piDiffers =
     !manual &&
     !replacement &&
@@ -1239,10 +1245,11 @@ const OrderDetail: React.FC = () => {
         >
           {!fee &&
             termRow('小计', formatAmount(o.itemAmount, cur), { amount: true })}
-          {/* 代收款和 PI 详情一样标出来、金额用信息色（计入合计，收到后转回给客户） */}
-          {o.fees.map((f) =>
+          {/* 按算式排：小计、+ 各费用、− 折扣、= 合计（规范「汇总数字按算式排」，UI-139 第 7 批 N6）。
+              代收款和 PI 详情一样标出来、金额用信息色（计入合计，收到后转回给客户）；费用订单没有小计，第一行费用不带加号 */}
+          {o.fees.map((f, k) =>
             termRow(
-              f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName,
+              `${!fee || k > 0 ? '+ ' : ''}${f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName}`,
               formatAmount(f.amount, cur),
               {
                 amount: true,
@@ -1251,7 +1258,7 @@ const OrderDetail: React.FC = () => {
             ),
           )}
           {o.discountAmount > 0 &&
-            termRow('折扣', formatAmount(-o.discountAmount, cur), {
+            termRow('− 折扣', formatAmount(o.discountAmount, cur), {
               amount: true,
               color: palette.orange,
             })}
@@ -1266,13 +1273,22 @@ const OrderDetail: React.FC = () => {
           >
             <b style={{ fontSize: 16, color: palette.ink }}>
               {(o.partialCancels?.length ?? 0) > 0
-                ? '订单合计（部分取消后）'
-                : '合计'}
+                ? '= 订单合计（部分取消后）'
+                : '= 合计'}
             </b>
             <b style={{ ...num, fontSize: 20, color: palette.ink }}>
               {formatAmount(o.totalAmount, cur)}
             </b>
           </div>
+          {/* 后端按算式核对：存下的合计和「小计 + 费用 − 折扣」对不上时提示，不默默显示一个算不平的合计 */}
+          {formulaTotal != null && (
+            <div style={{ textAlign: 'right' }}>
+              <CellAlert>
+                按明细算应为 {formatAmount(formulaTotal, cur)}
+                ，和合计对不上，请核对订单金额
+              </CellAlert>
+            </div>
+          )}
           {cur !== 'CNY' && (
             <div
               style={{ textAlign: 'right', fontSize: 12, color: palette.mute }}
@@ -1297,11 +1313,8 @@ const OrderDetail: React.FC = () => {
 
   // ---------------------------------------------------------------- 收款
 
-  const canSlip = access['sales:pi:receipt-slip'];
-  const canConfirm = access['sales:pi:receipt-confirm'];
-  const canPlatform = access['sales:pi:platform-receipt'];
-  const canClaim = access['sales:pi:claim-receipt'];
-  const receivable = manual && editable;
+  // 只有手动订单、可编辑时能在本单登记收款（来自 PI 的在 PI 上收，取消的不收）
+  const receiptPerms = receiptPermsOf(access, manual && editable);
   /** 水单附件在当前页弹窗预览（spec sales/payment-receipt「上传付款水单」） */
   const openSlip = (r: Receipt, index: number) =>
     preview.open(
@@ -1391,50 +1404,13 @@ const OrderDetail: React.FC = () => {
           </div>
         )}
       </div>
-      {receivable && (canSlip || canConfirm || canPlatform || canClaim) && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            marginBottom: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          {canSlip && (
-            <Button
-              icon={<Upload size="1em" />}
-              onClick={() => setDialog('slip')}
-            >
-              上传水单
-            </Button>
-          )}
-          {canClaim && (
-            <Button
-              icon={<Inbox size="1em" />}
-              onClick={() => setDialog('claim')}
-            >
-              认领到账
-            </Button>
-          )}
-          {canPlatform && (
-            <Button
-              icon={<Store size="1em" />}
-              onClick={() => setDialog('platform')}
-            >
-              登记平台收款
-            </Button>
-          )}
-          {/* 卡内按钮用次按钮，页头「发货通知」是这一页的主操作（UI-139 C8） */}
-          {canConfirm && (
-            <Button
-              icon={<Landmark size="1em" />}
-              onClick={() => setDialog('confirm')}
-            >
-              登记到账
-            </Button>
-          )}
-        </div>
-      )}
+      {/* 按角色露 1 个入口，其余收进「其他方式」；已全部到账时不显示，补登从收款记录标题进（同 PI，R53，UI-139 第 8 批） */}
+      <ReceiptEntry
+        perms={receiptPerms}
+        remaining={o.remainingAmount ?? 0}
+        onPick={setDialog}
+        style={{ marginBottom: 10 }}
+      />
       {o.methodTotals.length > 0 && (
         <div
           style={{
@@ -1476,19 +1452,12 @@ const OrderDetail: React.FC = () => {
             : undefined
         }
       />
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          gap: 6,
-          borderTop: `1px solid ${palette.hairline}`,
-          paddingTop: 12,
-          fontSize: 13,
-        }}
-      >
-        <b style={{ color: palette.ink }}>收款记录</b>
-        <span style={{ color: palette.mute }}>{o.receipts.length}</span>
-      </div>
+      <ReceiptRecordsHead
+        count={o.receipts.length}
+        perms={receiptPerms}
+        remaining={o.remainingAmount ?? 0}
+        onPick={setDialog}
+      />
       {o.receipts.length === 0 ? (
         <div style={{ color: palette.mute, fontSize: 13, marginTop: 6 }}>
           还没有收款记录

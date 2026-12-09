@@ -7,6 +7,21 @@ const rules = (src, rel = PAGE) =>
   checkSource(src, rel).map((i) => `${i.rule}:${i.level}`);
 
 describe('lint:ui', () => {
+  it('印在单据上的备注用公共常量，不各写各的（UI-139 第 8 批）', () => {
+    expect(rules("const a = '备注（显示在报价单上）';")).toContain(
+      'printed-remark:error',
+    );
+    expect(rules('const a = <div>备注（会显示在 PI 上）</div>;')).toContain(
+      'printed-remark:error',
+    );
+    expect(rules('const a = { label: PRINTED_REMARK_LABEL };')).not.toContain(
+      'printed-remark:error',
+    );
+    // 公共组件里定义常量本身不拦
+    expect(
+      rules("export const PRINTED_REMARK_LABEL = '备注（印在单据上）';", COMP),
+    ).not.toContain('printed-remark:error');
+  });
   it('查出渐变与发光', () => {
     expect(
       rules("const a = { background: 'linear-gradient(90deg, red, blue)' };"),
@@ -1043,6 +1058,36 @@ describe('lint:ui 复审补充', () => {
       'currency-symbol:error',
     );
   });
+  it('搜索命中高亮用公共 HighlightText（UI-139 第 8 批）', () => {
+    expect(
+      rules('<mark style={{ background: palette.primarySoft }}>{hit}</mark>'),
+    ).toContain('search-highlight:error');
+    expect(rules('<mark>{hit}</mark>')).toContain('search-highlight:error');
+    // 公共组件本身不报；不是 mark 的标签不报
+    expect(rules('<mark style={s}>{hit}</mark>', COMP)).not.toContain(
+      'search-highlight:error',
+    );
+    expect(rules('<marker id="a" />')).not.toContain('search-highlight:error');
+  });
+
+  it('HelpTip 的 title 不传自定义组件元素（UI-139 第 8 批复审）', () => {
+    expect(rules('<HelpTip label="x" title={<KeyTip k={k} />} />')).toContain(
+      'help-tip-text:error',
+    );
+    expect(
+      rules("<HelpTip title={ok ? <Tip>a</Tip> : 'b'} />", COMP),
+    ).toContain('help-tip-text:error');
+    // 文字、原生元素、调用函数、Fragment 都不报；别的组件的 title 不管
+    for (const src of [
+      "<HelpTip title={'说明'} />",
+      '<HelpTip title={<span>配置键：{k}</span>} />',
+      '<HelpTip title={keyTip(k, copy)} />',
+      '<HelpTip title={<>a<b>b</b></>} />',
+      '<Tooltip title={<KeyTip k={k} />} />',
+    ])
+      expect(rules(src)).not.toContain('help-tip-text:error');
+  });
+
   it('页面级页签用 ViewTabs，范围切换用 ScopeSwitch（复审 S3）', () => {
     expect(rules('<Tabs activeKey={tab} items={items} />')).toContain(
       'page-tabs:error',
@@ -1500,6 +1545,74 @@ const x = <X size="1em" />;`,
     ])
       expect(rules(ok)).not.toContain('protable-alert:error');
   });
+  it('「重试」不指向关闭、取消或空函数（UI-139 第 7 批）', () => {
+    for (const bad of [
+      'const x = <ErrorHint message={error} onRetry={onClose} />;',
+      'const x = <ErrorState message={e} onRetry={props.onCancel} />;',
+      'const x = <ErrorHint message={e} onRetry={() => onClose()} />;',
+      'const x = <ErrorHint message={e} onRetry={() => {}} />;',
+      'const x = <ErrorHint message={e} onRetry={handleCancel} />;',
+      'const x = listEmpty({ error, onRetry: closeDrawer, noun: "单" });',
+      'const x = <ErrorHint message={e} onRetry={noop} />;',
+      // 用 setter 关闭（第 7 批复审）
+      'const x = <ErrorHint message={e} onRetry={() => setOpen(false)} />;',
+      'const x = <ErrorHint message={e} onRetry={() => { setDrawerOpen(false); }} />;',
+    ])
+      expect(rules(bad)).toContain('retry-close:error');
+    for (const ok of [
+      'const x = <ErrorHint message={e} onRetry={load} />;',
+      'const x = <ErrorHint message={e} onRetry={() => setRetry((n) => n + 1)} />;',
+      'const x = <ErrorHint message={e} onRetry={() => load(1)} />;',
+      'const x = listEmpty({ error, onRetry: reload });',
+      // 名字里带 close 但不是关闭的取数函数
+      'const x = <ErrorHint message={e} onRetry={loadClosedOrders} />;',
+      // 打开再取数不是关闭
+      'const x = <ErrorHint message={e} onRetry={() => setOpen(true)} />;',
+    ])
+      expect(rules(ok)).not.toContain('retry-close:error');
+  });
+
+  it('收款卡登记入口用公共 ReceiptEntry（R53，UI-139 第 8 批）', () => {
+    for (const bad of [
+      'const x = (\n  <Button onClick={a}>\n    上传水单\n  </Button>\n);',
+      'const x = <Button onClick={a}>登记平台收款</Button>;',
+      'const x = (\n  <Button>\n    登记到账\n  </Button>\n);',
+    ])
+      expect(rules(bad)).toContain('receipt-entry:error');
+    for (const ok of [
+      'const x = <ReceiptEntry perms={p} remaining={r} onPick={f} />;',
+      // 弹窗标题、说明里的说法不拦
+      'const x = <Modal title="登记到账" />;',
+      'const x = <span>客户付款后让客户发来水单并上传</span>;',
+      // 财务收款单的「登记未认领到账」不是收款卡入口
+      'const x = <Button>登记未认领到账</Button>;',
+    ])
+      expect(rules(ok)).not.toContain('receipt-entry:error');
+    // 公共组件自己可以写
+    expect(rules('const x = <Button>上传水单</Button>;', COMP)).not.toContain(
+      'receipt-entry:error',
+    );
+  });
+
+  it('页头指标始终渲染，不等数据到了才给数组（UI-139 C15）', () => {
+    for (const bad of [
+      'const x = <PageHeader summary={stats && [{ label: "a", value: stats.a }]} />;',
+      'const x = <PageHeader summary={stats ? [{ label: "a", value: stats.a }] : undefined} />;',
+      'const x = <PageHeader summary={(s ? items(s) : null)} />;',
+    ])
+      expect(rules(bad)).toContain('summary-late:error');
+    for (const ok of [
+      'const x = <PageHeader summary={[{ label: "a", value: stats?.a }]} />;',
+      'const x = <PageHeader summary={items(s)} />;',
+      // 按页签给、出错时不给
+      'const x = <PageHeader summary={view === "a" ? [{ label: "a", value: s?.a }] : undefined} />;',
+      'const x = <PageHeader summary={error ? undefined : [{ label: "a", value: s?.a }]} />;',
+      // 不是页头
+      'const x = <FoldSection summary={ready ? "已配置" : undefined} />;',
+    ])
+      expect(rules(ok)).not.toContain('summary-late:error');
+  });
+
   it('常规字重的状态色文字用深一档（UI-139 复打决定 2）', () => {
     for (const bad of [
       `const x = <span style={{ color: palette.green, fontSize: 12 }}>已到账</span>;`,
@@ -1529,6 +1642,44 @@ const x = <X size="1em" />;`,
       'const gap = { text: t, color: palette.red, weight: 600 };',
     ])
       expect(rules(ok)).not.toContain('status-ink:error');
+  });
+  it('状态色先存进变量、或经小函数参数传进来的常规字重文字也要深一档（UI-139 第 7 批）', () => {
+    for (const bad of [
+      // 颜色先存变量
+      `function C() { const color = overdue ? palette.red : palette.ink; return <span style={{ color }}>{days} 天前</span>; }`,
+      `function C() { const tone = palette.green; return <span style={{ fontSize: 12, color: tone }}>已装箱</span>; }`,
+      // 经本文件的小函数参数传进来
+      `const sub = (t, color) => <div style={{ fontSize: 12, color }}>{t}</div>;
+const x = sub('AI 没有返回结果', palette.red);`,
+      // 颜色来自本文件的取色函数
+      `function C() { const chainColor = (c) => (c.ok ? palette.ink : palette.red); return <span style={{ color: chainColor(c) }}>{c.name}</span>; }`,
+    ])
+      expect(rules(bad)).toContain('status-ink:error');
+    for (const ok of [
+      `function C() { const color = overdue ? palette.redInk : palette.ink; return <span style={{ color }}>{days} 天前</span>; }`,
+      `const sub = (t, color) => <div style={{ fontSize: 12, color }}>{t}</div>;
+const x = sub('AI 没有返回结果', palette.redInk);`,
+      // 只包着图标变量
+      `function C() { const fg = palette.red; return <span style={{ fontSize: 20, color: fg }}>{icon}</span>; }`,
+      // 加粗
+      `function C() { const fg = palette.green; return <span style={{ color: fg, fontWeight: 600 }}>{t}</span>; }`,
+    ])
+      expect(rules(ok)).not.toContain('status-ink:error');
+  });
+  it('有加减关系的数不平铺，用算式组件（UI-139 第 7 批 C1）', () => {
+    for (const bad of [
+      `const x = <InfoGrid items={[{ label: '应付', value: a }, { label: '已付', value: b }, { label: '未付', value: c }]} />;`,
+      `const items = [{ label: '期初库存金额', value: a }, { label: '本月入库', value: b }, { label: '期末库存金额', value: c }];`,
+    ])
+      expect(rules(bad)).toContain('formula-flat:error');
+    for (const ok of [
+      // 写了 op 的是算式
+      `const x = <Formula items={[{ label: '应付', value: a }, { op: '-', label: '已付', value: b }, { op: '=', label: '未付', value: c }]} />;`,
+      `const x = <SummaryBar items={[{ label: '销售毛利', value: a }, { op: '=', label: '预计盈亏', value: b }]} />;`,
+      // 不成一组算式
+      `const x = <InfoGrid items={[{ label: '应付', value: a }, { label: '已付', value: b }]} />;`,
+    ])
+      expect(rules(ok)).not.toContain('formula-flat:error');
   });
   it('取数失败不能吞掉（UI-139 第 6 批 C5、C6）', () => {
     for (const bad of [
@@ -1584,6 +1735,36 @@ const x = <X size="1em" />;`,
       'const x = <FilterField label="状态">\n{/* lint-ui-ignore status-select: 后端按状态分开取 */}\n<Select options={o} /></FilterField>;',
     ])
       expect(rules(ok)).not.toContain('status-select:error');
+  });
+
+  it('status-count：StatusSelect 的每一项都要带数量（UI-139 第 7、8 批）', () => {
+    for (const bad of [
+      "const x = <StatusSelect options={[{ value: 1, label: '启用' }, { value: 0, label: '已停用' }]} />;",
+      // 只给待办状态的数不够，每一项都要有（第 8 批）
+      "const x = <StatusSelect options={[{ value: 1, label: '待处理', count: c?.[1] }, { value: 2, label: '已处理' }]} />;",
+      'const x = <StatusSelect options={Object.entries(M).map(([k, v]) => ({ value: k, label: v.label }))} />;',
+      // 同文件的变量也查
+      "const O = [{ value: 1, label: '启用' }];\nconst x = <StatusSelect options={O} />;",
+      // 从别的文件导入的选项常量看不到有没有数量，也要报（第 8 批复审）
+      "import { ALL_STATES } from './states';\nconst x = <StatusSelect options={ALL_STATES} />;",
+      // 只认名为 count 的属性：文字或别的字段里出现 count 字样不算（UI-139 第 7 批复审）
+      "const x = <StatusSelect options={[{ value: 1, label: '折扣 discount', accountId: 1 }]} />;",
+      'const x = <StatusSelect options={L.map((k) => { const n = discount(k); return { value: k, label: n }; })} />;',
+      // 同名变量取离用处最近的声明，不取文件里最后一个
+      "function A() { const O = [{ value: 1, label: '启用' }]; return <StatusSelect options={O} />; }\nfunction B() { const O = [{ value: 1, label: '启用', count: 1 }]; return null; }",
+    ])
+      expect(rules(bad)).toContain('status-count:error');
+    for (const ok of [
+      "const x = <StatusSelect options={[{ value: 1, label: '启用', count: c?.[1] }, { value: 0, label: '已停用', count: c?.[0] }]} />;",
+      "const O = [{ value: 1, label: withCount('待验收', n) }];\nconst x = <StatusSelect options={O} />;",
+      'const x = <StatusSelect options={L.map((k) => { return { value: k, label: k, count: c?.[k] }; })} />;',
+      "function A() { const O = [{ value: 1, label: '启用', count: 1 }]; return <StatusSelect options={O} />; }\nfunction B() { const O = [{ value: 1, label: '启用' }]; return null; }",
+      // 拼接、函数生成的、别处传进来的不查
+      'const x = <StatusSelect options={[...group(true), ...group(false)]} />;',
+      'const x = <StatusSelect options={props.options} />;',
+      "const x = <>\n{/* lint-ui-ignore status-count: 接口还没有数量 */}\n<StatusSelect options={[{ value: 1, label: '启用' }]} /></>;",
+    ])
+      expect(rules(ok)).not.toContain('status-count:error');
   });
 
   it('filter-unmarked：即查的搜索条件区里，FilterField 下没登记的自定义控件给提示（UI-139 第 6 批复审）', () => {

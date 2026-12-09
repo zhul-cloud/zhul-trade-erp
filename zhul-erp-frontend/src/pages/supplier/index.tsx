@@ -477,6 +477,7 @@ const SupplierListPage: React.FC = () => {
           {input('supplierCode', '供应商编码', '供应商编码')}
           <FilterField label="状态">
             <Form.Item name="status" noStyle>
+              {/* lint-ui-ignore status-count: 列表接口还没返回 statusCounts，待补（UI-139 第 7 批未列入的同类页） */}
               <StatusSelect<number> options={STATUS_OPTIONS} />
             </Form.Item>
           </FilterField>

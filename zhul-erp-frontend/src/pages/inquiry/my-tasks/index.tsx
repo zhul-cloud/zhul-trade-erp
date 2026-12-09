@@ -43,6 +43,7 @@ import {
 } from '@/components/ListLayout';
 import { useTabDirty } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
+import { useUndoMessage } from '@/components/UndoMessage';
 import { ProofLinks } from '@/pages/finance/payables/components';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import type { Attachment } from '@/pages/warehouse/service';
@@ -194,6 +195,7 @@ const MyTasksPage: React.FC = () => {
   const wide = useWide();
   const { palette } = useAppTheme();
   const { message, modal } = App.useApp();
+  const undoMessage = useUndoMessage();
   const confirmDanger = useConfirmDanger();
   const { token } = theme.useToken();
   const { conditionOptions, leadTimeOptions } = useQuoteDicts();
@@ -400,29 +402,16 @@ const MyTasksPage: React.FC = () => {
     if (!removed) return;
     patchItem(id, { drafts: state[id].drafts.filter((x) => x.key !== key) });
     setHoverDel(undefined);
-    const msgKey = `quote-del-${key}`;
-    message.open({
-      key: msgKey,
+    undoMessage({
+      key: `quote-del-${key}`,
       type: 'info',
-      content: (
-        <span>
-          已删除这条报价{' '}
-          <button
-            type="button"
-            className="zhul-link"
-            onClick={() => {
-              setState((prev) => {
-                const drafts = [...prev[id].drafts];
-                drafts.splice(Math.min(index, drafts.length), 0, removed);
-                return { ...prev, [id]: { ...prev[id], drafts, dirty: true } };
-              });
-              message.destroy(msgKey);
-            }}
-          >
-            撤销
-          </button>
-        </span>
-      ),
+      text: '已删除这条报价',
+      onUndo: () =>
+        setState((prev) => {
+          const drafts = [...prev[id].drafts];
+          drafts.splice(Math.min(index, drafts.length), 0, removed);
+          return { ...prev, [id]: { ...prev[id], drafts, dirty: true } };
+        }),
     });
   };
 

@@ -32,6 +32,12 @@ public class QuotationDO {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDate validUntil;
     private String remark;
+    /**
+     * 内部备注：只在系统内显示，不印在报价单上，不随版本复制（openspec quote-pi-inquiry-docs）。
+     * 只由 QuotationNotesService 用条件更新写入，整行 updateById 不带它，避免保存报价单时覆盖刚改的内部备注
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String internalRemark;
     /** 状态，见 QuotationConstants.STATUS_* */
     private Integer status;
     private String lostReason;

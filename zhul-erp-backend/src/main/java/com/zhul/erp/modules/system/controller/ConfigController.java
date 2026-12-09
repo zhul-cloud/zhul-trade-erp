@@ -1,8 +1,6 @@
 package com.zhul.erp.modules.system.controller;
 
-import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
-import com.zhul.erp.modules.system.dto.ConfigGroupCountVO;
 import com.zhul.erp.modules.system.dto.ConfigVO;
 import com.zhul.erp.modules.system.dto.SaveConfigRequest;
 import com.zhul.erp.modules.system.dto.UpdateConfigValueRequest;
@@ -18,7 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,20 +32,11 @@ public class ConfigController {
 
     private final ConfigService configService;
 
+    /** 系统配置页一次取全部配置（UI-139 第 8 批，原型 R56）：按分组成节、页内搜索，不分页 */
     @PreAuthorize(MENU)
     @GetMapping
-    public Result<PageResult<ConfigVO>> listAll(
-            @RequestParam(defaultValue = "1") Integer page,
-            @RequestParam(defaultValue = "20") Integer pageSize,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String group) {
-        return Result.ok(configService.listAll(page, pageSize, keyword, group));
-    }
-
-    @PreAuthorize(MENU)
-    @GetMapping("/group-counts")
-    public Result<List<ConfigGroupCountVO>> groupCounts() {
-        return Result.ok(configService.groupCounts());
+    public Result<List<ConfigVO>> listAll() {
+        return Result.ok(configService.listAll());
     }
 
     @PreAuthorize("@perm.has('system:config:add')")

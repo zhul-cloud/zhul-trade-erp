@@ -74,6 +74,9 @@ class CostAdjustContractTest extends SalesContractSupport {
         JsonNode d = ok(call(get(CA + "/" + first), admin));
         assertEquals("CA20261205001", d.path("adjustNo").asText());
         assertEquals(0, new BigDecimal("30.00").compareTo(d.path("totalAmount").decimalValue()));
+        // 详情按算式排（UI-139 第 7 批 C1）：在库调整 + 销售成本调整 + 其他出库调整 = 合计
+        assertEquals(0, d.path("stockAmount").decimalValue().add(d.path("cogsAmount").decimalValue())
+                .add(d.path("otherAmount").decimalValue()).compareTo(d.path("totalAmount").decimalValue()));
         JsonNode b = d.path("batches").get(0);
         assertEquals("GR20261201001-1", b.path("batchNo").asText());
         assertEquals(15, b.path("quantity").asInt());

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.constants.ProductErrorCodes;
 import com.zhul.erp.modules.product.dto.BrandOptionVO;
@@ -60,31 +61,20 @@ public class BrandServiceImpl implements BrandService {
 
     @Override
     public PageResult<BrandVO> page(BrandQuery query) {
-        LambdaQueryWrapper<ProductBrandDO> wrapper = new LambdaQueryWrapper<ProductBrandDO>()
-                .eq(ProductBrandDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
-                .isNull(ProductBrandDO::getDeletedAt)
+        Set<Long> scope = scopeOf(query.getIndustryCode());
+        if (scope != null && scope.isEmpty()) {
+            return PageResult.<BrandVO>of(0L, List.of()).withStatusCounts(Map.of());
+        }
+        List<Long> aliasHits = StringUtils.hasText(query.getKeyword())
+                ? aliasHits(LikeUtils.escape(query.getKeyword().trim())) : List.of();
+        // 状态下拉的数量：除状态外的同一组条件（UI-139 第 7 批）
+        Map<Integer, Long> statusCounts = StatusCounts.of(brandMapper, filtered(query, aliasHits, scope, true),
+                ProductBrandDO::getStatus);
+        LambdaQueryWrapper<ProductBrandDO> wrapper = filtered(query, aliasHits, scope, true)
                 .eq(query.getStatus() != null, ProductBrandDO::getStatus, query.getStatus())
-                .eq(query.getBrandLevel() != null, ProductBrandDO::getBrandLevel, query.getBrandLevel())
-                .eq(StringUtils.hasText(query.getCountry()), ProductBrandDO::getCountry, query.getCountry())
                 .orderByDesc(ProductBrandDO::getBrandLevel)
                 .orderByAsc(ProductBrandDO::getBrandName)
                 .orderByAsc(ProductBrandDO::getId);
-        if (StringUtils.hasText(query.getKeyword())) {
-            String keyword = LikeUtils.escape(query.getKeyword().trim());
-            List<Long> aliasHits = aliasMapper.selectList(new LambdaQueryWrapper<ProductBrandAliasDO>()
-                    .eq(ProductBrandAliasDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
-                    .like(ProductBrandAliasDO::getAliasKey, keyword.toLowerCase(Locale.ROOT)))
-                    .stream().map(ProductBrandAliasDO::getBrandId).distinct().toList();
-            wrapper.and(w -> w.like(ProductBrandDO::getBrandName, keyword)
-                    .or(!aliasHits.isEmpty(), x -> x.in(ProductBrandDO::getId, aliasHits)));
-        }
-        Set<Long> scope = scopeOf(query.getIndustryCode());
-        if (scope != null) {
-            if (scope.isEmpty()) {
-                return PageResult.of(0L, List.of());
-            }
-            wrapper.in(ProductBrandDO::getId, scope);
-        }
         Page<ProductBrandDO> page = brandMapper.selectPage(
                 new Page<>(query.pageOrDefault(), query.pageSizeOrDefault()), wrapper);
         Map<Long, List<String>> industries = industryScope.industriesOfBrands(
@@ -100,7 +90,35 @@ public class BrandServiceImpl implements BrandService {
             vo.setIndustryCodes(industries.getOrDefault(brand.getId(), List.of()));
             records.add(vo);
         }
-        return PageResult.of(page.getTotal(), records);
+        return PageResult.of(page.getTotal(), records).withStatusCounts(statusCounts);
+    }
+
+    /**
+     * 品牌列表除状态外的条件（列表、状态数量、等级数量共用）；aliasHits 是别名命中的品牌，scope 为 null 时不限行业，
+     * withLevel 为假时不带等级条件（等级页签的数量用）
+     */
+    private static LambdaQueryWrapper<ProductBrandDO> filtered(BrandQuery query, List<Long> aliasHits, Set<Long> scope,
+                                                               boolean withLevel) {
+        LambdaQueryWrapper<ProductBrandDO> wrapper = new LambdaQueryWrapper<ProductBrandDO>()
+                .eq(ProductBrandDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
+                .isNull(ProductBrandDO::getDeletedAt)
+                .eq(withLevel && query.getBrandLevel() != null, ProductBrandDO::getBrandLevel, query.getBrandLevel())
+                .eq(StringUtils.hasText(query.getCountry()), ProductBrandDO::getCountry, query.getCountry())
+                .in(scope != null, ProductBrandDO::getId, scope);
+        if (StringUtils.hasText(query.getKeyword())) {
+            String keyword = LikeUtils.escape(query.getKeyword().trim());
+            wrapper.and(w -> w.like(ProductBrandDO::getBrandName, keyword)
+                    .or(!aliasHits.isEmpty(), x -> x.in(ProductBrandDO::getId, aliasHits)));
+        }
+        return wrapper;
+    }
+
+    /** 别名命中的品牌（keyword 已转义） */
+    private List<Long> aliasHits(String keyword) {
+        return aliasMapper.selectList(new LambdaQueryWrapper<ProductBrandAliasDO>()
+                        .eq(ProductBrandAliasDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
+                        .like(ProductBrandAliasDO::getAliasKey, keyword.toLowerCase(Locale.ROOT)))
+                .stream().map(ProductBrandAliasDO::getBrandId).distinct().toList();
     }
 
     @Override
@@ -452,11 +470,11 @@ public class BrandServiceImpl implements BrandService {
         if (scope != null && scope.isEmpty()) {
             return result;
         }
-        for (ProductBrandDO b : brandMapper.selectList(new LambdaQueryWrapper<ProductBrandDO>()
+        // 口径同列表除等级外的条件：关键词、原产地、行业、状态（UI-139 第 7 批，原来只带状态）
+        List<Long> aliasHits = StringUtils.hasText(query.getKeyword())
+                ? aliasHits(LikeUtils.escape(query.getKeyword().trim())) : List.of();
+        for (ProductBrandDO b : brandMapper.selectList(filtered(query, aliasHits, scope, false)
                 .select(ProductBrandDO::getBrandLevel)
-                .eq(ProductBrandDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
-                .isNull(ProductBrandDO::getDeletedAt)
-                .in(scope != null, ProductBrandDO::getId, scope)
                 .eq(query.getStatus() != null, ProductBrandDO::getStatus, query.getStatus()))) {
             result.merge(String.valueOf(b.getBrandLevel()), 1L, Long::sum);
             result.merge("all", 1L, Long::sum);

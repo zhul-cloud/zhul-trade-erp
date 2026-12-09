@@ -1,7 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Table } from 'antd';
-import { Eye, History, Plus, Search, Settings } from 'lucide-react';
+import { History, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import EllipsisText from '@/components/EllipsisText';
@@ -14,7 +14,11 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
-import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { UserName } from '@/components/UserName';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -152,6 +156,13 @@ const WebsitesPage: React.FC = () => {
     );
   }, [rows, keyword, status]);
 
+  // 本行能「接管」：有编辑权限、自动发布且待接管。操作列的显示与留位都按整表有没有这样的行判断
+  const canTakeover = (s: Site) =>
+    canEdit &&
+    s.publishMode === MODE_AUTO &&
+    s.takeoverStatus === TAKEOVER_PENDING;
+  const anyTakeover = rows.some(canTakeover);
+
   const columns: TableColumnsType<Site> = [
     {
       title: '站点',
@@ -221,29 +232,28 @@ const WebsitesPage: React.FC = () => {
       title: '操作',
       key: 'actions',
       // 「更多」里原来只有一项「接管」：改为接管中的站点行内带文字的「接管」（跳到详情的接管区），
-      // 其余行留出同宽空位，「配置」「发布记录」每行同一位置（UI-139 C9）
-      width: rowActionsWidth(2, canEdit ? '接管' : undefined),
+      // 其余行留出同宽空位，「发布记录」每行同一位置（UI-139 C9）。
+      // 「配置」「查看」和可点的站点名同一个去处，去掉（用户决定 4，UI-139 第 7 批）
+      width: rowActionsWidth(1, anyTakeover ? '接管' : undefined),
+      // 有站点能接管或发布过时才有操作，否则整列不显示（不能只看编辑权限：
+      // 新租户或只有手动发布的站点时整列会空着，UI-139 第 7 批复审）
+      ...actionsColumnHidden(
+        anyTakeover,
+        rows.some((r) => !!r.summary?.lastRelease),
+      ),
       fixed: 'right',
       render: (_, s) => (
         <RowActions
           primary={
-            canEdit &&
-            s.publishMode === MODE_AUTO &&
-            s.takeoverStatus === TAKEOVER_PENDING && {
+            canTakeover(s) && {
               key: 'takeover',
               label: '接管',
               onClick: () =>
                 history.push(`/operations/websites/${s.id}#takeover`),
             }
           }
-          primarySlot={canEdit ? '接管' : undefined}
+          primarySlot={anyTakeover ? '接管' : undefined}
           inline={[
-            {
-              key: 'open',
-              label: canEdit ? '配置' : '查看',
-              icon: canEdit ? <Settings size={18} /> : <Eye size={18} />,
-              onClick: () => history.push(`/operations/websites/${s.id}`),
-            },
             !!s.summary?.lastRelease && {
               key: 'releases',
               label: '发布记录',

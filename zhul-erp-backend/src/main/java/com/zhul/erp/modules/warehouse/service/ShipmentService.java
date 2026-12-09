@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.media.service.MediaIndexer;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
@@ -93,7 +94,11 @@ public class ShipmentService {
 
     /** scoped：采购员侧按数据权限；pendingOnly：仓库「待收货」，只看在途、按发货日期从早到晚 */
     public PageResult<ShipmentListVO> page(ShipmentPageQuery q, boolean scoped, boolean pendingOnly) {
-        LambdaQueryWrapper<SupplierShipmentDO> w = pageWrapper(q, scoped, pendingOnly);
+        return page(q, scoped, pendingOnly, keywordPoIds(q));
+    }
+
+    private PageResult<ShipmentListVO> page(ShipmentPageQuery q, boolean scoped, boolean pendingOnly, Set<Long> poIds) {
+        LambdaQueryWrapper<SupplierShipmentDO> w = pageWrapper(q, scoped, pendingOnly, true, poIds);
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = shipmentMapper.selectCount(w);
@@ -106,12 +111,27 @@ public class ShipmentService {
         return PageResult.of(total, toListVos(shipmentMapper.selectList(w)));
     }
 
-    /** 采购员侧（按数据权限）符合列表条件的张数，口径同 page(q, true, false) */
-    public long count(ShipmentPageQuery q) {
-        return shipmentMapper.selectCount(pageWrapper(q, true, false));
+    /** 发货跟踪列表（采购员侧，按数据权限）：同 page(q, true, false)，带各状态的数量，口径为列表除状态外的同一组条件（UI-139 第 7 批） */
+    public PageResult<ShipmentListVO> listPage(ShipmentPageQuery q) {
+        // 关键词先查出的采购订单 id 列表，列表和计数共用，只查一次
+        Set<Long> poIds = keywordPoIds(q);
+        return page(q, true, false, poIds).withStatusCounts(StatusCounts.of(shipmentMapper,
+                pageWrapper(q, true, false, false, poIds), SupplierShipmentDO::getStatus));
     }
 
-    private LambdaQueryWrapper<SupplierShipmentDO> pageWrapper(ShipmentPageQuery q, boolean scoped, boolean pendingOnly) {
+    /** 采购员侧（按数据权限）符合列表条件的张数，口径同 page(q, true, false) */
+    public long count(ShipmentPageQuery q) {
+        return shipmentMapper.selectCount(pageWrapper(q, true, false, true, keywordPoIds(q)));
+    }
+
+    /** 关键词命中的采购订单 id（采购订单号、店铺名、供应商名、型号）；没有关键词时为空 */
+    private Set<Long> keywordPoIds(ShipmentPageQuery q) {
+        return StringUtils.hasText(q.getKeyword()) ? support.poIdsByKeyword(q.getKeyword().trim()) : Set.of();
+    }
+
+    /** withStatus 为假时不带状态条件（状态下拉的数量用）；poIds 为 keywordPoIds 的结果 */
+    private LambdaQueryWrapper<SupplierShipmentDO> pageWrapper(ShipmentPageQuery q, boolean scoped, boolean pendingOnly,
+                                                               boolean withStatus, Set<Long> poIds) {
         LambdaQueryWrapper<SupplierShipmentDO> w = new LambdaQueryWrapper<SupplierShipmentDO>()
                 .eq(SupplierShipmentDO::getTenantId, PiStore.tenantId())
                 .isNull(SupplierShipmentDO::getDeletedAt);
@@ -122,7 +142,7 @@ public class ShipmentService {
         if (pendingOnly) {
             // 仓库待收货不含直发货代的（在出运单上确认）
             w.eq(SupplierShipmentDO::getStatus, WarehouseConstants.SHIP_IN_TRANSIT).isNull(SupplierShipmentDO::getDirectForwarderId);
-        } else if (q.getStatus() != null) {
+        } else if (withStatus && q.getStatus() != null) {
             w.eq(SupplierShipmentDO::getStatus, q.getStatus());
         }
         if (q.getShipFrom() != null) {
@@ -136,7 +156,6 @@ public class ShipmentService {
         }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
-            Set<Long> poIds = support.poIdsByKeyword(kw);
             w.and(x -> {
                 x.like(SupplierShipmentDO::getSdNo, kw).or().like(SupplierShipmentDO::getTrackingNo, kw);
                 if (!poIds.isEmpty()) {

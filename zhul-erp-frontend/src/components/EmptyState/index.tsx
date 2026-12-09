@@ -297,6 +297,11 @@ export const listEmpty = (o: {
   keyword?: string;
   onRetry?: () => void;
   onClear?: () => void;
+  /**
+   * 无结果时的下一步去处，放在「清空筛选」前（UI-139 第 7 批）：如询价记录按型号搜不到时「发起询价」。
+   * 只放真能做的事，按权限传；没有就不传
+   */
+  filteredAction?: React.ReactNode;
   /** 无结果时的对象名，如「订单」→「没有符合条件的订单」 */
   noun?: string;
   /** 默认视图为空：title 写「…都已处理」一类的结论，onShowAll 切到全部；action 放在「查看全部」前面（如「去看待处理」） */
@@ -361,7 +366,16 @@ export const listEmpty = (o: {
         compact={o.compact}
         title={o.noun ? `没有符合条件的${o.noun}` : undefined}
         description={filteredHint(o.keyword)}
-        action={o.onClear && <Button onClick={o.onClear}>清空筛选</Button>}
+        action={
+          o.filteredAction ? (
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+              {o.filteredAction}
+              {o.onClear && <Button onClick={o.onClear}>清空筛选</Button>}
+            </div>
+          ) : (
+            o.onClear && <Button onClick={o.onClear}>清空筛选</Button>
+          )
+        }
       />
     );
   }

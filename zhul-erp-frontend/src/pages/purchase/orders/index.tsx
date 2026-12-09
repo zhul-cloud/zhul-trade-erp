@@ -70,6 +70,8 @@ interface Filters {
 }
 
 type Sort = { field?: string; order?: 'ascend' | 'descend' };
+/** 「逾期未发」视图默认按预计发货日期从早到晚排，最该催的在最前（2026-12-09 用户决定 7，UI-139 第 8 批） */
+const OVERDUE_SORT: Sort = { field: 'expectedShipDate', order: 'ascend' };
 
 /** 帮助文字：help-texts.md「采购订单」，口径取自 PurchaseOrderServiceImpl.stats() */
 export const HELP = {
@@ -117,7 +119,13 @@ const PurchaseOrderList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const [sort, setSort] = useState<Sort>({});
+  /** 用户点表头选的排序；没点过（undefined）时按视图默认：「逾期未发」按预计发货，其余按更新时间 */
+  const [userSort, setSort] = useState<Sort>();
+  const sort =
+    userSort ?? (filters.shipProgress === 'OVERDUE' ? OVERDUE_SORT : {});
+  // 依赖只用字段和方向两个值：sort 每次渲染都是新对象
+  const sortField = sort.order ? sort.field : undefined;
+  const sortOrder = sort.order;
   const [rows, setRows] = useState<PoListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<PoStats>();
@@ -144,8 +152,8 @@ const PurchaseOrderList: React.FC = () => {
       stockType: filters.stockType,
       orderFrom: filters.range?.[0]?.format('YYYY-MM-DD'),
       orderTo: filters.range?.[1]?.format('YYYY-MM-DD'),
-      sortField: sort.order ? sort.field : undefined,
-      sortOrder: sort.order,
+      sortField,
+      sortOrder,
       page,
       pageSize,
     };
@@ -158,7 +166,7 @@ const PurchaseOrderList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sort]);
+  }, [filters, page, pageSize, sortField, sortOrder]);
 
   useEffect(() => {
     load();
@@ -209,7 +217,8 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '状态 · 发货进度',
       dataIndex: 'status',
-      width: 190,
+      // 「逾期未发」默认多显示预计发货，按 1035 预算收 4（第二行「已发 120/500」加「逾期 12 天」约 150，放得下）
+      width: 186,
       render: (_: number, r) => <PoStatusCell row={r} />,
     },
     // 合计与付款并成一列：金额第一行、付款状态第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
@@ -223,28 +232,18 @@ const PurchaseOrderList: React.FC = () => {
       render: (_: number, r) => <PoAmountCell row={r} />,
     },
     {
-      title: '预计发货日期',
+      // 列名写「预计发货」、宽 100（只放一个日期）：「逾期未发」默认列 190+140+186+160+100+160+96=1032，不超 1035（UI-139 第 7 批复审）
+      title: '预计发货',
       dataIndex: 'expectedShipDate',
-      width: 130,
+      width: 100,
+      sorter: true,
+      sortOrder: sortOf('expectedShipDate'),
+      // 逾期天数已写在「状态」第二行（第 7 批），这里只把日期标成错误色，不再重复「已过 N 天」
       render: (v: string | null | undefined, r) =>
         v ? (
-          <div>
-            <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
-              {v}
-            </span>
-            {/* 逾期用错误色小字（status-colors.md「逾期 错误」），不用标签（标签 24 高会撑高行，D21） */}
-            {r.overdueDays ? (
-              <div
-                style={{
-                  fontSize: 12,
-                  lineHeight: '18px',
-                  color: palette.redInk,
-                }}
-              >
-                已过 {r.overdueDays} 天
-              </div>
-            ) : null}
-          </div>
+          <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
+            {v}
+          </span>
         ) : (
           <span style={{ color: palette.mute }}>—</span>
         ),
@@ -349,7 +348,8 @@ const PurchaseOrderList: React.FC = () => {
   ];
   const columnsSet = useColumnSettings('purchase-orders', columns, {
     hidden: [
-      '预计发货日期',
+      // 「逾期未发」视图要看预计发货日期：默认显示（UI-139 C11 按视图定默认列，第 7 批）
+      ...(filters.shipProgress === 'OVERDUE' ? [] : ['预计发货']),
       '型号 · 数量',
       '品牌',
       '品类',
@@ -376,6 +376,10 @@ const PurchaseOrderList: React.FC = () => {
   };
 
   const applyFilters = (f: Filters) => {
+    // 进出「逾期未发」视图时排序回到该视图的默认（逾期按预计发货从早到晚），之后点表头以用户为准；
+    // 快捷筛选、重置、更多筛选的发货进度都经过这里
+    if ((f.shipProgress === 'OVERDUE') !== (filters.shipProgress === 'OVERDUE'))
+      setSort(undefined);
     // 没写到的条件一律清空：重置时表单的初始值可能带着地址栏的供应商
     form.setFieldsValue({ ...EMPTY_FILTERS, ...f });
     setFilters(f);

@@ -10,6 +10,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
+import Formula from '@/components/Formula';
 import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { UserName } from '@/components/UserName';
@@ -75,8 +76,17 @@ const PayableDetail: React.FC = () => {
           {
             label: '收款方',
             value: (
-              <span style={{ display: 'inline-flex', gap: 6 }}>
-                {p.payeeName || '—'} <PayeeTypePill type={p.payeeType} />
+              // 名称长时标签换到下一行，不被挤成「供…」（UI-139 第 7 批实测）
+              <span
+                style={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <span>{p.payeeName || '—'}</span>
+                <PayeeTypePill type={p.payeeType} />
               </span>
             ),
           },
@@ -86,34 +96,73 @@ const PayableDetail: React.FC = () => {
             hidden: !p.paymentTerms,
           },
           {
+            // 人民币单据汇率恒为 1，不写（UI-139 第 7 批）
             label: '币种 · 汇率',
             value: `${c} · ${formatRate(p.exchangeRate)}`,
+            hidden: c === 'CNY',
           },
-          { label: '应付', value: <b>{formatAmount(p.amount, c)}</b> },
-          { label: '已付', value: formatAmount(p.paidAmount, c) },
-          {
-            label: '未付',
-            value: (
-              <b
-                style={{
-                  color: p.unpaidAmount > 0 ? palette.orange : undefined,
-                }}
-              >
-                {formatAmount(p.unpaidAmount, c)}
-              </b>
-            ),
-          },
-          {
-            label: '供应商欠款',
-            value:
-              p.creditAmount > 0 ? (
-                <span style={{ color: palette.orange }}>
-                  {formatAmount(p.creditAmount, c)}
-                </span>
-              ) : (
-                '—'
-              ),
-          },
+          // 金额按算式排（公共算式组件，UI-139 第 7 批 C1），数都取后端字段、不在前端重算：
+          // 有供应商欠款时 已付 − 应付 = 欠款（后端欠款 = 已付 − 应付）；否则 应付 − 已付 = 未付（后端未付 = 应付 − 已付，不小于 0）。
+          // 已关闭且没有欠款的单子剩下的不再付，等号不成立，只列应付和已付
+          ...(p.creditAmount > 0
+            ? [
+                {
+                  label: '金额',
+                  full: true,
+                  value: (
+                    <Formula
+                      items={[
+                        { label: '已付', value: p.paidAmount, currency: c },
+                        {
+                          op: '-',
+                          label: '应付',
+                          value: p.amount,
+                          currency: c,
+                        },
+                        {
+                          op: '=',
+                          label: '供应商欠款',
+                          value: p.creditAmount,
+                          currency: c,
+                          color: palette.orange,
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]
+            : p.status !== PAY_STATUS.CLOSED
+              ? [
+                  {
+                    label: '金额',
+                    full: true,
+                    value: (
+                      <Formula
+                        items={[
+                          { label: '应付', value: p.amount, currency: c },
+                          {
+                            op: '-',
+                            label: '已付',
+                            value: p.paidAmount,
+                            currency: c,
+                          },
+                          {
+                            op: '=',
+                            label: '未付',
+                            value: p.unpaidAmount,
+                            currency: c,
+                            color:
+                              p.unpaidAmount > 0 ? palette.orange : undefined,
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]
+              : [
+                  { label: '应付', value: formatAmount(p.amount, c) },
+                  { label: '已付', value: formatAmount(p.paidAmount, c) },
+                ]),
           {
             label: '已付人民币',
             value: formatAmount(p.paidCny, 'CNY'),

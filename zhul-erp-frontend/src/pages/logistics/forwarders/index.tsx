@@ -19,7 +19,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger, useDirtyClose } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import { listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -398,6 +398,8 @@ const ForwarderPage: React.FC = () => {
     company: number;
     customer: number;
   }>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [statusCounts, setStatusCounts] = useState<StatusCounts>();
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试，不只弹提示后显示「还没有货代」（UI-139 C6） */
   const [error, setError] = useState<string>();
@@ -427,6 +429,7 @@ const ForwarderPage: React.FC = () => {
       if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
+      setStatusCounts(res.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
@@ -672,8 +675,8 @@ const ForwarderPage: React.FC = () => {
               setPage(1);
             }}
             options={[
-              { value: 1, label: '启用' },
-              { value: 0, label: '停用' },
+              { value: 1, label: '启用', count: statusCounts?.[1] },
+              { value: 0, label: '停用', count: statusCounts?.[0] },
             ]}
           />
         </FilterField>

@@ -3,7 +3,6 @@ package com.zhul.erp.modules.system;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.system.dto.AppearanceVO;
-import com.zhul.erp.modules.system.dto.ConfigGroupCountVO;
 import com.zhul.erp.modules.system.dto.ConfigVO;
 import com.zhul.erp.modules.system.dto.SaveConfigRequest;
 import com.zhul.erp.modules.system.service.ConfigService;
@@ -99,17 +98,16 @@ class ConfigAppearanceIntegrationTest extends IntegrationTestBase {
     @Test
     void tenant_doesNotSeeAppearanceConfigs() {
         TenantContext.setTenantId(TENANT);
-        List<ConfigVO> list = configService.listAll(1, 1000, null, null).getRecords();
+        List<ConfigVO> list = configService.listAll();
         assertTrue(list.stream().noneMatch(c -> KEYS.contains(c.getConfigKey())), "租户列表不应包含外观配置");
-        assertTrue(configService.listAll(1, 1000, null, "sys").getRecords().isEmpty());
-        List<ConfigGroupCountVO> counts = configService.groupCounts();
-        assertTrue(counts.stream().noneMatch(g -> "sys".equals(g.getGroup())), counts.toString());
+        assertTrue(list.stream().noneMatch(c -> "sys".equals(c.getConfigGroup())), "租户看不到「系统」分组");
     }
 
     @Test
     void platform_seesAppearanceConfigs() {
-        List<ConfigVO> list = configService.listAll(1, 1000, null, "sys").getRecords();
-        assertTrue(list.stream().map(ConfigVO::getConfigKey).toList().containsAll(KEYS), list.toString());
+        List<ConfigVO> list = configService.listAll();
+        assertTrue(list.stream().filter(c -> "sys".equals(c.getConfigGroup())).map(ConfigVO::getConfigKey).toList()
+                .containsAll(KEYS), list.toString());
     }
 
     @Test

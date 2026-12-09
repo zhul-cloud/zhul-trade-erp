@@ -45,7 +45,7 @@ public class ShipmentController {
     @PostMapping("/page")
     @PreAuthorize(MENU)
     public Result<PageResult<ShipmentListVO>> page(@RequestBody ShipmentPageQuery query) {
-        return Result.ok(service.page(query, true, false));
+        return Result.ok(service.listPage(query));
     }
 
     /**

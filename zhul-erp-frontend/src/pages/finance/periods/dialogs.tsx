@@ -3,12 +3,12 @@ import dayjs from 'dayjs';
 import { Info, Lock } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import CellAlert from '@/components/CellAlert';
+import Formula from '@/components/Formula';
 import { ReasonModal } from '@/pages/warehouse/components';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
 import { formatAmount } from '@/utils/format';
-import { SignedMoney } from '../costingParts';
 import { type Period, periodApi } from '../costingService';
 
 const nextMonth = (month: string) =>
@@ -40,22 +40,8 @@ export const PeriodTiles: React.FC<{
   /** 外面已用警告条说明了台账与调整单的差异（结账弹窗），这里不再重复 */
   gapNoted?: boolean;
 }> = ({ p, gapNoted }) => {
-  const { palette } = useAppTheme();
-  // 在库成本调整按个人涨跌色设置着色，与 SignedMoney 一致（D65）
+  // 在库成本调整、调整单合计按个人涨跌色设置着色，与 SignedMoney 一致（D65）
   const { of: deltaOf } = useDeltaColor();
-  const items: [string, string, React.CSSProperties?][] = [
-    ['期初库存金额', formatAmount(p.openingAmount, 'CNY')],
-    ['本月入库', formatAmount(p.inAmount, 'CNY')],
-    ['本月出库', formatAmount(p.outAmount, 'CNY')],
-    [
-      '在库成本调整',
-      signedCny(p.stockAdjustAmount),
-      p.stockAdjustAmount ? { color: deltaOf(p.stockAdjustAmount) } : undefined,
-    ],
-    ['期末库存金额', formatAmount(p.closingAmount, 'CNY')],
-  ];
-  // lint-ui-ignore minus-sign: 算式卡片之间的运算符，不是数值的负号
-  const ops = ['+', '−', '+', '='];
   // 括号里的分项和「成本调整单合计」同一来源（调整单三部分），加起来等于合计；原来「在库」取的是台账数，
   // 和调整单的在库部分不一致时括号加不上（UI-139 第 4 批）
   const docStock = p.adjustStockAmount ?? p.stockAdjustAmount;
@@ -65,75 +51,52 @@ export const PeriodTiles: React.FC<{
     ['其他出库', p.adjustOtherAmount],
   ].filter(([, v]) => Number(v ?? 0) !== 0);
   const stockGap = !gapNoted && hasStockGap(p);
+  // 公共算式组件（UI-139 第 7 批）：期末卡是结论，凹格浅底、20 号
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {items.map(([label, value, style], i) => (
-          <React.Fragment key={label}>
-            <div
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: `1px solid ${palette.hairline}`,
-                borderRadius: 12,
-                padding: '12px 14px',
-              }}
-            >
-              <div style={{ fontSize: 12, color: palette.sub }}>{label}</div>
-              <div
-                style={{
-                  fontSize: 16,
-                  fontWeight: 600,
-                  color: palette.ink,
-                  marginTop: 4,
-                  fontVariantNumeric: 'tabular-nums',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  ...style,
-                }}
-                title={value}
-              >
-                {value}
-              </div>
-            </div>
-            {i < ops.length && (
-              <span style={{ color: palette.mute, fontSize: 16 }}>
-                {ops[i]}
-              </span>
-            )}
-          </React.Fragment>
-        ))}
-      </div>
-      <div
-        style={{
-          marginTop: 12,
-          fontSize: 13,
-          color: palette.sub,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '4px 12px',
-        }}
-      >
-        <span>
-          本月销售成本{' '}
-          <b style={{ color: palette.ink }}>
-            {formatAmount(p.cogsAmount, 'CNY')}
-          </b>
-        </span>
-        <span>
-          本月成本调整单合计 <SignedMoney value={p.adjustAmount} />
-          {parts.length > 0 &&
-            `（${parts.map(([l, v]) => `${l} ${signedCny(v as number).replace('CNY ', '')}`).join('、')}）`}
-        </span>
-        {stockGap && (
+    <Formula
+      variant="tiles"
+      items={[
+        { label: '期初库存金额', value: p.openingAmount, currency: 'CNY' },
+        { op: '+', label: '本月入库', value: p.inAmount, currency: 'CNY' },
+        { op: '-', label: '本月出库', value: p.outAmount, currency: 'CNY' },
+        {
+          op: '+',
+          label: '在库成本调整',
+          value: Number(p.stockAdjustAmount ?? 0),
+          currency: 'CNY',
+          // 算式里的分项只靠正负号区分，不着涨跌色；涨跌色只给调整合计（用户 2026-12-09 决定，对比图 R57）
+          signed: true,
+        },
+        {
+          op: '=',
+          label: '期末库存金额',
+          value: p.closingAmount,
+          currency: 'CNY',
+        },
+      ]}
+      refs={[
+        { label: '本月销售成本', value: p.cogsAmount, currency: 'CNY' },
+        {
+          label: '本月成本调整单合计',
+          value: Number(p.adjustAmount ?? 0),
+          currency: 'CNY',
+          signed: true,
+          color: p.adjustAmount ? deltaOf(p.adjustAmount) : undefined,
+          sub:
+            parts.length > 0
+              ? `（${parts.map(([l, v]) => `${l} ${signedCny(v as number).replace('CNY ', '')}`).join('、')}）`
+              : undefined,
+        },
+      ]}
+      footer={
+        stockGap && (
           <CellAlert title="算式里的「在库成本调整」是台账里本月的成本调整流水（按业务日期）；调整单的在库部分按调整单的所属月份。两者应相等，不等时请核对这个月的成本调整单和库存流水">
             调整单在库部分 {signedCny(p.adjustStockAmount)}，台账{' '}
             {signedCny(p.stockAdjustAmount)}，不一致
           </CellAlert>
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 };
 

@@ -24,7 +24,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import EllipsisText from '@/components/EllipsisText';
 import { hasFilter, tableEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -120,8 +120,16 @@ const CategoryPage: React.FC = () => {
   }>({});
   const [keyword, setKeyword] = useState('');
   const [draftIndustry, setDraftIndustry] = useState<string>();
+  /** 状态下拉的数量：一级、细分品类都算，按除状态外的条件数（整棵树已在前端，UI-139 第 7 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   // 首次查询返回前没有总数，主卡不显示「共 0 条」
   const [total, setTotal] = useState<number>();
+  /**
+   * 展开的一级品类（UI-139 第 7 批）：关键词或状态命中细分品类时自动展开它的一级品类，命中项不藏在收起的行里；
+   * 清掉条件后回到用户自己展开的那些
+   */
+  const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
+  const manualExpanded = useRef<readonly React.Key[]>([]);
 
   const columns: ProColumns<Category>[] = [
     {
@@ -404,8 +412,8 @@ const CategoryPage: React.FC = () => {
             value={filters.status}
             onChange={(v) => setFilters({ ...filters, status: v })}
             options={[
-              { value: 1, label: '启用' },
-              { value: 0, label: '已停用' },
+              { value: 1, label: '启用', count: counts?.[1] },
+              { value: 0, label: '已停用', count: counts?.[0] },
             ]}
           />
         </FilterField>
@@ -435,12 +443,25 @@ const CategoryPage: React.FC = () => {
             // 两级品类数量不大，一次取回整棵树在前端筛选：命中细分品类时保留它的一级品类
             const keyword = (filters.keyword ?? '').toLowerCase();
             const status = filters.status;
+            const keywordHit = (c: Category) =>
+              !keyword ||
+              [c.categoryCode, c.categoryName, c.categoryNameZh].some((v) =>
+                (v ?? '').toLowerCase().includes(keyword),
+              );
             const hit = (c: Category) =>
-              (!keyword ||
-                [c.categoryCode, c.categoryName, c.categoryNameZh].some((v) =>
-                  (v ?? '').toLowerCase().includes(keyword),
-                )) &&
-              (status === undefined || c.status === status);
+              keywordHit(c) && (status === undefined || c.status === status);
+            // 状态的数量同主卡「共 N 个一级品类」：选了这个状态会列出几个一级品类（自己命中，或有细分品类命中）
+            const nextCounts: StatusCounts = {};
+            for (const top of tree) {
+              const statuses = new Set(
+                [top, ...(top.children ?? [])]
+                  .filter(keywordHit)
+                  .map((c) => c.status),
+              );
+              for (const st of statuses)
+                nextCounts[st] = (nextCounts[st] ?? 0) + 1;
+            }
+            setCounts(nextCounts);
             const data: Category[] = [];
             for (const top of tree) {
               const children = (top.children ?? []).filter(hit);
@@ -450,9 +471,27 @@ const CategoryPage: React.FC = () => {
               data.push(children.length ? { ...rest, children } : rest);
             }
             setTotal(data.length);
+            // 有关键词时留下的细分品类都是命中项：展开带命中子项的一级品类。
+            // 只按状态筛时（第 7 批复审），一级品类本身不符、因细分品类命中才留下的也要展开（如筛「停用」时启用的上级），
+            // 其余保持用户自己展开的
+            const forced = data
+              .filter((c) => c.children?.length && !hit(c))
+              .map((c) => c.id);
+            setExpandedKeys(
+              keyword
+                ? data.filter((c) => c.children?.length).map((c) => c.id)
+                : [...new Set([...manualExpanded.current, ...forced])],
+            );
             return { data, total: data.length, success: true };
           }}
-          expandable={{ defaultExpandAllRows: false }}
+          expandable={{
+            expandedRowKeys: expandedKeys,
+            onExpandedRowsChange: (keys) => {
+              setExpandedKeys(keys);
+              if (!filters.keyword && filters.status === undefined)
+                manualExpanded.current = keys;
+            },
+          }}
           scroll={{ x: tableScrollX(columnsSet.columns) }}
           pagination={pager}
           locale={{

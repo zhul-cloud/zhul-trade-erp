@@ -1,5 +1,5 @@
 import { request } from '@umijs/max';
-import type { Attachment } from '@/pages/warehouse/service';
+import type { Attachment, PageResult } from '@/pages/warehouse/service';
 
 const AS = '/api/v1/sales/after-sales';
 const TH = '/api/v1/sales/returns';
@@ -51,6 +51,16 @@ export const PR_STATUS_TONE: Record<number, Tone> = {
 export const HANDLING = { RETURN: 1, REFUND: 2 };
 /** 退货入库单：1-待入库、2-待处理、3-已处理、4-已作废 */
 export const RT_STATUS = { PENDING: 1, RECEIVED: 2, DONE: 3, VOID: 4 };
+/**
+ * 退货入库单还在等仓库做的事：销售退货列表的入库列和详情页头用同一句话。
+ * 退货单「已入库」只说明货收到了，入库单「待处理」是在等去向，两处并排时要写清，不能一个说已入库、一个说待处理（UI-139 第 7 批 N6）
+ */
+export const receiptStage = (status?: number) =>
+  status === RT_STATUS.PENDING
+    ? '等仓库收货'
+    : status === RT_STATUS.RECEIVED
+      ? '等仓库处理去向'
+      : undefined;
 export const DISP = { SUPPLIER: 1, HOLD: 2, SCRAP: 3 };
 
 export type Tone =
@@ -310,15 +320,18 @@ export interface PlanBody {
 
 export const afterSalesApi = {
   page: (q: AfterSalesQuery) =>
-    send<{ total: number; records: AfterSales[] }>('POST', `${AS}/page`, q),
-  counts: () =>
-    get<{
-      open: number;
-      waiting: number;
-      overdue: number;
-      dueSoon: number;
-      closedThisMonth: number;
-    }>(`${AS}/counts`),
+    send<PageResult<AfterSales>>('POST', `${AS}/page`, q),
+  /**
+   * 快捷筛选的数量（UI-139 第 7 批）：按列表同样的条件只取总数，和点开后的条数一致；
+   * countOnly 让后端不取行和各状态数量（第 8 批），调用方传筛选条件和 overdue / dueSoon
+   */
+  dueCount: (q: Omit<AfterSalesQuery, 'page' | 'pageSize'>) =>
+    send<{ total: number }>('POST', `${AS}/page`, {
+      ...q,
+      countOnly: true,
+    }).then((r) => r.total),
+  /** 汇总行「本月结案」：各状态数量随 page 的 statusCounts 返回（UI-139 第 8 批） */
+  counts: () => get<{ closedThisMonth: number }>(`${AS}/counts`),
   ofOrder: (soId: number) => get<AfterSales[]>(`${AS}/order/${soId}`),
   owners: () => get<{ id: number; name: string }[]>(`${AS}/owners`),
   detail: (id: number) => get<AfterSales>(`${AS}/${id}`),
@@ -472,8 +485,7 @@ export interface ReturnQuery {
 
 export const salesReturnApi = {
   page: (q: ReturnQuery) =>
-    send<{ total: number; records: SalesReturn[] }>('POST', `${TH}/page`, q),
-  counts: () => get<{ confirming: number; pending: number }>(`${TH}/counts`),
+    send<PageResult<SalesReturn>>('POST', `${TH}/page`, q),
   detail: (id: number) => get<SalesReturn>(`${TH}/${id}`),
   create: (body: SaveSalesReturn) => send<SalesReturn>('POST', TH, body),
   update: (id: number, body: SaveSalesReturn) =>
@@ -579,8 +591,7 @@ export interface DisposeLine {
 
 export const returnApi = {
   page: (q: ReturnQuery) =>
-    send<{ total: number; records: ReturnReceipt[] }>('POST', `${RT}/page`, q),
-  counts: () => get<{ pending: number; received: number }>(`${RT}/counts`),
+    send<PageResult<ReturnReceipt>>('POST', `${RT}/page`, q),
   detail: (id: number) => get<ReturnReceipt>(`${RT}/${id}`),
   receive: (
     id: number,

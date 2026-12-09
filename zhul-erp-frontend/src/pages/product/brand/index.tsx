@@ -15,7 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { tableEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -106,6 +106,8 @@ const BrandPage: React.FC = () => {
   const canConfirm = !!access['product:brand:edit'];
   const [level, setLevel] = useState<number | 'all'>('all');
   const [levelCounts, setLevelCounts] = useState<Record<string, number>>({});
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
+  const [statusCounts, setStatusCounts] = useState<StatusCounts>();
   const [keywordInput, setKeywordInput] = useState('');
   const [keyword, setKeyword] = useState<string>();
   const [country, setCountry] = useState<string>();
@@ -467,8 +469,8 @@ const BrandPage: React.FC = () => {
                 value={status}
                 onChange={setStatus}
                 options={[
-                  { value: 1, label: '启用' },
-                  { value: 0, label: '已停用' },
+                  { value: 1, label: '启用', count: statusCounts?.[1] },
+                  { value: 0, label: '已停用', count: statusCounts?.[0] },
                 ]}
               />
             </FilterField>
@@ -494,9 +496,16 @@ const BrandPage: React.FC = () => {
                     industryCode: industry,
                     brandLevel: level === 'all' ? undefined : level,
                   }),
-                  brandApi.levelCounts({ status }),
+                  // 等级页签的数量同列表除等级外的条件（UI-139 第 7 批）
+                  brandApi.levelCounts({
+                    keyword,
+                    country,
+                    status,
+                    industryCode: industry,
+                  }),
                 ]);
                 setLevelCounts(counts);
+                setStatusCounts(res.statusCounts);
                 setTotal(res.total);
                 setOneIndustry(
                   new Set(res.records.flatMap((b) => b.industryCodes ?? []))

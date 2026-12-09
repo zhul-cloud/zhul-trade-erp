@@ -21,10 +21,11 @@ import { ConditionPill, useWide } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { exchangeRateApi } from '@/pages/system/exchange-rate/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatRate } from '@/utils/format';
+import { formatAmount, formatRate } from '@/utils/format';
 import { formatMargin } from '../calc';
 import { Card } from '../components';
 import { type PricingStrategy, pricingApi, readBizError } from '../service';
+import { trialRows } from './trial';
 
 const DOMESTIC_ALT = 6;
 /** 金额上限重复的两档（下标，先出现的在前）；没有重复返回 undefined */
@@ -84,9 +85,103 @@ const HINTS: {
   {
     key: 'toConfirm',
     title: '品相或生命周期待查',
-    desc: '品相待确认且不适用低值耗材分层，或生命周期为待查',
+    desc: '品相待确认或未设毛利率且不适用低值耗材分层，或生命周期为待查',
   },
 ];
+
+/**
+ * 试算：输入采购成本价，按当前策略列出各品相的建议售价和红线价（UI-139 第 7 批：原来「计算示例」的数字写死，
+ * 不随配置和汇率变）。算法与报价单同口径（calcLine / 后端 QuotationPricing），金额两位 HALF_UP、汇率 6 位；
+ * 看不到汇率（没有汇率菜单权限或没设 USD）时只算人民币
+ */
+const TrialCard: React.FC<{ strategy: PricingStrategy; usdRate?: number }> = ({
+  strategy,
+  usdRate,
+}) => {
+  const { palette } = useAppTheme();
+  const [cost, setCost] = useState<number | null>(2640);
+  const rows =
+    cost != null && cost > 0 ? trialRows(strategy, cost, usdRate) : [];
+  const first = rows[0];
+  const money = (cny: number, usd?: number) =>
+    usd != null ? formatAmount(usd, 'USD') : formatAmount(cny, 'CNY');
+  return (
+    <Card title="试算">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ color: palette.sub, flex: 'none' }}>采购成本价</span>
+        <InputNumber<number>
+          min={0}
+          precision={2}
+          prefix="CNY"
+          value={cost}
+          onChange={setCost}
+          style={{ flex: 1 }}
+          aria-label="试算采购成本价"
+        />
+      </div>
+      {rows.length === 0 ? (
+        <div style={{ color: palette.mute, marginTop: 12 }}>
+          {cost ? '这个成本价没有适用的建议毛利率' : '填写采购成本价后试算'}
+        </div>
+      ) : (
+        <>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) auto auto',
+              gap: '8px 16px',
+              marginTop: 12,
+              fontSize: 13,
+              alignItems: 'baseline',
+            }}
+          >
+            <span style={{ fontSize: 12, color: palette.mute }}>品相</span>
+            <span
+              style={{ fontSize: 12, color: palette.mute, textAlign: 'right' }}
+            >
+              建议售价
+            </span>
+            <span
+              style={{ fontSize: 12, color: palette.mute, textAlign: 'right' }}
+            >
+              低于此价标红
+            </span>
+            {rows.map((r) => (
+              <React.Fragment key={r.key}>
+                <span style={{ color: palette.ink }}>
+                  {r.label}
+                  <span style={{ color: palette.mute }}>
+                    {' '}
+                    {formatMargin(r.marginRate)}
+                  </span>
+                </span>
+                <b className="num" style={{ textAlign: 'right' }}>
+                  {money(r.priceCny, r.price)}
+                </b>
+                <span
+                  className="num"
+                  style={{ textAlign: 'right', color: palette.sub }}
+                >
+                  {r.floorPrice != null
+                    ? formatAmount(r.floorPrice, 'USD')
+                    : '—'}
+                </span>
+              </React.Fragment>
+            ))}
+          </div>
+          {cost != null && first && (
+            <div style={{ fontSize: 12, color: palette.sub, marginTop: 10 }}>
+              {`${first.label}：${formatAmount(cost, 'CNY')} ÷ (1 − ${formatMargin(first.marginRate)}) = ${formatAmount(first.priceCny, 'CNY')}`}
+              {first.price != null && usdRate != null
+                ? ` ÷ ${formatRate(usdRate)} = ${formatAmount(first.price, 'USD')}`
+                : '（没有 USD 汇率，只算人民币）'}
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+};
 
 type SaveBody = Parameters<typeof pricingApi.save>[0];
 
@@ -227,6 +322,7 @@ const PricingStrategyPage: React.FC = () => {
       setBrandsOpen(false);
   };
 
+  const usdRate = rates?.find((r) => r.currencyCode === 'USD')?.rate;
   const tierMax = data.tiers.length
     ? data.tiers[data.tiers.length - 1].maxCost
     : null;
@@ -269,7 +365,7 @@ const PricingStrategyPage: React.FC = () => {
             ],
             [
               '低值耗材？',
-              `品相待确认且采购成本价 ≤ CNY ${tierMax ?? '—'} → 按金额分层`,
+              `品相待确认或未设毛利率，且采购成本价 ≤ CNY ${tierMax ?? '—'} → 按金额分层`,
             ],
             ['都不是', '不给建议值，提示「品相待查，建议主管核价」'],
           ].map(([title, desc], i) => (
@@ -417,7 +513,7 @@ const PricingStrategyPage: React.FC = () => {
           >
             {data.tiers.length === 0 ? (
               <div style={{ color: palette.mute }}>
-                没有设置分层：品相待确认的型号都提示「品相待查，建议主管核价」
+                没有设置分层：品相待确认或未设毛利率的型号都提示「品相待查，建议主管核价」
               </div>
             ) : (
               <div
@@ -535,24 +631,7 @@ const PricingStrategyPage: React.FC = () => {
             </div>
           </Card>
 
-          <Card title="计算示例">
-            <div
-              style={{ fontSize: 13, color: palette.sub, lineHeight: '24px' }}
-            >
-              <div>
-                按毛利率：CNY 2,640.00 ÷ (1 − 10%) = CNY 2,933.33 ÷ 汇率
-                7.150000 = USD 410.26
-              </div>
-              <div>
-                按加价：CNY 200.00 + CNY 50.00 = CNY 250.00 ÷ 7.150000 = USD
-                34.97（毛利率 20.0%）
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: palette.sub, marginTop: 8 }}>
-              改售价为 USD 400.00 时毛利率 = 1 − 2640 ÷ (400 × 7.15) =
-              7.7%，低于全新原装红线 10% 会标红
-            </div>
-          </Card>
+          <TrialCard strategy={data} usdRate={usdRate} />
 
           {rates && (
             <Card>

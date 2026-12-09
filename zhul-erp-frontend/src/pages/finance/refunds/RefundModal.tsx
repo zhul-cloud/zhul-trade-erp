@@ -21,6 +21,7 @@ import { choiceCard } from '@/theme/selection';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount, formatRate } from '@/utils/format';
 import { ACCEPT_PROOF } from '../payables/components';
+import DuplicateRefundAlert from './DuplicateRefundAlert';
 import RefundAccountSelect from './RefundAccountSelect';
 import {
   afterSalesOptions,
@@ -205,6 +206,15 @@ const RefundModal: React.FC<{
               {request.remark ? ` · ${request.remark}` : ''}
             </div>
           </Callout>
+        )}
+        {info && (
+          <DuplicateRefundAlert
+            refunds={info.refunds}
+            requests={info.pendingRequests?.filter((x) => x.id !== request?.id)}
+            currency={cur}
+            soNo={info.soNo}
+            verb={request ? '执行' : '登记'}
+          />
         )}
         {info && (
           <div style={{ fontSize: 12, color: palette.mute }}>

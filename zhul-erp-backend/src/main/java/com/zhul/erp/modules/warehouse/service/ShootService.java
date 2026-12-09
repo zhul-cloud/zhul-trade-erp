@@ -3,6 +3,7 @@ package com.zhul.erp.modules.warehouse.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.dto.AttachmentVO;
 import com.zhul.erp.modules.attachment.entity.BizAttachmentDO;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -135,45 +137,56 @@ public class ShootService {
 
     // ---------------------------------------------------------------- 列表与详情
 
+    /** 列表带各状态的数量，口径为列表除状态外的同一组条件（UI-139 第 8 批） */
     public PageResult<ShootListVO> page(ShootPageQuery q) {
-        LambdaQueryWrapper<ShootTaskDO> w = new LambdaQueryWrapper<ShootTaskDO>()
-                .eq(ShootTaskDO::getTenantId, PiStore.tenantId())
-                .isNull(ShootTaskDO::getDeletedAt);
+        Supplier<LambdaQueryWrapper<ShootTaskDO>> conditions = pageConditions(q);
+        Map<Integer, Long> counts = StatusCounts.of(taskMapper, conditions.get(), ShootTaskDO::getStatus);
+        LambdaQueryWrapper<ShootTaskDO> w = conditions.get();
         if (q.getStatus() != null) {
             w.eq(ShootTaskDO::getStatus, q.getStatus());
-        }
-        if (StringUtils.hasText(q.getKeyword())) {
-            String kw = q.getKeyword().trim();
-            List<Long> receiptIds = receiptMapper.selectList(new LambdaQueryWrapper<PurchaseReceiptDO>()
-                            .select(PurchaseReceiptDO::getId)
-                            .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
-                            .like(PurchaseReceiptDO::getGrNo, kw)
-                            .last("LIMIT 500"))
-                    .stream().map(PurchaseReceiptDO::getId).toList();
-            List<Long> soIds = soMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
-                            .select(SalesOrderDO::getId)
-                            .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
-                            .like(SalesOrderDO::getSoNo, kw)
-                            .last("LIMIT 500"))
-                    .stream().map(SalesOrderDO::getId).toList();
-            w.and(x -> {
-                x.like(ShootTaskDO::getModel, kw).or().like(ShootTaskDO::getBrand, kw);
-                if (!receiptIds.isEmpty()) {
-                    x.or().in(ShootTaskDO::getReceiptId, receiptIds);
-                }
-                if (!soIds.isEmpty()) {
-                    x.or().in(ShootTaskDO::getSoId, soIds);
-                }
-            });
         }
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = taskMapper.selectCount(w);
         if (total == 0) {
-            return PageResult.of(0L, List.of());
+            return PageResult.<ShootListVO>of(0L, List.of()).withStatusCounts(counts);
         }
         w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, toListVos(taskMapper.selectList(w)));
+        return PageResult.of(total, toListVos(taskMapper.selectList(w))).withStatusCounts(counts);
+    }
+
+    /** 列表除状态外的条件（租户、关键词），列表与状态计数共用；关键词先查出的 ID 只查一次 */
+    private Supplier<LambdaQueryWrapper<ShootTaskDO>> pageConditions(ShootPageQuery q) {
+        String kw = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
+        List<Long> receiptIds = kw == null ? List.of() : receiptMapper.selectList(new LambdaQueryWrapper<PurchaseReceiptDO>()
+                        .select(PurchaseReceiptDO::getId)
+                        .eq(PurchaseReceiptDO::getTenantId, PiStore.tenantId())
+                        .like(PurchaseReceiptDO::getGrNo, kw)
+                        .last("LIMIT 500"))
+                .stream().map(PurchaseReceiptDO::getId).toList();
+        List<Long> soIds = kw == null ? List.of() : soMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+                        .select(SalesOrderDO::getId)
+                        .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
+                        .like(SalesOrderDO::getSoNo, kw)
+                        .last("LIMIT 500"))
+                .stream().map(SalesOrderDO::getId).toList();
+        return () -> {
+            LambdaQueryWrapper<ShootTaskDO> w = new LambdaQueryWrapper<ShootTaskDO>()
+                    .eq(ShootTaskDO::getTenantId, PiStore.tenantId())
+                    .isNull(ShootTaskDO::getDeletedAt);
+            if (kw != null) {
+                w.and(x -> {
+                    x.like(ShootTaskDO::getModel, kw).or().like(ShootTaskDO::getBrand, kw);
+                    if (!receiptIds.isEmpty()) {
+                        x.or().in(ShootTaskDO::getReceiptId, receiptIds);
+                    }
+                    if (!soIds.isEmpty()) {
+                        x.or().in(ShootTaskDO::getSoId, soIds);
+                    }
+                });
+            }
+            return w;
+        };
     }
 
     public long countPending() {

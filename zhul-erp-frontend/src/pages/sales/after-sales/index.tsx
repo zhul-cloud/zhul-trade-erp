@@ -9,7 +9,7 @@ import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -60,6 +60,8 @@ const QUICK_SOON = 'soon';
 export const HELP = {
   page: '客户收货后的问题：跟进进度、退货、退款和费用都记在售后单上',
   closedThisMonth: '这个月已结案的售后单数',
+  quick:
+    '数量按上面除状态以外的条件算，和点开后看到的条数一致（点快捷筛选会放开状态）。\n需要更新客户：处理中、待客户确认里已过截止时间的；\n截止时间指首次响应、更新客户，或负责人填的下次更新时间；\n已逾期或快到期：再加上 1 小时内到期的',
   keyword: '可搜：售后单号、订单编号、型号',
 } as const;
 
@@ -94,12 +96,13 @@ const AfterSalesPage: React.FC = () => {
   const [rows, setRows] = useState<AfterSales[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [counts, setCounts] = useState<{
-    open: number;
-    waiting: number;
+  const [counts, setCounts] = useState<{ closedThisMonth: number }>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（含快捷筛选，UI-139 第 8 批） */
+  const [statusCounts, setStatusCounts] = useState<StatusCounts>();
+  /** 快捷筛选的数量：按当前除状态外的条件算 */
+  const [quickCounts, setQuickCounts] = useState<{
     overdue: number;
-    dueSoon: number;
-    closedThisMonth: number;
+    soon: number;
   }>();
   const [creating, setCreating] = useState(false);
   /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
@@ -110,7 +113,7 @@ const AfterSalesPage: React.FC = () => {
     const current = latest();
     setLoading(true);
     setError(undefined);
-    // 数量单独取：数量接口失败只是不带数，不让整张表变空
+    // 顶部「本月结案」单独取：取不到只是显示「—」，不让整张表变空
     afterSalesApi
       .counts()
       .then(setCounts)
@@ -133,11 +136,13 @@ const AfterSalesPage: React.FC = () => {
       if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
+      setStatusCounts(res.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      setStatusCounts(undefined);
       setError(readBizError(e).message);
     } finally {
       if (current()) setLoading(false);
@@ -149,12 +154,42 @@ const AfterSalesPage: React.FC = () => {
     setPage(1);
   };
 
+  // 快捷筛选的数量跟当前条件走（UI-139 第 7 批）：点快捷筛选会放开状态，这里也不带状态，
+  // 数字和点开后的条数一致；取不到只是不带数。只依赖除状态外的条件，翻页、切快捷筛选不重取
+  const latestQuick = useLatestRequest();
+  const { keyword, customerId, levelCode, reasonCode, ownerId } = filters;
+  const loadQuickCounts = useCallback(() => {
+    const current = latestQuick();
+    const quickBase = {
+      keyword: keyword?.trim() || undefined,
+      customerId,
+      levelCode,
+      reasonCode,
+      ownerId,
+    };
+    Promise.all([
+      afterSalesApi.dueCount({ ...quickBase, overdue: true }),
+      afterSalesApi.dueCount({ ...quickBase, dueSoon: true }),
+    ])
+      .then(([overdue, soon]) => {
+        if (current()) setQuickCounts({ overdue, soon });
+      })
+      // 快捷筛选的数量取不到只是不带数，列表照常
+      .catch(() => current() && setQuickCounts(undefined));
+  }, [keyword, customerId, levelCode, reasonCode, ownerId, latestQuick]);
+
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    loadQuickCounts();
+  }, [loadQuickCounts]);
 
   // 从其他页面返回时重新取数（audit UI-055）
-  useOnReactivate(load);
+  useOnReactivate(() => {
+    load();
+    loadQuickCounts();
+  });
 
   const searchCust = async (kw: string) => {
     try {
@@ -221,7 +256,7 @@ const AfterSalesPage: React.FC = () => {
         const tone = r.dueState ? DUE_TONE[r.dueState] : 'gray';
         const color =
           tone === 'red'
-            ? palette.red
+            ? palette.redInk
             : tone === 'orange'
               ? palette.orange
               : undefined;
@@ -339,18 +374,15 @@ const AfterSalesPage: React.FC = () => {
             新建售后单
           </Button>
         }
-        summary={
-          counts
-            ? [
-                {
-                  key: 'closed',
-                  label: '本月结案',
-                  help: HELP.closedThisMonth,
-                  value: counts.closedThisMonth,
-                },
-              ]
-            : undefined
-        }
+        // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现（UI-139 C15）
+        summary={[
+          {
+            key: 'closed',
+            label: '本月结案',
+            help: HELP.closedThisMonth,
+            value: counts?.closedThisMonth,
+          },
+        ]}
       />
       <Form form={form} initialValues={defaults} component={false}>
         <FilterCard
@@ -408,20 +440,31 @@ const AfterSalesPage: React.FC = () => {
                   {
                     value: AS_UNCLOSED,
                     label: '未结案',
-                    count: counts && (counts.open ?? 0) + (counts.waiting ?? 0),
+                    count:
+                      statusCounts &&
+                      (statusCounts[AS_STATUS.OPEN] ?? 0) +
+                        (statusCounts[AS_STATUS.WAITING] ?? 0),
                   },
                   {
                     value: AS_STATUS.OPEN,
                     label: '处理中',
-                    count: counts?.open,
+                    count: statusCounts?.[AS_STATUS.OPEN],
                   },
                   {
                     value: AS_STATUS.WAITING,
                     label: '待客户确认',
-                    count: counts?.waiting,
+                    count: statusCounts?.[AS_STATUS.WAITING],
                   },
-                  { value: AS_STATUS.CLOSED, label: '已结案' },
-                  { value: AS_STATUS.CANCELLED, label: '已撤销' },
+                  {
+                    value: AS_STATUS.CLOSED,
+                    label: '已结案',
+                    count: statusCounts?.[AS_STATUS.CLOSED],
+                  },
+                  {
+                    value: AS_STATUS.CANCELLED,
+                    label: '已撤销',
+                    count: statusCounts?.[AS_STATUS.CANCELLED],
+                  },
                 ]}
               />
             </Form.Item>
@@ -447,17 +490,18 @@ const AfterSalesPage: React.FC = () => {
         loading={loading}
         quick={
           <QuickFilters
+            help={HELP.quick}
             options={[
               {
                 value: QUICK_OVERDUE,
                 label: '需要更新客户',
-                count: counts?.overdue,
-                danger: (counts?.overdue ?? 0) > 0,
+                count: quickCounts?.overdue,
+                danger: (quickCounts?.overdue ?? 0) > 0,
               },
               {
                 value: QUICK_SOON,
                 label: '已逾期或快到期',
-                count: counts && counts.overdue + counts.dueSoon,
+                count: quickCounts?.soon,
               },
             ]}
             value={due ? [due] : []}

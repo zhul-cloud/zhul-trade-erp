@@ -110,8 +110,16 @@ const RULE_NAMES = new Set([
   'swallow-error',
   'filter-instant',
   'status-select',
+  'status-count',
   'filter-unmarked',
   'stage-code',
+  'formula-flat',
+  'retry-close',
+  'summary-late',
+  'receipt-entry',
+  'printed-remark',
+  'search-highlight',
+  'help-tip-text',
 ]);
 
 /**
@@ -309,6 +317,14 @@ const LINE_RULES = [
     ),
   },
   {
+    id: 'printed-remark',
+    level: 'error',
+    pages: true,
+    message:
+      '印在单据上的备注统一叫 PRINTED_REMARK_LABEL（「备注（印在单据上）」，@/components/DocFiles），不各写各的「显示在报价单上」「会显示在 PI 上」；只给自己人看的写在「备注与附件」卡的内部备注（UI-139 第 8 批）',
+    re: /备注[（(](会)?(显示|印|打印)在[^）)]*上[）)]/,
+  },
+  {
     id: 'primary-soft',
     level: 'error',
     message:
@@ -357,6 +373,14 @@ const LINE_RULES = [
     message:
       '页面里看不同对象或视图用公共 ViewTabs（下划线页签，数量写「名称 N」）；按状态过滤用搜索区的状态下拉，同一批数据换分组用主卡右侧的分段（复审 S3）。卡片、抽屉里的分区页签写 lint-ui-ignore page-tabs 说明',
     re: /<Tabs\b/,
+  },
+  {
+    id: 'search-highlight',
+    level: 'error',
+    pages: true,
+    message:
+      '搜索命中高亮用公共 HighlightText（每一处命中都标出，主题色浅底、文字颜色不变），页面里不再各写一份 <mark>（UI-139 第 8 批）',
+    re: /<mark[\s>]/,
   },
   {
     id: 'scope-switch',
@@ -469,6 +493,23 @@ const LINE_RULES = [
     re: /(?:进入过?|推进到|回到|留在|仍在|停在|新建|未到)\s*[SADFG][1-9](?![\w])/,
   },
   {
+    id: 'retry-close',
+    level: 'error',
+    message:
+      '「重试」要真的重新取数（UI-139 第 7 批）：onRetry 不指向关闭、取消或空函数（销售出库的打包抽屉、实拍任务的拍摄抽屉原来写 onRetry={onClose}，点重试只是关掉抽屉）。把取数抽成 load / reload，或用 setRetry((n) => n + 1) 触发取数的 effect 重跑',
+    // 也拦用 setter 关闭的写法：() => setOpen(false)、() => { setDrawerOpen(false); }（第 7 批复审）
+    re: /onRetry(?:=\{|:)\s*(?:\(\)\s*=>\s*(?:\{\s*\}|(?:undefined|null)\b|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\(\)|\{?\s*set\w*(?:Open|Visible)\(false\))|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\s*[},]|noop\b)/,
+  },
+  {
+    id: 'receipt-entry',
+    level: 'error',
+    pages: true,
+    message:
+      '收款卡的登记入口用公共 ReceiptEntry / ReceiptRecordsHead（src/components/ReceiptEntry）：剩余大于 0 时按角色只露 1 个常用入口（能确认到账露「登记到账」，否则露「上传水单」），其余收进「其他方式」，只剩一项时直接作为第二个按钮；已全部到账不显示入口，补登从「收款记录」右侧「补登收款」进（R53，2026-12-09 用户决定 1，UI-139 第 8 批）。不要在页面里并排写上传水单、认领到账、登记平台收款、登记到账几个按钮',
+    // 按钮文字单独成行（Biome 格式化后的写法）或写在同一行的 >文字< 都拦
+    re: /^\s*(?:上传水单|认领到账|登记平台收款|登记到账)\s*$|>\s*(?:上传水单|认领到账|登记平台收款|登记到账)\s*</,
+  },
+  {
     id: 'filler-maybe',
     level: 'warn',
     message: '「保存后生效」类说法：没有额外信息就删掉，有就保留（人工判断）',
@@ -519,14 +560,20 @@ const MSG = {
     '列表的搜索条件区写 instant（2026-12-05 用户决定 5）：下拉、日期选中即查，只有关键词回车或点「查询」，全是即查条件时自动去掉「查询」。页面不要再在下拉的 onChange 里自己查一次（会查两遍）；确需例外写 lint-ui-ignore filter-instant 说明',
   filterUnmarked:
     '写了 instant 的搜索条件区里，FilterField 下是没登记的自定义控件：FilterCard 只认得 antd 的下拉、日期、复选等和带 filterPrefix / filterInstant 标记的组件（只穿过 Form.Item、Space、Tooltip），这个控件改了不会即查，还会被当成要输入的条件而留下「查询」（UI-139 第 6 批复审）。选中即确定的选择器给组件加 Object.assign(X, { filterInstant: true })（转交 prefix 的用 filterPrefix），再把名字加进 lint-ui.js 的 FILTER_CONTROLS；本就要输入的（如数字范围）也加进去或写 lint-ui-ignore filter-unmarked 说明',
+  summaryLate:
+    '页头指标（PageHeader 的 summary）始终渲染（UI-139 C15）：不写 `stats && [...]`、`stats ? [...] : undefined`，数据未到时整排晚出现，会把下面的搜索区、表格顶下去。数组照常传，值写 `stats?.total`（未到时 undefined 显示「—」），副文字写 `stats && …`；确需例外写 lint-ui-ignore summary-late 说明',
   statusSelect:
     '状态筛选用公共 StatusSelect（src/components/FilterInputs）：第一项固定「全部」，其余「名称 · 数量」、按业务先后排（UI-139 C12）；不按状态值筛的下拉（如「状态」指别的含义）写 lint-ui-ignore status-select 说明',
+  statusCount:
+    'StatusSelect 的每一项都要带数量（count），只给待办状态的数不够（UI-139 第 8 批）：列表接口随分页结果返回 statusCounts（状态值 → 条数，按除状态外的同一组条件计，后端用 StatusCounts.of），页面写 count: counts?.[值]；本页一次取全的短列表在前端按除状态外的条件数（UI-139 第 7 批）。确实没有数量的写 lint-ui-ignore status-count 说明',
   linkButton:
     '不用 Link 包 Button：a 里再套 button 是嵌套的可交互元素，Tab 要停两次、读屏念两遍。按钮样式的跳转写 Button 加 onClick={() => history.push(…)}；要链接样式就直接写 Link',
   formSections:
     '长表单（一个 Form 里 4 张及以上分区卡）用公共 FormSections（src/components/FormSections）：左侧分区目录、每个分区的缺项数、编辑时顶部列出缺项（UI-139 第 4 批，R44 方案 A）；分区卡里调 useFormSection。确需例外写 lint-ui-ignore form-sections 说明',
   calloutPrimary:
     '提醒条（Callout）里的按钮用次按钮（默认或文字按钮），主按钮留给页头当前这一步（UI-139 C8）；确需例外写 lint-ui-ignore one-primary 说明',
+  formulaFlat:
+    '几个有加减关系的数平铺成并列字段（应付 / 已付 / 未付、期初 / 期末这类）：用公共算式组件 Formula（src/components/Formula）按算式排，运算符写在两项之间、结论放最后（规范「汇总数字按算式排」，UI-139 第 7 批 C1）；列表页头的汇总在 summary 各项写 op。确有理由不排成算式的写 lint-ui-ignore formula-flat 说明',
   viewOnlyActions:
     '操作列只有「查看」：单号、名称已能点进详情时，放这一行真正要做的动作（工作队列用 RowActions 的 primary 写带文字的按钮），实在没有就去掉操作列（用户决定 4，UI-139 C9）；首列不能点的写 lint-ui-ignore view-only-actions 说明',
   rowActions:
@@ -592,6 +639,87 @@ function walk(node, fn) {
 const tagName = (el) => el.tagName.getText();
 const attrs = (el) => (el.attributes ? el.attributes.properties : []);
 const attrName = (a) => (ts.isJsxAttribute(a) ? a.name.getText() : '');
+
+/** el 所在各层作用域里，离它最近的同名 const / let 声明的初始值 */
+const nearestDecl = (el, name) => {
+  for (let p = el.parent; p; p = p.parent) {
+    if (!p.statements) continue;
+    for (const st of p.statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      const d = st.declarationList.declarations.find(
+        (x) => ts.isIdentifier(x.name) && x.name.text === name,
+      );
+      if (d) return d.initializer;
+    }
+  }
+  return undefined;
+};
+
+/** 去掉括号、as、!，条件表达式取两支 */
+const leafExprs = (e) => {
+  if (!e) return [];
+  if (
+    ts.isParenthesizedExpression(e) ||
+    ts.isAsExpression(e) ||
+    ts.isNonNullExpression(e) ||
+    ts.isSatisfiesExpression?.(e)
+  )
+    return leafExprs(e.expression);
+  if (ts.isConditionalExpression(e))
+    return [...leafExprs(e.whenTrue), ...leafExprs(e.whenFalse)];
+  return [e];
+};
+
+/**
+ * 状态下拉的选项对象：全是对象的数组取各元素，.map(回调) 取回调返回的对象；
+ * 看不清的写法（拼接、函数生成、别处传进来的、回调返回的不是对象）返回 undefined，不查
+ */
+const optionObjects = (expr) => {
+  const [e, ...rest] = leafExprs(expr);
+  if (!e || rest.length) return undefined;
+  if (ts.isArrayLiteralExpression(e))
+    return e.elements.every((x) => ts.isObjectLiteralExpression(x))
+      ? [...e.elements]
+      : undefined;
+  if (
+    !ts.isCallExpression(e) ||
+    !ts.isPropertyAccessExpression(e.expression) ||
+    e.expression.name.text !== 'map'
+  )
+    return undefined;
+  const fn = e.arguments[0];
+  if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)))
+    return undefined;
+  const returned = [];
+  if (ts.isBlock(fn.body))
+    walk(fn.body, (n) => {
+      if (ts.isReturnStatement(n)) returned.push(...leafExprs(n.expression));
+    });
+  else returned.push(...leafExprs(fn.body));
+  return returned.length &&
+    returned.every((x) => ts.isObjectLiteralExpression(x))
+    ? returned
+    : undefined;
+};
+
+/** 选项带了数量：有 count 属性，或 label 用 withCount(...) 拼好；有展开（...x）的看不清，算带了 */
+const optionHasCount = (obj) =>
+  obj.properties.some((pr) => {
+    if (ts.isSpreadAssignment(pr)) return true;
+    const key = pr.name && ts.isIdentifier(pr.name) ? pr.name.text : '';
+    if (key === 'count') return true;
+    if (key !== 'label' || !ts.isPropertyAssignment(pr)) return false;
+    let hit = false;
+    walk(pr.initializer, (n) => {
+      if (
+        ts.isCallExpression(n) &&
+        ts.isIdentifier(n.expression) &&
+        n.expression.text === 'withCount'
+      )
+        hit = true;
+    });
+    return hit;
+  });
 
 /** 字符串常量：'…'、"…"、`…`（不含插值时）以及 JSX 属性里的字面量 */
 const stringOf = (n) => {
@@ -813,6 +941,28 @@ function checkSource(src, rel) {
     push('font-scale', 'error', MSG.fontScale, lineOf(fs.getStart(sf)));
   });
 
+  // 帮助图标的说明要让读屏读到：HelpTip 从 title 的子节点里取文字作按钮描述（aria-describedby），
+  // 传自定义组件元素（<KeyTip />）时取到空串，读屏只听到按钮名（UI-139 第 8 批复审）
+  walk(sf, (n) => {
+    if (!ts.isJsxAttribute(n) || n.name.getText(sf) !== 'title') return;
+    const opening = n.parent.parent;
+    if (tagName(opening) !== 'HelpTip') return;
+    const bad = leafExprs(n.initializer?.expression).some((e) => {
+      const el = ts.isJsxElement(e) ? e.openingElement : e;
+      return (
+        (ts.isJsxSelfClosingElement(el) || ts.isJsxOpeningElement(el)) &&
+        /^(?!(React\.)?Fragment$)[A-Z]/.test(tagName(el))
+      );
+    });
+    if (bad)
+      push(
+        'help-tip-text',
+        'error',
+        'HelpTip 的 title 不要传自定义组件元素（读屏取不到里面的文字）：直接写文字或元素，或调用返回元素的函数（UI-139 第 8 批）',
+        lineOf(n.getStart(sf)),
+      );
+  });
+
   // 表格操作列：title 为「操作」的列用 RowActions（审批、工作队列等例外写 lint-ui-ignore 并说明）
   walk(sf, (n) => {
     if (!ts.isObjectLiteralExpression(n)) return;
@@ -903,6 +1053,34 @@ function checkSource(src, rel) {
           `${MSG.detailWidth}（当前约 ${sum}）`,
           lineOf(n.getStart(sf)),
         );
+    });
+  }
+
+  // 有加减关系的数平铺（UI-139 第 7 批 C1）：同一个数组里的 { label: … } 项同时出现一组算式的名称，且都没写 op（写了 op 的是 Formula / 汇总条的算式）
+  {
+    const FORMULA_SETS = [
+      ['应付', '已付', '未付'],
+      ['应收', '已收', '未收'],
+      ['期初', '期末'],
+      ['销售毛利', '预计盈亏'],
+    ];
+    walk(sf, (n) => {
+      if (!ts.isArrayLiteralExpression(n)) return;
+      const labels = [];
+      for (const e of n.elements) {
+        if (!ts.isObjectLiteralExpression(e)) continue;
+        const props = e.properties.filter(ts.isPropertyAssignment);
+        if (props.some((x) => x.name.getText(sf) === 'op')) return;
+        const label = props.find((x) => x.name.getText(sf) === 'label');
+        const text = label && stringOf(label.initializer);
+        if (text) labels.push(text);
+      }
+      if (
+        FORMULA_SETS.some((set) =>
+          set.every((w) => labels.some((l) => l.startsWith(w))),
+        )
+      )
+        push('formula-flat', 'error', MSG.formulaFlat, lineOf(n.getStart(sf)));
     });
   }
 
@@ -1269,6 +1447,34 @@ function checkSource(src, rel) {
         MSG.protableAlert,
         lineOf(el.getStart(sf)),
       );
+    if (name === 'PageHeader') {
+      let x = exprOf(list.find((a) => attrName(a) === 'summary'));
+      while (x && ts.isParenthesizedExpression(x)) x = x.expression;
+      const blank = (y) =>
+        y &&
+        (y.kind === ts.SyntaxKind.NullKeyword ||
+          (ts.isIdentifier(y) && y.text === 'undefined'));
+      // 数据到了才给数组：`a && [...]`，或 `a ? [...] : undefined`。出错时不给的 `error ? undefined : [...]`、
+      // 按页签给的 `view === 'x' ? [...] : undefined`（条件是比较，不是等数据）不算
+      const compare = (y) =>
+        ts.isBinaryExpression(y) &&
+        [
+          ts.SyntaxKind.EqualsEqualsEqualsToken,
+          ts.SyntaxKind.ExclamationEqualsEqualsToken,
+          ts.SyntaxKind.EqualsEqualsToken,
+          ts.SyntaxKind.ExclamationEqualsToken,
+        ].includes(y.operatorToken.kind);
+      const late =
+        x &&
+        ((ts.isBinaryExpression(x) &&
+          x.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          !compare(x.left)) ||
+          (ts.isConditionalExpression(x) &&
+            blank(x.whenFalse) &&
+            !compare(x.condition)));
+      if (late)
+        push('summary-late', 'error', MSG.summaryLate, lineOf(x.getStart(sf)));
+    }
     // rowSelection 写成对象字面量（含条件表达式的分支）时，要展开 selectionLabels 或自己写 getTitleCheckboxProps
     const rs = list.find((a) => attrName(a) === 'rowSelection');
     if (!rs) return;
@@ -1303,6 +1509,74 @@ function checkSource(src, rel) {
   // 常规字重的状态色文字（UI-139 复打决定 2）：style 里 color 是 palette.green / red / info（或 p.），同一个 style 没有加粗，
   // 元素不是 b、strong、按钮、链接，且直接包着文字
   const STATUS_TEXT = /\b(palette|p)\.(green|red|info)\b(?!Ink|Soft|Main)/;
+  // 颜色先存进变量（const c = ok ? palette.green : …）、或作为本文件小函数的参数传进来（sub(palette.info, 文字)）时，
+  // 顺着找到实际的值再判断（UI-139 第 7 批：第 6 批只查 style 里直接写的状态色，这两种漏网）
+  const declOf = (id) => {
+    const name = id.text;
+    for (let p = id.parent; p; p = p.parent) {
+      if (ts.isFunctionLike(p) && p.parameters) {
+        const i = p.parameters.findIndex(
+          (x) => ts.isIdentifier(x.name) && x.name.text === name,
+        );
+        if (i >= 0) return { fn: p, index: i };
+      }
+      const stmts =
+        ts.isBlock(p) || ts.isSourceFile(p) || ts.isCaseClause(p)
+          ? p.statements
+          : null;
+      for (const s of stmts ?? []) {
+        if (!ts.isVariableStatement(s)) continue;
+        for (const d of s.declarationList.declarations)
+          if (ts.isIdentifier(d.name) && d.name.text === name && d.initializer)
+            return { init: d.initializer };
+      }
+    }
+    return null;
+  };
+  const fnNameOf = (fn) =>
+    fn.name && ts.isIdentifier(fn.name)
+      ? fn.name.text
+      : fn.parent &&
+          ts.isVariableDeclaration(fn.parent) &&
+          ts.isIdentifier(fn.parent.name)
+        ? fn.parent.name.text
+        : null;
+  const callArgs = (name, index) => {
+    const out = [];
+    walk(sf, (c) => {
+      if (
+        ts.isCallExpression(c) &&
+        ts.isIdentifier(c.expression) &&
+        c.expression.text === name &&
+        c.arguments[index]
+      )
+        out.push(c.arguments[index]);
+    });
+    return out;
+  };
+  /** 颜色表达式的文字，加上其中变量、函数参数实际取到的值（最多追两层） */
+  const colorText = (expr, depth = 0) => {
+    let text = expr.getText(sf);
+    if (depth > 1) return text;
+    const ids = [];
+    const visit = (c) => {
+      if (ts.isPropertyAccessExpression(c)) return;
+      if (ts.isIdentifier(c)) ids.push(c);
+      else ts.forEachChild(c, visit);
+    };
+    visit(expr);
+    for (const id of ids) {
+      const d = declOf(id);
+      if (d?.init) text += ` ${colorText(d.init, depth + 1)}`;
+      else if (d?.fn) {
+        const name = fnNameOf(d.fn);
+        if (name)
+          for (const a of callArgs(name, d.index))
+            text += ` ${colorText(a, depth + 1)}`;
+      }
+    }
+    return text;
+  };
   walk(sf, (n) => {
     if (
       !ts.isJsxAttribute(n) ||
@@ -1316,9 +1590,11 @@ function checkSource(src, rel) {
     let color;
     let weight;
     for (const x of n.initializer.expression.properties) {
+      if (ts.isShorthandPropertyAssignment(x) && x.name.text === 'color')
+        color = colorText(x.name);
       if (!ts.isPropertyAssignment(x)) continue;
       const k = x.name.getText(sf);
-      if (k === 'color') color = x.initializer.getText(sf);
+      if (k === 'color') color = colorText(x.initializer);
       if (k === 'fontWeight') weight = x.initializer.getText(sf);
     }
     if (!color || !STATUS_TEXT.test(color)) return;
@@ -1341,7 +1617,10 @@ function checkSource(src, rel) {
       );
     const hasText = (c) =>
       (ts.isJsxText(c) && c.getText(sf).trim()) ||
-      (ts.isJsxExpression(c) && c.expression) ||
+      // {icon}、{lead} 这类变量是图标，不算文字（图标、圆点用原色）
+      (ts.isJsxExpression(c) &&
+        c.expression &&
+        !/^(icon|lead|\w*Icon)$/.test(c.expression.getText(sf))) ||
       (ts.isJsxElement(c) &&
         !['b', 'strong', 'button', 'a', 'Button', 'Link'].includes(
           tagName(c.openingElement),
@@ -1497,6 +1776,13 @@ function checkSource(src, rel) {
 
   // 列表筛选即查（用户决定 5）：传了 onSearch 的 FilterCard 要写 instant；状态筛选用 StatusSelect
   if (isPage) {
+    /** 本文件从别处导入的名字（status-count 用：导入的选项常量看不到有没有数量） */
+    const importedNames = new Set();
+    for (const st of sf.statements) {
+      const b = ts.isImportDeclaration(st) && st.importClause?.namedBindings;
+      if (b && ts.isNamedImports(b))
+        for (const e of b.elements) importedNames.add(e.name.text);
+    }
     walk(sf, (n) => {
       const el = ts.isJsxElement(n)
         ? n.openingElement
@@ -1539,6 +1825,39 @@ function checkSource(src, rel) {
             'error',
             MSG.statusSelect,
             lineOf(ctl.getStart(sf)),
+          );
+      }
+      // 状态下拉的选项要带数量（UI-139 第 7 批）：选项写在原地或同文件的变量里时查，别处传进来的不查
+      if (tag === 'StatusSelect') {
+        const opt = attrs(el).find((a) => attrName(a) === 'options');
+        let expr =
+          opt?.initializer && ts.isJsxExpression(opt.initializer)
+            ? opt.initializer.expression
+            : undefined;
+        // 变量取离用处最近的那一层作用域里的声明（同名变量在别的函数里也有时，不取错）
+        const name = expr && ts.isIdentifier(expr) ? expr.text : undefined;
+        if (name) expr = nearestDecl(el, name);
+        // 从别的文件导入的选项常量看不到有没有数量，同样报出来：写上数量，或写 lint-ui-ignore status-count 说明，
+        // 让例外在 lint 层面可见，不只靠代码注释（UI-139 第 8 批复审：询价看板「全部任务」曾因此漏网）
+        if (!expr && name && importedNames.has(name)) {
+          push(
+            'status-count',
+            'error',
+            MSG.statusCount,
+            lineOf(el.getStart(sf)),
+          );
+          return;
+        }
+        // 只查看得清的写法：全是对象的数组、.map(...)；拼接、函数生成的（如商机阶段分组）不查。
+        // 每一项都要带数量（2026-12-09 用户决定 8，UI-139 第 8 批）：第 7 批只要求至少一项，
+        // 到货差异、售后、退货、实拍任务只给待办状态的数，切到别的状态时看不出有多少
+        const objs = optionObjects(expr);
+        if (objs && !objs.every(optionHasCount))
+          push(
+            'status-count',
+            'error',
+            MSG.statusCount,
+            lineOf(el.getStart(sf)),
           );
       }
     });

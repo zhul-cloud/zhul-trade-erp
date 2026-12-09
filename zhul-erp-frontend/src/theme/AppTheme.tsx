@@ -315,6 +315,8 @@ const globalCss = (
   .zhul-fs-item:hover, .zhul-fs-item[aria-current] { color: ${p.ink}; }
   .zhul-fs-item[aria-current] { font-weight: 600; }
   .zhul-fs-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 设置页目录右侧的项数（搜索时为命中数）：次要色常规字重，当前项也不加粗、不着色（UI-139 第 8 批 R56） */
+  .zhul-fs-size { flex: none; font-size: 13px; font-weight: 400; color: ${p.mute}; }
   /* 关联单据卡的行（RelatedDocsCard）：单号同样墨色，悬停整行加深一档、单号变链接色加下划线 */
   .zhul-related-row > div { transition: background .15s; }
   .zhul-related-row:hover > div { background: ${p.neutralSoft} !important; }

@@ -26,6 +26,7 @@ import {
   RQ_STATUS_TONE,
   RT_STATUS,
   RT_STATUS_TONE,
+  receiptStage,
   type SalesReturn,
   type SalesReturnItem,
   salesReturnApi,
@@ -92,7 +93,8 @@ const SalesReturnDetail: React.FC = () => {
       ? '等仓库收货'
       : r.status === TH_STATUS.RECEIVED
         ? [
-            r.receipt?.status === RT_STATUS.RECEIVED && '等仓库处理去向',
+            r.receipt?.status === RT_STATUS.RECEIVED &&
+              receiptStage(r.receipt.status),
             ...waitingRefunds.map((q) => `退款${q.statusName}`),
           ]
             .filter(Boolean)

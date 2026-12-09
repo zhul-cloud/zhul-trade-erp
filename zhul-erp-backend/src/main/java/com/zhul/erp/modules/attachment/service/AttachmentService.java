@@ -103,11 +103,18 @@ public class AttachmentService {
     public static final String FUND_TRANSFER = "FUND_TRANSFER";
     /** 对账截图：网银、平台后台的余额截图 */
     public static final String FUND_RECONCILE = "FUND_RECONCILE";
+    /**
+     * 报价单、PI、询盘单的单据附件（openspec quote-pi-inquiry-docs）。询盘单的这类附件是录入之后补充的资料，
+     * 与 customer_inquiry_attachment 里的原始附件分开：不参与 AI 解析，也不计入询盘大附件的大小合计
+     */
+    public static final String QUOTATION = "QUOTATION";
+    public static final String PI = "PI";
+    public static final String CUSTOMER_INQUIRY = "CUSTOMER_INQUIRY";
     private static final Set<String> AFTER_SALES_TYPES = Set.of(AFTER_SALES, AFTER_SALES_LOG);
     /** 单据附件：图片、视频、PDF 与 Excel，每单最多 20 个 */
     private static final Set<String> DOCUMENT_TYPES = Set.of(SALES_RETURN, RETURN_RECEIPT, PURCHASE_RETURN, REFUND_REQUEST,
             OUTBOUND, LOGISTICS_DOC, PAYMENT_RECEIPT, PAYABLE, FX_SETTLEMENT, PART_TIME_SETTLEMENT, OTHER_OUTBOUND,
-            COST_ADJUST, FUND_TRANSFER);
+            COST_ADJUST, FUND_TRANSFER, QUOTATION, PI, CUSTOMER_INQUIRY);
     /** 只收图片或 PDF 的归属类型 */
     private static final Set<String> PROOF_TYPES = Set.of(PAYMENT, COURIER_PROOF, RETURN_PROOF, EXPENSE, REIMBURSE, PO_INVOICE, REFUND, OTHER_INCOME,
             SOURCING_QUOTE, CREDIT, FUND_RECONCILE);
@@ -120,7 +127,8 @@ public class AttachmentService {
             Map.entry(RETURN_RECEIPT, 20), Map.entry(PURCHASE_RETURN, 20), Map.entry(REFUND_REQUEST, 20),
             Map.entry(OUTBOUND, 20), Map.entry(LOGISTICS_DOC, 20), Map.entry(PAYMENT_RECEIPT, 20),
             Map.entry(PAYABLE, 20), Map.entry(FX_SETTLEMENT, 20), Map.entry(PART_TIME_SETTLEMENT, 20), Map.entry(OTHER_OUTBOUND, 20),
-            Map.entry(COST_ADJUST, 20), Map.entry(FUND_TRANSFER, 20), Map.entry(FUND_RECONCILE, 5));
+            Map.entry(COST_ADJUST, 20), Map.entry(FUND_TRANSFER, 20), Map.entry(FUND_RECONCILE, 5),
+            Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20));
     /** 只收图片的归属类型（不传视频） */
     private static final Set<String> IMAGE_ONLY_TYPES = Set.of(RECEIPT_DEFECT, PACKING, NETWORK);
     public static final int IMAGE = 1;
@@ -151,7 +159,8 @@ public class AttachmentService {
             Map.entry(LOGISTICS_DOC, StorageArea.LOGISTICS), Map.entry(PAYMENT_RECEIPT, StorageArea.FINANCE),
             Map.entry(PAYABLE, StorageArea.FINANCE), Map.entry(FX_SETTLEMENT, StorageArea.FINANCE), Map.entry(PART_TIME_SETTLEMENT, StorageArea.FINANCE),
             Map.entry(OTHER_OUTBOUND, StorageArea.RECEIPT), Map.entry(COST_ADJUST, StorageArea.FINANCE),
-            Map.entry(FUND_TRANSFER, StorageArea.FINANCE), Map.entry(FUND_RECONCILE, StorageArea.FINANCE));
+            Map.entry(FUND_TRANSFER, StorageArea.FINANCE), Map.entry(FUND_RECONCILE, StorageArea.FINANCE),
+            Map.entry(QUOTATION, StorageArea.SALES), Map.entry(PI, StorageArea.SALES), Map.entry(CUSTOMER_INQUIRY, StorageArea.INQUIRY));
 
     private final BizAttachmentMapper mapper;
     private final BizAttachmentModelMapper tagMapper;

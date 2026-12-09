@@ -84,6 +84,11 @@ public class SalesOrderVO {
     private BigDecimal feeAmount;
     private BigDecimal discountAmount;
     private BigDecimal totalAmount;
+    /**
+     * 详情：按算式核对的合计 = 型号小计 + 各费用行 − 折扣（原币，两位）。正常与 totalAmount 相等；
+     * 不等说明数据被绕过系统改过，页面提示核对（UI-139 第 7 批）
+     */
+    private BigDecimal formulaTotal;
     private BigDecimal totalAmountCny;
     private BigDecimal netProfit;
     private BigDecimal netProfitCny;

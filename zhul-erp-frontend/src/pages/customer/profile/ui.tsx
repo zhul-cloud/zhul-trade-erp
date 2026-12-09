@@ -136,9 +136,9 @@ export const SourceTag: React.FC<{
             : `人工${source?.operatorName ? ` · ${source.operatorName}` : ''}`);
   const color =
     system || s === SOURCE.SYSTEM
-      ? palette.info
+      ? palette.infoInk
       : s === SOURCE.REPORT
-        ? palette.info
+        ? palette.infoInk
         : s === SOURCE.FOLLOWUP
           ? palette.link
           : palette.mute;

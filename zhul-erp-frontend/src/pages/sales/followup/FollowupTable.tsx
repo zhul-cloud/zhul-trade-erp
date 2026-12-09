@@ -394,7 +394,7 @@ const ContactCell: React.FC<{ item: FollowupItem }> = ({ item }) => {
   if (!item.lastContactDate)
     return <span style={{ color: palette.mute }}>还没联系过</span>;
   const days = dayjs().startOf('day').diff(dayjs(item.lastContactDate), 'day');
-  const color = item.contactOverdue ? palette.red : palette.ink;
+  const color = item.contactOverdue ? palette.redInk : palette.ink;
   return (
     <div style={{ display: 'grid', gap: 2 }}>
       <span style={{ color }}>

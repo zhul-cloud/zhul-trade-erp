@@ -3,13 +3,14 @@ import type { TableColumnsType } from 'antd';
 import { Button, Form, Input, Select, Table } from 'antd';
 import { Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { ModelQtyCell } from '@/components/DocFields/DocPage';
 import SourceNos, { useUrlFilter } from '@/components/DocFields/SourceNos';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
-import { StatusSelect } from '@/components/FilterInputs';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterCard,
   FilterField,
@@ -24,6 +25,8 @@ import { auditColumns } from '@/pages/purchase/components';
 import {
   HANDLING,
   RQ_STATUS_TONE,
+  RT_STATUS,
+  receiptStage,
   type SalesReturn,
   salesReturnApi,
   TH_STATUS,
@@ -68,10 +71,8 @@ const SalesReturnsPage: React.FC = () => {
   const [pageSize, setPageSize] = usePageSize(20);
   const [rows, setRows] = useState<SalesReturn[]>([]);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<{
-    confirming: number;
-    pending: number;
-  }>();
+  /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 8 批） */
+  const [counts, setCounts] = useState<StatusCounts>();
   const [loading, setLoading] = useState(true);
   /** 列表取失败的原因：表格里显示原因加重试（UI-139 C6） */
   const [error, setError] = useState<string>();
@@ -86,11 +87,6 @@ const SalesReturnsPage: React.FC = () => {
     const current = latest();
     setLoading(true);
     setError(undefined);
-    // 数量单独取：数量接口失败只是下拉里不带数，不让整张表变空
-    salesReturnApi
-      .counts()
-      .then(setCounts)
-      .catch(() => setCounts(undefined));
     try {
       const res = await salesReturnApi.page({
         page,
@@ -103,11 +99,13 @@ const SalesReturnsPage: React.FC = () => {
       if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
     } catch (e) {
       if (!current()) return;
       setRows([]);
       // 总数也清掉，分页不按上次的总数显示页码
       setTotal(0);
+      setCounts(undefined);
       setError(readBizError(e).message);
     } finally {
       if (current()) setLoading(false);
@@ -188,23 +186,43 @@ const SalesReturnsPage: React.FC = () => {
       },
     },
     {
+      // 第一行单号（不折行），第二行入库单进度；入库单待处理时写「等仓库处理去向」，
+      // 和详情页头同一句话，不和状态列的「已入库」打架（UI-139 第 7 批 N6）；
+      // 实收、合格照样显示在下一行，不只放悬停提示（键盘、触屏看不到）
       title: '入库',
       key: 'receipt',
-      width: 150,
-      render: (_, r) =>
-        r.receipt ? (
-          <div>
-            <div style={{ fontSize: 12, color: palette.sub }}>
-              {r.receipt.statusName}
-              {r.receivedQty != null
-                ? ` · 实收 ${r.receivedQty} / 合格 ${r.qualifiedQty ?? 0}`
-                : ''}
-            </div>
-            <Link to={PATHS.returnReceipt(r.receipt.id)}>{r.receipt.no}</Link>
+      width: 170,
+      render: (_, r) => {
+        if (!r.receipt) return <span style={{ color: palette.mute }}>—</span>;
+        const qty =
+          r.receivedQty != null
+            ? `实收 ${r.receivedQty} · 合格 ${r.qualifiedQty ?? 0}`
+            : undefined;
+        return (
+          <div style={{ display: 'grid', gap: 2, justifyItems: 'start' }}>
+            <Link
+              to={PATHS.returnReceipt(r.receipt.id)}
+              style={{ whiteSpace: 'nowrap' }}
+            >
+              {r.receipt.no}
+            </Link>
+            {r.receipt.status === RT_STATUS.RECEIVED ? (
+              <>
+                <CellAlert>{receiptStage(r.receipt.status)}</CellAlert>
+                {qty && (
+                  <span style={{ fontSize: 12, color: palette.sub }}>
+                    {qty}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span style={{ fontSize: 12, color: palette.sub }}>
+                {[r.receipt.statusName, qty].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </div>
-        ) : (
-          <span style={{ color: palette.mute }}>—</span>
-        ),
+        );
+      },
     },
     {
       title: '处理方式',
@@ -297,15 +315,23 @@ const SalesReturnsPage: React.FC = () => {
                   {
                     value: TH_STATUS.CONFIRMING,
                     label: '待确认',
-                    count: counts?.confirming,
+                    count: counts?.[TH_STATUS.CONFIRMING],
                   },
                   {
                     value: TH_STATUS.PENDING,
                     label: '待入库',
-                    count: counts?.pending,
+                    count: counts?.[TH_STATUS.PENDING],
                   },
-                  { value: TH_STATUS.RECEIVED, label: '已入库' },
-                  { value: TH_STATUS.VOID, label: '已作废' },
+                  {
+                    value: TH_STATUS.RECEIVED,
+                    label: '已入库',
+                    count: counts?.[TH_STATUS.RECEIVED],
+                  },
+                  {
+                    value: TH_STATUS.VOID,
+                    label: '已作废',
+                    count: counts?.[TH_STATUS.VOID],
+                  },
                 ]}
               />
             </Form.Item>
@@ -366,7 +392,7 @@ const SalesReturnsPage: React.FC = () => {
                     setPage(1);
                   },
                   // 都确认了但还有待入库的：给去看的入口
-                  action: counts?.pending ? (
+                  action: counts?.[TH_STATUS.PENDING] ? (
                     <Button
                       onClick={() => {
                         form.setFieldValue('status', TH_STATUS.PENDING);
@@ -377,7 +403,7 @@ const SalesReturnsPage: React.FC = () => {
                         setPage(1);
                       }}
                     >
-                      看待入库 · {counts.pending}
+                      看待入库 · {counts[TH_STATUS.PENDING]}
                     </Button>
                   ) : undefined,
                 },

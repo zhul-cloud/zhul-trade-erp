@@ -5,6 +5,7 @@ import {
   App,
   Button,
   DatePicker,
+  Drawer,
   Dropdown,
   Input,
   InputNumber,
@@ -67,6 +68,12 @@ import DocModelCell, {
 import { InfoGrid } from '@/components/DocFields/DocPage';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
+import {
+  DocFilesCard,
+  type DocNotes,
+  INTERNAL_REMARK,
+  PRINTED_REMARK_LABEL,
+} from '@/components/DocFiles';
 import { ellipsisRender } from '@/components/EllipsisText';
 import {
   CardTitle,
@@ -76,9 +83,13 @@ import {
   STICKY_TABLE,
   STUCK_HEADER_BOTTOM,
 } from '@/components/ListLayout';
-import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
+import {
+  usePageTitle,
+  useTabActive,
+  useTabDirty,
+} from '@/components/PageTabs/hooks';
 import { rowAlert } from '@/components/RowAlert';
-import { selectionLabels } from '@/components/TableColumns';
+import { fillWidth, selectionLabels } from '@/components/TableColumns';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
 import {
   ConditionPill,
@@ -128,6 +139,12 @@ import {
   supplyRisks,
   TextQuoteModal,
 } from './dialogs';
+import {
+  nextLayoutWidth,
+  quoteEditLayout,
+  SIDE_GRID,
+  SIDE_MIN_WIDTH,
+} from './previewLayout';
 import StrategyDrawer, { type StrategyRow } from './StrategyDrawer';
 import {
   NO_STOCK_REASON,
@@ -223,8 +240,62 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
 // ---------------------------------------------------------------- 预览面板
 
+type PreviewState = PreviewResult & { loading?: boolean; error?: string };
+
+const PreviewStatus: React.FC<{ state: PreviewState }> = ({ state }) => {
+  const { palette } = useAppTheme();
+  return (
+    <span
+      style={{
+        fontSize: 12,
+        fontWeight: 400,
+        color: state.loading ? palette.link : palette.greenInk,
+      }}
+    >
+      {state.loading
+        ? '预览更新中…'
+        : state.updatedAt
+          ? `已更新 ${dayjs(state.updatedAt).format('HH:mm:ss')}`
+          : ''}
+    </span>
+  );
+};
+
+/**
+ * 预览内容：并排的预览卡和窄版面的预览抽屉共用。
+ * 抽屉有遮罩、打开时不能输入，不说「停止输入 1 秒后自动刷新」（hint=false）
+ */
+const PreviewBody: React.FC<{ state: PreviewState; hint?: boolean }> = ({
+  state,
+  hint = true,
+}) => {
+  const { palette } = useAppTheme();
+  return (
+    <>
+      <div style={{ fontSize: 12, color: palette.mute, marginBottom: 12 }}>
+        {hint
+          ? '停止输入 1 秒后自动刷新，和导出的 PDF 一致；不显示采购成本价、毛利率与净利润'
+          : '和导出的 PDF 一致；不显示采购成本价、毛利率与净利润'}
+      </div>
+      {state.unavailable ? (
+        <Alert
+          type="warning"
+          showIcon
+          title={state.message ?? '预览暂时不可用，不影响编辑与导出 Excel'}
+        />
+      ) : state.error ? (
+        <Alert type="error" showIcon title={state.error} />
+      ) : !state.pages ? (
+        <Skeleton.Node active style={{ width: '100%', height: 420 }} />
+      ) : (
+        <PreviewPages pages={state.pages} title="报价单预览" />
+      )}
+    </>
+  );
+};
+
 const PreviewPanel: React.FC<{
-  state: PreviewResult & { loading?: boolean; error?: string };
+  state: PreviewState;
   onCollapse: () => void;
 }> = ({ state, onCollapse }) => {
   const { palette } = useAppTheme();
@@ -246,18 +317,8 @@ const PreviewPanel: React.FC<{
         }}
       >
         <b style={{ color: palette.ink, fontSize: 16 }}>预览</b>
-        <span
-          style={{
-            marginLeft: 'auto',
-            fontSize: 12,
-            color: state.loading ? palette.link : palette.greenInk,
-          }}
-        >
-          {state.loading
-            ? '预览更新中…'
-            : state.updatedAt
-              ? `已更新 ${dayjs(state.updatedAt).format('HH:mm:ss')}`
-              : ''}
+        <span style={{ marginLeft: 'auto' }}>
+          <PreviewStatus state={state} />
         </span>
         <Button
           size="small"
@@ -268,23 +329,7 @@ const PreviewPanel: React.FC<{
           收起预览
         </Button>
       </div>
-      <div style={{ fontSize: 12, color: palette.mute, marginBottom: 12 }}>
-        停止输入 1 秒后自动刷新，和导出的 PDF
-        一致；不显示采购成本价、毛利率与净利润
-      </div>
-      {state.unavailable ? (
-        <Alert
-          type="warning"
-          showIcon
-          title={state.message ?? '预览暂时不可用，不影响编辑与导出 Excel'}
-        />
-      ) : state.error ? (
-        <Alert type="error" showIcon title={state.error} />
-      ) : !state.pages ? (
-        <Skeleton.Node active style={{ width: '100%', height: 420 }} />
-      ) : (
-        <PreviewPages pages={state.pages} title="报价单预览" />
-      )}
+      <PreviewBody state={state} />
     </Card>
   );
 };
@@ -371,7 +416,7 @@ const diffQuotations = (base: Quotation, next: Quotation): DiffRow[] => {
   for (const [label, before, after] of [
     ['贸易术语', term(base), term(next)],
     ['有效期至', base.validUntil || '—', next.validUntil || '—'],
-    ['备注', base.remark || '—', next.remark || '—'],
+    [PRINTED_REMARK_LABEL, base.remark || '—', next.remark || '—'],
   ]) {
     if (before !== after) rows.push({ kind: '修改', label, before, after });
   }
@@ -394,15 +439,42 @@ const QuotationDetail: React.FC = () => {
   const wide = useWide();
   const { leadTimeOptions } = useQuoteDicts();
   const [q, setQ] = useState<Quotation>();
+  /** 内部备注与附件：单独存，改它们不重取详情、不冲掉正在编辑的草稿 */
+  const [notes, setNotes] = useState<DocNotes>();
   usePageTitle(q ? `报价单 ${q.quotationNo}` : undefined, q?.quotationNo);
   const [draft, setDraft] = useState<Draft>();
   const [saved, setSaved] = useState<string>('');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(readPreviewPref);
-  const [preview, setPreview] = useState<
-    PreviewResult & { loading?: boolean; error?: string }
-  >({});
+  const [preview, setPreview] = useState<PreviewState>({});
+  /** 窄版面的只读预览抽屉（R54） */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // 抽屉挂在 body 上：切到别的标签页时页面只是隐藏，抽屉要跟着收起，回来再显示（同 SidePanel）
+  const active = useTabActive();
+  /** 版面宽度：按它判断预览能否并排、明细用不用紧凑列（R54，不按窗口断点） */
+  const [layoutW, setLayoutW] = useState(0);
+  const layoutObserver = useRef<ResizeObserver | undefined>(undefined);
+  /** 完整列的列宽合计，渲染时更新；版面结果不变时不更新宽度要用到 */
+  const fullColumnsW = useRef(0);
+  // 挂上时先量一次（提交阶段、绘制前），首帧就按正确的版面显示，不先并排再收进抽屉；
+  // 用回调 ref：加载失败后重试等重新挂载时也会重新量。
+  // 隐藏（0 宽）时不更新、变宽有滚动条回差、版面结果不变时不更新（nextLayoutWidth）
+  const layoutRef = useCallback((el: HTMLDivElement | null) => {
+    layoutObserver.current?.disconnect();
+    layoutObserver.current = undefined;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 0)
+        setLayoutW((old) => nextLayoutWidth(old, w, fullColumnsW.current));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    layoutObserver.current = ro;
+  }, []);
   const [textOpen, setTextOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [sentPrompt, setSentPrompt] = useState<number>();
@@ -426,6 +498,11 @@ const QuotationDetail: React.FC = () => {
 
   const apply = useCallback((res: Quotation) => {
     setQ(res);
+    setNotes({
+      remark: res.internalRemark ?? '',
+      files: res.files ?? [],
+      editable: !!res.docEditable,
+    });
     const d = toDraft(res);
     setDraft(d);
     setSaved(JSON.stringify(toSave(d)));
@@ -482,6 +559,14 @@ const QuotationDetail: React.FC = () => {
     [draft],
   );
   const dirty = editable && payload !== saved;
+  const canSide = editable && layoutW >= SIDE_MIN_WIDTH;
+  /** 正在显示预览：宽版面按「显示预览」偏好并排，窄版面只在打开抽屉时 */
+  const previewShown = editable && (canSide ? previewOpen : drawerOpen);
+
+  // 版面变宽到能并排时关掉抽屉，免得再变窄时自己弹出来
+  useEffect(() => {
+    if (canSide) setDrawerOpen(false);
+  }, [canSide]);
 
   useEffect(() => {
     if (!dirty) return undefined;
@@ -535,11 +620,16 @@ const QuotationDetail: React.FC = () => {
   );
 
   // 实时预览：停止输入 1 秒后请求，新请求发出时取消上一个
-  // 依赖 payload（draft 的序列化）：内容不变时不重复请求
+  // 依赖 payload（draft 的序列化）：内容不变时不重复请求；
+  // 刚打开预览（抽屉、重新展开）时立即请求，不让骨架屏多停 1 秒
+  const previewWasShown = useRef(false);
   useEffect(() => {
-    if (!q || !draft || !previewOpen) return undefined;
+    if (!previewShown) previewWasShown.current = false;
+    if (!q || !draft || !previewShown) return undefined;
     const invalid = [...results.values()].some((r) => r.error);
     if (invalid) return undefined;
+    const delay = previewWasShown.current ? 1000 : 0;
+    previewWasShown.current = true;
     const t = window.setTimeout(async () => {
       previewAbort.current?.abort();
       const ctrl = new AbortController();
@@ -561,9 +651,9 @@ const QuotationDetail: React.FC = () => {
           error: readBizError(e).message,
         }));
       }
-    }, 1000);
+    }, delay);
     return () => window.clearTimeout(t);
-  }, [payload, previewOpen, q?.id]);
+  }, [payload, previewShown, q?.id]);
 
   const updateItem = (itemId: number, patch: Partial<SaveQuotationItem>) =>
     setDraft((d) =>
@@ -712,7 +802,6 @@ const QuotationDetail: React.FC = () => {
 
   const revising = editable && q.status === STATUS.SENT;
   const historical = q.versionNo !== (q.editingVersionNo ?? q.currentVersionNo);
-  const compact = editable && previewOpen && wide;
   const removeItem = (itemId: number) => {
     if (draft.items.length <= 1) {
       message.warning('报价单至少保留一个型号；不需要的话可以删除整张草稿');
@@ -1155,7 +1244,10 @@ const QuotationDetail: React.FC = () => {
   const metaOf = (src?: QuotationItem) =>
     src && { ...src, brand: brandText(src) };
 
-  const editColumns: TableColumnsType<SaveQuotationItem> = [
+  /** 编辑态明细列；compact 为紧凑列（版面放不下完整列时，R54） */
+  const editColumnsFor = (
+    compact: boolean,
+  ): TableColumnsType<SaveQuotationItem> => [
     {
       title: '#',
       fixed: 'left' as const,
@@ -1168,7 +1260,8 @@ const QuotationDetail: React.FC = () => {
       {
         title: '型号',
         key: 'model',
-        width: compact ? 170 : 220,
+        // 紧凑列时型号列吃掉多出的宽度（R54）
+        ...(compact ? fillWidth(170) : { width: 220 }),
         render: (_, d) => modelCell(itemById.get(d.id) as QuotationItem, d),
       },
       !compact,
@@ -1311,6 +1404,8 @@ const QuotationDetail: React.FC = () => {
       title: compact ? '小计 · 净利润' : '小计',
       key: 'amount',
       width: compact ? 124 : 130,
+      // 紧凑列仍放不下时横向滚动，小计 · 净利润固定在右（R54）
+      fixed: compact ? 'right' : undefined,
       align: 'right',
       render: (_, d) => {
         const r = results.get(d.id) as LineResult;
@@ -1366,6 +1461,7 @@ const QuotationDetail: React.FC = () => {
       title: '',
       key: 'del',
       width: 44,
+      fixed: compact ? 'right' : undefined,
       render: (_, d) => (
         <Tooltip title="移出这张报价单">
           <Button
@@ -1379,6 +1475,14 @@ const QuotationDetail: React.FC = () => {
       ),
     },
   ];
+
+  fullColumnsW.current = tableScrollX(editColumnsFor(false));
+  const layout = quoteEditLayout(layoutW, previewOpen, fullColumnsW.current);
+  /** 预览与明细并排（宽版面且「显示预览」开着） */
+  const side = editable && layout.side;
+  /** 明细用紧凑列（版面放不下完整列时） */
+  const compact = editable && layout.compact;
+  const editColumns = editColumnsFor(compact);
 
   const viewColumns: TableColumnsType<QuotationItem> = [
     {
@@ -1561,7 +1665,8 @@ const QuotationDetail: React.FC = () => {
         {dirty ? '保存' : '已保存'}
       </Button>
       {moreMenu([
-        ...(wide && !previewOpen
+        // 宽版面收起后重新并排展开预览（记住偏好）；窄版面的入口只在型号明细卡头「预览报价单」（R54）
+        ...(canSide && !previewOpen
           ? [
               {
                 key: 'preview',
@@ -1681,7 +1786,7 @@ const QuotationDetail: React.FC = () => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: compact
+          gridTemplateColumns: side
             ? '2fr 1fr 1.4fr'
             : '2.2fr 1fr 1.4fr 1.4fr 1fr',
           gap: 16,
@@ -1782,13 +1887,13 @@ const QuotationDetail: React.FC = () => {
       </div>
       <div style={{ marginTop: 12 }}>
         <div style={{ fontSize: 13, color: palette.sub, marginBottom: 6 }}>
-          备注（会显示在报价单上）
+          {PRINTED_REMARK_LABEL}
         </div>
         <Input
           value={draft.remark}
           maxLength={500}
           onChange={(e) => setDraft({ ...draft, remark: e.target.value })}
-          aria-label="备注"
+          aria-label={PRINTED_REMARK_LABEL}
         />
       </div>
     </Card>
@@ -1833,7 +1938,7 @@ const QuotationDetail: React.FC = () => {
           ),
         },
         {
-          label: '备注（显示在报价单上）',
+          label: PRINTED_REMARK_LABEL,
           value: q.remark,
           full: true,
           hidden: !q.remark,
@@ -1963,7 +2068,7 @@ const QuotationDetail: React.FC = () => {
           title={
             editable
               ? compact
-                ? '预览展开时为紧凑列；货况货期、质保、描述点型号行前的展开按钮查看与编辑'
+                ? '版面放不下完整列时为紧凑列；货况货期、质保、描述点型号行前的展开按钮查看与编辑'
                 : '每行可按毛利率或按加价定价，也可直接改外币售价；采购成本价、毛利率、净利润不会出现在发给客户的文件里'
               : '采购成本价、毛利率、净利润只在系统内显示'
           }
@@ -1973,9 +2078,23 @@ const QuotationDetail: React.FC = () => {
         </span>
         {editable && (
           <>
+            {/* 版面放不下明细加预览时，预览收成这个按钮，点开只读抽屉（R54） */}
+            {!canSide && (
+              <Button
+                type="text"
+                style={{ marginLeft: 'auto', color: palette.link }}
+                icon={<Eye size="1em" />}
+                onClick={() => setDrawerOpen(true)}
+              >
+                预览报价单
+              </Button>
+            )}
             <Button
               type="text"
-              style={{ marginLeft: 'auto', color: palette.link }}
+              style={{
+                marginLeft: canSide ? 'auto' : undefined,
+                color: palette.link,
+              }}
               icon={<Zap size="1em" />}
               onClick={() => setStrategyOpen(true)}
             >
@@ -2302,7 +2421,7 @@ const QuotationDetail: React.FC = () => {
   const hintCount = q.items.filter((i) => i.hints.length > 0).length;
 
   const totalsCard = (
-    <Card style={{ padding: 20, width: compact ? '100%' : 400 }}>
+    <Card style={{ padding: 20, width: side ? '100%' : 400 }}>
       <Row label="小计" value={formatAmount(t.itemAmount, currency)} />
       <Row label="费用" value={formatAmount(t.feeAmount, currency)} />
       <div
@@ -2370,7 +2489,7 @@ const QuotationDetail: React.FC = () => {
           display: 'flex',
           gap: 16,
           marginTop: 16,
-          flexWrap: compact ? 'wrap' : 'nowrap',
+          flexWrap: side ? 'wrap' : 'nowrap',
         }}
       >
         {feesCard}
@@ -2452,6 +2571,25 @@ const QuotationDetail: React.FC = () => {
           <ChainCard type="quotation" id={q.id} reloadKey={q.status} />
         </div>
       )}
+      {/* 备注与附件放主栏最后；卡里是内部备注，印在单据上的备注在基本信息里（原型 R55） */}
+      {notes && (
+        <DocFilesCard
+          {...INTERNAL_REMARK}
+          ownerType="QUOTATION"
+          files={notes.files}
+          remark={notes.remark}
+          editable={notes.editable}
+          onRemark={(text) =>
+            quotationApi.saveInternalRemark(q.id, text).then(setNotes)
+          }
+          onAttach={(ids) => quotationApi.attach(q.id, ids).then(setNotes)}
+          onRemove={(fileId) =>
+            quotationApi.removeAttachment(q.id, fileId).then(setNotes)
+          }
+          onChanged={() => undefined}
+          style={{ marginTop: 16, marginBottom: 0 }}
+        />
+      )}
     </div>
   );
 
@@ -2528,27 +2666,40 @@ const QuotationDetail: React.FC = () => {
         extra={actions}
       />
 
-      {compact ? (
-        <div
-          style={{
-            display: 'grid',
-            // lint-ui-ignore doc-columns: 编辑时的明细 + 预览面板，不是详情两栏，只在宽屏打开
-            gridTemplateColumns: 'minmax(0, 2.3fr) minmax(340px, 1fr)',
-            gap: 16,
-            alignItems: 'start',
-          }}
-        >
-          {main}
-          <PreviewPanel
-            state={preview}
-            onCollapse={() => {
-              setPreviewOpen(false);
-              savePreviewPref(false);
+      {/* 按这块版面的宽度判断能否并排（R54）：主栏放得下明细最小宽度再加预览 340 时才并排 */}
+      <div ref={layoutRef}>
+        {side ? (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: SIDE_GRID,
+              gap: 16,
+              alignItems: 'start',
             }}
-          />
-        </div>
-      ) : (
-        main
+          >
+            {main}
+            <PreviewPanel
+              state={preview}
+              onCollapse={() => {
+                setPreviewOpen(false);
+                savePreviewPref(false);
+              }}
+            />
+          </div>
+        ) : (
+          main
+        )}
+      </div>
+      {editable && (
+        <Drawer
+          open={drawerOpen && !canSide && active}
+          onClose={() => setDrawerOpen(false)}
+          size={480}
+          title="报价单预览"
+          extra={<PreviewStatus state={preview} />}
+        >
+          <PreviewBody state={preview} hint={false} />
+        </Drawer>
       )}
 
       <TextQuoteModal

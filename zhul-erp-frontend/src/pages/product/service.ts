@@ -1,5 +1,6 @@
 import type { RequestOptions } from '@@/plugin-request/request';
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 import { readableRequestMessage } from '@/utils/bizMessage';
 
 const BASE = '/api/v1/product';
@@ -9,6 +10,8 @@ const BASE = '/api/v1/product';
 export interface PageResult<T> {
   total: number;
   records: T[];
+  /** 各状态的条数（带状态下拉的列表才有，按除状态外的同一组条件计，UI-139 第 7 批） */
+  statusCounts?: StatusCounts;
 }
 
 export interface PageParams {
@@ -234,9 +237,13 @@ export const brandApi = {
       industryCode?: string;
     },
   ) => call<PageResult<Brand>>(`${BASE}/brands`, { params }),
-  /** 各等级品牌数：all / 2 / 1 / 0 */
-  levelCounts: (params: { status?: number }) =>
-    call<Record<string, number>>(`${BASE}/brands/level-counts`, { params }),
+  /** 各等级品牌数：all / 2 / 1 / 0，口径同列表除等级外的条件 */
+  levelCounts: (params: {
+    keyword?: string;
+    status?: number;
+    country?: string;
+    industryCode?: string;
+  }) => call<Record<string, number>>(`${BASE}/brands/level-counts`, { params }),
   options: () => call<BrandOption[]>(`${BASE}/brands/options`),
   create: (data: SaveBrand) =>
     call<Brand>(`${BASE}/brands`, { method: 'POST', data }),

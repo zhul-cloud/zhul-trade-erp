@@ -32,6 +32,7 @@ import DocModelCell, {
 } from '@/components/DocFields/DocModelCell';
 import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
+import { DocFilesCard, type DocNotes } from '@/components/DocFiles';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
 import {
@@ -156,6 +157,17 @@ const CustomerInquiryDetailPage: React.FC = () => {
     }
     if (canQuote) loadQuotations();
   };
+  /** 备注与补充附件改完只合并这一块，不整页重取 */
+  const applyNotes = (n: DocNotes) =>
+    setDetail(
+      (d) =>
+        d && {
+          ...d,
+          remark: n.remark,
+          files: n.files,
+          docEditable: n.editable,
+        },
+    );
   const loadQuotations = () => {
     setQuotationsError(undefined);
     quotationApi
@@ -962,7 +974,6 @@ const CustomerInquiryDetailPage: React.FC = () => {
           <Meta label="报价截止">
             <DeadlineText date={inq.quoteDeadline} status={inq.status} />
           </Meta>
-          {detail.remark && <Meta label="备注">{detail.remark}</Meta>}
           {detail.opportunityCode && (
             <Meta label={`来源商机 · ${detail.opportunityStageName ?? ''}`}>
               <Link
@@ -1233,6 +1244,25 @@ const CustomerInquiryDetailPage: React.FC = () => {
             detail={detail}
             editable={inq.status !== STATUS.CANCELLED && !inq.migrated}
             onChanged={load}
+          />
+          {/* 备注与附件放主栏最后：备注从基本信息挪到这里；只列录入之后补充的资料，
+              原始附件仍在「原始内容」里、供 AI 解析（原型 R55） */}
+          <DocFilesCard
+            ownerType="CUSTOMER_INQUIRY"
+            files={detail.files ?? []}
+            remark={detail.remark}
+            editable={!!detail.docEditable}
+            onRemark={(text) =>
+              inquiryApi.saveRemark(inquiryId, text).then(applyNotes)
+            }
+            onAttach={(ids) =>
+              inquiryApi.attachFiles(inquiryId, ids).then(applyNotes)
+            }
+            onRemove={(fileId) =>
+              inquiryApi.removeFile(inquiryId, fileId).then(applyNotes)
+            }
+            onChanged={() => undefined}
+            style={{ marginBottom: 0 }}
           />
           {preview.node}
         </div>

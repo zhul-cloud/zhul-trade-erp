@@ -8,6 +8,7 @@ import { useAppTheme } from '@/theme/AppTheme';
  * 平时只读显示在页头指标里（PageHeader summary：名称 + 当前值），后面跟这个「修改」；
  * 点开是小浮层：编辑控件、一行说明、「取消」「保存」。保存成功后关闭，失败留在浮层里。
  * 没有修改权限时页面不渲染它，只读显示当前值。
+ * 设置页（系统配置，UI-139 第 8 批 R56）每行值的右边用 `ink`：墨色「修改」文字按钮、不带图标，浮层靠右展开。
  */
 export const SettingEdit: React.FC<{
   /** 浮层标题，如「修改默认运输天数」 */
@@ -22,7 +23,22 @@ export const SettingEdit: React.FC<{
   onSave: () => Promise<boolean>;
   /** 没改或值不合法时禁用「保存」 */
   saveDisabled?: boolean;
-}> = ({ title, children, hint, onOpen, onSave, saveDisabled }) => {
+  /** 设置页的行内入口：墨色文字按钮、不带图标（默认是页头指标后的主题色链接加铅笔） */
+  ink?: boolean;
+  /** 浮层内容宽，默认 300；分段输入（经营等级 4 段）要宽一些 */
+  width?: number;
+  placement?: 'bottomLeft' | 'bottomRight';
+}> = ({
+  title,
+  children,
+  hint,
+  onOpen,
+  onSave,
+  saveDisabled,
+  ink,
+  width = 300,
+  placement = 'bottomLeft',
+}) => {
   const { palette } = useAppTheme();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,7 +53,7 @@ export const SettingEdit: React.FC<{
   return (
     <Popover
       trigger="click"
-      placement="bottomLeft"
+      placement={placement}
       // 浮层挂在所在页面里：标签页切走（含浏览器后退）时随页面一起隐藏，不会留在别的页面上
       getPopupContainer={(node) => node.parentElement ?? document.body}
       open={open}
@@ -48,7 +64,7 @@ export const SettingEdit: React.FC<{
       }}
       title={title}
       content={
-        <div style={{ width: 300 }}>
+        <div style={{ width }}>
           {children}
           {hint && (
             <div
@@ -85,15 +101,26 @@ export const SettingEdit: React.FC<{
         </div>
       }
     >
-      <Button
-        type="link"
-        size="small"
-        icon={<Pencil size={14} />}
-        style={{ paddingInline: 4 }}
-        aria-label={title}
-      >
-        修改
-      </Button>
+      {ink ? (
+        <Button
+          type="text"
+          size="small"
+          style={{ paddingInline: 6, fontSize: 13, color: palette.ink }}
+          aria-label={title}
+        >
+          修改
+        </Button>
+      ) : (
+        <Button
+          type="link"
+          size="small"
+          icon={<Pencil size={14} />}
+          style={{ paddingInline: 4 }}
+          aria-label={title}
+        >
+          修改
+        </Button>
+      )}
     </Popover>
   );
 };

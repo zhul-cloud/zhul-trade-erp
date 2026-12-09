@@ -35,6 +35,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { listEmpty } from '@/components/EmptyState';
 import FieldLabel from '@/components/FieldLabel';
+import { HighlightText } from '@/components/HighlightText';
 import { MainCard, PageHeader } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
 import {
@@ -125,27 +126,6 @@ const filterTree = (list: MenuItem[], keyword: string): MenuItem[] => {
       return acc;
     }, []);
   return walk(list);
-};
-
-const highlightMatch = (text: string, keyword: string) => {
-  const kw = keyword.trim();
-  if (!kw) return text;
-  const idx = text.toLowerCase().indexOf(kw.toLowerCase());
-  if (idx === -1) return text;
-  return (
-    <>
-      {text.slice(0, idx)}
-      <span
-        style={{
-          background: 'var(--ant-color-warning-bg)',
-          color: 'var(--ant-color-warning-text)',
-        }}
-      >
-        {text.slice(idx, idx + kw.length)}
-      </span>
-      {text.slice(idx + kw.length)}
-    </>
-  );
 };
 
 // 分组标题：图标 + 文字 + 下方分隔线（与用户管理表单弹窗风格一致）
@@ -424,7 +404,7 @@ const MenuPage: React.FC = () => {
       render: (_, record) => (
         <Space size={6}>
           {typeMap[record.type]?.icon}
-          {highlightMatch(record.name, keyword)}
+          <HighlightText text={record.name} keyword={keyword} />
         </Space>
       ),
     },

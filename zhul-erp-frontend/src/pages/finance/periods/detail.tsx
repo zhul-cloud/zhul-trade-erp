@@ -133,7 +133,7 @@ const LedgerTab: React.FC<{ month: string }> = ({ month }) => {
       width: 90,
     },
     {
-      title: '入库金额',
+      title: '+ 入库金额',
       align: 'right' as const,
       dataIndex: 'inAmount',
       width: 120,
@@ -146,17 +146,18 @@ const LedgerTab: React.FC<{ month: string }> = ({ month }) => {
       width: 90,
     },
     {
-      title: '出库金额',
+      title: '− 出库金额',
       align: 'right' as const,
       dataIndex: 'outAmount',
       width: 120,
       render: plain,
     },
     {
-      title: '成本调整',
+      // 金额列按算式写运算符，与月份汇总、类目账同名（UI-139 第 7 批）
+      title: '+ 在库成本调整',
       dataIndex: 'adjustAmount',
       align: 'right' as const,
-      width: 110,
+      width: 130,
       render: (v: number) => <SignedMoney value={v} />,
     },
     {
@@ -169,7 +170,7 @@ const LedgerTab: React.FC<{ month: string }> = ({ month }) => {
       render: (v: number) => <b>{v}</b>,
     },
     {
-      title: '期末金额',
+      title: '= 期末金额',
       dataIndex: 'closingAmount',
       align: 'right' as const,
       width: 120,

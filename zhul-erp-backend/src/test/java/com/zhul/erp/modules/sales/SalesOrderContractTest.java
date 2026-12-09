@@ -52,6 +52,14 @@ class SalesOrderContractTest extends SalesContractSupport {
         assertEquals(4, so.path("items").size());
         money("1333.65", so.path("totalAmount"));
         money("67.03", so.path("discountAmount"));
+        // 合计 = 型号小计 + 费用 − 折扣，详情的算式合计与存下的合计一致（UI-139 第 7 批）
+        assertFalse(so.path("fees").isEmpty(), "报价单的 Shipping Cost 带到订单");
+        java.math.BigDecimal formula = so.path("itemAmount").decimalValue().subtract(so.path("discountAmount").decimalValue());
+        for (JsonNode f : so.path("fees")) {
+            formula = formula.add(f.path("amount").decimalValue());
+        }
+        money(formula.toPlainString(), so.path("totalAmount"));
+        money("1333.65", so.path("formulaTotal"));
         assertEquals(3, ok(call(get(PI + "/" + pi), admin)).path("status").asInt(), "PI 已转订单");
         assertEquals(3, quotationStatus(q), "全部型号成交 → 已成交");
         assertEquals(8, inquiryStatus(inquiryOf(q)), "成交推进询盘");

@@ -1,6 +1,8 @@
 import { request } from '@umijs/max';
 import type { ActualModelResult } from '@/components/DocFields/ActualModel';
+import type { DocNotes } from '@/components/DocFiles';
 import type { ModelRow } from '@/pages/inquiry/customer-inquiry/ModelCells';
+import type { Attachment } from '@/pages/warehouse/service';
 import type { Tier } from './strategy';
 import { type TextOptions, textQuery } from './textOptions';
 
@@ -165,7 +167,13 @@ export interface Quotation {
   incoterm: string;
   incotermPlace: string;
   validUntil?: string;
+  /** 印在报价单上的备注（随版本） */
   remark: string;
+  /** 内部备注：只在系统内显示，整张报价单一份（openspec quote-pi-inquiry-docs） */
+  internalRemark?: string;
+  files?: Attachment[];
+  /** 能否改内部备注、增删附件：已作废的只读 */
+  docEditable?: boolean;
   status: number;
   statusName: string;
   lostReason?: string;
@@ -457,6 +465,13 @@ export const quotationApi = {
   markLost: (id: number, reason: string, note?: string) =>
     send<Quotation>('POST', `${QT}/${id}/lost`, { reason, note }),
   voidQuotation: (id: number) => send<Quotation>('POST', `${QT}/${id}/void`),
+  /** 内部备注与附件：只返回卡片内容，不冲掉正在编辑的草稿 */
+  saveInternalRemark: (id: number, remark: string) =>
+    send<DocNotes>('PUT', `${QT}/${id}/internal-remark`, { remark }),
+  attach: (id: number, ids: number[]) =>
+    send<DocNotes>('POST', `${QT}/${id}/attachments`, { ids }),
+  removeAttachment: (id: number, attachmentId: number) =>
+    send<DocNotes>('DELETE', `${QT}/${id}/attachments/${attachmentId}`),
   /** 报价货况、报价货期只影响本次生成的文字 */
   text: (id: number, options: TextOptions, version?: number) =>
     get<{ text: string; templateVersionNo: number }>(

@@ -14,6 +14,7 @@ import {
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { tableEmpty } from '@/components/EmptyState';
+import Formula from '@/components/Formula';
 import {
   MoreActions,
   PageHeader,
@@ -195,8 +196,32 @@ const PaymentDetail: React.FC = () => {
           },
 
           {
-            label: '欠款抵扣',
-            value: formatAmount(p.creditUsed, cur),
+            // 用了供应商欠款抵扣时按算式排：付款金额 + 欠款抵扣 = 核销合计（后端登记时校验核销合计等于两者之和，
+            // 两项都是两位小数，按分相加不再舍入；公共算式组件，UI-139 第 7 批 C1）
+            label: '核销',
+            full: true,
+            value: (
+              <Formula
+                items={[
+                  { label: '付款金额', value: p.amount, currency: cur },
+                  {
+                    op: '+',
+                    label: '欠款抵扣',
+                    value: p.creditUsed,
+                    currency: cur,
+                  },
+                  {
+                    op: '=',
+                    label: '核销合计',
+                    value:
+                      (Math.round(Number(p.amount) * 100) +
+                        Math.round(Number(p.creditUsed) * 100)) /
+                      100,
+                    currency: cur,
+                  },
+                ]}
+              />
+            ),
             hidden: !(p.creditUsed > 0),
           },
           {

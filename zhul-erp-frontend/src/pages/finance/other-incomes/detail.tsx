@@ -143,6 +143,8 @@ const OtherIncomeDetail: React.FC = () => {
           ownerType="OTHER_INCOME"
           files={x.files ?? []}
           remark={x.remark}
+          remarkLabel="说明"
+          remarkRequired
           editable={!!x.editable && manual}
           onAttach={(ids) => incomeApi.attach(x.id, ids)}
           onRemove={(fid) => incomeApi.removeAttachment(x.id, fid)}

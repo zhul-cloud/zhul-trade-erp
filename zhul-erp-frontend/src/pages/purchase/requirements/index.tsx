@@ -715,30 +715,31 @@ const RequirementList: React.FC = () => {
     <div>
       <PageHeader
         help={HELP.page}
-        summary={
-          stats && [
-            {
-              key: 'inDraft',
-              label: '已排入草稿',
-              help: HELP.inDraft,
-              value: stats.inDraft,
-            },
-            ...(scope === 'all'
-              ? [
-                  {
-                    key: 'unassigned',
-                    label: '未指定采购员',
-                    help: HELP.unassigned,
-                    value: stats.unassigned,
-                  },
-                ]
-              : []),
-            {
-              key: 'drafts',
-              label: '草稿采购订单',
-              help: HELP.drafts,
-              // 为 0 时没有可去的地方，按普通数字写，不用链接色强调（UI-139 C15 零值约定）
-              value: stats.drafts ? (
+        // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现把下面顶下去（UI-139 C15）
+        summary={[
+          {
+            key: 'inDraft',
+            label: '已排入草稿',
+            help: HELP.inDraft,
+            value: stats?.inDraft,
+          },
+          ...(scope === 'all'
+            ? [
+                {
+                  key: 'unassigned',
+                  label: '未指定采购员',
+                  help: HELP.unassigned,
+                  value: stats?.unassigned,
+                },
+              ]
+            : []),
+          {
+            key: 'drafts',
+            label: '草稿采购订单',
+            help: HELP.drafts,
+            // 为 0 时没有可去的地方，按普通数字写，不用链接色强调（UI-139 C15 零值约定）
+            value:
+              stats == null ? undefined : stats.drafts ? (
                 <button
                   type="button"
                   className="zhul-link"
@@ -749,9 +750,8 @@ const RequirementList: React.FC = () => {
               ) : (
                 0
               ),
-            },
-          ]
-        }
+          },
+        ]}
         extra={
           <ScopeSwitch
             value={scope}

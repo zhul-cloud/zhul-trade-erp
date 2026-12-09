@@ -7,6 +7,7 @@ import type { Tone } from '@/pages/inquiry/shared/constants';
 import type { FileLink } from '@/pages/operations/media/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
+  LIMITS,
   type VideoStatus,
   type VideoTab,
   type VideoTask,
@@ -53,10 +54,17 @@ export const StatusCell: React.FC<{ task: VideoTask }> = ({ task: t }) => {
     note = t.failReason;
   } else if (t.status === 5 && t.newMaterial) {
     note = <span style={{ color: palette.infoInk }}>有新素材，可重新生成</span>;
-  } else if (t.status === 1 && t.usedCount < 4) {
+  } else if (t.status === 1 && t.usedCount < LIMITS.minShots) {
     // 要处理的提醒做成带图标的浅底标签（规范「警告不用纯文字」）
-    note = `选用 ${t.usedCount} 张，至少要 4 张`;
+    note = `选用 ${t.usedCount} 张，至少要 ${LIMITS.minShots} 张`;
     warn = true;
+  } else if (t.status === 1 && t.usedCount > LIMITS.maxShots) {
+    note = `选用 ${t.usedCount} 张，最多 ${LIMITS.maxShots} 张`;
+    warn = true;
+  } else if (t.status === 1) {
+    // 张数在后端加入队列的范围内（VideoConstants.MIN_SHOTS–MAX_SHOTS）只说明图片够了：
+    // 能否加入队列还要看脚本（queueChecked → ScriptRules.problem），列表不带脚本，不能写「可加入队列」（UI-139 第 7 批）
+    note = '图片已选够，下一步看脚本';
   }
   return (
     <div>

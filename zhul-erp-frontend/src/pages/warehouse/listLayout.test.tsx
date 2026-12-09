@@ -30,17 +30,6 @@ const page = (records: unknown[] = []) => ({
   data: { total: records.length, records },
 });
 
-const pickStatus = async (label: RegExp) => {
-  const box = screen.getByRole('combobox', { name: '状态' });
-  await act(async () => {
-    fireEvent.mouseDown(box);
-  });
-  const opt = await screen.findAllByText(label);
-  await act(async () => {
-    fireEvent.click(opt[opt.length - 1]);
-  });
-};
-
 it('采购入库：待收货、已入库是视图页签（工作队列显示数量），切到已入库请求入库单', async () => {
   const urls: string[] = [];
   (request as jest.Mock).mockImplementation((url: string) => {
@@ -61,20 +50,23 @@ it('采购入库：待收货、已入库是视图页签（工作队列显示数�
   expect(screen.getByText('共 0 张')).toBeTruthy();
 });
 
-it('销售出库：状态下拉带数量，切到待交货代按状态查询', async () => {
+it('销售出库：待打包、待交货代是视图页签（数量为 0 也显示），切到待交货代按状态查询', async () => {
   const bodies: Record<string, unknown>[] = [];
   (request as jest.Mock).mockImplementation(
     (url: string, opt?: { data?: Record<string, unknown> }) => {
       if (url.endsWith('/outbounds/counts'))
-        return Promise.resolve({ data: { pending: 2, packed: 5 } });
+        return Promise.resolve({ data: { pending: 0, packed: 5 } });
       if (url.endsWith('/outbounds/page')) bodies.push(opt?.data ?? {});
       return Promise.resolve(page());
     },
   );
   render(React.createElement(App, null, React.createElement(Outbounds)));
-  expect(await screen.findByText('待打包 · 2')).toBeTruthy();
+  expect(await screen.findByRole('tab', { name: '待打包 0' })).toBeTruthy();
+  expect(screen.queryByRole('combobox', { name: '状态' })).toBeNull();
   const before = bodies.length;
-  await pickStatus(/^待交货代 · 5$/);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: '待交货代 5' }));
+  });
   await waitFor(() => expect(bodies.length).toBeGreaterThan(before));
   expect(bodies[bodies.length - 1].status).not.toEqual(bodies[0].status);
   expect(within(document.body).queryByRole('radio')).toBeNull();

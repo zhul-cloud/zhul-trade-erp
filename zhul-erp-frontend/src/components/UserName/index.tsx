@@ -8,8 +8,12 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
 import { onAuthChange } from '@/utils/tokenStore';
 
-/** 系统写入（定时任务、导入、回调）的创建人、更新人 */
+/** 系统写入（迁移初始化、定时任务、导入、回调）的创建人、更新人 */
 const SYSTEM = new Set(['', 'sys', 'system', 'anonymousUser']);
+
+/** 是不是系统写入的（迁移初始化写 sys，没有登录上下文的任务写 system / anonymousUser），不是某个人改的 */
+export const isSystemWriter = (username?: string | null): boolean =>
+  SYSTEM.has((username ?? '').trim());
 
 /** 账号 → 姓名；null 为查过但查不到 */
 const names = new Map<string, string | null>();
