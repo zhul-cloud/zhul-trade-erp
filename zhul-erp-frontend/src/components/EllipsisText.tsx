@@ -44,6 +44,8 @@ const EllipsisText: React.FC<{
                 WebkitBoxOrient: 'vertical',
                 WebkitLineClamp: lines,
                 overflowWrap: 'anywhere',
+                // 显式允许折行：外层带不折行的样式（如数字列的 .num）时多行模式会失效，长值被硬截掉
+                whiteSpace: 'normal',
               }
             : {
                 display: 'block',

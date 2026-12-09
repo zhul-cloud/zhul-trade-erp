@@ -251,7 +251,15 @@ const SettingRow: React.FC<{
     shown = (
       <span
         className={numeric ? 'num' : undefined}
-        style={{ minWidth: 0, fontSize: 14, color: p.ink, textAlign: 'right' }}
+        // 块级、可收缩：行内元素里的两行折行不生效，长值会被硬截掉（经营等级分界，UI-139 第 8 批实测）
+        style={{
+          display: 'block',
+          flex: '0 1 auto',
+          minWidth: 0,
+          fontSize: 14,
+          color: p.ink,
+          textAlign: 'right',
+        }}
       >
         <EllipsisText
           text={value}
