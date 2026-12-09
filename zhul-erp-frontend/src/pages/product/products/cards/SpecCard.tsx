@@ -1,6 +1,7 @@
 import { App, Button, Form, Input, Space, Switch, Table, Tooltip } from 'antd';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { VISUALLY_HIDDEN } from '@/utils/a11y';
 import { EmptyHint } from '../../components/EmptyHint';
 import { Pill } from '../../components/Pills';
 import { readBizError, type SpecItem, specApi } from '../../service';
@@ -156,15 +157,7 @@ export const SpecCard: React.FC<{
                       alignItems: 'start',
                     }}
                   >
-                    <legend
-                      style={{
-                        position: 'absolute',
-                        width: 1,
-                        height: 1,
-                        overflow: 'hidden',
-                        clip: 'rect(0 0 0 0)',
-                      }}
-                    >
+                    <legend style={VISUALLY_HIDDEN}>
                       {`第 ${index + 1} 行规格`}
                     </legend>
                     <Form.Item

@@ -342,8 +342,8 @@ const PiList: React.FC = () => {
     {
       title: 'PI 状态',
       dataIndex: 'status',
-      // 加了操作列后默认列要放进 1366 的 1043 宽（UI-139 第 7 批）：状态标签多时换行，不加宽
-      width: 160,
+      // 加了操作列后默认列要放进 1366 满页时的 1035 宽（UI-139 第 7 批）：状态标签多时换行，不加宽
+      width: 156,
       render: (v: number, r) => (
         <Space size={6} wrap>
           <PiStatusPill status={v} />

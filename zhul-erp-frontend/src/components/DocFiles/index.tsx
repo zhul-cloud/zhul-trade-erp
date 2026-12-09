@@ -649,6 +649,7 @@ export const DocFilesCard: React.FC<{
             value={editing}
             onChange={(e) => setEditing(e.target.value)}
             aria-label={remarkLabel}
+            aria-invalid={remarkEmpty || undefined}
             status={remarkEmpty ? 'error' : undefined}
           />
           {/* 字数放在按钮行左侧、和按钮同一行：antd 的 showCount 绝对定位在输入框下方，压在「保存」上约 13px（UI-139 第 6 批 C18，7 页实测） */}

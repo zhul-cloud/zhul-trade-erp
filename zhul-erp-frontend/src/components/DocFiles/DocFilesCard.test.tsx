@@ -264,7 +264,8 @@ it('remarkLabel 与 remarkRequired：用单据自己的叫法，清空不能保�
       ),
     ),
   );
-  expect(screen.getByText('说明与附件')).toBeTruthy();
+  // 没有附件组时标题只写叫法本身（develop 的规则），有附件组时为「说明与附件」
+  expect(screen.getByText('说明', { selector: 'b' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '编辑说明' }));
   fireEvent.change(screen.getByRole('textbox', { name: '说明' }), {
     target: { value: '  ' },

@@ -119,9 +119,11 @@ const Outbounds: React.FC = () => {
     load();
   }, [load]);
 
-  // 从其他页面返回时重新取数（audit UI-055）
-
-  useOnReactivate(load);
+  // 从其他页面返回时重新取数（audit UI-055）；页签上的数量一起刷新，数量常驻页签，过时更显眼
+  useOnReactivate(() => {
+    load();
+    refreshCounts();
+  });
   useEffect(refreshCounts, [refreshCounts]);
 
   const changed = () => {

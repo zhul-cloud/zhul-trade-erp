@@ -35,6 +35,7 @@ import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { FACTS_UNVERIFIED, FACTS_VERIFIED } from '@/pages/product/constants';
 import { useAppTheme } from '@/theme/AppTheme';
+import { VISUALLY_HIDDEN } from '@/utils/a11y';
 import { ShotTag, STATUS_TONE, Thumb, useTaskLinks } from './components';
 import {
   captionSeconds,
@@ -154,6 +155,8 @@ const VideoTaskDetailPage: React.FC = () => {
   const [uploading, setUploading] = useState(0);
   const [dragIndex, setDragIndex] = useState<number>();
   const thumbRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  // 键盘排序后给读屏播报新位置（焦点跟着这张图，换位后不会重新朗读）
+  const [moved, setMoved] = useState('');
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
   // 标签短名带模块前缀：只写型号时和同型号的发品、营销详情同名（UI-139）
@@ -572,6 +575,9 @@ const VideoTaskDetailPage: React.FC = () => {
               </span>
             }
           >
+            <div aria-live="polite" style={VISUALLY_HIDDEN}>
+              {moved}
+            </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {data.materials.map((m, i) => (
                 <div
@@ -597,12 +603,19 @@ const VideoTaskDetailPage: React.FC = () => {
                     aria-pressed={m.used}
                     aria-label={`第 ${i + 1} 张：${m.fileName}，用于视频`}
                     disabled={!editable}
-                    onClick={() => toggleUsed(m.attachmentId)}
+                    // 上一次保存还没回来时不响应，按住方向键也不连发：并发保存会让先回来的旧结果把顺序拉回去
+                    onClick={() => {
+                      if (busy !== 'materials') toggleUsed(m.attachmentId);
+                    }}
                     onKeyDown={(e) => {
-                      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                        e.preventDefault();
-                        move(i, e.key === 'ArrowLeft' ? i - 1 : i + 1);
-                      }
+                      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
+                        return;
+                      e.preventDefault();
+                      if (e.repeat || busy === 'materials') return;
+                      const to = e.key === 'ArrowLeft' ? i - 1 : i + 1;
+                      if (to < 0 || to >= data.materials.length) return;
+                      move(i, to);
+                      setMoved(`已移到第 ${to + 1} 张`);
                     }}
                     style={{
                       display: 'inline-flex',
@@ -611,21 +624,31 @@ const VideoTaskDetailPage: React.FC = () => {
                       background: 'none',
                       borderRadius: 6,
                       cursor: editable ? 'pointer' : 'default',
-                      filter: m.used ? undefined : 'grayscale(1)',
-                      opacity: m.used ? 1 : 0.6,
                     }}
                   >
-                    <Thumb
-                      url={links[m.attachmentId]?.url}
-                      size={96}
-                      title={m.fileName}
-                    />
+                    {/* 灰阶和透明度只加在图上，按钮的焦点框保持主题色 */}
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        filter: m.used ? undefined : 'grayscale(1)',
+                        opacity: m.used ? 1 : 0.6,
+                      }}
+                    >
+                      <Thumb
+                        url={links[m.attachmentId]?.url}
+                        size={96}
+                        title={m.fileName}
+                      />
+                    </span>
                   </button>
                   <span
+                    aria-hidden
                     style={{
                       position: 'absolute',
                       top: 6,
                       left: 6,
+                      // 角标盖在按钮上，点到角标也要能切换
+                      pointerEvents: 'none',
                       minWidth: 18,
                       height: 18,
                       borderRadius: 4,
@@ -653,6 +676,7 @@ const VideoTaskDetailPage: React.FC = () => {
                         position: 'absolute',
                         bottom: 6,
                         left: 6,
+                        pointerEvents: 'none',
                         padding: '0 4px',
                         borderRadius: 4,
                         fontSize: 12,

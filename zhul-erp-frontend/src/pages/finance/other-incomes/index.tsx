@@ -95,7 +95,8 @@ export const IncomeModal: React.FC<{
     {
       category: !category && '请选择类别',
       amount: !amount && '请填写金额',
-      remark: !remark.trim() && '请填写说明',
+      // 修改时说明在详情卡片里改，弹窗不显示这个字段，也不在这里校验（否则原说明为空时点保存没有反应）
+      remark: !editing && !remark.trim() && '请填写说明',
     },
     open,
   );

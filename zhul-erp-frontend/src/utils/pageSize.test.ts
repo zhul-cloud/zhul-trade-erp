@@ -67,6 +67,8 @@ describe('PAGER_STYLE 上一页、下一页的读屏名（UI-139 第 7 批）', 
       ).props['aria-label'];
     expect(label('prev')).toBe('上一页');
     expect(label('next')).toBe('下一页');
+    expect(label('jump-prev')).toBe('向前 5 页');
+    expect(label('jump-next')).toBe('向后 5 页');
     expect(PAGER_STYLE.itemRender(3, 'page', btn)).toBe(btn);
   });
 });
