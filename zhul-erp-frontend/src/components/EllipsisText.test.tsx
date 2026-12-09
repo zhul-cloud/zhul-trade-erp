@@ -46,7 +46,8 @@ it('单行省略样式', () => {
 it('lines=2 时按行数截断，高度超出才弹全文', async () => {
   render(React.createElement(EllipsisText, { text: '两行说明', lines: 2 }));
   const el = screen.getByText('两行说明');
-  expect(el.style.whiteSpace).toBe('');
+  // 多行模式显式允许折行，外层带 .num（不折行）时也能折成两行
+  expect(el.style.whiteSpace).toBe('normal');
   Object.defineProperty(el, 'clientHeight', { configurable: true, value: 44 });
   Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 66 });
   await hover(el);
