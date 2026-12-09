@@ -116,6 +116,7 @@ const RULE_NAMES = new Set([
   'formula-flat',
   'retry-close',
   'summary-late',
+  'receipt-entry',
 ]);
 
 /**
@@ -479,6 +480,15 @@ const LINE_RULES = [
       '「重试」要真的重新取数（UI-139 第 7 批）：onRetry 不指向关闭、取消或空函数（销售出库的打包抽屉、实拍任务的拍摄抽屉原来写 onRetry={onClose}，点重试只是关掉抽屉）。把取数抽成 load / reload，或用 setRetry((n) => n + 1) 触发取数的 effect 重跑',
     // 也拦用 setter 关闭的写法：() => setOpen(false)、() => { setDrawerOpen(false); }（第 7 批复审）
     re: /onRetry(?:=\{|:)\s*(?:\(\)\s*=>\s*(?:\{\s*\}|(?:undefined|null)\b|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\(\)|\{?\s*set\w*(?:Open|Visible)\(false\))|(?:on|props\.on|handle)?(?:[Cc]lose|[Cc]ancel|[Hh]ide)\w*\s*[},]|noop\b)/,
+  },
+  {
+    id: 'receipt-entry',
+    level: 'error',
+    pages: true,
+    message:
+      '收款卡的登记入口用公共 ReceiptEntry / ReceiptRecordsHead（src/components/ReceiptEntry）：剩余大于 0 时按角色只露 1 个常用入口（能确认到账露「登记到账」，否则露「上传水单」），其余收进「其他方式」，只剩一项时直接作为第二个按钮；已全部到账不显示入口，补登从「收款记录」右侧「补登收款」进（R53，2026-12-09 用户决定 1，UI-139 第 8 批）。不要在页面里并排写上传水单、认领到账、登记平台收款、登记到账几个按钮',
+    // 按钮文字单独成行（Biome 格式化后的写法）或写在同一行的 >文字< 都拦
+    re: /^\s*(?:上传水单|认领到账|登记平台收款|登记到账)\s*$|>\s*(?:上传水单|认领到账|登记平台收款|登记到账)\s*</,
   },
   {
     id: 'filler-maybe',

@@ -35,7 +35,6 @@ import {
   FileCheck,
   FileText,
   GitBranch,
-  Inbox,
   Landmark,
   Lock,
   Paperclip,
@@ -43,11 +42,9 @@ import {
   Plus,
   Redo2,
   Send,
-  Store,
   Trash2,
   TriangleAlert,
   Undo2,
-  Upload,
 } from 'lucide-react';
 import React, {
   useCallback,
@@ -87,6 +84,12 @@ import {
 } from '@/components/ListLayout';
 import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
+import {
+  ReceiptEntry,
+  type ReceiptMethod,
+  type ReceiptPerms,
+  ReceiptRecordsHead,
+} from '@/components/ReceiptEntry';
 import { rowAlert } from '@/components/RowAlert';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
 import { useQuoteDicts, useWide } from '@/pages/inquiry/shared/components';
@@ -2357,6 +2360,21 @@ const PiDetail: React.FC = () => {
   const canClaim = access['sales:pi:claim-receipt'];
   const receivable =
     pi.status === PI_STATUS.SENT || pi.status === PI_STATUS.CONVERTED;
+  const receiptPerms: ReceiptPerms = receivable
+    ? {
+        slip: canSlip,
+        claim: canClaim,
+        platform: canPlatform,
+        confirm: canConfirm,
+      }
+    : {};
+  const pickReceipt = (m: ReceiptMethod) =>
+    ({
+      slip: setSlipOpen,
+      claim: setClaimOpen,
+      platform: setPlatformOpen,
+      confirm: setReceiptOpen,
+    })[m](true);
 
   const receiptsCard = pi.status !== PI_STATUS.DRAFT && (
     <Card style={{ padding: 20 }}>
@@ -2433,60 +2451,21 @@ const PiDetail: React.FC = () => {
           </div>
         )}
       </div>
-      {receivable && (canSlip || canConfirm || canPlatform || canClaim) && (
-        <div
-          style={{ display: 'flex', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}
-        >
-          {canSlip && (
-            <Button
-              icon={<Upload size="1em" />}
-              onClick={() => setSlipOpen(true)}
-            >
-              上传水单
-            </Button>
-          )}
-          {canClaim && (
-            <Button
-              icon={<Inbox size="1em" />}
-              onClick={() => setClaimOpen(true)}
-            >
-              认领到账
-            </Button>
-          )}
-          {canPlatform && (
-            <Button
-              icon={<Store size="1em" />}
-              onClick={() => setPlatformOpen(true)}
-            >
-              登记平台收款
-            </Button>
-          )}
-          {/* 卡内按钮用次按钮，页头的「转成订单」才是这一页的主操作（UI-139 C8） */}
-          {canConfirm && (
-            <Button
-              icon={<Landmark size="1em" />}
-              onClick={() => setReceiptOpen(true)}
-            >
-              登记到账
-            </Button>
-          )}
-        </div>
-      )}
+      {/* 按角色露 1 个入口，其余收进「其他方式」；已全部到账时不显示，补登从收款记录标题进（R53，UI-139 第 8 批） */}
+      <ReceiptEntry
+        perms={receiptPerms}
+        remaining={pi.remainingAmount}
+        onPick={pickReceipt}
+        style={{ marginBottom: 6 }}
+      />
       <CreditInfo credit={pi.credit} currency={cur} />
       {/* 收款记录用小标题 + 分隔线列出，不套描边卡，金额右对齐（同销售订单收款卡，ui-redesign R8-2） */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          gap: 6,
-          borderTop: `1px solid ${palette.hairline}`,
-          paddingTop: 12,
-          fontSize: 13,
-        }}
-      >
-        <b style={{ color: palette.ink }}>收款记录</b>
-        <span style={{ color: palette.mute }}>{pi.receipts.length}</span>
-      </div>
+      <ReceiptRecordsHead
+        count={pi.receipts.length}
+        perms={receiptPerms}
+        remaining={pi.remainingAmount}
+        onPick={pickReceipt}
+      />
       {pi.receipts.length === 0 ? (
         <div style={{ color: palette.mute, fontSize: 13, marginTop: 6 }}>
           还没有收款记录。客户付款后让客户发来水单并上传。

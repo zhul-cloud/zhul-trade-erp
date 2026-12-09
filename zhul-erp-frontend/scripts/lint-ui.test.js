@@ -1527,6 +1527,28 @@ const x = <X size="1em" />;`,
       expect(rules(ok)).not.toContain('retry-close:error');
   });
 
+  it('收款卡登记入口用公共 ReceiptEntry（R53，UI-139 第 8 批）', () => {
+    for (const bad of [
+      'const x = (\n  <Button onClick={a}>\n    上传水单\n  </Button>\n);',
+      'const x = <Button onClick={a}>登记平台收款</Button>;',
+      'const x = (\n  <Button>\n    登记到账\n  </Button>\n);',
+    ])
+      expect(rules(bad)).toContain('receipt-entry:error');
+    for (const ok of [
+      'const x = <ReceiptEntry perms={p} remaining={r} onPick={f} />;',
+      // 弹窗标题、说明里的说法不拦
+      'const x = <Modal title="登记到账" />;',
+      'const x = <span>客户付款后让客户发来水单并上传</span>;',
+      // 财务收款单的「登记未认领到账」不是收款卡入口
+      'const x = <Button>登记未认领到账</Button>;',
+    ])
+      expect(rules(ok)).not.toContain('receipt-entry:error');
+    // 公共组件自己可以写
+    expect(rules('const x = <Button>上传水单</Button>;', COMP)).not.toContain(
+      'receipt-entry:error',
+    );
+  });
+
   it('页头指标始终渲染，不等数据到了才给数组（UI-139 C15）', () => {
     for (const bad of [
       'const x = <PageHeader summary={stats && [{ label: "a", value: stats.a }]} />;',
