@@ -361,7 +361,7 @@ public class SalesReturnService {
     }
 
     /**
-     * 列表除状态外的条件（租户、数据范围、处理方式、客户、关键词），列表与状态计数共用；客户、关键词先查出的 ID 只查一次。
+     * 列表除状态外的条件（租户、数据范围、处理方式、客户、关键词），列表与状态计数共用；数据范围、客户、关键词先查出的 ID 只查一次。
      * 按客户筛而客户名下没有订单时返回 null（一定查不到）。
      */
     private Supplier<LambdaQueryWrapper<SalesReturnDO>> pageConditions(ReturnQuery q) {
@@ -384,8 +384,9 @@ public class SalesReturnService {
                         .eq(SalesReturnItemDO::getTenantId, PiStore.tenantId()).like(SalesReturnItemDO::getModel, kw)
                         .isNull(SalesReturnItemDO::getDeletedAt).last("LIMIT 500"))
                 .stream().map(SalesReturnItemDO::getReturnId).collect(Collectors.toSet());
+        String visible = afterSalesService.visibleIdsSql();
         return () -> {
-            LambdaQueryWrapper<SalesReturnDO> w = scoped();
+            LambdaQueryWrapper<SalesReturnDO> w = scoped(visible);
             if (q.getHandling() != null) {
                 w.eq(SalesReturnDO::getHandling, q.getHandling());
             }
@@ -408,13 +409,6 @@ public class SalesReturnService {
             }
             return w;
         };
-    }
-
-    public Map<String, Long> counts() {
-        Map<String, Long> m = new LinkedHashMap<>();
-        m.put("confirming", returnMapper.selectCount(scoped().eq(SalesReturnDO::getStatus, AfterSalesConstants.RT_CONFIRMING)));
-        m.put("pending", returnMapper.selectCount(scoped().eq(SalesReturnDO::getStatus, AfterSalesConstants.RT_PENDING)));
-        return m;
     }
 
     public ReturnVO detail(Long id) {
@@ -575,11 +569,11 @@ public class SalesReturnService {
                 .last("LIMIT 1"));
     }
 
-    private LambdaQueryWrapper<SalesReturnDO> scoped() {
+    /** visible 为可见售后单 ID 的子查询（afterSalesService.visibleIdsSql()，全部可见时为 null），列表与状态计数共用一次解析的结果 */
+    private LambdaQueryWrapper<SalesReturnDO> scoped(String visible) {
         LambdaQueryWrapper<SalesReturnDO> w = new LambdaQueryWrapper<SalesReturnDO>()
                 .eq(SalesReturnDO::getTenantId, PiStore.tenantId())
                 .isNull(SalesReturnDO::getDeletedAt);
-        String visible = afterSalesService.visibleIdsSql();
         if (visible != null) {
             w.inSql(SalesReturnDO::getAfterSalesId, visible);
         }

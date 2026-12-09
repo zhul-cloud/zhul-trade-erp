@@ -454,7 +454,6 @@ public class AfterSalesService {
     /** 列表带各状态的数量，口径为列表除状态外的同一组条件（含逾期、快到期快捷筛选；UI-139 第 8 批） */
     public PageResult<AfterSalesVO> page(AfterSalesQuery q) {
         Supplier<LambdaQueryWrapper<AfterSalesDO>> conditions = pageConditions(q);
-        Map<Integer, Long> counts = StatusCounts.of(mapper, conditions.get(), AfterSalesDO::getStatus);
         LambdaQueryWrapper<AfterSalesDO> w = conditions.get();
         if (q.getStatus() != null) {
             w.eq(AfterSalesDO::getStatus, q.getStatus());
@@ -462,9 +461,13 @@ public class AfterSalesService {
         if (q.getStatuses() != null && !q.getStatuses().isEmpty()) {
             w.in(AfterSalesDO::getStatus, q.getStatuses());
         }
+        long total = mapper.selectCount(w);
+        if (Boolean.TRUE.equals(q.getCountOnly())) {
+            return PageResult.of(total, List.of());
+        }
+        Map<Integer, Long> counts = StatusCounts.of(mapper, conditions.get(), AfterSalesDO::getStatus);
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
-        long total = mapper.selectCount(w);
         if (total == 0) {
             return PageResult.<AfterSalesVO>of(0L, List.of()).withStatusCounts(counts);
         }
@@ -473,7 +476,7 @@ public class AfterSalesService {
         return PageResult.of(total, toVos(mapper.selectList(w))).withStatusCounts(counts);
     }
 
-    /** 列表除状态外的条件（租户、数据范围、筛选、逾期、关键词），列表与状态计数共用；关键词先查出的 ID 只查一次 */
+    /** 列表除状态外的条件（租户、数据范围、筛选、逾期、关键词），列表与状态计数共用；数据范围、关键词先查出的 ID 只查一次 */
     private Supplier<LambdaQueryWrapper<AfterSalesDO>> pageConditions(AfterSalesQuery q) {
         String kw = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
         Set<Long> soIds = kw == null ? Set.of() : orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>().select(SalesOrderDO::getId)
@@ -487,8 +490,9 @@ public class AfterSalesService {
         // 逾期的截止时刻只取一次，列表和计数用同一个时刻
         LocalDateTime dueAt = Boolean.TRUE.equals(q.getOverdue()) ? LocalDateTime.now()
                 : Boolean.TRUE.equals(q.getDueSoon()) ? LocalDateTime.now().plusMinutes(AfterSalesConstants.DUE_SOON_MINUTES) : null;
+        DataScope scope = dataScopeResolver.current();
         return () -> {
-            LambdaQueryWrapper<AfterSalesDO> w = scoped();
+            LambdaQueryWrapper<AfterSalesDO> w = scoped(scope);
             if (q.getCustomerId() != null) {
                 w.eq(AfterSalesDO::getCustomerId, q.getCustomerId());
             }
@@ -538,15 +542,13 @@ public class AfterSalesService {
         return q.getStatus() != null && open.contains(q.getStatus());
     }
 
-    /** 顶部卡片：处理中、待客户确认、需要更新客户（已过截止时间）与快到期、本月结案 */
+    /**
+     * 汇总行「本月结案」。各状态数量随列表返回（statusCounts），快捷筛选的数量按列表条件取总数（UI-139 第 7、8 批），
+     * 这里只剩列表接口筛不出的结案时间口径
+     */
     public Map<String, Long> counts() {
         LocalDateTime now = LocalDateTime.now();
         Map<String, Long> m = new LinkedHashMap<>();
-        m.put("open", mapper.selectCount(scoped().eq(AfterSalesDO::getStatus, AfterSalesConstants.AS_OPEN)));
-        m.put("waiting", mapper.selectCount(scoped().eq(AfterSalesDO::getStatus, AfterSalesConstants.AS_WAITING)));
-        m.put("overdue", mapper.selectCount(dueBefore(scoped(), now)));
-        m.put("dueSoon", mapper.selectCount(dueBefore(scoped(), now.plusMinutes(AfterSalesConstants.DUE_SOON_MINUTES))
-                .ge(AfterSalesDO::getDueAt, now)));
         m.put("closedThisMonth", mapper.selectCount(scoped().eq(AfterSalesDO::getStatus, AfterSalesConstants.AS_CLOSED)
                 .ge(AfterSalesDO::getClosedAt, now.toLocalDate().withDayOfMonth(1).atStartOfDay())));
         return m;
@@ -892,10 +894,14 @@ public class AfterSalesService {
 
     /** 数据范围：负责人或订单业务员在可见范围内 */
     private LambdaQueryWrapper<AfterSalesDO> scoped() {
+        return scoped(dataScopeResolver.current());
+    }
+
+    /** 按已解析的数据范围：列表与状态计数共用一次解析的结果（解析要查账号、用户、角色） */
+    private LambdaQueryWrapper<AfterSalesDO> scoped(DataScope scope) {
         LambdaQueryWrapper<AfterSalesDO> w = new LambdaQueryWrapper<AfterSalesDO>()
                 .eq(AfterSalesDO::getTenantId, PiStore.tenantId())
                 .isNull(AfterSalesDO::getDeletedAt);
-        DataScope scope = dataScopeResolver.current();
         if (scope.isAll()) {
             return w;
         }

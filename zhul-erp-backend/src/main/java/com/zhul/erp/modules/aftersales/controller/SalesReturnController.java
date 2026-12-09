@@ -22,8 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 /** 销售退货单 TH（spec sales/sales-return）：售后单选择处理方式生成，业务员确认后交仓库验收；可见范围同售后单 */
 @RestController
 @RequestMapping("/api/v1/sales/returns")
@@ -38,12 +36,6 @@ public class SalesReturnController {
     @PreAuthorize(VIEW)
     public Result<PageResult<ReturnVO>> page(@RequestBody ReturnQuery q) {
         return Result.ok(service.page(q));
-    }
-
-    @GetMapping("/counts")
-    @PreAuthorize(VIEW)
-    public Result<Map<String, Long>> counts() {
-        return Result.ok(service.counts());
     }
 
     @GetMapping("/{id}")

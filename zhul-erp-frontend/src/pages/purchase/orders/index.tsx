@@ -376,6 +376,10 @@ const PurchaseOrderList: React.FC = () => {
   };
 
   const applyFilters = (f: Filters) => {
+    // 进出「逾期未发」视图时排序回到该视图的默认（逾期按预计发货从早到晚），之后点表头以用户为准；
+    // 快捷筛选、重置、更多筛选的发货进度都经过这里
+    if ((f.shipProgress === 'OVERDUE') !== (filters.shipProgress === 'OVERDUE'))
+      setSort(undefined);
     // 没写到的条件一律清空：重置时表单的初始值可能带着地址栏的供应商
     form.setFieldsValue({ ...EMPTY_FILTERS, ...f });
     setFilters(f);
@@ -574,8 +578,6 @@ const PurchaseOrderList: React.FC = () => {
               ]}
               value={filters.shipProgress === 'OVERDUE' ? [QUICK_OVERDUE] : []}
               onChange={(v) => {
-                // 切换视图时排序回到该视图的默认（逾期未发按预计发货从早到晚），之后点表头以用户为准
-                setSort(undefined);
                 if (v.includes(QUICK_OVERDUE)) {
                   // 同原统计卡：筛逾期未发时只按这一个条件（统计不分日期），方便催货；
                   // 其他条件在搜索条件卡片里一并清空，显示的和实际查询一致

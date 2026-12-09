@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -310,6 +311,11 @@ class ListStatusCountsContractTest extends IntegrationTestBase {
         assertCounts(postJson(page, Map.of("keyword", "ITSC-AS", "status", 4, "ownerId", 2)), 3, 1);
         // 「需要更新客户」快捷筛选也算在条件里：只剩已过截止时间的那张
         assertCounts(postJson(page, Map.of("keyword", "ITSC-AS", "status", 4, "overdue", true)), 1, 1);
+        // 快捷筛选的数量只要总数（countOnly）：不带行和各状态数量
+        JsonNode due = postJson(page, Map.of("keyword", "ITSC-AS", "overdue", true, "countOnly", true));
+        assertEquals(1, due.path("total").asInt());
+        assertEquals(0, due.path("records").size());
+        assertTrue(due.path("statusCounts").isMissingNode() || due.path("statusCounts").isNull());
     }
 
     @Test

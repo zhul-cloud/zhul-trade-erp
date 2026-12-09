@@ -1678,6 +1678,8 @@ const x = sub('AI 没有返回结果', palette.redInk);`,
       'const x = <StatusSelect options={Object.entries(M).map(([k, v]) => ({ value: k, label: v.label }))} />;',
       // 同文件的变量也查
       "const O = [{ value: 1, label: '启用' }];\nconst x = <StatusSelect options={O} />;",
+      // 从别的文件导入的选项常量看不到有没有数量，也要报（第 8 批复审）
+      "import { ALL_STATES } from './states';\nconst x = <StatusSelect options={ALL_STATES} />;",
       // 只认名为 count 的属性：文字或别的字段里出现 count 字样不算（UI-139 第 7 批复审）
       "const x = <StatusSelect options={[{ value: 1, label: '折扣 discount', accountId: 1 }]} />;",
       'const x = <StatusSelect options={L.map((k) => { const n = discount(k); return { value: k, label: n }; })} />;',

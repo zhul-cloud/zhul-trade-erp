@@ -96,13 +96,7 @@ const AfterSalesPage: React.FC = () => {
   const [rows, setRows] = useState<AfterSales[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [counts, setCounts] = useState<{
-    open: number;
-    waiting: number;
-    overdue: number;
-    dueSoon: number;
-    closedThisMonth: number;
-  }>();
+  const [counts, setCounts] = useState<{ closedThisMonth: number }>();
   /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（含快捷筛选，UI-139 第 8 批） */
   const [statusCounts, setStatusCounts] = useState<StatusCounts>();
   /** 快捷筛选的数量：按当前除状态外的条件算 */

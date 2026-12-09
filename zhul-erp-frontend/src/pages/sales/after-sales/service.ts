@@ -323,22 +323,15 @@ export const afterSalesApi = {
     send<PageResult<AfterSales>>('POST', `${AS}/page`, q),
   /**
    * 快捷筛选的数量（UI-139 第 7 批）：按列表同样的条件只取总数，和点开后的条数一致；
-   * 页码、条数由这里定，调用方传筛选条件和 overdue / dueSoon
+   * countOnly 让后端不取行和各状态数量（第 8 批），调用方传筛选条件和 overdue / dueSoon
    */
   dueCount: (q: Omit<AfterSalesQuery, 'page' | 'pageSize'>) =>
     send<{ total: number }>('POST', `${AS}/page`, {
       ...q,
-      page: 1,
-      pageSize: 1,
+      countOnly: true,
     }).then((r) => r.total),
-  counts: () =>
-    get<{
-      open: number;
-      waiting: number;
-      overdue: number;
-      dueSoon: number;
-      closedThisMonth: number;
-    }>(`${AS}/counts`),
+  /** 汇总行「本月结案」：各状态数量随 page 的 statusCounts 返回（UI-139 第 8 批） */
+  counts: () => get<{ closedThisMonth: number }>(`${AS}/counts`),
   ofOrder: (soId: number) => get<AfterSales[]>(`${AS}/order/${soId}`),
   owners: () => get<{ id: number; name: string }[]>(`${AS}/owners`),
   detail: (id: number) => get<AfterSales>(`${AS}/${id}`),

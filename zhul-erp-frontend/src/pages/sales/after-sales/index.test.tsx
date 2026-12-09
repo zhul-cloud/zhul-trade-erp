@@ -44,10 +44,6 @@ beforeEach(() => {
     statusCounts: { 1: 3, 2: 1, 3: 5 },
   });
   (afterSalesApi.counts as jest.Mock).mockResolvedValue({
-    open: 3,
-    waiting: 1,
-    overdue: 2,
-    dueSoon: 1,
     closedThisMonth: 4,
   });
   // 快捷筛选的数量按当前条件取：逾期 2，逾期或快到期 3

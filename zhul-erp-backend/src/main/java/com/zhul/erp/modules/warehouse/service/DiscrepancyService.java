@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.StatusCounts;
+import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -175,7 +176,7 @@ public class DiscrepancyService {
         return PageResult.of(total, toVos(discrepancyMapper.selectList(w))).withStatusCounts(counts);
     }
 
-    /** 列表除状态外的条件（租户、数据范围、差异类型、关键词），列表与状态计数共用；关键词先查出的 ID 只查一次 */
+    /** 列表除状态外的条件（租户、数据范围、差异类型、关键词），列表与状态计数共用；数据范围、关键词先查出的 ID 只查一次 */
     private Supplier<LambdaQueryWrapper<ReceivingDiscrepancyDO>> pageConditions(DiscrepancyPageQuery q) {
         String kw = StringUtils.hasText(q.getKeyword()) ? q.getKeyword().trim() : null;
         Set<Long> poIds = kw == null ? Set.of() : support.poIdsByKeyword(kw);
@@ -185,8 +186,9 @@ public class DiscrepancyService {
                         .like(PurchaseReceiptDO::getGrNo, kw)
                         .last("LIMIT 500"))
                 .stream().map(PurchaseReceiptDO::getId).toList();
+        DataScope scope = support.scope();
         return () -> {
-            LambdaQueryWrapper<ReceivingDiscrepancyDO> w = scoped();
+            LambdaQueryWrapper<ReceivingDiscrepancyDO> w = scoped(scope);
             if (q.getType() != null) {
                 w.eq(ReceivingDiscrepancyDO::getType, q.getType());
             }
@@ -210,10 +212,15 @@ public class DiscrepancyService {
     }
 
     private LambdaQueryWrapper<ReceivingDiscrepancyDO> scoped() {
+        return scoped(support.scope());
+    }
+
+    /** 按已解析的数据范围：列表与状态计数共用一次解析的结果 */
+    private LambdaQueryWrapper<ReceivingDiscrepancyDO> scoped(DataScope scope) {
         LambdaQueryWrapper<ReceivingDiscrepancyDO> w = new LambdaQueryWrapper<ReceivingDiscrepancyDO>()
                 .eq(ReceivingDiscrepancyDO::getTenantId, PiStore.tenantId())
                 .isNull(ReceivingDiscrepancyDO::getDeletedAt);
-        support.scope().apply(w, ReceivingDiscrepancyDO::getPurchaserId);
+        scope.apply(w, ReceivingDiscrepancyDO::getPurchaserId);
         return w;
     }
 

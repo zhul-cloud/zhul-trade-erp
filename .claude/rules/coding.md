@@ -73,7 +73,9 @@ PRIMARY KEY (`id`)
   （2026-12-05，UI-139 第 7 批，见 ui-design-patterns「状态一律放在搜索条件区的下拉里」）。返回全部状态的数量，不只待办状态
   （2026-12-09，UI-139 第 8 批）；关键词要先查出一批 ID 时，「除状态外的条件」方法先查好再返回
   `Supplier<LambdaQueryWrapper<…>>`，列表和计数各取一个新条件、ID 只查一次（如 `DiscrepancyService.pageConditions`）；
-  列表为空时也要带上数量
+  数据范围同样在 Supplier 外解析一次（解析要查账号、用户、角色），传给 `scoped(scope)`；列表为空时也要带上数量。
+  快捷筛选这类只要总数的取数不借分页接口取行和 `statusCounts`，给查询加 `countOnly`（如 `AfterSalesQuery.countOnly`）
+  只做一次 COUNT（2026-12-09，UI-139 第 8 批复审）
 
 ## 安全规范（阿里规约）
 
