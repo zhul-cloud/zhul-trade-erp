@@ -11,7 +11,6 @@ import React, {
 import { useUnsavedGuard } from '@/components/PageTabs/hooks';
 import { tabsActions } from '@/components/PageTabs/store';
 import { choiceCard } from '@/theme/selection';
-import { VISUALLY_HIDDEN } from '@/utils/a11y';
 import { categoryLabel } from '@/utils/categoryName';
 import { CompletenessBar } from '../components/CompletenessBar';
 import { BrandMark, LifecyclePill, Pill } from '../components/Pills';
@@ -93,6 +92,14 @@ type DupState =
   | { kind: 'exists'; product: ProductOption }
   | { kind: 'existsByCreate'; id: number; display: string }
   | { kind: 'deleted'; id: number; display: string };
+
+const VISUALLY_HIDDEN: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+};
 
 /** 窄屏（手机）时步骤条只显示当前步骤的文字，其余只留序号，其它步骤名仍然给读屏 */
 function useNarrow(maxWidth = 560) {

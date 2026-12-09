@@ -35,7 +35,6 @@ import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { FACTS_UNVERIFIED, FACTS_VERIFIED } from '@/pages/product/constants';
 import { useAppTheme } from '@/theme/AppTheme';
-import { VISUALLY_HIDDEN } from '@/utils/a11y';
 import { ShotTag, STATUS_TONE, Thumb, useTaskLinks } from './components';
 import {
   captionSeconds,
@@ -575,7 +574,7 @@ const VideoTaskDetailPage: React.FC = () => {
               </span>
             }
           >
-            <div aria-live="polite" style={VISUALLY_HIDDEN}>
+            <div aria-live="polite" className="zhul-sr-only">
               {moved}
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
