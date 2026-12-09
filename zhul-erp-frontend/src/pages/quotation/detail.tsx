@@ -77,7 +77,11 @@ import {
   STICKY_TABLE,
   STUCK_HEADER_BOTTOM,
 } from '@/components/ListLayout';
-import { usePageTitle, useTabDirty } from '@/components/PageTabs/hooks';
+import {
+  usePageTitle,
+  useTabActive,
+  useTabDirty,
+} from '@/components/PageTabs/hooks';
 import { rowAlert } from '@/components/RowAlert';
 import { fillWidth, selectionLabels } from '@/components/TableColumns';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
@@ -129,7 +133,12 @@ import {
   supplyRisks,
   TextQuoteModal,
 } from './dialogs';
-import { quoteEditLayout, SIDE_GRID, SIDE_MIN_WIDTH } from './previewLayout';
+import {
+  nextLayoutWidth,
+  quoteEditLayout,
+  SIDE_GRID,
+  SIDE_MIN_WIDTH,
+} from './previewLayout';
 import StrategyDrawer, { type StrategyRow } from './StrategyDrawer';
 import {
   NO_STOCK_REASON,
@@ -246,14 +255,21 @@ const PreviewStatus: React.FC<{ state: PreviewState }> = ({ state }) => {
   );
 };
 
-/** 预览内容：并排的预览卡和窄版面的预览抽屉共用 */
-const PreviewBody: React.FC<{ state: PreviewState }> = ({ state }) => {
+/**
+ * 预览内容：并排的预览卡和窄版面的预览抽屉共用。
+ * 抽屉有遮罩、打开时不能输入，不说「停止输入 1 秒后自动刷新」（hint=false）
+ */
+const PreviewBody: React.FC<{ state: PreviewState; hint?: boolean }> = ({
+  state,
+  hint = true,
+}) => {
   const { palette } = useAppTheme();
   return (
     <>
       <div style={{ fontSize: 12, color: palette.mute, marginBottom: 12 }}>
-        停止输入 1 秒后自动刷新，和导出的 PDF
-        一致；不显示采购成本价、毛利率与净利润
+        {hint
+          ? '停止输入 1 秒后自动刷新，和导出的 PDF 一致；不显示采购成本价、毛利率与净利润'
+          : '和导出的 PDF 一致；不显示采购成本价、毛利率与净利润'}
       </div>
       {state.unavailable ? (
         <Alert
@@ -426,18 +442,28 @@ const QuotationDetail: React.FC = () => {
   const [preview, setPreview] = useState<PreviewState>({});
   /** 窄版面的只读预览抽屉（R54） */
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // 抽屉挂在 body 上：切到别的标签页时页面只是隐藏，抽屉要跟着收起，回来再显示（同 SidePanel）
+  const active = useTabActive();
   /** 版面宽度：按它判断预览能否并排、明细用不用紧凑列（R54，不按窗口断点） */
   const [layoutW, setLayoutW] = useState(0);
   const layoutObserver = useRef<ResizeObserver | undefined>(undefined);
+  /** 完整列的列宽合计，渲染时更新；版面结果不变时不更新宽度要用到 */
+  const fullColumnsW = useRef(0);
   // 挂上时先量一次（提交阶段、绘制前），首帧就按正确的版面显示，不先并排再收进抽屉；
-  // 用回调 ref：加载失败后重试等重新挂载时也会重新量
+  // 用回调 ref：加载失败后重试等重新挂载时也会重新量。
+  // 隐藏（0 宽）时不更新、变宽有滚动条回差、版面结果不变时不更新（nextLayoutWidth）
   const layoutRef = useCallback((el: HTMLDivElement | null) => {
     layoutObserver.current?.disconnect();
     layoutObserver.current = undefined;
     if (!el) return;
-    setLayoutW(el.clientWidth);
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 0)
+        setLayoutW((old) => nextLayoutWidth(old, w, fullColumnsW.current));
+    };
+    measure();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setLayoutW(el.clientWidth));
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     layoutObserver.current = ro;
   }, []);
@@ -581,11 +607,16 @@ const QuotationDetail: React.FC = () => {
   );
 
   // 实时预览：停止输入 1 秒后请求，新请求发出时取消上一个
-  // 依赖 payload（draft 的序列化）：内容不变时不重复请求
+  // 依赖 payload（draft 的序列化）：内容不变时不重复请求；
+  // 刚打开预览（抽屉、重新展开）时立即请求，不让骨架屏多停 1 秒
+  const previewWasShown = useRef(false);
   useEffect(() => {
+    if (!previewShown) previewWasShown.current = false;
     if (!q || !draft || !previewShown) return undefined;
     const invalid = [...results.values()].some((r) => r.error);
     if (invalid) return undefined;
+    const delay = previewWasShown.current ? 1000 : 0;
+    previewWasShown.current = true;
     const t = window.setTimeout(async () => {
       previewAbort.current?.abort();
       const ctrl = new AbortController();
@@ -607,7 +638,7 @@ const QuotationDetail: React.FC = () => {
           error: readBizError(e).message,
         }));
       }
-    }, 1000);
+    }, delay);
     return () => window.clearTimeout(t);
   }, [payload, previewShown, q?.id]);
 
@@ -1432,11 +1463,8 @@ const QuotationDetail: React.FC = () => {
     },
   ];
 
-  const layout = quoteEditLayout(
-    layoutW,
-    previewOpen,
-    tableScrollX(editColumnsFor(false)),
-  );
+  fullColumnsW.current = tableScrollX(editColumnsFor(false));
+  const layout = quoteEditLayout(layoutW, previewOpen, fullColumnsW.current);
   /** 预览与明细并排（宽版面且「显示预览」开着） */
   const side = editable && layout.side;
   /** 明细用紧凑列（版面放不下完整列时） */
@@ -1624,18 +1652,14 @@ const QuotationDetail: React.FC = () => {
         {dirty ? '保存' : '已保存'}
       </Button>
       {moreMenu([
-        // 宽版面重新并排展开预览（记住偏好）；窄版面打开只读预览抽屉（R54）
-        ...(!canSide || !previewOpen
+        // 宽版面收起后重新并排展开预览（记住偏好）；窄版面的入口只在型号明细卡头「预览报价单」（R54）
+        ...(canSide && !previewOpen
           ? [
               {
                 key: 'preview',
                 label: '显示预览',
                 icon: <Eye size={16} />,
                 onClick: () => {
-                  if (!canSide) {
-                    setDrawerOpen(true);
-                    return;
-                  }
                   setPreviewOpen(true);
                   savePreviewPref(true);
                 },
@@ -2636,13 +2660,13 @@ const QuotationDetail: React.FC = () => {
       </div>
       {editable && (
         <Drawer
-          open={drawerOpen && !canSide}
+          open={drawerOpen && !canSide && active}
           onClose={() => setDrawerOpen(false)}
           size={480}
           title="报价单预览"
           extra={<PreviewStatus state={preview} />}
         >
-          <PreviewBody state={preview} />
+          <PreviewBody state={preview} hint={false} />
         </Drawer>
       )}
 

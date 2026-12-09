@@ -50,8 +50,8 @@ import { tabsActions } from '@/components/PageTabs/store';
 import { ReasonButton } from '@/components/ReasonButton';
 import {
   ReceiptEntry,
-  type ReceiptPerms,
   ReceiptRecordsHead,
+  receiptPermsOf,
 } from '@/components/ReceiptEntry';
 import { selectionLabels } from '@/components/TableColumns';
 import RefundModal from '@/pages/finance/refunds/RefundModal';
@@ -1313,19 +1313,8 @@ const OrderDetail: React.FC = () => {
 
   // ---------------------------------------------------------------- 收款
 
-  const canSlip = access['sales:pi:receipt-slip'];
-  const canConfirm = access['sales:pi:receipt-confirm'];
-  const canPlatform = access['sales:pi:platform-receipt'];
-  const canClaim = access['sales:pi:claim-receipt'];
-  const receivable = manual && editable;
-  const receiptPerms: ReceiptPerms = receivable
-    ? {
-        slip: canSlip,
-        claim: canClaim,
-        platform: canPlatform,
-        confirm: canConfirm,
-      }
-    : {};
+  // 只有手动订单、可编辑时能在本单登记收款（来自 PI 的在 PI 上收，取消的不收）
+  const receiptPerms = receiptPermsOf(access, manual && editable);
   /** 水单附件在当前页弹窗预览（spec sales/payment-receipt「上传付款水单」） */
   const openSlip = (r: Receipt, index: number) =>
     preview.open(

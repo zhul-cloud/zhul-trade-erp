@@ -1,3 +1,5 @@
+import { nextAvail } from '@/components/ColumnSettings';
+
 /**
  * 报价编辑态的版面（原型 R54 方案 A，2026-12-09 用户决定 2）：按版面自己的宽度判断，不按窗口断点（同 DocColumns）。
  * - 主栏放得下明细的最小宽度（ITEMS_MIN_WIDTH，紧凑列合计加卡片内边距约 980）再加预览（PREVIEW_MIN_WIDTH 340）时，
@@ -38,4 +40,29 @@ export const quoteEditLayout = (
   const compact =
     main - ITEMS_CARD_PADDING < fullColumnsWidth + ITEMS_EXTRA_COLUMNS;
   return { canSide, side, compact };
+};
+
+/**
+ * ResizeObserver 量到新宽度 w 时，版面宽度要存成多少（UI-139 第 8 批复审）：
+ * - w 为 0（标签页切到后台时 display:none）不更新，保留上次宽度：切回来时不会先按窄版面画一帧再变成并排；
+ * - 变窄立即跟，变宽超过滚动条宽度（20）才更新（同列设置的 nextAvail）：宽度在门槛附近时，
+ *   并排与不并排的页面高度不同，竖向滚动条时有时无，不让布局跟着来回切；
+ * - 版面结果（预览开、关两种都算）不变时保留原值，拖动窗口、侧栏展开收起的动画里不逐像素重渲整页。
+ */
+export const nextLayoutWidth = (
+  old: number,
+  w: number,
+  fullColumnsWidth: number,
+) => {
+  if (!(w > 0)) return old;
+  if (!(old > 0)) return w;
+  const next = nextAvail(old, w);
+  const same = [true, false].every((open) => {
+    const a = quoteEditLayout(old, open, fullColumnsWidth);
+    const b = quoteEditLayout(next, open, fullColumnsWidth);
+    return (
+      a.canSide === b.canSide && a.side === b.side && a.compact === b.compact
+    );
+  });
+  return same ? old : next;
 };

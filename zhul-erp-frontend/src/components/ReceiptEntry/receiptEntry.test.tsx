@@ -6,6 +6,7 @@ import {
   type ReceiptPerms,
   ReceiptRecordsHead,
   receiptEntries,
+  receiptPermsOf,
 } from '.';
 
 // 收款卡登记入口（原型 R53 方案 B，2026-12-09 用户决定 1）
@@ -108,6 +109,45 @@ describe('收款卡登记入口', () => {
     renderCard({}, 1480);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(screen.getByText('收款记录')).toBeTruthy();
+  });
+
+  it('下拉触发器标明会展开菜单（antd Dropdown 不加 aria-haspopup）', () => {
+    renderCard(FINANCE, 1480);
+    expect(
+      screen
+        .getByRole('button', { name: /其他方式/ })
+        .getAttribute('aria-haspopup'),
+    ).toBe('menu');
+  });
+
+  it('「补登收款」多种方式时是下拉触发器，只有一种时是普通按钮', () => {
+    renderCard(FINANCE, 0);
+    expect(
+      screen
+        .getByRole('button', { name: /补登收款/ })
+        .getAttribute('aria-haspopup'),
+    ).toBe('menu');
+  });
+
+  it('权限码映射；单据不能收款（PI 已作废、已关闭，来自 PI 或已取消的订单）时一个入口都不露', () => {
+    const access = {
+      'sales:pi:receipt-slip': true,
+      'sales:pi:claim-receipt': true,
+      'sales:pi:platform-receipt': false,
+      'sales:pi:receipt-confirm': true,
+    };
+    expect(receiptPermsOf(access, true)).toEqual({
+      slip: true,
+      claim: true,
+      platform: false,
+      confirm: true,
+    });
+    const perms = receiptPermsOf(access, false);
+    expect(perms).toEqual({});
+    // 剩余大于 0 和已全部到账两种情况都不出现登记入口、也不出现「补登收款」
+    renderCard(perms, 1480);
+    renderCard(perms, 0);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
   it('只有认领、平台收款权限时露第一个有权限的', () => {

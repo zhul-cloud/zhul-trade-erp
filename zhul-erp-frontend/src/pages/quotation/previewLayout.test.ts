@@ -1,5 +1,6 @@
 import {
   ITEMS_MIN_WIDTH,
+  nextLayoutWidth,
   PREVIEW_MIN_WIDTH,
   quoteEditLayout,
   SIDE_GRID,
@@ -67,5 +68,35 @@ describe('报价编辑态版面（R54）', () => {
       side: true,
       compact: false,
     });
+  });
+});
+
+describe('版面宽度更新（UI-139 第 8 批复审）', () => {
+  it('第一次量到宽度时直接用', () => {
+    expect(nextLayoutWidth(0, 1067, FULL)).toBe(1067);
+  });
+
+  it('标签页切到后台（0 宽）时保留上次宽度，切回来不先画一帧窄版面', () => {
+    expect(nextLayoutWidth(1600, 0, FULL)).toBe(1600);
+    expect(nextLayoutWidth(0, 0, FULL)).toBe(0);
+  });
+
+  it('门槛附近滚动条时有时无：变窄立即跟，变宽不到 20 不回到并排', () => {
+    // 并排时有竖向滚动条，版面刚好够；收进抽屉后页面变矮、滚动条消失，版面变宽 17
+    const narrowed = nextLayoutWidth(SIDE_MIN_WIDTH, SIDE_MIN_WIDTH - 1, FULL);
+    expect(narrowed).toBe(SIDE_MIN_WIDTH - 1);
+    expect(nextLayoutWidth(narrowed, narrowed + 17, FULL)).toBe(narrowed);
+    expect(quoteEditLayout(narrowed, true, FULL).side).toBe(false);
+    // 真的变宽（超过滚动条宽度）时照常并排
+    const widened = nextLayoutWidth(narrowed, narrowed + 20, FULL);
+    expect(widened).toBe(narrowed + 20);
+    expect(quoteEditLayout(widened, true, FULL).side).toBe(true);
+  });
+
+  it('版面结果不变时不更新，拖动窗口时不逐像素重渲', () => {
+    expect(nextLayoutWidth(1003, 1067, FULL)).toBe(1003);
+    expect(nextLayoutWidth(1067, 1003, FULL)).toBe(1067);
+    // 预览收起时宽版面完整列与紧凑列的分界也算：跨过时要更新
+    expect(nextLayoutWidth(1400, FULL + 80 + 48, FULL)).toBe(FULL + 80 + 48);
   });
 });

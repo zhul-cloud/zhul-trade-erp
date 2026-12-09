@@ -17,6 +17,23 @@ export type ReceiptMethod = 'slip' | 'claim' | 'platform' | 'confirm';
 /** 当前用户能用的登记方式（页面按 sales:pi:* 权限码和单据能否收款传入） */
 export type ReceiptPerms = Partial<Record<ReceiptMethod, boolean>>;
 
+/**
+ * 按权限码算出能用的登记方式（PI、手动销售订单共用 sales:pi:* 这 4 个权限码）。
+ * 本单不能登记收款时（PI 已作废、已关闭，来自 PI 的销售订单、已取消的订单）receivable 传 false，一个入口都不露。
+ */
+export const receiptPermsOf = (
+  access: Record<string, boolean | undefined>,
+  receivable: boolean,
+): ReceiptPerms =>
+  receivable
+    ? {
+        slip: access['sales:pi:receipt-slip'],
+        claim: access['sales:pi:claim-receipt'],
+        platform: access['sales:pi:platform-receipt'],
+        confirm: access['sales:pi:receipt-confirm'],
+      }
+    : {};
+
 interface MethodDef {
   key: ReceiptMethod;
   label: string;
@@ -81,7 +98,8 @@ export const ReceiptEntry: React.FC<{
         </Button>
       ) : others.length > 1 ? (
         <Dropdown menu={menuOf(others, onPick)} trigger={['click']}>
-          <Button>
+          {/* antd 的 Dropdown 不给触发器加 aria-haspopup，读屏要知道点了会展开菜单 */}
+          <Button aria-haspopup="menu">
             其他方式 <ChevronDown size={14} aria-hidden />
           </Button>
         </Dropdown>
@@ -107,6 +125,8 @@ export const ReceiptRecordsHead: React.FC<{
   const trigger = (onClick?: () => void) => (
     <button
       type="button"
+      // 多种方式时是下拉触发器（onClick 为空），告诉读屏会展开菜单
+      aria-haspopup={onClick ? undefined : 'menu'}
       className="zhul-link"
       style={{ marginLeft: 'auto', fontSize: 13 }}
       onClick={onClick}

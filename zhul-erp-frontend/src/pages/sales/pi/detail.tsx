@@ -87,8 +87,8 @@ import { ReasonButton } from '@/components/ReasonButton';
 import {
   ReceiptEntry,
   type ReceiptMethod,
-  type ReceiptPerms,
   ReceiptRecordsHead,
+  receiptPermsOf,
 } from '@/components/ReceiptEntry';
 import { rowAlert } from '@/components/RowAlert';
 import { type DiffRow, VersionPanel } from '@/components/VersionPanel';
@@ -2356,18 +2356,11 @@ const PiDetail: React.FC = () => {
 
   const canSlip = access['sales:pi:receipt-slip'];
   const canConfirm = access['sales:pi:receipt-confirm'];
-  const canPlatform = access['sales:pi:platform-receipt'];
-  const canClaim = access['sales:pi:claim-receipt'];
-  const receivable =
-    pi.status === PI_STATUS.SENT || pi.status === PI_STATUS.CONVERTED;
-  const receiptPerms: ReceiptPerms = receivable
-    ? {
-        slip: canSlip,
-        claim: canClaim,
-        platform: canPlatform,
-        confirm: canConfirm,
-      }
-    : {};
+  // 只有已发送、已转订单的 PI 能登记收款
+  const receiptPerms = receiptPermsOf(
+    access,
+    pi.status === PI_STATUS.SENT || pi.status === PI_STATUS.CONVERTED,
+  );
   const pickReceipt = (m: ReceiptMethod) =>
     ({
       slip: setSlipOpen,
