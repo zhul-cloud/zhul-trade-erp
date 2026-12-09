@@ -8563,10 +8563,10 @@
                                         {
                                           "type": "text",
                                           "id": "n591",
-                                          "name": "fill=#0F8350",
+                                          "name": "fill=#3E4750",
                                           "width": "fit_content",
                                           "height": "fit_content",
-                                          "content": "+ CNY 930.00",
+                                          "content": "净利 USD 130.52",
                                           "fontFamily": "Public Sans",
                                           "fontSize": 12.0,
                                           "fontWeight": 400,
@@ -8574,7 +8574,7 @@
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#0F8350"
+                                              "color": "#3E4750"
                                             }
                                           ]
                                         }
@@ -9135,10 +9135,10 @@
                                         {
                                           "type": "text",
                                           "id": "n626",
-                                          "name": "fill=#0F8350",
+                                          "name": "fill=#3E4750",
                                           "width": "fit_content",
                                           "height": "fit_content",
-                                          "content": "+ CNY 320.00",
+                                          "content": "净利 USD 44.73",
                                           "fontFamily": "Public Sans",
                                           "fontSize": 12.0,
                                           "fontWeight": 400,
@@ -9146,7 +9146,7 @@
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#0F8350"
+                                              "color": "#3E4750"
                                             }
                                           ]
                                         }
@@ -9689,10 +9689,10 @@
                                         {
                                           "type": "text",
                                           "id": "n660",
-                                          "name": "fill=#0F8350",
+                                          "name": "fill=#3E4750",
                                           "width": "fit_content",
                                           "height": "fit_content",
-                                          "content": "+ CNY 300.00",
+                                          "content": "净利 USD 42.01",
                                           "fontFamily": "Public Sans",
                                           "fontSize": 12.0,
                                           "fontWeight": 400,
@@ -9700,7 +9700,7 @@
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#0F8350"
+                                              "color": "#3E4750"
                                             }
                                           ]
                                         }
@@ -10565,7 +10565,7 @@
                                 {
                                   "type": "frame",
                                   "id": "n718",
-                                  "width": 245.0,
+                                  "width": 244.0,
                                   "height": 40.0,
                                   "layout": "horizontal",
                                   "gap": 0.0,
@@ -10842,7 +10842,7 @@
                                 {
                                   "type": "frame",
                                   "id": "n736",
-                                  "width": 245.0,
+                                  "width": 244.0,
                                   "height": "fill_container",
                                   "layout": "vertical",
                                   "gap": 2.0,
@@ -11302,10 +11302,10 @@
                                     {
                                       "type": "text",
                                       "id": "n763",
-                                      "name": "fill=#0F8350",
+                                      "name": "fill=#3E4750",
                                       "width": "fit_content",
                                       "height": "fit_content",
-                                      "content": "+ CNY 930.00",
+                                      "content": "净利 USD 130.52",
                                       "fontFamily": "Public Sans",
                                       "fontSize": 12.0,
                                       "fontWeight": 400,
@@ -11313,7 +11313,7 @@
                                       "fill": [
                                         {
                                           "type": "solid",
-                                          "color": "#0F8350"
+                                          "color": "#3E4750"
                                         }
                                       ]
                                     }
@@ -11874,10 +11874,10 @@
                                     {
                                       "type": "text",
                                       "id": "n798",
-                                      "name": "fill=#0F8350",
+                                      "name": "fill=#3E4750",
                                       "width": "fit_content",
                                       "height": "fit_content",
-                                      "content": "+ CNY 320.00",
+                                      "content": "净利 USD 44.73",
                                       "fontFamily": "Public Sans",
                                       "fontSize": 12.0,
                                       "fontWeight": 400,
@@ -11885,7 +11885,7 @@
                                       "fill": [
                                         {
                                           "type": "solid",
-                                          "color": "#0F8350"
+                                          "color": "#3E4750"
                                         }
                                       ]
                                     }
@@ -12428,10 +12428,10 @@
                                     {
                                       "type": "text",
                                       "id": "n832",
-                                      "name": "fill=#0F8350",
+                                      "name": "fill=#3E4750",
                                       "width": "fit_content",
                                       "height": "fit_content",
-                                      "content": "+ CNY 300.00",
+                                      "content": "净利 USD 42.01",
                                       "fontFamily": "Public Sans",
                                       "fontSize": 12.0,
                                       "fontWeight": 400,
@@ -12439,7 +12439,7 @@
                                       "fill": [
                                         {
                                           "type": "solid",
-                                          "color": "#0F8350"
+                                          "color": "#3E4750"
                                         }
                                       ]
                                     }
@@ -12899,7 +12899,7 @@
                                         {
                                           "type": "frame",
                                           "id": "n861",
-                                          "width": 245.0,
+                                          "width": 244.0,
                                           "height": 40.0,
                                           "layout": "horizontal",
                                           "gap": 0.0,
@@ -13176,7 +13176,7 @@
                                         {
                                           "type": "frame",
                                           "id": "n879",
-                                          "width": 245.0,
+                                          "width": 244.0,
                                           "height": "fill_container",
                                           "layout": "vertical",
                                           "gap": 2.0,
@@ -13636,10 +13636,10 @@
                                             {
                                               "type": "text",
                                               "id": "n906",
-                                              "name": "fill=#0F8350",
+                                              "name": "fill=#3E4750",
                                               "width": "fit_content",
                                               "height": "fit_content",
-                                              "content": "+ CNY 930.00",
+                                              "content": "净利 USD 130.52",
                                               "fontFamily": "Public Sans",
                                               "fontSize": 12.0,
                                               "fontWeight": 400,
@@ -13647,7 +13647,7 @@
                                               "fill": [
                                                 {
                                                   "type": "solid",
-                                                  "color": "#0F8350"
+                                                  "color": "#3E4750"
                                                 }
                                               ]
                                             }
@@ -14208,10 +14208,10 @@
                                             {
                                               "type": "text",
                                               "id": "n941",
-                                              "name": "fill=#0F8350",
+                                              "name": "fill=#3E4750",
                                               "width": "fit_content",
                                               "height": "fit_content",
-                                              "content": "+ CNY 320.00",
+                                              "content": "净利 USD 44.73",
                                               "fontFamily": "Public Sans",
                                               "fontSize": 12.0,
                                               "fontWeight": 400,
@@ -14219,7 +14219,7 @@
                                               "fill": [
                                                 {
                                                   "type": "solid",
-                                                  "color": "#0F8350"
+                                                  "color": "#3E4750"
                                                 }
                                               ]
                                             }
@@ -14762,10 +14762,10 @@
                                             {
                                               "type": "text",
                                               "id": "n975",
-                                              "name": "fill=#0F8350",
+                                              "name": "fill=#3E4750",
                                               "width": "fit_content",
                                               "height": "fit_content",
-                                              "content": "+ CNY 300.00",
+                                              "content": "净利 USD 42.01",
                                               "fontFamily": "Public Sans",
                                               "fontSize": 12.0,
                                               "fontWeight": 400,
@@ -14773,7 +14773,7 @@
                                               "fill": [
                                                 {
                                                   "type": "solid",
-                                                  "color": "#0F8350"
+                                                  "color": "#3E4750"
                                                 }
                                               ]
                                             }
@@ -16190,10 +16190,10 @@
                                         {
                                           "type": "text",
                                           "id": "n1070",
-                                          "name": "fill=#0F8350",
+                                          "name": "fill=#3E4750",
                                           "width": "fit_content",
                                           "height": "fit_content",
-                                          "content": "+ CNY 930.00",
+                                          "content": "净利 USD 130.52",
                                           "fontFamily": "Public Sans",
                                           "fontSize": 12.0,
                                           "fontWeight": 400,
@@ -16201,7 +16201,7 @@
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#0F8350"
+                                              "color": "#3E4750"
                                             }
                                           ]
                                         }
@@ -16729,10 +16729,10 @@
                                         {
                                           "type": "text",
                                           "id": "n1103",
-                                          "name": "fill=#0F8350",
+                                          "name": "fill=#3E4750",
                                           "width": "fit_content",
                                           "height": "fit_content",
-                                          "content": "+ CNY 320.00",
+                                          "content": "净利 USD 44.73",
                                           "fontFamily": "Public Sans",
                                           "fontSize": 12.0,
                                           "fontWeight": 400,
@@ -16740,7 +16740,7 @@
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#0F8350"
+                                              "color": "#3E4750"
                                             }
                                           ]
                                         }
@@ -17268,10 +17268,10 @@
                                         {
                                           "type": "text",
                                           "id": "n1136",
-                                          "name": "fill=#0F8350",
+                                          "name": "fill=#3E4750",
                                           "width": "fit_content",
                                           "height": "fit_content",
-                                          "content": "+ CNY 300.00",
+                                          "content": "净利 USD 42.01",
                                           "fontFamily": "Public Sans",
                                           "fontSize": 12.0,
                                           "fontWeight": 400,
@@ -17279,7 +17279,7 @@
                                           "fill": [
                                             {
                                               "type": "solid",
-                                              "color": "#0F8350"
+                                              "color": "#3E4750"
                                             }
                                           ]
                                         }
@@ -18150,7 +18150,7 @@
                                 {
                                   "type": "frame",
                                   "id": "n1196",
-                                  "width": 245.0,
+                                  "width": 244.0,
                                   "height": 40.0,
                                   "layout": "horizontal",
                                   "gap": 0.0,
@@ -18427,7 +18427,7 @@
                                 {
                                   "type": "frame",
                                   "id": "n1214",
-                                  "width": 245.0,
+                                  "width": 244.0,
                                   "height": "fill_container",
                                   "layout": "vertical",
                                   "gap": 2.0,
@@ -18847,10 +18847,10 @@
                                     {
                                       "type": "text",
                                       "id": "n1241",
-                                      "name": "fill=#22C55E",
+                                      "name": "fill=#E0E0E0",
                                       "width": "fit_content",
                                       "height": "fit_content",
-                                      "content": "+ CNY 930.00",
+                                      "content": "净利 USD 130.52",
                                       "fontFamily": "Public Sans",
                                       "fontSize": 12.0,
                                       "fontWeight": 400,
@@ -19379,10 +19379,10 @@
                                     {
                                       "type": "text",
                                       "id": "n1276",
-                                      "name": "fill=#22C55E",
+                                      "name": "fill=#E0E0E0",
                                       "width": "fit_content",
                                       "height": "fit_content",
-                                      "content": "+ CNY 320.00",
+                                      "content": "净利 USD 44.73",
                                       "fontFamily": "Public Sans",
                                       "fontSize": 12.0,
                                       "fontWeight": 400,
@@ -19893,10 +19893,10 @@
                                     {
                                       "type": "text",
                                       "id": "n1310",
-                                      "name": "fill=#22C55E",
+                                      "name": "fill=#E0E0E0",
                                       "width": "fit_content",
                                       "height": "fit_content",
-                                      "content": "+ CNY 300.00",
+                                      "content": "净利 USD 42.01",
                                       "fontFamily": "Public Sans",
                                       "fontSize": 12.0,
                                       "fontWeight": 400,

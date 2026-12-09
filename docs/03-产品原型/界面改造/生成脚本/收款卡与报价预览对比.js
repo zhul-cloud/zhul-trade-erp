@@ -1,3 +1,4 @@
+// 净利润正常时用正文色（profitColor），币种为报价币种。
 // UI-139 第 7 批：PI 收款卡的登记入口（R53）、报价编辑态预览（R54）、报价 / PI / 询盘的「备注与附件」卡（R55，openspec quote-pi-inquiry-docs）、
 // 系统配置分组设置页（R56）。第 2 版：按 UI 设计师评审修改（2026-12-09）——补深色、帮助图标用 info、令牌取 src/theme/palette.ts 实值；
 // R53 下拉只列有权限且没露出的项；R54 按真实紧凑列与输入控件画、补抽屉打开态；R55 附件用 92 宽格子、询盘按现有「原始内容」卡；
@@ -121,9 +122,9 @@ R53(false); R53(true);
 
 // ================= R54 报价编辑态预览 =================
 const ROWS = [
-  ['6ES7214-1AG40-0XB0', '西门子 · PLC', '2', 'CNY 1,860.00', '毛利率', '20', '325.40', 'CNY 2,325.00', 'USD 650.80', '+ CNY 930.00'],
-  ['3RT2026-1AP00', '西门子 · 接触器', '10', 'CNY 96.00', '毛利率', '25', '17.90', 'CNY 128.00', 'USD 179.00', '+ CNY 320.00'],
-  ['E3Z-D61', '欧姆龙 · 光电', '5', 'CNY 158.00', '加价', '60', '30.50', 'CNY 218.00', 'USD 152.50', '+ CNY 300.00'],
+  ['6ES7214-1AG40-0XB0', '西门子 · PLC', '2', 'CNY 1,860.00', '毛利率', '20', '325.40', 'CNY 2,325.00', 'USD 650.80', '净利 USD 130.52'],
+  ['3RT2026-1AP00', '西门子 · 接触器', '10', 'CNY 96.00', '毛利率', '25', '17.90', 'CNY 128.00', 'USD 179.00', '净利 USD 44.73'],
+  ['E3Z-D61', '欧姆龙 · 光电', '5', 'CNY 158.00', '加价', '60', '30.50', 'CNY 218.00', 'USD 152.50', '净利 USD 42.01'],
 ];
 // 紧凑列（quotation/detail.tsx compact）：# 44、型号 170（品牌品类在第二行，行前展开按钮编辑货况货期、质保、描述）、数量 68、采购成本价 116、定价方式 150、售价 132、小计 · 净利润 124
 const quoteTable = (p, w, modelW, clip) => {
@@ -140,7 +141,7 @@ const quoteTable = (p, w, modelW, clip) => {
     const cst = cell(116); tx(cst, r[3], { s: 13, c: T.ink, num: true });
     const pr = cell(150); const prr = H(pr, 6); const sel = H(prr, 4, { height: 32, padding: [0, 8], cornerRadius: 8, stroke: { thickness: 1, align: 'inside', fill: S(T.control) } }); tx(sel, r[4], { s: 13, c: T.ink }); ic(sel, 'chevron-down', 12, T.mute); input(prr, 54, r[5], { suffix: r[4] === '毛利率' ? '%' : '' });
     const sp = cell(132); input(sp, 108, r[6], { suffix: 'USD' }); tx(sp, r[7], { s: 12, c: T.mute, num: true });
-    const sb = cell(124); tx(sb, r[8], { s: 13, c: T.ink, num: true, w: 600 }); tx(sb, r[9], { s: 12, c: T.greenInk, num: true });
+    const sb = cell(124); tx(sb, r[8], { s: 13, c: T.ink, num: true, w: 600 }); tx(sb, r[9], { s: 12, c: T.sub, num: true });
     hr(t, Math.max(w, 44 + modelW + 590));
   }
   return t;
@@ -159,7 +160,7 @@ const quoteTableB = (p, w) => {
     const q = cell(60); input(q, 40, r[2]);
     const pr = cell(154); const prr = H(pr, 6); const sel = H(prr, 4, { height: 32, padding: [0, 8], cornerRadius: 8, stroke: { thickness: 1, align: 'inside', fill: S(T.control) } }); tx(sel, r[4], { s: 13, c: T.ink }); ic(sel, 'chevron-down', 12, T.mute); input(prr, 50, r[5]); tx(pr, '成本 ' + r[3], { s: 12, c: T.mute, num: true });
     const sp = cell(126); input(sp, 100, r[6], { suffix: 'USD' }); tx(sp, r[7], { s: 12, c: T.mute, num: true });
-    const sb = cell(124); tx(sb, r[8], { s: 13, c: T.ink, num: true, w: 600 }); tx(sb, r[9], { s: 12, c: T.greenInk, num: true });
+    const sb = cell(124); tx(sb, r[8], { s: 13, c: T.ink, num: true, w: 600 }); tx(sb, r[9], { s: 12, c: T.sub, num: true });
     hr(t, 624);
   });
   return t;
