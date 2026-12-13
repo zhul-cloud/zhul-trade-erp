@@ -4,7 +4,6 @@ import {
   feeAmountsByName,
   feeLabelOf,
   newSalesFeeRow,
-  type SalesFeeRow,
   SalesFeeRows,
   salesFeePayload,
   salesFeeRowError,
@@ -96,21 +95,19 @@ describe('费用行（BUS-114）', () => {
 
   it('选「其他」显示中文名输入框，点过保存后没填就在行下提示', async () => {
     const Harness = () => {
-      const [rows, setRows] = React.useState<SalesFeeRow[]>([
+      const [rows, setRows] = React.useState([
         { ...newSalesFeeRow(TYPES), feeCode: 'OTHER', feeLabel: '' },
       ]);
-      return (
-        <SalesFeeRows
-          rows={rows}
-          onChange={setRows}
-          currency="USD"
-          docName=" PI "
-          showErrors
-        />
-      );
+      return React.createElement(SalesFeeRows, {
+        rows,
+        onChange: setRows,
+        currency: 'USD',
+        docName: ' PI ',
+        showErrors: true,
+      });
     };
     await act(async () => {
-      render(<Harness />);
+      render(React.createElement(Harness));
     });
     expect(screen.getByText('请填写费用名称')).toBeTruthy();
     await act(async () => {
