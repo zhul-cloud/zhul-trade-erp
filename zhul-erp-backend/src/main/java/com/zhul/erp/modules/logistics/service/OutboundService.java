@@ -258,6 +258,10 @@ public class OutboundService {
         List<OutboundOrderDO> obs = first.getPackId() == null ? List.of(lock(id)) : lockGroup(first.getPackId());
         first = obs.stream().filter(o -> o.getId().equals(id)).findFirst().orElse(obs.get(0));
         for (OutboundOrderDO ob : obs) {
+            // 合并打包组整组改：组内每张都要在操作人的数据范围内（复审）
+            if (!support.scope().canSee(ob.getOwnerId())) {
+                throw new BizException(ob.getObNo() + " 不在你的数据范围内，请让负责的业务员来改货代");
+            }
             if (ob.getSource() != LogisticsConstants.OB_NOTICE) {
                 throw new BizException("直发货代生成的销售出库单不能改货代");
             }
@@ -272,7 +276,11 @@ public class OutboundService {
         support.requireForwarder(req.getForwarderId(), first.getCustomerId());
         boolean handed = first.getStatus() == LogisticsConstants.OB_HANDED;
         CourierWaybillDO w = null;
-        if (handed && first.getCourierWaybillId() != null) {
+        if (handed) {
+            // 已交货代都有国内快递；没有时无法确定原交货代日期，不改（复审）
+            if (first.getCourierWaybillId() == null) {
+                throw new BizException("这张单没有国内快递记录，请仓库先撤销交货代再改货代");
+            }
             waybillMapper.lockById(first.getCourierWaybillId());
             w = waybillMapper.selectById(first.getCourierWaybillId());
         }
@@ -291,16 +299,14 @@ public class OutboundService {
             outboundMapper.updateById(ob);
         }
         if (handed) {
-            LocalDate sent = w == null ? LocalDate.now() : w.getSentDate();
+            LocalDate sent = w.getSentDate();
             for (OutboundOrderDO ob : obs) {
                 inventoryHooks.handedOver(ob.getId(), ob.getObNo(), req.getForwarderId(), sent, obItems.getOrDefault(ob.getId(), List.of()).stream()
                         .map(i -> new InventoryHooks.HandoverLine(i.getId(), i.getSoItemId(), i.getProductId(), i.getModel(), i.getQuantity()))
                         .toList());
             }
-            if (w != null) {
-                w.setForwarderId(req.getForwarderId());
-                waybillMapper.updateById(w);
-            }
+            w.setForwarderId(req.getForwarderId());
+            waybillMapper.updateById(w);
         }
         if (first.getPackId() != null) {
             OutboundPackDO pack = packMapper.selectById(first.getPackId());

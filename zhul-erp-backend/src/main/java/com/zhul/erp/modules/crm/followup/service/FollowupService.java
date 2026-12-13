@@ -1443,14 +1443,16 @@ public class FollowupService {
             if (AccountStageRecorder.handles(i)) {
                 fillAccount(vo, i, c, today, followDays, contacts);
             }
-            if (DevelopStageRecorder.handles(i)) {
-                fillDevelop(vo, i, today, sequence, priorities);
-            }
-            // 主联系人：主动开发列表与今日待办都用（feedback-1211）
+            // 主联系人姓名、职位：主动开发列表与今日待办都用（feedback-1211）；邮箱只有主动开发列表用
             if (c != null) {
                 vo.setContactName(c.getContactName());
                 vo.setContactTitle(c.getContactTitle());
-                vo.setContactEmail(c.getContactEmail());
+            }
+            if (DevelopStageRecorder.handles(i)) {
+                fillDevelop(vo, i, today, sequence, priorities);
+                if (c != null) {
+                    vo.setContactEmail(c.getContactEmail());
+                }
             }
             out.add(vo);
         }

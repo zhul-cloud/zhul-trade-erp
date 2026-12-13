@@ -926,6 +926,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   /** 手续费（单据币种，openspec feedback-1211）；fromSlip 为按水单带出、还没改过 */
   const [fee, setFee] = useState<number | null>(null);
   const [feeFromSlip, setFeeFromSlip] = useState(false);
+  /** 上次按哪种收款方式带出了水单：换账户时据此重新带出 */
+  const rmbRef = useRef(false);
   /** 按水单带出到账金额、手续费或实收人民币（spec sales/payment-receipt「水单手续费」） */
   const fillFromSlip = (s: Receipt, rmbMode: boolean) => {
     const p = prefillFromSlip(s, pi?.currencyCode, rmbMode);
@@ -955,6 +957,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     }
     if (inited.current) return;
     inited.current = true;
+    // 上次停在人民币账户时，重新打开要能再按人民币收款带出（复审）
+    rmbRef.current = false;
     const foreign =
       pi?.currencyCode && pi.currencyCode !== 'CNY'
         ? pi.currencyCode
@@ -1105,7 +1109,6 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   const canFill = after > 0 && after <= tolerance && !fee;
   const chosenSlip = slips.find((s) => s.id === slipId);
   // 换成人民币账户或换回同币种账户时，按水单重新带出（人民币收款的手续费从实收人民币里扣）
-  const rmbRef = useRef(rmb);
   useEffect(() => {
     if (rmbRef.current === rmb) return;
     rmbRef.current = rmb;
