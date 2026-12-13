@@ -19,11 +19,20 @@ describe('货代下拉（feedback-1211）', () => {
       [
         { id: 1, name: '深圳捷运' },
         { id: 2, name: 'ACRO DHL', customerOwned: true, handoverMode: 2 },
+        { id: 3, name: 'ACRO FedEx', customerOwned: true, handoverMode: 2 },
       ],
       1,
     ) as { label: string; options: { label: string; disabled: boolean }[] }[];
     expect(opts.map((g) => g.label)).toEqual(['客户指定', '公司货代']);
     expect(opts[0].options[0].label).toBe('ACRO DHL（上门取件）');
+    expect(
+      (
+        forwarderSelectOptions(
+          [{ id: 3, name: 'ACRO FedEx', customerOwned: true, handoverMode: 2 }],
+          3,
+        ) as { options: { label: string }[] }[]
+      )[0].options[0].label,
+    ).toBe('ACRO FedEx（上门取件 · 当前）');
     expect(opts[1].options[0]).toMatchObject({
       label: '深圳捷运（当前）',
       disabled: true,

@@ -1322,49 +1322,56 @@ const ConfirmPage: React.FC = () => {
               </div>
             )}
           </Card>
-          <Card title="原始内容">
-            <div
-              style={{
-                whiteSpace: 'pre-wrap',
-                color: palette.sub,
-                maxHeight: 280,
-                overflow: 'auto',
-                lineHeight: 1.7,
-              }}
-            >
-              {draft.rawContent || (
-                <span style={{ color: palette.mute }}>没有正文</span>
-              )}
-            </div>
-            {draft.attachments.length > 0 && (
+          {/* 再下一单没写内容、也没传附件时没有原文，不显示空卡（feedback-1211） */}
+          {!(
+            reorder &&
+            !draft.rawContent &&
+            draft.attachments.length === 0
+          ) && (
+            <Card title="原始内容">
               <div
                 style={{
-                  display: 'flex',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  marginTop: 12,
+                  whiteSpace: 'pre-wrap',
+                  color: palette.sub,
+                  maxHeight: 280,
+                  overflow: 'auto',
+                  lineHeight: 1.7,
                 }}
               >
-                {draft.attachments.map((a, i) => (
-                  <FileTile
-                    key={a.id}
-                    file={a}
-                    endpoint={endpointOf(a)}
-                    width={88}
-                    height={66}
-                    onOpen={() =>
-                      preview.open(
-                        draft.attachments,
-                        i,
-                        endpointOf,
-                        () => '询盘附件',
-                      )
-                    }
-                  />
-                ))}
+                {draft.rawContent || (
+                  <span style={{ color: palette.mute }}>没有正文</span>
+                )}
               </div>
-            )}
-          </Card>
+              {draft.attachments.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    marginTop: 12,
+                  }}
+                >
+                  {draft.attachments.map((a, i) => (
+                    <FileTile
+                      key={a.id}
+                      file={a}
+                      endpoint={endpointOf(a)}
+                      width={88}
+                      height={66}
+                      onOpen={() =>
+                        preview.open(
+                          draft.attachments,
+                          i,
+                          endpointOf,
+                          () => '询盘附件',
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
         </div>
       </div>
       {preview.node}

@@ -9,11 +9,17 @@ export const forwarderSelectOptions = (
   forwarders: Forwarder[],
   currentId?: number,
 ): SelectProps['options'] => {
-  const option = (f: Forwarder) => ({
-    value: f.id,
-    label: `${f.name}${f.customerOwned && f.handoverMode === HANDOVER.PICKUP ? '（上门取件）' : ''}${f.id === currentId ? '（当前）' : ''}`,
-    disabled: f.id === currentId,
-  });
+  const option = (f: Forwarder) => {
+    const notes = [
+      f.customerOwned && f.handoverMode === HANDOVER.PICKUP ? '上门取件' : '',
+      f.id === currentId ? '当前' : '',
+    ].filter(Boolean);
+    return {
+      value: f.id,
+      label: notes.length ? `${f.name}（${notes.join(' · ')}）` : f.name,
+      disabled: f.id === currentId,
+    };
+  };
   if (!forwarders.some((f) => f.customerOwned)) return forwarders.map(option);
   return [
     {
