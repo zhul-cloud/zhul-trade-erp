@@ -8,6 +8,7 @@ import {
   Pencil,
   RotateCcw,
   Split,
+  Truck,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import DocModelCell, {
@@ -23,6 +24,7 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
+import { ReasonButton } from '@/components/ReasonButton';
 import {
   type MoreAction,
   moreMenuItems,
@@ -55,10 +57,18 @@ import {
   ReasonModal,
   relatedRows,
 } from '../components';
+import ChangeForwarderModal from './ChangeForwarderModal';
 import { HandOverModal, PackDrawer } from './dialogs';
 
 type Item = Outbound['items'][number];
-type Dialog = 'notice' | 'withdraw' | 'pack' | 'handOver' | 'undo' | 'split';
+type Dialog =
+  | 'notice'
+  | 'forwarder'
+  | 'withdraw'
+  | 'pack'
+  | 'handOver'
+  | 'undo'
+  | 'split';
 
 /** 销售出库单详情（spec warehouse/outbound）：通知、装箱、国内快递、出运 */
 const OutboundDetailPage: React.FC = () => {
@@ -274,6 +284,18 @@ const OutboundDetailPage: React.FC = () => {
               >
                 修改通知
               </Button>
+            )}
+            {canNotice && ob.source === 1 && ob.status !== 4 && (
+              // 改货代（openspec feedback-1211）：不能改时置灰并写明原因，不打开弹窗
+              <ReasonButton
+                type="text"
+                icon={<Truck size={16} />}
+                style={ob.forwarderLock ? undefined : { color: palette.link }}
+                disabledReason={ob.forwarderLock || undefined}
+                onClick={() => setDialog('forwarder')}
+              >
+                改货代
+              </ReasonButton>
             )}
             {ob.status === 2 && canPack && (
               <Button
@@ -525,6 +547,12 @@ const OutboundDetailPage: React.FC = () => {
       <ShipNoticeModal
         open={dialog === 'notice'}
         soId={ob.soId}
+        outbound={ob}
+        onClose={close}
+        onDone={done}
+      />
+      <ChangeForwarderModal
+        open={dialog === 'forwarder'}
         outbound={ob}
         onClose={close}
         onDone={done}

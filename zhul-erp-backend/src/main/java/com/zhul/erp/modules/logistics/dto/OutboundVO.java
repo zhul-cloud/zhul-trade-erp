@@ -42,6 +42,8 @@ public class OutboundVO {
     private BigDecimal chargeableWeight;
     private Courier courier;
     private Long logisticsId;
+    /** 不能改货代的原因（详情返回）：已放进出运单、快递上还有其他单、交货代月份已结账；能改或不适用时为空（openspec feedback-1211） */
+    private String forwarderLock;
     private String shNo;
     private String packedByName;
     private LocalDateTime packedAt;
