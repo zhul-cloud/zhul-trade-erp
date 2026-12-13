@@ -33,6 +33,8 @@ public class SubmitCustomerInquiryRequest {
     private List<AttachmentRef> nameplates;
     /** 从商机创建时传入 */
     private Long opportunityId;
+    /** 再下一单：来源询盘（确认过型号的询盘），传入时询盘内容与附件可以为空，确认页预填它的型号 */
+    private Long sourceInquiryId;
     @Size(max = 500, message = "备注不能超过 500 字")
     private String remark;
 }

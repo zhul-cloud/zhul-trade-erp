@@ -108,6 +108,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.zhul.erp.modules.media.service.MediaIndexer;
 import com.zhul.erp.modules.system.service.BusinessUnitService;
@@ -240,9 +241,10 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 && !Objects.equals(opportunityService.customerIdOf(req.getOpportunityId()), req.getCustomerId())) {
             throw new BizException("来源商机与客户不一致");
         }
+        CustomerInquiryDO source = req.getSourceInquiryId() == null ? null : reorderSource(req.getSourceInquiryId(), req.getCustomerId());
         List<AttachmentRef> refs = req.getAttachments() == null ? List.of() : req.getAttachments();
         List<AttachmentRef> plates = nameplateRefs(req.getNameplates());
-        if (!StringUtils.hasText(req.getRawContent()) && refs.isEmpty() && plates.isEmpty()) {
+        if (source == null && !StringUtils.hasText(req.getRawContent()) && refs.isEmpty() && plates.isEmpty()) {
             throw new BizException("请粘贴询盘内容或上传附件");
         }
         LocalDate inquiryDate = req.getInquiryDate() != null ? req.getInquiryDate() : LocalDate.now();
@@ -260,6 +262,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         inquiry.setTenantId(tenantId);
         inquiry.setCustomerId(req.getCustomerId());
         inquiry.setOpportunityId(req.getOpportunityId());
+        inquiry.setSourceInquiryId(source == null ? null : source.getId());
         inquiry.setSource(req.getSource());
         inquiry.setRawContent(StringUtils.hasText(req.getRawContent()) ? req.getRawContent().trim() : "");
         inquiry.setInquiryDate(inquiryDate);
@@ -663,6 +666,11 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 .collect(Collectors.groupingBy(SourcingTaskDO::getCustomerInquiryId, Collectors.counting()));
         Map<Long, List<InquiryModelLineVO>> models = modelLines(inquiries);
         Map<Long, AiTaskVO> parsing = parseProgress(inquiries);
+        Set<Long> sourceIds = inquiries.stream().map(CustomerInquiryDO::getSourceInquiryId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, CustomerInquiryDO> sources = sourceIds.isEmpty() ? Map.of() : inquiryMapper.selectList(new LambdaQueryWrapper<CustomerInquiryDO>()
+                        .select(CustomerInquiryDO::getId, CustomerInquiryDO::getInquiryCode, CustomerInquiryDO::getDeletedAt)
+                        .in(CustomerInquiryDO::getId, sourceIds))
+                .stream().collect(Collectors.toMap(CustomerInquiryDO::getId, Function.identity()));
         List<CustomerInquiryVO> list = new ArrayList<>(inquiries.size());
         for (CustomerInquiryDO i : inquiries) {
             CustomerInquiryVO vo = new CustomerInquiryVO();
@@ -705,6 +713,11 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             vo.setOwnerId(i.getOwnerId());
             vo.setOwnerName(owners.get(i.getOwnerId()));
             vo.setOpportunityId(i.getOpportunityId());
+            CustomerInquiryDO src = i.getSourceInquiryId() == null ? null : sources.get(i.getSourceInquiryId());
+            if (src != null) {
+                vo.setSourceInquiryId(src.getDeletedAt() == null ? src.getId() : null);
+                vo.setSourceInquiryCode(src.getInquiryCode());
+            }
             vo.setCreateTime(i.getCreateTime());
             vo.setUpdateTime(i.getUpdateTime());
             vo.setCreateBy(i.getCreateBy());
@@ -776,6 +789,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         if (inquiry.getStatus() != InquiryConstants.STATUS_PENDING_PARSE) {
             throw new BizException("只有待解析的询盘可以发起 AI 解析");
         }
+        requireNotReorder(inquiry);
         return submitParseTask(inquiry);
     }
 
@@ -788,6 +802,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 && inquiry.getStatus() != InquiryConstants.STATUS_PENDING_CONFIRM) {
             throw new BizException("只有解析失败或待确认的询盘可以重新解析");
         }
+        requireNotReorder(inquiry);
         inquiry.setParseError("");
         return submitParseTask(inquiry);
     }
@@ -938,12 +953,15 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         }
         List<DraftRowVO> rows = new ArrayList<>();
         List<AiParseOutputDTO.Unparsed> unparsed = List.of();
-        // 只有待确认的 AI 解析结果才预填；待解析 / 解析失败时手动录入，从空表开始
+        // 只有待确认的 AI 解析结果才预填；待解析 / 解析失败时手动录入，从空表开始；
+        // 再下一单的询盘每次都从来源询盘当前的型号预填（openspec feedback-1211）
         if (inquiry.getStatus() == InquiryConstants.STATUS_PENDING_CONFIRM
                 && inquiry.getParseMode() == InquiryConstants.PARSE_MODE_AI && inquiry.getAiTaskId() != null) {
             AiParseOutputDTO output = parseOutput(aiTaskService.getById(inquiry.getAiTaskId()).getOutput());
             rows.addAll(draftRows(output, plateSlots(inquiry.getId(), 0L)));
             unparsed = output.getUnparsed();
+        } else if (inquiry.getSourceInquiryId() != null) {
+            rows.addAll(reorderRows(inquiry.getSourceInquiryId()));
         }
         DraftVO vo = new DraftVO();
         vo.setInquiry(toVos(List.of(inquiry)).get(0));
@@ -1880,6 +1898,59 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 .eq(InquiryItemDO::getCustomerInquiryId, inquiryId)
                 .isNull(InquiryItemDO::getDeletedAt)
                 .orderByAsc(InquiryItemDO::getLineNo));
+    }
+
+    /** 再下一单可用的状态：确认过型号（询价中、可报价、已报价、已成交、未成交、已取消） */
+    private static boolean reorderable(int status) {
+        return status >= InquiryConstants.STATUS_SOURCING && status <= InquiryConstants.STATUS_CANCELLED;
+    }
+
+    /** 再下一单的来源询盘：能查看、同一客户、确认过型号且有型号 */
+    private CustomerInquiryDO reorderSource(Long sourceId, Long customerId) {
+        CustomerInquiryDO source = getVisible(sourceId);
+        if (!Objects.equals(source.getCustomerId(), customerId)) {
+            throw new BizException("再下一单只能给来源询盘的客户");
+        }
+        if (!reorderable(source.getStatus())) {
+            throw new BizException(notConfirmable(source) + "，还没有确认型号，不能再下一单");
+        }
+        if (items(source.getId()).isEmpty()) {
+            throw new BizException("询盘 " + source.getInquiryCode() + " 没有型号，不能再下一单");
+        }
+        return source;
+    }
+
+    private static void requireNotReorder(CustomerInquiryDO inquiry) {
+        if (inquiry.getSourceInquiryId() != null) {
+            throw new BizException("再下一单的询盘没有原文可解析，请直接确认型号");
+        }
+    }
+
+    /** 再下一单确认页的预填行：来源询盘的有效型号按行号，真实型号优先，照常查询可复用的价格 */
+    private List<DraftRowVO> reorderRows(Long sourceId) {
+        List<DraftRowVO> rows = new ArrayList<>();
+        for (InquiryItemDO it : items(sourceId)) {
+            DraftRowVO row = new DraftRowVO();
+            String model = StringUtils.hasText(it.getActualModel()) ? it.getActualModel() : it.getConfirmedModel();
+            row.setBrand(it.getBrand());
+            row.setCategory(it.getCategory());
+            row.setCategoryId(it.getCategoryId());
+            row.setOriginalModel(model);
+            row.setConfirmedModel(model);
+            row.setOrderCode(it.getOrderCode());
+            row.setConfidence(InquiryConstants.CONFIDENCE_CONFIRMED);
+            row.setQuantity(it.getQuantity() == null || it.getQuantity() < 1 ? 1 : it.getQuantity());
+            row.setUnit(it.getUnit());
+            row.setDescription(it.getDescription());
+            row.setDescriptionEn(it.getDescriptionEn());
+            row.setLifecycle(it.getLifecycle() == null ? InquiryConstants.LIFECYCLE_UNKNOWN : it.getLifecycle());
+            row.setDifficulty(0);
+            row.setSearchKeywords(List.of());
+            row.setNameplateIds(List.of());
+            row.setMatch(priceHistoryService.match(row.getBrand(), row.getConfirmedModel()));
+            rows.add(row);
+        }
+        return rows;
     }
 
     private CustomerInquiryDO getVisible(Long id) {

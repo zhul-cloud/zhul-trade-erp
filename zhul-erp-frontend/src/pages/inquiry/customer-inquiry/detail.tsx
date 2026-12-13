@@ -14,6 +14,7 @@ import {
 import {
   ChevronRight,
   CircleAlert,
+  CopyPlus,
   CircleX,
   Ellipsis,
   FileText,
@@ -26,6 +27,7 @@ import React, { useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { ActualModelLine } from '@/components/DocFields/ActualModel';
+import SourceNos from '@/components/DocFields/SourceNos';
 import DocModelCell, {
   DocDescription,
   docModelColumn,
@@ -79,6 +81,7 @@ import {
   noStockText,
   PATHS,
   PRICE_SOURCE_HISTORY,
+  reorderable,
   STATUS,
 } from '../shared/constants';
 import { FileTile, useFilePreview } from '../shared/FilePreview';
@@ -96,6 +99,7 @@ import {
 import AppendModal from './AppendModal';
 import EditInquiryModal from './EditInquiryModal';
 import GoQuoteModal from './GoQuoteModal';
+import NewInquiryModal from './NewInquiryModal';
 import NameplateCard from './NameplateCard';
 import { ParseProgressCard } from './ParseProgress';
 import VerifyModal from './VerifyModal';
@@ -132,6 +136,8 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [goQuoteOpen, setGoQuoteOpen] = useState(false);
   const [appendOpen, setAppendOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  /** 再下一单（openspec feedback-1211） */
+  const [reorderOpen, setReorderOpen] = useState(false);
   const [quotations, setQuotations] = useState<QuotationListItem[]>();
   /** 报价单取失败：就地说明加重试，不当作「还没有报价单」（UI-139 第 6 批复审 C6） */
   const [quotationsError, setQuotationsError] = useState<string>();
@@ -790,15 +796,38 @@ const CustomerInquiryDetailPage: React.FC = () => {
             {` · ${inq.customerType === 2 ? '老客户' : '新客户'}`}
             {inq.ownerName ? ` · ${inq.ownerName}` : ''}
             {` · 创建于 ${formatDateTime(inq.createTime).slice(0, 16)}`}
+            {inq.sourceInquiryCode && (
+              <>
+                {' · '}
+                <SourceNos
+                  mode="inline"
+                  refs={[
+                    {
+                      no: inq.sourceInquiryCode,
+                      href: inq.sourceInquiryId
+                        ? `${PATHS.inquiries}/${inq.sourceInquiryId}`
+                        : undefined,
+                    },
+                  ]}
+                />
+              </>
+            )}
           </>
         }
         // 照原型 B1：文字按钮 →「更多」→ 主按钮；主按钮按询盘状态切换，同一时刻只有一个（UI-139 C8）
         extra={
           <>
+            {reorderable(inq.status) &&
+              textBtn(
+                '再下一单',
+                () => setReorderOpen(true),
+                <CopyPlus size={16} />,
+              )}
             {inq.status !== STATUS.CANCELLED &&
               !inq.migrated &&
               textBtn('编辑', () => setEditOpen(true), <Pencil size={16} />)}
             {inq.status === STATUS.PENDING_PARSE &&
+              !inq.sourceInquiryCode &&
               textBtn('手动录入', () =>
                 history.push(`${PATHS.inquiries}/${inquiryId}/confirm`),
               )}
@@ -867,7 +896,17 @@ const CustomerInquiryDetailPage: React.FC = () => {
                 />
               </Dropdown>
             )}
-            {inq.status === STATUS.PENDING_PARSE ? (
+            {inq.status === STATUS.PENDING_PARSE && inq.sourceInquiryCode ? (
+              // 再下一单的询盘没有原文可解析，直接确认型号
+              <Button
+                type="primary"
+                onClick={() =>
+                  history.push(`${PATHS.inquiries}/${inquiryId}/confirm`)
+                }
+              >
+                确认型号
+              </Button>
+            ) : inq.status === STATUS.PENDING_PARSE ? (
               <Button
                 type="primary"
                 disabled={busy}
@@ -1087,6 +1126,15 @@ const CustomerInquiryDetailPage: React.FC = () => {
           run={run}
         />
       )}
+      <NewInquiryModal
+        open={reorderOpen}
+        reorderFrom={inq}
+        onClose={() => setReorderOpen(false)}
+        onCreated={(created) => {
+          setReorderOpen(false);
+          history.push(`${PATHS.inquiries}/${created.id}/confirm`);
+        }}
+      />
       <EditInquiryModal
         detail={detail}
         open={editOpen}

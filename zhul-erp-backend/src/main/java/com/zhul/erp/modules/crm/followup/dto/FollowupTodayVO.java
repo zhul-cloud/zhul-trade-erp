@@ -28,6 +28,9 @@ public class FollowupTodayVO {
         private String bizGrade;
         private Integer potentialRating;
         private String ownerName;
+        /** 客户主联系人姓名、职位（取自客户档案，未填为空） */
+        private String contactName;
+        private String contactTitle;
         /** 名下到期单据中最大的逾期天数，0 为没有逾期 */
         private Integer overdueDays;
         private List<Board> boards = new ArrayList<>();

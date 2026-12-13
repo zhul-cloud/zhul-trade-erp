@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Lightbulb,
   User,
+  UserRound,
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { CountryText } from '@/components/CountryText';
@@ -293,6 +294,20 @@ const TodayCard: React.FC<{
             <CountryText value={c.country} />
           </span>
         )}
+        {contactText(c) && (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: 12,
+              color: palette.sub,
+            }}
+          >
+            <UserRound size={12} aria-label="主联系人" style={{ color: palette.mute }} />
+            {contactText(c)}
+          </span>
+        )}
         {c.ownerName && (
           <span style={{ fontSize: 12, color: palette.mute }}>
             · {c.ownerName}
@@ -354,6 +369,16 @@ const TodayCard: React.FC<{
       ))}
     </div>
   );
+};
+
+/** 主联系人「姓名（职位）」，没有职位只写姓名，没有姓名不显示（feedback-1211） */
+export const contactText = (
+  c: Pick<TodayCustomer, 'contactName' | 'contactTitle'>,
+) => {
+  const name = c.contactName?.trim();
+  if (!name) return undefined;
+  const title = c.contactTitle?.trim();
+  return title ? `${name}（${title}）` : name;
 };
 
 /** 勾选时带入的单据：这个客户全部到期单据 */

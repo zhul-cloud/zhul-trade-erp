@@ -13,11 +13,19 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import { PencilLine, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
+import {
+  ListChecks,
+  PencilLine,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
+import SourceNos from '@/components/DocFields/SourceNos';
 import { ellipsisRender } from '@/components/EllipsisText';
 import { hasFilter, tableEmpty } from '@/components/EmptyState';
 import { StatusSelect } from '@/components/FilterInputs';
@@ -390,6 +398,28 @@ const CustomerInquiryPage: React.FC = () => {
       ),
     },
     {
+      // 只有「再下一单」生成的询盘有来源单号，默认收在列设置里（openspec feedback-1211）
+      title: '来源单号',
+      dataIndex: 'sourceInquiryCode',
+      width: 160,
+      render: (v: string | undefined, r) => (
+        <SourceNos
+          refs={
+            v
+              ? [
+                  {
+                    no: v,
+                    href: r.sourceInquiryId
+                      ? `${PATHS.inquiries}/${r.sourceInquiryId}`
+                      : undefined,
+                  },
+                ]
+              : []
+          }
+        />
+      ),
+    },
+    {
       title: '状态',
       dataIndex: 'status',
       width: 120,
@@ -414,7 +444,8 @@ const CustomerInquiryPage: React.FC = () => {
       render: (_, r) => {
         if (r.status === STATUS.PARSE_FAILED)
           return sub('AI 没有返回结果', palette.redInk);
-        if (r.status === STATUS.PENDING_PARSE) return sub('等待解析或手动录入');
+        if (r.status === STATUS.PENDING_PARSE)
+          return sub(r.sourceInquiryCode ? '等待确认型号' : '等待解析或手动录入');
         if (r.status === STATUS.PARSING) return sub('解析完成后显示');
         if (r.status === STATUS.PENDING_CONFIRM)
           return sub('确认型号后开始询价');
@@ -535,6 +566,21 @@ const CustomerInquiryPage: React.FC = () => {
       fixed: 'right',
       render: (_, r) => {
         const busy = busyId === r.id;
+        // 再下一单的询盘没有原文可解析：只给「确认型号」
+        if (r.status === STATUS.PENDING_PARSE && r.sourceInquiryCode)
+          return (
+            <RowActions
+              inline={[
+                {
+                  key: 'confirm',
+                  label: '确认型号',
+                  icon: <ListChecks size={18} />,
+                  onClick: () =>
+                    history.push(`${PATHS.inquiries}/${r.id}/confirm`),
+                },
+              ]}
+            />
+          );
         if (
           r.status === STATUS.PENDING_PARSE ||
           r.status === STATUS.PARSE_FAILED
@@ -603,7 +649,16 @@ const CustomerInquiryPage: React.FC = () => {
     },
   ];
   const columnsSet = useColumnSettings('inquiry-customer-inquiry', columns, {
-    hidden: ['报价截止', '等级', '总数量', '品牌', '品类', '来源', '负责人'],
+    hidden: [
+      '来源单号',
+      '报价截止',
+      '等级',
+      '总数量',
+      '品牌',
+      '品类',
+      '来源',
+      '负责人',
+    ],
   });
 
   // 更多筛选里的等级、型号数、总数量也算条件，否则筛空时显示成首次使用的引导（UI-139 第 6 批）

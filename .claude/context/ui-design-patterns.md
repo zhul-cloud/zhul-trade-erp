@@ -873,7 +873,7 @@ JSX 里写成 `{/* lint-ui-ignore gradient: 两端同色，只是背景图上的
 
 ## 来源单号
 
-- 每张单据的上一张单据统一叫「来源单号」，上下游对应关系以 `openspec/specs/system/navigation`「来源单号」为准。询盘单没有来源单号；询盘的「来源」指渠道，不改名。
+- 每张单据的上一张单据统一叫「来源单号」，上下游对应关系以 `openspec/specs/system/navigation`「来源单号」为准。询盘单只有「再下一单」生成的才有来源单号（来源询盘），列表的「来源单号」列默认收在列设置里；询盘的「来源」指渠道，不改名（feedback-1211，2026-12-13）。
 - 用 `src/components/DocFields/SourceNos.tsx`：
   - 详情页说明行用 `mode="inline"`，写作「来源单号 A、B」，多个全部列出；
   - 列表里单独一列，标题「来源单号」，用 `mode="cell"`：一个显示单号，多个显示「A 等 N 个」，悬停列出全部；
