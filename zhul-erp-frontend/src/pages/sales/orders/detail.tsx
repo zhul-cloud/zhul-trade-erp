@@ -1564,6 +1564,9 @@ const OrderDetail: React.FC = () => {
                     slip &&
                       r.receivedAmount &&
                       `客户实付 ${formatAmount(r.receivedAmount, 'CNY')}`,
+                    slip &&
+                      r.slipFee &&
+                      `手续费 ${formatAmount(r.slipFee, r.slipFeeCurrency || cur)}`,
                     !slip &&
                       r.netAmountCny != null &&
                       (r.rateSource === 6

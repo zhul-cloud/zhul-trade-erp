@@ -14,8 +14,7 @@ export const forwarderSelectOptions = (
     label: `${f.name}${f.customerOwned && f.handoverMode === HANDOVER.PICKUP ? '（上门取件）' : ''}${f.id === currentId ? '（当前）' : ''}`,
     disabled: f.id === currentId,
   });
-  if (!forwarders.some((f) => f.customerOwned))
-    return forwarders.map(option);
+  if (!forwarders.some((f) => f.customerOwned)) return forwarders.map(option);
   return [
     {
       label: '客户指定',

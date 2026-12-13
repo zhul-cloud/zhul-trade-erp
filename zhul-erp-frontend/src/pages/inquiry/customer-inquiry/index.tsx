@@ -13,14 +13,7 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import {
-  ListChecks,
-  PencilLine,
-  Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
-} from 'lucide-react';
+import { PencilLine, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
@@ -445,7 +438,9 @@ const CustomerInquiryPage: React.FC = () => {
         if (r.status === STATUS.PARSE_FAILED)
           return sub('AI 没有返回结果', palette.redInk);
         if (r.status === STATUS.PENDING_PARSE)
-          return sub(r.sourceInquiryCode ? '等待确认型号' : '等待解析或手动录入');
+          return sub(
+            r.sourceInquiryCode ? '等待确认型号' : '等待解析或手动录入',
+          );
         if (r.status === STATUS.PARSING) return sub('解析完成后显示');
         if (r.status === STATUS.PENDING_CONFIRM)
           return sub('确认型号后开始询价');
@@ -566,19 +561,16 @@ const CustomerInquiryPage: React.FC = () => {
       fixed: 'right',
       render: (_, r) => {
         const busy = busyId === r.id;
-        // 再下一单的询盘没有原文可解析：只给「确认型号」
+        // 再下一单的询盘没有原文可解析：只给「去确认」，同待确认的行
         if (r.status === STATUS.PENDING_PARSE && r.sourceInquiryCode)
           return (
             <RowActions
-              inline={[
-                {
-                  key: 'confirm',
-                  label: '确认型号',
-                  icon: <ListChecks size={18} />,
-                  onClick: () =>
-                    history.push(`${PATHS.inquiries}/${r.id}/confirm`),
-                },
-              ]}
+              primary={{
+                key: 'confirm',
+                label: '去确认',
+                onClick: () =>
+                  history.push(`${PATHS.inquiries}/${r.id}/confirm`),
+              }}
             />
           );
         if (

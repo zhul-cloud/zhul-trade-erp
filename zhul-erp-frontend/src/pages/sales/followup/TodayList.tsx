@@ -304,7 +304,11 @@ const TodayCard: React.FC<{
               color: palette.sub,
             }}
           >
-            <UserRound size={12} aria-label="主联系人" style={{ color: palette.mute }} />
+            <UserRound
+              size={12}
+              aria-label="主联系人"
+              style={{ color: palette.mute }}
+            />
             {contactText(c)}
           </span>
         )}

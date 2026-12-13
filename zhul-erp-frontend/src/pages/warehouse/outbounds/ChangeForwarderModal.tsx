@@ -56,7 +56,9 @@ const ChangeForwarderModal: React.FC<{
     setBusy(true);
     try {
       await outboundApi.changeForwarder(ob.id, forwarderId, reason.trim());
-      message.success(mates.length ? '已改货代，合并打包组一起改了' : '已改货代');
+      message.success(
+        mates.length ? '已改货代，合并打包组一起改了' : '已改货代',
+      );
       onDone();
     } catch (e) {
       message.error(readBizError(e).message);

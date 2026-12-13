@@ -24,13 +24,13 @@ import {
 } from '@/components/DocFields/DocPage';
 import SourceNos, { hasSourceNo } from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
-import { ReasonButton } from '@/components/ReasonButton';
 import {
   type MoreAction,
   moreMenuItems,
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
+import { ReasonButton } from '@/components/ReasonButton';
 import {
   kg,
   LOGISTICS_PATHS,

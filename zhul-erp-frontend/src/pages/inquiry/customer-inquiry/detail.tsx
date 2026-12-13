@@ -14,8 +14,8 @@ import {
 import {
   ChevronRight,
   CircleAlert,
-  CopyPlus,
   CircleX,
+  CopyPlus,
   Ellipsis,
   FileText,
   Pencil,
@@ -27,13 +27,13 @@ import React, { useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CopyText } from '@/components/CopyText';
 import { ActualModelLine } from '@/components/DocFields/ActualModel';
-import SourceNos from '@/components/DocFields/SourceNos';
 import DocModelCell, {
   DocDescription,
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
+import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard, type DocNotes } from '@/components/DocFiles';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
@@ -99,8 +99,8 @@ import {
 import AppendModal from './AppendModal';
 import EditInquiryModal from './EditInquiryModal';
 import GoQuoteModal from './GoQuoteModal';
-import NewInquiryModal from './NewInquiryModal';
 import NameplateCard from './NameplateCard';
+import NewInquiryModal from './NewInquiryModal';
 import { ParseProgressCard } from './ParseProgress';
 import VerifyModal from './VerifyModal';
 
@@ -904,7 +904,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   history.push(`${PATHS.inquiries}/${inquiryId}/confirm`)
                 }
               >
-                确认型号
+                去确认型号
               </Button>
             ) : inq.status === STATUS.PENDING_PARSE ? (
               <Button

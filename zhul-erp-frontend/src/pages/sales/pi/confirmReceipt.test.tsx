@@ -94,13 +94,14 @@ it('默认带出待确认水单，结清时提交金额、日期、账户、水�
     receiptDate: dayjs().format('YYYY-MM-DD'),
     bankAccountId: 3,
     slipId: 7,
-    feeDiff: false,
+    feeAmount: undefined,
     paymentMethod: 'TT',
     note: undefined,
   });
 });
 
-it('差额在容差内可勾选记为手续费，勾选后随提交带上', async () => {
+/** feedback-1211：差额在上限内时一键把差额填为手续费，随提交带上手续费金额 */
+it('差额在上限内可一键填为手续费，结清并随提交带上', async () => {
   const confirm = jest.fn().mockResolvedValue({ receiptStatusName: '已到账' });
   await renderModal(confirm);
   await act(async () => {
@@ -111,14 +112,15 @@ it('差额在容差内可勾选记为手续费，勾选后随提交带上', asyn
   expect(screen.getByText(/本次到账后还差 USD 32\.00/)).toBeTruthy();
   await act(async () => {
     fireEvent.click(
-      screen.getByRole('checkbox', { name: /差额记为银行中转手续费/ }),
+      screen.getByRole('button', { name: /差额 USD 32\.00 填为手续费/ }),
     );
   });
+  expect(screen.getByText('本次到账后结清')).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /登\s*记/ }));
   });
   expect(confirm).toHaveBeenCalledWith(
-    expect.objectContaining({ amount: 500, feeDiff: true }),
+    expect.objectContaining({ amount: 500, feeAmount: 32 }),
   );
 });
 
@@ -146,7 +148,7 @@ it('多收时先确认，确认后再提交', async () => {
   );
 });
 
-it('没有到账金额时点登记在字段下方报错、不提交；差额超过容差时提示可记为手续费的上限', async () => {
+it('没有到账金额时点登记在字段下方报错、不提交；手续费超过上限时就地报错、不提交', async () => {
   const confirm = jest.fn();
   await renderModal(confirm);
   await act(async () => {
@@ -154,8 +156,24 @@ it('没有到账金额时点登记在字段下方报错、不提交；差额超�
       target: { value: '400' },
     });
   });
-  expect(screen.getByText(/差额不超过 USD 50\.00 时可记为手续费/)).toBeTruthy();
-  expect(screen.queryByRole('checkbox', { name: /差额记为/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /填为手续费/ })).toBeNull();
+  await act(async () => {
+    fireEvent.change(screen.getByRole('spinbutton', { name: '手续费' }), {
+      target: { value: '60' },
+    });
+  });
+  expect(
+    screen.getByText('手续费不能超过 USD 50.00（系统设置的上限）'),
+  ).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /登\s*记/ }));
+  });
+  expect(confirm).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.change(screen.getByRole('spinbutton', { name: '手续费' }), {
+      target: { value: '' },
+    });
+  });
   await act(async () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: '到账金额' }), {
       target: { value: '' },
