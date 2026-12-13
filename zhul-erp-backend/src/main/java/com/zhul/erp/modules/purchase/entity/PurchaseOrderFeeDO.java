@@ -19,6 +19,10 @@ public class PurchaseOrderFeeDO {
     private Integer tenantId;
     private Long poId;
     private String feeName;
+    /** 费用类型编码（字典 purchase_fee_type，openspec fee-type-dictionary） */
+    private String feeCode;
+    /** 中文名快照（系统内显示） */
+    private String feeLabel;
     /** 1-费用、2-优惠（金额为正数，合计里减去） */
     private Integer feeType;
     private BigDecimal amount;

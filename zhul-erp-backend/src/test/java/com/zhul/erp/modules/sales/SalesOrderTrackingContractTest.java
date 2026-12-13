@@ -256,7 +256,8 @@ class SalesOrderTrackingContractTest extends SalesContractSupport {
         assertEquals("部分到账", after.path("receiptStatusName").asText());
         assertEquals(2, after.path("fees").size());
         String log = jdbc.queryForObject("select content from sys_log where operation = '修改订单费用' order by id desc limit 1", String.class);
-        assertTrue(log.contains("业务员漏填银行费") && log.contains("Bank Charge"), log);
+        // 日志写费用中文名（BUS-114）
+        assertTrue(log.contains("业务员漏填银行费") && log.contains("银行手续费（Bank Charge） USD 20.00"), log);
 
         // 改少：多收
         edit.put("fees", List.of(Map.of("feeName", "Shipping Cost", "amount", "15")));

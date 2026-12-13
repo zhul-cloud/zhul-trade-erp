@@ -138,7 +138,10 @@ export interface QuotationItem {
 }
 
 export interface QuotationFee {
+  /** 对客名称（印在报价单上）；系统内显示 feeLabel */
   feeName: string;
+  feeCode?: string;
+  feeLabel?: string;
   amount: number;
   amountCny?: number;
 }
@@ -341,7 +344,13 @@ export interface SaveQuotation {
   validUntil?: string;
   remark?: string;
   items: SaveQuotationItem[];
-  fees: { feeName: string; amount: number }[];
+  fees: {
+    feeCode?: string;
+    feeLabel?: string;
+    feeName: string;
+    amount: number;
+    feeType?: number;
+  }[];
 }
 
 export interface PreviewResult {

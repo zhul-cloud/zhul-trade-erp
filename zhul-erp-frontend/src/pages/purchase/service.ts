@@ -416,7 +416,15 @@ export interface PurchaseOrder {
   editable: boolean;
   items: PoItem[];
   /** feeType：1-费用、2-优惠（金额为正数，合计里减去） */
-  fees: { id: number; feeName: string; feeType?: number; amount: number }[];
+  fees: {
+    id: number;
+    feeName: string;
+    /** 费用类型编码与中文名（字典 purchase_fee_type，BUS-114） */
+    feeCode?: string;
+    feeLabel?: string;
+    feeType?: number;
+    amount: number;
+  }[];
   /** 来源销售订单的备注（只含有备注的） */
   salesRemarks: {
     soId: number;
@@ -458,7 +466,13 @@ export interface SavePoBody {
   contractNo?: string;
   contractAmount?: number | null;
   items: { id: number; quantity: number; unitPrice?: number | null }[];
-  fees: { feeName: string; feeType: number; amount: number }[];
+  fees: {
+    feeCode: string;
+    /** 只有「其他费用」「其他优惠」传名称 */
+    feeName?: string;
+    feeType: number;
+    amount: number;
+  }[];
   expectedShipDate?: string | null;
 }
 

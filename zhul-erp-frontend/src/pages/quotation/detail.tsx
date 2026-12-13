@@ -76,6 +76,18 @@ import {
 } from '@/components/DocFiles';
 import { ellipsisRender } from '@/components/EllipsisText';
 import {
+  DICT_SALES_FEE_TYPE,
+  FeeName,
+  feeAmountsByName,
+  newSalesFeeRow,
+  type SalesFeeRow,
+  SalesFeeRows,
+  salesFeePayload,
+  salesFeeRowError,
+  toSalesFeeRow,
+  useFeeTypes,
+} from '@/components/FeeRows';
+import {
   CardTitle,
   HelpTip,
   PageHeader,
@@ -167,10 +179,8 @@ interface Draft {
   validUntil?: string;
   remark: string;
   items: SaveQuotationItem[];
-  fees: { key: number; feeName: string; amount: number | null }[];
+  fees: SalesFeeRow[];
 }
-
-let feeSeq = 0;
 
 const toDraft = (q: Quotation): Draft => ({
   currencyCode: q.currencyCode,
@@ -194,11 +204,7 @@ const toDraft = (q: Quotation): Draft => ({
     noStockReason: i.noStockReason || undefined,
     noStockNote: i.noStockNote ?? '',
   })),
-  fees: q.fees.map((f) => ({
-    key: ++feeSeq,
-    feeName: f.feeName,
-    amount: f.amount,
-  })),
+  fees: q.fees.map(toSalesFeeRow),
 });
 
 const toSave = (d: Draft): SaveQuotation => ({
@@ -208,9 +214,7 @@ const toSave = (d: Draft): SaveQuotation => ({
   validUntil: d.validUntil,
   remark: d.remark,
   items: d.items,
-  fees: d.fees
-    .filter((f) => f.feeName.trim())
-    .map((f) => ({ feeName: f.feeName.trim(), amount: f.amount ?? 0 })),
+  fees: d.fees.map((f) => ({ ...salesFeePayload(f), amount: f.amount ?? 0 })),
 });
 
 /** 无货行：询价结果无货且还没有填售价（填了售价就按正常报价） */
@@ -383,8 +387,8 @@ const diffQuotations = (base: Quotation, next: Quotation): DiffRow[] => {
         after: '—',
       });
   });
-  const baseFees = new Map(base.fees.map((f) => [f.feeName, f.amount]));
-  const nextFees = new Map(next.fees.map((f) => [f.feeName, f.amount]));
+  const baseFees = feeAmountsByName(base.fees);
+  const nextFees = feeAmountsByName(next.fees);
   for (const [name, amount] of nextFees) {
     const b = baseFees.get(name);
     if (b === undefined)
@@ -446,6 +450,9 @@ const QuotationDetail: React.FC = () => {
   const [saved, setSaved] = useState<string>('');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  /** 点过保存且费用行缺必填项时，在行下标出（BUS-114） */
+  const [feeErrors, setFeeErrors] = useState(false);
+  const salesFeeTypes = useFeeTypes(DICT_SALES_FEE_TYPE);
   const [previewOpen, setPreviewOpen] = useState(readPreviewPref);
   const [preview, setPreview] = useState<PreviewState>({});
   /** 窄版面的只读预览抽屉（R54） */
@@ -673,6 +680,11 @@ const QuotationDetail: React.FC = () => {
       if (r?.error) return `${itemById.get(d.id)?.model ?? ''}：${r.error}`;
       if (!d.quantity || d.quantity < 1)
         return `${itemById.get(d.id)?.model ?? ''}：数量需要是正整数`;
+    }
+    const feeErr = (draft?.fees ?? []).map(salesFeeRowError).find(Boolean);
+    if (feeErr) {
+      setFeeErrors(true);
+      return `费用：${feeErr}`;
     }
     return undefined;
   };
@@ -2307,12 +2319,7 @@ const QuotationDetail: React.FC = () => {
             type="button"
             className="zhul-link"
             style={{ marginLeft: 'auto' }}
-            onClick={() =>
-              setFees([
-                ...fees,
-                { key: ++feeSeq, feeName: 'Shipping Cost', amount: null },
-              ])
-            }
+            onClick={() => setFees([...fees, newSalesFeeRow(salesFeeTypes)])}
           >
             <Plus size="1em" /> 加费用行
           </button>
@@ -2332,67 +2339,31 @@ const QuotationDetail: React.FC = () => {
             : '没有费用'}
         </div>
       )}
-      {editable
-        ? fees.map((f) => (
-            <div
-              key={f.key}
-              style={{
-                display: 'flex',
-                gap: 12,
-                alignItems: 'center',
-                marginBottom: 8,
-              }}
-            >
-              <Input
-                style={{ flex: 1 }}
-                value={f.feeName}
-                maxLength={64}
-                placeholder="费用名称，如 Shipping Cost"
-                onChange={(e) =>
-                  setFees(
-                    fees.map((x) =>
-                      x.key === f.key ? { ...x, feeName: e.target.value } : x,
-                    ),
-                  )
-                }
-                aria-label="费用名称"
-              />
-              <InputNumber
-                style={{ width: 180 }}
-                prefix={currency}
-                min={0}
-                precision={2}
-                value={f.amount}
-                onChange={(v) =>
-                  setFees(
-                    fees.map((x) =>
-                      x.key === f.key ? { ...x, amount: v } : x,
-                    ),
-                  )
-                }
-                aria-label="费用金额"
-              />
-              <Button
-                type="text"
-                icon={<Trash2 size="1em" />}
-                aria-label="删除费用行"
-                onClick={() => setFees(fees.filter((x) => x.key !== f.key))}
-              />
-            </div>
-          ))
-        : q.fees.map((f) => (
-            <div
-              key={f.feeName}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                marginBottom: 6,
-              }}
-            >
-              <span>{f.feeName}</span>
-              <span style={num}>{formatAmount(f.amount, q.currencyCode)}</span>
-            </div>
-          ))}
+      {editable ? (
+        <SalesFeeRows
+          rows={fees}
+          onChange={setFees}
+          currency={currency}
+          docName="报价单"
+          showErrors={feeErrors}
+        />
+      ) : (
+        q.fees.map((f, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: 只读列表，顺序即版本里的行序
+            key={i}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 12,
+              marginBottom: 6,
+            }}
+          >
+            <FeeName fee={f} />
+            <span style={num}>{formatAmount(f.amount, q.currencyCode)}</span>
+          </div>
+        ))
+      )}
     </Card>
   );
 

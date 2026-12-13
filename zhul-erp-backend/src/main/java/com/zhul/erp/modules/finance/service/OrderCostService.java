@@ -49,6 +49,7 @@ import com.zhul.erp.modules.warehouse.repository.ReceivingDiscrepancyMapper;
 import com.zhul.erp.modules.warehouse.support.ReceivingQty;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -383,8 +384,7 @@ public class OrderCostService {
                         .in(SalesOrderFeeDO::getSoId, soIds)
                         .eq(SalesOrderFeeDO::getFeeType, SalesConstants.FEE_NORMAL)
                         .isNull(SalesOrderFeeDO::getDeletedAt))
-                .stream().filter(f -> f.getFeeName() != null && FREIGHT_FEE.matcher(f.getFeeName()).find()
-                        && nz(f.getAmountCny()).signum() > 0)
+                .stream().filter(f -> freight(f) && nz(f.getAmountCny()).signum() > 0)
                 .collect(Collectors.groupingBy(SalesOrderFeeDO::getSoId));
         // 已出运数量（出运单口径）：估算运费，也用于成本明细的「已出运」列（老出运没有库存结转，audit BUS-099）
         Map<Long, Integer> shippedOut = shippedQty(itemIds);
@@ -507,10 +507,18 @@ public class OrderCostService {
         return out;
     }
 
+    /** 运费行：按费用类型（BUS-114）；没有类型的老数据按名称判断 */
+    private static boolean freight(SalesOrderFeeDO f) {
+        if (StringUtils.hasText(f.getFeeCode())) {
+            return com.zhul.erp.modules.system.service.FeeTypeResolver.SHIPPING.equals(f.getFeeCode());
+        }
+        return f.getFeeName() != null && FREIGHT_FEE.matcher(f.getFeeName()).find();
+    }
+
     /** 预计国际运费的来源说明：订单运费、按行金额分到这一行、还没出运的数量（原型 32-11-25反馈 Y1） */
     private static void estimateSources(OrderCostVO vo, SalesOrderDO o, List<SalesOrderFeeDO> fees,
                                         Map<Long, OrderCostCalc.FreightLine> lines) {
-        String feeText = fees.stream().map(f -> f.getFeeName() + " "
+        String feeText = fees.stream().map(f -> (StringUtils.hasText(f.getFeeLabel()) ? f.getFeeLabel() : f.getFeeName()) + " "
                 + MoneyText.of(o.getCurrencyCode(), nz(f.getAmount()))).collect(Collectors.joining("、"));
         BigDecimal feeCny = OrderCostCalc.money(sum(fees.stream().map(SalesOrderFeeDO::getAmountCny)));
         for (OrderCostVO.Line l : vo.getLines()) {

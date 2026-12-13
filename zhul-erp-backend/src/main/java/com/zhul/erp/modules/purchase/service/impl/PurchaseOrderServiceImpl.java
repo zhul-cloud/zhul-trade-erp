@@ -60,6 +60,7 @@ import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.system.constants.DocumentType;
 import com.zhul.erp.modules.system.service.DocumentNumberService;
 import com.zhul.erp.modules.system.service.ExchangeRateService;
+import com.zhul.erp.modules.system.service.FeeTypeResolver;
 import com.zhul.erp.modules.system.service.LogService;
 import com.zhul.erp.modules.warehouse.constants.WarehouseConstants;
 import com.zhul.erp.modules.warehouse.support.ShipProgress;
@@ -145,6 +146,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final AttachmentService attachmentService;
     private final SalesOrderItemMapper soItemMapper;
     private final PurchaseReturnMapper purchaseReturnMapper;
+    private final FeeTypeResolver feeTypes;
 
     /** 付款状态筛选（固定 SQL，拼在 purchase_order 的查询上） */
     private static final Map<String, String> PAY_CONDITIONS = Map.of(
@@ -575,6 +577,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             PurchaseOrderVO.Fee x = new PurchaseOrderVO.Fee();
             x.setId(f.getId());
             x.setFeeName(f.getFeeName());
+            x.setFeeCode(f.getFeeCode());
+            x.setFeeLabel(f.getFeeLabel());
             x.setFeeType(f.getFeeType());
             x.setAmount(f.getAmount());
             return x;
@@ -730,14 +734,19 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             f.setDeletedAt(LocalDateTime.now());
             feeMapper.updateById(f);
         });
+        // 原有的类型：已停用也照常能保存（BUS-114）
+        java.util.Set<String> keptCodes = oldFees.stream().map(PurchaseOrderFeeDO::getFeeCode).collect(java.util.stream.Collectors.toSet());
         List<String> newFeeText = new ArrayList<>();
         int sort = 1;
         for (SavePurchaseOrderRequest.Fee f : req.getFees() == null ? List.<SavePurchaseOrderRequest.Fee>of() : req.getFees()) {
             PurchaseOrderFeeDO x = new PurchaseOrderFeeDO();
             x.setTenantId(p.getTenantId());
             x.setPoId(id);
-            x.setFeeName(f.getFeeName().trim());
-            x.setFeeType(f.getFeeType() == null ? PurchaseConstants.FEE_CHARGE : f.getFeeType());
+            FeeTypeResolver.Purchase type = feeTypes.purchase(f.getFeeCode(), f.getFeeName(), f.getFeeType(), keptCodes);
+            x.setFeeName(type.name());
+            x.setFeeCode(type.code());
+            x.setFeeLabel(type.label());
+            x.setFeeType(type.direction());
             x.setAmount(PurchaseCalc.money(f.getAmount()));
             x.setSortOrder(sort++);
             feeMapper.insert(x);
@@ -898,7 +907,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     /** 操作日志里的费用行：优惠前加「优惠」 */
     private static String feeText(PurchaseOrderFeeDO f) {
-        return (Objects.equals(f.getFeeType(), PurchaseConstants.FEE_DISCOUNT) ? "优惠 " : "") + f.getFeeName() + " " + f.getAmount();
+        String name = StringUtils.hasText(f.getFeeLabel()) ? f.getFeeLabel() : f.getFeeName();
+        return (Objects.equals(f.getFeeType(), PurchaseConstants.FEE_DISCOUNT) ? "优惠 " : "") + name + " " + f.getAmount();
     }
 
     /**
@@ -918,10 +928,21 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BizException("只有已下单的采购订单可以登记优惠");
         }
         String feeName = name == null || name.isBlank() ? "平台优惠" : name.trim();
+        // 付款弹窗填的是名称：按名称归类（BUS-114），名称原样保留
+        String shortName = feeName.length() > 32 ? feeName.substring(0, 32) : feeName;
+        FeeTypeResolver.Purchase type;
+        try {
+            type = feeTypes.purchase(FeeTypeResolver.inferPurchase(feeName, FeeTypeResolver.DISCOUNT), shortName, FeeTypeResolver.DISCOUNT);
+        } catch (BizException e) {
+            // 推断出的类型被停用：归「其他优惠」（不能停用），付款登记不因字典设置失败
+            type = feeTypes.purchase(FeeTypeResolver.OTHER_DISCOUNT, shortName, FeeTypeResolver.DISCOUNT);
+        }
         PurchaseOrderFeeDO x = new PurchaseOrderFeeDO();
         x.setTenantId(p.getTenantId());
         x.setPoId(poId);
         x.setFeeName(feeName);
+        x.setFeeCode(type.code());
+        x.setFeeLabel(type.label());
         x.setFeeType(PurchaseConstants.FEE_DISCOUNT);
         x.setAmount(PurchaseCalc.money(amount));
         x.setSortOrder(drafts.fees(poId).size() + 1);

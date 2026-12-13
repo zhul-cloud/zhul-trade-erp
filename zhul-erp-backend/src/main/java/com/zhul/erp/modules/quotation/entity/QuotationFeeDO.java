@@ -22,6 +22,10 @@ public class QuotationFeeDO {
     /** 1-当前版本 */
     private Integer isCurrent;
     private String feeName;
+    /** 费用类型编码（字典 sales_fee_type，openspec fee-type-dictionary）；代收款行为空 */
+    private String feeCode;
+    /** 中文名快照（系统内显示）；feeName 为对客名称 */
+    private String feeLabel;
     private BigDecimal amount;
     private BigDecimal amountCny;
     private Integer sortOrder;
