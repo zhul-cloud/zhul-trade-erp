@@ -82,7 +82,7 @@ import {
 import {
   DICT_SALES_FEE_TYPE,
   FeeName,
-  feeLabelOf,
+  feeAmountsByName,
   newSalesFeeRow,
   type SalesFeeRow,
   SalesFeeRows,
@@ -333,8 +333,8 @@ const diffVersions = (
       });
     }
   }
-  const baseFees = new Map(base.fees.map((f) => [feeLabelOf(f), f.amount]));
-  const nextFees = new Map(next.fees.map((f) => [feeLabelOf(f), f.amount]));
+  const baseFees = feeAmountsByName(base.fees);
+  const nextFees = feeAmountsByName(next.fees);
   for (const [name, amount] of nextFees) {
     const b = baseFees.get(name);
     if (b === undefined)
@@ -2169,9 +2169,10 @@ const PiDetail: React.FC = () => {
       {v.fees.length === 0 && v.discountAmount === 0 && (
         <div style={{ color: palette.mute, fontSize: 13 }}>没有费用与折扣</div>
       )}
-      {v.fees.map((f) => (
+      {v.fees.map((f, i) => (
         <Row
-          key={`${f.feeCode}-${f.feeName}`}
+          // biome-ignore lint/suspicious/noArrayIndexKey: 只读列表，顺序即版本里的行序
+          key={i}
           label={
             f.feeType === FEE_COLLECTION ? (
               <FeeName

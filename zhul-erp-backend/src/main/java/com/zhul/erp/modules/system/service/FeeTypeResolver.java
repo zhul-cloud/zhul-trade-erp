@@ -45,6 +45,10 @@ public class FeeTypeResolver {
 
     private static final int LABEL_MAX = 32;
 
+    /** 运费写法：与 OrderCostService 原来按名称识别运费的规则一致 */
+    private static final java.util.regex.Pattern FREIGHT =
+            java.util.regex.Pattern.compile("shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)");
+
     private final DictItemMapper dictItemMapper;
 
     /** 销售费用行：code 类型编码，label 中文名（只有「其他」用），name 对客名称 */
@@ -56,6 +60,13 @@ public class FeeTypeResolver {
     }
 
     public Sales sales(String code, String label, String name) {
+        return sales(code, label, name, Set.of());
+    }
+
+    /**
+     * kept：这张单据上已有的类型编码。已停用的类型不能新选，但单据上原有的行照常能保存（spec「停用已用过的类型」）。
+     */
+    public Sales sales(String code, String label, String name, Set<String> kept) {
         String customer = trim(name);
         if (!StringUtils.hasText(code)) {
             // 兼容旧调用方：没传类型时按历史归类规则推断（下一个版本改成必填）
@@ -63,10 +74,10 @@ public class FeeTypeResolver {
             log.warn("费用行没有传类型编码，按名称推断为 {}，name={}", inferred, customer);
             code = inferred;
             if (OTHER.equals(inferred)) {
-                label = customer;
+                label = cut(customer);
             }
         }
-        DictItemDO item = require(SALES, code);
+        DictItemDO item = require(SALES, code, kept);
         if (!StringUtils.hasText(customer)) {
             customer = trim(item.getItemNameEn());
         }
@@ -87,13 +98,21 @@ public class FeeTypeResolver {
     }
 
     public Purchase purchase(String code, String name, Integer legacyType) {
+        return purchase(code, name, legacyType, Set.of());
+    }
+
+    /** kept 同 {@link #sales(String, String, String, Set)} */
+    public Purchase purchase(String code, String name, Integer legacyType, Set<String> kept) {
         String text = trim(name);
         if (!StringUtils.hasText(code)) {
             String inferred = inferPurchase(text, legacyType == null ? CHARGE : legacyType);
             log.warn("采购费用行没有传类型编码，按名称推断为 {}，name={}", inferred, text);
             code = inferred;
+            if (OTHER_CODES.contains(inferred)) {
+                text = cut(text);
+            }
         }
-        DictItemDO item = require(PURCHASE, code);
+        DictItemDO item = require(PURCHASE, code, kept);
         int direction = direction(item);
         String cn = OTHER_CODES.contains(item.getItemCode()) ? requireLabel(text) : item.getItemName();
         return new Purchase(item.getItemCode(), cn, cn, direction);
@@ -111,10 +130,13 @@ public class FeeTypeResolver {
         throw new BizException("费用类型「" + item.getItemName() + "」没有设置方向，请在字典管理里设置");
     }
 
-    /** 销售侧历史归类：去首尾空格、不分大小写，含 shipping 或等于 dhl 归运费，含 bank 归银行手续费，其余归其他 */
+    /**
+     * 销售侧历史归类（与迁移 V1.5.88、订单成本识别运费的规则一致）：不分大小写，含 shipping、freight、运费，
+     * 或单词 dhl、fedex、ups 的归运费；含 bank 归银行手续费；其余归其他
+     */
     public static String inferSales(String name) {
         String n = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
-        if (n.contains("shipping") || n.equals("dhl")) {
+        if (FREIGHT.matcher(n).find()) {
             return SHIPPING;
         }
         if (n.contains("bank")) {
@@ -144,18 +166,27 @@ public class FeeTypeResolver {
         return OTHER_DISCOUNT;
     }
 
-    private DictItemDO require(String dictType, String code) {
-        DictItemDO item = find(dictType, code);
-        if (item == null) {
-            throw new BizException("费用类型「" + code + "」不存在或已停用，请重新选择");
+    private DictItemDO require(String dictType, String code, Set<String> kept) {
+        DictItemDO item = find(dictType, code, true);
+        if (item != null) {
+            return item;
         }
-        return item;
+        DictItemDO any = find(dictType, code, false);
+        if (any != null && kept.contains(any.getItemCode())) {
+            return any;
+        }
+        throw new BizException(any != null ? "费用类型「" + any.getItemName() + "」已停用，请重新选择"
+                : "费用类型「" + code + "」不存在，请重新选择");
     }
 
     private DictItemDO find(String dictType, String code) {
+        return find(dictType, code, true);
+    }
+
+    private DictItemDO find(String dictType, String code, boolean enabledOnly) {
         LambdaQueryWrapper<DictItemDO> w = new LambdaQueryWrapper<DictItemDO>()
                 .eq(DictItemDO::getDictType, dictType).eq(DictItemDO::getItemCode, code.trim())
-                .eq(DictItemDO::getStatus, 1).isNull(DictItemDO::getDeletedAt)
+                .eq(enabledOnly, DictItemDO::getStatus, 1).isNull(DictItemDO::getDeletedAt)
                 // 本公司的项优先于平台内置项
                 .orderByDesc(DictItemDO::getTenantId).last("LIMIT 1");
         Integer tenantId = TenantContext.getTenantId();
@@ -174,6 +205,11 @@ public class FeeTypeResolver {
             throw new BizException("费用名称不能超过 " + LABEL_MAX + " 个字");
         }
         return v;
+    }
+
+    /** 系统推断出的「其他」中文名：超过 32 字截断（人填的名称超长时报错，不截断） */
+    private static String cut(String s) {
+        return s.length() > LABEL_MAX ? s.substring(0, LABEL_MAX) : s;
     }
 
     private static String trim(String s) {

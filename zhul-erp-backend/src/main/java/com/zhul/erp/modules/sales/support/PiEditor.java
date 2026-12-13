@@ -78,6 +78,9 @@ public class PiEditor {
             if (req.getFees().size() > MAX_FEES) {
                 throw new BizException("费用行最多 " + MAX_FEES + " 行");
             }
+            // 这个版本原有的类型：已停用也照常能保存
+            java.util.Set<String> kept = store.fees(v.getId()).stream().map(PiFeeDO::getFeeCode)
+                    .collect(java.util.stream.Collectors.toSet());
             for (SavePiRequest.Fee f : req.getFees()) {
                 if (f.getAmount().signum() < 0) {
                     throw new BizException("费用金额不能为负，优惠请用整单折扣");
@@ -99,7 +102,7 @@ public class PiEditor {
                     fee.setFeeCode("");
                     fee.setFeeLabel("");
                 } else {
-                    FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName());
+                    FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName(), kept);
                     fee.setFeeName(type.name());
                     fee.setFeeCode(type.code());
                     fee.setFeeLabel(type.label());

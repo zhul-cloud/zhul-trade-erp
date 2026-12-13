@@ -83,7 +83,7 @@ class FeeTypeDictionaryContractTest extends SalesContractSupport {
         body.put("fees", List.of(fee("OTHER", " ", "Packing Charge", "20")));
         assertEquals("请填写费用名称", fail(savePi(id, body)).path("message").asText());
         body.put("fees", List.of(fee("NOPE", null, "X", "20")));
-        assertTrue(fail(savePi(id, body)).path("message").asText().contains("不存在或已停用"));
+        assertEquals("费用类型「NOPE」不存在，请重新选择", fail(savePi(id, body)).path("message").asText());
 
         body.put("fees", List.of(fee("SHIPPING", null, "Shipping Cost by DHL", "85"), fee("OTHER", "包装费", "Packing Charge", "20"),
                 collection("Other Charges", "50")));
@@ -91,6 +91,20 @@ class FeeTypeDictionaryContractTest extends SalesContractSupport {
         fee(saved.get(0), "SHIPPING", "运费", "Shipping Cost by DHL");
         fee(saved.get(1), "OTHER", "包装费", "Packing Charge");
         fee(saved.get(2), "", "", "Other Charges");
+
+        // 运费类型停用后：这张 PI 原有的运费行照常能保存；没有用过的单据不能再选（spec「费用类型的维护限制」）
+        jdbc.update("update dict_item set status = 0 where dict_type = 'sales_fee_type' and item_code = 'SHIPPING'");
+        try {
+            ok(savePi(id, body));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("customerId", c);
+            m.put("currencyCode", "USD");
+            m.put("items", List.of(Map.of("productId", manualProduct("FEE-OFF"), "quantity", 1, "unitPrice", "100", "costPrice", "300")));
+            m.put("fees", List.of(fee("SHIPPING", null, null, "40")));
+            assertEquals("费用类型「运费」已停用，请重新选择", fail(call(json(post(SO), write(m)), admin)).path("message").asText());
+        } finally {
+            jdbc.update("update dict_item set status = 1 where dict_type = 'sales_fee_type' and item_code = 'SHIPPING'");
+        }
 
         ok(send(id));
         ok(uploadSlip(id, "1155.00", LocalDate.now().toString(), admin));
@@ -130,7 +144,8 @@ class FeeTypeDictionaryContractTest extends SalesContractSupport {
         edit.put("expectedTotal", "170");
         ok(call(json(put(SO + "/" + so.path("id").asLong() + "/fees"), write(edit)), admin));
         String log = jdbc.queryForObject("select content from sys_log where operation = '修改订单费用' order by id desc limit 1", String.class);
-        assertTrue(log.contains("银行手续费 USD 35.00") && log.contains("运费 USD 40.00"), log);
+        // 日志写中文名，对客名称不同时括号带上（只改对客名称也算修改）
+        assertTrue(log.contains("银行手续费（Bank Charge） USD 35.00") && log.contains("运费（Shipping Cost） USD 40.00"), log);
     }
 
     @Test
@@ -218,7 +233,8 @@ class FeeTypeDictionaryContractTest extends SalesContractSupport {
     /** 迁移 V1.5.88 的回填 SQL（spec「历史费用行归类」的场景） */
     @Test
     void backfillRules() throws Exception {
-        String[][] sales = {{"Shipping Cost by DHL", "SHIPPING", "运费"}, {" dhl ", "SHIPPING", "运费"},
+        String[][] sales = {{"Shipping Cost by DHL", "SHIPPING", "运费"}, {" dhl ", "SHIPPING", "运费"}, {"Air Freight", "SHIPPING", "运费"},
+                {"DHL Express", "SHIPPING", "运费"}, {"国际运费", "SHIPPING", "运费"}, {"Groups fee", "OTHER", "Groups fee"},
                 {"TT bank charge / alibaba link(3%)", "BANK_CHARGE", "银行手续费"}, {"Packing Fee", "OTHER", "Packing Fee"}};
         for (String[] s : sales) {
             jdbc.update("insert into quotation_fee (tenant_id, quotation_id, fee_name, amount, sort_order) values (0, 0, ?, 1, 1)", s[0]);

@@ -49,26 +49,27 @@ WHERE t.`tenant_id` = 0
   AND NOT EXISTS (SELECT 1 FROM `dict_item` i WHERE i.`dict_type_id` = t.`id` AND i.`item_code` = v.code);
 
 -- ---------------------------------------------------------------- 历史费用行归类（spec「历史费用行归类」）
--- 销售侧：去首尾空格、不分大小写，含 shipping 或等于 dhl 归运费，含 bank 归银行手续费，其余归其他（中文名取原名称）；代收款行不归类
+-- 销售侧：不分大小写，含 shipping、freight、运费或单词 dhl、fedex、ups 的归运费（与订单成本原来识别运费的规则一致），
+-- 含 bank 归银行手续费，其余归其他（中文名取原名称）；代收款行不归类
 
 UPDATE `quotation_fee`
-SET `fee_code`  = CASE WHEN LOWER(TRIM(`fee_name`)) LIKE '%shipping%' OR LOWER(TRIM(`fee_name`)) = 'dhl' THEN 'SHIPPING'
+SET `fee_code`  = CASE WHEN LOWER(`fee_name`) REGEXP 'shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)' THEN 'SHIPPING'
                        WHEN LOWER(`fee_name`) LIKE '%bank%' THEN 'BANK_CHARGE' ELSE 'OTHER' END,
-    `fee_label` = CASE WHEN LOWER(TRIM(`fee_name`)) LIKE '%shipping%' OR LOWER(TRIM(`fee_name`)) = 'dhl' THEN '运费'
+    `fee_label` = CASE WHEN LOWER(`fee_name`) REGEXP 'shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)' THEN '运费'
                        WHEN LOWER(`fee_name`) LIKE '%bank%' THEN '银行手续费' ELSE LEFT(TRIM(`fee_name`), 32) END
 WHERE `fee_code` = '';
 
 UPDATE `proforma_invoice_fee`
-SET `fee_code`  = CASE WHEN LOWER(TRIM(`fee_name`)) LIKE '%shipping%' OR LOWER(TRIM(`fee_name`)) = 'dhl' THEN 'SHIPPING'
+SET `fee_code`  = CASE WHEN LOWER(`fee_name`) REGEXP 'shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)' THEN 'SHIPPING'
                        WHEN LOWER(`fee_name`) LIKE '%bank%' THEN 'BANK_CHARGE' ELSE 'OTHER' END,
-    `fee_label` = CASE WHEN LOWER(TRIM(`fee_name`)) LIKE '%shipping%' OR LOWER(TRIM(`fee_name`)) = 'dhl' THEN '运费'
+    `fee_label` = CASE WHEN LOWER(`fee_name`) REGEXP 'shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)' THEN '运费'
                        WHEN LOWER(`fee_name`) LIKE '%bank%' THEN '银行手续费' ELSE LEFT(TRIM(`fee_name`), 32) END
 WHERE `fee_code` = '' AND `fee_type` = 1;
 
 UPDATE `sales_order_fee`
-SET `fee_code`  = CASE WHEN LOWER(TRIM(`fee_name`)) LIKE '%shipping%' OR LOWER(TRIM(`fee_name`)) = 'dhl' THEN 'SHIPPING'
+SET `fee_code`  = CASE WHEN LOWER(`fee_name`) REGEXP 'shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)' THEN 'SHIPPING'
                        WHEN LOWER(`fee_name`) LIKE '%bank%' THEN 'BANK_CHARGE' ELSE 'OTHER' END,
-    `fee_label` = CASE WHEN LOWER(TRIM(`fee_name`)) LIKE '%shipping%' OR LOWER(TRIM(`fee_name`)) = 'dhl' THEN '运费'
+    `fee_label` = CASE WHEN LOWER(`fee_name`) REGEXP 'shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)' THEN '运费'
                        WHEN LOWER(`fee_name`) LIKE '%bank%' THEN '银行手续费' ELSE LEFT(TRIM(`fee_name`), 32) END
 WHERE `fee_code` = '' AND `fee_type` = 1;
 

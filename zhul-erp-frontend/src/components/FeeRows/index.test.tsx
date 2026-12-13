@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import {
+  feeAmountsByName,
   feeLabelOf,
   newSalesFeeRow,
   type SalesFeeRow,
@@ -119,5 +120,20 @@ describe('费用行（BUS-114）', () => {
     });
     expect(screen.queryByText('请填写费用名称')).toBeNull();
     expect(screen.getByText('印在 PI 上', { exact: false })).toBeTruthy();
+  });
+
+  it('版本对比：同类型多行分开，只改对客名称也看得出', () => {
+    const m = feeAmountsByName([
+      { feeLabel: '运费', feeName: 'Shipping Cost', amount: 10 },
+      { feeLabel: '运费', feeName: 'Shipping Cost', amount: 20 },
+      { feeLabel: '运费', feeName: 'Freight', amount: 5 },
+      { feeLabel: '', feeName: 'Other Charges', amount: 50 },
+    ]);
+    expect([...m.entries()]).toEqual([
+      ['运费（Shipping Cost）', 10],
+      ['运费（Shipping Cost） #2', 20],
+      ['运费（Freight）', 5],
+      ['Other Charges', 50],
+    ]);
   });
 });

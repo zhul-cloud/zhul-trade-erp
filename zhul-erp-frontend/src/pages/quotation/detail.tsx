@@ -78,7 +78,7 @@ import { ellipsisRender } from '@/components/EllipsisText';
 import {
   DICT_SALES_FEE_TYPE,
   FeeName,
-  feeLabelOf,
+  feeAmountsByName,
   newSalesFeeRow,
   type SalesFeeRow,
   SalesFeeRows,
@@ -387,8 +387,8 @@ const diffQuotations = (base: Quotation, next: Quotation): DiffRow[] => {
         after: '—',
       });
   });
-  const baseFees = new Map(base.fees.map((f) => [feeLabelOf(f), f.amount]));
-  const nextFees = new Map(next.fees.map((f) => [feeLabelOf(f), f.amount]));
+  const baseFees = feeAmountsByName(base.fees);
+  const nextFees = feeAmountsByName(next.fees);
   for (const [name, amount] of nextFees) {
     const b = baseFees.get(name);
     if (b === undefined)
@@ -2348,9 +2348,10 @@ const QuotationDetail: React.FC = () => {
           showErrors={feeErrors}
         />
       ) : (
-        q.fees.map((f) => (
+        q.fees.map((f, i) => (
           <div
-            key={`${f.feeCode}-${f.feeName}`}
+            // biome-ignore lint/suspicious/noArrayIndexKey: 只读列表，顺序即版本里的行序
+            key={i}
             style={{
               display: 'flex',
               justifyContent: 'space-between',

@@ -666,7 +666,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             total = total.add(x.getAmount());
             rows.add(x);
         }
-        List<SalesOrderFeeDO> feeRows = feeRows(tenant, req.getFees(), rate);
+        List<SalesOrderFeeDO> feeRows = feeRows(tenant, req.getFees(), rate, java.util.Set.of());
         BigDecimal feeTotal = feeRows.stream().map(SalesOrderFeeDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         o.setFeeAmount(feeTotal);
         o.setItemAmount(total);
@@ -895,7 +895,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             f.setDeletedAt(now);
             orderFeeMapper.updateById(f);
         }
-        List<SalesOrderFeeDO> feeRows = feeRows(o.getTenantId(), req.getFees(), rate);
+        List<SalesOrderFeeDO> feeRows = feeRows(o.getTenantId(), req.getFees(), rate, orderFeeCodes(o.getId()));
         feeRows.forEach(f -> {
             f.setSoId(o.getId());
             orderFeeMapper.insert(f);
@@ -924,7 +924,15 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     /** 手动订单的费用行：普通费用，按费用类型字典解析名称（BUS-114），人民币 = 原币 × 订单汇率（HALF_UP 两位小数） */
-    private List<SalesOrderFeeDO> feeRows(int tenant, List<com.zhul.erp.modules.sales.dto.OrderFeeLine> fees, BigDecimal rate) {
+    /** 订单原有费用行的类型：已停用也照常能保存（BUS-114） */
+    private java.util.Set<String> orderFeeCodes(Long soId) {
+        return orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>().eq(SalesOrderFeeDO::getSoId, soId)
+                        .isNull(SalesOrderFeeDO::getDeletedAt)).stream().map(SalesOrderFeeDO::getFeeCode)
+                .collect(Collectors.toSet());
+    }
+
+    private List<SalesOrderFeeDO> feeRows(int tenant, List<com.zhul.erp.modules.sales.dto.OrderFeeLine> fees, BigDecimal rate,
+                                          java.util.Set<String> kept) {
         List<SalesOrderFeeDO> rows = new ArrayList<>(10);
         if (fees == null) {
             return rows;
@@ -940,7 +948,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             }
             SalesOrderFeeDO x = new SalesOrderFeeDO();
             x.setTenantId(tenant);
-            com.zhul.erp.modules.system.service.FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName());
+            com.zhul.erp.modules.system.service.FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName(), kept);
             x.setFeeName(type.name());
             x.setFeeCode(type.code());
             x.setFeeLabel(type.label());
@@ -997,7 +1005,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 .eq(SalesOrderFeeDO::getSoId, id)
                 .eq(SalesOrderFeeDO::getFeeType, SalesConstants.FEE_COLLECTION)
                 .isNull(SalesOrderFeeDO::getDeletedAt));
-        List<SalesOrderFeeDO> rows = feeRows(o.getTenantId(), req.getFees(), o.getExchangeRate());
+        List<SalesOrderFeeDO> rows = feeRows(o.getTenantId(), req.getFees(), o.getExchangeRate(), orderFeeCodes(id));
         // 费用订单没有型号行，删光费用就成了永远不会完成的 0 元订单（audit BUS-069）
         if (rows.isEmpty() && Objects.equals(o.getSource(), SalesConstants.SO_FEE)) {
             throw new BizException("费用订单至少要保留一行费用，不需要了请取消订单");
@@ -1057,8 +1065,14 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         return detail(id);
     }
 
+    /** 日志里的费用名：中文名，对客名称不同时括号带上（改对客名称也算修改） */
+    private static String feeText(SalesOrderFeeDO f) {
+        String label = StringUtils.hasText(f.getFeeLabel()) ? f.getFeeLabel() : f.getFeeName();
+        return label.equals(f.getFeeName()) ? label : label + "（" + f.getFeeName() + "）";
+    }
+
     private static String feesText(String currency, List<SalesOrderFeeDO> fees) {
-        return fees.isEmpty() ? "无" : fees.stream().map(f -> (StringUtils.hasText(f.getFeeLabel()) ? f.getFeeLabel() : f.getFeeName()) + " " + currency + " " + f.getAmount().setScale(2, RoundingMode.HALF_UP))
+        return fees.isEmpty() ? "无" : fees.stream().map(f -> feeText(f) + " " + currency + " " + f.getAmount().setScale(2, RoundingMode.HALF_UP))
                 .collect(Collectors.joining("、"));
     }
 
@@ -1858,7 +1872,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         requireDueNotBeforeSales(req.getPaymentDueDate(), salesDate);
         String currency = origin.getCurrencyCode();
         BigDecimal rate = exchangeRateService.require(currency).rate();
-        List<SalesOrderFeeDO> feeRows = feeRows(tenant, req.getFees(), rate);
+        List<SalesOrderFeeDO> feeRows = feeRows(tenant, req.getFees(), rate, java.util.Set.of());
         if (feeRows.isEmpty()) {
             throw new BizException("请至少添加一行费用");
         }

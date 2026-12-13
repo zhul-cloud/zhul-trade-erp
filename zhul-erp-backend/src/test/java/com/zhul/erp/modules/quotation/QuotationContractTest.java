@@ -365,6 +365,22 @@ class QuotationContractTest extends InquiryContractSupport {
         money("15", saved.path("marginRate"));
         assertFalse(l.path("belowFloor").asBoolean());
 
+        // 费用类型（BUS-114）：没传类型按名称推断；选「其他」要填中文名，对客名称原样保存
+        assertEquals("SHIPPING", saved.path("fees").get(0).path("feeCode").asText());
+        assertEquals("运费", saved.path("fees").get(0).path("feeLabel").asText());
+        Map<String, Object> other = new LinkedHashMap<>();
+        other.put("feeCode", "OTHER");
+        other.put("feeName", "Packing Fee");
+        other.put("amount", 15);
+        body.put("fees", List.of(other));
+        assertEquals("请填写费用名称", fail(save(id, body)).path("message").asText());
+        other.put("feeLabel", "包装费");
+        JsonNode typed = ok(save(id, body)).path("fees").get(0);
+        assertEquals("OTHER", typed.path("feeCode").asText());
+        assertEquals("包装费", typed.path("feeLabel").asText());
+        assertEquals("Packing Fee", typed.path("feeName").asText());
+        body.put("fees", List.of(Map.of("feeName", "Shipping Cost", "amount", 60)));
+
         // 直接改外币售价到红线以下：只提示，仍可保存与发送
         line(body, 0).put("pricingMode", 3);
         line(body, 0).put("unitPrice", new BigDecimal("75"));

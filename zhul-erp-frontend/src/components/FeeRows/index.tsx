@@ -85,6 +85,24 @@ export const useFeeTypes = (dictType: string) => {
 export const feeLabelOf = (f: { feeLabel?: string; feeName: string }) =>
   f.feeLabel || f.feeName;
 
+/**
+ * 版本对比用：费用行按「中文名（对客名称）」对应，同名的多行按出现次序加「#2」区分，
+ * 只改对客名称也看得出来
+ */
+export const feeAmountsByName = (
+  fees: { feeLabel?: string; feeName: string; amount: number | null }[],
+) => {
+  const map = new Map<string, number | null>();
+  for (const f of fees) {
+    const label = feeLabelOf(f);
+    const base = label === f.feeName ? label : `${label}（${f.feeName}）`;
+    let key = base;
+    for (let n = 2; map.has(key); n++) key = `${base} #${n}`;
+    map.set(key, f.amount);
+  }
+  return map;
+};
+
 /** 详情里的费用名：中文名后面用灰字带上对客名称（印在客户单据上的文字） */
 export const FeeName: React.FC<{
   fee: { feeLabel?: string; feeName: string };

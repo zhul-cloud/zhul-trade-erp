@@ -452,6 +452,8 @@ public class QuotationServiceImpl implements QuotationService {
                 QuotationFeeDO target = old.get(i);
                 QuotationFeeDO src = fees.get(i);
                 target.setFeeName(src.getFeeName());
+                target.setFeeCode(src.getFeeCode());
+                target.setFeeLabel(src.getFeeLabel());
                 target.setAmount(src.getAmount());
                 target.setAmountCny(src.getAmountCny());
                 target.setSortOrder(src.getSortOrder());

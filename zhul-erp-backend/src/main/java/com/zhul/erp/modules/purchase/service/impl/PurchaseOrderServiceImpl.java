@@ -734,13 +734,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             f.setDeletedAt(LocalDateTime.now());
             feeMapper.updateById(f);
         });
+        // 原有的类型：已停用也照常能保存（BUS-114）
+        java.util.Set<String> keptCodes = oldFees.stream().map(PurchaseOrderFeeDO::getFeeCode).collect(java.util.stream.Collectors.toSet());
         List<String> newFeeText = new ArrayList<>();
         int sort = 1;
         for (SavePurchaseOrderRequest.Fee f : req.getFees() == null ? List.<SavePurchaseOrderRequest.Fee>of() : req.getFees()) {
             PurchaseOrderFeeDO x = new PurchaseOrderFeeDO();
             x.setTenantId(p.getTenantId());
             x.setPoId(id);
-            FeeTypeResolver.Purchase type = feeTypes.purchase(f.getFeeCode(), f.getFeeName(), f.getFeeType());
+            FeeTypeResolver.Purchase type = feeTypes.purchase(f.getFeeCode(), f.getFeeName(), f.getFeeType(), keptCodes);
             x.setFeeName(type.name());
             x.setFeeCode(type.code());
             x.setFeeLabel(type.label());
@@ -927,8 +929,14 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
         String feeName = name == null || name.isBlank() ? "平台优惠" : name.trim();
         // 付款弹窗填的是名称：按名称归类（BUS-114），名称原样保留
-        FeeTypeResolver.Purchase type = feeTypes.purchase(
-                FeeTypeResolver.inferPurchase(feeName, FeeTypeResolver.DISCOUNT), feeName, FeeTypeResolver.DISCOUNT);
+        String shortName = feeName.length() > 32 ? feeName.substring(0, 32) : feeName;
+        FeeTypeResolver.Purchase type;
+        try {
+            type = feeTypes.purchase(FeeTypeResolver.inferPurchase(feeName, FeeTypeResolver.DISCOUNT), shortName, FeeTypeResolver.DISCOUNT);
+        } catch (BizException e) {
+            // 推断出的类型被停用：归「其他优惠」（不能停用），付款登记不因字典设置失败
+            type = feeTypes.purchase(FeeTypeResolver.OTHER_DISCOUNT, shortName, FeeTypeResolver.DISCOUNT);
+        }
         PurchaseOrderFeeDO x = new PurchaseOrderFeeDO();
         x.setTenantId(p.getTenantId());
         x.setPoId(poId);

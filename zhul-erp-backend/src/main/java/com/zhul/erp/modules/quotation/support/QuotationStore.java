@@ -367,8 +367,11 @@ public class QuotationStore {
         List<QuotationItemDO> removed = existing.stream().filter(i -> !seen.contains(i.getId())).toList();
         List<QuotationFeeDO> fees = new ArrayList<>();
         int sort = 1;
+        // 这个版本原有的类型：已停用也照常能保存
+        java.util.Set<String> kept = fees(q.getId(), versionNo).stream().map(QuotationFeeDO::getFeeCode)
+                .collect(java.util.stream.Collectors.toSet());
         for (SaveQuotationRequest.Fee f : req.getFees() == null ? List.<SaveQuotationRequest.Fee>of() : req.getFees()) {
-            FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName());
+            FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName(), kept);
             if (f.getAmount().signum() < 0) {
                 throw new BizException("费用「" + type.label() + "」金额不能为负");
             }
