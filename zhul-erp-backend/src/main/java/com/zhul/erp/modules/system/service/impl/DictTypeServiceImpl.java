@@ -106,6 +106,9 @@ public class DictTypeServiceImpl implements DictTypeService {
         if (dictType == null || dictType.getDeletedAt() != null) {
             throw new BizException("字典类型不存在");
         }
+        if (DictItemServiceImpl.platformReadOnly(dictType.getTenantId())) {
+            throw new BizException("「" + dictType.getDictName() + "」是平台的字典类型，公司账号不能修改；可以在里面新增本公司的字典项");
+        }
         // 字典类型编码创建后不可修改
         dictType.setDictName(req.getDictName());
         dictType.setStatus(req.getStatus());
@@ -120,7 +123,9 @@ public class DictTypeServiceImpl implements DictTypeService {
             throw new BizException("字典类型不存在");
         }
         DictTypeDeleteCheckVO vo = new DictTypeDeleteCheckVO();
-        if (dictType.getIsBuiltin() != null && dictType.getIsBuiltin() == 1) {
+        // 平台的字典类型对公司账号按内置处理，不能删（SEC-027）
+        if (dictType.getIsBuiltin() != null && dictType.getIsBuiltin() == 1
+                || DictItemServiceImpl.platformReadOnly(dictType.getTenantId())) {
             vo.setBuiltin(true);
             vo.setBlocked(true);
             vo.setItemCount(0);
@@ -146,6 +151,9 @@ public class DictTypeServiceImpl implements DictTypeService {
         if (dictType.getIsBuiltin() != null && dictType.getIsBuiltin() == 1) {
             throw new BizException("系统内置字典不可删除");
         }
+        if (DictItemServiceImpl.platformReadOnly(dictType.getTenantId())) {
+            throw new BizException("「" + dictType.getDictName() + "」是平台的字典类型，公司账号不能删除");
+        }
         long itemCount = dictItemMapper.selectCount(
                 new LambdaQueryWrapper<DictItemDO>()
                         .eq(DictItemDO::getDictTypeId, id)
@@ -169,6 +177,7 @@ public class DictTypeServiceImpl implements DictTypeService {
             vo.setRemark(d.getRemark());
             vo.setCreateTime(d.getCreateTime());
             vo.setUpdateTime(d.getUpdateTime());
+            vo.setReadOnly(DictItemServiceImpl.platformReadOnly(d.getTenantId()));
             result.add(vo);
         }
         return result;

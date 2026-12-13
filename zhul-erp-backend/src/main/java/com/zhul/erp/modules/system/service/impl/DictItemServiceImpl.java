@@ -92,10 +92,28 @@ public class DictItemServiceImpl implements DictItemService {
         return StringUtils.hasText(value) ? value.trim() : code;
     }
 
+    /**
+     * 平台数据（tenant_id = 0）对所有公司共享，只有平台账号能改；公司账号改了会影响其他公司（SEC-027）。
+     * 公司需要不同的选项时新增本公司的字典项。
+     */
+    static boolean platformReadOnly(Integer ownerTenantId) {
+        Integer current = TenantContext.getTenantId();
+        return Integer.valueOf(0).equals(ownerTenantId) && current != null && current != 0;
+    }
+
+    private static void requireEditable(DictItemDO item, String action) {
+        if (platformReadOnly(item.getTenantId())) {
+            throw new BizException("「" + item.getItemName() + "」是平台内置的字典项，公司账号不能" + action + "；需要不同的选项请新增本公司的字典项");
+        }
+    }
+
+    /** 设为默认时只取消本公司（平台账号为平台）的其他默认项，不动别的公司共享的平台项（SEC-027） */
     private void clearOtherDefaults(Integer dictTypeId, Integer keepId) {
+        Integer current = TenantContext.getTenantId();
         dictItemMapper.update(new DictItemDO(), new LambdaUpdateWrapper<DictItemDO>()
                 .eq(DictItemDO::getDictTypeId, dictTypeId)
                 .ne(DictItemDO::getId, keepId)
+                .eq(current != null, DictItemDO::getTenantId, current)
                 .set(DictItemDO::getIsDefault, 0));
     }
 
@@ -106,6 +124,7 @@ public class DictItemServiceImpl implements DictItemService {
         if (item == null || item.getDeletedAt() != null) {
             throw new BizException("字典项不存在");
         }
+        requireEditable(item, "修改");
         checkFeeType(item.getDictType(), req, item);
         // 字典项编码创建后不可修改
         item.setItemName(req.getItemName());
@@ -131,6 +150,7 @@ public class DictItemServiceImpl implements DictItemService {
         if (item == null || item.getDeletedAt() != null) {
             throw new BizException("字典项不存在");
         }
+        requireEditable(item, "删除");
         checkFeeTypeDelete(item);
         item.setDeletedAt(LocalDateTime.now());
         dictItemMapper.updateById(item);
@@ -289,6 +309,7 @@ public class DictItemServiceImpl implements DictItemService {
             vo.setRemark(item.getRemark());
             vo.setCreateTime(item.getCreateTime());
             vo.setUpdateTime(item.getUpdateTime());
+            vo.setReadOnly(platformReadOnly(item.getTenantId()));
             result.add(vo);
         }
         return result;

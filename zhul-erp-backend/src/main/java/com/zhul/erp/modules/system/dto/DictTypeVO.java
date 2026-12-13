@@ -16,4 +16,6 @@ public class DictTypeVO {
     private Integer itemCount;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+    /** 平台字典类型对公司账号只读（SEC-027） */
+    private Boolean readOnly;
 }

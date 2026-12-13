@@ -11,6 +11,8 @@ export interface DictTypeItem {
   createTime: string;
   /** 未删除的字典项数（含停用） */
   itemCount?: number;
+  /** 平台的字典类型对公司账号只读（SEC-027） */
+  readOnly?: boolean;
 }
 
 export interface DictTypeDeleteCheck {
@@ -27,6 +29,8 @@ export interface DictItemRow {
   itemName: string;
   /** 英文名称：对外单据与文字报价使用 */
   itemNameEn?: string;
+  /** 平台内置项对公司账号只读（SEC-027） */
+  readOnly?: boolean;
   itemValue: string;
   cssClass: string;
   sortOrder: number;

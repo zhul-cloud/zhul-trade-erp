@@ -20,4 +20,6 @@ public class DictItemVO {
     private String remark;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+    /** 平台内置项对公司账号只读（SEC-027） */
+    private Boolean readOnly;
 }

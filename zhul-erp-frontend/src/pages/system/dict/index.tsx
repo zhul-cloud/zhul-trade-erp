@@ -64,6 +64,12 @@ const firstWithItems = (list: DictTypeItem[]): DictTypeItem | null =>
 type TypeDrawerMode = 'create' | 'edit';
 type ItemDrawerMode = 'create' | 'edit';
 
+/** 平台数据对公司账号只读：改了会影响其他公司（SEC-027） */
+const PLATFORM_ITEM =
+  '平台内置，只有平台能改；需要不同的选项请新增本公司的字典项';
+const PLATFORM_TYPE =
+  '平台的字典类型，只有平台能改；可以在里面新增本公司的字典项';
+
 /** 迁移 V1.5.88 内置的费用类型：只能停用，不能删除 */
 const BUILTIN_SALES_FEES = ['SHIPPING', 'BANK_CHARGE', 'OTHER'];
 const BUILTIN_PURCHASE_FEES = [
@@ -383,13 +389,18 @@ const DictPage: React.FC = () => {
                   key: 'edit',
                   label: '编辑',
                   icon: <Pencil size="1em" />,
+                  disabledReason: t.readOnly ? PLATFORM_TYPE : undefined,
                 },
                 canDelete && {
                   key: 'delete',
                   label: '删除',
                   icon: <Trash2 size="1em" />,
                   danger: true,
-                  disabledReason: builtin ? '系统内置，不能删除' : undefined,
+                  disabledReason: builtin
+                    ? '系统内置，不能删除'
+                    : t.readOnly
+                      ? PLATFORM_TYPE
+                      : undefined,
                 },
               ]}
               onMore={(key) =>
@@ -492,6 +503,7 @@ const DictPage: React.FC = () => {
               label: '编辑',
               icon: <Pencil size={18} />,
               onClick: () => openEditItem(r),
+              disabledReason: r.readOnly ? PLATFORM_ITEM : undefined,
             },
           ]}
           more={[
@@ -500,7 +512,7 @@ const DictPage: React.FC = () => {
               label: '删除',
               icon: <Trash2 size={16} />,
               danger: true,
-              disabledReason: deleteReason(r),
+              disabledReason: r.readOnly ? PLATFORM_ITEM : deleteReason(r),
             },
           ]}
           onMore={() => handleDeleteItem(r)}
