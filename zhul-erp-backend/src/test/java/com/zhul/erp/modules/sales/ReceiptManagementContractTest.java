@@ -70,7 +70,8 @@ class ReceiptManagementContractTest extends SalesContractSupport {
         long id = pi1000("ACROBOT");
         JsonNode afterSlip = ok(call(multipart(PI + "/" + id + "/slips")
                 .file(new MockMultipartFile("files", "slip.png", "image/png", PNG))
-                .param("amount", "1000").param("paidDate", LocalDate.now().toString()).param("paymentMethod", "WECHAT"), admin));
+                .param("amount", "1000").param("paidDate", LocalDate.now().toString()).param("paymentMethod", "WECHAT")
+                .param("receivedCny", "7150"), admin));
         JsonNode slip = afterSlip.path("receipts").get(0);
         assertEquals("微信", slip.path("paymentMethodName").asText());
         assertEquals(1, slip.path("channel").asInt());
