@@ -59,10 +59,13 @@ public class SavePurchaseOrderRequest {
 
     @Data
     public static class Fee {
-        @NotBlank(message = "请填写费用名称")
+        /** 费用类型编码（字典 purchase_fee_type），方向由类型决定；不传时按名称与 feeType 推断（兼容旧调用方） */
+        @Size(max = 32, message = "费用类型编码不能超过 32 个字符")
+        private String feeCode;
+        /** 名称：类型为「其他费用」「其他优惠」时必填 */
         @Size(max = 64, message = "费用名称不能超过 64 个字符")
         private String feeName;
-        /** 1-费用（默认）、2-优惠 */
+        /** 旧调用方用：1-费用（默认）、2-优惠；传了类型编码时以类型的方向为准 */
         @Min(value = 1, message = "费用类型无效")
         @Max(value = 2, message = "费用类型无效")
         private Integer feeType;

@@ -151,6 +151,9 @@ public class PurchaseOrderVO implements ShipFields {
     public static class Fee {
         private Long id;
         private String feeName;
+        /** 费用类型编码；中文名 feeLabel 为空时退回 feeName */
+        private String feeCode;
+        private String feeLabel;
         /** 1-费用、2-优惠 */
         private Integer feeType;
         private BigDecimal amount;

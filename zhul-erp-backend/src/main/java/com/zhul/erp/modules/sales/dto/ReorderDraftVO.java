@@ -37,6 +37,8 @@ public class ReorderDraftVO {
     @Data
     public static class Fee {
         private String feeName;
+        private String feeCode;
+        private String feeLabel;
         private BigDecimal amount;
     }
 }

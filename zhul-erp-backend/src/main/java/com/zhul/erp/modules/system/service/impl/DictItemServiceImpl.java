@@ -11,7 +11,9 @@ import com.zhul.erp.modules.system.entity.DictTypeDO;
 import com.zhul.erp.modules.system.repository.DictItemMapper;
 import com.zhul.erp.modules.system.repository.DictTypeMapper;
 import com.zhul.erp.modules.system.service.DictItemService;
+import com.zhul.erp.modules.system.service.FeeTypeResolver;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -28,6 +30,7 @@ public class DictItemServiceImpl implements DictItemService {
 
     private final DictItemMapper dictItemMapper;
     private final DictTypeMapper dictTypeMapper;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     public List<DictItemVO> listByDictTypeId(Integer dictTypeId) {
@@ -48,6 +51,7 @@ public class DictItemServiceImpl implements DictItemService {
             throw new BizException("所属字典类型不存在");
         }
         checkCodeDuplicate(req.getDictTypeId(), req.getItemCode(), null);
+        checkFeeType(dictType.getDictType(), req, null);
 
         DictItemDO item = new DictItemDO();
         item.setTenantId(TenantContext.getTenantId() != null ? TenantContext.getTenantId() : 0);
@@ -102,6 +106,7 @@ public class DictItemServiceImpl implements DictItemService {
         if (item == null || item.getDeletedAt() != null) {
             throw new BizException("字典项不存在");
         }
+        checkFeeType(item.getDictType(), req, item);
         // 字典项编码创建后不可修改
         item.setItemName(req.getItemName());
         item.setItemNameEn(req.getItemNameEn() == null ? "" : req.getItemNameEn().trim());
@@ -126,8 +131,78 @@ public class DictItemServiceImpl implements DictItemService {
         if (item == null || item.getDeletedAt() != null) {
             throw new BizException("字典项不存在");
         }
+        checkFeeTypeDelete(item);
         item.setDeletedAt(LocalDateTime.now());
         dictItemMapper.updateById(item);
+    }
+
+    // ---------------------------------------------------------------- 费用类型字典（openspec fee-type-dictionary）
+
+    private static boolean feeDict(String dictType) {
+        return FeeTypeResolver.SALES.equals(dictType) || FeeTypeResolver.PURCHASE.equals(dictType);
+    }
+
+    /** 新增、编辑费用类型：名称不重复、不超过 32 字；「其他」类不能停用；采购类型要有方向，内置项方向不能改 */
+    private void checkFeeType(String dictType, SaveDictItemRequest req, DictItemDO old) {
+        if (!feeDict(dictType)) {
+            return;
+        }
+        String name = req.getItemName() == null ? "" : req.getItemName().trim();
+        if (name.length() > 32) {
+            throw new BizException("费用类型名称不能超过 32 个字");
+        }
+        if (req.getItemNameEn() != null && req.getItemNameEn().trim().length() > 64) {
+            throw new BizException("英文名称不能超过 64 个字符");
+        }
+        LambdaQueryWrapper<DictItemDO> same = new LambdaQueryWrapper<DictItemDO>().eq(DictItemDO::getDictType, dictType)
+                .eq(DictItemDO::getItemName, name).isNull(DictItemDO::getDeletedAt);
+        if (old != null) {
+            same.ne(DictItemDO::getId, old.getId());
+        }
+        if (dictItemMapper.selectCount(same) > 0) {
+            throw new BizException("已有名为「" + name + "」的费用类型");
+        }
+        String code = old != null ? old.getItemCode() : req.getItemCode();
+        if (FeeTypeResolver.OTHER_CODES.contains(code) && !Integer.valueOf(1).equals(req.getStatus())) {
+            throw new BizException("「" + name + "」用来手填名称，不能停用");
+        }
+        if (FeeTypeResolver.PURCHASE.equals(dictType)) {
+            String value = req.getItemValue() == null ? "" : req.getItemValue().trim();
+            if (old != null && Integer.valueOf(0).equals(old.getTenantId())) {
+                if (StringUtils.hasText(value) && !value.equals(old.getItemValue())) {
+                    throw new BizException("内置费用类型的方向不能改");
+                }
+                req.setItemValue(old.getItemValue());
+            } else if (!"1".equals(value) && !"2".equals(value)) {
+                throw new BizException("请选择方向（费用或优惠）");
+            }
+        }
+    }
+
+    /** 删除费用类型：「其他」类、平台内置类型不能删；本公司用过的只能停用 */
+    private void checkFeeTypeDelete(DictItemDO item) {
+        if (!feeDict(item.getDictType())) {
+            return;
+        }
+        if (FeeTypeResolver.OTHER_CODES.contains(item.getItemCode())) {
+            throw new BizException("「" + item.getItemName() + "」用来手填名称，不能删除");
+        }
+        if (Integer.valueOf(0).equals(item.getTenantId())) {
+            throw new BizException("内置费用类型只能停用，不能删除");
+        }
+        // JdbcTemplate 不经过租户拦截器，按这个类型所属公司手写租户条件
+        String[] tables = FeeTypeResolver.SALES.equals(item.getDictType())
+                ? new String[]{"quotation_fee", "proforma_invoice_fee", "sales_order_fee"}
+                : new String[]{"purchase_order_fee"};
+        long used = 0;
+        for (String table : tables) {
+            Long n = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM `" + table + "` WHERE `tenant_id` = ? AND `fee_code` = ? AND `deleted_at` IS NULL",
+                    Long.class, item.getTenantId(), item.getItemCode());
+            used += n == null ? 0 : n;
+        }
+        if (used > 0) {
+            throw new BizException("这个类型已被 " + used + " 行费用使用，只能停用");
+        }
     }
 
     @Override

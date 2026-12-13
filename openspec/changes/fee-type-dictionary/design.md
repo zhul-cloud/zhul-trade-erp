@@ -3,8 +3,8 @@
 ## Context
 
 - 动机见 proposal.md「Why」，行为见 `specs/master-data/fee-type/spec.md` 与 `specs/purchase/purchase-order/spec.md`。
-- 四张费用表各存一份手填名称 `fee_name`，各自已有 `fee_type`：
-  - `quotation_fee`、`proforma_invoice_fee`、`sales_order_fee`：1-普通费用、2-代收款；
+- 四张费用表各存一份手填名称 `fee_name`；除报价单外各自已有 `fee_type`（2026-12-13 核对更正：`quotation_fee` 没有 `fee_type`，报价单没有代收款）：
+  - `proforma_invoice_fee`、`sales_order_fee`：1-普通费用、2-代收款；
   - `purchase_order_fee`：1-费用、2-优惠。
 - 客户单据（报价单、PI、商业发票，后者经 `DocGroupService`）直接输出 `fee_name`。
 - 字典已有先例：费用单类别用字典 `expense_category`，单据只存 `item_code`。
@@ -46,9 +46,12 @@
 
 - 内置项由迁移以 `tenant_id = 0` 插入，编码固定：
   - 销售：`SHIPPING`、`BANK_CHARGE`、`OTHER`；
-  - 采购：`SHIPPING`、`CARD_FEE`、`OTHER_FEE`、`SUPPLIER_DISCOUNT`、`CARD_DISCOUNT`、`OTHER_DISCOUNT`。
+  - 采购：`SHIPPING`、`CARD_FEE`、`OTHER_FEE`、`SUPPLIER_DISCOUNT`、`PLATFORM_DISCOUNT`、`CARD_DISCOUNT`、`OTHER_DISCOUNT`（「平台优惠」2026-12-13 按生产数据增加，见下文「用户确认」）。
 - 采购项的方向存 `item_value`：`1` 为费用，`2` 为优惠，和 `purchase_order_fee.fee_type` 取值一致。保存费用行时，后端按所选项的方向写 `fee_type`，前端不再提交方向。
-- 「其他」类编码（`OTHER`、`OTHER_FEE`、`OTHER_DISCOUNT`）由代码识别：需要手填名称，且不能停用。
+- 「其他」类编码（`OTHER`、`OTHER_FEE`、`OTHER_DISCOUNT`）由代码识别：需要手填名称，且不能停用、不能删除。
+- 内置项（`tenant_id = 0`）只能停用不能删除；公司自己加的项删除前按本公司费用行统计用量（`JdbcTemplate` 手写租户条件），用过的只能停用。
+- 单据上原有的类型即使已停用，保存这张单据时照常通过（解析时传入单据已有的类型编码）；新选停用类型时提示中文名。付款时登记的优惠推断出的类型被停用时，归「其他优惠」。
+- 已知遗留：`dict_item` 在 `TenantTables` 里是 SHARED_WRITE，公司账号能改动平台内置项，影响所有公司。这是所有字典的老问题，另登记 SEC-027 处理，本变更沿用现状。
 
 备选：一个字典里用前缀区分销售和采购。被否决，因为两边的字段含义不同（销售要英文名，采购要方向），合在一起反而要写更多判断。
 
@@ -66,7 +69,7 @@
 ### 4. 历史回填放在 Flyway 迁移里，用 SQL 一次完成
 
 规则见 spec「历史费用行归类」。销售侧对 `fee_type = 1` 的行：
-- `LOWER(TRIM(fee_name))` 含 `shipping` 或等于 `dhl` 的，归 `SHIPPING`；
+- `LOWER(fee_name)` 匹配 `shipping|freight|运费|(^|[^a-z])(dhl|fedex|ups)([^a-z]|$)` 的，归 `SHIPPING`（与 `OrderCostService` 原来按名称识别运费的正则一致；复审发现原规则会让 Air Freight 等写法在订单成本里不再算运费）；
 - 含 `bank` 的，归 `BANK_CHARGE`；
 - 其余归 `OTHER`。
 
@@ -82,21 +85,33 @@
 - 费用行的「名称」输入框改为「类型」下拉加「对客名称」：
   - 选了类型就带出英文名，可以改；
   - 选「其他」时显示中文名输入框。
-- 采购订单去掉「费用 / 优惠」单选，下拉按方向分两组。
-- 详情和列表显示 `fee_label`；为空时退回 `fee_name`，用于代收款和异常数据。
-- 字典管理页给这两个字典显示「英文名」列。英文名字段已有，确认这一列可编辑。
+- 公共组件 `src/components/FeeRows`：报价单、PI、手动订单、费用订单、修改订单费用共用；类型下拉在 PI、订单上把「代收款」固定放在费用类型之后（不进字典）。
+- 采购订单保留「添加费用」「添加优惠」两个入口（UI-143），行首标方向，下拉只列同方向的类型；「其他费用」「其他优惠」在下一行填名称。
+- 详情和列表显示 `fee_label`，报价单、PI 详情后面带灰字对客名称；为空时退回 `fee_name`。
+- 字典管理页：英文名称列按数据显示（有项填了英文名就显示）；采购费用类型的「字典值」显示为「方向」，表单用单选；删除不可用、状态不能改时提前说明原因。
+- 订单成本按 `fee_code = SHIPPING` 识别订单运费，没有类型的老数据仍按名称正则判断。
+
+### 6. 用户确认（2026-12-13）
+
+原型 `docs/03-产品原型/界面改造/费用类型/`（8 张，浅色、深色）经 UI 设计师角色评审（6 条必须改项已改）后交用户，用户确认「按你推荐的做」，包括：
+1. 采购订单的类型下拉只列同方向类型（沿用两个入口），不按原规格做分组下拉；
+2. 代收款并进 PI、订单的类型下拉，固定一项；
+3. 详情里中文名后一直带灰字对客名称；
+4. 采购费用类型增加内置「平台优惠」，归类规则补「平台」「供应商」「让利」（生产只读统计：「平台优惠」「平台」共 9 行原会被归成供应商优惠）；
+5. PI 详情的「Discount（x%）」改为「− 折扣（x%）」按算式写；
+6. 公司账号能改动平台内置字典项的问题另登记 SEC-027，本变更不扩大范围。
 
 ## Risks / Trade-offs
 
 - [风险] 归类规则误判，比如运费类名称里不含 shipping。
   → 生产 2026-12-04 的数据已全部按规则核过：销售侧只有 DHL 一个特例，已写进规则。上线前在生产只读跑一遍归类结果的统计，和迁移后的计数对照。
 - [风险] 前端以后可能有旧接口调用方只传 `feeName`。
-  → 后端兼容一个版本：没传编码时，销售侧按回填规则推断类型，采购侧按原 `fee_type` 归「其他费用 / 其他优惠」，并记 WARN 日志。下一个版本再改成必填。
+  → 后端兼容一个版本：没传编码时，销售侧、采购侧都按回填规则推断类型（采购侧带原 `fee_type`），并记 WARN 日志。下一个版本再改成必填。付款时登记的优惠只有名称，按同一规则归类、名称原样保留。
 - [取舍] `fee_label` 是快照，字典改名不回写历史单据。这是有意的：历史单据要稳定。统计按编码汇总，不受改名影响。
 
 ## Migration Plan
 
-1. 迁移 `V1.5.76__fee_type_dictionary.sql`（版本号以合并时为准）：
+1. 迁移 `V1.5.88__fee_type_dictionary.sql`：
    - 四表加两列；
    - 插入两个字典及内置项；
    - 回填历史行。

@@ -75,6 +75,7 @@ import com.zhul.erp.modules.system.repository.BankAccountMapper;
 import com.zhul.erp.modules.system.service.BankAccountService;
 import com.zhul.erp.modules.system.service.DocumentNumberService;
 import com.zhul.erp.modules.system.service.ExchangeRateService;
+import com.zhul.erp.modules.system.service.FeeTypeResolver;
 import com.zhul.erp.modules.system.service.LogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -148,6 +149,7 @@ public class PiServiceImpl implements PiService {
     private final com.zhul.erp.modules.finance.service.CreditUsageService creditUsage;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final com.zhul.erp.modules.sales.service.PiNotesService notesService;
+    private final FeeTypeResolver feeTypes;
 
     // ---------------------------------------------------------------- 候选报价单
 
@@ -270,7 +272,12 @@ public class PiServiceImpl implements PiService {
                         l.setInPiNo(inPi.get(i.getId()));
                         return l;
                     }).toList());
-            vo.setFees(quotationStore.fees(q.getId()).stream().map(f -> fee(f.getFeeName(), f.getAmount(), f.getAmountCny(), "")).toList());
+            vo.setFees(quotationStore.fees(q.getId()).stream().map(f -> {
+                PiFeeVO x = fee(f.getFeeName(), f.getAmount(), f.getAmountCny(), "");
+                x.setFeeCode(f.getFeeCode());
+                x.setFeeLabel(f.getFeeLabel());
+                return x;
+            }).toList());
             list.add(vo);
         }
         return list;
@@ -382,12 +389,23 @@ public class PiServiceImpl implements PiService {
         List<PiFeeDO> fees = new ArrayList<>();
         if (picked.quotations().size() == 1 && !Boolean.FALSE.equals(req.getIncludeFees())) {
             for (QuotationFeeDO f : quotationStore.fees(first.getId())) {
-                fees.add(newFee(pi, v, f.getFeeName(), f.getAmount(), ""));
+                PiFeeDO x = newFee(pi, v, f.getFeeName(), f.getAmount(), "");
+                x.setFeeCode(f.getFeeCode());
+                x.setFeeLabel(f.getFeeLabel());
+                fees.add(x);
             }
         }
         if (fees.isEmpty()) {
-            fees.add(newFee(pi, v, "Shipping Cost", BigDecimal.ZERO, ""));
-            fees.add(newFee(pi, v, "Bank Charge", BigDecimal.ZERO, ""));
+            // 没有来源报价单的费用：默认运费、银行手续费两行，名称按字典（类型停用时不加）
+            for (String code : List.of(FeeTypeResolver.SHIPPING, FeeTypeResolver.BANK_CHARGE)) {
+                FeeTypeResolver.Sales type = feeTypes.defaultSales(code);
+                if (type != null) {
+                    PiFeeDO x = newFee(pi, v, type.name(), BigDecimal.ZERO, "");
+                    x.setFeeCode(type.code());
+                    x.setFeeLabel(type.label());
+                    fees.add(x);
+                }
+            }
         }
         calculate(pi, v, items, fees);
         items.forEach(itemMapper::insert);
@@ -542,6 +560,8 @@ public class PiServiceImpl implements PiService {
         f.setPiId(pi.getId());
         f.setVersionId(v.getId());
         f.setFeeName(name);
+        f.setFeeCode("");
+        f.setFeeLabel("");
         f.setAmount(amount == null ? BigDecimal.ZERO : amount);
         f.setRemark(remark == null ? "" : remark);
         return f;
@@ -752,6 +772,8 @@ public class PiServiceImpl implements PiService {
                     PiFeeDO f = new PiFeeDO();
                     f.setTenantId(cur.getTenantId());
                     f.setFeeName(x.getFeeName());
+                    f.setFeeCode(x.getFeeCode());
+                    f.setFeeLabel(x.getFeeLabel());
                     f.setFeeType(x.getFeeType());
                     f.setAmount(x.getAmount());
                     f.setAmountCny(x.getAmountCny());
@@ -1114,6 +1136,8 @@ public class PiServiceImpl implements PiService {
         }).toList());
         vo.setFees(fees.stream().map(f -> {
             PiFeeVO x = fee(f.getFeeName(), f.getAmount(), f.getAmountCny(), f.getRemark());
+            x.setFeeCode(f.getFeeCode());
+            x.setFeeLabel(f.getFeeLabel());
             x.setFeeType(f.getFeeType());
             return x;
         }).toList());

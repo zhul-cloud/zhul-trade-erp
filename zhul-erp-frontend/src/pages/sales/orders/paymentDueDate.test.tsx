@@ -8,7 +8,17 @@ import { CreateFeeOrderModal, PaymentDueDateModal } from './dialogs';
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
   Link: () => null,
-  request: jest.fn(),
+  // 费用类型字典（BUS-114）：费用订单默认一行运费
+  request: jest.fn().mockResolvedValue({
+    data: [
+      {
+        itemCode: 'SHIPPING',
+        itemName: '运费',
+        itemNameEn: 'Shipping Cost',
+        status: 1,
+      },
+    ],
+  }),
   useAccess: () => ({}),
   useLocation: () => ({ pathname: '/sales/orders/1', search: '' }),
   useModel: () => ({ initialState: {} }),
@@ -80,15 +90,17 @@ it('新建费用订单提交约定付款日', async () => {
     soNo: 'SO20261116001',
   });
   const due = dayjs().add(20, 'day').format('YYYY-MM-DD');
-  wrap(
-    React.createElement(CreateFeeOrderModal, {
-      order: order as never,
-      open: true,
-      onClose: () => undefined,
-      onDone: () => undefined,
-    }),
-  );
-  fireEvent.change(screen.getByLabelText('费用金额'), {
+  await act(async () => {
+    wrap(
+      React.createElement(CreateFeeOrderModal, {
+        order: order as never,
+        open: true,
+        onClose: () => undefined,
+        onDone: () => undefined,
+      }),
+    );
+  });
+  fireEvent.change(await screen.findByLabelText('费用金额'), {
     target: { value: '80' },
   });
   const input = screen.getByLabelText('约定付款日') as HTMLInputElement;

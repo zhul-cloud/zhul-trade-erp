@@ -11,6 +11,7 @@ import com.zhul.erp.modules.sales.entity.PiVersionDO;
 import com.zhul.erp.modules.sales.entity.ProformaInvoiceDO;
 import com.zhul.erp.modules.system.entity.BankAccountDO;
 import com.zhul.erp.modules.system.service.BankAccountService;
+import com.zhul.erp.modules.system.service.FeeTypeResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -39,6 +40,7 @@ public class PiEditor {
     private final PiDefaults defaults;
     private final BankAccountService bankAccountService;
     private final PiStore store;
+    private final FeeTypeResolver feeTypes;
 
     /** 套用结果：按请求顺序的型号行、新的费用行（未入库） */
     public record Applied(List<PiItemDO> items, List<PiFeeDO> fees) {
@@ -76,6 +78,9 @@ public class PiEditor {
             if (req.getFees().size() > MAX_FEES) {
                 throw new BizException("费用行最多 " + MAX_FEES + " 行");
             }
+            // 这个版本原有的类型：已停用也照常能保存
+            java.util.Set<String> kept = store.fees(v.getId()).stream().map(PiFeeDO::getFeeCode)
+                    .collect(java.util.stream.Collectors.toSet());
             for (SavePiRequest.Fee f : req.getFees()) {
                 if (f.getAmount().signum() < 0) {
                     throw new BizException("费用金额不能为负，优惠请用整单折扣");
@@ -84,10 +89,23 @@ public class PiEditor {
                 fee.setTenantId(pi.getTenantId());
                 fee.setPiId(pi.getId());
                 fee.setVersionId(v.getId());
-                fee.setFeeName(f.getFeeName().trim());
                 fee.setFeeType(f.getFeeType() == null ? SalesConstants.FEE_NORMAL : f.getFeeType());
                 if (fee.getFeeType() != SalesConstants.FEE_NORMAL && fee.getFeeType() != SalesConstants.FEE_COLLECTION) {
                     throw new BizException("费用类型不正确");
+                }
+                if (fee.getFeeType() == SalesConstants.FEE_COLLECTION) {
+                    // 代收款不选类型，名称由业务员填写（spec master-data/fee-type）
+                    if (!StringUtils.hasText(f.getFeeName())) {
+                        throw new BizException("请填写代收款名称");
+                    }
+                    fee.setFeeName(f.getFeeName().trim());
+                    fee.setFeeCode("");
+                    fee.setFeeLabel("");
+                } else {
+                    FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName(), kept);
+                    fee.setFeeName(type.name());
+                    fee.setFeeCode(type.code());
+                    fee.setFeeLabel(type.label());
                 }
                 if (fee.getFeeType() == SalesConstants.FEE_COLLECTION && f.getAmount().signum() <= 0) {
                     throw new BizException("代收款金额须大于 0");

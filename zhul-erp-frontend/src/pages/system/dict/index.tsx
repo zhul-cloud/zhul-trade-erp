@@ -14,11 +14,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { EmptyState, tableEmpty } from '@/components/EmptyState';
+import {
+  DICT_PURCHASE_FEE_TYPE,
+  DICT_SALES_FEE_TYPE,
+  isOtherFee,
+} from '@/components/FeeRows';
 import { PageHeader } from '@/components/ListLayout';
 import { Pill, type PillTone } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { partyColumn } from '@/components/TableColumns';
 import { useAppTheme } from '@/theme/AppTheme';
+import { attrTone } from '@/theme/palette';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import type { DictItemRow, DictTypeItem } from './service';
@@ -57,6 +63,18 @@ const firstWithItems = (list: DictTypeItem[]): DictTypeItem | null =>
 
 type TypeDrawerMode = 'create' | 'edit';
 type ItemDrawerMode = 'create' | 'edit';
+
+/** 迁移 V1.5.88 内置的费用类型：只能停用，不能删除 */
+const BUILTIN_SALES_FEES = ['SHIPPING', 'BANK_CHARGE', 'OTHER'];
+const BUILTIN_PURCHASE_FEES = [
+  'SHIPPING',
+  'CARD_FEE',
+  'OTHER_FEE',
+  'SUPPLIER_DISCOUNT',
+  'PLATFORM_DISCOUNT',
+  'CARD_DISCOUNT',
+  'OTHER_DISCOUNT',
+];
 
 const DictPage: React.FC = () => {
   const pager = usePagination(20);
@@ -384,6 +402,29 @@ const DictPage: React.FC = () => {
     );
   };
 
+  // 费用类型字典（BUS-114）：采购类型的字典值是方向；内置类型不能删，「其他」类不能删、不能停用
+  const feeDict = selectedType?.dictType;
+  const purchaseFee = feeDict === DICT_PURCHASE_FEE_TYPE;
+  const isFeeDict = purchaseFee || feeDict === DICT_SALES_FEE_TYPE;
+  const builtinFee = (code: string) =>
+    isFeeDict &&
+    (purchaseFee ? BUILTIN_PURCHASE_FEES : BUILTIN_SALES_FEES).includes(code);
+  const deleteReason = (r: DictItemRow) =>
+    !isFeeDict
+      ? undefined
+      : isOtherFee(r.itemCode)
+        ? `「${r.itemName}」用来手填名称，不能删除`
+        : builtinFee(r.itemCode)
+          ? '内置费用类型只能停用，不能删除'
+          : undefined;
+
+  const editingFee =
+    itemDrawerMode === 'edit' && editingItem && isFeeDict ? editingItem : null;
+  const editingBuiltinFee = !!editingFee && builtinFee(editingFee.itemCode);
+  /** 正在编辑的「其他」类费用类型名称（不能停用） */
+  const editingOtherFee =
+    editingFee && isOtherFee(editingFee.itemCode) ? editingFee.itemName : '';
+
   const itemColumns = [
     { title: '字典项编码', dataIndex: 'itemCode', width: 140 },
     // 名称吃剩余宽度、单行省略，不被挤成两行（UI-139 C10）
@@ -398,7 +439,18 @@ const DictPage: React.FC = () => {
       width: 140,
       render: (v?: string) => v || '—',
     },
-    { title: '字典值', dataIndex: 'itemValue', width: 100 },
+    purchaseFee
+      ? {
+          title: '方向',
+          dataIndex: 'itemValue',
+          width: 100,
+          render: (v: string) => (
+            <Pill tone={attrTone(v === '2' ? 1 : 0)}>
+              {v === '2' ? '优惠' : '费用'}
+            </Pill>
+          ),
+        }
+      : { title: '字典值', dataIndex: 'itemValue', width: 100 },
     {
       title: '样式标签',
       dataIndex: 'cssClass',
@@ -448,6 +500,7 @@ const DictPage: React.FC = () => {
               label: '删除',
               icon: <Trash2 size={16} />,
               danger: true,
+              disabledReason: deleteReason(r),
             },
           ]}
           onMore={() => handleDeleteItem(r)}
@@ -459,7 +512,8 @@ const DictPage: React.FC = () => {
   const itemSet = useColumnSettings('system-dict-items', itemColumns, {
     // 字典值和编码全都一样时收起「字典值」，不重复占一列（UI-139 C11）
     hidden: [
-      '英文名称',
+      // 英文名称按数据收起：有项填了英文名才显示（如销售费用类型）
+      ...(itemList.some((x) => x.itemNameEn) ? [] : ['英文名称']),
       '样式标签',
       '排序',
       ...(itemList.every((x) => x.itemValue === x.itemCode) ? ['字典值'] : []),
@@ -780,25 +834,51 @@ const DictPage: React.FC = () => {
             },
           ]}
         />
-        <ProFormText
-          name="itemNameEn"
-          label="英文名称"
-          placeholder="对外单据与文字报价使用，如 original new；可不填"
-          fieldProps={{ maxLength: 64 }}
-        />
-        {/* 多数字典的值就是编码：不必填，留空按编码存；状态类等用数字值的字典才需要填 */}
-        <ProFormText
-          name="itemValue"
-          label="字典值"
-          placeholder="不填时与编码相同"
-          fieldProps={{ maxLength: 256 }}
-        />
-        <ProFormSelect
-          name="cssClass"
-          label="样式标签"
-          placeholder="选择标签颜色"
-          options={CSS_CLASS_OPTIONS}
-        />
+        {purchaseFee ? (
+          // 采购费用类型：字典值是方向（BUS-114）；内置类型的方向不能改
+          <ProFormRadio.Group
+            name="itemValue"
+            label="方向"
+            radioType="button"
+            rules={[{ required: true, message: '请选择方向（费用或优惠）' }]}
+            disabled={editingBuiltinFee}
+            extra={editingBuiltinFee ? '内置类型的方向不能改' : undefined}
+            options={[
+              { label: '费用 · 计入合计', value: '1' },
+              { label: '优惠 · 从合计减去', value: '2' },
+            ]}
+          />
+        ) : (
+          <>
+            <ProFormText
+              name="itemNameEn"
+              label="英文名称"
+              placeholder={
+                isFeeDict
+                  ? '对客名称的默认值，如 Shipping Cost'
+                  : '对外单据与文字报价使用，如 original new；可不填'
+              }
+              fieldProps={{ maxLength: 64 }}
+            />
+            {/* 多数字典的值就是编码：不必填，留空按编码存；状态类等用数字值的字典才需要填 */}
+            {!isFeeDict && (
+              <ProFormText
+                name="itemValue"
+                label="字典值"
+                placeholder="不填时与编码相同"
+                fieldProps={{ maxLength: 256 }}
+              />
+            )}
+            {!isFeeDict && (
+              <ProFormSelect
+                name="cssClass"
+                label="样式标签"
+                placeholder="选择标签颜色"
+                options={CSS_CLASS_OPTIONS}
+              />
+            )}
+          </>
+        )}
         <ProFormSwitch
           name="isDefault"
           label="是否默认"
@@ -816,6 +896,12 @@ const DictPage: React.FC = () => {
           name="status"
           label="状态"
           rules={[{ required: true }]}
+          disabled={!!editingOtherFee}
+          extra={
+            editingOtherFee
+              ? `「${editingOtherFee}」用来手填名称，不能停用`
+              : undefined
+          }
           options={[
             { label: '启用', value: 1 },
             { label: '禁用', value: 0 },
