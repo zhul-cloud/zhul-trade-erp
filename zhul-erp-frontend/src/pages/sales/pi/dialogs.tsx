@@ -650,7 +650,7 @@ export const SlipModal = <T extends ReceiptResult>({
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [note, setNote] = useState('');
   const [method, setMethod] = useState<string>();
-  /** 客户实付人民币（外币单据、微信或支付宝付款时选填，openspec rmb-wallet-receipt） */
+  /** 客户实付人民币（外币单据、微信或支付宝付款时必填：这两种付的都是人民币，BUS-124） */
   const [receivedCny, setReceivedCny] = useState<number | null>(null);
   /** 手续费（选填，openspec feedback-1211）：币种跟着客户实际付的钱 */
   const [fee, setFee] = useState<number | null>(null);
@@ -693,6 +693,7 @@ export const SlipModal = <T extends ReceiptResult>({
       files: files.length === 0 && '请上传水单',
       amount: !amount && '请填写付款金额',
       date: !date && '请选择付款日期',
+      receivedCny: askCny && !receivedCny && '请填写客户实付人民币',
     },
     open,
   );
@@ -819,8 +820,9 @@ export const SlipModal = <T extends ReceiptResult>({
         </div>
         {askCny && (
           <div>
-            <FieldLabel>客户实付人民币（选填）</FieldLabel>
+            <FieldLabel required>客户实付人民币</FieldLabel>
             <InputNumber
+              status={errs.status('receivedCny')}
               style={{ width: '100%' }}
               prefix="CNY"
               min={0.01}
@@ -832,9 +834,11 @@ export const SlipModal = <T extends ReceiptResult>({
               }}
               aria-label="客户实付人民币"
             />
-            <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
-              财务登记到账时带出
-            </div>
+            {errs.error('receivedCny') ?? (
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+                财务登记到账时带出
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1011,16 +1015,19 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     ownSame[0] ??
     ownBanks[0]
   )?.id;
-  // 第一张水单填了客户实付人民币时，默认选付款渠道对得上的人民币账户
+  // 第一张水单填了客户实付人民币、或是支付宝微信付款（付的都是人民币，BUS-124）时默认选人民币账户：
+  // 先取这个付款方式配置的人民币默认收款账户，再取付款渠道对得上的，最后任一人民币账户
   const firstSlip = slips[0];
   const channelOf: Record<string, number> = { ALIPAY: 2, WECHAT: 3 };
-  const preferred = firstSlip?.receivedAmount
-    ? (
-        ownRmb.find(
-          (b) => b.payChannel === channelOf[firstSlip.paymentMethod ?? ''],
-        ) ?? ownRmb[0]
-      )?.id
-    : undefined;
+  const slipMethod = firstSlip?.paymentMethod ?? '';
+  const preferred =
+    firstSlip?.receivedAmount || channelOf[slipMethod]
+      ? (
+          receiveDefault(ownRmb, slipMethod, 'CNY', pi?.businessUnitId) ??
+          ownRmb.find((b) => b.payChannel === channelOf[slipMethod]) ??
+          ownRmb[0]
+        )?.id
+      : undefined;
   useEffect(() => {
     if (!bankId || !banks.some((b) => b.id === bankId)) {
       setBankId(preferred ?? ownDefault ?? banks[0]?.id);

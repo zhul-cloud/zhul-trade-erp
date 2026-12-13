@@ -51,7 +51,7 @@ const owner = (confirmReceipt: unknown, extra?: object) =>
 
 const renderModal = async (
   confirmReceipt: unknown,
-  extra?: { owner?: object; review?: boolean },
+  extra?: { owner?: object; review?: boolean; banks?: object[] },
 ) => {
   (piApi.receiptSettings as jest.Mock).mockResolvedValue({ feeTolerance: 50 });
   (bankOptionsApi.options as jest.Mock).mockResolvedValue([
@@ -63,6 +63,7 @@ const renderModal = async (
       currencyCode: 'USD',
       isDefault: true,
     },
+    ...(extra?.banks ?? []),
   ]);
   await act(async () => {
     render(
@@ -269,4 +270,36 @@ it('打开期间 PI 重新拉取时不重置已填的金额', async () => {
     name: '到账金额',
   }) as HTMLInputElement;
   expect(input.value).toBe('500.00');
+});
+
+/** BUS-124：支付宝、微信付的都是人民币，水单没填客户实付人民币也默认选人民币支付宝账户 */
+it('支付宝水单默认选人民币支付宝账户、按人民币收款填写', async () => {
+  const confirm = jest.fn();
+  await renderModal(confirm, {
+    owner: {
+      receipts: [
+        {
+          id: 7,
+          kind: 1,
+          status: 1,
+          matched: false,
+          amount: 532,
+          receiptDate: '2026-11-18',
+          paymentMethod: 'ALIPAY',
+        },
+      ],
+    },
+    banks: [
+      {
+        id: 5,
+        bankName: '支付宝',
+        accountNoMasked: '****0005',
+        accountType: 2,
+        payChannel: 2,
+        currencyCode: 'CNY',
+      },
+    ],
+  });
+  expect(screen.getByRole('spinbutton', { name: '实收人民币' })).toBeTruthy();
+  expect(screen.getByRole('spinbutton', { name: '抵扣金额' })).toBeTruthy();
 });
