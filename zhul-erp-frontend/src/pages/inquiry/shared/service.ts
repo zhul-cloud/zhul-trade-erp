@@ -72,6 +72,9 @@ export interface CustomerInquiry {
   ownerId?: number;
   ownerName?: string;
   opportunityId?: number;
+  /** 来源单号：「再下一单」的来源询盘；来源已删除时只有单号（openspec feedback-1211） */
+  sourceInquiryId?: number;
+  sourceInquiryCode?: string;
   createTime: string;
   updateTime: string;
   createBy?: string;
@@ -314,6 +317,8 @@ export interface SubmitPayload {
   /** 铭牌图片：只收 JPG、PNG，采购能看到 */
   nameplates?: { fileKey: string; fileName: string }[];
   opportunityId?: number;
+  /** 再下一单：来源询盘，传入时内容与附件可以为空 */
+  sourceInquiryId?: number;
   remark?: string;
 }
 

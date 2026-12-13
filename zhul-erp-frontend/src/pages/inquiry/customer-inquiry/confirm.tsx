@@ -72,6 +72,8 @@ interface Row extends DraftRow {
   matching?: boolean;
   /** 改品牌、品类的过程中冻结的分组键，选中或失焦后清空，行才换组（避免边输入边跳） */
   groupKey?: string;
+  /** 再下一单：来源询盘这一行的数量，改了数量时提示（openspec feedback-1211） */
+  sourceQty?: number;
 }
 
 /** 组内每页型号数 */
@@ -196,10 +198,12 @@ const ConfirmPage: React.FC = () => {
         ? await inquiryApi.appendDraft(inquiryId, appendId)
         : await inquiryApi.draft(inquiryId);
       setDraft(d);
+      const reorder = !appendId && !!d.inquiry.sourceInquiryCode;
       const init = d.rows.map((r) => ({
         ...r,
         key: nextKey(),
         reuseQuoteId: r.match?.defaultQuoteId ?? null,
+        sourceQty: reorder ? r.quantity : undefined,
       }));
       // 离开页面前填过的内容（存在本次浏览器会话里）优先恢复
       const saved = readSaved(store);
@@ -419,7 +423,7 @@ const ConfirmPage: React.FC = () => {
     setSaving(true);
     try {
       const payload: ConfirmRow[] = rows.map(
-        ({ key: _k, match: _m, matching: _x, ...r }) => r,
+        ({ key: _k, match: _m, matching: _x, sourceQty: _q, ...r }) => r,
       );
       if (appendId)
         await inquiryApi.confirmAppend(inquiryId, appendId, payload);
@@ -663,6 +667,11 @@ const ConfirmPage: React.FC = () => {
             options={lifecycleOptions}
             onChange={(v) => patch(r.key, { lifecycle: v })}
           />
+          {r.sourceQty != null && r.sourceQty !== r.quantity && (
+            <span style={{ fontSize: 12, color: palette.mute }}>
+              原询盘 {r.sourceQty}
+            </span>
+          )}
         </div>
       ),
     },
@@ -934,6 +943,8 @@ const ConfirmPage: React.FC = () => {
   if (leave) return null;
 
   const inq = draft.inquiry;
+  /** 再下一单的询盘：型号来自来源询盘，没有原文可解析（openspec feedback-1211） */
+  const reorder = !appendId && !!inq.sourceInquiryCode;
   const manual = appendId
     ? draft.rows.length === 0
     : inq.status !== STATUS.PENDING_CONFIRM || inq.parseMode === 2;
@@ -967,11 +978,13 @@ const ConfirmPage: React.FC = () => {
             ? manual
               ? '追加型号：手动录入'
               : '追加型号：确认解析结果'
-            : manual
-              ? '手动录入型号'
-              : '确认解析结果'
+            : reorder
+              ? '再下一单：确认型号'
+              : manual
+                ? '手动录入型号'
+                : '确认解析结果'
         }
-        sub={`${inq.inquiryCode} · ${inq.customerName} · ${sourceLabel(inq.source)} · ${inq.inquiryDate}${inq.urgent ? ' · 紧急' : ''}`}
+        sub={`${inq.inquiryCode} · ${inq.customerName} · ${sourceLabel(inq.source)} · ${inq.inquiryDate}${inq.urgent ? ' · 紧急' : ''}${reorder ? ` · 来源单号 ${inq.sourceInquiryCode}` : ''}`}
         extra={
           <>
             <Button
@@ -979,16 +992,18 @@ const ConfirmPage: React.FC = () => {
               style={{ color: palette.link }}
               onClick={() => history.push(`${PATHS.inquiries}/${inquiryId}`)}
             >
-              {manual ? '稍后再录入' : '稍后再确认'}
+              {manual && !reorder ? '稍后再录入' : '稍后再确认'}
             </Button>
-            <Button
-              type="text"
-              style={{ color: palette.link }}
-              icon={<Sparkles size={16} />}
-              onClick={reparse}
-            >
-              {manual ? '改用 AI 解析' : '重新解析'}
-            </Button>
+            {!reorder && (
+              <Button
+                type="text"
+                style={{ color: palette.link }}
+                icon={<Sparkles size={16} />}
+                onClick={reparse}
+              >
+                {manual ? '改用 AI 解析' : '重新解析'}
+              </Button>
+            )}
             {reused.length > 0 && (
               <Button
                 type="text"
@@ -1307,49 +1322,56 @@ const ConfirmPage: React.FC = () => {
               </div>
             )}
           </Card>
-          <Card title="原始内容">
-            <div
-              style={{
-                whiteSpace: 'pre-wrap',
-                color: palette.sub,
-                maxHeight: 280,
-                overflow: 'auto',
-                lineHeight: 1.7,
-              }}
-            >
-              {draft.rawContent || (
-                <span style={{ color: palette.mute }}>没有正文</span>
-              )}
-            </div>
-            {draft.attachments.length > 0 && (
+          {/* 再下一单没写内容、也没传附件时没有原文，不显示空卡（feedback-1211） */}
+          {!(
+            reorder &&
+            !draft.rawContent &&
+            draft.attachments.length === 0
+          ) && (
+            <Card title="原始内容">
               <div
                 style={{
-                  display: 'flex',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  marginTop: 12,
+                  whiteSpace: 'pre-wrap',
+                  color: palette.sub,
+                  maxHeight: 280,
+                  overflow: 'auto',
+                  lineHeight: 1.7,
                 }}
               >
-                {draft.attachments.map((a, i) => (
-                  <FileTile
-                    key={a.id}
-                    file={a}
-                    endpoint={endpointOf(a)}
-                    width={88}
-                    height={66}
-                    onOpen={() =>
-                      preview.open(
-                        draft.attachments,
-                        i,
-                        endpointOf,
-                        () => '询盘附件',
-                      )
-                    }
-                  />
-                ))}
+                {draft.rawContent || (
+                  <span style={{ color: palette.mute }}>没有正文</span>
+                )}
               </div>
-            )}
-          </Card>
+              {draft.attachments.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    marginTop: 12,
+                  }}
+                >
+                  {draft.attachments.map((a, i) => (
+                    <FileTile
+                      key={a.id}
+                      file={a}
+                      endpoint={endpointOf(a)}
+                      width={88}
+                      height={66}
+                      onOpen={() =>
+                        preview.open(
+                          draft.attachments,
+                          i,
+                          endpointOf,
+                          () => '询盘附件',
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
         </div>
       </div>
       {preview.node}

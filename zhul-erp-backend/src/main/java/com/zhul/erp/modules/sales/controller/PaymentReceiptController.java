@@ -47,8 +47,9 @@ public class PaymentReceiptController {
                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paidDate,
                                    @RequestParam(required = false) String paymentMethod,
                                    @RequestParam(required = false) String note,
-                                   @RequestParam(required = false) BigDecimal receivedCny) {
-        return Result.ok(service.uploadSlip(id, files, amount, paidDate, paymentMethod, note, receivedCny));
+                                   @RequestParam(required = false) BigDecimal receivedCny,
+                                   @RequestParam(required = false) BigDecimal fee) {
+        return Result.ok(service.uploadSlip(id, files, amount, paidDate, paymentMethod, note, receivedCny, fee));
     }
 
     @DeleteMapping("/{id}/slips/{slipId}")

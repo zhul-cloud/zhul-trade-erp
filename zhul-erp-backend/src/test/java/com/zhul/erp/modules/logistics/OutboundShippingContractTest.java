@@ -824,6 +824,106 @@ class OutboundShippingContractTest extends SalesContractSupport {
         assertEquals(4, order(soB).path("items").get(0).path("goodsHanded").asInt(), "已交货代的 4 个算在新订单上");
     }
 
+    // ---------------------------------------------------------------- 改货代（openspec feedback-1211）
+
+    private JsonNode changeForwarder(long obId, long fwd, String reason) throws Exception {
+        return call(json(put(OB + "/" + obId + "/forwarder"), write(Map.of("forwarderId", fwd, "reason", reason))), admin);
+    }
+
+    /** 某货代的货代仓 结存/预占 */
+    private String stockOf(long fwd) {
+        return jdbc.queryForObject("select concat(coalesce(sum(b.on_hand), 0), '/', coalesce(sum(b.reserved), 0)) from inv_balance b"
+                + " join inv_warehouse w on w.id = b.warehouse_id where w.tenant_id = 0 and w.forwarder_id = ?", String.class, fwd);
+    }
+
+    private long forwarderOf(long obId) {
+        return jdbc.queryForObject("select forwarder_id from outbound_order where id = ?", Long.class, obId);
+    }
+
+    /** 待打包、已打包、已交货代都能改；已交货代时快递单、货代仓库存跟着改；放进出运单后不能改 */
+    @Test
+    void changeForwarder_pendingPackedHanded_stockFollows_shipmentLocks() throws Exception {
+        long other = forwarder("深圳中锦成", 5000);
+        JsonNode po = orderedPo(supplier("华控自动化", null), 10);
+        long soId = soOf(po);
+        receive(po, 10);
+        JsonNode ob = ok(notice(soId, 4));
+        long obId = ob.path("id").asLong();
+
+        assertEquals(other, ok(changeForwarder(obId, other, "选错了")).path("forwarderId").asLong(), "待打包可以改");
+        assertEquals("新货代和当前货代相同", fail(changeForwarder(obId, other, "再改一次")).path("message").asText());
+        assertEquals("请填写原因", fail(changeForwarder(obId, forwarder, " ")).path("message").asText());
+
+        ok(pack(ob, new int[]{50, 40, 30, 1000, 4}));
+        JsonNode packed = ok(changeForwarder(obId, forwarder, "客户改回捷运"));
+        assertEquals(forwarder, packed.path("forwarderId").asLong(), "已打包可以改");
+        assertEquals(2, packed.path("status").asInt());
+
+        ok(handOver(List.of(obId), "30"));
+        assertEquals("4/4", stockOf(forwarder));
+        JsonNode handed = ok(changeForwarder(obId, other, "客户改用中锦成"));
+        assertEquals(other, handed.path("forwarderId").asLong(), "已交货代可以改");
+        assertEquals(3, handed.path("status").asInt());
+        assertEquals("4/4", stockOf(other), "货调到新货代仓，仍预占给订单");
+        assertEquals("0/0", stockOf(forwarder), "原货代仓清空");
+        assertEquals(other, jdbc.queryForObject("select w.forwarder_id from courier_waybill w join outbound_order o on o.courier_waybill_id = w.id"
+                + " where o.id = ?", Long.class, obId), "快递单寄往货代跟着改");
+        boolean logged = false;
+        for (JsonNode l : handed.path("logs")) {
+            logged |= "改货代".equals(l.path("action").asText()) && l.path("content").asText().endsWith("客户改用中锦成");
+        }
+        assertTrue(logged, "单据日志记下改货代与原因：" + handed.path("logs"));
+        assertTrue(obDetail(obId).path("forwarderLock").isMissingNode() || obDetail(obId).path("forwarderLock").isNull());
+
+        long customerId = jdbc.queryForObject("select customer_id from outbound_order where id = ?", Long.class, obId);
+        String shNo = ok(call(json(post(SH), write(Map.of("customerId", customerId, "forwarderId", other,
+                "outboundIds", List.of(obId)))), admin)).path("shNo").asText();
+        String lock = obDetail(obId).path("forwarderLock").asText();
+        assertEquals("已放进出运单 " + shNo + "，先从出运单里移出再改货代", lock);
+        assertEquals(lock, fail(changeForwarder(obId, forwarder, "又想改")).path("message").asText());
+    }
+
+    /** 合并打包组整组改；其他客户的指定货代不能用；快递上还有别的单、交货代月份已结账时不能改 */
+    @Test
+    void changeForwarder_groupTogether_otherCustomersForwarder_sharedWaybillAndClosedMonth() throws Exception {
+        long c = customer("Hoorain HTF", "Bangladesh");
+        long other = forwarder("深圳中锦成", 5000);
+        long ob1 = newPending(c, "改货代一电子", 4);
+        long ob2 = newPending(c, "改货代二电子", 2);
+        ok(mergePack(List.of(ob1, ob2), List.of(box(50, 40, 30, "10.00", itemOf(ob1), 4, itemOf(ob2), 2))));
+        ok(changeForwarder(ob1, other, "整组改"));
+        assertEquals(other, forwarderOf(ob2), "合并打包组一起改");
+        assertEquals(other, jdbc.queryForObject("select p.forwarder_id from outbound_pack p join outbound_order o on o.pack_id = p.id where o.id = ?",
+                Long.class, ob1));
+
+        long theirs = forwarder("别人的货代", 5000);
+        jdbc.update("update supplier set customer_id = ? where id = ?", customer("ACROBOT", "Germany"), theirs);
+        assertTrue(fail(changeForwarder(ob1, theirs, "选别人的")).path("message").asText().contains("是其他客户指定的货代"));
+
+        long ob3 = newPending(c, "改货代三电子", 1);
+        long ob4 = newPending(c, "改货代四电子", 1);
+        ok(pack(obDetail(ob3), new int[]{10, 10, 10, 100, 1}));
+        ok(pack(obDetail(ob4), new int[]{10, 10, 10, 100, 1}));
+        ok(handOver(List.of(ob3, ob4), "20"));
+        String shared = obDetail(ob3).path("forwarderLock").asText();
+        assertEquals("快递 顺丰 SF1500 上还有 " + obNo(ob4) + "，请仓库先撤销交货代再改", shared);
+        assertEquals(shared, fail(changeForwarder(ob3, other, "只改一张")).path("message").asText());
+        assertEquals(forwarder, forwarderOf(ob3), "拦截时什么都不改");
+
+        long ob5 = newPending(c, "改货代五电子", 1);
+        ok(pack(obDetail(ob5), new int[]{10, 10, 10, 100, 1}));
+        ok(handOver(List.of(ob5), "10"));
+        String month = LocalDate.now().toString().substring(0, 7);
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", month);
+        try {
+            String closed = obDetail(ob5).path("forwarderLock").asText();
+            assertEquals("交货代在 " + month + "，库存已结账，先撤销结账再改", closed);
+            assertEquals(closed, fail(changeForwarder(ob5, other, "月份已结账")).path("message").asText());
+        } finally {
+            jdbc.update("delete from inv_period where tenant_id = 0 and period_month = ?", month);
+        }
+    }
+
     // ---------------------------------------------------------------- 合并打包（openspec outbound-merge-pack）
 
     /** 客户 c 的一张待打包销售出库单（数量 qty，已入库） */

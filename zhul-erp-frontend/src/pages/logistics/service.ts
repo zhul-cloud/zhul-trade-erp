@@ -218,6 +218,8 @@ export interface Outbound extends Audit {
   };
   logisticsId?: number;
   shNo?: string;
+  /** 不能改货代的原因（详情返回）；能改时为空（openspec feedback-1211） */
+  forwarderLock?: string;
   packedByName?: string;
   packedAt?: string;
   /** 合并打包组；同组的其他单（箱子、箱数、计费重按整组） */
@@ -467,6 +469,12 @@ export const outboundApi = {
   ) => send<Outbound>('PUT', `${L}/outbounds/notice/${id}`, body),
   withdraw: (id: number, reason: string) =>
     send<Outbound>('POST', `${L}/outbounds/${id}/withdraw`, { reason }),
+  /** 改货代：合并打包组整组改，已交货代时快递单与货代仓库存一起改（openspec feedback-1211） */
+  changeForwarder: (id: number, forwarderId: number, reason: string) =>
+    send<Outbound>('PUT', `${L}/outbounds/${id}/forwarder`, {
+      forwarderId,
+      reason,
+    }),
   byOrder: (soId: number) => get<Outbound[]>(`${L}/outbounds/by-order/${soId}`),
   page: (q: {
     page: number;

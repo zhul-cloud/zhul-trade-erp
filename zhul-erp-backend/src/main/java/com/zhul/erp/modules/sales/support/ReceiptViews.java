@@ -71,6 +71,8 @@ public class ReceiptViews {
             vo.setRateSource(r.getRateSource());
             vo.setReceivedCurrency(r.getReceivedCurrency());
             vo.setReceivedAmount(r.getReceivedAmount());
+            vo.setSlipFee(r.getSlipFee());
+            vo.setSlipFeeCurrency(r.getSlipFeeCurrency());
             vo.setSettledAmount(r.getSettledAmount());
             vo.setSettleStatus(r.getSettleStatus());
             vo.setPayer(r.getPayer());

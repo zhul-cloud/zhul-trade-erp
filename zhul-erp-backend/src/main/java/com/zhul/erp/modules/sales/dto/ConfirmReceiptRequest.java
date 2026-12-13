@@ -25,8 +25,13 @@ public class ConfirmReceiptRequest {
      * 收款账户与单据同币种时不传（openspec rmb-wallet-receipt）
      */
     private BigDecimal receivedAmount;
-    /** 本次到账后的剩余差额记为银行中转手续费 */
+    /** 本次到账后的剩余差额全部记为银行中转手续费（旧写法，没传 feeAmount 时生效） */
     private Boolean feeDiff;
+    /**
+     * 手续费（单据币种，选填，openspec feedback-1211）：客户付款时被扣、我们少收到的钱，计入手续费差额，
+     * 须大于 0、不超过系统设置的上限、不超过本次到账后的剩余金额；传了它时忽略 feeDiff
+     */
+    private BigDecimal feeAmount;
     @Size(max = 300, message = "说明不能超过 300 字")
     private String note;
 }

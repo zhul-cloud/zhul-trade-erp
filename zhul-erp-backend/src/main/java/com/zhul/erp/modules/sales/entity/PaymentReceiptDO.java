@@ -54,6 +54,9 @@ public class PaymentReceiptDO {
     /** 按收款账户币种实际到的金额；与单据同币种时为空（取消认领时要清空，故 ALWAYS） */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal receivedAmount;
+    /** 水单手续费（仅水单）：客户付款时被扣、我们少收到的钱；币种见 slipFeeCurrency，没填为空（openspec feedback-1211） */
+    private BigDecimal slipFee;
+    private String slipFeeCurrency;
     /** 1-系统汇率、2-实际入账反算 */
     private Integer rateSource;
     /** 已结汇金额（原币，实收口径） */

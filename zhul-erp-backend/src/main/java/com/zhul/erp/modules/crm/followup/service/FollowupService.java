@@ -534,6 +534,8 @@ public class FollowupService {
             c.setBizGrade(first.getBizGrade());
             c.setPotentialRating(first.getPotentialRating());
             c.setOwnerName(first.getOwnerName());
+            c.setContactName(first.getContactName());
+            c.setContactTitle(first.getContactTitle());
             c.setOverdueDays(shown.stream().map(i -> nz(vos.get(i.getId()).getOverdueDays())).max(Integer::compare).orElse(0));
             Map<Integer, List<FollowupItemDO>> byBoard = new LinkedHashMap<>(4);
             shown.forEach(i -> byBoard.computeIfAbsent(i.getBoard(), k -> new ArrayList<>(4)).add(i));
@@ -1441,11 +1443,14 @@ public class FollowupService {
             if (AccountStageRecorder.handles(i)) {
                 fillAccount(vo, i, c, today, followDays, contacts);
             }
+            // 主联系人姓名、职位：主动开发列表与今日待办都用（feedback-1211）；邮箱只有主动开发列表用
+            if (c != null) {
+                vo.setContactName(c.getContactName());
+                vo.setContactTitle(c.getContactTitle());
+            }
             if (DevelopStageRecorder.handles(i)) {
                 fillDevelop(vo, i, today, sequence, priorities);
                 if (c != null) {
-                    vo.setContactName(c.getContactName());
-                    vo.setContactTitle(c.getContactTitle());
                     vo.setContactEmail(c.getContactEmail());
                 }
             }

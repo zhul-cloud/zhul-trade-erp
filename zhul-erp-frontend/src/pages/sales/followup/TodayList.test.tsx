@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { sopLine, TodayList } from './TodayList';
+import { contactText, sopLine, TodayList } from './TodayList';
 
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
@@ -66,5 +66,58 @@ describe('SOP 建议行', () => {
     expect(sopLine(item('跟进采购报价', ' 跟进采购报价 '))).toBeUndefined();
     expect(sopLine(item('催客户付款', '跟进采购报价'))).toBe('跟进采购报价');
     expect(sopLine(item('催客户付款'))).toBeUndefined();
+  });
+});
+
+describe('主联系人（feedback-1211）', () => {
+  it('姓名加职位、只有姓名、没有姓名', () => {
+    expect(
+      contactText({ contactName: 'Maria Lopez', contactTitle: 'Buyer' }),
+    ).toBe('Maria Lopez（Buyer）');
+    expect(contactText({ contactName: 'John', contactTitle: ' ' })).toBe(
+      'John',
+    );
+    expect(contactText({ contactName: '', contactTitle: 'CEO' })).toBe(
+      undefined,
+    );
+  });
+
+  it('卡片在国家后显示主联系人', () => {
+    const board = {
+      board: 2,
+      stageCode: 'S4',
+      stageName: '报价反馈',
+      lead: { id: 1, board: 2, nextAction: '跟进报价' },
+      items: [{ id: 1, board: 2, nextAction: '跟进报价' }],
+    };
+    render(
+      h(TodayList, {
+        ...props,
+        today: {
+          overdue: [],
+          today: [
+            {
+              customerId: 1,
+              customerName: 'ADORA',
+              contactName: 'Maria Lopez',
+              contactTitle: 'Buyer',
+              overdueDays: 0,
+              boards: [board],
+            },
+            {
+              customerId: 2,
+              customerName: 'KANSAI',
+              overdueDays: 0,
+              boards: [{ ...board, lead: { ...board.lead, id: 2 } }],
+            },
+          ],
+          handled: [],
+          weekRemaining: 0,
+          tomorrow: 0,
+        } as never,
+      }),
+    );
+    expect(screen.getByText('Maria Lopez（Buyer）')).toBeTruthy();
+    expect(screen.getAllByLabelText('主联系人')).toHaveLength(1);
   });
 });
