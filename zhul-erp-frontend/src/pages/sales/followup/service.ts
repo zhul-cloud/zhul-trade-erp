@@ -452,6 +452,9 @@ export interface TodayCustomer {
   bizGrade?: string;
   potentialRating?: number;
   ownerName?: string;
+  /** 主联系人姓名、职位（客户档案，未填为空） */
+  contactName?: string;
+  contactTitle?: string;
   overdueDays: number;
   boards: TodayBoard[];
 }

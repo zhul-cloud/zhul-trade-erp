@@ -43,6 +43,9 @@ public class CustomerInquiryVO {
     private Long ownerId;
     private String ownerName;
     private Long opportunityId;
+    /** 来源单号：再下一单的来源询盘；来源已删除时 ID 为空、只有单号 */
+    private Long sourceInquiryId;
+    private String sourceInquiryCode;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     /** 创建人、更新人：列表页固定四列（创建时间、创建人、更新时间、更新人） */

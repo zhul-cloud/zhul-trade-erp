@@ -429,6 +429,35 @@ class FollowupApiContractTest extends IntegrationTestBase {
                 .path("boards").get(0).path("lead").path("manySnoozes").asBoolean(), "主管查看团队时标多次延后");
     }
 
+    /** feedback-1211：今日待办客户卡片带主联系人姓名、职位，没填的为空 */
+    @Test
+    void today_showsPrimaryContact() throws Exception {
+        customer(C1, "WITH-TITLE", 4, 1);
+        customer(C2, "NAME-ONLY", 0, 5);
+        customer(C3, "NO-CONTACT", 0, 3);
+        jdbc.update("update customer set contact_name = 'Maria Lopez', contact_title = 'Purchasing Manager' where id = ?", C1);
+        jdbc.update("update customer set contact_name = 'John', contact_title = '' where id = ?", C2);
+        jdbc.update("update customer set contact_name = '', contact_title = '' where id = ?", C3);
+        LocalDateTime sent = LocalDateTime.now().minusDays(1);
+        quote(9101, C1, "1980.00", "14000.00", sent, SELF);
+        quote(9102, C2, "8500.00", "60000.00", sent, SELF);
+        quote(9103, C3, "3260.00", "23000.00", sent, SELF);
+        for (long c : new long[]{C1, C2, C3}) {
+            sync(c);
+        }
+        jdbc.update("update followup_item set next_action_date = ? where tenant_id = 0", LocalDate.now());
+        loginWithResources("fu_staff", MENU, RES_RECORD);
+        JsonNode today = ok(call(get(BASE + "/today"), token("fu_staff"))).path("today");
+        assertEquals(3, today.size());
+        java.util.Map<String, JsonNode> byName = new java.util.HashMap<>();
+        today.forEach(c -> byName.put(c.path("customerName").asText(), c));
+        assertEquals("Maria Lopez", byName.get("WITH-TITLE").path("contactName").asText());
+        assertEquals("Purchasing Manager", byName.get("WITH-TITLE").path("contactTitle").asText());
+        assertEquals("John", byName.get("NAME-ONLY").path("contactName").asText());
+        assertEquals("", byName.get("NAME-ONLY").path("contactTitle").asText(""));
+        assertEquals("", byName.get("NO-CONTACT").path("contactName").asText(""));
+    }
+
     /** audit BUS-088：客户放入公海后，跟进单据不再出现在今日待办、跟进列表和链路卡片的计数里 */
     @Test
     void poolCustomer_hiddenFromTodayListsAndOverview() throws Exception {

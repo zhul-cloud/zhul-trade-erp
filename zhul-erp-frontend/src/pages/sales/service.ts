@@ -185,6 +185,9 @@ export interface Receipt {
   /** 收款账户币种（空表示与单据同币种）与实际到的金额：人民币收款的实收人民币、水单的客户实付人民币（openspec rmb-wallet-receipt） */
   receivedCurrency?: string;
   receivedAmount?: number | null;
+  /** 水单手续费与币种（单据币种或 CNY），没填为空（openspec feedback-1211） */
+  slipFee?: number | null;
+  slipFeeCurrency?: string;
   /** 结汇：0-不适用（人民币）、1-未结汇、2-部分结汇、3-已结汇 */
   settleStatus?: number;
   settledAmount?: number;
@@ -995,6 +998,8 @@ export interface ConfirmReceiptBody {
   receivedAmount?: number;
   slipId?: number;
   feeDiff?: boolean;
+  /** 手续费（单据币种）：计入手续费差额，定金也可以填（openspec feedback-1211）；传了它时不看 feeDiff */
+  feeAmount?: number;
   paymentMethod?: string;
   note?: string;
 }
@@ -1128,6 +1133,7 @@ export const piApi = {
     note?: string,
     paymentMethod?: string,
     receivedCny?: number,
+    fee?: number,
   ) => {
     const form = new FormData();
     for (const f of files) form.append('files', f);
@@ -1136,6 +1142,7 @@ export const piApi = {
     if (paymentMethod) form.append('paymentMethod', paymentMethod);
     if (note) form.append('note', note);
     if (receivedCny) form.append('receivedCny', String(receivedCny));
+    if (fee) form.append('fee', String(fee));
     return request<{ data: Pi }>(`${PI}/${id}/slips`, {
       method: 'POST',
       data: form,
@@ -1383,6 +1390,7 @@ export const orderApi = {
     note?: string,
     paymentMethod?: string,
     receivedCny?: number,
+    fee?: number,
   ) => {
     const form = new FormData();
     for (const f of files) form.append('files', f);
@@ -1391,6 +1399,7 @@ export const orderApi = {
     if (paymentMethod) form.append('paymentMethod', paymentMethod);
     if (note) form.append('note', note);
     if (receivedCny) form.append('receivedCny', String(receivedCny));
+    if (fee) form.append('fee', String(fee));
     return request<{ data: Order }>(`${SO}/${id}/slips`, {
       method: 'POST',
       data: form,
@@ -1454,6 +1463,8 @@ export interface ReceiptOwner<T> {
     note?: string,
     paymentMethod?: string,
     receivedCny?: number,
+    /** 手续费（openspec feedback-1211）：填了客户实付人民币时为人民币，否则为单据币种 */
+    fee?: number,
   ) => Promise<T>;
   confirmReceipt: (body: ConfirmReceiptBody) => Promise<T>;
   platformReceipt: (body: PlatformReceiptBody) => Promise<T>;

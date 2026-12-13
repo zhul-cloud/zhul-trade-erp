@@ -1,5 +1,4 @@
 import { Link, useAccess } from '@umijs/max';
-import type { SelectProps } from 'antd';
 import {
   App,
   Button,
@@ -18,6 +17,7 @@ import FieldLabel from '@/components/FieldLabel';
 import { CardTitle } from '@/components/ListLayout';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ObStatusPill } from '@/pages/logistics/components';
+import { forwarderSelectOptions } from '@/pages/logistics/forwarderOptions';
 import {
   type Forwarder,
   forwarderApi,
@@ -224,33 +224,7 @@ export const ShipNoticeModal: React.FC<{
                   ? '选择货代'
                   : '还没有启用的货代，请先在「物流管理 → 货代管理」里添加'
               }
-              options={
-                (forwarders.some((f) => f.customerOwned)
-                  ? [
-                      {
-                        label: '客户指定',
-                        options: forwarders
-                          .filter((f) => f.customerOwned)
-                          .map((f) => ({
-                            value: f.id,
-                            label:
-                              f.handoverMode === HANDOVER.PICKUP
-                                ? `${f.name}（上门取件）`
-                                : f.name,
-                          })),
-                      },
-                      {
-                        label: '公司货代',
-                        options: forwarders
-                          .filter((f) => !f.customerOwned)
-                          .map((f) => ({ value: f.id, label: f.name })),
-                      },
-                    ]
-                  : forwarders.map((f) => ({
-                      value: f.id,
-                      label: f.name,
-                    }))) as SelectProps['options']
-              }
+              options={forwarderSelectOptions(forwarders)}
               style={{ width: '100%' }}
               aria-label="货代"
             />

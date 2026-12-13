@@ -114,21 +114,21 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PiVO uploadSlip(Long piId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
-                           BigDecimal receivedCny) {
-        doUploadSlip(Owner.of(requireReceivable(piId)), files, amount, paidDate, paymentMethod, note, receivedCny);
+                           BigDecimal receivedCny, BigDecimal fee) {
+        doUploadSlip(Owner.of(requireReceivable(piId)), files, amount, paidDate, paymentMethod, note, receivedCny, fee);
         return piService.detail(piId, null);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SalesOrderVO uploadOrderSlip(Long soId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
-                                        BigDecimal receivedCny) {
-        doUploadSlip(Owner.of(requireOrder(soId, true)), files, amount, paidDate, paymentMethod, note, receivedCny);
+                                        BigDecimal receivedCny, BigDecimal fee) {
+        doUploadSlip(Owner.of(requireOrder(soId, true)), files, amount, paidDate, paymentMethod, note, receivedCny, fee);
         return orderService.detail(soId);
     }
 
     private void doUploadSlip(Owner o, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
-                              BigDecimal receivedCny) {
+                              BigDecimal receivedCny, BigDecimal fee) {
         PaymentMethods.Method method = paymentMethods.offline(paymentMethod);
         if (amount == null || amount.signum() <= 0) {
             throw new BizException("付款金额需要大于 0");
@@ -177,6 +177,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             r.setReceivedCurrency(CNY);
             r.setReceivedAmount(cny);
         }
+        applySlipFee(r, fee);
         r.setReceiptDate(paidDate);
         r.setFileKeys(toJson(stored));
         r.setNote(trim(note, 300));
@@ -188,6 +189,27 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         notices.slipUploaded(r, o.no());
         logService.recordOperateLog(o.menu(), "上传付款水单", null, Map.of(o.noKey(), o.no(),
                 "amount", o.currency() + " " + r.getAmount(), "date", paidDate.toString(), "files", stored.size()));
+    }
+
+    /**
+     * 水单手续费（openspec feedback-1211）：客户付款时被扣、我们少收到的钱，只作参考，不计入已到账。
+     * 币种跟着客户实际付的钱：填了客户实付人民币为人民币，且不能大于它；否则为单据币种，且不能大于付款金额。两位小数 HALF_UP
+     */
+    private static void applySlipFee(PaymentReceiptDO r, BigDecimal fee) {
+        if (fee == null) {
+            r.setSlipFeeCurrency("");
+            return;
+        }
+        BigDecimal f = fee.setScale(2, RoundingMode.HALF_UP);
+        if (f.signum() <= 0) {
+            throw new BizException("手续费需要大于 0");
+        }
+        boolean cny = r.getReceivedAmount() != null && CNY.equals(r.getReceivedCurrency());
+        if (f.compareTo(cny ? r.getReceivedAmount() : r.getAmount()) > 0) {
+            throw new BizException(cny ? "手续费不能大于客户实付人民币" : "手续费不能大于付款金额");
+        }
+        r.setSlipFee(f);
+        r.setSlipFeeCurrency(cny ? CNY : r.getCurrencyCode());
     }
 
     @Override
@@ -361,7 +383,22 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
                 : slip != null ? slip.getPaymentMethod() : null);
         BigDecimal after = o.remaining(store).subtract(amount);
         BigDecimal feeDiff = BigDecimal.ZERO;
-        if (Boolean.TRUE.equals(req.getFeeDiff())) {
+        if (req.getFeeAmount() != null) {
+            // 手续费按金额计入（定金、尾款都可以）：上限与本次到账后剩余取小（openspec feedback-1211）
+            BigDecimal fee = req.getFeeAmount().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal tolerance = feeTolerance();
+            if (fee.signum() <= 0) {
+                throw new BizException("手续费需要大于 0");
+            }
+            if (fee.compareTo(tolerance) > 0) {
+                throw new BizException("手续费不能超过 " + o.currency() + " " + tolerance.setScale(2, RoundingMode.HALF_UP).toPlainString() + "（系统设置的上限）");
+            }
+            if (fee.compareTo(after.max(BigDecimal.ZERO)) > 0) {
+                throw new BizException("手续费不能超过 " + o.currency() + " " + after.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP).toPlainString()
+                        + "（本次到账后剩余）");
+            }
+            feeDiff = fee;
+        } else if (Boolean.TRUE.equals(req.getFeeDiff())) {
             BigDecimal tolerance = feeTolerance();
             if (after.signum() <= 0) {
                 throw new BizException("本次到账后没有剩余差额，不需要记为手续费");

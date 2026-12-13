@@ -23,11 +23,11 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
-  Info,
   LoaderCircle,
   Lock,
   Send,
   TriangleAlert,
+  WandSparkles,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
@@ -59,6 +59,7 @@ import {
   type PartyOption,
   type Pi,
   piApi,
+  type Receipt,
   type ReceiptOwner,
   type ReceiptResult,
   readBizError,
@@ -71,6 +72,12 @@ import {
   rmbRate,
 } from './rmbReceipt';
 import { defaultSlipAmount } from './slipAmount';
+import {
+  confirmFeeError,
+  prefillFromSlip,
+  slipFeeCurrency,
+  slipFeeError,
+} from './slipFee';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
@@ -645,11 +652,29 @@ export const SlipModal = <T extends ReceiptResult>({
   const [method, setMethod] = useState<string>();
   /** 客户实付人民币（外币单据、微信或支付宝付款时选填，openspec rmb-wallet-receipt） */
   const [receivedCny, setReceivedCny] = useState<number | null>(null);
+  /** 手续费（选填，openspec feedback-1211）：币种跟着客户实际付的钱 */
+  const [fee, setFee] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const askCny =
     !!pi?.currencyCode &&
     pi.currencyCode !== 'CNY' &&
     (method === 'ALIPAY' || method === 'WECHAT');
+  const feeCur = slipFeeCurrency(pi?.currencyCode, askCny ? receivedCny : null);
+  /** 币种变了（改付款方式、填或清空客户实付人民币）时，已填的手续费作废，按新币种重填 */
+  const keepFeeIf = (nextMethod?: string, nextCny?: number | null) => {
+    const ask =
+      !!pi?.currencyCode &&
+      pi.currencyCode !== 'CNY' &&
+      (nextMethod === 'ALIPAY' || nextMethod === 'WECHAT');
+    if (slipFeeCurrency(pi?.currencyCode, ask ? nextCny : null) !== feeCur)
+      setFee(null);
+  };
+  const feeError = slipFeeError(
+    fee,
+    amount,
+    askCny ? receivedCny : null,
+    feeCur === 'CNY' && pi?.currencyCode !== 'CNY',
+  );
 
   useEffect(() => {
     if (open) {
@@ -659,6 +684,7 @@ export const SlipModal = <T extends ReceiptResult>({
       setNote('');
       setMethod(undefined);
       setReceivedCny(null);
+      setFee(null);
     }
   }, [open, pi]);
 
@@ -671,7 +697,7 @@ export const SlipModal = <T extends ReceiptResult>({
     open,
   );
   const submit = async () => {
-    if (!errs.validate() || !pi || !amount || !date) return;
+    if (!errs.validate() || feeError || !pi || !amount || !date) return;
     setBusy(true);
     try {
       const res = await pi.uploadSlip(
@@ -681,6 +707,7 @@ export const SlipModal = <T extends ReceiptResult>({
         note.trim() || undefined,
         method,
         askCny ? (receivedCny ?? undefined) : undefined,
+        fee ?? undefined,
       );
       message.success('水单已上传，等财务确认到账');
       onDone(res);
@@ -784,7 +811,10 @@ export const SlipModal = <T extends ReceiptResult>({
           <PaymentMethodSelect
             online={false}
             value={method}
-            onChange={setMethod}
+            onChange={(v) => {
+              keepFeeIf(v, receivedCny);
+              setMethod(v);
+            }}
           />
         </div>
         {askCny && (
@@ -796,7 +826,10 @@ export const SlipModal = <T extends ReceiptResult>({
               min={0.01}
               precision={2}
               value={receivedCny}
-              onChange={setReceivedCny}
+              onChange={(v) => {
+                keepFeeIf(method, v);
+                setReceivedCny(v);
+              }}
               aria-label="客户实付人民币"
             />
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
@@ -805,14 +838,57 @@ export const SlipModal = <T extends ReceiptResult>({
           </div>
         )}
       </div>
-      <div style={{ marginTop: 12 }}>
-        <FieldLabel>说明（选填）</FieldLabel>
-        <Input
-          value={note}
-          maxLength={300}
-          placeholder="如 定金 50%、尾款"
-          onChange={(e) => setNote(e.target.value)}
-        />
+      <div
+        style={{
+          marginTop: 12,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: 12,
+        }}
+      >
+        <div>
+          <FieldLabel>
+            手续费（选填）{' '}
+            <HelpTip
+              heading="手续费"
+              title="客户付款时被银行、支付宝、微信等扣掉、我们少收到的钱；财务登记到账时带出，计入已收"
+            />
+          </FieldLabel>
+          <InputNumber
+            status={feeError ? 'error' : undefined}
+            style={{ width: '100%' }}
+            prefix={feeCur}
+            min={0.01}
+            precision={2}
+            value={fee}
+            onChange={setFee}
+            aria-label="手续费"
+          />
+          {feeError ? (
+            <div
+              role="alert"
+              style={{ marginTop: 4, fontSize: 12, color: palette.redInk }}
+            >
+              {feeError}
+            </div>
+          ) : (
+            feeCur === 'CNY' &&
+            pi?.currencyCode !== 'CNY' && (
+              <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+                客户付的是人民币，按人民币填
+              </div>
+            )
+          )}
+        </div>
+        <div>
+          <FieldLabel>说明（选填）</FieldLabel>
+          <Input
+            value={note}
+            maxLength={300}
+            placeholder="如 定金 50%、尾款"
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
       </div>
     </Modal>
   );
@@ -847,7 +923,19 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [bankId, setBankId] = useState<number>();
   const [slipId, setSlipId] = useState<number>();
-  const [feeDiff, setFeeDiff] = useState(false);
+  /** 手续费（单据币种，openspec feedback-1211）；fromSlip 为按水单带出、还没改过 */
+  const [fee, setFee] = useState<number | null>(null);
+  const [feeFromSlip, setFeeFromSlip] = useState(false);
+  /** 上次按哪种收款方式带出了水单：换账户时据此重新带出 */
+  const rmbRef = useRef(false);
+  /** 按水单带出到账金额、手续费或实收人民币（spec sales/payment-receipt「水单手续费」） */
+  const fillFromSlip = (s: Receipt, rmbMode: boolean) => {
+    const p = prefillFromSlip(s, pi?.currencyCode, rmbMode);
+    setAmount(p.amount);
+    setReceived(p.received);
+    setFee(p.fee);
+    setFeeFromSlip(p.fee != null);
+  };
   const [note, setNote] = useState('');
   const [method, setMethod] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -869,6 +957,8 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     }
     if (inited.current) return;
     inited.current = true;
+    // 上次停在人民币账户时，重新打开要能再按人民币收款带出（复审）
+    rmbRef.current = false;
     const foreign =
       pi?.currencyCode && pi.currencyCode !== 'CNY'
         ? pi.currencyCode
@@ -886,12 +976,14 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     const slip = slips[0];
     // 已收齐还挂着水单（多半是重复上传）：不预填金额，避免一点「登记」就把重复水单入账（用户决定 12，UI-139 第 6 批）
     const dup = (pi?.remainingAmount ?? 0) <= 0 && !!slip;
-    setAmount(slip && !dup ? slip.amount : null);
-    setReceived(dup ? null : (slip?.receivedAmount ?? null));
+    setAmount(null);
+    setReceived(null);
+    setFee(null);
+    setFeeFromSlip(false);
+    if (slip && !dup) fillFromSlip(slip, false);
     setBankId(undefined);
     setSlipId(slip?.id);
     setDate(dayjs());
-    setFeeDiff(false);
     setNote('');
     setMethod(slip?.paymentMethod);
   }, [open, slips, pi?.currencyCode, pi?.remainingAmount]);
@@ -1008,9 +1100,20 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   /** 已收齐还有待确认水单：多半是重复上传，先提醒再登记 */
   const paidWithSlips = !!pi && remaining <= 0 && slips.length > 0;
   const after = Math.round((remaining - (amount ?? 0)) * 100) / 100;
-  const canFee = after > 0 && after <= tolerance;
   const cur = pi?.currencyCode ?? 'USD';
   const rmb = isRmbAccount(pi?.currencyCode, chosenBank?.currencyCode);
+  // 手续费：计入手续费差额，和到账金额一起算收款进度；填错时按没填算结果（openspec feedback-1211）
+  const feeError = confirmFeeError(fee, after, tolerance, cur, formatAmount);
+  const feeOk = feeError ? 0 : (fee ?? 0);
+  const left = Math.round((after - feeOk) * 100) / 100;
+  const canFill = after > 0 && after <= tolerance && !fee;
+  const chosenSlip = slips.find((s) => s.id === slipId);
+  // 换成人民币账户或换回同币种账户时，按水单重新带出（人民币收款的手续费从实收人民币里扣）
+  useEffect(() => {
+    if (rmbRef.current === rmb) return;
+    rmbRef.current = rmb;
+    if (chosenSlip && !paidWithSlips) fillFromSlip(chosenSlip, rmb);
+  }, [rmb]);
   const rate = rmb ? rmbRate(received, amount) : null;
   const deviation = rateDeviation(rate, systemRate);
   const tooFar = rmb && deviationTooLarge(deviation);
@@ -1025,7 +1128,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         bankAccountId: bankId,
         receivedAmount: rmb ? (received ?? undefined) : undefined,
         slipId,
-        feeDiff: canFee && feeDiff,
+        feeAmount: feeOk > 0 ? feeOk : undefined,
         paymentMethod: method,
         note: note.trim() || undefined,
       });
@@ -1060,7 +1163,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
     }
   };
   const submit = () => {
-    if (!errs.validate()) return;
+    if (!errs.validate() || feeError) return;
     // 折合汇率偏离系统汇率超过 5%：先核对，确认后仍可保存（spec「人民币收取外币单据」）
     if (tooFar && rate != null && systemRate != null) {
       modal.confirm({
@@ -1079,18 +1182,24 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
   const field = (
     name: string,
     input: React.ReactNode,
-    opts?: { required?: boolean; help?: string; below?: React.ReactNode },
+    opts?: {
+      required?: boolean;
+      help?: string;
+      below?: React.ReactNode;
+      tag?: React.ReactNode;
+    },
   ) => (
     <div style={{ minWidth: 0 }}>
       <FieldLabel required={opts?.required}>
-        {name} {opts?.help && <HelpTip title={opts.help} heading={name} />}
+        {name} {opts?.help && <HelpTip title={opts.help} heading={name} />}{' '}
+        {opts?.tag}
       </FieldLabel>
       {input}
       {opts?.below}
     </div>
   );
 
-  // 到账金额下方随输入变化的结果（help-texts.md：照常显示，不收进帮助图标）
+  // 到账金额下方随输入变化的结果（help-texts.md：照常显示，不收进帮助图标）；手续费一起算
   const amountResult = amount != null && amount > 0 && (
     <div style={{ marginTop: 6, fontSize: 12 }}>
       {after < 0 ? (
@@ -1098,7 +1207,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
           <TriangleAlert size={12} aria-hidden />
           多收 {formatAmount(-after, cur)}，将记为预收
         </Pill>
-      ) : after === 0 ? (
+      ) : left === 0 ? (
         <span
           style={{
             display: 'inline-flex',
@@ -1112,35 +1221,53 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
           本次到账后结清
         </span>
       ) : (
-        <>
-          <div style={{ color: palette.sub }}>
-            本次到账后还差 {formatAmount(after, cur)}
-          </div>
-          {canFee ? (
-            <Checkbox
-              checked={feeDiff}
-              onChange={(e) => setFeeDiff(e.target.checked)}
-              style={{ marginTop: 4, fontSize: 13 }}
-            >
-              差额记为银行中转手续费（视为结清）
-            </Checkbox>
-          ) : (
-            <div
-              style={{
-                marginTop: 4,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                color: palette.mute,
-              }}
-            >
-              <Info size={12} aria-hidden />
-              差额不超过 {formatAmount(tolerance, cur)} 时可记为手续费
-            </div>
-          )}
-        </>
+        <div style={{ color: palette.sub }}>
+          本次到账后还差 {formatAmount(left, cur)}
+        </div>
       )}
     </div>
+  );
+
+  /** 手续费（openspec feedback-1211）：同币种与人民币收款都可以填，单据币种 */
+  const feeField = field(
+    '手续费（选填）',
+    <InputNumber
+      style={{ width: '100%' }}
+      prefix={cur}
+      min={0.01}
+      precision={2}
+      value={fee}
+      onChange={(v) => {
+        setFee(v);
+        setFeeFromSlip(false);
+      }}
+      aria-label="手续费"
+      status={feeError ? 'error' : undefined}
+    />,
+    {
+      help: `客户付款时被银行等扣掉、我们少收到的钱，和到账金额一起计入已收；单笔不超过 ${formatAmount(tolerance, cur)}`,
+      tag: feeFromSlip && fee != null && <Pill tone="gray">水单填写</Pill>,
+      below: feeError ? (
+        <div
+          role="alert"
+          style={{ marginTop: 4, fontSize: 12, color: palette.redInk }}
+        >
+          {feeError}
+        </div>
+      ) : (
+        canFill && (
+          <Button
+            type="link"
+            size="small"
+            icon={<WandSparkles size={12} aria-hidden />}
+            style={{ paddingInline: 0, height: 'auto', marginTop: 4 }}
+            onClick={() => setFee(after)}
+          >
+            差额 {formatAmount(after, cur)} 填为手续费
+          </Button>
+        )
+      ),
+    },
   );
 
   return (
@@ -1299,15 +1426,26 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
               setSlipId(v);
               const s = slips.find((x) => x.id === v);
               if (s?.paymentMethod) setMethod(s.paymentMethod);
-              if (s?.receivedAmount) setReceived(s.receivedAmount);
+              if (s) fillFromSlip(s, rmb);
             }}
             placeholder={slips.length === 0 ? '没有待确认的水单' : '选择水单'}
             options={slips.map((s) => ({
               value: s.id,
-              label: `${s.receiptDate ?? ''} ${formatAmount(s.amount, cur)}${s.receivedAmount ? ` · 实付 ${formatAmount(s.receivedAmount, 'CNY')}` : ''}${s.note ? ` · ${s.note}` : ''}`,
+              label: `${s.receiptDate ?? ''} ${formatAmount(s.amount, cur)}${s.receivedAmount ? ` · 实付 ${formatAmount(s.receivedAmount, 'CNY')}` : ''}${s.slipFee ? ` · 手续费 ${formatAmount(s.slipFee, s.slipFeeCurrency || cur)}` : ''}${s.note ? ` · ${s.note}` : ''}`,
             }))}
             aria-label="对应水单"
           />,
+          {
+            below: chosenSlip?.slipFee ? (
+              <div style={{ marginTop: 4, fontSize: 12, color: palette.mute }}>
+                水单手续费{' '}
+                {formatAmount(
+                  chosenSlip.slipFee,
+                  chosenSlip.slipFeeCurrency || cur,
+                )}
+              </div>
+            ) : undefined,
+          },
         )}
         {mismatch && (
           <div
@@ -1474,6 +1612,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
                 )}
               </div>
             )}
+            {feeField}
             {field(
               '到账日期',
               <DatePicker
@@ -1508,6 +1647,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
                 below: errs.error('amount') ?? amountResult,
               },
             )}
+            {feeField}
             {field(
               '到账日期',
               <DatePicker
@@ -1530,7 +1670,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
             onChange={setMethod}
           />,
         )}
-        <div style={rmb ? { gridColumn: '1 / -1' } : undefined}>
+        <div style={rmb ? undefined : { gridColumn: '1 / -1' }}>
           {field(
             '说明（选填）',
             <Input

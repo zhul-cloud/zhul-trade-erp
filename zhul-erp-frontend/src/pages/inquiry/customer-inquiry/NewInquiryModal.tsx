@@ -11,8 +11,16 @@ import {
   Upload,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { FileImage, FileSpreadsheet, FileText, Plus, X } from 'lucide-react';
+import {
+  CopyPlus,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  Plus,
+  X,
+} from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import ChunkUploadList, { useChunkUploads } from '@/components/ChunkUploadList';
 import CustomerQuickCreateModal from '@/components/CustomerQuickCreateModal';
 import { Dropzone } from '@/components/Dropzone';
@@ -67,16 +75,34 @@ export const fileIcon = (name: string) =>
     <FileImage size="1em" />
   );
 
-/** 新建询盘单：粘贴原文或拖入附件，提交后可以马上开始 AI 解析或手动录入 */
+/**
+ * 再下一单的默认商机（spec inquiry/inquiry-intake「再下一单的商机与来源单号」）：
+ * 来源询盘的商机还在进行中就选它，否则选这个客户最近一条进行中的，没有就不关联
+ */
+export const reorderDefaultOpp = (
+  opps: OpportunityOption[],
+  sourceOppId?: number,
+) => opps.find((o) => o.id === sourceOppId)?.id ?? opps[0]?.id ?? NO_OPP;
+
+/** 新建询盘单：粘贴原文或拖入附件，提交后可以马上开始 AI 解析或手动录入；传 reorderFrom 时为「再下一单」 */
 const NewInquiryModal: React.FC<{
   open: boolean;
   /** 预选的客户（如从商机跳转来） */
   presetCustomerId?: number;
   /** 预填的询盘内容（如询价记录搜不到的品牌、型号） */
   presetContent?: string;
+  /** 再下一单的来源询盘：客户固定，来源、等级照抄，型号在确认页预填（openspec feedback-1211） */
+  reorderFrom?: CustomerInquiry;
   onClose: () => void;
   onCreated: (inquiry: CustomerInquiry, startParse: boolean) => void;
-}> = ({ open, presetCustomerId, presetContent, onClose, onCreated }) => {
+}> = ({
+  open,
+  presetCustomerId,
+  presetContent,
+  reorderFrom,
+  onClose,
+  onCreated,
+}) => {
   // 国家按中文名显示（同 CountryText）；下拉选项是纯文字，用不了国旗组件
   const { find: findCountry } = useCountries();
   const { levelOptions } = useLevels();
@@ -218,6 +244,24 @@ const NewInquiryModal: React.FC<{
     bring(undefined);
     setAppendable(undefined);
     linkSeq.current++;
+    if (reorderFrom) {
+      const from = reorderFrom;
+      setCustomers([{ label: from.customerName, value: from.customerId }]);
+      form.setFieldsValue({
+        customerId: from.customerId,
+        source: from.source,
+        level: from.level,
+      });
+      // 再下一单只选商机，不带入商机的需求摘要和附件
+      inquiryApi
+        .opportunityOptions(from.customerId)
+        .then((list) => {
+          setOpps(list);
+          setOppId(reorderDefaultOpp(list, from.opportunityId));
+        })
+        .catch(() => setOpps([]));
+      return;
+    }
     search().catch(() => undefined);
     if (presetContent) form.setFieldValue('rawContent', presetContent);
     if (presetCustomerId) {
@@ -278,6 +322,7 @@ const NewInquiryModal: React.FC<{
     }
     const attachments = [...files, ...uploads.done];
     if (
+      !reorderFrom &&
       !v.rawContent?.trim() &&
       attachments.length === 0 &&
       plates.length === 0
@@ -299,6 +344,7 @@ const NewInquiryModal: React.FC<{
         rawContent: v.rawContent?.trim() || undefined,
         remark: v.remark?.trim() || undefined,
         opportunityId: oppId || undefined,
+        sourceInquiryId: reorderFrom?.id,
         attachments: attachments.map((f) => ({
           fileKey: f.fileKey,
           fileName: f.fileName,
@@ -317,7 +363,7 @@ const NewInquiryModal: React.FC<{
     <>
       <Modal
         open={open}
-        title="新建询盘单"
+        title={reorderFrom ? '再下一单' : '新建询盘单'}
         width={720}
         destroyOnHidden
         onCancel={close}
@@ -334,28 +380,41 @@ const NewInquiryModal: React.FC<{
               </span>
             )}
             <Button onClick={close}>取消</Button>
-            <Button
-              onClick={() => submit(false)}
-              loading={saving}
-              disabled={uploading + plateUploading + uploads.busy > 0}
-            >
-              先保存
-            </Button>
+            {!reorderFrom && (
+              <Button
+                onClick={() => submit(false)}
+                loading={saving}
+                disabled={uploading + plateUploading + uploads.busy > 0}
+              >
+                先保存
+              </Button>
+            )}
             <Button
               type="primary"
-              onClick={() => submit(true)}
+              onClick={() => submit(!reorderFrom)}
               loading={saving}
               disabled={uploading + plateUploading + uploads.busy > 0}
             >
-              提交并开始 AI 解析
+              {reorderFrom ? '提交并确认型号' : '提交并开始 AI 解析'}
             </Button>
           </div>
         }
       >
-        <div style={{ color: palette.mute, marginBottom: 16 }}>
-          粘贴原文或拖入附件，提交后由 AI
-          识别型号、品牌和数量；型号很少时也可以先保存、再手动录入。
-        </div>
+        {reorderFrom ? (
+          <Callout
+            tone="action"
+            icon={<CopyPlus size="1em" />}
+            style={{ marginBottom: 16 }}
+          >
+            将带入 {reorderFrom.inquiryCode} 的 {reorderFrom.totalItemCount}{' '}
+            个型号，下一步可以改型号、数量，删行或加行
+          </Callout>
+        ) : (
+          <div style={{ color: palette.mute, marginBottom: 16 }}>
+            粘贴原文或拖入附件，提交后由 AI
+            识别型号、品牌和数量；型号很少时也可以先保存、再手动录入。
+          </div>
+        )}
         <Form
           form={form}
           layout="vertical"
@@ -367,7 +426,8 @@ const NewInquiryModal: React.FC<{
             level: LEVEL_DEFAULT,
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(true);
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
+              submit(!reorderFrom);
           }}
         >
           <div
@@ -399,6 +459,7 @@ const NewInquiryModal: React.FC<{
               }
             >
               <Select
+                disabled={!!reorderFrom}
                 showSearch={{
                   filterOption: false,
                   onSearch: (kw) => search(kw).catch(() => undefined),
@@ -490,7 +551,12 @@ const NewInquiryModal: React.FC<{
               extra={
                 opps.length === 0
                   ? '这个客户没有进行中的商机，询盘照常创建'
-                  : `已自动选中这个客户最近一条进行中的商机，可以换一条或选「不关联」${oppId ? '；创建后商机推进到「有效商机」' : ''}`
+                  : reorderFrom
+                    ? reorderFrom.opportunityId &&
+                      opps.some((o) => o.id === reorderFrom.opportunityId)
+                      ? undefined
+                      : `原询盘的商机${reorderFrom.opportunityId ? '已结束' : '没有关联'}，默认选了这个客户最近一条进行中的商机${oppId ? '；创建后商机推进到「有效商机」' : ''}`
+                    : `已自动选中这个客户最近一条进行中的商机，可以换一条或选「不关联」${oppId ? '；创建后商机推进到「有效商机」' : ''}`
               }
             >
               <Select
@@ -498,7 +564,9 @@ const NewInquiryModal: React.FC<{
                 disabled={opps.length === 0}
                 placeholder="没有进行中的商机"
                 onChange={(v: number) =>
-                  linkOpportunity(opps.find((o) => o.id === v))
+                  reorderFrom
+                    ? setOppId(v)
+                    : linkOpportunity(opps.find((o) => o.id === v))
                 }
                 options={[
                   ...opps.map((o) => ({
@@ -533,7 +601,7 @@ const NewInquiryModal: React.FC<{
             name="rawContent"
             label={
               <span style={{ display: 'inline-flex', gap: 8 }}>
-                询盘内容
+                {reorderFrom ? '询盘内容（选填）' : '询盘内容'}
                 {brought && rawContent?.trim() === brought && (
                   <Pill tone="cyan">已从商机带入</Pill>
                 )}
@@ -560,7 +628,11 @@ const NewInquiryModal: React.FC<{
             <Input.TextArea
               rows={6}
               maxLength={20000}
-              placeholder="把客户发来的文字粘贴到这里"
+              placeholder={
+                reorderFrom
+                  ? '客户这次要补的货、改动的地方，可以写在这里'
+                  : '把客户发来的文字粘贴到这里'
+              }
             />
           </Form.Item>
           <Dropzone

@@ -23,6 +23,8 @@ public class CustomerInquiryDO {
     private Long customerId;
     /** 来源商机ID，从商机创建时写入，可空 */
     private Long opportunityId;
+    /** 来源询盘ID：「再下一单」生成的询盘写入，其他为空（openspec feedback-1211） */
+    private Long sourceInquiryId;
     /** 来源渠道，见 InquiryConstants.SOURCE_* */
     private Integer source;
     private String rawContent;

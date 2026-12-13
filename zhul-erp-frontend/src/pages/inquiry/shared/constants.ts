@@ -20,6 +20,10 @@ export const STATUS = {
   CANCELLED: 10,
 } as const;
 
+/** 能「再下一单」的询盘：确认过型号（询价中到已取消），与后端 reorderable 一致（openspec feedback-1211） */
+export const reorderable = (status: number) =>
+  status >= STATUS.SOURCING && status <= STATUS.CANCELLED;
+
 export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   1: { label: '待解析', tone: 'gray' },
   2: { label: '解析中', tone: 'cyan' },

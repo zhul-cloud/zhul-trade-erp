@@ -6,6 +6,7 @@ import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.logistics.constants.LogisticsConstants;
+import com.zhul.erp.modules.logistics.dto.ChangeForwarderRequest;
 import com.zhul.erp.modules.logistics.dto.CountsVO;
 import com.zhul.erp.modules.logistics.dto.HandOverRequest;
 import com.zhul.erp.modules.logistics.dto.NoticeFormVO;
@@ -19,6 +20,7 @@ import com.zhul.erp.modules.logistics.entity.OutboundBoxItemDO;
 import com.zhul.erp.modules.logistics.entity.OutboundOrderDO;
 import com.zhul.erp.modules.logistics.entity.OutboundOrderItemDO;
 import com.zhul.erp.modules.inventory.service.InventoryHooks;
+import com.zhul.erp.modules.inventory.service.InventoryPeriods;
 import com.zhul.erp.modules.logistics.repository.CourierWaybillMapper;
 import com.zhul.erp.modules.logistics.repository.LogisticsShipmentMapper;
 import com.zhul.erp.modules.logistics.repository.OutboundBoxItemMapper;
@@ -81,6 +83,7 @@ import com.zhul.erp.modules.attachment.service.AttachmentService;
 public class OutboundService {
 
     private final InventoryHooks inventoryHooks;
+    private final InventoryPeriods inventoryPeriods;
     private final OutboundOrderMapper outboundMapper;
     private final ReimburseGuard reimburseGuard;
     private final OutboundOrderItemMapper itemMapper;
@@ -199,6 +202,125 @@ public class OutboundService {
         logService.recordOperateLog("销售订单", "修改发货通知", null, Map.of("soNo", o.getSoNo(), "obNo", ob.getObNo(), "items", text));
         docLogs.add(DocumentType.OB, id, "修改通知", text);
         followupHooks.orderChanged(ob.getSoId());
+        return detail(id, true);
+    }
+
+    // ---------------------------------------------------------------- 改货代（openspec feedback-1211）
+
+    /**
+     * 不能改货代的原因，详情页据此禁用按钮；能改或不适用（已撤回、直发）时为空。
+     * 改动范围是单张或整个合并打包组；已交货代时快递单上的出库单必须正好是改动范围，交货代月份库存未结账。
+     */
+    private String forwarderLock(OutboundOrderDO ob) {
+        if (ob.getSource() != LogisticsConstants.OB_NOTICE || ob.getStatus() == LogisticsConstants.OB_WITHDRAWN) {
+            return null;
+        }
+        List<OutboundOrderDO> scope = ob.getPackId() == null ? List.of(ob) : groupMembers(ob.getPackId());
+        return forwarderBlock(scope, ob.getStatus() == LogisticsConstants.OB_HANDED && ob.getCourierWaybillId() != null
+                ? waybillMapper.selectById(ob.getCourierWaybillId()) : null);
+    }
+
+    /** 改货代的拦截原因（详情预判与提交时共用）；scope 为改动范围，w 为已交货代时的国内快递 */
+    private String forwarderBlock(List<OutboundOrderDO> scope, CourierWaybillDO w) {
+        for (OutboundOrderDO x : scope) {
+            if (x.getLogisticsId() != null) {
+                com.zhul.erp.modules.logistics.entity.LogisticsShipmentDO sh = shipmentMapper.selectById(x.getLogisticsId());
+                return "已放进出运单 " + (sh == null ? "" : sh.getShNo()) + "，先从出运单里移出再改货代";
+            }
+        }
+        if (w == null) {
+            return null;
+        }
+        Set<Long> ids = scope.stream().map(OutboundOrderDO::getId).collect(Collectors.toSet());
+        List<String> others = outboundMapper.selectList(new LambdaQueryWrapper<OutboundOrderDO>()
+                        .select(OutboundOrderDO::getId, OutboundOrderDO::getObNo)
+                        .eq(OutboundOrderDO::getCourierWaybillId, w.getId())
+                        .isNull(OutboundOrderDO::getDeletedAt))
+                .stream().filter(o -> !ids.contains(o.getId())).map(OutboundOrderDO::getObNo).sorted().toList();
+        String waybill = (w.getCarrier() + " " + w.getTrackingNo()).trim();
+        if (!others.isEmpty()) {
+            return "快递 " + waybill + " 上还有 " + String.join("、", others) + "，请仓库先撤销交货代再改";
+        }
+        String month = InventoryPeriods.month(w.getSentDate());
+        if (inventoryPeriods.closed(month)) {
+            return "交货代在 " + month + "，库存已结账，先撤销结账再改";
+        }
+        return null;
+    }
+
+    /**
+     * 改货代：单张或整个合并打包组；已交货代的，国内快递的寄往货代、货代仓库存一起改（库存按「撤销交货代 + 交货代」重做，日期不变）。
+     * 型号、数量、箱子、快递运费与分摊不变。加锁顺序同撤销交货代：先出库单（按 ID）再快递单。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public OutboundVO changeForwarder(Long id, ChangeForwarderRequest req) {
+        OutboundOrderDO first = visible(id, true);
+        List<OutboundOrderDO> obs = first.getPackId() == null ? List.of(lock(id)) : lockGroup(first.getPackId());
+        first = obs.stream().filter(o -> o.getId().equals(id)).findFirst().orElse(obs.get(0));
+        for (OutboundOrderDO ob : obs) {
+            // 合并打包组整组改：组内每张都要在操作人的数据范围内（复审）
+            if (!support.scope().canSee(ob.getOwnerId())) {
+                throw new BizException(ob.getObNo() + " 不在你的数据范围内，请让负责的业务员来改货代");
+            }
+            if (ob.getSource() != LogisticsConstants.OB_NOTICE) {
+                throw new BizException("直发货代生成的销售出库单不能改货代");
+            }
+            if (ob.getStatus() == LogisticsConstants.OB_WITHDRAWN) {
+                throw new BizException(ob.getObNo() + " 已撤回，不能改货代");
+            }
+        }
+        Long oldForwarder = first.getForwarderId();
+        if (Objects.equals(oldForwarder, req.getForwarderId())) {
+            throw new BizException("新货代和当前货代相同");
+        }
+        support.requireForwarder(req.getForwarderId(), first.getCustomerId());
+        boolean handed = first.getStatus() == LogisticsConstants.OB_HANDED;
+        CourierWaybillDO w = null;
+        if (handed) {
+            // 已交货代都有国内快递；没有时无法确定原交货代日期，不改（复审）
+            if (first.getCourierWaybillId() == null) {
+                throw new BizException("这张单没有国内快递记录，请仓库先撤销交货代再改货代");
+            }
+            waybillMapper.lockById(first.getCourierWaybillId());
+            w = waybillMapper.selectById(first.getCourierWaybillId());
+        }
+        String blocked = forwarderBlock(obs, w);
+        if (blocked != null) {
+            throw new BizException(blocked);
+        }
+        Map<Long, List<OutboundOrderItemDO>> obItems = handed ? itemsOf(obs.stream().map(OutboundOrderDO::getId).toList()) : Map.of();
+        if (handed) {
+            for (OutboundOrderDO ob : obs) {
+                inventoryHooks.handoverUndone(ob.getId(), ob.getObNo(), soItemIds(List.of(ob.getId())));
+            }
+        }
+        for (OutboundOrderDO ob : obs) {
+            ob.setForwarderId(req.getForwarderId());
+            outboundMapper.updateById(ob);
+        }
+        if (handed) {
+            LocalDate sent = w.getSentDate();
+            for (OutboundOrderDO ob : obs) {
+                inventoryHooks.handedOver(ob.getId(), ob.getObNo(), req.getForwarderId(), sent, obItems.getOrDefault(ob.getId(), List.of()).stream()
+                        .map(i -> new InventoryHooks.HandoverLine(i.getId(), i.getSoItemId(), i.getProductId(), i.getModel(), i.getQuantity()))
+                        .toList());
+            }
+            w.setForwarderId(req.getForwarderId());
+            waybillMapper.updateById(w);
+        }
+        if (first.getPackId() != null) {
+            OutboundPackDO pack = packMapper.selectById(first.getPackId());
+            pack.setForwarderId(req.getForwarderId());
+            packMapper.updateById(pack);
+        }
+        Map<Long, String> names = support.supplierNames(List.of(oldForwarder, req.getForwarderId()));
+        String text = names.getOrDefault(oldForwarder, "") + " → " + names.getOrDefault(req.getForwarderId(), "") + "，" + req.getReason().trim();
+        obs.forEach(ob -> docLogs.add(DocumentType.OB, ob.getId(), "改货代", text));
+        logService.recordOperateLog("销售订单", "改货代",
+                Map.of("outbounds", obs.stream().map(OutboundOrderDO::getObNo).toList(), "forwarder", names.getOrDefault(oldForwarder, "")),
+                Map.of("outbounds", obs.stream().map(OutboundOrderDO::getObNo).toList(), "forwarder", names.getOrDefault(req.getForwarderId(), ""),
+                        "reason", req.getReason().trim()));
+        followupHooks.ordersChanged(obs.stream().map(OutboundOrderDO::getSoId).distinct().toList());
         return detail(id, true);
     }
 
@@ -716,6 +838,7 @@ public class OutboundService {
         vo.setAttachments(attachments.listOf(AttachmentService.OUTBOUND, id));
         vo.setRelated(related(ob));
         vo.setLogs(docLogs.list(DocumentType.OB, id));
+        vo.setForwarderLock(forwarderLock(ob));
         return vo;
     }
 

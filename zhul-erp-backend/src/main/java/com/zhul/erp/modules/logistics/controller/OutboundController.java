@@ -2,6 +2,7 @@ package com.zhul.erp.modules.logistics.controller;
 
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
+import com.zhul.erp.modules.logistics.dto.ChangeForwarderRequest;
 import com.zhul.erp.modules.logistics.dto.CountsVO;
 import com.zhul.erp.modules.logistics.dto.ForwarderVO;
 import com.zhul.erp.modules.logistics.dto.HandOverRequest;
@@ -73,6 +74,13 @@ public class OutboundController {
     @PreAuthorize(NOTICE)
     public Result<OutboundVO> updateNotice(@PathVariable Long id, @Valid @RequestBody SaveNoticeRequest req) {
         return Result.ok(service.updateNotice(id, req));
+    }
+
+    /** 改货代：待打包、已打包、已交货代且没放进出运单时可改，权限同发货通知（openspec feedback-1211） */
+    @PutMapping("/outbounds/{id}/forwarder")
+    @PreAuthorize(NOTICE)
+    public Result<OutboundVO> changeForwarder(@PathVariable Long id, @Valid @RequestBody ChangeForwarderRequest req) {
+        return Result.ok(service.changeForwarder(id, req));
     }
 
     @PostMapping("/outbounds/{id}/withdraw")

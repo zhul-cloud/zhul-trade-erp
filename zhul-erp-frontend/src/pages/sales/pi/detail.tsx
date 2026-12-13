@@ -2584,6 +2584,9 @@ const PiDetail: React.FC = () => {
                     slip && r.receivedAmount
                       ? `客户实付 ${formatAmount(r.receivedAmount, 'CNY')}`
                       : '',
+                    slip && r.slipFee
+                      ? `手续费 ${formatAmount(r.slipFee, r.slipFeeCurrency || cur)}`
+                      : '',
                     !slip && r.rateSource === 6
                       ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny ?? 0, 'CNY')}（折合 ${formatRate(r.exchangeRate)}）`
                       : !slip

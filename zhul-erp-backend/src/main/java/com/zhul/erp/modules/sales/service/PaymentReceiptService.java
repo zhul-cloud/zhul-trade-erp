@@ -15,9 +15,12 @@ import com.zhul.erp.framework.storage.FileStorageService.FileLink;
 /** 收款登记：业务员上传水单（不计入到账），财务登记与作废到账；收款记在 PI 上 */
 public interface PaymentReceiptService {
 
-    /** receivedCny：外币单据的客户实付人民币（选填，openspec rmb-wallet-receipt） */
+    /**
+     * receivedCny：外币单据的客户实付人民币（选填，openspec rmb-wallet-receipt）；
+     * fee：手续费（选填，openspec feedback-1211），填了客户实付人民币时为人民币，否则为单据币种
+     */
     PiVO uploadSlip(Long piId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate, String paymentMethod, String note,
-                    BigDecimal receivedCny);
+                    BigDecimal receivedCny, BigDecimal fee);
 
     PiVO deleteSlip(Long piId, Long slipId);
 
@@ -49,7 +52,7 @@ public interface PaymentReceiptService {
     // ---------------------------------------------------------------- 手动创建的订单：收款直接登记在订单上
 
     com.zhul.erp.modules.sales.dto.SalesOrderVO uploadOrderSlip(Long soId, List<MultipartFile> files, BigDecimal amount, LocalDate paidDate,
-                                                               String paymentMethod, String note, BigDecimal receivedCny);
+                                                               String paymentMethod, String note, BigDecimal receivedCny, BigDecimal fee);
 
     com.zhul.erp.modules.sales.dto.SalesOrderVO deleteOrderSlip(Long soId, Long slipId);
 
