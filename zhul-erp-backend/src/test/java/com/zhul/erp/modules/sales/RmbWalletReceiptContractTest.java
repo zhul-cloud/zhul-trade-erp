@@ -73,6 +73,11 @@ class RmbWalletReceiptContractTest extends SalesContractSupport {
     @Test
     void usdPiPaidByAlipay_slipCarriesCny_rateFixed_notSettled_wrongCurrencyRejected() throws Exception {
         long id = pi1000("PRIME CONTROLS");
+        // 支付宝、微信付的都是人民币：外币单据不填客户实付人民币不能上传（BUS-124）
+        assertEquals("客户用支付宝付的是人民币，请填写客户实付人民币", fail(call(multipart(PI + "/" + id + "/slips")
+                .file(new MockMultipartFile("files", "alipay.png", "image/png", PNG))
+                .param("amount", "1000").param("paidDate", LocalDate.now().toString())
+                .param("paymentMethod", "ALIPAY"), admin)).path("message").asText());
         JsonNode afterSlip = ok(call(multipart(PI + "/" + id + "/slips")
                 .file(new MockMultipartFile("files", "alipay.png", "image/png", PNG))
                 .param("amount", "1000").param("paidDate", LocalDate.now().toString())

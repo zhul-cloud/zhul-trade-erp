@@ -168,7 +168,12 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         r.setExchangeRate(o.rate());
         r.setAmountCny(r.getAmount().multiply(o.rate()).setScale(2, RoundingMode.HALF_UP));
         r.setFeeDiff(BigDecimal.ZERO);
-        // 外币单据的客户实付人民币（选填）：财务登记人民币收款时带出；人民币单据不需要
+        // 外币单据的客户实付人民币：财务登记人民币收款时带出；人民币单据不需要。
+        // 支付宝、微信付的都是人民币，外币单据选这两种时必填，免得登记到账时被记成外币（BUS-124）
+        if (!CNY.equals(o.currency()) && receivedCny == null
+                && ("ALIPAY".equals(method.code()) || "WECHAT".equals(method.code()))) {
+            throw new BizException("客户用" + method.name() + "付的是人民币，请填写客户实付人民币");
+        }
         if (receivedCny != null && !CNY.equals(o.currency())) {
             BigDecimal cny = receivedCny.setScale(2, RoundingMode.HALF_UP);
             if (cny.signum() <= 0) {
