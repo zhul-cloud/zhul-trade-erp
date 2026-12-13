@@ -2,6 +2,9 @@
 
 ## 结论 / 下一步
 
+- 2026-12-13 暂缓（回顾日 2027-03-31）：先按「平台项对公司只读」做了 PR #647，CI 的 `TenantIsolationContractTest.configAndDictOfOtherTenantRejected` 失败——主规格明确约定租户可以增改、停用平台字典项（`sales/payment-receipt`「付款方式」、`sales/sales-order`「订单状态」），只读方案与现行产品规则冲突，PR #647 已关闭不合并。
+- 正确做法：公司改平台项时生成本公司的覆盖项（同编码，本公司优先），其他公司仍看到平台原值。需要改所有按字典取数的地方（现在都是 `tenant_id IN (0, 当前公司)`），走 OpenSpec 提案，在接入第二家真实公司前完成。
+- 生产只读核对（2026-12-13）：公司从未改过平台字典项，也没有删过，现在没有受影响的数据。
 - 2026-12-13 做 BUS-114（费用类型字典）原型时发现，未修复。
 - 现状：字典管理不在平台专属菜单里，公司账号可以进入；`dict_item` 在 `TenantTables` 里是 SHARED_WRITE，`DictItemServiceImpl.update / delete` 不区分 `tenant_id = 0` 的平台内置项。公司账号改名、停用、删除内置项，所有公司都会受影响。
 - 生产目前只有 1 家公司（只读核对：`tenant` 1 行；`dict_item` 平台项 201 行、公司项 2 行），实际影响暂时小，定为 P3。
@@ -39,3 +42,4 @@
 | 日期 / 作者 | 事件与证据 | 下一步 / 交接 |
 | --- | --- | --- |
 | 2026-12-13 / Ezio · Claude Code | 做 BUS-114 原型时读 `DictItemServiceImpl`、`EffectivePermissionResolver.PLATFORM_ONLY_PATHS`、`TenantTables` 发现；生产只读核对租户与字典项数量 | 向用户说明并等决定 |
+| 2026-12-13 / Ezio · Claude Code | 按「平台项对公司只读」实施（PR #647），CI 失败：与主规格「租户可增改停用平台字典项」冲突；关闭 #647，暂缓到 2027-03-31，改走覆盖项提案 | 接入第二家公司前提出 OpenSpec 提案 |
