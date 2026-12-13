@@ -5,6 +5,7 @@
 - 2026-12-09 合回 v1.76.0（#637）后，develop 的 CI「后端测试（1/2）」失败：下载父 POM `spring-boot-starter-parent:3.2.5` 时 Maven 中央仓库返回 HTTP 429（Too Many Requests），未进入编译。同一份代码在 #637 的 PR 上 CI 通过。
 - 根因：`actions/setup-java` 的 `cache: maven` 按 `pom.xml` 内容生成缓存键、没有回退键；每次发版改版本号都会让缓存失效，两个分片同时从中央仓库重新下载全部依赖，容易被限流。
 - 处理：失败任务已重跑；CI 改用 `actions/cache` 并加 `restore-keys`，pom 变化时先恢复上一份缓存，只补下载新增依赖。下一步：PR 合并后观察下一次升版本号的 CI。
+- 2026-12-13 已验证并关闭：合回 v1.77.0（#641）把版本升到 1.78.0-SNAPSHOT，CI 两个后端分片都按回退键恢复了上一份缓存（`Cache hit for restore-key`），没有 429，CI 全部通过。
 
 ## 范围与负责人
 
