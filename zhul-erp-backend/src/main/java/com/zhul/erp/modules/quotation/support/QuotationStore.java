@@ -19,6 +19,7 @@ import com.zhul.erp.modules.quotation.repository.QuotationMapper;
 import com.zhul.erp.modules.quotation.repository.QuotationVersionMapper;
 import com.zhul.erp.modules.system.service.DictItemService;
 import com.zhul.erp.modules.system.service.ExchangeRateService;
+import com.zhul.erp.modules.system.service.FeeTypeResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Component;
@@ -49,6 +50,7 @@ public class QuotationStore {
     private final DataScopeResolver dataScopeResolver;
     private final DictItemService dictItemService;
     private final ExchangeRateService exchangeRateService;
+    private final FeeTypeResolver feeTypes;
 
     /** 当前用户数据范围内的报价单（按报价单创建人） */
     public QuotationDO visible(Long id) {
@@ -366,18 +368,21 @@ public class QuotationStore {
         List<QuotationFeeDO> fees = new ArrayList<>();
         int sort = 1;
         for (SaveQuotationRequest.Fee f : req.getFees() == null ? List.<SaveQuotationRequest.Fee>of() : req.getFees()) {
+            FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName());
             if (f.getAmount().signum() < 0) {
-                throw new BizException("费用「" + f.getFeeName() + "」金额不能为负");
+                throw new BizException("费用「" + type.label() + "」金额不能为负");
             }
             if (f.getAmount().compareTo(MAX_AMOUNT) >= 0) {
-                throw new BizException("费用「" + f.getFeeName() + "」金额过大，请检查");
+                throw new BizException("费用「" + type.label() + "」金额过大，请检查");
             }
             QuotationFeeDO fee = new QuotationFeeDO();
             fee.setTenantId(q.getTenantId());
             fee.setQuotationId(q.getId());
             fee.setVersionNo(versionNo);
             fee.setIsCurrent(versionNo == q.getCurrentVersionNo() ? 1 : 0);
-            fee.setFeeName(f.getFeeName().trim());
+            fee.setFeeName(type.name());
+            fee.setFeeCode(type.code());
+            fee.setFeeLabel(type.label());
             fee.setAmount(f.getAmount());
             fee.setSortOrder(sort++);
             fees.add(fee);

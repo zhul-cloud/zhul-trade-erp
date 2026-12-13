@@ -1,6 +1,7 @@
 import { history } from '@umijs/max';
 import { Button, Drawer, Skeleton, Table, type TableColumnsType } from 'antd';
 import React, { useEffect, useState } from 'react';
+import { feeLabelOf } from '@/components/FeeRows';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { formatMargin } from '@/pages/quotation/calc';
@@ -168,7 +169,9 @@ const QuotationPreviewDrawer: React.FC<{
             }}
           >
             {line('货款', formatAmount(q.itemAmount, cur))}
-            {q.fees.map((f) => line(f.feeName, formatAmount(f.amount, cur)))}
+            {q.fees.map((f) =>
+              line(feeLabelOf(f), formatAmount(f.amount, cur)),
+            )}
             {line('合计', formatAmount(q.totalAmount, cur), true)}
             {q.netProfitCny != null &&
               line(

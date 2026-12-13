@@ -36,6 +36,7 @@ import { DocColumns } from '@/components/DocFields/DocPage';
 import { ItemRemarkLine } from '@/components/DocFields/ItemRemark';
 import SourceNos from '@/components/DocFields/SourceNos';
 import EllipsisText from '@/components/EllipsisText';
+import { feeLabelOf } from '@/components/FeeRows';
 import {
   CardTitle,
   HelpTip,
@@ -1246,15 +1247,12 @@ const OrderDetail: React.FC = () => {
           {!fee &&
             termRow('小计', formatAmount(o.itemAmount, cur), { amount: true })}
           {/* 按算式排：小计、+ 各费用、− 折扣、= 合计（规范「汇总数字按算式排」，UI-139 第 7 批 N6）。
-              代收款和 PI 详情一样标出来、金额用信息色（计入合计，收到后转回给客户）；费用订单没有小计，第一行费用不带加号 */}
+              费用写中文名（BUS-114），代收款写「代收款（名称）」，不用彩色文字（属性与状态分开）；费用订单没有小计，第一行费用不带加号 */}
           {o.fees.map((f, k) =>
             termRow(
-              `${!fee || k > 0 ? '+ ' : ''}${f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName}`,
+              `${!fee || k > 0 ? '+ ' : ''}${f.feeType === FEE_COLLECTION ? `代收款（${f.feeName}）` : feeLabelOf(f)}`,
               formatAmount(f.amount, cur),
-              {
-                amount: true,
-                color: f.feeType === FEE_COLLECTION ? palette.info : undefined,
-              },
+              { amount: true },
             ),
           )}
           {o.discountAmount > 0 &&

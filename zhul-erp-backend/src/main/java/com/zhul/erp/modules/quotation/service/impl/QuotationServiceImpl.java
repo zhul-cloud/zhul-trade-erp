@@ -701,6 +701,8 @@ public class QuotationServiceImpl implements QuotationService {
             f.setVersionNo(next);
             f.setIsCurrent(0);
             f.setFeeName(s.getFeeName());
+            f.setFeeCode(s.getFeeCode());
+            f.setFeeLabel(s.getFeeLabel());
             f.setAmount(s.getAmount());
             f.setAmountCny(s.getAmountCny());
             f.setSortOrder(s.getSortOrder());
@@ -797,6 +799,8 @@ public class QuotationServiceImpl implements QuotationService {
             f.setVersionNo(1);
             f.setIsCurrent(1);
             f.setFeeName(s.getFeeName());
+            f.setFeeCode(s.getFeeCode());
+            f.setFeeLabel(s.getFeeLabel());
             f.setAmount(s.getAmount());
             f.setSortOrder(s.getSortOrder());
             fees.add(f);
@@ -1059,6 +1063,8 @@ public class QuotationServiceImpl implements QuotationService {
         vo.setFees(fees.stream().map(f -> {
             QuotationFeeVO fv = new QuotationFeeVO();
             fv.setFeeName(f.getFeeName());
+            fv.setFeeCode(f.getFeeCode());
+            fv.setFeeLabel(f.getFeeLabel());
             fv.setAmount(f.getAmount());
             fv.setAmountCny(f.getAmountCny());
             return fv;

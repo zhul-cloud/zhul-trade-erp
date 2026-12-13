@@ -93,7 +93,12 @@ export interface PiItem {
 }
 
 export interface PiFee {
+  /** 对客名称（导出用）；系统内显示 feeLabel，见 components/FeeRows */
   feeName: string;
+  /** 费用类型编码（字典 sales_fee_type）；代收款行为空 */
+  feeCode?: string;
+  /** 中文名 */
+  feeLabel?: string;
   amount: number;
   amountCny?: number;
   remark?: string;
@@ -513,6 +518,8 @@ export interface SavePi {
     remark?: string;
   }[];
   fees: {
+    feeCode?: string;
+    feeLabel?: string;
     feeName: string;
     amount: number;
     remark?: string;
@@ -731,6 +738,8 @@ export interface OrderStep {
 
 /** 手动订单的费用行 */
 export interface OrderFeeInput {
+  feeCode?: string;
+  feeLabel?: string;
   feeName: string;
   amount: number;
 }
@@ -1245,7 +1254,12 @@ export interface ReorderDraft {
     purchaserId?: number | null;
     stockType?: number;
   }[];
-  fees: { feeName: string; amount: number }[];
+  fees: {
+    feeCode?: string;
+    feeLabel?: string;
+    feeName: string;
+    amount: number;
+  }[];
 }
 
 export interface CreateOrderLine {

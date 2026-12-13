@@ -58,6 +58,11 @@ import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import EllipsisText from '@/components/EllipsisText';
 import { ErrorState, tableEmpty } from '@/components/EmptyState';
+import {
+  DICT_PURCHASE_FEE_TYPE,
+  isOtherFee,
+  useFeeTypes,
+} from '@/components/FeeRows';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
@@ -160,7 +165,11 @@ interface Draft {
   items: Record<number, { quantity: number; unitPrice: number | null }>;
   fees: {
     key: number;
-    feeName: string;
+    /** 费用类型编码（字典 purchase_fee_type，BUS-114） */
+    feeCode: string;
+    /** 系统里显示的名称；「其他费用」「其他优惠」手填 */
+    feeLabel: string;
+    /** 方向：1-费用、2-优惠，由类型决定 */
     feeType: number;
     amount: number | null;
   }[];
@@ -196,12 +205,18 @@ const toDraft = (po: PurchaseOrder): Draft => {
         { quantity: i.quantity, unitPrice: price },
       ]),
     ),
-    fees: po.fees.map((f) => ({
-      key: ++feeKey,
-      feeName: f.feeName,
-      feeType: f.feeType ?? FEE_TYPE.CHARGE,
-      amount: Number(f.amount),
-    })),
+    fees: po.fees.map((f) => {
+      const feeType = f.feeType ?? FEE_TYPE.CHARGE;
+      return {
+        key: ++feeKey,
+        feeCode:
+          f.feeCode ||
+          (feeType === FEE_TYPE.DISCOUNT ? 'OTHER_DISCOUNT' : 'OTHER_FEE'),
+        feeLabel: f.feeLabel || f.feeName,
+        feeType,
+        amount: Number(f.amount),
+      };
+    }),
   };
 };
 
@@ -222,9 +237,10 @@ const toBody = (po: PurchaseOrder, d: Draft): SavePoBody => ({
     unitPrice: d.items[i.id]?.unitPrice ?? null,
   })),
   fees: d.fees
-    .filter((f) => f.feeName.trim() && f.amount != null)
+    .filter((f) => f.amount != null)
     .map((f) => ({
-      feeName: f.feeName.trim(),
+      feeCode: f.feeCode,
+      feeName: isOtherFee(f.feeCode) ? f.feeLabel.trim() : undefined,
       feeType: f.feeType,
       amount: f.amount as number,
     })),
@@ -255,6 +271,9 @@ const PurchaseOrderDetail: React.FC = () => {
   const [draft, setDraft] = useState<Draft>();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** 点过保存且「其他」类费用没填名称时标出（BUS-114） */
+  const [feeTried, setFeeTried] = useState(false);
+  const purchaseFeeTypes = useFeeTypes(DICT_PURCHASE_FEE_TYPE);
   const [picked, setPicked] = useState<number[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -392,6 +411,15 @@ const PurchaseOrderDetail: React.FC = () => {
     });
 
   const save = async (quiet = false) => {
+    if (
+      draft.fees.some(
+        (f) => f.amount != null && isOtherFee(f.feeCode) && !f.feeLabel.trim(),
+      )
+    ) {
+      setFeeTried(true);
+      message.error('其他费用与优惠：请填写费用名称');
+      return undefined;
+    }
     setSaving(true);
     try {
       const p = await poApi.save(poId, toBody(po, draft));
@@ -1493,109 +1521,137 @@ const PurchaseOrderDetail: React.FC = () => {
           {draft.fees.length === 0 && !editable && (
             <span style={{ color: palette.mute }}>无</span>
           )}
-          {draft.fees.map((f) =>
-            editable ? (
-              <Space key={f.key}>
-                <Select
-                  value={f.feeType}
-                  style={{ width: 90 }}
-                  options={[
-                    { value: FEE_TYPE.CHARGE, label: '费用' },
-                    { value: FEE_TYPE.DISCOUNT, label: '优惠' },
-                  ]}
-                  onChange={(v) =>
-                    setDraft((d) =>
-                      d
-                        ? {
-                            ...d,
-                            fees: d.fees.map((x) =>
-                              x.key === f.key ? { ...x, feeType: v } : x,
-                            ),
-                          }
-                        : d,
-                    )
-                  }
-                  aria-label="费用类型"
-                />
-                <Input
-                  value={f.feeName}
-                  placeholder={
-                    f.feeType === FEE_TYPE.DISCOUNT
-                      ? '如平台优惠、供应商减免'
-                      : '如运费、包装费'
-                  }
-                  maxLength={64}
-                  style={{ width: 220 }}
-                  onChange={(e) =>
-                    setDraft((d) =>
-                      d
-                        ? {
-                            ...d,
-                            fees: d.fees.map((x) =>
-                              x.key === f.key
-                                ? { ...x, feeName: e.target.value }
-                                : x,
-                            ),
-                          }
-                        : d,
-                    )
-                  }
-                  aria-label="费用名称"
-                />
-                <InputNumber
-                  min={0}
-                  precision={2}
-                  value={f.amount}
-                  prefix={draft.currencyCode}
-                  style={{ width: 160 }}
-                  onChange={(v) =>
-                    setDraft((d) =>
-                      d
-                        ? {
-                            ...d,
-                            fees: d.fees.map((x) =>
-                              x.key === f.key ? { ...x, amount: v } : x,
-                            ),
-                          }
-                        : d,
-                    )
-                  }
-                  aria-label="费用金额"
-                />
-                <Button
-                  type="text"
-                  icon={<Trash2 size="1em" />}
-                  aria-label="删除费用"
-                  onClick={() =>
-                    setDraft((d) =>
-                      d
-                        ? { ...d, fees: d.fees.filter((x) => x.key !== f.key) }
-                        : d,
-                    )
-                  }
-                />
-              </Space>
-            ) : (
-              <span
-                key={f.key}
-                style={{
-                  color:
-                    f.feeType === FEE_TYPE.DISCOUNT
-                      ? palette.greenInk
-                      : palette.sub,
-                }}
-              >
-                {f.feeType === FEE_TYPE.DISCOUNT ? '优惠 · ' : ''}
-                {f.feeName}{' '}
-                {formatAmount(
-                  f.feeType === FEE_TYPE.DISCOUNT
-                    ? -(f.amount ?? 0)
-                    : (f.amount ?? 0),
-                  po.currencyCode,
-                )}
-              </span>
-            ),
-          )}
+          {editable
+            ? draft.fees.map((f) => {
+                const dir = f.feeType === FEE_TYPE.DISCOUNT ? 1 : 0;
+                const patch = (v: Partial<Draft['fees'][number]>) =>
+                  setDraft((d) =>
+                    d
+                      ? {
+                          ...d,
+                          fees: d.fees.map((x) =>
+                            x.key === f.key ? { ...x, ...v } : x,
+                          ),
+                        }
+                      : d,
+                  );
+                const options = purchaseFeeTypes
+                  .filter((t) => t.direction === f.feeType)
+                  .map((t) => ({ value: t.code, label: t.name }));
+                const known = options.some((o) => o.value === f.feeCode);
+                const nameErr =
+                  feeTried && isOtherFee(f.feeCode) && !f.feeLabel.trim();
+                return (
+                  <div key={f.key} style={{ display: 'grid', gap: 6 }}>
+                    <Space>
+                      <span style={{ display: 'inline-block', width: 44 }}>
+                        <Pill tone={attrTone(dir)}>
+                          {dir ? '优惠' : '费用'}
+                        </Pill>
+                      </span>
+                      {/* 只列同方向的类型：「添加费用」「添加优惠」两个入口分开，不让优惠被当成费用（UI-143） */}
+                      <Select
+                        value={f.feeCode}
+                        style={{ width: 160 }}
+                        options={options}
+                        labelRender={() =>
+                          known
+                            ? options.find((o) => o.value === f.feeCode)?.label
+                            : f.feeLabel
+                        }
+                        onChange={(v: string) =>
+                          patch({
+                            feeCode: v,
+                            feeLabel: isOtherFee(v)
+                              ? ''
+                              : (purchaseFeeTypes.find((t) => t.code === v)
+                                  ?.name ?? ''),
+                          })
+                        }
+                        aria-label="费用类型"
+                      />
+                      <InputNumber
+                        min={0}
+                        precision={2}
+                        value={f.amount}
+                        prefix={draft.currencyCode}
+                        style={{ width: 160 }}
+                        onChange={(v) => patch({ amount: v })}
+                        aria-label="费用金额"
+                      />
+                      <Button
+                        type="text"
+                        icon={<Trash2 size="1em" />}
+                        aria-label="删除费用"
+                        onClick={() =>
+                          setDraft((d) =>
+                            d
+                              ? {
+                                  ...d,
+                                  fees: d.fees.filter((x) => x.key !== f.key),
+                                }
+                              : d,
+                          )
+                        }
+                      />
+                    </Space>
+                    {isOtherFee(f.feeCode) && (
+                      <div style={{ paddingLeft: 52, display: 'grid', gap: 4 }}>
+                        <Space.Compact style={{ width: 328 }}>
+                          <Space.Addon status={nameErr ? 'error' : undefined}>
+                            <span style={{ color: palette.redInk }}>*</span>{' '}
+                            名称
+                          </Space.Addon>
+                          <Input
+                            value={f.feeLabel}
+                            maxLength={32}
+                            status={nameErr ? 'error' : undefined}
+                            placeholder={
+                              dir ? '如 店铺满减、平台返现' : '如 包装费'
+                            }
+                            onChange={(e) =>
+                              patch({ feeLabel: e.target.value })
+                            }
+                            aria-label="费用名称"
+                          />
+                        </Space.Compact>
+                        {nameErr && (
+                          <span
+                            role="alert"
+                            style={{ fontSize: 12, color: palette.redInk }}
+                          >
+                            请填写费用名称
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            : draft.fees.length > 0 && (
+                // 按算式写：+ 费用、− 优惠，金额写正数、右对齐（规范「汇总数字按算式排」）
+                <div style={{ display: 'grid', gap: 6, maxWidth: 360 }}>
+                  {draft.fees.map((f) => (
+                    <div
+                      key={f.key}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        color: palette.sub,
+                      }}
+                    >
+                      <span>
+                        {f.feeType === FEE_TYPE.DISCOUNT ? '− ' : '+ '}
+                        {f.feeLabel}
+                      </span>
+                      <span style={{ color: palette.ink }}>
+                        {formatAmount(f.amount ?? 0, po.currencyCode)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
           {editable && (
             // 费用、优惠分两个入口：原来一个按钮默认加「费用」，供应商补偿被当成费用加进合计（UI-143，PO20261205007）
             <Space>
@@ -1610,7 +1666,10 @@ const PurchaseOrderDetail: React.FC = () => {
                   size="small"
                   type="dashed"
                   icon={<Plus size="1em" />}
-                  onClick={() =>
+                  onClick={() => {
+                    const first = purchaseFeeTypes.find(
+                      (x) => x.direction === type,
+                    );
                     setDraft((d) =>
                       d
                         ? {
@@ -1619,15 +1678,23 @@ const PurchaseOrderDetail: React.FC = () => {
                               ...d.fees,
                               {
                                 key: ++feeKey,
-                                feeName: '',
+                                feeCode:
+                                  first?.code ??
+                                  (type === FEE_TYPE.DISCOUNT
+                                    ? 'OTHER_DISCOUNT'
+                                    : 'OTHER_FEE'),
+                                feeLabel:
+                                  first && !isOtherFee(first.code)
+                                    ? first.name
+                                    : '',
                                 feeType: type,
                                 amount: null,
                               },
                             ],
                           }
                         : d,
-                    )
-                  }
+                    );
+                  }}
                 >
                   {label}
                 </Button>

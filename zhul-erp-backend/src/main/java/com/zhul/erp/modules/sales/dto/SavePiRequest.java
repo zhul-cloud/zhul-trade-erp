@@ -2,7 +2,6 @@ package com.zhul.erp.modules.sales.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -76,8 +75,14 @@ public class SavePiRequest {
 
     @Data
     public static class Fee {
-        @NotBlank(message = "请填写费用名称")
-        @Size(max = 64, message = "费用名称不能超过 64 个字符")
+        /** 费用类型编码（字典 sales_fee_type）；代收款行不传；普通费用不传时按名称推断（兼容旧调用方） */
+        @Size(max = 32, message = "费用类型编码不能超过 32 个字符")
+        private String feeCode;
+        /** 中文名：类型为「其他」时必填 */
+        @Size(max = 32, message = "费用名称不能超过 32 个字")
+        private String feeLabel;
+        /** 对客名称（印在单据上）；普通费用为空时取类型的英文名 */
+        @Size(max = 64, message = "对客名称不能超过 64 个字符")
         private String feeName;
         @NotNull(message = "请填写费用金额")
         private BigDecimal amount;

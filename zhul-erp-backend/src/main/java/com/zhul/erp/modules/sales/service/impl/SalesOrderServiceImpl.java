@@ -148,6 +148,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     private final com.zhul.erp.modules.sales.support.PiSummary piSummary;
     private final com.zhul.erp.modules.sales.repository.SalesOrderPartialCancelMapper partialCancelMapper;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
+    private final com.zhul.erp.modules.system.service.FeeTypeResolver feeTypes;
     private final com.zhul.erp.modules.system.service.DictItemService dictItemService;
     private final com.zhul.erp.modules.sales.support.OrderDeleteCheck deleteCheck;
     private final com.zhul.erp.modules.sales.support.OrderEditScope editScope;
@@ -265,6 +266,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             x.setTenantId(o.getTenantId());
             x.setSoId(o.getId());
             x.setFeeName(f.getFeeName());
+            x.setFeeCode(f.getFeeCode());
+            x.setFeeLabel(f.getFeeLabel());
             x.setFeeType(f.getFeeType());
             x.setAmount(f.getAmount());
             x.setAmountCny(f.getAmountCny());
@@ -528,6 +531,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             x.setTenantId(o.getTenantId());
             x.setSoId(o.getId());
             x.setFeeName(f.getFeeName());
+            x.setFeeCode(f.getFeeCode());
+            x.setFeeLabel(f.getFeeLabel());
             x.setFeeType(f.getFeeType());
             x.setAmount(f.getAmount());
             x.setAmountCny(f.getAmountCny());
@@ -918,15 +923,16 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         return detail(id);
     }
 
-    /** 手动订单的费用行：普通费用，人民币 = 原币 × 订单汇率（HALF_UP 两位小数） */
-    private static List<SalesOrderFeeDO> feeRows(int tenant, List<com.zhul.erp.modules.sales.dto.OrderFeeLine> fees, BigDecimal rate) {
+    /** 手动订单的费用行：普通费用，按费用类型字典解析名称（BUS-114），人民币 = 原币 × 订单汇率（HALF_UP 两位小数） */
+    private List<SalesOrderFeeDO> feeRows(int tenant, List<com.zhul.erp.modules.sales.dto.OrderFeeLine> fees, BigDecimal rate) {
         List<SalesOrderFeeDO> rows = new ArrayList<>(10);
         if (fees == null) {
             return rows;
         }
         int sort = 1;
         for (com.zhul.erp.modules.sales.dto.OrderFeeLine f : fees) {
-            if (f == null || !StringUtils.hasText(f.getFeeName()) || f.getAmount() == null) {
+            if (f == null || f.getAmount() == null
+                    || !StringUtils.hasText(f.getFeeName()) && !StringUtils.hasText(f.getFeeCode())) {
                 continue;
             }
             if (f.getAmount().setScale(2, RoundingMode.HALF_UP).signum() <= 0) {
@@ -934,7 +940,10 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             }
             SalesOrderFeeDO x = new SalesOrderFeeDO();
             x.setTenantId(tenant);
-            x.setFeeName(f.getFeeName().trim());
+            com.zhul.erp.modules.system.service.FeeTypeResolver.Sales type = feeTypes.sales(f.getFeeCode(), f.getFeeLabel(), f.getFeeName());
+            x.setFeeName(type.name());
+            x.setFeeCode(type.code());
+            x.setFeeLabel(type.label());
             x.setFeeType(SalesConstants.FEE_NORMAL);
             x.setAmount(f.getAmount().setScale(2, RoundingMode.HALF_UP));
             x.setAmountCny(x.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
@@ -1049,7 +1058,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     private static String feesText(String currency, List<SalesOrderFeeDO> fees) {
-        return fees.isEmpty() ? "无" : fees.stream().map(f -> f.getFeeName() + " " + currency + " " + f.getAmount().setScale(2, RoundingMode.HALF_UP))
+        return fees.isEmpty() ? "无" : fees.stream().map(f -> (StringUtils.hasText(f.getFeeLabel()) ? f.getFeeLabel() : f.getFeeName()) + " " + currency + " " + f.getAmount().setScale(2, RoundingMode.HALF_UP))
                 .collect(Collectors.joining("、"));
     }
 
@@ -1957,6 +1966,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                         .orderByAsc(SalesOrderFeeDO::getSortOrder)).stream().map(f -> {
                     com.zhul.erp.modules.sales.dto.ReorderDraftVO.Fee x = new com.zhul.erp.modules.sales.dto.ReorderDraftVO.Fee();
                     x.setFeeName(f.getFeeName());
+                    x.setFeeCode(f.getFeeCode());
+                    x.setFeeLabel(f.getFeeLabel());
                     x.setAmount(f.getAmount());
                     return x;
                 }).toList());
@@ -2179,6 +2190,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 .stream().map(f -> {
                     PiFeeVO x = new PiFeeVO();
                     x.setFeeName(f.getFeeName());
+                    x.setFeeCode(f.getFeeCode());
+                    x.setFeeLabel(f.getFeeLabel());
                     x.setFeeType(f.getFeeType());
                     x.setAmount(f.getAmount());
                     x.setAmountCny(f.getAmountCny());

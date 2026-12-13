@@ -16,9 +16,20 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { FileText, PencilLine, Plus, Trash2 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { MethodCards, RadioDot, WizardSteps } from '@/components/CreateMethod';
+import {
+  DICT_SALES_FEE_TYPE,
+  feeLabelOf,
+  newSalesFeeRow,
+  type SalesFeeRow,
+  SalesFeeRows,
+  salesFeePayload,
+  salesFeeRowError,
+  toSalesFeeRow,
+  useFeeTypes,
+} from '@/components/FeeRows';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { ReasonButton } from '@/components/ReasonButton';
@@ -344,7 +355,7 @@ export const ReorderPickModal: React.FC<{
   const feeText = (draft?.fees ?? [])
     .map(
       (f) =>
-        `${f.feeName} ${formatAmount(f.amount, draft?.currencyCode ?? 'USD')}`,
+        `${feeLabelOf(f)} ${formatAmount(f.amount, draft?.currencyCode ?? 'USD')}`,
     )
     .join('、');
 
@@ -479,6 +490,7 @@ export const CreateOrderDrawer: React.FC<{
   const [files, setFiles] = useState<Attachment[]>([]);
   const [remark, setRemark] = useState('');
   const [fees, setFees] = useState<FeeRow[]>([]);
+  const [feeTried, setFeeTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [source, setSource] = useState<string>();
 
@@ -523,13 +535,7 @@ export const CreateOrderDrawer: React.FC<{
             stockType: i.stockType ?? STOCK.SPOT,
           })),
       );
-      setFees(
-        edit.fees.map((f) => ({
-          key: ++feeSeq,
-          feeName: f.feeName,
-          amount: f.amount,
-        })),
-      );
+      setFees(edit.fees.map(toSalesFeeRow));
       return;
     }
     searchCustomers('')
@@ -579,13 +585,7 @@ export const CreateOrderDrawer: React.FC<{
           }))
         : [newLine()],
     );
-    setFees(
-      d.fees.map((f) => ({
-        key: ++feeSeq,
-        feeName: f.feeName,
-        amount: f.amount,
-      })),
-    );
+    setFees(d.fees.map(toSalesFeeRow));
   }, [open, reorder, edit]);
 
   const toOptions = (
@@ -621,6 +621,12 @@ export const CreateOrderDrawer: React.FC<{
 
   const submit = async () => {
     if (!customerId || !date) return;
+    const feeErr = feeRowsError(fees);
+    if (feeErr) {
+      setFeeTried(true);
+      message.error(`费用：${feeErr}`);
+      return;
+    }
     setBusy(true);
     try {
       if (edit) {
@@ -983,7 +989,12 @@ export const CreateOrderDrawer: React.FC<{
         <div style={{ fontSize: 12, color: palette.mute, margin: '4px 0 8px' }}>
           选填，如运费、银行手续费，计入订单合计
         </div>
-        <FeeRowsEditor rows={fees} currency={currency} onChange={setFees} />
+        <FeeRowsEditor
+          rows={fees}
+          currency={currency}
+          onChange={setFees}
+          showErrors={feeTried}
+        />
       </div>
       <div hidden={!!edit} style={{ marginTop: 16 }}>
         <b style={{ display: 'block' }}>附件</b>
@@ -1648,67 +1659,48 @@ export const NewOrderDrawer: React.FC<{
 
 // ---------------------------------------------------------------- 手动订单的费用
 
-type FeeRow = { key: number; feeName: string; amount: number | null };
-let feeSeq = 0;
+type FeeRow = SalesFeeRow;
 const MAX_FEES = 10;
 
-const feeTotal = (rows: FeeRow[]) =>
+const feeTotal = (rows: { amount: number | null }[]) =>
   Math.round(rows.reduce((s, r) => s + (r.amount ?? 0), 0) * 100) / 100;
 
-const toFeeInputs = (rows: FeeRow[]): OrderFeeInput[] =>
-  rows
-    .filter((r) => r.feeName.trim() && (r.amount ?? 0) > 0)
-    .map((r) => ({ feeName: r.feeName.trim(), amount: r.amount as number }));
+/** 有金额的行才提交（与原来一致：空行忽略） */
+const filledFees = (rows: FeeRow[]) => rows.filter((r) => (r.amount ?? 0) > 0);
 
-/** 费用行编辑：名称 + 金额，最多 10 行 */
+const toFeeInputs = (rows: FeeRow[]): OrderFeeInput[] =>
+  filledFees(rows).map((r) => {
+    const { feeType: _, ...p } = salesFeePayload(r);
+    return { ...p, amount: r.amount as number };
+  });
+
+/** 有金额的行里第一个缺的必填项 */
+const feeRowsError = (rows: FeeRow[]) =>
+  filledFees(rows).map(salesFeeRowError).find(Boolean);
+
+/** 费用行编辑：类型 + 对客名称 + 金额，最多 10 行（BUS-114） */
 const FeeRowsEditor: React.FC<{
   rows: FeeRow[];
   currency: string;
   onChange: (rows: FeeRow[]) => void;
-}> = ({ rows, currency, onChange }) => {
-  const patch = (key: number, v: Partial<FeeRow>) =>
-    onChange(rows.map((r) => (r.key === key ? { ...r, ...v } : r)));
+  showErrors?: boolean;
+}> = ({ rows, currency, onChange, showErrors }) => {
+  const types = useFeeTypes(DICT_SALES_FEE_TYPE);
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      {rows.map((r) => (
-        <div
-          key={r.key}
-          style={{ display: 'flex', gap: 8, alignItems: 'center' }}
-        >
-          <Input
-            value={r.feeName}
-            maxLength={64}
-            placeholder="如 Shipping Cost"
-            style={{ width: 260 }}
-            onChange={(e) => patch(r.key, { feeName: e.target.value })}
-            aria-label="费用名称"
-          />
-          <InputNumber<number>
-            min={0.01}
-            precision={2}
-            value={r.amount}
-            prefix={currency}
-            style={{ width: 180 }}
-            onChange={(v) => patch(r.key, { amount: v })}
-            aria-label="费用金额"
-          />
-          <Button
-            type="text"
-            size="small"
-            icon={<Trash2 size="1em" />}
-            onClick={() => onChange(rows.filter((x) => x.key !== r.key))}
-            aria-label="删除费用"
-          />
-        </div>
-      ))}
+      <SalesFeeRows
+        rows={rows}
+        onChange={onChange}
+        currency={currency}
+        docName="商业发票"
+        showErrors={showErrors}
+      />
       {rows.length < MAX_FEES && (
         <Button
           type="link"
           icon={<Plus size="1em" />}
           style={{ paddingLeft: 0, width: 'fit-content' }}
-          onClick={() =>
-            onChange([...rows, { key: ++feeSeq, feeName: '', amount: null }])
-          }
+          onClick={() => onChange([...rows, newSalesFeeRow(types)])}
         >
           添加费用
         </Button>
@@ -1729,6 +1721,7 @@ export const EditFeesModal: React.FC<{
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [rows, setRows] = useState<FeeRow[]>([]);
+  const [feeTried, setFeeTried] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -1738,11 +1731,7 @@ export const EditFeesModal: React.FC<{
     setRows(
       order.fees
         .filter((f) => f.feeType !== FEE_COLLECTION)
-        .map((f) => ({
-          key: ++feeSeq,
-          feeName: f.feeName,
-          amount: Number(f.amount),
-        })),
+        .map((f) => toSalesFeeRow({ ...f, amount: Number(f.amount) })),
     );
   }, [order]);
 
@@ -1761,11 +1750,7 @@ export const EditFeesModal: React.FC<{
         feeTotal(
           order.fees
             .filter((f) => f.feeType !== FEE_COLLECTION)
-            .map((f) => ({
-              key: 0,
-              feeName: '',
-              amount: Number(f.amount),
-            })),
+            .map((f) => ({ amount: Number(f.amount) })),
         ) +
         feeTotal(rows)) *
         100,
@@ -1788,6 +1773,12 @@ export const EditFeesModal: React.FC<{
     // 费用订单没有型号，删光费用会成为 0 元订单（audit BUS-069）
     if (order.source === 4 && toFeeInputs(rows).length === 0) {
       message.error('费用订单至少要保留一行费用，不需要了请取消订单');
+      return;
+    }
+    const feeErr = feeRowsError(rows);
+    if (feeErr) {
+      setFeeTried(true);
+      message.error(`费用：${feeErr}`);
       return;
     }
     setBusy(true);
@@ -1828,7 +1819,12 @@ export const EditFeesModal: React.FC<{
       width={640}
       destroyOnHidden
     >
-      <FeeRowsEditor rows={rows} currency={cur} onChange={setRows} />
+      <FeeRowsEditor
+        rows={rows}
+        currency={cur}
+        onChange={setRows}
+        showErrors={feeTried}
+      />
       {collected.length > 0 && (
         <div style={{ marginTop: 8, fontSize: 12, color: palette.mute }}>
           代收款以 PI 为准，不在这里改：
@@ -1897,20 +1893,35 @@ export const CreateFeeOrderModal: React.FC<{
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const [rows, setRows] = useState<FeeRow[]>([]);
+  const [feeTried, setFeeTried] = useState(false);
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [due, setDue] = useState<dayjs.Dayjs | null>(null);
   const [remark, setRemark] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
+  const feeTypes = useFeeTypes(DICT_SALES_FEE_TYPE);
 
   useEffect(() => {
     if (!open) return;
-    setRows([{ key: ++feeSeq, feeName: 'Shipping Cost', amount: null }]);
+    setRows([]);
+    setFeeTried(false);
     setDate(dayjs());
     setDue(null);
     setRemark('');
     setFiles([]);
   }, [open]);
+
+  // 每次打开默认一行运费；字典还没取到时等取到再加
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      seeded.current = false;
+      return;
+    }
+    if (seeded.current || feeTypes.length === 0) return;
+    seeded.current = true;
+    setRows([newSalesFeeRow(feeTypes)]);
+  }, [open, feeTypes]);
 
   if (!order) return null;
   const cur = order.currencyCode;
@@ -1920,6 +1931,12 @@ export const CreateFeeOrderModal: React.FC<{
 
   const submit = async () => {
     if (!date || fees.length === 0) return;
+    const feeErr = feeRowsError(rows);
+    if (feeErr) {
+      setFeeTried(true);
+      message.error(`费用：${feeErr}`);
+      return;
+    }
     setBusy(true);
     try {
       const created = await orderApi.createFeeOrder(order.id, {
@@ -1977,7 +1994,12 @@ export const CreateFeeOrderModal: React.FC<{
         </div>
       </div>
       {label('费用', true)}
-      <FeeRowsEditor rows={rows} currency={cur} onChange={setRows} />
+      <FeeRowsEditor
+        rows={rows}
+        currency={cur}
+        onChange={setRows}
+        showErrors={feeTried}
+      />
       <div
         style={{
           display: 'flex',

@@ -20,6 +20,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
 import { EmptyState } from '@/components/EmptyState';
+import { feeLabelOf } from '@/components/FeeRows';
 import { ReasonButton } from '@/components/ReasonButton';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -490,7 +491,8 @@ const NewPiModal: React.FC<{
             <Info size="1em" /> 一并带入费用：
             {q.fees
               .map(
-                (f) => `${f.feeName} ${formatAmount(f.amount, q.currencyCode)}`,
+                (f) =>
+                  `${feeLabelOf(f)} ${formatAmount(f.amount, q.currencyCode)}`,
               )
               .join('、')}
           </div>

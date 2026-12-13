@@ -80,6 +80,18 @@ import {
   PRINTED_REMARK_LABEL,
 } from '@/components/DocFiles';
 import {
+  DICT_SALES_FEE_TYPE,
+  FeeName,
+  feeLabelOf,
+  newSalesFeeRow,
+  type SalesFeeRow,
+  SalesFeeRows,
+  salesFeePayload,
+  salesFeeRowError,
+  toSalesFeeRow,
+  useFeeTypes,
+} from '@/components/FeeRows';
+import {
   CardTitle,
   HelpTip,
   moreMenuItems,
@@ -186,19 +198,10 @@ interface Draft {
   discountType: number;
   discountValue: number | null;
   items: SavePi['items'];
-  fees: {
-    key: number;
-    feeName: string;
-    amount: number | null;
-    remark: string;
-    /** 1-普通费用、2-代收款 */
-    feeType: number;
-  }[];
+  fees: (SalesFeeRow & { remark: string; feeType: number })[];
   /** 抵扣客户余额 */
   creditAmount: number | null;
 }
-
-let feeSeq = 0;
 
 const toDraft = (v: PiVersion): Draft => ({
   buyer: v.buyer ?? null,
@@ -228,9 +231,7 @@ const toDraft = (v: PiVersion): Draft => ({
     remark: i.remark ?? '',
   })),
   fees: v.fees.map((f) => ({
-    key: ++feeSeq,
-    feeName: f.feeName,
-    amount: f.amount,
+    ...toSalesFeeRow(f),
     remark: f.remark ?? '',
     feeType: f.feeType ?? FEE_NORMAL,
   })),
@@ -253,14 +254,11 @@ const toSave = (d: Draft): SavePi => ({
   discountType: d.discountType,
   discountValue: d.discountType === DISCOUNT.NONE ? 0 : d.discountValue,
   items: d.items,
-  fees: d.fees
-    .filter((f) => f.feeName.trim())
-    .map((f) => ({
-      feeName: f.feeName.trim(),
-      amount: f.amount ?? 0,
-      remark: f.remark.trim(),
-      feeType: f.feeType,
-    })),
+  fees: d.fees.map((f) => ({
+    ...salesFeePayload(f),
+    amount: f.amount ?? 0,
+    remark: f.remark.trim(),
+  })),
   creditAmount: d.creditAmount ?? 0,
 });
 
@@ -335,8 +333,8 @@ const diffVersions = (
       });
     }
   }
-  const baseFees = new Map(base.fees.map((f) => [f.feeName, f.amount]));
-  const nextFees = new Map(next.fees.map((f) => [f.feeName, f.amount]));
+  const baseFees = new Map(base.fees.map((f) => [feeLabelOf(f), f.amount]));
+  const nextFees = new Map(next.fees.map((f) => [feeLabelOf(f), f.amount]));
   for (const [name, amount] of nextFees) {
     const b = baseFees.get(name);
     if (b === undefined)
@@ -436,6 +434,9 @@ const PiDetail: React.FC = () => {
   const [saved, setSaved] = useState('');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  /** 点过保存且费用行缺必填项时，在行下标出（BUS-114） */
+  const [feeErrors, setFeeErrors] = useState(false);
+  const salesFeeTypes = useFeeTypes(DICT_SALES_FEE_TYPE);
   const [base, setBase] = useState<PiVersion>();
   const [previewOpen, setPreviewOpen] = useState(readPref);
   const [preview, setPreview] = useState<
@@ -627,6 +628,11 @@ const PiDetail: React.FC = () => {
       const model = itemById.get(d.id)?.model ?? '';
       if (!d.quantity || d.quantity < 1) return `${model}：数量需要是正整数`;
       if (!d.unitPrice || d.unitPrice <= 0) return `${model}：单价需要大于 0`;
+    }
+    const feeErr = draft.fees.map(salesFeeRowError).find(Boolean);
+    if (feeErr) {
+      setFeeErrors(true);
+      return `费用：${feeErr}`;
     }
     return totals.discountError;
   };
@@ -2057,9 +2063,7 @@ const PiDetail: React.FC = () => {
             setFees([
               ...fees,
               {
-                key: ++feeSeq,
-                feeName: '',
-                amount: null,
+                ...newSalesFeeRow(salesFeeTypes),
                 remark: '',
                 feeType: FEE_NORMAL,
               },
@@ -2069,65 +2073,22 @@ const PiDetail: React.FC = () => {
           <Plus size="1em" /> 加费用行
         </button>
       </div>
-      {fees.map((f) => (
-        <div
-          key={f.key}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(120px, 1fr) 110px 140px 32px',
-            gap: 8,
-            alignItems: 'center',
-            marginBottom: 8,
-          }}
-        >
-          <Input
-            value={f.feeName}
-            maxLength={64}
-            // lint-ui-ignore long-placeholder: 英文示例值
-            placeholder="Shipping Cost、Bank Charge"
-            onChange={(e) =>
-              setFees(
-                fees.map((x) =>
-                  x.key === f.key ? { ...x, feeName: e.target.value } : x,
-                ),
-              )
-            }
-            aria-label="费用名称"
-          />
-          <Select
-            value={f.feeType}
-            onChange={(x) =>
-              setFees(
-                fees.map((y) => (y.key === f.key ? { ...y, feeType: x } : y)),
-              )
-            }
-            options={[
-              { value: FEE_NORMAL, label: '普通费用' },
-              { value: FEE_COLLECTION, label: '代收款' },
-            ]}
-            aria-label="费用类型"
-          />
-          <InputNumber
-            style={{ width: '100%' }}
-            prefix={cur}
-            min={0}
-            precision={2}
-            value={f.amount}
-            onChange={(x) =>
-              setFees(
-                fees.map((y) => (y.key === f.key ? { ...y, amount: x } : y)),
-              )
-            }
-            aria-label="费用金额"
-          />
-          <Button
-            type="text"
-            icon={<Trash2 size="1em" />}
-            aria-label="删除费用行"
-            onClick={() => setFees(fees.filter((x) => x.key !== f.key))}
-          />
-        </div>
-      ))}
+      <SalesFeeRows
+        rows={fees}
+        onChange={(rows) =>
+          setFees(
+            rows.map((r) => ({
+              ...r,
+              remark: r.remark ?? '',
+              feeType: r.feeType ?? FEE_NORMAL,
+            })),
+          )
+        }
+        currency={cur}
+        docName=" PI "
+        allowCollection
+        showErrors={feeErrors}
+      />
       <div
         style={{
           display: 'flex',
@@ -2210,19 +2171,24 @@ const PiDetail: React.FC = () => {
       )}
       {v.fees.map((f) => (
         <Row
-          key={f.feeName}
+          key={`${f.feeCode}-${f.feeName}`}
           label={
-            f.feeType === FEE_COLLECTION ? `${f.feeName}（代收）` : f.feeName
+            f.feeType === FEE_COLLECTION ? (
+              <FeeName
+                fee={{ feeLabel: '代收款', feeName: f.feeName }}
+                suffix={<Pill tone="gray">代收</Pill>}
+              />
+            ) : (
+              <FeeName fee={f} />
+            )
           }
           value={formatAmount(f.amount, cur)}
-          color={f.feeType === FEE_COLLECTION ? palette.info : undefined}
         />
       ))}
       {v.discountAmount > 0 && (
         <Row
-          label={`Discount${v.discountType === DISCOUNT.PERCENT ? `（${v.discountValue}%）` : ''}`}
-          value={formatAmount(-v.discountAmount, cur)}
-          color={palette.orange}
+          label={`− 折扣${v.discountType === DISCOUNT.PERCENT ? `（${v.discountValue}%）` : ''}`}
+          value={formatAmount(v.discountAmount, cur)}
         />
       )}
     </Card>
