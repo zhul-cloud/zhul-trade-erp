@@ -1,0 +1,8 @@
+package com.zhul.erp.modules.delivery.repository;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.zhul.erp.modules.delivery.entity.PackingPhotoSlotDO;
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface PackingPhotoSlotMapper extends BaseMapper<PackingPhotoSlotDO> {}

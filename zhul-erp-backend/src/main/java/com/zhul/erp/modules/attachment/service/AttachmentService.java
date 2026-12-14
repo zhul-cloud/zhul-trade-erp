@@ -110,6 +110,8 @@ public class AttachmentService {
     public static final String QUOTATION = "QUOTATION";
     public static final String PI = "PI";
     public static final String CUSTOMER_INQUIRY = "CUSTOMER_INQUIRY";
+    /** 交付跟进导出的客户清单（PDF、Excel），挂在导出记录上（openspec sales-shipping-workbench） */
+    public static final String CUSTOMER_DOC = "CUSTOMER_DOC";
     private static final Set<String> AFTER_SALES_TYPES = Set.of(AFTER_SALES, AFTER_SALES_LOG);
     /** 单据附件：图片、视频、PDF 与 Excel，每单最多 20 个 */
     private static final Set<String> DOCUMENT_TYPES = Set.of(SALES_RETURN, RETURN_RECEIPT, PURCHASE_RETURN, REFUND_REQUEST,
@@ -122,7 +124,7 @@ public class AttachmentService {
             Map.entry(SHOOT, 30), Map.entry(LOGISTICS, 10), Map.entry(PAYMENT, 10), Map.entry(COURIER_PROOF, 10),
             Map.entry(RETURN_PROOF, 10), Map.entry(EXPENSE, 10), Map.entry(REIMBURSE, 10), Map.entry(PO_INVOICE, 10),
             Map.entry(REFUND, 10), Map.entry(OTHER_INCOME, 10), Map.entry(CREDIT, 10), Map.entry(SOURCING_QUOTE, 5), Map.entry(RECEIPT_DEFECT, 20),
-            Map.entry(PACKING, 20), Map.entry(NETWORK, 1), Map.entry(SALES_ORDER, 10),
+            Map.entry(PACKING, 100), Map.entry(NETWORK, 1), Map.entry(CUSTOMER_DOC, 2), Map.entry(SALES_ORDER, 10),
             Map.entry(AFTER_SALES, 20), Map.entry(AFTER_SALES_LOG, 10), Map.entry(SALES_RETURN, 20),
             Map.entry(RETURN_RECEIPT, 20), Map.entry(PURCHASE_RETURN, 20), Map.entry(REFUND_REQUEST, 20),
             Map.entry(OUTBOUND, 20), Map.entry(LOGISTICS_DOC, 20), Map.entry(PAYMENT_RECEIPT, 20),
@@ -142,6 +144,8 @@ public class AttachmentService {
     private static final long IMAGE_MAX = 10L * 1024 * 1024;
     private static final String DOCUMENT_MESSAGE = "只支持图片、视频、PDF 与 Excel";
     private static final long VIDEO_MAX = 95L * 1024 * 1024;
+    /** 客户清单带照片，比普通单据附件大 */
+    private static final long CUSTOMER_DOC_MAX = 50L * 1024 * 1024;
 
     /** 所属单据类型 → 存储目录对应的业务环节 */
     private static final Map<String, StorageArea> AREAS = Map.ofEntries(Map.entry(SHIPMENT, StorageArea.SHIPMENT),
@@ -160,7 +164,8 @@ public class AttachmentService {
             Map.entry(PAYABLE, StorageArea.FINANCE), Map.entry(FX_SETTLEMENT, StorageArea.FINANCE), Map.entry(PART_TIME_SETTLEMENT, StorageArea.FINANCE),
             Map.entry(OTHER_OUTBOUND, StorageArea.RECEIPT), Map.entry(COST_ADJUST, StorageArea.FINANCE),
             Map.entry(FUND_TRANSFER, StorageArea.FINANCE), Map.entry(FUND_RECONCILE, StorageArea.FINANCE),
-            Map.entry(QUOTATION, StorageArea.SALES), Map.entry(PI, StorageArea.SALES), Map.entry(CUSTOMER_INQUIRY, StorageArea.INQUIRY));
+            Map.entry(QUOTATION, StorageArea.SALES), Map.entry(PI, StorageArea.SALES), Map.entry(CUSTOMER_INQUIRY, StorageArea.INQUIRY),
+            Map.entry(CUSTOMER_DOC, StorageArea.SALES));
 
     private final BizAttachmentMapper mapper;
     private final BizAttachmentModelMapper tagMapper;
@@ -182,7 +187,10 @@ public class AttachmentService {
         StorageArea area = AREAS.get(ownerType);
         FileStorageService.StoredFile s;
         int kind;
-        if (SALES_ORDER.equals(ownerType)) {
+        if (CUSTOMER_DOC.equals(ownerType)) {
+            s = files.store(area, tenantId, file, Set.of("pdf", "xlsx"), CUSTOMER_DOC_MAX, "客户清单只能是 PDF 或 Excel");
+            kind = FILE;
+        } else if (SALES_ORDER.equals(ownerType)) {
             s = files.store(area, tenantId, file, DOC_EXTS, IMAGE_MAX, "只支持 PDF、JPG、PNG、WEBP、Excel");
             kind = s.contentType().startsWith("image/") ? IMAGE : FILE;
         } else if (DOCUMENT_TYPES.contains(ownerType) && !video) {
@@ -442,6 +450,26 @@ public class AttachmentService {
             a.setDeletedAt(LocalDateTime.now());
             mapper.updateById(a);
         });
+        attach(ownerType, ownerId, keep);
+    }
+
+    /**
+     * 同步附件，但只删除 known 里被去掉的：known 是对方打开编辑时看到的附件，之后别人新加的不受影响。
+     * known 为 null 时等同 {@link #sync}。
+     */
+    public void syncKnown(String ownerType, Long ownerId, Collection<Long> ids, Collection<Long> known) {
+        if (known == null) {
+            sync(ownerType, ownerId, ids);
+            return;
+        }
+        Set<Long> keep = ids == null ? Set.of() : ids.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        List<Long> drop = known.stream().filter(Objects::nonNull).filter(k -> !keep.contains(k)).distinct().toList();
+        if (!drop.isEmpty()) {
+            mapper.selectList(owned(ownerType, List.of(ownerId)).in(BizAttachmentDO::getId, drop)).forEach(a -> {
+                a.setDeletedAt(LocalDateTime.now());
+                mapper.updateById(a);
+            });
+        }
         attach(ownerType, ownerId, keep);
     }
 
