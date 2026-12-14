@@ -108,6 +108,7 @@ public class OutboundService {
     private final MediaIndexer media;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final DocLogs docLogs;
+    private final com.zhul.erp.modules.delivery.service.PackingPhotos packingPhotoSlots;
 
     // ---------------------------------------------------------------- 发货通知
 
@@ -408,9 +409,12 @@ public class OutboundService {
             throw new BizException(ob.getStatus() == LogisticsConstants.OB_HANDED ? "已交货代的销售出库单不能重新打包，请先撤销交货代" : "发货通知已撤回");
         }
         List<OutboundOrderItemDO> items = itemsOf(List.of(id)).getOrDefault(id, List.of());
+        // 重新打包：内容没变的箱子保留箱照（openspec sales-shipping-workbench 决策 7）
+        Map<Integer, String> before = packingPhotoSlots.signatures(ob);
         writeBoxes(ob, items, req.getBoxes());
-        attachments.sync(AttachmentService.PACKING, id, req.getAttachmentIds());
+        attachments.syncKnown(AttachmentService.PACKING, id, req.getAttachmentIds(), req.getKnownAttachmentIds());
         media.indexDocument(AttachmentService.PACKING, id, ob.getTenantId(), modelsOf(items), req.getAttachmentModels());
+        packingPhotoSlots.afterRepack(id, before);
         ob.setStatus(LogisticsConstants.OB_PACKED);
         ob.setPackedBy(currentUser.resolve());
         ob.setPackedAt(LocalDateTime.now());
@@ -650,8 +654,10 @@ public class OutboundService {
         }
         List<OutboundOrderItemDO> items = itemsOf(obs.stream().map(OutboundOrderDO::getId).toList()).values().stream()
                 .flatMap(List::stream).toList();
+        Map<Integer, String> before = packingPhotoSlots.signatures(obs.get(0));
         replaceBoxes(obs, packId, items, req.getBoxes());
         packingPhotos(obs.get(0), items, req);
+        packingPhotoSlots.afterRepack(obs.get(0).getId(), before);
         Long me = currentUser.resolve();
         LocalDateTime now = LocalDateTime.now();
         for (OutboundOrderDO ob : obs) {
@@ -689,6 +695,7 @@ public class OutboundService {
         }
         deleteBoxes(outboundBoxes.byOutbound(obs).values().stream().flatMap(List::stream)
                 .collect(Collectors.toMap(OutboundBoxDO::getId, x -> x, (a, b) -> a)).values());
+        packingPhotoSlots.clear(obs.get(0).getId());
         Long me = currentUser.resolve();
         String why = reason.trim();
         OutboundPackDO pack = packMapper.selectById(packId);
@@ -748,7 +755,7 @@ public class OutboundService {
 
     /** 打包照片挂在组内第一张单上，标注默认为组内全部型号 */
     private void packingPhotos(OutboundOrderDO anchor, List<OutboundOrderItemDO> items, PackRequest req) {
-        attachments.sync(AttachmentService.PACKING, anchor.getId(), req.getAttachmentIds());
+        attachments.syncKnown(AttachmentService.PACKING, anchor.getId(), req.getAttachmentIds(), req.getKnownAttachmentIds());
         media.indexDocument(AttachmentService.PACKING, anchor.getId(), anchor.getTenantId(), modelsOf(items), req.getAttachmentModels());
     }
 

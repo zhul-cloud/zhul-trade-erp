@@ -1,0 +1,494 @@
+package com.zhul.erp.modules.delivery.support;
+
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.ClientAnchor;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.PrintSetup;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.util.Units;
+import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFRichTextString;
+import org.apache.poi.xssf.usermodel.XSSFRow;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.function.Function;
+
+/**
+ * 给客户的到货清单（Order Status Report）、发货清单（Packing Details）：用 POI 直接生成 Excel，PDF 由它转换（决策 6）。
+ * 全英文、不含价格；8 列网格，A4 纵向、宽度缩到一页，页脚页码。
+ */
+public final class CustomerDocWriter {
+
+    /** 列宽（字符）：No. / Customer P/N / Model / Brand / 四个数量或日期列 */
+    private static final int[] WIDTHS = {6, 21, 21, 12, 10, 12, 13, 12};
+    private static final int COLS = WIDTHS.length;
+    private static final int IMAGE_MAX = 800;
+    private static final int GRID_GAP = 10;
+    private static final int GRID_PHOTO_H = 170;
+    private static final int CARTON_PHOTO = 110;
+
+    private final XSSFWorkbook wb = new XSSFWorkbook();
+    private final XSSFSheet sheet;
+    private final XSSFDrawing drawing;
+    private final Function<Long, byte[]> images;
+    private final XSSFCellStyle title;
+    private final XSSFCellStyle muted;
+    private final XSSFCellStyle label;
+    private final XSSFCellStyle text;
+    private final XSSFCellStyle strong;
+    private final XSSFCellStyle section;
+    private final XSSFCellStyle head;
+    private final XSSFCellStyle headNum;
+    private final XSSFCellStyle cell;
+    private final XSSFCellStyle cellWrap;
+    private final XSSFCellStyle num;
+    private final XSSFCellStyle total;
+    private final XSSFCellStyle totalNum;
+    private final XSSFCellStyle tbc;
+    private final XSSFCellStyle warnNum;
+    private int r;
+
+    /** 表头：清单名、单号、日期、客户、PI 号、额外的行（如 Ship via），Prepared by */
+    public record Header(String title, String ref, LocalDate date, String customer, String piNo, List<String[]> extra,
+                         String preparedBy, String email, String phone) {
+    }
+
+    /** 到货清单的一行；ready 为 Received、日期或 TBC */
+    public record ArrivalRow(int no, String partNo, String model, String brand, int ordered, int received, int pending, String ready) {
+    }
+
+    /** 一个型号的照片（附件 ID） */
+    public record PhotoRow(int no, String partNo, String model, List<Long> photoIds) {
+    }
+
+    public record ArrivalDoc(Header header, String summary, List<ArrivalRow> received, List<ArrivalRow> pending,
+                             List<PhotoRow> photos) {
+    }
+
+    public record Carton(int no, String dims, BigDecimal grossWeight, BigDecimal netWeight, List<String> contents, Long photoId) {
+    }
+
+    public record ItemRow(int no, String partNo, String model, String brand, int ordered, int thisQty, int toDate, int remaining) {
+    }
+
+    public record ShippingDoc(Header header, String summary, List<Carton> cartons, List<ItemRow> items, List<Long> groupPhotoIds) {
+    }
+
+    private CustomerDocWriter(String sheetName, Function<Long, byte[]> images) {
+        this.images = images;
+        sheet = wb.createSheet(sheetName);
+        drawing = sheet.createDrawingPatriarch();
+        for (int i = 0; i < COLS; i++) {
+            sheet.setColumnWidth(i, WIDTHS[i] * 256);
+        }
+        sheet.setDisplayGridlines(false);
+        sheet.setPrintGridlines(false);
+        sheet.setFitToPage(true);
+        PrintSetup ps = sheet.getPrintSetup();
+        ps.setPaperSize(PrintSetup.A4_PAPERSIZE);
+        ps.setLandscape(false);
+        ps.setFitWidth((short) 1);
+        ps.setFitHeight((short) 0);
+        sheet.setMargin(org.apache.poi.ss.usermodel.Sheet.LeftMargin, 0.5);
+        sheet.setMargin(org.apache.poi.ss.usermodel.Sheet.RightMargin, 0.5);
+        sheet.setMargin(org.apache.poi.ss.usermodel.Sheet.TopMargin, 0.6);
+        sheet.setMargin(org.apache.poi.ss.usermodel.Sheet.BottomMargin, 0.6);
+        sheet.getFooter().setRight("Page &P of &N");
+        title = style(font(16, true, IndexedColors.BLACK), false, false);
+        muted = style(font(9, false, IndexedColors.GREY_50_PERCENT), false, false);
+        label = style(font(9, false, IndexedColors.GREY_50_PERCENT), false, false);
+        text = style(font(9, false, IndexedColors.BLACK), false, false);
+        strong = style(font(10, true, IndexedColors.BLACK), false, false);
+        section = style(font(10, true, IndexedColors.BLACK), false, false);
+        head = style(font(9, true, IndexedColors.BLACK), true, true);
+        head.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        headNum = wb.createCellStyle();
+        headNum.cloneStyleFrom(head);
+        headNum.setAlignment(HorizontalAlignment.RIGHT);
+        cell = style(font(9, false, IndexedColors.BLACK), true, false);
+        cellWrap = style(font(9, false, IndexedColors.BLACK), true, true);
+        num = style(font(9, false, IndexedColors.BLACK), true, false);
+        num.setAlignment(HorizontalAlignment.RIGHT);
+        total = style(font(9, true, IndexedColors.BLACK), true, false);
+        total.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        total.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        totalNum = wb.createCellStyle();
+        totalNum.cloneStyleFrom(total);
+        totalNum.setAlignment(HorizontalAlignment.RIGHT);
+        tbc = style(font(9, true, IndexedColors.ORANGE), true, false);
+        warnNum = wb.createCellStyle();
+        warnNum.cloneStyleFrom(tbc);
+        warnNum.setAlignment(HorizontalAlignment.RIGHT);
+    }
+
+    // ================================================================ 到货清单
+
+    public static byte[] arrival(ArrivalDoc d, Function<Long, byte[]> images) {
+        CustomerDocWriter w = new CustomerDocWriter("Order Status", images);
+        w.header(d.header());
+        w.line(d.summary(), w.strong);
+        String[] cols = {"No.", "Customer P/N", "Model", "Brand", "Ordered", "Received", "Pending", "Est. Ready"};
+        boolean[] right = {false, false, false, false, true, true, true, false};
+        if (!d.received().isEmpty()) {
+            w.gap();
+            w.line("RECEIVED AT OUR WAREHOUSE", w.section);
+            w.tableHead(cols, right);
+            d.received().forEach(w::arrivalRow);
+        }
+        if (!d.pending().isEmpty()) {
+            w.gap();
+            w.line("PARTIALLY RECEIVED / PENDING", w.section);
+            w.tableHead(cols, right);
+            d.pending().forEach(w::arrivalRow);
+        }
+        List<ArrivalRow> all = new java.util.ArrayList<>(d.received());
+        all.addAll(d.pending());
+        w.totalRow(new Object[]{"", "Total", "", "", all.stream().mapToInt(ArrivalRow::ordered).sum(),
+                all.stream().mapToInt(ArrivalRow::received).sum(), all.stream().mapToInt(ArrivalRow::pending).sum(), ""});
+        if (d.photos().stream().anyMatch(p -> !p.photoIds().isEmpty())) {
+            w.gap();
+            w.line("PHOTOS OF RECEIVED GOODS", w.section);
+            for (PhotoRow p : d.photos()) {
+                if (p.photoIds().isEmpty()) {
+                    continue;
+                }
+                String caption = "No. " + p.no() + " · " + p.partNo() + (p.partNo().equals(p.model()) ? "" : " (" + p.model() + ")");
+                w.line(caption, w.text);
+                w.photoGrid(p.photoIds());
+            }
+        }
+        w.gap();
+        w.line("Est. Ready = estimated date the goods are ready at our warehouse; it may change. TBC = to be confirmed.", w.muted);
+        return w.bytes();
+    }
+
+    private void arrivalRow(ArrivalRow x) {
+        XSSFRow row = sheet.createRow(r++);
+        row.setHeightInPoints(16);
+        put(row, 0, x.no(), cell);
+        put(row, 1, x.partNo(), cell);
+        put(row, 2, x.model(), cell);
+        put(row, 3, x.brand(), cell);
+        put(row, 4, x.ordered(), num);
+        put(row, 5, x.received(), num);
+        put(row, 6, x.pending() == 0 ? "—" : x.pending(), num);
+        put(row, 7, x.ready(), "TBC".equals(x.ready()) ? tbc : cell);
+    }
+
+    // ================================================================ 发货清单
+
+    public static byte[] shipping(ShippingDoc d, Function<Long, byte[]> images) {
+        CustomerDocWriter w = new CustomerDocWriter("Packing Details", images);
+        w.header(d.header());
+        w.line(d.summary(), w.strong);
+        w.gap();
+        w.line("CARTONS", w.section);
+        // 8 列网格：Carton | Dimensions | Contents（合并 2 列）| G.W. | N.W. | Photo（合并 2 列）
+        XSSFRow h = w.sheet.createRow(w.r++);
+        h.setHeightInPoints(18);
+        w.put(h, 0, "No.", w.head);
+        w.put(h, 1, "Dimensions (cm)", w.head);
+        w.put(h, 2, "Contents", w.head);
+        w.put(h, 3, "", w.head);
+        w.put(h, 4, "G.W. (kg)", w.headNum);
+        w.put(h, 5, "N.W. (kg)", w.headNum);
+        w.put(h, 6, "Photo", w.head);
+        w.put(h, 7, "", w.head);
+        w.merge(h.getRowNum(), 2, 3);
+        w.merge(h.getRowNum(), 6, 7);
+        for (Carton c : d.cartons()) {
+            XSSFRow row = w.sheet.createRow(w.r++);
+            int lines = Math.max(1, c.contents().size());
+            float hgt = Math.max(lines * 13f + 8, c.photoId() == null ? 18 : CARTON_PHOTO * 0.75f + 10);
+            row.setHeightInPoints(hgt);
+            w.put(row, 0, c.no(), w.cell);
+            w.put(row, 1, c.dims(), w.cell);
+            w.put(row, 2, String.join("\n", c.contents()), w.cellWrap);
+            w.put(row, 3, "", w.cellWrap);
+            w.put(row, 4, c.grossWeight() == null ? "" : c.grossWeight().toPlainString(), w.num);
+            w.put(row, 5, c.netWeight() == null ? "" : c.netWeight().toPlainString(), w.num);
+            w.put(row, 6, c.photoId() == null ? "Photo not available" : "", w.cell);
+            w.put(row, 7, "", w.cell);
+            w.merge(row.getRowNum(), 2, 3);
+            w.merge(row.getRowNum(), 6, 7);
+            if (c.photoId() != null) {
+                w.picture(c.photoId(), row.getRowNum(), w.colLeft(6) + 4, 4, CARTON_PHOTO, (int) (hgt / 0.75f) - 8, false);
+            }
+        }
+        w.gap();
+        w.line("ITEM SUMMARY", w.section);
+        w.tableHead(new String[]{"No.", "Customer P/N", "Model", "Brand", "Ordered", "This shipment", "Shipped to date", "Remaining"},
+                new boolean[]{false, false, false, false, true, true, true, true});
+        for (ItemRow x : d.items()) {
+            XSSFRow row = w.sheet.createRow(w.r++);
+            row.setHeightInPoints(16);
+            w.put(row, 0, x.no(), w.cell);
+            w.put(row, 1, x.partNo(), w.cell);
+            w.put(row, 2, x.model(), w.cell);
+            w.put(row, 3, x.brand(), w.cell);
+            w.put(row, 4, x.ordered(), w.num);
+            w.put(row, 5, x.thisQty(), w.num);
+            w.put(row, 6, x.toDate(), w.num);
+            w.put(row, 7, x.remaining(), x.remaining() > 0 ? w.warnNum : w.num);
+        }
+        w.totalRow(new Object[]{"", "Total", "", "", d.items().stream().mapToInt(ItemRow::ordered).sum(),
+                d.items().stream().mapToInt(ItemRow::thisQty).sum(), d.items().stream().mapToInt(ItemRow::toDate).sum(),
+                d.items().stream().mapToInt(ItemRow::remaining).sum()});
+        if (!d.groupPhotoIds().isEmpty()) {
+            w.gap();
+            w.line("ALL CARTONS", w.section);
+            for (int i = 0; i < d.groupPhotoIds().size(); i += 3) {
+                w.photoGrid(d.groupPhotoIds().subList(i, Math.min(i + 3, d.groupPhotoIds().size())));
+            }
+        }
+        return w.bytes();
+    }
+
+    // ================================================================ 公共部分
+
+    private void header(Header h) {
+        XSSFRow t = sheet.createRow(r++);
+        t.setHeightInPoints(26);
+        put(t, 0, h.title(), title);
+        XSSFRow ref = sheet.createRow(r++);
+        put(ref, 0, (h.ref() == null ? "" : "Ref. " + h.ref() + "    ") + "Date: " + h.date(), muted);
+        gap();
+        List<String[]> left = new java.util.ArrayList<>();
+        left.add(new String[]{"Customer", h.customer()});
+        if (h.piNo() != null && !h.piNo().isBlank()) {
+            left.add(new String[]{"PI No.", h.piNo()});
+        }
+        left.addAll(h.extra());
+        List<String[]> right = List.of(new String[]{"Prepared by", h.preparedBy()}, new String[]{"Email", h.email()},
+                new String[]{"Phone", h.phone()});
+        for (int i = 0; i < Math.max(left.size(), right.size()); i++) {
+            XSSFRow row = sheet.createRow(r++);
+            row.setHeightInPoints(15);
+            if (i < left.size()) {
+                meta(row, 0, 3, left.get(i)[0], left.get(i)[1]);
+            }
+            if (i < right.size()) {
+                meta(row, 4, 7, right.get(i)[0], right.get(i)[1]);
+            }
+        }
+        gap();
+    }
+
+    /** 「标签  值」放在一个合并格里：标签灰色、值黑色 */
+    private void meta(XSSFRow row, int from, int to, String name, String value) {
+        String head = name + "    ";
+        XSSFRichTextString t = new XSSFRichTextString(head + nz(value));
+        t.applyFont(0, head.length(), label.getFont());
+        t.applyFont(head.length(), head.length() + nz(value).length(), text.getFont());
+        XSSFCell c = row.createCell(from);
+        c.setCellValue(t);
+        c.setCellStyle(text);
+        merge(row.getRowNum(), from, to);
+    }
+
+    private void tableHead(String[] cols, boolean[] right) {
+        XSSFRow row = sheet.createRow(r++);
+        row.setHeightInPoints(26);
+        for (int i = 0; i < cols.length; i++) {
+            put(row, i, cols[i], right[i] ? headNum : head);
+        }
+    }
+
+    private void totalRow(Object[] values) {
+        XSSFRow row = sheet.createRow(r++);
+        row.setHeightInPoints(17);
+        for (int i = 0; i < values.length; i++) {
+            put(row, i, values[i], values[i] instanceof Integer ? totalNum : total);
+        }
+    }
+
+    private void line(String content, XSSFCellStyle style) {
+        XSSFRow row = sheet.createRow(r++);
+        row.setHeightInPoints(style == section ? 20 : 15);
+        put(row, 0, content, style);
+    }
+
+    private void gap() {
+        sheet.createRow(r++).setHeightInPoints(8);
+    }
+
+    /** 一行最多 3 张照片，按页宽三等分，保持比例 */
+    private void photoGrid(List<Long> ids) {
+        XSSFRow row = sheet.createRow(r++);
+        row.setHeightInPoints(GRID_PHOTO_H * 0.75f + GRID_GAP);
+        int width = totalWidth();
+        int cellW = (width - GRID_GAP * 2) / 3;
+        for (int i = 0; i < Math.min(3, ids.size()); i++) {
+            picture(ids.get(i), row.getRowNum(), i * (cellW + GRID_GAP), 0, cellW, GRID_PHOTO_H, true);
+        }
+    }
+
+    /** 在第 rowIdx 行、离左边 x 像素处放一张图，缩到 maxW × maxH 内、保持比例 */
+    private void picture(Long id, int rowIdx, int x, int y, int maxW, int maxH, boolean center) {
+        byte[] raw = id == null ? null : images.apply(id);
+        BufferedImage img = raw == null ? null : read(raw);
+        if (img == null) {
+            return;
+        }
+        double scale = Math.min((double) maxW / img.getWidth(), (double) maxH / img.getHeight());
+        int w = Math.max(1, (int) Math.round(img.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(img.getHeight() * scale));
+        if (center) {
+            x += (maxW - w) / 2;
+        }
+        int idx = wb.addPicture(jpeg(img), Workbook.PICTURE_TYPE_JPEG);
+        int[] from = columnAt(x);
+        int[] to = columnAt(x + w);
+        XSSFClientAnchor anchor = new XSSFClientAnchor(from[1] * Units.EMU_PER_PIXEL, y * Units.EMU_PER_PIXEL,
+                to[1] * Units.EMU_PER_PIXEL, (y + h) * Units.EMU_PER_PIXEL, from[0], rowIdx, to[0], rowIdx);
+        anchor.setAnchorType(ClientAnchor.AnchorType.MOVE_DONT_RESIZE);
+        drawing.createPicture(anchor, idx);
+    }
+
+    /** 像素横坐标 → [列, 列内偏移像素] */
+    private int[] columnAt(int x) {
+        int left = 0;
+        for (int c = 0; c < COLS; c++) {
+            int w = Math.round(sheet.getColumnWidthInPixels(c));
+            if (x < left + w || c == COLS - 1) {
+                return new int[]{c, Math.min(w, x - left)};
+            }
+            left += w;
+        }
+        return new int[]{COLS - 1, 0};
+    }
+
+    private int colLeft(int col) {
+        int left = 0;
+        for (int c = 0; c < col; c++) {
+            left += Math.round(sheet.getColumnWidthInPixels(c));
+        }
+        return left;
+    }
+
+    private int totalWidth() {
+        return colLeft(COLS);
+    }
+
+    private static BufferedImage read(byte[] raw) {
+        try {
+            BufferedImage src = ImageIO.read(new ByteArrayInputStream(raw));
+            if (src == null) {
+                return null;
+            }
+            double scale = Math.min(1.0, (double) IMAGE_MAX / Math.max(src.getWidth(), src.getHeight()));
+            int w = Math.max(1, (int) Math.round(src.getWidth() * scale));
+            int h = Math.max(1, (int) Math.round(src.getHeight() * scale));
+            BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = out.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, w, h);
+            g.drawImage(src, 0, 0, w, h, null);
+            g.dispose();
+            return out;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static byte[] jpeg(BufferedImage img) {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(ios);
+            ImageWriteParam p = writer.getDefaultWriteParam();
+            p.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            p.setCompressionQuality(0.85f);
+            writer.write(null, new IIOImage(img, null, null), p);
+        } catch (IOException e) {
+            throw new UncheckedIOException("图片压缩失败", e);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
+    private void put(XSSFRow row, int col, Object v, XSSFCellStyle style) {
+        XSSFCell c = row.createCell(col);
+        if (v instanceof Integer n) {
+            c.setCellValue(n);
+        } else {
+            c.setCellValue(v == null ? "" : String.valueOf(v));
+        }
+        c.setCellStyle(style);
+    }
+
+    private void merge(int row, int from, int to) {
+        sheet.addMergedRegion(new CellRangeAddress(row, row, from, to));
+    }
+
+    private XSSFFont font(int size, boolean bold, IndexedColors color) {
+        XSSFFont f = wb.createFont();
+        f.setFontName("Arial");
+        f.setFontHeightInPoints((short) size);
+        f.setBold(bold);
+        f.setColor(color.getIndex());
+        return f;
+    }
+
+    private XSSFCellStyle style(XSSFFont f, boolean bordered, boolean wrap) {
+        XSSFCellStyle s = wb.createCellStyle();
+        s.setFont(f);
+        s.setVerticalAlignment(VerticalAlignment.CENTER);
+        s.setWrapText(wrap);
+        if (bordered) {
+            s.setAlignment(HorizontalAlignment.LEFT);
+            s.setIndention((short) 1);
+            s.setBorderBottom(BorderStyle.THIN);
+            s.setBorderTop(BorderStyle.THIN);
+            s.setBorderLeft(BorderStyle.THIN);
+            s.setBorderRight(BorderStyle.THIN);
+            short grey = IndexedColors.GREY_25_PERCENT.getIndex();
+            s.setBottomBorderColor(grey);
+            s.setTopBorderColor(grey);
+            s.setLeftBorderColor(grey);
+            s.setRightBorderColor(grey);
+        }
+        return s;
+    }
+
+    private byte[] bytes() {
+        try (wb) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException("生成清单失败", e);
+        }
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+}

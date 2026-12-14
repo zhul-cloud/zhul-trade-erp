@@ -222,6 +222,9 @@ export default function access(initialState: {
     salesPi: can('/sales/pi'),
     salesOrders: can('/sales/orders'),
     salesAfterSales: can('/sales/after-sales'),
+    salesDelivery: can('/sales/delivery'),
+    'sales:delivery:export': can('sales:delivery:export'),
+    'sales:delivery:photo': can('sales:delivery:photo'),
     salesReturns: can('/sales/returns'),
     // 销售退货单详情：售后单页面也能打开
     salesReturnDetail: any('/sales/returns', '/sales/after-sales'),

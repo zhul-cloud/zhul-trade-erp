@@ -52,6 +52,7 @@ export default {
   'menu.sales.followup': '客户跟进',
   'menu.sales.pi': 'PI',
   'menu.sales.orders': '销售订单',
+  'menu.sales.delivery': '交付跟进',
   'menu.sales.afterSales': '售后管理',
   'menu.sales.salesReturns': '销售退货',
   'menu.sales.stats': '销售统计',

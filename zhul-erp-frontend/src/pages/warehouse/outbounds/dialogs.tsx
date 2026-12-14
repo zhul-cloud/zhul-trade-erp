@@ -94,6 +94,8 @@ export const PackDrawer: React.FC<{
   const [boxes, setBoxes] = useState<BoxInput[]>([]);
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<Attachment[]>([]);
+  /** 打开时已有的照片 ID，提交时带上 */
+  const [knownPhotoIds, setKnownPhotoIds] = useState<number[]>([]);
   const [tags, setTags] = useState<ModelTagMap>({});
   /** 打开时的装箱与照片（packSnapshot），没加载完时为空 */
   const [pristine, setPristine] = useState<string>();
@@ -128,6 +130,7 @@ export const PackDrawer: React.FC<{
           ? toInputs(head)
           : [emptyBox(packLines(obs), new Map())];
         setPhotos(initPhotos);
+        setKnownPhotoIds(initPhotos.map((p) => p.id));
         setBoxes(initBoxes);
         setPristine(packSnapshot(initBoxes, initPhotos));
       })
@@ -155,6 +158,7 @@ export const PackDrawer: React.FC<{
     const target = key;
     const files = {
       attachmentIds: photos.map((p) => p.id),
+      knownAttachmentIds: knownPhotoIds,
       attachmentModels: attachmentModels(photos, tags),
     };
     setBusy(true);

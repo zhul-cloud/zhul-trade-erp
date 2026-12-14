@@ -437,6 +437,13 @@ export default [
         component: './sales/orders/detail',
       },
       {
+        path: '/sales/delivery',
+        name: 'delivery',
+        icon: 'carryOut',
+        access: 'salesDelivery',
+        component: './sales/delivery',
+      },
+      {
         path: '/sales/after-sales',
         name: 'afterSales',
         icon: 'customerService',
