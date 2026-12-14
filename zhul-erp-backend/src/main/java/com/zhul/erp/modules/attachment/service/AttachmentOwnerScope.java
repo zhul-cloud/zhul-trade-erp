@@ -91,6 +91,7 @@ public class AttachmentOwnerScope {
     private final CourierWaybillMapper waybillMapper;
     private final QuotationMapper quotationMapper;
     private final CustomerInquiryMapper inquiryMapper;
+    private final com.zhul.erp.modules.delivery.repository.CustomerDocExportMapper customerDocExportMapper;
 
     public boolean canSee(BizAttachmentDO a) {
         if (a.getOwnerId() == null || a.getOwnerId() == 0) {
@@ -101,6 +102,8 @@ public class AttachmentOwnerScope {
         Long id = a.getOwnerId();
         return switch (a.getOwnerType()) {
             case AttachmentService.SALES_ORDER -> orderVisible(salesOrderMapper.selectById(id));
+            // 交付跟进导出的客户清单：按导出记录所属订单的负责人（openspec sales-shipping-workbench）
+            case AttachmentService.CUSTOMER_DOC -> orderVisible(orderOfExport(customerDocExportMapper.selectById(id)));
             // 报价单、PI、询盘单：与各自详情一致，按负责人的数据范围（openspec quote-pi-inquiry-docs）
             case AttachmentService.QUOTATION -> quotationVisible(quotationMapper.selectById(id));
             case AttachmentService.PI -> piVisible(piMapper.selectById(id));
@@ -288,6 +291,10 @@ public class AttachmentOwnerScope {
 
     private PurchaseOrderDO poOfReceipt(PurchaseReceiptDO r) {
         return r == null || r.getPoId() == null ? null : purchaseOrderMapper.selectById(r.getPoId());
+    }
+
+    private SalesOrderDO orderOfExport(com.zhul.erp.modules.delivery.entity.CustomerDocExportDO e) {
+        return e == null || e.getDeletedAt() != null || e.getSoId() == null ? null : salesOrderMapper.selectById(e.getSoId());
     }
 
     private SalesOrderDO orderOfOutbound(OutboundOrderDO o) {

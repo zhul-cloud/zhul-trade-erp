@@ -163,6 +163,10 @@ public final class TenantTables {
             Map.entry("inv_period_cogs", Policy.PRIVATE),
             Map.entry("outbound_box", Policy.PRIVATE),
             Map.entry("outbound_box_item", Policy.PRIVATE),
+            // 交付跟进（openspec sales-shipping-workbench）
+            Map.entry("sales_item_eta", Policy.PRIVATE),
+            Map.entry("packing_photo_slot", Policy.PRIVATE),
+            Map.entry("customer_doc_export", Policy.PRIVATE),
             Map.entry("outbound_pack", Policy.PRIVATE),
             Map.entry("outbound_order", Policy.PRIVATE),
             Map.entry("outbound_order_item", Policy.PRIVATE),

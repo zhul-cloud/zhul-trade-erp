@@ -490,7 +490,12 @@ export const outboundApi = {
   pack: (
     id: number,
     boxes: BoxInput[],
-    photos?: { attachmentIds: number[]; attachmentModels: AttachmentModels[] },
+    photos?: {
+      attachmentIds: number[];
+      attachmentModels: AttachmentModels[];
+      /** 打开打包时已有的照片：后端只删除这些里被去掉的，打开后业务员在交付跟进新传的保留 */
+      knownAttachmentIds?: number[];
+    },
   ) =>
     send<Outbound>('PUT', `${L}/outbounds/${id}/pack`, {
       boxes: toBoxes(boxes, 'outboundItemId'),
@@ -499,7 +504,12 @@ export const outboundApi = {
   mergePack: (
     outboundIds: number[],
     boxes: BoxInput[],
-    photos?: { attachmentIds: number[]; attachmentModels: AttachmentModels[] },
+    photos?: {
+      attachmentIds: number[];
+      attachmentModels: AttachmentModels[];
+      /** 打开打包时已有的照片：后端只删除这些里被去掉的，打开后业务员在交付跟进新传的保留 */
+      knownAttachmentIds?: number[];
+    },
   ) =>
     send<Outbound[]>('POST', `${L}/outbounds/merge-pack`, {
       outboundIds,

@@ -38,6 +38,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.zhul.erp.modules.delivery.dto.DeliveryQuery;
+import com.zhul.erp.modules.delivery.service.DeliveryService;
+import com.zhul.erp.modules.delivery.support.DeliveryConstants;
 import java.util.Objects;
 
 /**
@@ -54,6 +57,7 @@ public class SalesWidgets {
     static final String OPPORTUNITIES = "/crm/opportunities";
     static final String OPP_STATS = "/crm/opportunity-stats";
     static final String AFTER_SALES = "/sales/after-sales";
+    static final String DELIVERY = "/sales/delivery";
 
     /** 采购已回价、超过这么久还没报价的询盘算待跟进 */
     static final long FOLLOW_UP_HOURS = 24;
@@ -63,8 +67,8 @@ public class SalesWidgets {
     @Bean
     public WorkbenchWidget myTodoWidget(PermissionChecker perm, DataScopeResolver scope, CustomerInquiryMapper inquiries,
                                         ProformaInvoiceMapper pis, SalesOrderMapper orders, AfterSalesService afterSales,
-                                        CurrentUserResolver currentUser) {
-        return W.widget("my-todo", List.of(INQUIRIES, PIS, ORDERS, AFTER_SALES), () -> {
+                                        CurrentUserResolver currentUser, DeliveryService delivery) {
+        return W.widget("my-todo", List.of(INQUIRIES, PIS, ORDERS, AFTER_SALES, DELIVERY), () -> {
             List<WidgetData.Todo> todos = new ArrayList<>();
             if (perm.canAccessMenu(INQUIRIES)) {
                 todos.add(W.todo("inbox", "blue", "待确认的询盘", "AI 解析完成，等你核对型号",
@@ -88,6 +92,15 @@ public class SalesWidgets {
                 todos.add(W.todo("ship", "violet", "订单待出运", "货已到齐，等安排交货代", orders.selectCount(w), false,
                         ORDERS + "?progressCode=" + SalesConstants.PROGRESS_RECEIVED));
             }
+            if (perm.canAccessMenu(DELIVERY)) {
+                // 交付跟进（openspec sales-shipping-workbench）：口径同交付跟进页的状态数量
+                todos.add(W.todo("package-open", "green", "到货待告知客户", "有新到货，还没发到货清单",
+                        deliveryCount(delivery.arrivals(deliveryQuery()), DeliveryConstants.ARRIVAL_NEW), false,
+                        DELIVERY + "?tab=arrival&status=" + DeliveryConstants.ARRIVAL_NEW));
+                todos.add(W.todo("send", "violet", "发货清单待发", "已打包，还没给客户发货清单",
+                        deliveryCount(delivery.shipments(deliveryQuery()), DeliveryConstants.SHIP_PENDING), false,
+                        DELIVERY + "?tab=ship&status=" + DeliveryConstants.SHIP_PENDING));
+            }
             if (perm.canAccessMenu(AFTER_SALES)) {
                 // 数字只算本人负责的，链接带上本人，主管点进去看到的也只是自己的单（audit UI-081）
                 Long me = currentUser.resolve();
@@ -96,6 +109,17 @@ public class SalesWidgets {
             }
             return W.of(W.todos(todos));
         });
+    }
+
+    private static DeliveryQuery deliveryQuery() {
+        DeliveryQuery q = new DeliveryQuery();
+        q.setCountOnly(true);
+        return q;
+    }
+
+    private static long deliveryCount(com.zhul.erp.common.result.PageResult<?> page, int status) {
+        Map<?, Long> counts = page.getStatusCounts();
+        return counts == null ? 0L : counts.getOrDefault(status, 0L);
     }
 
     /** 逾期时长：不到 1 小时按分钟，不到 1 天按小时，否则按天 */

@@ -34,7 +34,8 @@ public class AttachmentController {
             Map.entry(AttachmentService.RECEIPT, List.of("/warehouse/receipts", "/purchase/shipments", "/purchase/orders")),
             Map.entry(AttachmentService.SHOOT, List.of("/warehouse/shoots")),
             Map.entry(AttachmentService.RECEIPT_DEFECT, List.of("/warehouse/receipts", "/purchase/shipments", "/purchase/orders")),
-            Map.entry(AttachmentService.PACKING, List.of("/warehouse/outbounds", "/sales/orders")),
+            Map.entry(AttachmentService.PACKING, List.of("/warehouse/outbounds", "/sales/orders", "/sales/delivery")),
+            Map.entry(AttachmentService.CUSTOMER_DOC, List.of("/sales/delivery", "/sales/orders")),
             Map.entry(AttachmentService.OUTBOUND, List.of("/warehouse/outbounds", "/sales/orders")),
             Map.entry(AttachmentService.NETWORK, List.of("/operations/media")),
             Map.entry(AttachmentService.LOGISTICS, List.of("/logistics/shipments")),
@@ -80,6 +81,10 @@ public class AttachmentController {
     public Result<AttachmentVO> upload(@RequestParam String ownerType, @RequestParam(required = false) Long ownerId,
                                        @RequestPart("file") MultipartFile file) {
         requireMenu(ownerType);
+        if (AttachmentService.CUSTOMER_DOC.equals(ownerType)) {
+            // 客户清单只由导出生成，不能直接上传
+            throw new org.springframework.security.access.AccessDeniedException("客户清单不能直接上传");
+        }
         return Result.ok(service.upload(ownerType, ownerId, file));
     }
 
