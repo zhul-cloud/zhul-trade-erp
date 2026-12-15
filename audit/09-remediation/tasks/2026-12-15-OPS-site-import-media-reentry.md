@@ -13,7 +13,7 @@
 | 目标与影响范围 | 老站点导入图片下载（`SiteImportMediaService`）；生产只有定时任务一个入口，实际只影响测试 |
 | 起点 commit / 工作分支 | develop；fix/site-import-media-reentry |
 | OpenSpec | 缺陷修复，不走 OpenSpec |
-| PR / 目标分支 | 待创建 → develop |
+| PR / 目标分支 | #663 → develop |
 | 合并证据 | 未合并 |
 | 目标版本 / 环境 | 下一个版本 |
 
@@ -26,7 +26,7 @@
 | 命令 / 操作与证据 | 环境、commit / 版本 | 预期 | 实际 | 结论 |
 | --- | --- | --- | --- | --- |
 | PR #661 CI 后端测试（2/2） | GitHub Actions，release/1.82.0 | 通过 | 首跑 `expected: <2> but was: <4>`，重跑通过 | 偶发，与发版内容无关 |
-| `SiteImportContractTest` | 本机，本分支 | 通过 | 见 PR | 待补 |
+| `SiteImportContractTest`、`BackgroundEntryTenantContractTest` | 本机，6f0f4931 | 通过 | 通过（4 + 1） | 修复不影响原有行为 |
 
 ## 合并、部署与逐 ID 验收
 
