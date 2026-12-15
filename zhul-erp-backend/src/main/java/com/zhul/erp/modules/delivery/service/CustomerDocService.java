@@ -138,8 +138,8 @@ public class CustomerDocService {
         long fullLines = lines.stream().filter(l -> l.getPending() == 0).count();
         String piNo = delivery.piNo(o);
         CustomerDocWriter.ArrivalDoc doc = new CustomerDocWriter.ArrivalDoc(header(o.getSoNo(), o, piNo, null),
-                "Summary: " + lines.size() + " items, " + total + " pcs — " + arrived + " pcs received at our warehouse, "
-                        + (total - arrived) + " pcs pending",
+                arrived + " of " + total + " pcs received  ·  " + (total - arrived) + " pcs pending  ·  " + lines.size()
+                        + (lines.size() == 1 ? " item" : " items"),
                 received, pending, photos);
         CustomerDocExportDO e = new CustomerDocExportDO();
         e.setTenantId(PiStore.tenantId());
@@ -210,8 +210,7 @@ public class CustomerDocService {
         for (BoxVO b : d.getBoxes()) {
             String dims = b.getLength() == null ? "" : b.getLength() + " × " + b.getWidth() + " × " + b.getHeight();
             cartons.add(new CustomerDocWriter.Carton(b.getBoxNo(), dims, b.getGrossWeight(), b.getNetWeight(),
-                    b.getContents().stream().map(c -> (c.getCustomerModel() == null ? c.getModel() : c.getCustomerModel())
-                            + " × " + c.getQuantity()).toList(),
+                    b.getContents().stream().map(c -> c.getModel() + " × " + c.getQuantity()).toList(),
                     b.getPhotos().isEmpty() ? null : ATTACHMENT + b.getPhotos().get(0).getAttachmentId()));
         }
         List<CustomerDocWriter.ItemRow> rows = new ArrayList<>();
@@ -231,8 +230,8 @@ public class CustomerDocService {
         String ref = String.join(", ", d.getObNos());
         CustomerDocWriter.ShippingDoc doc = new CustomerDocWriter.ShippingDoc(
                 header(ref, o, d.getPiNos(), ship),
-                "Total: " + d.getBoxCount() + " carton" + (d.getBoxCount() == 1 ? "" : "s") + " · G.W. " + plain(d.getGrossWeight())
-                        + " kg · N.W. " + plain(d.getNetWeight()) + " kg · " + d.getVolume().toPlainString() + " CBM",
+                d.getBoxCount() + " carton" + (d.getBoxCount() == 1 ? "" : "s") + "  ·  G.W. " + plain(d.getGrossWeight())
+                        + " kg  ·  N.W. " + plain(d.getNetWeight()) + " kg  ·  " + d.getVolume().toPlainString() + " CBM",
                 cartons, rows, d.getGroupPhotos().stream().map(p -> ATTACHMENT + p.getAttachmentId()).toList(), productPhotos);
         CustomerDocExportDO e = new CustomerDocExportDO();
         e.setTenantId(PiStore.tenantId());
