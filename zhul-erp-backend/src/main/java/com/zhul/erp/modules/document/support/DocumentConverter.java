@@ -43,7 +43,8 @@ import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Excel → PDF（LibreOffice headless，图片降采样到 150 dpi、JPEG 质量 80）→ 图片（PDFBox）。
- * 单进程串行：同一时刻只跑一个 soffice（共用一个独立的用户目录），正式导出优先于预览。
+ * 单进程串行：同一时刻只跑一个 soffice（共用一个独立的用户目录），正式导出优先于预览；
+ * 后台生成的客户清单另走一个队列，最多同时多一个 soffice。
  */
 @Slf4j
 @Component
@@ -58,6 +59,9 @@ public class DocumentConverter {
     /** 背调报告等 HTML 文档用 Writer/Web 导出 */
     private static final String HTML_PDF_FILTER = "pdf:writer_web_pdf_Export";
     private static final int TIMEOUT_SECONDS = 30;
+    /** 后台生成的客户清单：型号多、照片多时转换要几分钟 */
+    private static final int BACKGROUND_TIMEOUT_SECONDS = 600;
+    private static final String BACKGROUND_TIMEOUT = "PDF 转换超时";
     private static final int PREVIEW_CACHE_SIZE = 50;
     /** 预览图分辨率：裁掉页边后 A4 正文宽约 1500 像素，放大查看时高分屏上文字仍清晰 */
     private static final int PREVIEW_DPI = 200;
@@ -76,6 +80,8 @@ public class DocumentConverter {
     private final String configuredPath;
     private final Path workDir;
     private final ReentrantLock lock = new ReentrantLock(true);
+    /** 后台转换单独排队、单独一个用户目录：转几分钟的大清单不挡住报价单等当场等待的导出 */
+    private final ReentrantLock backgroundLock = new ReentrantLock(true);
     private final AtomicInteger waitingExports = new AtomicInteger();
     private final Map<String, List<byte[]>> previewCache = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
@@ -127,6 +133,20 @@ public class DocumentConverter {
     /** 带公章、签名的单证（CI、PL）：图片保留更高分辨率，其余同 {@link #toPdf} */
     public byte[] toSharpPdf(byte[] xlsx) {
         return export(xlsx, SHARP_PDF_FILTER);
+    }
+
+    /**
+     * 后台生成的客户清单：照片按 300 DPI 输出（放大到 200% 仍看得清铭牌），打开时默认显示比例 200%，
+     * 时限放宽到 10 分钟。调用方不能让用户在请求里等。
+     */
+    public byte[] toCustomerDocPdf(byte[] xlsx) {
+        backgroundLock.lock();
+        try {
+            return PdfOpenZoom.apply(convert(xlsx, "document.xlsx", SHARP_PDF_FILTER, "profile-background",
+                    BACKGROUND_TIMEOUT_SECONDS, BACKGROUND_TIMEOUT), 2f);
+        } finally {
+            backgroundLock.unlock();
+        }
     }
 
     private byte[] export(byte[] xlsx, String filter) {
@@ -295,6 +315,11 @@ public class DocumentConverter {
     }
 
     private byte[] convert(byte[] content, String fileName, String filter) {
+        return convert(content, fileName, filter, "profile", TIMEOUT_SECONDS, UNAVAILABLE);
+    }
+
+    private byte[] convert(byte[] content, String fileName, String filter, String profileName, int timeoutSeconds,
+                           String timeoutMessage) {
         String bin = soffice();
         if (bin == null) {
             throw BizException.of("CONVERTER_UNAVAILABLE", UNAVAILABLE);
@@ -305,16 +330,16 @@ public class DocumentConverter {
             dir = Files.createTempDirectory(workDir, "job-");
             Path in = dir.resolve(fileName);
             Files.write(in, content);
-            Path profile = workDir.resolve("profile");
+            Path profile = workDir.resolve(profileName);
             ProcessBuilder pb = new ProcessBuilder(bin, "--headless", "--norestore", "--nolockcheck",
                     "-env:UserInstallation=" + profile.toUri(), "--convert-to", filter, "--outdir", dir.toString(), in.toString());
             pb.redirectErrorStream(true);
             pb.redirectOutput(dir.resolve("soffice.log").toFile());
             Process process = pb.start();
-            if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                log.error("LibreOffice 转换超时（{} 秒）", TIMEOUT_SECONDS);
-                throw BizException.of("CONVERTER_UNAVAILABLE", UNAVAILABLE);
+                log.error("LibreOffice 转换超时（{} 秒）", timeoutSeconds);
+                throw BizException.of("CONVERTER_UNAVAILABLE", timeoutMessage);
             }
             Path pdf = dir.resolve("document.pdf");
             if (process.exitValue() != 0 || !Files.isRegularFile(pdf)) {

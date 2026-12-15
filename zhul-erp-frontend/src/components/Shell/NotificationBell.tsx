@@ -49,7 +49,7 @@ const nodeStyle = (node: string, p: Palette, mode: ThemeMode) => {
   if (node.startsWith('RECEIPT')) {
     return { icon: <Wallet size="1em" />, color: p.orange, bg: p.orangeSoft };
   }
-  if (node === 'DISCREPANCY') {
+  if (node === 'DISCREPANCY' || node === 'CUSTOMER_DOC_FAILED') {
     return {
       icon: <TriangleAlert size="1em" />,
       color: p.orange,

@@ -16,6 +16,8 @@ public class ExportRecordVO {
     private Boolean hasPdf;
     private Long pdfAttachmentId;
     private Long xlsxAttachmentId;
-    /** PDF 生成失败的原因（只在刚导出时返回） */
-    private String pdfError;
+    /** 1-生成中、2-已完成、3-失败 */
+    private Integer status;
+    /** 失败原因；已完成但没有 PDF 时为 PDF 没生成的原因 */
+    private String error;
 }

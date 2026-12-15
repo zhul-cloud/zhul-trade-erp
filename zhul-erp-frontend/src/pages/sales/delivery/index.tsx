@@ -57,7 +57,10 @@ const mmdd = (v?: string) => (v ? v.slice(5, 10) : '');
 
 const DeliveryPage: React.FC = () => {
   const { palette } = useAppTheme();
-  const params = new URLSearchParams(useLocation().search);
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  /** 从「清单已生成」的通知进来：直接打开那张单的抽屉 */
+  const openId = Number(params.get('open')) || undefined;
   const [tab, setTab] = useState<Tab>(
     params.get('tab') === 'ship' ? 'ship' : 'arrival',
   );
@@ -81,6 +84,13 @@ const DeliveryPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [arrivalOpen, setArrivalOpen] = useState<number>();
   const [shipOpen, setShipOpen] = useState<number>();
+
+  // 抽屉关掉后再点同一条通知（地址没变，只有 key 变）也要能打开
+  useEffect(() => {
+    if (!openId) return;
+    if (params.get('tab') === 'ship') setShipOpen(openId);
+    else setArrivalOpen(openId);
+  }, [openId, location.key]);
 
   const latest = useLatestRequest();
   const load = useCallback(async () => {

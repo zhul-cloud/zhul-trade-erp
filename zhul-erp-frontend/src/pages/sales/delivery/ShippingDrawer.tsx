@@ -19,13 +19,7 @@ import { attachmentApi } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { readBizError } from '../service';
 import PhotoPicker from './PhotoPicker';
-import {
-  downloadExport,
-  ExportHistory,
-  SectionTitle,
-  SummaryStrip,
-  Thumbs,
-} from './parts';
+import { ExportHistory, SectionTitle, SummaryStrip, Thumbs } from './parts';
 import {
   type Box,
   boxLine,
@@ -35,6 +29,7 @@ import {
   type ShippingDetail,
   SLOT,
 } from './service';
+import { type DocFormat, useDocExport } from './useDocExport';
 
 /** 照片现在所在的位置，与「归到…」菜单的 key 对应 */
 const placeOf = (p: Photo) =>
@@ -106,7 +101,6 @@ const ShippingDrawer: React.FC<{
   const canPhoto = !!access['sales:delivery:photo'];
   const [d, setD] = useState<ShippingDetail>();
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState<'pdf' | 'xlsx'>();
   /** 正在选商品图的型号 */
   const [picking, setPicking] = useState<ShipItem>();
   const [uploading, setUploading] = useState(0);
@@ -124,6 +118,11 @@ const ShippingDrawer: React.FC<{
     setD(undefined);
     load();
   }, [load]);
+  const exporter = useDocExport({
+    records: d?.exports,
+    reload: load,
+    onFinished: onChanged,
+  });
 
   const apply = async (fn: () => Promise<ShippingDetail>) => {
     try {
@@ -208,26 +207,9 @@ const ShippingDrawer: React.FC<{
       </Upload>
     );
 
-  const doExport = async (want: 'pdf' | 'xlsx') => {
+  const doExport = (want: DocFormat) => {
     if (!d) return;
-    setBusy(want);
-    try {
-      const rec = await deliveryApi.exportShipping(d.anchorId);
-      const got = await downloadExport(rec, want);
-      if (want === 'pdf' && got === 'xlsx') {
-        message.warning(
-          `PDF 暂时无法生成，已导出 Excel 并留档${rec.pdfError ? `（${rec.pdfError}）` : ''}`,
-        );
-      } else {
-        message.success('已导出并留档');
-      }
-      await load();
-      onChanged();
-    } catch (e) {
-      message.error(readBizError(e).message);
-    } finally {
-      setBusy(undefined);
-    }
+    exporter.run(want, () => deliveryApi.exportShipping(d.anchorId));
   };
 
   const photoTiles = (list: Photo[], size: number) =>
@@ -391,11 +373,19 @@ const ShippingDrawer: React.FC<{
 
   const footer = d && (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <ExportHistory records={d.exports} />
+      <ExportHistory
+        records={d.exports}
+        onRetry={
+          canExport && !exporter.busy ? () => doExport('pdf') : undefined
+        }
+      />
       <span style={{ flex: 1 }} />
-      {busy ? (
-        <span style={{ fontSize: 13, color: palette.mute }}>
-          正在生成{busy === 'pdf' ? ' PDF' : ' Excel'}…
+      {exporter.note ? (
+        <span
+          role="status"
+          style={{ fontSize: 13, color: palette.mute, minWidth: 0 }}
+        >
+          {exporter.note}
         </span>
       ) : (
         missing.length > 0 && (
@@ -407,20 +397,20 @@ const ShippingDrawer: React.FC<{
         <>
           <Button
             icon={<Sheet size={16} />}
-            loading={busy === 'xlsx'}
-            disabled={!!busy || uploading > 0}
+            loading={exporter.loading === 'xlsx'}
+            disabled={exporter.busy || uploading > 0}
             onClick={() => doExport('xlsx')}
           >
-            导出 Excel
+            {exporter.loading === 'xlsx' ? '生成中' : '导出 Excel'}
           </Button>
           <Button
             type="primary"
             icon={<Download size={16} />}
-            loading={busy === 'pdf'}
-            disabled={!!busy || uploading > 0}
+            loading={exporter.loading === 'pdf'}
+            disabled={exporter.busy || uploading > 0}
             onClick={() => doExport('pdf')}
           >
-            导出 PDF
+            {exporter.loading === 'pdf' ? '生成中' : '导出 PDF'}
           </Button>
         </>
       )}
@@ -430,7 +420,7 @@ const ShippingDrawer: React.FC<{
   return (
     <Drawer
       open={!!outboundId}
-      onClose={() => !busy && onClose()}
+      onClose={() => !exporter.submitting && onClose()}
       size="min(960px, 96vw)"
       destroyOnHidden
       title={

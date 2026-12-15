@@ -1,10 +1,12 @@
 package com.zhul.erp.modules.delivery;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.zhul.erp.modules.delivery.service.CustomerDocJobs;
 import com.zhul.erp.modules.sales.SalesContractSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
@@ -32,6 +34,8 @@ class DeliveryContractTest extends SalesContractSupport {
     private static final String OB = "/api/v1/logistics/outbounds";
     private static final long KEEPER = 99000041L;
 
+    @Autowired private CustomerDocJobs jobs;
+
     private String keeper;
     private String lin;
     private long forwarder;
@@ -52,6 +56,7 @@ class DeliveryContractTest extends SalesContractSupport {
 
     @AfterEach
     void cleanup() {
+        jdbc.update("delete from notification where tenant_id = 0 and node_code like 'CUSTOMER_DOC%'");
         jdbc.update("delete from account where id = ?", KEEPER);
         jdbc.update("delete from user_basic where id = ?", KEEPER);
         jdbc.update("delete from delivery_doc_photo where tenant_id = 0");
@@ -85,10 +90,10 @@ class DeliveryContractTest extends SalesContractSupport {
         assertTrue(line.path("basis").asText().startsWith("已下单"), line.path("basis").asText());
 
         String body = write(Map.of("lines", List.of(Map.of("soItemId", line.path("soItemId").asLong(), "bufferDays", 3))));
-        JsonNode rec = ok(call(json(post(API + "/arrivals/" + soId + "/export"), body), admin));
+        JsonNode rec = export("/arrivals/" + soId, body);
         assertNotNull(rec.path("xlsxAttachmentId").asText(null), "Excel 一定有");
         if (!rec.path("hasPdf").asBoolean()) {
-            assertFalse(rec.path("pdfError").asText("").isEmpty(), "PDF 没生成时说明原因");
+            assertFalse(rec.path("error").asText("").isEmpty(), "PDF 没生成时说明原因");
         }
         assertEquals("已到 0/1 个型号 · 6 件", rec.path("summary").asText());
         String snapshot = jdbc.queryForObject("select snapshot from customer_doc_export where id = ?", String.class, rec.path("id").asLong());
@@ -120,6 +125,53 @@ class DeliveryContractTest extends SalesContractSupport {
         assertEquals(0L, jdbc.queryForObject("select count(*) from customer_doc_export where so_id = ?", Long.class, soId));
     }
 
+    // ---------------------------------------------------------------- 后台导出（openspec feedback-1215）
+
+    @Test
+    void export_background_notifiesExporter_seenMarksRead() throws Exception {
+        JsonNode po = orderedPo(supplier("华控自动化", null), 5);
+        long soId = soOf(po);
+        receive(po, 5);
+        long id = export("/arrivals/" + soId, "{}").path("id").asLong();
+        String notice = "select count(*) from notification where merge_key = ? and node_code = 'CUSTOMER_DOC_READY' and read_at is null";
+        // 通知在记录标为完成之后发出
+        for (int i = 0; i < 50 && jdbc.queryForObject(notice, Long.class, String.valueOf(id)) == 0; i++) {
+            Thread.sleep(100);
+        }
+        Map<String, Object> n = jdbc.queryForMap("select * from notification where merge_key = ? and node_code like 'CUSTOMER_DOC%'", String.valueOf(id));
+        assertEquals("/sales/delivery?tab=arrival&open=" + soId, n.get("link"));
+        Object operator = jdbc.queryForObject("select operator_id from customer_doc_export where id = ?", Long.class, id);
+        assertEquals(operator, ((Number) n.get("recipient_id")).longValue(), "发给导出人自己");
+        assertEquals(operator, jdbc.queryForObject("select operator_id from document_log where doc_type = 'SO' and doc_id = ?"
+                + " and action = '导出到货清单'", Long.class, soId), "后台线程里操作人仍是导出人");
+        ok(call(json(post(API + "/exports/" + id + "/seen"), "{}"), admin));
+        assertEquals(0L, jdbc.queryForObject(notice, Long.class, String.valueOf(id)));
+    }
+
+    @Test
+    void export_interruptedByRestart_failed_notCountedAsTold() throws Exception {
+        JsonNode po = orderedPo(supplier("华控自动化", null), 5);
+        long soId = soOf(po);
+        receive(po, 5);
+        jdbc.update("insert into customer_doc_export (tenant_id, doc_kind, so_id, outbound_id, summary, arrived_qty, has_pdf, status, operator_id)"
+                + " values (0, 1, ?, 0, '已到 1/1 个型号 · 5 件', 5, 0, 1, ?)", soId, KEEPER);
+        long id = jdbc.queryForObject("select max(id) from customer_doc_export where so_id = ?", Long.class, soId);
+        assertEquals(1, find(ok(call(json(post(API + "/arrivals/page"), "{}"), admin)).path("records"), "soId", soId)
+                .path("status").asInt(), "还在生成：客户没收到，仍是有新到货");
+
+        com.zhul.erp.framework.tenant.TenantContext.clear();
+        jobs.failInterrupted();
+
+        JsonNode rec = ok(call(get(API + "/exports/" + id), admin));
+        assertEquals(3, rec.path("status").asInt());
+        assertTrue(rec.path("error").asText().contains("重启"), rec.toString());
+        assertEquals(1, find(ok(call(json(post(API + "/arrivals/page"), "{}"), admin)).path("records"), "soId", soId)
+                .path("status").asInt());
+        String soNo = jdbc.queryForObject("select so_no from sales_order where id = ?", String.class, soId);
+        assertEquals("到货清单 " + soNo, jdbc.queryForObject("select biz_no from notification where merge_key = ? and node_code = 'CUSTOMER_DOC_FAILED'",
+                String.class, String.valueOf(id)));
+    }
+
     // ---------------------------------------------------------------- 发货
 
     @Test
@@ -148,7 +200,7 @@ class DeliveryContractTest extends SalesContractSupport {
         assertEquals(4, item.path("remaining").asInt());
         assertEquals(0, new BigDecimal("0.060").compareTo(d.path("volume").decimalValue()), "40×30×30 + 40×30×20 = 0.060 m³");
 
-        ok(call(json(post(API + "/shipments/" + obId + "/export"), "{}"), admin));
+        export("/shipments/" + obId, "{}");
         assertEquals(2, find(ok(call(json(post(API + "/shipments/page"), "{}"), admin)).path("records"), "outboundId", obId)
                 .path("status").asInt(), "导出后为已发清单");
 
@@ -235,7 +287,7 @@ class DeliveryContractTest extends SalesContractSupport {
         line = ok(call(get(API + "/arrivals/" + soId), admin)).path("lines").get(0);
         assertEquals(1, line.path("photos").size());
         assertEquals(1, line.path("photoUnavailable").asInt());
-        JsonNode rec = ok(call(json(post(API + "/arrivals/" + soId + "/export"), "{}"), admin));
+        JsonNode rec = export("/arrivals/" + soId, "{}");
         String snapshot = jdbc.queryForObject("select snapshot from customer_doc_export where id = ?", String.class, rec.path("id").asLong());
         assertTrue(snapshot.contains("\"m" + m3 + "\""), snapshot);
         assertFalse(snapshot.contains("\"m" + m1 + "\""), "不可用的不进清单：" + snapshot);
@@ -259,7 +311,7 @@ class DeliveryContractTest extends SalesContractSupport {
         assertEquals("AUTO", ok(call(get(sb + "/photo-candidates"), admin)).path("mode").asText());
         JsonNode sd = ok(call(json(put(sb + "/photos"), write(Map.of("refs", List.of("m" + m2)))), admin));
         assertEquals("m" + m2, sd.path("items").get(0).path("photos").get(0).path("ref").asText());
-        JsonNode srec = ok(call(json(post(API + "/shipments/" + obId + "/export"), "{}"), admin));
+        JsonNode srec = export("/shipments/" + obId, "{}");
         String ss = jdbc.queryForObject("select snapshot from customer_doc_export where id = ?", String.class, srec.path("id").asLong());
         assertTrue(ss.contains("productPhotos") && ss.contains("\"m" + m2 + "\""), ss);
     }
@@ -277,6 +329,21 @@ class DeliveryContractTest extends SalesContractSupport {
     }
 
     // ---------------------------------------------------------------- 造数
+
+    /** 提交导出并等后台生成完，返回完成后的记录 */
+    private JsonNode export(String doc, String body) throws Exception {
+        JsonNode rec = ok(call(json(post(API + doc + "/export"), body), admin));
+        assertEquals(1, rec.path("status").asInt(), "马上返回，状态为生成中");
+        for (int i = 0; i < 600; i++) {
+            JsonNode now = ok(call(get(API + "/exports/" + rec.path("id").asLong()), admin));
+            if (now.path("status").asInt() != 1) {
+                assertEquals(2, now.path("status").asInt(), now.toString());
+                return now;
+            }
+            Thread.sleep(200);
+        }
+        throw new AssertionError("清单两分钟还没生成完：" + rec);
+    }
 
     private JsonNode orderedPo(long supplierId, int qty) throws Exception {
         long c = customer("Hoorain HTF", "Bangladesh");

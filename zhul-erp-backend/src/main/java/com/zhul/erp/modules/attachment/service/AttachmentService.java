@@ -145,7 +145,7 @@ public class AttachmentService {
     private static final String DOCUMENT_MESSAGE = "只支持图片、视频、PDF 与 Excel";
     private static final long VIDEO_MAX = 95L * 1024 * 1024;
     /** 客户清单带照片，比普通单据附件大 */
-    private static final long CUSTOMER_DOC_MAX = 50L * 1024 * 1024;
+    private static final long CUSTOMER_DOC_MAX = 100L * 1024 * 1024;
 
     /** 所属单据类型 → 存储目录对应的业务环节 */
     private static final Map<String, StorageArea> AREAS = Map.ofEntries(Map.entry(SHIPMENT, StorageArea.SHIPMENT),
