@@ -48,6 +48,8 @@ public class CustomerDocExports {
                 .select(CustomerDocExportDO::getId, CustomerDocExportDO::getSoId, CustomerDocExportDO::getOutboundId,
                         CustomerDocExportDO::getArrivedQty, CustomerDocExportDO::getOperatorId, CustomerDocExportDO::getCreateTime)
                 .eq(CustomerDocExportDO::getTenantId, PiStore.tenantId())
+                // 生成中、失败的还没给到客户，不算导出过
+                .eq(CustomerDocExportDO::getStatus, DeliveryConstants.EXPORT_DONE)
                 .eq(CustomerDocExportDO::getDocKind, kind)
                 .isNull(CustomerDocExportDO::getDeletedAt)
                 .orderByAsc(CustomerDocExportDO::getId);
@@ -66,7 +68,8 @@ public class CustomerDocExports {
     public List<ExportRecordVO> records(int kind, Long key) {
         LambdaQueryWrapper<CustomerDocExportDO> w = new LambdaQueryWrapper<CustomerDocExportDO>()
                 .select(CustomerDocExportDO::getId, CustomerDocExportDO::getDocKind, CustomerDocExportDO::getSummary,
-                        CustomerDocExportDO::getArrivedQty, CustomerDocExportDO::getHasPdf, CustomerDocExportDO::getOperatorId,
+                        CustomerDocExportDO::getArrivedQty, CustomerDocExportDO::getHasPdf, CustomerDocExportDO::getStatus,
+                        CustomerDocExportDO::getError, CustomerDocExportDO::getOperatorId,
                         CustomerDocExportDO::getCreateTime)
                 .eq(CustomerDocExportDO::getTenantId, PiStore.tenantId())
                 .eq(CustomerDocExportDO::getDocKind, kind)
@@ -94,6 +97,8 @@ public class CustomerDocExports {
             v.setOperatorName(names.get(e.getOperatorId()));
             v.setCreateTime(e.getCreateTime());
             v.setHasPdf(Integer.valueOf(1).equals(e.getHasPdf()));
+            v.setStatus(e.getStatus());
+            v.setError(e.getError());
             for (AttachmentVO a : files.getOrDefault(e.getId(), List.of())) {
                 String name = a.getFileName() == null ? "" : a.getFileName().toLowerCase();
                 if (name.endsWith(".pdf")) {

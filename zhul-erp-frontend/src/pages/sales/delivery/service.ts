@@ -5,6 +5,8 @@ import type { StatusCounts } from '@/components/FilterInputs';
 
 export const ARRIVAL = { NEW: 1, TOLD: 2, NONE: 3 } as const;
 export const SHIP = { PENDING: 1, SENT: 2, STALE: 3 } as const;
+/** 一次导出的状态 */
+export const EXPORT = { RUNNING: 1, DONE: 2, FAILED: 3 } as const;
 export const SLOT = { NONE: 0, BOX: 1, GROUP: 2 } as const;
 
 export interface Audit {
@@ -114,7 +116,10 @@ export interface ExportRecord {
   hasPdf: boolean;
   pdfAttachmentId?: number;
   xlsxAttachmentId?: number;
-  pdfError?: string;
+  /** 见 EXPORT */
+  status: number;
+  /** 失败原因；已完成但没有 PDF 时为 PDF 没生成的原因 */
+  error?: string;
 }
 
 export interface ArrivalDetail {
@@ -231,6 +236,8 @@ export const deliveryApi = {
   ) => send<ExportRecord>('POST', `${API}/arrivals/${soId}/export`, { lines }),
   exportShipping: (outboundId: number) =>
     send<ExportRecord>('POST', `${API}/shipments/${outboundId}/export`, {}),
+  exportRecord: (id: number) => get<ExportRecord>(`${API}/exports/${id}`),
+  exportSeen: (id: number) => send<void>('POST', `${API}/exports/${id}/seen`),
   assignPhotos: (
     outboundId: number,
     attachmentIds: number[],

@@ -1,0 +1,42 @@
+# BUS-126 客户清单导出型号多时要等很久，有时报 524
+
+## 结论 / 下一步
+
+已改为后台生成并在本机验证，PR 待合并。下一步：合并发版后在生产用型号多的订单导出一次，确认不再报 524。
+
+## 范围与负责人
+
+| 字段 | 内容 |
+| --- | --- |
+| 负责人 / 协作者 | 烛龙开源 · Claude Code |
+| 关联 ID / 原专题 | BUS-126；业务员 12-15 反馈；openspec feedback-1215「清单后台生成」 |
+| 目标与影响范围 | 交付跟进的到货清单、发货清单导出；`CustomerDocJobs`、`CustomerDocService`、`DocumentConverter`、`PdfOpenZoom`、`customer_doc_export`（迁移 V1.5.93）、前端 `useDocExport` 与两个抽屉、通知节点。报价单、PI 等其他导出不变 |
+| 起点 commit / 工作分支 | develop 5a45da5c；feat/doc-export-async |
+| OpenSpec | feedback-1215：新增「清单后台生成」，修改「导出客户清单」 |
+| PR / 目标分支 | → develop |
+| 合并证据 | 未合并 |
+| 目标版本 / 环境 | 1.86.0 |
+
+## 实施与验证结果
+
+根因：取照片、拼图、LibreOffice 转 PDF、上传全在一次请求里做，型号多时超过网关约 100 秒的时限；另外转 PDF 时限 30 秒，型号多时也会失败。生产上的 524 没有看日志核对，原因来自代码分析。
+
+做法见 openspec feedback-1215 的 design.md「12-15 后台导出与 PDF 打开比例」。
+
+| 命令 / 操作与证据 | 环境、commit / 版本 | 预期 | 实际 | 结论 |
+| --- | --- | --- | --- | --- |
+| `DeliveryContractTest`（后台完成并通知导出人、重启中断标失败且不算已告知等）、`PdfOpenZoomTest`、`CustomerDocWriterTest`、`CustomerDocTextTest`、`DocumentTemplateContractTest`、`NotificationContractTest`、`TenantIsolationContractTest`、`BackgroundEntryTenantContractTest` | 本机测试库 | 通过 | 7 + 2 + 7 + 5 + 6 + 6 + 8 + 1 个通过 | 通过 |
+| 前端 biome、tsc、lint:ui、antd lint、交付跟进与外壳 jest | 本机 | 通过 | 通过（jest 23 个） | 通过 |
+| 接口导出 SO20261008004（12 个型号） | 本机 | 马上返回，重复提交被拒 | 0.26 秒返回，17 秒后完成；重复提交提示正在生成；PDF 打开动作为 200% | 通过 |
+| 浏览器：到货清单停在抽屉里导出、导出后关抽屉、从通知打开；发货清单导出 Excel | 本机 1366×768 浅色 | 自动下载、收到通知、能回到单据 | 符合 | 通过 |
+| 46 个型号 × 4 张照片（放大加噪点的模拟照片）单独生成并转 PDF | 本机 | 不超过 10 分钟 | Excel 29 秒、PDF 9 秒，PDF 6.6 MB、47 页 | 通过 |
+
+未覆盖：深色模式；生产服务器上的耗时；同时转换两份时的服务器内存；失败提示只有自动测试，没有在页面上看过。
+
+## 合并、部署与逐 ID 验收
+
+待合并。
+
+## 阻塞与下一步
+
+合并、发版需用户确认。
