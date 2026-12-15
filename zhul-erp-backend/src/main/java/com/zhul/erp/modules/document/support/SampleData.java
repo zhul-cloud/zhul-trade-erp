@@ -272,6 +272,6 @@ public final class SampleData {
                 List.of(new CustomerDocWriter.ItemRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", "Siemens", 10, 10, 10, 0),
                         new CustomerDocWriter.ItemRow(2, "E3Z-D61", "E3Z-D61", "Omron", 10, 10, 10, 0),
                         new CustomerDocWriter.ItemRow(3, "ATV320U15N4B", "ATV320U15N4B", "Schneider", 10, 4, 4, 6)),
-                List.of());
+                List.of(), List.of());
     }
 }

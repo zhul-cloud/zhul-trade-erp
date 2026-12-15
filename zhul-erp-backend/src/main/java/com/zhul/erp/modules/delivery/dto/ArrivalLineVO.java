@@ -21,8 +21,15 @@ public class ArrivalLineVO {
     /** 不需采购的数量（仓库有库存、系统外采购），从没导出过时不算新到 */
     private Integer stockQty;
     private List<PhotoVO> photos;
-    /** 照片来源：验货、营销实拍 */
+    /** 照片来源：验货、营销实拍；业务员选过时为空 */
     private String photoSource;
+    /** AUTO 自动带、MANUAL 业务员选的（openspec feedback-1215） */
+    private String photoMode;
+    /** 选过但已不可用（被删或改为不可发客户）的张数，导出时跳过 */
+    private Integer photoUnavailable;
+    /** 自动带的照片引用（选图弹窗标出），不返回前端 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private List<String> autoRefs;
     /** 推算的基准日期；推算不出为空 */
     private LocalDate baseDate;
     /** 推算依据（系统内看） */

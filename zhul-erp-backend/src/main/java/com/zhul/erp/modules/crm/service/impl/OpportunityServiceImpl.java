@@ -126,7 +126,7 @@ public class OpportunityServiceImpl implements OpportunityService {
         // 查重在客户服务里做（客户是查重对象）；命中时直接抛 CUSTOMER_DUPLICATE
         Long customerId = customerService.createLead(new CustomerLeadCommand(req.getCustomerName(),
                 req.getContactName().trim(), req.getCountry(), req.getSourceChannel(), req.getAliLevel(), req.getEmail(),
-                req.getWhatsapp(), req.getPhone(), req.getWebsite(), req.getBusinessUnitId()));
+                req.getWhatsapp(), req.getPhone(), req.getWebsite(), req.getAddress(), req.getBusinessUnitId()));
 
         OpportunityDO o = new OpportunityDO();
         o.setTenantId(tenantId);

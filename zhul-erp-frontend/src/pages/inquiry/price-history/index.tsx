@@ -43,19 +43,39 @@ interface Filters {
   /** 一级品类：从无货分析点品类跳过来时带上 */
   categoryId?: number;
   categoryName?: string;
+  /** 询盘客户、负责人：从无货分析点客户 / 业务员跳过来时带上 */
+  customerId?: number;
+  customerName?: string;
+  ownerId?: number;
+  ownerName?: string;
 }
 
-/** 从链接带的筛选（无货分析点数字跳过来）：noStock=1、brand、categoryId + categoryName、dateFrom、dateTo */
+/** 只从链接带来的筛选（不在表单里，用标签显示、可单独去掉）：查询、重置表单时保留 */
+const LINKED = [
+  { id: 'categoryId', name: 'categoryName', label: '品类' },
+  { id: 'customerId', name: 'customerName', label: '客户' },
+  { id: 'ownerId', name: 'ownerName', label: '业务员' },
+] as const;
+
+const positive = (v: string | null) => {
+  const n = Number(v);
+  return n > 0 ? n : undefined;
+};
+
+/** 从链接带的筛选（无货分析点数字跳过来）：noStock=1、brand、categoryId / customerId / ownerId 带名称、dateFrom、dateTo */
 const fromSearch = (search: URLSearchParams): Filters => {
   const from = search.get('dateFrom');
   const to = search.get('dateTo');
-  const category = Number(search.get('categoryId'));
   return {
     brand: search.get('brand') ?? undefined,
     stock: search.get('noStock') === '1' ? 'none' : undefined,
     range: from && to ? [dayjs(from), dayjs(to)] : undefined,
-    categoryId: category > 0 ? category : undefined,
+    categoryId: positive(search.get('categoryId')),
     categoryName: search.get('categoryName') ?? undefined,
+    customerId: positive(search.get('customerId')),
+    customerName: search.get('customerName') ?? undefined,
+    ownerId: positive(search.get('ownerId')),
+    ownerName: search.get('ownerName') ?? undefined,
   };
 };
 
@@ -77,13 +97,17 @@ const PriceHistoryPage: React.FC = () => {
   const [params] = useSearchParams();
   const searchKey = params.toString();
   const [filters, setFilters] = useState<Filters>(() => fromSearch(params));
-  // 查询时保留从链接带来的品类（品类不在表单里，用标签显示、可单独去掉）
+  // 查询时保留从链接带来的品类、客户、业务员
   const search = () => {
     setPage(1);
     setFilters({
       ...form.getFieldsValue(),
       categoryId: filters.categoryId,
       categoryName: filters.categoryName,
+      customerId: filters.customerId,
+      customerName: filters.customerName,
+      ownerId: filters.ownerId,
+      ownerName: filters.ownerName,
     });
   };
   const [page, setPage] = useState(1);
@@ -109,6 +133,8 @@ const PriceHistoryPage: React.FC = () => {
         channel: filters.channel,
         noStock: filters.stock ? filters.stock === 'none' : undefined,
         categoryId: filters.categoryId,
+        customerId: filters.customerId,
+        ownerId: filters.ownerId,
         dateFrom: filters.range?.[0]?.format('YYYY-MM-DD'),
         dateTo: filters.range?.[1]?.format('YYYY-MM-DD'),
         page,
@@ -361,21 +387,24 @@ const PriceHistoryPage: React.FC = () => {
           unit="个型号"
           loading={loading}
           quick={
-            filters.categoryId ? (
-              <Tag
-                closable
-                onClose={() => {
-                  setPage(1);
-                  setFilters((f) => ({
-                    ...f,
-                    categoryId: undefined,
-                    categoryName: undefined,
-                  }));
-                }}
-              >
-                品类：{filters.categoryName ?? filters.categoryId}
-              </Tag>
-            ) : undefined
+            LINKED.some((l) => filters[l.id])
+              ? LINKED.filter((l) => filters[l.id]).map((l) => (
+                  <Tag
+                    key={l.id}
+                    closable
+                    onClose={() => {
+                      setPage(1);
+                      setFilters((f) => ({
+                        ...f,
+                        [l.id]: undefined,
+                        [l.name]: undefined,
+                      }));
+                    }}
+                  >
+                    {l.label}：{filters[l.name] || filters[l.id]}
+                  </Tag>
+                ))
+              : undefined
           }
         >
           <Table<PriceHistoryGroup>

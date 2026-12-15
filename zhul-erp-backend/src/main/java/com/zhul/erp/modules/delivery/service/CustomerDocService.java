@@ -74,8 +74,11 @@ public class CustomerDocService {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String PDF = "application/pdf";
     private static final String TBA = "To be advised";
+    /** 清单照片引用的前缀：附件（箱照、合照） */
+    private static final String ATTACHMENT = "a";
 
     private final DeliveryService delivery;
+    private final DocPhotos docPhotos;
     private final CustomerDocExports exports;
     private final CustomerDocExportMapper exportMapper;
     private final SalesItemEtaMapper etaMapper;
@@ -140,7 +143,7 @@ public class CustomerDocService {
             (l.getPending() == 0 ? received : pending).add(row);
             if (l.getArrived() > 0 && !l.getPhotos().isEmpty()) {
                 photos.add(new CustomerDocWriter.PhotoRow(no, partNo, l.getModel(),
-                        l.getPhotos().stream().map(PhotoVO::getAttachmentId).toList()));
+                        l.getPhotos().stream().map(PhotoVO::getRef).toList()));
             }
         }
         int total = lines.stream().mapToInt(ArrivalLineVO::getQuantity).sum();
@@ -232,13 +235,18 @@ public class CustomerDocService {
             cartons.add(new CustomerDocWriter.Carton(b.getBoxNo(), dims, b.getGrossWeight(), b.getNetWeight(),
                     b.getContents().stream().map(c -> (c.getCustomerModel() == null ? c.getModel() : c.getCustomerModel())
                             + " × " + c.getQuantity()).toList(),
-                    b.getPhotos().isEmpty() ? null : b.getPhotos().get(0).getAttachmentId()));
+                    b.getPhotos().isEmpty() ? null : ATTACHMENT + b.getPhotos().get(0).getAttachmentId()));
         }
         List<CustomerDocWriter.ItemRow> rows = new ArrayList<>();
+        List<CustomerDocWriter.PhotoRow> productPhotos = new ArrayList<>();
         int no = 0;
         for (ShipItemVO i : d.getItems()) {
-            rows.add(new CustomerDocWriter.ItemRow(++no, i.getCustomerModel() == null ? i.getModel() : i.getCustomerModel(), i.getModel(),
+            String partNo = i.getCustomerModel() == null ? i.getModel() : i.getCustomerModel();
+            rows.add(new CustomerDocWriter.ItemRow(++no, partNo, i.getModel(),
                     nz(i.getBrand()), i.getOrdered(), i.getThisQty(), i.getShippedToDate(), i.getRemaining()));
+            if (!i.getPhotos().isEmpty()) {
+                productPhotos.add(new CustomerDocWriter.PhotoRow(no, partNo, i.getModel(), i.getPhotos().stream().map(PhotoVO::getRef).toList()));
+            }
         }
         CustomerDocWriter.Ship ship = new CustomerDocWriter.Ship(blank(d.getCarrier()) ? TBA : d.getCarrier(),
                 blank(d.getWaybillNo()) ? TBA : d.getWaybillNo(), d.getShippedDate() == null ? TBA : d.getShippedDate().toString());
@@ -247,7 +255,7 @@ public class CustomerDocService {
                 header(ref, o, d.getPiNos(), ship),
                 "Total: " + d.getBoxCount() + " carton" + (d.getBoxCount() == 1 ? "" : "s") + " · G.W. " + plain(d.getGrossWeight())
                         + " kg · N.W. " + plain(d.getNetWeight()) + " kg · " + d.getVolume().toPlainString() + " CBM",
-                cartons, rows, d.getGroupPhotos().stream().map(PhotoVO::getAttachmentId).toList());
+                cartons, rows, d.getGroupPhotos().stream().map(p -> ATTACHMENT + p.getAttachmentId()).toList(), productPhotos);
         byte[] xlsx = render(DocTypes.SHIPPING_LIST, t -> CustomerDocWriter.shipping(doc, t, this::imageBytes));
         String base = "Packing Details " + anchor.getObNo() + " " + LocalDate.now();
         Generated g = generate(xlsx);
@@ -340,7 +348,12 @@ public class CustomerDocService {
     }
 
     /** 照片原图；读不到的跳过（清单上这一格留空） */
-    private byte[] imageBytes(Long attachmentId) {
+    /** 清单照片：a+附件 ID 为箱照、合照；m、p 开头为素材库里选的照片（DocPhotos） */
+    private byte[] imageBytes(String ref) {
+        if (!ref.startsWith(ATTACHMENT)) {
+            return docPhotos.bytes(ref);
+        }
+        Long attachmentId = Long.valueOf(ref.substring(ATTACHMENT.length()));
         BizAttachmentDO a = attachmentMapper.selectById(attachmentId);
         if (a == null || a.getDeletedAt() != null || !Objects.equals(a.getTenantId(), PiStore.tenantId())) {
             return null;

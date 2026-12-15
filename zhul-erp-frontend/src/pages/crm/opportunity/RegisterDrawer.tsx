@@ -38,6 +38,7 @@ interface FormState {
   whatsapp?: string;
   phone?: string;
   website?: string;
+  address?: string;
   demandSummary?: string;
   businessUnitId?: number;
 }
@@ -167,6 +168,7 @@ const RegisterDrawer: React.FC<{
         whatsapp: v.whatsapp?.trim(),
         phone: v.phone?.trim(),
         website: v.website?.trim(),
+        address: v.address?.trim(),
         demandSummary: v.demandSummary?.trim(),
         businessUnitId: v.businessUnitId,
         attachments: files.map((f) => ({
@@ -431,6 +433,25 @@ const RegisterDrawer: React.FC<{
             <Input placeholder="https://" maxLength={200} />
           </Form.Item>
         </div>
+        <Form.Item
+          name="address"
+          label="地址"
+          extra="英文，会写进客户档案，单据上用"
+          rules={[
+            { max: 300, message: '不能超过300个字符' },
+            {
+              pattern: /^[^一-龥]*$/,
+              message: '地址请使用英文（单据会用到）',
+            },
+          ]}
+        >
+          <Input.TextArea
+            rows={2}
+            maxLength={300}
+            showCount
+            placeholder="选填，如 Hauptstrasse 5, 10115 Berlin"
+          />
+        </Form.Item>
 
         {group('需求')}
         <Form.Item

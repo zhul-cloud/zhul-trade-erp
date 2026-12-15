@@ -73,6 +73,28 @@ export interface NoStockGroup {
   reasons: { name: string; count: number }[];
 }
 
+/** 无货按客户：成交额为本期销售订单本位币金额，占比 = 该客户 ÷ 期内全部客户成交额 */
+export interface NoStockCustomer {
+  customerId: number;
+  name: string;
+  ownerId?: number | null;
+  ownerName?: string | null;
+  models: number;
+  noStock: number;
+  rate?: number | null;
+  salesAmount?: number | null;
+  salesShare?: number | null;
+}
+
+export interface NoStockSales {
+  ownerId: number;
+  name?: string | null;
+  models: number;
+  noStock: number;
+  rate?: number | null;
+  customers: number;
+}
+
 export interface NoStockStats {
   period: 'WEEK' | 'MONTH';
   dateFrom: string;
@@ -81,6 +103,12 @@ export interface NoStockStats {
   previous?: NoStockTotals;
   brands: NoStockGroup[];
   categories: NoStockGroup[];
+  /** 有无货的客户（最多 50 个）；兼职采购为空 */
+  customers: NoStockCustomer[];
+  /** 业务员（询盘负责人） */
+  sales: NoStockSales[];
+  /** 能看销售订单才有成交额与占比 */
+  amountVisible: boolean;
   trend: {
     label: string;
     dateFrom: string;

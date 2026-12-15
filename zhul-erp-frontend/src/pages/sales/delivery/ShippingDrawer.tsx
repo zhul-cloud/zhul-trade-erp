@@ -10,7 +10,7 @@ import {
   Table,
   Upload,
 } from 'antd';
-import { Camera, Download, Sheet, Trash2 } from 'lucide-react';
+import { Camera, Download, Pencil, Plus, Sheet, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
@@ -18,11 +18,13 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { attachmentApi } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { readBizError } from '../service';
+import PhotoPicker from './PhotoPicker';
 import {
   downloadExport,
   ExportHistory,
   SectionTitle,
   SummaryStrip,
+  Thumbs,
 } from './parts';
 import {
   type Box,
@@ -105,6 +107,8 @@ const ShippingDrawer: React.FC<{
   const [d, setD] = useState<ShippingDetail>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'pdf' | 'xlsx'>();
+  /** 正在选商品图的型号 */
+  const [picking, setPicking] = useState<ShipItem>();
   const [uploading, setUploading] = useState(0);
 
   const load = useCallback(async () => {
@@ -338,6 +342,39 @@ const ShippingDrawer: React.FC<{
         </span>
       ),
     },
+    {
+      title: '商品图',
+      key: 'photos',
+      width: 220,
+      render: (_, i) => (
+        <div>
+          <span
+            style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}
+          >
+            {i.photos.length > 0 && <Thumbs photos={i.photos} size={32} />}
+            {canExport ? (
+              <Button
+                type="link"
+                size="small"
+                icon={
+                  i.photos.length ? <Pencil size={14} /> : <Plus size={14} />
+                }
+                onClick={() => setPicking(i)}
+              >
+                {i.photos.length ? '修改' : '选图'}
+              </Button>
+            ) : (
+              !i.photos.length && <span style={{ color: palette.mute }}>—</span>
+            )}
+          </span>
+          {!!i.photoUnavailable && (
+            <div style={{ fontSize: 12, color: palette.orange }}>
+              有 {i.photoUnavailable} 张已不可用，导出时跳过
+            </div>
+          )}
+        </div>
+      ),
+    },
   ];
 
   const photoBoxes = d ? d.boxes.filter((b) => b.photos.length).length : 0;
@@ -499,7 +536,7 @@ const ShippingDrawer: React.FC<{
           )}
           <SectionTitle
             title="本次发货"
-            sub={`${d.items.length} 个型号 · 剩余未发按订单累计`}
+            sub={`${d.items.length} 个型号 · 剩余未发按订单累计 · 商品图附在清单的型号汇总后面`}
           />
           <Table<ShipItem>
             rowKey={(i) => `${i.soNo}-${i.soItemId}`}
@@ -509,6 +546,25 @@ const ShippingDrawer: React.FC<{
             dataSource={d.items}
           />
         </>
+      )}
+      {d && picking && (
+        <PhotoPicker
+          open
+          title={`选择商品图 · ${picking.customerModel ?? picking.model}`}
+          load={() =>
+            deliveryApi.shippingPhotoCandidates(d.anchorId, picking.soItemId)
+          }
+          onSave={async (refs) =>
+            setD(
+              await deliveryApi.saveShippingPhotos(
+                d.anchorId,
+                picking.soItemId,
+                refs,
+              ),
+            )
+          }
+          onClose={() => setPicking(undefined)}
+        />
       )}
     </Drawer>
   );

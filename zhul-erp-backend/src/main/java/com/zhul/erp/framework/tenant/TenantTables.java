@@ -166,6 +166,7 @@ public final class TenantTables {
             // 交付跟进（openspec sales-shipping-workbench）
             Map.entry("sales_item_eta", Policy.PRIVATE),
             Map.entry("packing_photo_slot", Policy.PRIVATE),
+            Map.entry("delivery_doc_photo", Policy.PRIVATE),
             Map.entry("customer_doc_export", Policy.PRIVATE),
             Map.entry("outbound_pack", Policy.PRIVATE),
             Map.entry("outbound_order", Policy.PRIVATE),

@@ -12,13 +12,21 @@ import {
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { personColumn } from '@/components/TableColumns';
 import { PATHS } from '@/pages/inquiry/shared/constants';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DeltaText } from '@/theme/delta';
+import { formatMoney } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
-import { type NoStockGroup, type NoStockStats, noStockApi } from './service';
+import {
+  type NoStockCustomer,
+  type NoStockGroup,
+  type NoStockSales,
+  type NoStockStats,
+  noStockApi,
+} from './service';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
@@ -74,21 +82,33 @@ const NoStockPanel: React.FC = () => {
   }, [load]);
   useOnReactivate(load);
 
-  /** 点无货数：跳到询价记录，带上回价=无货、品牌或品类、这一期的日期 */
-  const open = (g: NoStockGroup, by: 'brand' | 'category') => {
+  /** 点无货数：跳到询价记录，带上回价=无货、品牌 / 品类 / 客户 / 业务员、这一期的日期 */
+  const go = (extra: Record<string, string>) => {
     if (!data) return;
     const q = new URLSearchParams({
       noStock: '1',
       dateFrom: data.dateFrom,
       dateTo: data.dateTo,
+      ...extra,
     });
-    if (by === 'brand') q.set('brand', g.name);
-    else if (g.categoryId) {
-      q.set('categoryId', String(g.categoryId));
-      q.set('categoryName', g.name);
-    }
     history.push(`${PATHS.history}?${q.toString()}`);
   };
+  const open = (g: NoStockGroup, by: 'brand' | 'category') => {
+    if (by === 'brand') go({ brand: g.name });
+    else if (g.categoryId)
+      go({ categoryId: String(g.categoryId), categoryName: g.name });
+  };
+  const countLink = (v: number, label: string, onClick: () => void) => (
+    <button
+      type="button"
+      className="zhul-link"
+      aria-label={`${label} 的无货型号`}
+      style={{ ...num, fontWeight: 600 }}
+      onClick={onClick}
+    >
+      {v}
+    </button>
+  );
 
   const t = data?.totals;
   const p = data?.previous;
@@ -177,8 +197,106 @@ const NoStockPanel: React.FC = () => {
       : []),
   ];
 
-  const maxRate = Math.max(1, ...(data?.trend ?? []).map((x) => x.rate ?? 0));
   const unit = period === 'WEEK' ? '周' : '月';
+
+  const numCol = (title: string, dataIndex: string, width = 80) => ({
+    title,
+    dataIndex,
+    width,
+    align: 'right' as const,
+    render: (v: number) => <span style={num}>{v}</span>,
+  });
+
+  const customerColumns: TableColumnsType<NoStockCustomer> = [
+    {
+      title: '客户',
+      dataIndex: 'name',
+      width: 200,
+      fixed: 'left',
+      ellipsis: true,
+      render: (v: string) => <b style={{ color: palette.ink }}>{v || '—'}</b>,
+    },
+    personColumn<NoStockCustomer>({
+      title: '业务员',
+      dataIndex: 'ownerName',
+      render: (v?: string | null) => v || '—',
+    }),
+    numCol('询价型号', 'models'),
+    {
+      title: '无货',
+      dataIndex: 'noStock',
+      width: 60,
+      align: 'right',
+      render: (v: number, c) =>
+        countLink(v, c.name, () =>
+          go({ customerId: String(c.customerId), customerName: c.name }),
+        ),
+    },
+    {
+      title: '无货率',
+      dataIndex: 'rate',
+      width: 80,
+      align: 'right',
+      render: (v) => <span style={num}>{rateText(v)}</span>,
+    },
+    ...(data?.amountVisible
+      ? [
+          {
+            title: `本${unit}成交额（CNY）`,
+            dataIndex: 'salesAmount',
+            width: 140,
+            align: 'right' as const,
+            render: (v?: number | null) => (
+              <span style={num}>{v ? formatMoney(v) : '—'}</span>
+            ),
+          },
+          {
+            title: '成交额占比',
+            dataIndex: 'salesShare',
+            width: 96,
+            align: 'right' as const,
+            render: (v: number | null | undefined, c: NoStockCustomer) => (
+              <span style={num}>{c.salesAmount ? rateText(v) : '—'}</span>
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const salesColumns: TableColumnsType<NoStockSales> = [
+    personColumn<NoStockSales>({
+      title: '业务员',
+      dataIndex: 'name',
+      fixed: 'left',
+      render: (v?: string | null) => (
+        <b style={{ color: palette.ink }}>{v || '—'}</b>
+      ),
+    }),
+    numCol('询价型号', 'models'),
+    {
+      title: '无货',
+      dataIndex: 'noStock',
+      width: 60,
+      align: 'right',
+      render: (v: number, s) =>
+        countLink(v, s.name ?? '业务员', () =>
+          go({ ownerId: String(s.ownerId), ownerName: s.name ?? '' }),
+        ),
+    },
+    {
+      title: '无货率',
+      dataIndex: 'rate',
+      width: 80,
+      align: 'right',
+      render: (v) => <span style={num}>{rateText(v)}</span>,
+    },
+    numCol('客户数', 'customers', 72),
+  ];
+
+  const emptyText = (what: string) =>
+    error ? listEmpty({ error, onRetry: load }) : tableEmpty(what, loading);
+
+  const maxRate = Math.max(1, ...(data?.trend ?? []).map((x) => x.rate ?? 0));
 
   const rankCard = (
     title: string,
@@ -274,6 +392,48 @@ const NoStockPanel: React.FC = () => {
       >
         {rankCard('品牌', 'brand', data?.brands ?? [])}
         {rankCard('品类（一级）', 'category', data?.categories ?? [])}
+      </div>
+      <div
+        style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}
+      >
+        <div style={{ flex: '3 1 560px', minWidth: 0 }}>
+          <MainCard
+            left={<CardTitle>客户排行</CardTitle>}
+            right={
+              data?.amountVisible ? (
+                <span style={{ color: palette.mute, fontSize: 12 }}>
+                  成交额为本{unit}销售订单本位币金额，占比 = 该客户 ÷ 本{unit}
+                  全部客户
+                </span>
+              ) : undefined
+            }
+          >
+            <Table<NoStockCustomer>
+              rowKey="customerId"
+              size="small"
+              loading={loading}
+              columns={customerColumns}
+              dataSource={data?.customers ?? []}
+              pagination={false}
+              scroll={{ x: tableScrollX(customerColumns), y: 400 }}
+              locale={{ emptyText: emptyText(`这${unit}没有无货的客户`) }}
+            />
+          </MainCard>
+        </div>
+        <div style={{ flex: '2 1 400px', minWidth: 0 }}>
+          <MainCard left={<CardTitle>业务员排行</CardTitle>}>
+            <Table<NoStockSales>
+              rowKey="ownerId"
+              size="small"
+              loading={loading}
+              columns={salesColumns}
+              dataSource={data?.sales ?? []}
+              pagination={false}
+              scroll={{ x: tableScrollX(salesColumns), y: 400 }}
+              locale={{ emptyText: emptyText(`这${unit}没有无货的业务员`) }}
+            />
+          </MainCard>
+        </div>
       </div>
       {/* 单系列柱图：用图表第一个系列色（主题色），本期实色、往期浅色 */}
       <MainCard left={<CardTitle>无货率走势</CardTitle>}>

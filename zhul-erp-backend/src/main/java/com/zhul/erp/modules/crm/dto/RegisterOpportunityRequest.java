@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.ToString;
@@ -51,6 +52,11 @@ public class RegisterOpportunityRequest {
 
     @Size(max = 200, message = "官网不能超过200个字符")
     private String website;
+
+    /** 详细地址（英文），写入新建客户 */
+    @Size(max = 300, message = "地址不能超过300个字符")
+    @Pattern(regexp = "^[^\\u4e00-\\u9fa5]*$", message = "地址请使用英文（单据会用到）")
+    private String address;
 
     @Size(max = 2000, message = "需求摘要不能超过2000个字符")
     private String demandSummary;

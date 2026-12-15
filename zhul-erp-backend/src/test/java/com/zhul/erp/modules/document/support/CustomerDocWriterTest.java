@@ -96,6 +96,22 @@ class CustomerDocWriterTest {
         }
     }
 
+    /** 型号汇总附的商品图在 Item Summary 后单列一段，每 3 张一行（openspec feedback-1215） */
+    @Test
+    void shipping_productPhotosAfterItemSummary() throws IOException {
+        CustomerDocWriter.ShippingDoc s = SampleData.shippingList();
+        CustomerDocWriter.ShippingDoc d = new CustomerDocWriter.ShippingDoc(s.header(), s.summary(), s.cartons(), s.items(), List.of(),
+                List.of(new CustomerDocWriter.PhotoRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", List.of("m1", "m2", "m3", "p4"))));
+        byte[] img = png();
+        byte[] out = CustomerDocWriter.shipping(d, builtin("shipping-list-v1.xlsx"), id -> img);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            List<String> t = texts(wb.getSheetAt(0));
+            assertTrue(t.indexOf("PRODUCT PHOTOS") > t.indexOf("ITEM SUMMARY"), t.toString());
+            assertTrue(t.contains("No. 1 · CPU1214C (6ES7214-1AG40-0XB0)"), t.toString());
+            assertEquals(4, wb.getAllPictures().size(), "4 张都放进去");
+        }
+    }
+
     /** 租户模板：公司抬头 + Logo 在上，${list.body} 下面还有旧内容（文字、合并格、图片）要被清掉 */
     @Test
     void letterheadTemplate_keepsHeaderAndClearsBelowBody() throws IOException {
