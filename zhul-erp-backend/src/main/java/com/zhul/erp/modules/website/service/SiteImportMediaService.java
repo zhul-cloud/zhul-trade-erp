@@ -74,8 +74,9 @@ public class SiteImportMediaService {
             .followRedirects(HttpClient.Redirect.NORMAL).build();
     private final Set<Long> failed = ConcurrentHashMap.newKeySet();
 
+    /** 同一时间只跑一批：定时任务与手动调用同时进来时，后来的等前一批跑完再查待处理，同一件不会下载两遍 */
     @Scheduled(fixedDelay = 600_000L, initialDelay = 120_000L)
-    public void run() {
+    public synchronized void run() {
         List<WebsiteProductDO> todo = TenantScope.platform(() -> pending(BATCH));
         for (WebsiteProductDO wp : todo) {
             TenantContext.runAs(wp.getTenantId(), () -> importOne(wp));
