@@ -6,7 +6,7 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { readBizError } from '../service';
 import type { DocPhoto, PhotoCandidates } from './service';
 
-export const MAX_PHOTOS = 6;
+export const MAX_PHOTOS = 4;
 const TILE = 88;
 
 /**
@@ -39,7 +39,8 @@ const PhotoPicker: React.FC<{
     load()
       .then((r) => {
         setData(r);
-        setSelected(r.selected);
+        // 上限从 6 张改为 4 张前选过 5–6 张的，只留前 4 张（导出也只用前 4 张）
+        setSelected(r.selected.slice(0, MAX_PHOTOS));
         // 自动带的照片原样点「确定」仍是自动，不固定成手动选择
         setAuto(!!canRestoreAuto && r.mode === 'AUTO');
       })

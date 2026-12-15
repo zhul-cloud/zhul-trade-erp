@@ -216,7 +216,7 @@ class DeliveryContractTest extends SalesContractSupport {
         JsonNode line = ok(call(get(API + "/arrivals/" + soId), admin)).path("lines").get(0);
         assertEquals("AUTO", line.path("photoMode").asText());
         assertEquals("营销实拍", line.path("photoSource").asText());
-        assertEquals(3, line.path("photos").size(), "没有验货图：取营销实拍前 3 张");
+        assertEquals(3, line.path("photos").size(), "没有验货图：取营销实拍（最多 4 张）");
         JsonNode cand = ok(call(get(base + "/photo-candidates"), admin));
         JsonNode group = cand.path("groups").get(0);
         assertEquals("营销实拍", group.path("name").asText());
@@ -240,9 +240,9 @@ class DeliveryContractTest extends SalesContractSupport {
         assertTrue(snapshot.contains("\"m" + m3 + "\""), snapshot);
         assertFalse(snapshot.contains("\"m" + m1 + "\""), "不可用的不进清单：" + snapshot);
 
-        // 不属于这个型号的图、超过 6 张都不行
+        // 不属于这个型号的图、超过 4 张都不行
         assertFalse(call(json(put(base + "/photos"), write(Map.of("refs", List.of("m999999999")))), admin).path("code").asText().equals("0"));
-        assertEquals(400, perform(json(put(base + "/photos"), write(Map.of("refs", List.of("m1", "m2", "m3", "m4", "m5", "m6", "m7")))), admin)
+        assertEquals(400, perform(json(put(base + "/photos"), write(Map.of("refs", List.of("m1", "m2", "m3", "m4", "m5")))), admin)
                 .getStatus());
 
         // 恢复自动
