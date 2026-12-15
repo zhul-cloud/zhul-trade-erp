@@ -5,7 +5,7 @@ import { ReasonButton } from '@/components/ReasonButton';
 import { useAppTheme } from '@/theme/AppTheme';
 import { downloadFile } from '@/utils/fileLink';
 import { readBizError } from '../service';
-import type { ExportRecord, Photo } from './service';
+import type { DocPhoto, ExportRecord, Photo } from './service';
 
 /** 抽屉顶部的汇总条：每格「名称 / 数值 补充」，hl 的数值用主题色 */
 export const SummaryStrip: React.FC<{
@@ -83,10 +83,10 @@ export const SectionTitle: React.FC<{
 };
 
 /** 照片缩略图一排，点开可预览、左右切换 */
-export const Thumbs: React.FC<{ photos: Photo[]; size?: number }> = ({
-  photos,
-  size = 40,
-}) => {
+export const Thumbs: React.FC<{
+  photos: (Photo | DocPhoto)[];
+  size?: number;
+}> = ({ photos, size = 40 }) => {
   const { palette } = useAppTheme();
   if (!photos.length) return <span style={{ color: palette.mute }}>—</span>;
   return (
@@ -94,7 +94,7 @@ export const Thumbs: React.FC<{ photos: Photo[]; size?: number }> = ({
       <span style={{ display: 'inline-flex', gap: 4 }}>
         {photos.map((p) => (
           <Image
-            key={p.attachmentId}
+            key={'ref' in p ? p.ref : p.attachmentId}
             src={p.url}
             alt={p.fileName ?? '照片'}
             width={size}

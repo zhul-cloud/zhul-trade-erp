@@ -56,7 +56,7 @@ public final class CustomerDocWriter {
     private final XSSFWorkbook wb;
     private final XSSFSheet sheet;
     private final XSSFDrawing drawing;
-    private final Function<Long, byte[]> images;
+    private final Function<String, byte[]> images;
     private final XSSFCellStyle muted;
     private final XSSFCellStyle text;
     private final XSSFCellStyle strong;
@@ -102,24 +102,26 @@ public final class CustomerDocWriter {
     public record ArrivalRow(int no, String partNo, String model, String brand, int ordered, int received, int pending, String ready) {
     }
 
-    /** 一个型号的照片（附件 ID） */
-    public record PhotoRow(int no, String partNo, String model, List<Long> photoIds) {
+    /** 一个型号的照片（照片引用：a+附件 ID、m+素材 ID、p+商品图片 ID，由调用方的 images 读取） */
+    public record PhotoRow(int no, String partNo, String model, List<String> photoIds) {
     }
 
     public record ArrivalDoc(Header header, String summary, List<ArrivalRow> received, List<ArrivalRow> pending,
                              List<PhotoRow> photos) {
     }
 
-    public record Carton(int no, String dims, BigDecimal grossWeight, BigDecimal netWeight, List<String> contents, Long photoId) {
+    public record Carton(int no, String dims, BigDecimal grossWeight, BigDecimal netWeight, List<String> contents, String photoId) {
     }
 
     public record ItemRow(int no, String partNo, String model, String brand, int ordered, int thisQty, int toDate, int remaining) {
     }
 
-    public record ShippingDoc(Header header, String summary, List<Carton> cartons, List<ItemRow> items, List<Long> groupPhotoIds) {
+    /** productPhotos：型号汇总里业务员附的商品图，导出在 Item Summary 后（openspec feedback-1215） */
+    public record ShippingDoc(Header header, String summary, List<Carton> cartons, List<ItemRow> items, List<String> groupPhotoIds,
+                              List<PhotoRow> productPhotos) {
     }
 
-    private CustomerDocWriter(byte[] template, Header header, Function<Long, byte[]> images) {
+    private CustomerDocWriter(byte[] template, Header header, Function<String, byte[]> images) {
         this.images = images;
         try {
             wb = new XSSFWorkbook(new ByteArrayInputStream(template));
@@ -189,7 +191,7 @@ public final class CustomerDocWriter {
     // ================================================================ 到货清单
 
     /** template：到货清单模板（xlsx），页头已排好、含 ${list.body} */
-    public static byte[] arrival(ArrivalDoc d, byte[] template, Function<Long, byte[]> images) {
+    public static byte[] arrival(ArrivalDoc d, byte[] template, Function<String, byte[]> images) {
         CustomerDocWriter w = new CustomerDocWriter(template, d.header(), images);
         w.line(d.summary(), w.strong);
         String[] cols = {"No.", "Customer P/N", "Model", "Brand", "Ordered", "Received", "Pending", "Est. Ready"};
@@ -213,14 +215,7 @@ public final class CustomerDocWriter {
         if (d.photos().stream().anyMatch(p -> !p.photoIds().isEmpty())) {
             w.gap();
             w.line("PHOTOS OF RECEIVED GOODS", w.section);
-            for (PhotoRow p : d.photos()) {
-                if (p.photoIds().isEmpty()) {
-                    continue;
-                }
-                String caption = "No. " + p.no() + " · " + p.partNo() + (p.partNo().equals(p.model()) ? "" : " (" + p.model() + ")");
-                w.line(caption, w.text);
-                w.photoGrid(p.photoIds());
-            }
+            w.photoRows(d.photos());
         }
         w.gap();
         w.line("Est. Ready = estimated date the goods are ready at our warehouse; it may change. TBC = to be confirmed.", w.muted);
@@ -243,7 +238,7 @@ public final class CustomerDocWriter {
     // ================================================================ 发货清单
 
     /** template：发货清单模板（xlsx），页头已排好、含 ${list.body} */
-    public static byte[] shipping(ShippingDoc d, byte[] template, Function<Long, byte[]> images) {
+    public static byte[] shipping(ShippingDoc d, byte[] template, Function<String, byte[]> images) {
         CustomerDocWriter w = new CustomerDocWriter(template, d.header(), images);
         w.line(d.summary(), w.strong);
         w.gap();
@@ -299,6 +294,11 @@ public final class CustomerDocWriter {
         w.totalRow(new Object[]{"", "Total", "", "", d.items().stream().mapToInt(ItemRow::ordered).sum(),
                 d.items().stream().mapToInt(ItemRow::thisQty).sum(), d.items().stream().mapToInt(ItemRow::toDate).sum(),
                 d.items().stream().mapToInt(ItemRow::remaining).sum()});
+        if (d.productPhotos().stream().anyMatch(p -> !p.photoIds().isEmpty())) {
+            w.gap();
+            w.line("PRODUCT PHOTOS", w.section);
+            w.photoRows(d.productPhotos());
+        }
         if (!d.groupPhotoIds().isEmpty()) {
             w.gap();
             w.line("ALL CARTONS", w.section);
@@ -338,7 +338,20 @@ public final class CustomerDocWriter {
     }
 
     /** 一行最多 3 张照片，按页宽三等分，保持比例 */
-    private void photoGrid(List<Long> ids) {
+    /** 每个型号一行说明，下面每 3 张一行照片 */
+    private void photoRows(List<PhotoRow> rows) {
+        for (PhotoRow p : rows) {
+            if (p.photoIds().isEmpty()) {
+                continue;
+            }
+            line("No. " + p.no() + " · " + p.partNo() + (p.partNo().equals(p.model()) ? "" : " (" + p.model() + ")"), text);
+            for (int i = 0; i < p.photoIds().size(); i += 3) {
+                photoGrid(p.photoIds().subList(i, Math.min(i + 3, p.photoIds().size())));
+            }
+        }
+    }
+
+    private void photoGrid(List<String> ids) {
         XSSFRow row = sheet.createRow(r++);
         row.setHeightInPoints(GRID_PHOTO_H * 0.75f + GRID_GAP);
         int width = totalWidth();
@@ -349,7 +362,7 @@ public final class CustomerDocWriter {
     }
 
     /** 在第 rowIdx 行、离左边 x 像素处放一张图，缩到 maxW × maxH 内、保持比例 */
-    private void picture(Long id, int rowIdx, int x, int y, int maxW, int maxH, boolean center) {
+    private void picture(String id, int rowIdx, int x, int y, int maxW, int maxH, boolean center) {
         byte[] raw = id == null ? null : images.apply(id);
         BufferedImage img = raw == null ? null : read(raw);
         if (img == null) {

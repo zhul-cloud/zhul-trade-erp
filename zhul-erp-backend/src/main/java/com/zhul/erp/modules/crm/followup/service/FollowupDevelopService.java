@@ -76,7 +76,7 @@ public class FollowupDevelopService {
         checkSource(req.getSource());
         Long customerId = customerService.createLead(new CustomerLeadCommand(req.getName().trim(), text(req.getContactName()),
                 req.getCountry(), FollowupConstants.SOURCE_CHANNEL_DEVELOP, null, text(req.getEmail()), text(req.getWhatsapp()),
-                "", text(req.getWebsite()), req.getBusinessUnitId()));
+                "", text(req.getWebsite()), "", req.getBusinessUnitId()));
         CustomerDO c = customerMapper.selectById(customerId);
         FollowupItemDO row = developSync.open(c, req.getReason().trim(), req.getSource(), LocalDate.now(), orderSync.defaultActions());
         log.info("新建开发对象，customerId={}, itemId={}", customerId, row.getId());

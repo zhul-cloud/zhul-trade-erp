@@ -10,6 +10,9 @@ public final class DeliveryConstants {
     /** customer_doc_export.doc_kind */
     public static final int DOC_ARRIVAL = 1;
     public static final int DOC_SHIPPING = 2;
+    /** 清单照片：自动带、业务员选的 */
+    public static final String PHOTO_AUTO = "AUTO";
+    public static final String PHOTO_MANUAL = "MANUAL";
 
     /** 到货页签状态 */
     public static final int ARRIVAL_NEW = 1;

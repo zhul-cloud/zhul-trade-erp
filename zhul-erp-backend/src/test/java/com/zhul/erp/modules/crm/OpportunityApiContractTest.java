@@ -446,6 +446,38 @@ class OpportunityApiContractTest extends IntegrationTestBase {
         assertEquals(2, roi.path("summary").path("orders").asInt());
     }
 
+    /** 12-15 反馈第 3、5 条（feedback-1215）：登记时带地址；中国制造网 RFQ 单列，不分摊中国制造网的投入 */
+    @Test
+    void register_withAddress_andMicRfqChannelSeparate() throws Exception {
+        loginAsAdmin("opp_admin");
+        String admin = token("opp_admin");
+        String today = LocalDate.now().toString();
+        long id = register(admin, lead("Max", 2, today, ",\"email\":\"max@x.com\",\"address\":\" Hauptstrasse 5, 10115 Berlin \""));
+        long customer = jdbc.queryForObject("select customer_id from opportunity where id = ?", Long.class, id);
+        assertEquals("Hauptstrasse 5, 10115 Berlin", jdbc.queryForObject("select address from customer where id = ?", String.class, customer));
+        assertEquals(400, perform(json(post(BASE), lead("Lin", 2, today, ",\"address\":\"柏林主街 5 号\"")), admin).getStatus(),
+                "地址要英文");
+
+        int rfq = Integer.parseInt(jdbc.queryForObject("select item_value from dict_item where item_code = 'MADE_IN_CHINA_RFQ'"
+                + " and tenant_id = 0", String.class));
+        register(admin, lead("Rfq", rfq, today, ",\"email\":\"rfq@x.com\""));
+        jdbc.update("insert into fin_expense (tenant_id, expense_no, name, category, amortize_months, source_channel, occur_date,"
+                + " currency_code, amount, exchange_rate, amount_cny, status) values (0, 'IT-RFQ-1', '中国制造网年费', 'PLATFORM', 1, 2, ?,"
+                + " 'CNY', 3000, 1, 3000, 1)", LocalDate.now());
+        JsonNode roi = ok(call(get(BASE + "/roi").param("year", String.valueOf(LocalDate.now().getYear())), admin));
+        JsonNode mic = null;
+        JsonNode micRfq = null;
+        for (JsonNode r : roi.path("rows")) {
+            if ("2".equals(r.path("key").asText())) mic = r;
+            if (String.valueOf(rfq).equals(r.path("key").asText())) micRfq = r;
+        }
+        assertEquals(1, mic.path("opportunities").asInt());
+        assertEquals(0, new BigDecimal("3000").compareTo(mic.path("costPerOpportunity").decimalValue()), "RFQ 不摊低中国制造网的商机成本");
+        assertEquals("中国制造网 RFQ", micRfq.path("label").asText());
+        assertEquals(1, micRfq.path("opportunities").asInt());
+        assertTrue(micRfq.path("costPerOpportunity").isNull() || micRfq.path("costPerOpportunity").isMissingNode());
+    }
+
     /** UI-103：关键词也能搜商机编号和客户编号（列表显示了这两个编号，之前只匹配客户名称、联系人、邮箱、WhatsApp） */
     @Test
     void page_keywordMatchesOpportunityAndCustomerCode() throws Exception {

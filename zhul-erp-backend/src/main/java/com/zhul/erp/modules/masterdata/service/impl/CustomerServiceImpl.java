@@ -236,7 +236,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setState("");
         customer.setCity("");
         customer.setPostcode("");
-        customer.setAddress("");
+        customer.setAddress(text(cmd.address()));
         customer.setTaxId("");
         customer.setTimezone("");
         customer.setContactTitle("");

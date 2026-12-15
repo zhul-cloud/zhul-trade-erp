@@ -15,6 +15,10 @@ public class PriceHistoryQuery {
     private Boolean noStock;
     /** 一级品类：型号明细关联到这个品类或它的细分品类 */
     private Long categoryId;
+    /** 询盘的客户（无货分析点客户排行跳过来） */
+    private Long customerId;
+    /** 询盘负责人（无货分析点业务员排行跳过来） */
+    private Long ownerId;
     private LocalDate dateFrom;
     private LocalDate dateTo;
     private Integer page = 1;

@@ -185,6 +185,8 @@ export interface RegisterPayload {
   whatsapp?: string;
   phone?: string;
   website?: string;
+  /** 详细地址（英文），写入新建客户 */
+  address?: string;
   demandSummary?: string;
   /** 所属事业部：登记人在公共部门时必选 */
   businessUnitId?: number;

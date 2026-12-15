@@ -10,12 +10,13 @@ import {
   Table,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Download, Sheet, TriangleAlert } from 'lucide-react';
+import { Download, Images, Sheet, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTabDirty } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { readBizError } from '../service';
+import PhotoPicker from './PhotoPicker';
 import {
   downloadExport,
   ExportHistory,
@@ -52,6 +53,8 @@ const ArrivalDrawer: React.FC<{
   const [error, setError] = useState('');
   const [edits, setEdits] = useState<Record<number, Edit>>({});
   const [busy, setBusy] = useState<'pdf' | 'xlsx'>();
+  /** 正在选照片的型号 */
+  const [picking, setPicking] = useState<ArrivalLine>();
 
   const load = useCallback(async () => {
     if (!soId) return;
@@ -182,7 +185,7 @@ const ArrivalDrawer: React.FC<{
       title: '照片',
       key: 'photos',
       width: 96,
-      render: (_, l) => <Thumbs photos={l.photos} size={32} />,
+      render: (_, l) => photoCell(l, 32),
     },
     {
       title: '推算日期',
@@ -288,6 +291,46 @@ const ArrivalDrawer: React.FC<{
     },
   ];
 
+  /** 照片格：缩略图、来源，能导出的可以选照片；选过的图有不可用的提示一句 */
+  const photoCell = (l: ArrivalLine, size: number) => (
+    <div>
+      <span
+        style={{
+          display: 'inline-flex',
+          gap: 8,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+      >
+        <Thumbs photos={l.photos} size={size} />
+        {l.photoMode === 'MANUAL' ? (
+          <span style={{ fontSize: 12, color: palette.mute }}>已手动选择</span>
+        ) : (
+          l.photoSource && (
+            <span style={{ fontSize: 12, color: palette.mute }}>
+              {l.photoSource}
+            </span>
+          )
+        )}
+        {canExport && l.arrived > 0 && (
+          <Button
+            type="link"
+            size="small"
+            icon={<Images size={14} />}
+            onClick={() => setPicking(l)}
+          >
+            选择照片
+          </Button>
+        )}
+      </span>
+      {!!l.photoUnavailable && (
+        <div style={{ fontSize: 12, color: palette.orange, marginTop: 4 }}>
+          有 {l.photoUnavailable} 张已不可用，导出时跳过
+        </div>
+      )}
+    </div>
+  );
+
   const arrivedColumns: TableColumnsType<ArrivalLine> = [
     { title: '型号 · 品牌', key: 'model', render: (_, l) => modelCell(l) },
     {
@@ -307,17 +350,8 @@ const ArrivalDrawer: React.FC<{
     {
       title: '照片（给客户看的）',
       key: 'photos',
-      width: 240,
-      render: (_, l) => (
-        <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-          <Thumbs photos={l.photos} size={44} />
-          {l.photoSource && (
-            <span style={{ fontSize: 12, color: palette.mute }}>
-              {l.photoSource}
-            </span>
-          )}
-        </span>
-      ),
+      width: 280,
+      render: (_, l) => photoCell(l, 44),
     },
   ];
 
@@ -459,6 +493,26 @@ const ArrivalDrawer: React.FC<{
             </>
           )}
         </>
+      )}
+      {d && picking && (
+        <PhotoPicker
+          open
+          title={`选择照片 · ${picking.customerModel ?? picking.model}`}
+          canRestoreAuto
+          load={() =>
+            deliveryApi.arrivalPhotoCandidates(d.soId, picking.soItemId)
+          }
+          onSave={async (refs) =>
+            setD(
+              await deliveryApi.saveArrivalPhotos(
+                d.soId,
+                picking.soItemId,
+                refs,
+              ),
+            )
+          }
+          onClose={() => setPicking(undefined)}
+        />
       )}
     </Drawer>
   );

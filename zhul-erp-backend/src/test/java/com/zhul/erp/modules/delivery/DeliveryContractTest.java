@@ -54,6 +54,8 @@ class DeliveryContractTest extends SalesContractSupport {
     void cleanup() {
         jdbc.update("delete from account where id = ?", KEEPER);
         jdbc.update("delete from user_basic where id = ?", KEEPER);
+        jdbc.update("delete from delivery_doc_photo where tenant_id = 0");
+        jdbc.update("delete from media_item where tenant_id = 0 and note = 'it-doc-photo'");
     }
 
     // ---------------------------------------------------------------- 到货
@@ -196,6 +198,82 @@ class DeliveryContractTest extends SalesContractSupport {
             assertFalse(r.path("outboundId").asLong() == obId, "还没打包的不列出");
         }
         assertFalse(call(get(API + "/shipments/" + obId), admin).path("code").asText().equals("0"));
+    }
+
+    // ---------------------------------------------------------------- 清单照片可选（openspec feedback-1215）
+
+    @Test
+    void docPhotos_autoThenPicked_unavailableSkipped_restoreAuto_shippingProductPhotos() throws Exception {
+        JsonNode po = orderedPo(supplier("华控自动化", null), 10);
+        long soId = soOf(po);
+        long soItemId = soItem(soId);
+        receive(po, 10);
+        long m1 = marketing(soItemId);
+        long m2 = marketing(soItemId);
+        long m3 = marketing(soItemId);
+        String base = API + "/arrivals/" + soId + "/items/" + soItemId;
+
+        JsonNode line = ok(call(get(API + "/arrivals/" + soId), admin)).path("lines").get(0);
+        assertEquals("AUTO", line.path("photoMode").asText());
+        assertEquals("营销实拍", line.path("photoSource").asText());
+        assertEquals(3, line.path("photos").size(), "没有验货图：取营销实拍前 3 张");
+        JsonNode cand = ok(call(get(base + "/photo-candidates"), admin));
+        JsonNode group = cand.path("groups").get(0);
+        assertEquals("营销实拍", group.path("name").asText());
+        assertEquals(3, group.path("photos").size());
+        assertTrue(group.path("photos").get(0).path("auto").asBoolean(), "自动带的标出来");
+
+        // 换图：只要第 3 张和第 1 张，按这个顺序
+        JsonNode d = ok(call(json(put(base + "/photos"), write(Map.of("refs", List.of("m" + m3, "m" + m1)))), admin));
+        line = d.path("lines").get(0);
+        assertEquals("MANUAL", line.path("photoMode").asText());
+        assertEquals("m" + m3, line.path("photos").get(0).path("ref").asText());
+        assertEquals("m" + m1, line.path("photos").get(1).path("ref").asText());
+
+        // 第 1 张改为仅内部：跳过并提示
+        jdbc.update("update media_item set can_send = 0 where id = ?", m1);
+        line = ok(call(get(API + "/arrivals/" + soId), admin)).path("lines").get(0);
+        assertEquals(1, line.path("photos").size());
+        assertEquals(1, line.path("photoUnavailable").asInt());
+        JsonNode rec = ok(call(json(post(API + "/arrivals/" + soId + "/export"), "{}"), admin));
+        String snapshot = jdbc.queryForObject("select snapshot from customer_doc_export where id = ?", String.class, rec.path("id").asLong());
+        assertTrue(snapshot.contains("\"m" + m3 + "\""), snapshot);
+        assertFalse(snapshot.contains("\"m" + m1 + "\""), "不可用的不进清单：" + snapshot);
+
+        // 不属于这个型号的图、超过 6 张都不行
+        assertFalse(call(json(put(base + "/photos"), write(Map.of("refs", List.of("m999999999")))), admin).path("code").asText().equals("0"));
+        assertEquals(400, perform(json(put(base + "/photos"), write(Map.of("refs", List.of("m1", "m2", "m3", "m4", "m5", "m6", "m7")))), admin)
+                .getStatus());
+
+        // 恢复自动
+        line = ok(call(json(put(base + "/photos"), "{\"auto\":true}"), admin)).path("lines").get(0);
+        assertEquals("AUTO", line.path("photoMode").asText());
+        assertEquals(2, line.path("photos").size(), "自动带可发客户的两张");
+
+        // 发货清单：型号汇总附商品图，导出在 Item Summary 后
+        JsonNode ob = ok(notice(soId, 6));
+        long obId = ob.path("id").asLong();
+        ok(pack(ob, new int[] {40, 30, 30, 600, 6}));
+        String sb = API + "/shipments/" + obId + "/items/" + soItemId;
+        assertEquals(0, ok(call(get(API + "/shipments/" + obId), admin)).path("items").get(0).path("photos").size(), "没选过不附商品图");
+        assertEquals("AUTO", ok(call(get(sb + "/photo-candidates"), admin)).path("mode").asText());
+        JsonNode sd = ok(call(json(put(sb + "/photos"), write(Map.of("refs", List.of("m" + m2)))), admin));
+        assertEquals("m" + m2, sd.path("items").get(0).path("photos").get(0).path("ref").asText());
+        JsonNode srec = ok(call(json(post(API + "/shipments/" + obId + "/export"), "{}"), admin));
+        String ss = jdbc.queryForObject("select snapshot from customer_doc_export where id = ?", String.class, srec.path("id").asLong());
+        assertTrue(ss.contains("productPhotos") && ss.contains("\"m" + m2 + "\""), ss);
+    }
+
+    /** 这个型号一张可发客户的营销实拍（素材库登记），返回素材 ID */
+    private long marketing(long soItemId) throws Exception {
+        long a = upload();
+        Map<String, Object> i = jdbc.queryForMap("select brand, model from sales_order_item where id = ?", soItemId);
+        String brand = String.valueOf(i.get("brand"));
+        String model = String.valueOf(i.get("model"));
+        jdbc.update("insert into media_item (tenant_id, asset_key, brand, model, category, kind, source_table, source_id, can_send, note) "
+                        + "values (0, ?, ?, ?, 9, 1, 'biz_attachment', ?, 1, 'it-doc-photo')",
+                com.zhul.erp.modules.media.service.MediaIndexer.key(brand, model), brand, model, a);
+        return jdbc.queryForObject("select max(id) from media_item where tenant_id = 0 and note = 'it-doc-photo'", Long.class);
     }
 
     // ---------------------------------------------------------------- 造数

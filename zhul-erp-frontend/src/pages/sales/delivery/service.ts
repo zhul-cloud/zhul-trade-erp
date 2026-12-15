@@ -60,6 +60,17 @@ export interface ShipRow extends Audit {
   status?: number;
 }
 
+/** 清单里从素材库来的照片（到货清单的型号照片、发货清单的商品图） */
+export interface DocPhoto {
+  /** m+素材 ID、p+商品图片 ID */
+  ref: string;
+  url: string;
+  fileName?: string;
+  /** 选图弹窗里：自动带的 */
+  auto?: boolean;
+}
+
+/** 箱照、合照 */
 export interface Photo {
   attachmentId: number;
   url: string;
@@ -79,8 +90,12 @@ export interface ArrivalLine {
   arrived: number;
   pending: number;
   stockQty?: number;
-  photos: Photo[];
+  photos: DocPhoto[];
   photoSource?: string;
+  /** AUTO 自动带、MANUAL 业务员选的 */
+  photoMode?: 'AUTO' | 'MANUAL';
+  /** 选过但已不可用的张数，导出时跳过 */
+  photoUnavailable?: number;
   baseDate?: string;
   basis?: string;
   late?: boolean;
@@ -142,7 +157,22 @@ export interface ShipItem {
   thisQty: number;
   shippedToDate: number;
   remaining: number;
+  /** 附的商品图，导出在 Item Summary 后 */
+  photos: DocPhoto[];
+  photoUnavailable?: number;
 }
+
+/** 选图弹窗的数据：当前的照片，和素材库里可发客户的图片（按类别） */
+export interface PhotoCandidates {
+  selected: DocPhoto[];
+  mode: 'AUTO' | 'MANUAL';
+  unavailable: number;
+  groups: { name: string; photos: DocPhoto[] }[];
+}
+
+/** refs 为 null 表示恢复自动（发货清单即不附商品图） */
+const photoBody = (refs: string[] | null) =>
+  refs === null ? { auto: true } : { refs };
 
 export interface ShippingDetail {
   anchorId: number;
@@ -212,6 +242,30 @@ export const deliveryApi = {
       slot,
       boxNo,
     }),
+  arrivalPhotoCandidates: (soId: number, soItemId: number) =>
+    get<PhotoCandidates>(
+      `${API}/arrivals/${soId}/items/${soItemId}/photo-candidates`,
+    ),
+  saveArrivalPhotos: (soId: number, soItemId: number, refs: string[] | null) =>
+    send<ArrivalDetail>(
+      'PUT',
+      `${API}/arrivals/${soId}/items/${soItemId}/photos`,
+      photoBody(refs),
+    ),
+  shippingPhotoCandidates: (outboundId: number, soItemId: number) =>
+    get<PhotoCandidates>(
+      `${API}/shipments/${outboundId}/items/${soItemId}/photo-candidates`,
+    ),
+  saveShippingPhotos: (
+    outboundId: number,
+    soItemId: number,
+    refs: string[] | null,
+  ) =>
+    send<ShippingDetail>(
+      'PUT',
+      `${API}/shipments/${outboundId}/items/${soItemId}/photos`,
+      photoBody(refs),
+    ),
   removePhoto: (outboundId: number, attachmentId: number) =>
     send<ShippingDetail>(
       'DELETE',
