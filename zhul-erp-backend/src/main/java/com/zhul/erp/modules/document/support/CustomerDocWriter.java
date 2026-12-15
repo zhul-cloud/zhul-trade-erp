@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.document.support;
 
+import com.zhul.erp.framework.storage.ImageCompressor;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.ClientAnchor;
 import org.apache.poi.ss.usermodel.FillPatternType;
@@ -51,8 +52,12 @@ public final class CustomerDocWriter {
     /** 放进文件的照片最长边（像素）：两列大图在 A4 上约 9 cm 宽，1600 像素放大看铭牌也清楚 */
     private static final int IMAGE_MAX = 1600;
     private static final float JPEG_QUALITY = 0.9f;
-    private static final int GRID_GAP = 10;
-    private static final int GRID_PHOTO_H = 170;
+    /** 拼图里照片之间的间隔（像素） */
+    private static final int COLLAGE_GAP = 6;
+    /** 拼图按显示尺寸的 2 倍像素绘制，打印和放大都清楚 */
+    private static final int COLLAGE_SCALE = 2;
+    /** 单行（含行高上限 409 磅）留余量：一张拼图超过这个高度时拆成几行来放 */
+    private static final float MAX_ROW_PT = 400f;
     private static final int CARTON_PHOTO = 110;
     /** 每个型号最多导出的照片张数，两列排成四宫格 */
     public static final int PHOTOS_PER_MODEL = 4;
@@ -323,9 +328,7 @@ public final class CustomerDocWriter {
         if (!d.groupPhotoIds().isEmpty()) {
             w.gap();
             w.line("ALL CARTONS", w.section);
-            for (int i = 0; i < d.groupPhotoIds().size(); i += 3) {
-                w.photoGrid(d.groupPhotoIds().subList(i, Math.min(i + 3, d.groupPhotoIds().size())));
-            }
+            w.groupPhotos(d.groupPhotoIds());
         }
         return w.bytes();
     }
@@ -359,20 +362,18 @@ public final class CustomerDocWriter {
     }
 
     /**
-     * 每个型号一块：型号大字标题 + 品牌、客户料号、数量，下面两列大图（最多 4 张，四宫格）。
-     * 一块放不进当前页的剩余空间时从新的一页开始，型号标题不和照片分开；段落标题跟第一块一起分页。
+     * 每个型号一块：通栏细线 + 型号大字 + 品牌、客户型号、数量，下面是这个型号最多 4 张照片拼成的一张图。
+     * 一块放不进当前页的剩余空间时从新的一页开始；段落标题跟第一块一起分页。
      */
     private void photoRows(String heading, List<PhotoRow> rows) {
-        int cellW = (totalWidth() - GRID_GAP) / 2;
-        int cellH = cellW * 3 / 4;
-        float photoRowPt = cellH * 0.75f + GRID_GAP;
         boolean first = true;
         for (PhotoRow p : rows) {
-            List<String> ids = p.photoIds().subList(0, Math.min(PHOTOS_PER_MODEL, p.photoIds().size()));
-            if (ids.isEmpty()) {
+            List<BufferedImage> imgs = load(p.photoIds().subList(0, Math.min(PHOTOS_PER_MODEL, p.photoIds().size())));
+            if (imgs.isEmpty()) {
                 continue;
             }
-            float block = 6 + 24 + 15 + 6 + (ids.size() + 1) / 2 * photoRowPt;
+            Collage c = Collage.of(imgs, totalWidth(), maxCollageHeight(6 + 24 + 15 + 6), COLLAGE_GAP, COLLAGE_SCALE);
+            float block = 6 + 24 + 15 + 6 + c.height() * 0.75f;
             if (first) {
                 keepTogether(8 + 20 + block);
                 gap();
@@ -383,8 +384,8 @@ public final class CustomerDocWriter {
             }
             XSSFRow line = sheet.createRow(r++);
             line.setHeightInPoints(6);
-            for (int c = 0; c < COLS; c++) {
-                put(line, c, "", rule);
+            for (int col = 0; col < COLS; col++) {
+                put(line, col, "", rule);
             }
             XSSFRow title = sheet.createRow(r++);
             title.setHeightInPoints(24);
@@ -404,44 +405,90 @@ public final class CustomerDocWriter {
             }
             put(sub, 0, String.join("  ·  ", parts), modelSub);
             sheet.createRow(r++).setHeightInPoints(6);
-            for (int i = 0; i < ids.size(); i += 2) {
-                XSSFRow row = sheet.createRow(r++);
-                row.setHeightInPoints(photoRowPt);
-                for (int j = i; j < Math.min(i + 2, ids.size()); j++) {
-                    picture(ids.get(j), row.getRowNum(), (j - i) * (cellW + GRID_GAP), 0, cellW, cellH, true);
-                }
+            placeCollage(c);
+        }
+    }
+
+    /** 整批合照：每 4 张拼成一张图，一张图不跨页 */
+    private void groupPhotos(List<String> ids) {
+        for (int i = 0; i < ids.size(); i += PHOTOS_PER_MODEL) {
+            List<BufferedImage> imgs = load(ids.subList(i, Math.min(i + PHOTOS_PER_MODEL, ids.size())));
+            if (imgs.isEmpty()) {
+                continue;
+            }
+            Collage c = Collage.of(imgs, totalWidth(), maxCollageHeight(8), COLLAGE_GAP, COLLAGE_SCALE);
+            keepTogether(c.height() * 0.75f + 8);
+            placeCollage(c);
+            gap();
+        }
+    }
+
+    private List<BufferedImage> load(List<String> ids) {
+        List<BufferedImage> out = new java.util.ArrayList<>(ids.size());
+        for (String id : ids) {
+            byte[] raw = id == null ? null : images.apply(id);
+            BufferedImage img = raw == null ? null : read(raw);
+            if (img != null) {
+                out.add(img);
             }
         }
+        return out;
+    }
+
+    /**
+     * 把拼图放在接下来的几行：从 A 列左边铺到 H 列右边、从第一行顶铺到最后一行底。
+     * 不按列宽换算像素偏移（PDF 转换时列宽和这里算的略有出入，按偏移放会被挤压或超出打印区域被裁掉）。
+     */
+    private void placeCollage(Collage c) {
+        float totalPt = c.height() * 0.75f;
+        int n = (int) Math.ceil(totalPt / MAX_ROW_PT);
+        float each = totalPt / n;
+        int top = r;
+        for (int i = 0; i < n; i++) {
+            sheet.createRow(r++).setHeightInPoints(each);
+        }
+        int idx = wb.addPicture(jpeg(c.render()), Workbook.PICTURE_TYPE_JPEG);
+        // 右下角取下一列、下一行的左上角（偏移 0），正好是 H 列右边、最后一行底边
+        XSSFClientAnchor anchor = new XSSFClientAnchor(0, 0, 0, 0, 0, top, COLS, r);
+        anchor.setAnchorType(ClientAnchor.AnchorType.MOVE_DONT_RESIZE);
+        drawing.createPicture(anchor, idx);
+    }
+
+    /** 一页能放的拼图高度（像素）：整页可打印高度减去块标题 */
+    private int maxCollageHeight(float headPt) {
+        return (int) ((pageHeight() - headPt - 12) / 0.75f);
+    }
+
+    /** 一页可打印高度，换算成表格里的磅数（打印按页宽缩放，缩放比按整百分比向下取）；留 3% 余量 */
+    private float pageHeight() {
+        float scale = Math.min(1f, (float) Math.floor(PRINT_W / (printedWidth() * 0.75f) * 100) / 100f);
+        return PRINT_H / scale * 0.97f;
     }
 
     /**
      * 接下来 heightPt 磅的内容放不进当前页剩下的空间时，在上一行后分页。
-     * 打印按页宽缩放（fitWidth=1），可打印高度按同一比例换算成表格里的磅数；留 3% 余量抵消转换时的取整。
+     * 当前页已用高度按转换时的规则逐行模拟：一行放不下就整行换到下一页，遇到手动分页从头算。
      */
     private void keepTogether(float heightPt) {
-        float scale = Math.min(1f, PRINT_W / (totalWidth() * 0.75f));
-        float pageH = PRINT_H / scale * 0.97f;
-        float used = 0;
-        int[] breaks = sheet.getRowBreaks();
-        int start = breaks.length == 0 ? 0 : breaks[breaks.length - 1] + 1;
-        for (int i = start; i < r; i++) {
-            XSSFRow row = sheet.getRow(i);
-            used += row == null ? sheet.getDefaultRowHeightInPoints() : row.getHeightInPoints();
+        float pageH = pageHeight();
+        java.util.Set<Integer> breaks = new java.util.HashSet<>();
+        for (int b : sheet.getRowBreaks()) {
+            breaks.add(b);
         }
-        used %= pageH;
+        float used = 0;
+        for (int i = 0; i < r; i++) {
+            XSSFRow row = sheet.getRow(i);
+            float h = row == null ? sheet.getDefaultRowHeightInPoints() : row.getHeightInPoints();
+            if (used > 0 && used + h > pageH) {
+                used = 0;
+            }
+            used += h;
+            if (breaks.contains(i)) {
+                used = 0;
+            }
+        }
         if (used > 0 && used + heightPt > pageH && r > 0) {
             sheet.setRowBreak(r - 1);
-        }
-    }
-
-    /** 一行最多 3 张照片，按页宽三等分，保持比例 */
-    private void photoGrid(List<String> ids) {
-        XSSFRow row = sheet.createRow(r++);
-        row.setHeightInPoints(GRID_PHOTO_H * 0.75f + GRID_GAP);
-        int width = totalWidth();
-        int cellW = (width - GRID_GAP * 2) / 3;
-        for (int i = 0; i < Math.min(3, ids.size()); i++) {
-            picture(ids.get(i), row.getRowNum(), i * (cellW + GRID_GAP), 0, cellW, GRID_PHOTO_H, true);
         }
     }
 
@@ -492,12 +539,26 @@ public final class CustomerDocWriter {
         return colLeft(COLS);
     }
 
+    /**
+     * 转 PDF 时表格的实际宽度（像素）：LibreOffice 排单元格时按默认字体 Arial 10 的数字宽度 7.43 像素（Liberation Sans 同宽）换算列宽，
+     * 比 POI 按 7 像素算的宽约 6%；打印按页宽缩放，分页高度要按这个宽度算，否则页面估矮、能放下的块也被推到下一页。
+     * 图片层仍按 7 像素换算列宽（锚到 H 列右边的图片实际比表格窄约 5%），所以拼图宽度用 totalWidth()，照片不被横向压扁。
+     */
+    private int printedWidth() {
+        int chars = 0;
+        for (int w : WIDTHS) {
+            chars += w;
+        }
+        return Math.round(chars * 7.43f + COLS * 5);
+    }
+
     private static BufferedImage read(byte[] raw) {
         try {
             BufferedImage src = ImageIO.read(new ByteArrayInputStream(raw));
             if (src == null) {
                 return null;
             }
+            src = ImageCompressor.upright(raw, src);
             double scale = Math.min(1.0, (double) IMAGE_MAX / Math.max(src.getWidth(), src.getHeight()));
             int w = Math.max(1, (int) Math.round(src.getWidth() * scale));
             int h = Math.max(1, (int) Math.round(src.getHeight() * scale));

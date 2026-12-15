@@ -108,6 +108,11 @@ public final class ImageCompressor {
         return draw(cur, tw, th, null);
     }
 
+    /** 按原文件里的 EXIF 方向把已解码的图转正；不是 JPG 或没有方向标签时原样返回 */
+    public static BufferedImage upright(byte[] original, BufferedImage img) {
+        return orient(img, jpegOrientation(original));
+    }
+
     /** 按 EXIF 方向（1-8）转正 */
     static BufferedImage orient(BufferedImage img, int o) {
         int w = img.getWidth();
