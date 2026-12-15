@@ -1,4 +1,4 @@
-package com.zhul.erp.modules.delivery.support;
+package com.zhul.erp.modules.document.support;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.ClientAnchor;
@@ -15,7 +15,6 @@ import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
 import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFFont;
-import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -34,12 +33,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
- * 给客户的到货清单（Order Status Report）、发货清单（Packing Details）：用 POI 直接生成 Excel，PDF 由它转换（决策 6）。
- * 全英文、不含价格；8 列网格，A4 纵向、宽度缩到一页，页脚页码。
+ * 给客户的到货清单（Order Status Report）、发货清单（Packing Details）：用 POI 生成 Excel，PDF 由它转换。
+ * 页头来自单据模板（租户可加公司抬头）：填好页头占位符，从 ${list.body} 所在行起写正文，该行及以下的模板内容清掉。
+ * 正文全英文、不含价格；8 列网格（列宽由这里设定，覆盖模板），A4 纵向、宽度缩到一页，页脚页码。
  */
 public final class CustomerDocWriter {
 
@@ -51,13 +53,11 @@ public final class CustomerDocWriter {
     private static final int GRID_PHOTO_H = 170;
     private static final int CARTON_PHOTO = 110;
 
-    private final XSSFWorkbook wb = new XSSFWorkbook();
+    private final XSSFWorkbook wb;
     private final XSSFSheet sheet;
     private final XSSFDrawing drawing;
     private final Function<Long, byte[]> images;
-    private final XSSFCellStyle title;
     private final XSSFCellStyle muted;
-    private final XSSFCellStyle label;
     private final XSSFCellStyle text;
     private final XSSFCellStyle strong;
     private final XSSFCellStyle section;
@@ -72,9 +72,30 @@ public final class CustomerDocWriter {
     private final XSSFCellStyle warnNum;
     private int r;
 
-    /** 表头：清单名、单号、日期、客户、PI 号、额外的行（如 Ship via），Prepared by */
-    public record Header(String title, String ref, LocalDate date, String customer, String piNo, List<String[]> extra,
-                         String preparedBy, String email, String phone) {
+    /** 页头占位符的值：单号、日期、客户、PI 号、业务员；发货清单另有 ship（到货清单为 null） */
+    public record Header(String ref, LocalDate date, String customer, String piNo, String preparedBy, String email, String phone,
+                         Ship ship) {
+
+        Map<String, String> values() {
+            Map<String, String> m = new HashMap<>();
+            m.put("doc.ref", nz(ref));
+            m.put("doc.date", date == null ? "" : date.toString());
+            m.put("customer.name", nz(customer));
+            m.put("pi.no", nz(piNo));
+            m.put("seller.name", nz(preparedBy));
+            m.put("seller.email", nz(email));
+            m.put("seller.phone", nz(phone));
+            if (ship != null) {
+                m.put("ship.via", nz(ship.via()));
+                m.put("ship.trackingNo", nz(ship.trackingNo()));
+                m.put("ship.date", nz(ship.date()));
+            }
+            return m;
+        }
+    }
+
+    /** 出运信息；还没出运的项由调用方填 To be advised */
+    public record Ship(String via, String trackingNo, String date) {
     }
 
     /** 到货清单的一行；ready 为 Received、日期或 TBC */
@@ -98,10 +119,31 @@ public final class CustomerDocWriter {
     public record ShippingDoc(Header header, String summary, List<Carton> cartons, List<ItemRow> items, List<Long> groupPhotoIds) {
     }
 
-    private CustomerDocWriter(String sheetName, Function<Long, byte[]> images) {
+    private CustomerDocWriter(byte[] template, Header header, Function<Long, byte[]> images) {
         this.images = images;
-        sheet = wb.createSheet(sheetName);
+        try {
+            wb = new XSSFWorkbook(new ByteArrayInputStream(template));
+        } catch (IOException e) {
+            throw new UncheckedIOException("清单模板无法打开", e);
+        }
+        // 只保留第一个工作表；租户设的打印区域会把正文挡在打印范围外，去掉；引用已删工作表的名称一并删掉
+        wb.removePrintArea(0);
+        List<String> dropped = new java.util.ArrayList<>();
+        while (wb.getNumberOfSheets() > 1) {
+            dropped.add(wb.getSheetName(wb.getNumberOfSheets() - 1));
+            wb.removeSheetAt(wb.getNumberOfSheets() - 1);
+        }
+        for (org.apache.poi.ss.usermodel.Name n : new java.util.ArrayList<>(wb.getAllNames())) {
+            String f = n.getRefersToFormula();
+            if (f != null && dropped.stream().anyMatch(d -> f.contains(d + "!") || f.contains("'" + d + "'!"))) {
+                wb.removeName(n);
+            }
+        }
+        wb.setSheetHidden(0, false);
+        wb.setActiveSheet(0);
+        sheet = wb.getSheetAt(0);
         drawing = sheet.createDrawingPatriarch();
+        r = ListTemplate.apply(sheet, drawing, header.values());
         for (int i = 0; i < COLS; i++) {
             sheet.setColumnWidth(i, WIDTHS[i] * 256);
         }
@@ -118,9 +160,7 @@ public final class CustomerDocWriter {
         sheet.setMargin(org.apache.poi.ss.usermodel.Sheet.TopMargin, 0.6);
         sheet.setMargin(org.apache.poi.ss.usermodel.Sheet.BottomMargin, 0.6);
         sheet.getFooter().setRight("Page &P of &N");
-        title = style(font(16, true, IndexedColors.BLACK), false, false);
         muted = style(font(9, false, IndexedColors.GREY_50_PERCENT), false, false);
-        label = style(font(9, false, IndexedColors.GREY_50_PERCENT), false, false);
         text = style(font(9, false, IndexedColors.BLACK), false, false);
         strong = style(font(10, true, IndexedColors.BLACK), false, false);
         section = style(font(10, true, IndexedColors.BLACK), false, false);
@@ -148,9 +188,9 @@ public final class CustomerDocWriter {
 
     // ================================================================ 到货清单
 
-    public static byte[] arrival(ArrivalDoc d, Function<Long, byte[]> images) {
-        CustomerDocWriter w = new CustomerDocWriter("Order Status", images);
-        w.header(d.header());
+    /** template：到货清单模板（xlsx），页头已排好、含 ${list.body} */
+    public static byte[] arrival(ArrivalDoc d, byte[] template, Function<Long, byte[]> images) {
+        CustomerDocWriter w = new CustomerDocWriter(template, d.header(), images);
         w.line(d.summary(), w.strong);
         String[] cols = {"No.", "Customer P/N", "Model", "Brand", "Ordered", "Received", "Pending", "Est. Ready"};
         boolean[] right = {false, false, false, false, true, true, true, false};
@@ -202,9 +242,9 @@ public final class CustomerDocWriter {
 
     // ================================================================ 发货清单
 
-    public static byte[] shipping(ShippingDoc d, Function<Long, byte[]> images) {
-        CustomerDocWriter w = new CustomerDocWriter("Packing Details", images);
-        w.header(d.header());
+    /** template：发货清单模板（xlsx），页头已排好、含 ${list.body} */
+    public static byte[] shipping(ShippingDoc d, byte[] template, Function<Long, byte[]> images) {
+        CustomerDocWriter w = new CustomerDocWriter(template, d.header(), images);
         w.line(d.summary(), w.strong);
         w.gap();
         w.line("CARTONS", w.section);
@@ -270,46 +310,6 @@ public final class CustomerDocWriter {
     }
 
     // ================================================================ 公共部分
-
-    private void header(Header h) {
-        XSSFRow t = sheet.createRow(r++);
-        t.setHeightInPoints(26);
-        put(t, 0, h.title(), title);
-        XSSFRow ref = sheet.createRow(r++);
-        put(ref, 0, (h.ref() == null ? "" : "Ref. " + h.ref() + "    ") + "Date: " + h.date(), muted);
-        gap();
-        List<String[]> left = new java.util.ArrayList<>();
-        left.add(new String[]{"Customer", h.customer()});
-        if (h.piNo() != null && !h.piNo().isBlank()) {
-            left.add(new String[]{"PI No.", h.piNo()});
-        }
-        left.addAll(h.extra());
-        List<String[]> right = List.of(new String[]{"Prepared by", h.preparedBy()}, new String[]{"Email", h.email()},
-                new String[]{"Phone", h.phone()});
-        for (int i = 0; i < Math.max(left.size(), right.size()); i++) {
-            XSSFRow row = sheet.createRow(r++);
-            row.setHeightInPoints(15);
-            if (i < left.size()) {
-                meta(row, 0, 3, left.get(i)[0], left.get(i)[1]);
-            }
-            if (i < right.size()) {
-                meta(row, 4, 7, right.get(i)[0], right.get(i)[1]);
-            }
-        }
-        gap();
-    }
-
-    /** 「标签  值」放在一个合并格里：标签灰色、值黑色 */
-    private void meta(XSSFRow row, int from, int to, String name, String value) {
-        String head = name + "    ";
-        XSSFRichTextString t = new XSSFRichTextString(head + nz(value));
-        t.applyFont(0, head.length(), label.getFont());
-        t.applyFont(head.length(), head.length() + nz(value).length(), text.getFont());
-        XSSFCell c = row.createCell(from);
-        c.setCellValue(t);
-        c.setCellStyle(text);
-        merge(row.getRowNum(), from, to);
-    }
 
     private void tableHead(String[] cols, boolean[] right) {
         XSSFRow row = sheet.createRow(r++);

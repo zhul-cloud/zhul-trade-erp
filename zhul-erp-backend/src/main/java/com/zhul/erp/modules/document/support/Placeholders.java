@@ -77,6 +77,18 @@ public final class Placeholders {
         PL_HEADER = Set.copyOf(pl);
     }
 
+    /** 到货清单页头；${list.body} 另由 {@link ListTemplate} 校验 */
+    public static final Set<String> ARRIVAL_LIST_HEADER = Set.of("doc.ref", "doc.date", "customer.name", "pi.no", "seller.name",
+            "seller.email", "seller.phone");
+    /** 发货清单页头：另有出运信息 */
+    public static final Set<String> SHIPPING_LIST_HEADER;
+
+    static {
+        Set<String> s = new HashSet<>(ARRIVAL_LIST_HEADER);
+        s.addAll(Set.of("ship.via", "ship.trackingNo", "ship.date"));
+        SHIPPING_LIST_HEADER = Set.copyOf(s);
+    }
+
     public static final String ITEM_PREFIX = "item.";
     /** PL 箱字段，与明细放在同一行 */
     public static final String BOX_PREFIX = "box.";
@@ -98,6 +110,12 @@ public final class Placeholders {
         }
         if (docType == DocTypes.PL) {
             return PL_HEADER.contains(name) || PL_ITEM.contains(name);
+        }
+        if (docType == DocTypes.ARRIVAL_LIST) {
+            return ARRIVAL_LIST_HEADER.contains(name);
+        }
+        if (docType == DocTypes.SHIPPING_LIST) {
+            return SHIPPING_LIST_HEADER.contains(name);
         }
         return HEADER.contains(name) || ITEM.contains(name) || FEE.contains(name);
     }

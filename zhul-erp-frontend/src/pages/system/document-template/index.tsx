@@ -41,6 +41,8 @@ import { choiceCard } from '@/theme/selection';
 import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
+  ARRIVAL_LIST,
+  SHIPPING_LIST,
   TEXT_QUOTE,
   type TemplateType,
   type TemplateVersion,
@@ -175,6 +177,35 @@ const PI_PLACEHOLDERS: { group: string; rows: [string, string][] }[] = [
   },
 ];
 
+/** 到货清单、发货清单（单据类型 6、7）的占位符：只有页头，发货清单另有出运信息 */
+const listPlaceholders = (
+  shipping: boolean,
+): { group: string; rows: [string, string][] }[] => [
+  {
+    group: '正文位置（必填，放在 A 列，只能有一个）',
+    rows: [['${list.body}', '清单正文从这一行开始']],
+  },
+  {
+    group: '页头',
+    rows: [
+      ['${doc.ref}', shipping ? '出库单号（合并打包时写全部）' : '订单号'],
+      ['${doc.date}', '导出日期'],
+      ['${customer.name}', '客户名称'],
+      ['${pi.no}', 'PI 号'],
+      ['${seller.name}', '业务员姓名'],
+      ['${seller.email}', '业务员邮箱'],
+      ['${seller.phone}', '业务员电话'],
+      ...(shipping
+        ? ([
+            ['${ship.via}', '货代 / 快递，还没出运时为 To be advised'],
+            ['${ship.trackingNo}', '运单号，同上'],
+            ['${ship.date}', '出运日期，同上'],
+          ] as [string, string][])
+        : []),
+    ],
+  },
+];
+
 const DocumentTemplatePage: React.FC = () => {
   const { message, modal } = App.useApp();
   const confirmDanger = useConfirmDanger();
@@ -198,6 +229,7 @@ const DocumentTemplatePage: React.FC = () => {
 
   const current = types?.find((t) => t.docType === docType);
   const isText = docType === TEXT_QUOTE;
+  const isList = docType === ARRIVAL_LIST || docType === SHIPPING_LIST;
 
   const loadTypes = useCallback(() => {
     templateApi
@@ -464,7 +496,7 @@ const DocumentTemplatePage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        help="报价单、PI、CI、PL 与文字报价统一管理；每类单据只有一个默认版本，所有业务员导出都用它"
+        help="报价单、PI、CI、PL、文字报价与交付跟进的两份清单统一管理；每类单据只有一个默认版本，所有业务员导出都用它"
         extra={
           <>
             <Button
@@ -687,7 +719,10 @@ const DocumentTemplatePage: React.FC = () => {
           aria-label="版本说明"
         />
         <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
-          看不懂占位符？打开「
+          {isList
+            ? '在示例模板的标题上方加公司抬头和 Logo，保留 A 列的 ${list.body}。'
+            : '看不懂占位符？'}
+          打开「
           <button
             type="button"
             className="zhul-link"
@@ -724,17 +759,27 @@ const DocumentTemplatePage: React.FC = () => {
       <Drawer
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        title="占位符说明"
+        title={`占位符说明 · ${current?.name ?? ''}`}
         size={560}
       >
-        <p style={{ color: palette.sub }}>
-          在 Excel
-          单元格里写上占位符，导出时替换成报价单内容。整格只有一个数字类占位符时会写成数字，公式可以正常计算；明细行和费用行各只能有一行，合计公式写成只引用这一行（如
-          =SUM(K11:K11)），导出时会自动扩展到全部行。
-        </p>
-        {(docType === 2
-          ? [...PI_PLACEHOLDERS, ...PLACEHOLDERS.slice(1, 3)]
-          : PLACEHOLDERS
+        {isList ? (
+          <p style={{ color: palette.sub }}>
+            模板只管页头：在 ${'{list.body}'} 上方放公司抬头、Logo
+            和标题，系统从这一行起写表格和照片，这一行下面的内容导出时会清掉。正文用
+            A–H 八列，这几列的列宽、纸张和页码由系统设定。
+          </p>
+        ) : (
+          <p style={{ color: palette.sub }}>
+            在 Excel
+            单元格里写上占位符，导出时替换成报价单内容。整格只有一个数字类占位符时会写成数字，公式可以正常计算；明细行和费用行各只能有一行，合计公式写成只引用这一行（如
+            =SUM(K11:K11)），导出时会自动扩展到全部行。
+          </p>
+        )}
+        {(isList
+          ? listPlaceholders(docType === SHIPPING_LIST)
+          : docType === 2
+            ? [...PI_PLACEHOLDERS, ...PLACEHOLDERS.slice(1, 3)]
+            : PLACEHOLDERS
         ).map((g) => (
           <div key={g.group} style={{ marginBottom: 16 }}>
             <b style={{ color: palette.ink }}>{g.group}</b>

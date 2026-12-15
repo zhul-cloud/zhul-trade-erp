@@ -25,6 +25,9 @@ export interface TemplateVersion {
 }
 
 export const TEXT_QUOTE = 5;
+/** 到货清单、发货清单：模板只排页头，正文由系统从 ${list.body} 那一行写起 */
+export const ARRIVAL_LIST = 6;
+export const SHIPPING_LIST = 7;
 const BASE = '/api/v1/system/document-templates';
 const quiet = { skipErrorHandler: true } as const;
 
