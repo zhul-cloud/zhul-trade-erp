@@ -105,14 +105,19 @@ class CustomerDocWriterTest {
                 List.of(new CustomerDocWriter.PhotoRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", "Siemens", "This shipment 10 pcs",
                         List.of("m1", "m2", "m3", "p4", "m5", "m6"))));
         byte[] img = png();
-        byte[] out = CustomerDocWriter.shipping(d, builtin("shipping-list-v1.xlsx"), id -> img);
+        List<String> asked = new ArrayList<>();
+        byte[] out = CustomerDocWriter.shipping(d, builtin("shipping-list-v1.xlsx"), id -> {
+            asked.add(id);
+            return img;
+        });
+        assertEquals(List.of("m1", "m2", "m3", "p4"), asked, "以前选过 6 张的只用前 4 张");
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
             List<String> t = texts(wb.getSheetAt(0));
             assertTrue(t.indexOf("PRODUCT PHOTOS") > t.indexOf("ITEM SUMMARY"), t.toString());
             assertTrue(t.contains("6ES7214-1AG40-0XB0"), t.toString());
             assertTrue(t.contains("Siemens  ·  Customer P/N CPU1214C  ·  This shipment 10 pcs"), t.toString());
             assertTrue(t.contains("No. 1"), t.toString());
-            assertEquals(4, wb.getAllPictures().size(), "以前选过 6 张的只导出前 4 张");
+            assertEquals(1, wb.getAllPictures().size(), "一个型号的照片拼成一张图");
         }
     }
 
