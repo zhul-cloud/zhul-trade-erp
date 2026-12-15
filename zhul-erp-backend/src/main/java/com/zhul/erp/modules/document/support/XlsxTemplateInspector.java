@@ -34,6 +34,9 @@ public final class XlsxTemplateInspector {
 
     public static Layout inspect(Workbook wb, int docType, boolean requireItems) {
         Sheet sheet = wb.getSheetAt(0);
+        if (DocTypes.isList(docType)) {
+            return new Layout(-1, -1, ListTemplate.inspect(sheet, docType));
+        }
         List<TemplateProblem> problems = new ArrayList<>();
         List<Integer> itemRows = new ArrayList<>();
         List<Integer> feeRows = new ArrayList<>();

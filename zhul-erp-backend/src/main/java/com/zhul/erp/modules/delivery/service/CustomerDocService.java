@@ -22,7 +22,10 @@ import com.zhul.erp.modules.delivery.entity.SalesItemEtaDO;
 import com.zhul.erp.modules.delivery.repository.CustomerDocExportMapper;
 import com.zhul.erp.modules.delivery.repository.SalesItemEtaMapper;
 import com.zhul.erp.modules.delivery.support.ArrivalEstimator;
-import com.zhul.erp.modules.delivery.support.CustomerDocWriter;
+import com.zhul.erp.modules.document.constants.DocTypes;
+import com.zhul.erp.modules.document.service.DocumentTemplateService;
+import com.zhul.erp.modules.document.support.CustomerDocWriter;
+import com.zhul.erp.modules.document.support.ListTemplate;
 import com.zhul.erp.modules.delivery.support.DeliveryConstants;
 import com.zhul.erp.modules.document.support.DocumentConverter;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
@@ -38,12 +41,14 @@ import com.zhul.erp.modules.system.migration.service.LocalMultipartFile;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ooxml.POIXMLException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.function.Function;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,6 +83,7 @@ public class CustomerDocService {
     private final BizAttachmentMapper attachmentMapper;
     private final FileStorageService files;
     private final DocumentConverter converter;
+    private final DocumentTemplateService templates;
     private final UserBasicMapper userMapper;
     private final CurrentUserResolver currentUser;
     private final DocLogs docLogs;
@@ -141,11 +147,11 @@ public class CustomerDocService {
         int arrived = lines.stream().mapToInt(ArrivalLineVO::getArrived).sum();
         long fullLines = lines.stream().filter(l -> l.getPending() == 0).count();
         String piNo = delivery.piNo(o);
-        CustomerDocWriter.ArrivalDoc doc = new CustomerDocWriter.ArrivalDoc(header("ORDER STATUS REPORT", o.getSoNo(), o, piNo, List.of()),
+        CustomerDocWriter.ArrivalDoc doc = new CustomerDocWriter.ArrivalDoc(header(o.getSoNo(), o, piNo, null),
                 "Summary: " + lines.size() + " items, " + total + " pcs — " + arrived + " pcs received at our warehouse, "
                         + (total - arrived) + " pcs pending",
                 received, pending, photos);
-        byte[] xlsx = CustomerDocWriter.arrival(doc, this::imageBytes);
+        byte[] xlsx = render(DocTypes.ARRIVAL_LIST, t -> CustomerDocWriter.arrival(doc, t, this::imageBytes));
         String base = "Order Status Report " + o.getSoNo() + " " + LocalDate.now();
         Generated g = generate(xlsx);
         List<Long> files = upload(base, g);
@@ -234,19 +240,15 @@ public class CustomerDocService {
             rows.add(new CustomerDocWriter.ItemRow(++no, i.getCustomerModel() == null ? i.getModel() : i.getCustomerModel(), i.getModel(),
                     nz(i.getBrand()), i.getOrdered(), i.getThisQty(), i.getShippedToDate(), i.getRemaining()));
         }
-        List<String[]> extra = new ArrayList<>();
-        extra.add(new String[]{"Ship via", blank(d.getCarrier()) ? TBA : d.getCarrier()});
-        extra.add(new String[]{"Tracking No.", blank(d.getWaybillNo()) ? TBA : d.getWaybillNo()});
-        if (d.getShippedDate() != null) {
-            extra.add(new String[]{"Ship date", d.getShippedDate().toString()});
-        }
+        CustomerDocWriter.Ship ship = new CustomerDocWriter.Ship(blank(d.getCarrier()) ? TBA : d.getCarrier(),
+                blank(d.getWaybillNo()) ? TBA : d.getWaybillNo(), d.getShippedDate() == null ? TBA : d.getShippedDate().toString());
         String ref = String.join(", ", d.getObNos());
         CustomerDocWriter.ShippingDoc doc = new CustomerDocWriter.ShippingDoc(
-                header("PACKING DETAILS", ref, o, d.getPiNos(), extra),
+                header(ref, o, d.getPiNos(), ship),
                 "Total: " + d.getBoxCount() + " carton" + (d.getBoxCount() == 1 ? "" : "s") + " · G.W. " + plain(d.getGrossWeight())
                         + " kg · N.W. " + plain(d.getNetWeight()) + " kg · " + d.getVolume().toPlainString() + " CBM",
                 cartons, rows, d.getGroupPhotos().stream().map(PhotoVO::getAttachmentId).toList());
-        byte[] xlsx = CustomerDocWriter.shipping(doc, this::imageBytes);
+        byte[] xlsx = render(DocTypes.SHIPPING_LIST, t -> CustomerDocWriter.shipping(doc, t, this::imageBytes));
         String base = "Packing Details " + anchor.getObNo() + " " + LocalDate.now();
         Generated g = generate(xlsx);
         List<Long> files = upload(base, g);
@@ -287,11 +289,24 @@ public class CustomerDocService {
         }
     }
 
-    private CustomerDocWriter.Header header(String title, String ref, SalesOrderDO o, String piNo, List<String[]> extra) {
+    /**
+     * 用默认模板生成；默认版本的文件丢失、打不开或套不上时退回内置 V1（不带公司抬头），不让业务员导不出清单。
+     * 内置版本也失败（如照片读取出错）时照常抛出。
+     */
+    private byte[] render(int docType, Function<byte[], byte[]> write) {
+        try {
+            return write.apply(templates.resolveDefault(docType).file());
+        } catch (BizException | UncheckedIOException | IllegalStateException | IllegalArgumentException | POIXMLException e) {
+            log.warn("清单模板套用失败，改用内置版本，docType={}", docType, e);
+            return write.apply(ListTemplate.builtin(docType));
+        }
+    }
+
+    private CustomerDocWriter.Header header(String ref, SalesOrderDO o, String piNo, CustomerDocWriter.Ship ship) {
         UserBasicDO owner = o.getOwnerId() == null || o.getOwnerId() == 0 ? null : userMapper.selectById(o.getOwnerId().intValue());
         String customer = delivery.customerName(o);
-        return new CustomerDocWriter.Header(title, ref, LocalDate.now(), customer, piNo, extra,
-                QuotationRenderModels.sellerName(owner), owner == null ? "" : nz(owner.getEmail()), owner == null ? "" : nz(owner.getPhone()));
+        return new CustomerDocWriter.Header(ref, LocalDate.now(), customer, piNo, QuotationRenderModels.sellerName(owner),
+                owner == null ? "" : nz(owner.getEmail()), owner == null ? "" : nz(owner.getPhone()), ship);
     }
 
     /** 文件先上传到存储（事务外，附件还没挂到单据上），返回附件 ID；事务内再挂到导出记录上 */
