@@ -95,6 +95,7 @@ public class DeliveryService {
 
     private final DataScopeResolver dataScopeResolver;
     private final DocPhotos docPhotos;
+    private final com.zhul.erp.modules.media.support.MediaKeys mediaKeys;
     private final SalesOrderMapper orderMapper;
     private final SalesOrderItemMapper itemMapper;
     private final ProformaInvoiceMapper piMapper;
@@ -337,9 +338,12 @@ public class DeliveryService {
         Map<Long, List<Long>> chosen = new LinkedHashMap<>();
         Map<Long, String> source = new HashMap<>();
         List<String> needMarketing = new ArrayList<>();
+        // 素材按规范型号归并（BUS-125）：订单上的写法与素材库不同也能对上
+        Map<String, MediaIndexer.ModelRef> canonical = mediaKeys.canonicalAll(withGoods.stream()
+                .map(l -> byId.get(l.getSoItemId())).map(i -> new MediaIndexer.ModelRef(i.getBrand(), i.getModel())).toList());
         for (ArrivalLineVO l : withGoods) {
             SalesOrderItemDO i = byId.get(l.getSoItemId());
-            String key = MediaIndexer.key(i.getBrand(), i.getModel());
+            String key = canonical.get(MediaIndexer.key(i.getBrand(), i.getModel())).assetKey();
             Set<Long> receipts = receiptsByItem.getOrDefault(l.getSoItemId(), Set.of());
             List<Long> ids = distinctFiles(inspection.getOrDefault(key, List.of()).stream()
                     .filter(m -> receipts.contains(attachmentReceipt.get(m.getSourceId()))).toList());
@@ -365,7 +369,8 @@ public class DeliveryService {
             for (ArrivalLineVO l : withGoods) {
                 if (!chosen.containsKey(l.getSoItemId())) {
                     SalesOrderItemDO i = byId.get(l.getSoItemId());
-                    List<Long> ids = distinctFiles(marketing.getOrDefault(MediaIndexer.key(i.getBrand(), i.getModel()), List.of()));
+                    String key = canonical.get(MediaIndexer.key(i.getBrand(), i.getModel())).assetKey();
+                    List<Long> ids = distinctFiles(marketing.getOrDefault(key, List.of()));
                     if (!ids.isEmpty()) {
                         chosen.put(l.getSoItemId(), ids);
                         source.put(l.getSoItemId(), "营销实拍");

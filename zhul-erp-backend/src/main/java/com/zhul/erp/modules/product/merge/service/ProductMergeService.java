@@ -46,6 +46,7 @@ public class ProductMergeService {
 
     private final com.zhul.erp.modules.inventory.service.InventoryMerge inventoryMerge;
     private final NamedParameterJdbcTemplate jdbc;
+    private final com.zhul.erp.modules.media.support.MediaRekey mediaRekey;
     private final ProductMapper productMapper;
     private final ProductMergeMapper mergeMapper;
     private final ProductOrderCodes orderCodes;
@@ -138,6 +139,8 @@ public class ProductMergeService {
                 .set(ProductDO::getMergedIntoId, toId)
                 .set(ProductDO::getBrandKey, "~" + fromId)
                 .set(ProductDO::getUpdateTime, LocalDateTime.now()));
+        // 素材：原商品的各种写法改归主商品（BUS-125），与合并在同一事务内
+        mediaRekey.rekeyAll();
         ProductMergeDO m = new ProductMergeDO();
         m.setTenantId(ProductConstants.PLATFORM_TENANT_ID);
         m.setFromProductId(fromId);
