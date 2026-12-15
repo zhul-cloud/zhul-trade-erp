@@ -231,6 +231,18 @@ public class NotificationService {
         }
     }
 
+    /** 把我收到的某件事的知会标为已读（如清单生成后已在页面上自动下载，不用再看通知） */
+    @Transactional(rollbackFor = Exception.class)
+    public void readByKey(Collection<NotificationNode> nodes, String mergeKey) {
+        mapper.update(null, new LambdaUpdateWrapper<NotificationDO>()
+                .eq(NotificationDO::getRecipientId, me())
+                .in(NotificationDO::getNodeCode, nodes.stream().map(NotificationNode::name).toList())
+                .eq(NotificationDO::getMergeKey, mergeKey)
+                .isNull(NotificationDO::getReadAt)
+                .isNull(NotificationDO::getDeletedAt)
+                .set(NotificationDO::getReadAt, LocalDateTime.now()));
+    }
+
     /** 全部已读：只处理知会型，待办型仍留在待处理 */
     @Transactional(rollbackFor = Exception.class)
     public int readAll() {

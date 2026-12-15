@@ -6,10 +6,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.storage.FileStorageService;
-import com.zhul.erp.modules.attachment.dto.AttachmentVO;
 import com.zhul.erp.modules.attachment.entity.BizAttachmentDO;
 import com.zhul.erp.modules.attachment.repository.BizAttachmentMapper;
-import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.delivery.dto.ArrivalExportRequest;
 import com.zhul.erp.modules.delivery.dto.ArrivalLineVO;
 import com.zhul.erp.modules.delivery.dto.BoxVO;
@@ -27,31 +25,23 @@ import com.zhul.erp.modules.document.service.DocumentTemplateService;
 import com.zhul.erp.modules.document.support.CustomerDocWriter;
 import com.zhul.erp.modules.document.support.ListTemplate;
 import com.zhul.erp.modules.delivery.support.DeliveryConstants;
-import com.zhul.erp.modules.document.support.DocumentConverter;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.logistics.entity.OutboundOrderDO;
 import com.zhul.erp.modules.quotation.support.QuotationRenderModels;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.entity.SalesOrderItemDO;
 import com.zhul.erp.modules.sales.support.PiStore;
-import com.zhul.erp.modules.system.constants.DocumentType;
-import com.zhul.erp.modules.system.doclog.DocLogs;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
-import com.zhul.erp.modules.system.migration.service.LocalMultipartFile;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ooxml.POIXMLException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.function.Function;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -63,16 +53,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 导出客户清单（决策 8）：先在事务外生成 Excel 与 PDF（PDF 失败时只出 Excel），再在一个事务里保存文件、导出记录、
- * 风险天数与订单操作日志。
+ * 导出客户清单（决策 8）：请求里校验并取好当时的数据，连同风险天数、「生成中」的导出记录一起保存后马上返回；
+ * 文件由 {@link CustomerDocJobs} 在后台生成。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerDocService {
 
-    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    private static final String PDF = "application/pdf";
     private static final String TBA = "To be advised";
     /** 清单照片引用的前缀：附件（箱照、合照） */
     private static final String ATTACHMENT = "a";
@@ -82,16 +70,13 @@ public class CustomerDocService {
     private final CustomerDocExports exports;
     private final CustomerDocExportMapper exportMapper;
     private final SalesItemEtaMapper etaMapper;
-    private final AttachmentService attachments;
     private final BizAttachmentMapper attachmentMapper;
     private final FileStorageService files;
-    private final DocumentConverter converter;
+    private final CustomerDocJobs jobs;
     private final DocumentTemplateService templates;
     private final UserBasicMapper userMapper;
     private final CurrentUserResolver currentUser;
-    private final DocLogs docLogs;
     private final ObjectMapper json;
-    private final TransactionTemplate tx;
 
     // ================================================================ 到货清单
 
@@ -156,11 +141,6 @@ public class CustomerDocService {
                 "Summary: " + lines.size() + " items, " + total + " pcs — " + arrived + " pcs received at our warehouse, "
                         + (total - arrived) + " pcs pending",
                 received, pending, photos);
-        byte[] xlsx = render(DocTypes.ARRIVAL_LIST, t -> CustomerDocWriter.arrival(doc, t, this::imageBytes));
-        String base = "Order Status Report " + o.getSoNo() + " " + LocalDate.now();
-        Generated g = generate(xlsx);
-        List<Long> files = upload(base, g);
-
         CustomerDocExportDO e = new CustomerDocExportDO();
         e.setTenantId(PiStore.tenantId());
         e.setDocKind(DeliveryConstants.DOC_ARRIVAL);
@@ -170,17 +150,12 @@ public class CustomerDocService {
         e.setSummary("已到 " + fullLines + "/" + lines.size() + " 个型号 · " + arrived + " 件");
         e.setArrivedQty(arrived);
         e.setSnapshot(snapshot(doc));
-        e.setHasPdf(g.pdf() == null ? 0 : 1);
         e.setOperatorId(me());
-        ExportRecordVO vo = tx.execute(s -> {
-            saveEtas(lines, edits.keySet());
-            exportMapper.insert(e);
-            attachments.attach(AttachmentService.CUSTOMER_DOC, e.getId(), files);
-            docLogs.add(DocumentType.SO, soId, "导出到货清单", e.getSummary() + (g.pdf() == null ? "（PDF 没生成，只有 Excel）" : ""));
-            return exports.toVos(List.of(e)).get(0);
-        });
-        Objects.requireNonNull(vo).setPdfError(g.error());
-        return vo;
+        jobs.start(new CustomerDocJobs.Job(e, "到货清单 " + o.getSoNo(), nz(delivery.customerName(o)),
+                "Order Status Report " + o.getSoNo() + " " + LocalDate.now(),
+                () -> render(DocTypes.ARRIVAL_LIST, t -> CustomerDocWriter.arrival(doc, t, this::imageBytes)),
+                List.of(soId), e.getSummary()), () -> saveEtas(lines, edits.keySet()));
+        return exports.toVos(List.of(e)).get(0);
     }
 
     /** 改过的行保存风险天数与手填日期（按型号行唯一，下次打开带出） */
@@ -259,11 +234,6 @@ public class CustomerDocService {
                 "Total: " + d.getBoxCount() + " carton" + (d.getBoxCount() == 1 ? "" : "s") + " · G.W. " + plain(d.getGrossWeight())
                         + " kg · N.W. " + plain(d.getNetWeight()) + " kg · " + d.getVolume().toPlainString() + " CBM",
                 cartons, rows, d.getGroupPhotos().stream().map(p -> ATTACHMENT + p.getAttachmentId()).toList(), productPhotos);
-        byte[] xlsx = render(DocTypes.SHIPPING_LIST, t -> CustomerDocWriter.shipping(doc, t, this::imageBytes));
-        String base = "Packing Details " + anchor.getObNo() + " " + LocalDate.now();
-        Generated g = generate(xlsx);
-        List<Long> files = upload(base, g);
-
         CustomerDocExportDO e = new CustomerDocExportDO();
         e.setTenantId(PiStore.tenantId());
         e.setDocKind(DeliveryConstants.DOC_SHIPPING);
@@ -273,32 +243,29 @@ public class CustomerDocService {
         e.setSummary(d.getBoxCount() + " 箱 · " + plain(d.getGrossWeight()) + " kg");
         e.setArrivedQty(0);
         e.setSnapshot(snapshot(doc));
-        e.setHasPdf(g.pdf() == null ? 0 : 1);
         e.setOperatorId(me());
-        ExportRecordVO vo = tx.execute(s -> {
-            exportMapper.insert(e);
-            attachments.attach(AttachmentService.CUSTOMER_DOC, e.getId(), files);
-            String content = ref + "，" + e.getSummary() + (g.pdf() == null ? "（PDF 没生成，只有 Excel）" : "");
-            group.stream().map(OutboundOrderDO::getSoId).distinct().forEach(so -> docLogs.add(DocumentType.SO, so, "导出发货清单", content));
-            return exports.toVos(List.of(e)).get(0);
-        });
-        Objects.requireNonNull(vo).setPdfError(g.error());
-        return vo;
+        jobs.start(new CustomerDocJobs.Job(e, "发货清单 " + anchor.getObNo(), nz(delivery.customerName(o)),
+                "Packing Details " + anchor.getObNo() + " " + LocalDate.now(),
+                () -> render(DocTypes.SHIPPING_LIST, t -> CustomerDocWriter.shipping(doc, t, this::imageBytes)),
+                group.stream().map(OutboundOrderDO::getSoId).distinct().toList(), ref + "，" + e.getSummary()), () -> { });
+        return exports.toVos(List.of(e)).get(0);
+    }
+
+    /** 一次导出的进度，按单据的可见范围校验 */
+    public ExportRecordVO exportRecord(Long id) {
+        CustomerDocExportDO e = exportMapper.selectById(id);
+        if (e == null || e.getDeletedAt() != null || !Objects.equals(e.getTenantId(), PiStore.tenantId())) {
+            throw new BizException("导出记录不存在");
+        }
+        if (Objects.equals(e.getDocKind(), DeliveryConstants.DOC_ARRIVAL)) {
+            delivery.visibleOrder(e.getSoId());
+        } else {
+            delivery.visibleGroup(e.getOutboundId());
+        }
+        return exports.toVos(List.of(e)).get(0);
     }
 
     // ================================================================ 公共
-
-    private record Generated(byte[] xlsx, byte[] pdf, String error) {
-    }
-
-    private Generated generate(byte[] xlsx) {
-        try {
-            return new Generated(xlsx, converter.toPdf(xlsx), null);
-        } catch (BizException | UncheckedIOException e) {
-            log.warn("客户清单转 PDF 失败，只导出 Excel：{}", e.getMessage());
-            return new Generated(xlsx, null, e.getMessage());
-        }
-    }
 
     /**
      * 用默认模板生成；默认版本的文件丢失、打不开或套不上时退回内置 V1（不带公司抬头），不让业务员导不出清单。
@@ -318,36 +285,6 @@ public class CustomerDocService {
         String customer = delivery.customerName(o);
         return new CustomerDocWriter.Header(ref, LocalDate.now(), customer, piNo, QuotationRenderModels.sellerName(owner),
                 owner == null ? "" : nz(owner.getEmail()), owner == null ? "" : nz(owner.getPhone()), ship);
-    }
-
-    /** 文件先上传到存储（事务外，附件还没挂到单据上），返回附件 ID；事务内再挂到导出记录上 */
-    private List<Long> upload(String base, Generated g) {
-        List<Long> ids = new ArrayList<>(2);
-        ids.add(upload(base + ".xlsx", XLSX, g.xlsx()));
-        if (g.pdf() != null) {
-            ids.add(upload(base + ".pdf", PDF, g.pdf()));
-        }
-        return ids;
-    }
-
-    private Long upload(String name, String contentType, byte[] content) {
-        Path tmp = null;
-        try {
-            tmp = Files.createTempFile("customer-doc-", name.endsWith(".pdf") ? ".pdf" : ".xlsx");
-            Files.write(tmp, content);
-            AttachmentVO a = attachments.upload(AttachmentService.CUSTOMER_DOC, null, new LocalMultipartFile(tmp, name, contentType));
-            return a.getId();
-        } catch (IOException e) {
-            throw new UncheckedIOException("保存清单文件失败", e);
-        } finally {
-            if (tmp != null) {
-                try {
-                    Files.deleteIfExists(tmp);
-                } catch (IOException e) {
-                    log.warn("删除临时文件失败：{}", tmp);
-                }
-            }
-        }
     }
 
     /** 照片原图；读不到的跳过（清单上这一格留空） */

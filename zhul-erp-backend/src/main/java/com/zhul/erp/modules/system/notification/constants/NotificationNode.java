@@ -26,7 +26,10 @@ public enum NotificationNode {
     ARRIVAL_DUE("到期还没收货", Kind.TODO, NotificationPost.RECEIVER, "{no} 到了预计到货日，还没收货"),
     GOODS_RECEIVED("货已入库", Kind.INFO, null, "{no} 有货已入库"),
     DISCREPANCY("到货有差异", Kind.TODO, null, "{no} 到货有 {n} 处差异"),
-    ORDER_READY("货已到齐", Kind.INFO, null, "{no} 的货已到齐，可以安排打包出运");
+    ORDER_READY("货已到齐", Kind.INFO, null, "{no} 的货已到齐，可以安排打包出运"),
+    // 客户清单后台生成（发给导出人）
+    CUSTOMER_DOC_READY("客户清单", Kind.INFO, null, "{no} 已生成"),
+    CUSTOMER_DOC_FAILED("客户清单", Kind.INFO, null, "{no} 生成失败");
 
     public enum Kind {
         TODO(1), INFO(2);

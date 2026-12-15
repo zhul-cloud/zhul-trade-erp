@@ -12,6 +12,7 @@ import com.zhul.erp.modules.delivery.dto.ExportRecordVO;
 import com.zhul.erp.modules.delivery.dto.PackingPhotoRequest;
 import com.zhul.erp.modules.delivery.dto.ShipRowVO;
 import com.zhul.erp.modules.delivery.dto.ShippingDetailVO;
+import com.zhul.erp.modules.delivery.service.CustomerDocJobs;
 import com.zhul.erp.modules.delivery.service.CustomerDocService;
 import com.zhul.erp.modules.delivery.service.DeliveryService;
 import com.zhul.erp.modules.delivery.service.PackingPhotoService;
@@ -39,6 +40,7 @@ public class DeliveryController {
 
     private final DeliveryService service;
     private final CustomerDocService docs;
+    private final CustomerDocJobs jobs;
     private final PackingPhotoService photos;
 
     /** 到货页签：进行中的销售订单，带各状态数量 */
@@ -67,7 +69,7 @@ public class DeliveryController {
         return Result.ok(service.shipping(outboundId));
     }
 
-    /** 导出到货清单（同时保存风险天数、手填日期），返回这次的导出记录 */
+    /** 导出到货清单（同时保存风险天数、手填日期）：后台生成，马上返回「生成中」的导出记录 */
     @PostMapping("/arrivals/{soId}/export")
     @PreAuthorize(EXPORT)
     public Result<ExportRecordVO> exportArrival(@PathVariable Long soId, @Valid @RequestBody ArrivalExportRequest req) {
@@ -78,6 +80,21 @@ public class DeliveryController {
     @PreAuthorize(EXPORT)
     public Result<ExportRecordVO> exportShipping(@PathVariable Long outboundId) {
         return Result.ok(docs.exportShipping(outboundId));
+    }
+
+    /** 一次导出的进度：抽屉开着时轮询 */
+    @GetMapping("/exports/{id}")
+    @PreAuthorize(EXPORT)
+    public Result<ExportRecordVO> export(@PathVariable Long id) {
+        return Result.ok(docs.exportRecord(id));
+    }
+
+    /** 生成完已在抽屉里自动下载：对应的通知标为已读 */
+    @PostMapping("/exports/{id}/seen")
+    @PreAuthorize(EXPORT)
+    public Result<Void> exportSeen(@PathVariable Long id) {
+        jobs.seen(id);
+        return Result.ok(null);
     }
 
     /** 到货清单一个型号的选图弹窗（openspec feedback-1215） */

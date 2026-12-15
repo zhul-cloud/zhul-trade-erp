@@ -17,14 +17,9 @@ import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { readBizError } from '../service';
 import PhotoPicker from './PhotoPicker';
-import {
-  downloadExport,
-  ExportHistory,
-  SectionTitle,
-  SummaryStrip,
-  Thumbs,
-} from './parts';
+import { ExportHistory, SectionTitle, SummaryStrip, Thumbs } from './parts';
 import { type ArrivalDetail, type ArrivalLine, deliveryApi } from './service';
+import { type DocFormat, useDocExport } from './useDocExport';
 
 type Edit = { bufferDays: number; manualDate?: string; manual?: boolean };
 
@@ -46,13 +41,12 @@ const ArrivalDrawer: React.FC<{
   onExported: () => void;
 }> = ({ soId, onClose, onExported }) => {
   const { palette } = useAppTheme();
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
   const access = useAccess() as Record<string, boolean>;
   const canExport = !!access['sales:delivery:export'];
   const [d, setD] = useState<ArrivalDetail>();
   const [error, setError] = useState('');
   const [edits, setEdits] = useState<Record<number, Edit>>({});
-  const [busy, setBusy] = useState<'pdf' | 'xlsx'>();
   /** 正在选照片的型号 */
   const [picking, setPicking] = useState<ArrivalLine>();
 
@@ -70,13 +64,20 @@ const ArrivalDrawer: React.FC<{
     setEdits({});
     load();
   }, [load]);
+  const exporter = useDocExport({
+    records: d?.exports,
+    reload: load,
+    onFinished: onExported,
+  });
 
   const dirty = Object.keys(edits).length > 0;
   // 改了风险天数还没导出：关页面标签时也提醒
   useTabDirty(dirty);
   const close = () => {
-    if (!dirty || busy) {
-      if (!busy) onClose();
+    // 提交的一瞬间不关；提交后在后台生成，可以关
+    if (exporter.submitting) return;
+    if (!dirty) {
+      onClose();
       return;
     }
     modal.confirm({
@@ -109,11 +110,10 @@ const ArrivalDrawer: React.FC<{
     }));
   const tbc = pending.filter((l) => !customerDateOf(l, edits[l.soItemId]));
 
-  const doExport = async (want: 'pdf' | 'xlsx') => {
+  const doExport = async (want: DocFormat) => {
     if (!d) return;
-    setBusy(want);
-    try {
-      const rec = await deliveryApi.exportArrival(
+    const ok = await exporter.run(want, () =>
+      deliveryApi.exportArrival(
         d.soId,
         pending.map((l) => {
           const e = edits[l.soItemId];
@@ -123,23 +123,10 @@ const ArrivalDrawer: React.FC<{
             manualDate: e ? e.manualDate : l.manualDate,
           };
         }),
-      );
-      const got = await downloadExport(rec, want);
-      if (want === 'pdf' && got === 'xlsx') {
-        message.warning(
-          `PDF 暂时无法生成，已导出 Excel 并留档${rec.pdfError ? `（${rec.pdfError}）` : ''}`,
-        );
-      } else {
-        message.success('已导出并留档');
-      }
-      setEdits({});
-      await load();
-      onExported();
-    } catch (e) {
-      message.error(readBizError(e).message);
-    } finally {
-      setBusy(undefined);
-    }
+      ),
+    );
+    // 风险天数在提交时已保存
+    if (ok) setEdits({});
   };
 
   const modelCell = (l: ArrivalLine) => (
@@ -360,11 +347,19 @@ const ArrivalDrawer: React.FC<{
   const none = pending.length - partial;
   const footer = d && (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <ExportHistory records={d.exports} />
+      <ExportHistory
+        records={d.exports}
+        onRetry={
+          canExport && !exporter.busy ? () => doExport('pdf') : undefined
+        }
+      />
       <span style={{ flex: 1 }} />
-      {busy ? (
-        <span style={{ fontSize: 13, color: palette.mute }}>
-          正在生成{busy === 'pdf' ? ' PDF' : ' Excel'}…
+      {exporter.note ? (
+        <span
+          role="status"
+          style={{ fontSize: 13, color: palette.mute, minWidth: 0 }}
+        >
+          {exporter.note}
         </span>
       ) : (
         tbc.length > 0 && (
@@ -386,20 +381,20 @@ const ArrivalDrawer: React.FC<{
         <>
           <Button
             icon={<Sheet size={16} />}
-            loading={busy === 'xlsx'}
-            disabled={!!busy}
+            loading={exporter.loading === 'xlsx'}
+            disabled={exporter.busy}
             onClick={() => doExport('xlsx')}
           >
-            导出 Excel
+            {exporter.loading === 'xlsx' ? '生成中' : '导出 Excel'}
           </Button>
           <Button
             type="primary"
             icon={<Download size={16} />}
-            loading={busy === 'pdf'}
-            disabled={!!busy}
+            loading={exporter.loading === 'pdf'}
+            disabled={exporter.busy}
             onClick={() => doExport('pdf')}
           >
-            导出 PDF
+            {exporter.loading === 'pdf' ? '生成中' : '导出 PDF'}
           </Button>
         </>
       )}
