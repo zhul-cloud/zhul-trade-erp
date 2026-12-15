@@ -126,9 +126,21 @@ public final class CustomerDocWriter {
         } catch (IOException e) {
             throw new UncheckedIOException("清单模板无法打开", e);
         }
+        // 只保留第一个工作表；租户设的打印区域会把正文挡在打印范围外，去掉；引用已删工作表的名称一并删掉
+        wb.removePrintArea(0);
+        List<String> dropped = new java.util.ArrayList<>();
         while (wb.getNumberOfSheets() > 1) {
+            dropped.add(wb.getSheetName(wb.getNumberOfSheets() - 1));
             wb.removeSheetAt(wb.getNumberOfSheets() - 1);
         }
+        for (org.apache.poi.ss.usermodel.Name n : new java.util.ArrayList<>(wb.getAllNames())) {
+            String f = n.getRefersToFormula();
+            if (f != null && dropped.stream().anyMatch(d -> f.contains(d + "!") || f.contains("'" + d + "'!"))) {
+                wb.removeName(n);
+            }
+        }
+        wb.setSheetHidden(0, false);
+        wb.setActiveSheet(0);
         sheet = wb.getSheetAt(0);
         drawing = sheet.createDrawingPatriarch();
         r = ListTemplate.apply(sheet, drawing, header.values());

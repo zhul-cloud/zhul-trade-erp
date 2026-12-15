@@ -25,6 +25,7 @@ import com.zhul.erp.modules.delivery.support.ArrivalEstimator;
 import com.zhul.erp.modules.document.constants.DocTypes;
 import com.zhul.erp.modules.document.service.DocumentTemplateService;
 import com.zhul.erp.modules.document.support.CustomerDocWriter;
+import com.zhul.erp.modules.document.support.ListTemplate;
 import com.zhul.erp.modules.delivery.support.DeliveryConstants;
 import com.zhul.erp.modules.document.support.DocumentConverter;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
@@ -40,12 +41,14 @@ import com.zhul.erp.modules.system.migration.service.LocalMultipartFile;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ooxml.POIXMLException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.function.Function;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -148,7 +151,7 @@ public class CustomerDocService {
                 "Summary: " + lines.size() + " items, " + total + " pcs — " + arrived + " pcs received at our warehouse, "
                         + (total - arrived) + " pcs pending",
                 received, pending, photos);
-        byte[] xlsx = CustomerDocWriter.arrival(doc, templates.resolveDefault(DocTypes.ARRIVAL_LIST).file(), this::imageBytes);
+        byte[] xlsx = render(DocTypes.ARRIVAL_LIST, t -> CustomerDocWriter.arrival(doc, t, this::imageBytes));
         String base = "Order Status Report " + o.getSoNo() + " " + LocalDate.now();
         Generated g = generate(xlsx);
         List<Long> files = upload(base, g);
@@ -245,7 +248,7 @@ public class CustomerDocService {
                 "Total: " + d.getBoxCount() + " carton" + (d.getBoxCount() == 1 ? "" : "s") + " · G.W. " + plain(d.getGrossWeight())
                         + " kg · N.W. " + plain(d.getNetWeight()) + " kg · " + d.getVolume().toPlainString() + " CBM",
                 cartons, rows, d.getGroupPhotos().stream().map(PhotoVO::getAttachmentId).toList());
-        byte[] xlsx = CustomerDocWriter.shipping(doc, templates.resolveDefault(DocTypes.SHIPPING_LIST).file(), this::imageBytes);
+        byte[] xlsx = render(DocTypes.SHIPPING_LIST, t -> CustomerDocWriter.shipping(doc, t, this::imageBytes));
         String base = "Packing Details " + anchor.getObNo() + " " + LocalDate.now();
         Generated g = generate(xlsx);
         List<Long> files = upload(base, g);
@@ -283,6 +286,19 @@ public class CustomerDocService {
         } catch (BizException | UncheckedIOException e) {
             log.warn("客户清单转 PDF 失败，只导出 Excel：{}", e.getMessage());
             return new Generated(xlsx, null, e.getMessage());
+        }
+    }
+
+    /**
+     * 用默认模板生成；默认版本的文件丢失、打不开或套不上时退回内置 V1（不带公司抬头），不让业务员导不出清单。
+     * 内置版本也失败（如照片读取出错）时照常抛出。
+     */
+    private byte[] render(int docType, Function<byte[], byte[]> write) {
+        try {
+            return write.apply(templates.resolveDefault(docType).file());
+        } catch (BizException | UncheckedIOException | IllegalStateException | IllegalArgumentException | POIXMLException e) {
+            log.warn("清单模板套用失败，改用内置版本，docType={}", docType, e);
+            return write.apply(ListTemplate.builtin(docType));
         }
     }
 

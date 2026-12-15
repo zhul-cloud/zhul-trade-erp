@@ -7,6 +7,8 @@ import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
 import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFPicture;
 import org.apache.poi.xssf.usermodel.XSSFShape;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
@@ -127,6 +129,57 @@ class CustomerDocWriterTest {
             List<XSSFShape> shapes = sh.getDrawingPatriarch().getShapes();
             assertEquals(1, shapes.size(), "只剩页头的 Logo");
             assertEquals(0, ((XSSFPicture) shapes.get(0)).getClientAnchor().getRow1());
+        }
+    }
+
+    /** 复审补充的边界：打印区域、数组公式、跨格式段的占位符、单段字体、隐藏的首表、页眉里的占位符 */
+    @Test
+    void templateEdgeCases() throws IOException {
+        byte[] tpl;
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream o = new ByteArrayOutputStream()) {
+            XSSFSheet sh = wb.createSheet("Mine");
+            wb.createSheet("Other");
+            wb.setPrintArea(0, "$A$1:$H$3");
+            var name = wb.createName();
+            name.setNameName("Foo");
+            name.setRefersToFormula("Other!$A$1");
+            XSSFFont bold = wb.createFont();
+            bold.setBold(true);
+            XSSFFont red = wb.createFont();
+            red.setColor(org.apache.poi.ss.usermodel.IndexedColors.RED.getIndex());
+            XSSFRichTextString split = new XSSFRichTextString("Cust ${customer.name}");
+            split.applyFont(0, 9, bold);
+            split.applyFont(9, split.length(), red);
+            sh.createRow(0).createCell(0).setCellValue(split);
+            XSSFRichTextString whole = new XSSFRichTextString("${pi.no}");
+            whole.applyFont(0, whole.length(), red);
+            sh.createRow(1).createCell(0).setCellValue(whole);
+            sh.createRow(2).createCell(0).setCellValue("${list.body}");
+            sh.createRow(5).createCell(0).setCellValue(1);
+            sh.setArrayFormula("A6*2", CellRangeAddress.valueOf("B6:C6"));
+            sh.setRowBreak(6);
+            wb.setSheetHidden(0, true);
+            wb.setActiveSheet(1);
+            wb.write(o);
+            tpl = o.toByteArray();
+        }
+        byte[] out = CustomerDocWriter.arrival(SampleData.arrivalList(), tpl, id -> null);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            XSSFSheet sh = wb.getSheetAt(0);
+            assertEquals(null, wb.getPrintArea(0), "打印区域去掉，正文能打印");
+            assertEquals(null, wb.getName("Foo"), "引用已删工作表的名称去掉");
+            assertFalse(wb.isSheetHidden(0));
+            assertEquals("Cust Sample Trading LLC", sh.getRow(0).getCell(0).getStringCellValue());
+            XSSFRichTextString pi = sh.getRow(1).getCell(0).getRichStringCellValue();
+            assertEquals("PI20261004001", pi.getString());
+            assertEquals(1, pi.numFormattingRuns(), "整格设的字体保留");
+            assertEquals(0, sh.getRowBreaks().length);
+        }
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sh = wb.createSheet();
+            sh.getHeader().setCenter("${doc.ref}");
+            sh.createRow(0).createCell(0).setCellValue("${list.body}");
+            assertEquals(1, ListTemplate.inspect(sh, DocTypes.ARRIVAL_LIST).size());
         }
     }
 

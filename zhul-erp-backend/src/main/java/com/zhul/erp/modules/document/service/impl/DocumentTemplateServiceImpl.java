@@ -28,6 +28,7 @@ import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
 import com.zhul.erp.modules.system.service.LogService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,7 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class DocumentTemplateServiceImpl implements DocumentTemplateService {
 
     private static final String MENU = "单据模板";
@@ -234,11 +236,26 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     // ---------------------------------------------------------------- 内部
 
     private List<TemplateProblem> inspect(int docType, byte[] bytes) {
+        List<TemplateProblem> problems;
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
-            return XlsxTemplateInspector.inspect(wb, docType, true).problems();
+            problems = XlsxTemplateInspector.inspect(wb, docType, true).problems();
         } catch (IOException | RuntimeException e) {
             return List.of(new TemplateProblem("", "文件无法打开，请确认是有效的 Excel（xlsx）文件"));
         }
+        if (problems.isEmpty() && DocTypes.isList(docType)) {
+            // 用示例数据试套一次，模板里有套不上的内容（如特殊公式）时在上传时就拦下，不留到业务员导出
+            try {
+                if (docType == DocTypes.ARRIVAL_LIST) {
+                    CustomerDocWriter.arrival(SampleData.arrivalList(), bytes, id -> null);
+                } else {
+                    CustomerDocWriter.shipping(SampleData.shippingList(), bytes, id -> null);
+                }
+            } catch (RuntimeException e) {
+                log.warn("清单模板试套失败，docType={}", docType, e);
+                return List.of(new TemplateProblem("", "模板无法套用，请去掉复杂公式、宏或特殊对象后重新上传"));
+            }
+        }
+        return problems;
     }
 
     private static List<String> warnings(int docType, byte[] bytes) {

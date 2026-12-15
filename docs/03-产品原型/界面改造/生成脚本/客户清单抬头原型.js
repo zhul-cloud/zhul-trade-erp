@@ -83,14 +83,14 @@ function docPage(p, kind, o = {}) {
   I(pg, { type: 'frame', width: 'fill_container', height: 2, fill: fill(INK) });
   const meta = H(pg, 24, { width: 'fill_container', alignItems: 'start' });
   const mcol = (rows) => { const v = V(meta, 3, { width: 'fill_container' }); rows.forEach(([k, val]) => { const r = H(v, 6); T(r, k, { size: 10, color: MUTE, w: 90 }); T(r, val, { size: 10, color: INK }); }); };
-  mcol([['Customer', 'ACROBOT TECHNOLOGIES LTD'], ['PI No.', 'FWPI20261203002'], ...(kind === 'arrival' ? [['Status as of', '2026-12-13']] : [['Ship via', 'DHL Express'], ['Tracking No.', 'To be advised']])]);
+  mcol([['Customer', 'ACROBOT TECHNOLOGIES LTD'], ['PI No.', 'FWPI20261203002'], ...(kind === 'arrival' ? [] : [['Ship via', 'DHL Express'], ['Tracking No.', 'To be advised'], ['Ship date', 'To be advised']])]);
   mcol([['Prepared by', 'Zhou Ning'], ['Email', 'zhouning@example.com'], ['Phone', '+86 138 0000 0000']]);
   const tbl = (cols, rows, o = {}) => {
     const t = V(pg, 0, { width: 'fill_container', ...K.line(RULE) });
     const cell = (row, [, w, al], hh) => V(row, 1, { width: w, height: hh, padding: [0, 6], justifyContent: 'center', alignItems: al === 'r' ? 'end' : 'start' });
     const h = H(t, 0, { width: 'fill_container', height: 24, fill: fill(HEAD) });
     cols.forEach((c) => T(cell(h, c, 24), c[0], { size: 9, weight: 700, color: '#3E4750' }));
-    rows.forEach((r) => { I(t, { type: 'frame', width: 'fill_container', height: 1, fill: fill('#E5E8EB') }); const row = H(t, 0, { width: 'fill_container', height: o.rh || 24, ...(r.total ? { fill: fill(HEAD) } : {}) }); cols.forEach((c, k) => { const v = r.cells[k]; const x = cell(row, c, o.rh || 24); if (typeof v === 'function') v(x); else T(x, String(v), { size: 9, weight: r.total ? 700 : 400, color: v === 'TBC' ? '#B76E00' : INK }); }); });
+    rows.forEach((r) => { I(t, { type: 'frame', width: 'fill_container', height: 1, fill: fill('#E5E8EB') }); const row = H(t, 0, { width: 'fill_container', height: o.rh || 24, ...(r.total ? { fill: fill(HEAD) } : {}) }); cols.forEach((c, k) => { const v = r.cells[k]; const x = cell(row, c, o.rh || 24); if (typeof v === 'function') v(x); else if (v !== '') T(x, String(v), { size: 9, weight: r.total ? 700 : 400, color: v === 'TBC' ? '#B76E00' : INK }); }); });
   };
   if (kind === 'arrival') {
     T(pg, 'Summary: 8 items, 130 pcs — 84 pcs received at our warehouse, 46 pcs pending', { size: 11, weight: 600, color: INK });
@@ -101,13 +101,13 @@ function docPage(p, kind, o = {}) {
     T(pg, 'PARTIALLY RECEIVED / PENDING', { size: 11, weight: 700, color: INK });
     tbl(cols, [...ITEMS.filter((x) => x.a < x.q).map(row), { total: 1, cells: ['', 'Total', '', '', 130, 84, 46, ''] }]);
     T(pg, 'PHOTOS OF RECEIVED GOODS', { size: 11, weight: 700, color: INK });
-    const g = H(pg, 10, { width: 'fill_container' });
-    ITEMS.filter((x) => x.ph).slice(0, 3).forEach((x) => { const c = V(g, 4, { width: 'fill_container' }); photo(c, 220); T(c, 'No. ' + x.no + ' · ' + (x.cm || x.m), { size: 9, color: MUTE }); });
+    ITEMS.filter((x) => x.ph).slice(0, 2).forEach((x) => { T(pg, 'No. ' + x.no + ' · ' + (x.cm || x.m) + (x.cm ? ' (' + x.m + ')' : ''), { size: 9, color: INK }); const g = H(pg, 10, { width: 'fill_container' }); for (let k = 0; k < Math.min(3, x.ph); k++) photo(g, 150); });
     T(pg, 'Est. Ready = estimated date the goods are ready at our warehouse; may change. TBC = to be confirmed.', { size: 9, color: MUTE });
   } else {
     T(pg, 'Total: 3 cartons · G.W. 86.50 kg · N.W. 81.20 kg · 0.216 CBM', { size: 11, weight: 600, color: INK });
-    const cols = [['Carton', 50], ['Dimensions (cm)', 96], ['G.W. (kg)', 60, 'r'], ['N.W. (kg)', 60, 'r'], ['Contents', 'fill_container'], ['Photo', 92]];
-    tbl(cols, BOXES.map((x) => ({ cells: [x.no, x.dim, x.gw, x.nw, (c) => x.items.forEach(([n, q]) => T(c, (ITEMS[n - 1].cm || ITEMS[n - 1].m) + ' × ' + q, { size: 9, color: INK })), (c) => { if (x.ph) photo(c, 72); else T(c, 'Photo not available', { size: 8, color: MUTE }); }] })), { rh: 84 });
+    T(pg, 'CARTONS', { size: 11, weight: 700, color: INK });
+    const cols = [['No.', 40], ['Dimensions (cm)', 96], ['Contents', 'fill_container'], ['G.W. (kg)', 60, 'r'], ['N.W. (kg)', 60, 'r'], ['Photo', 140]];
+    tbl(cols, BOXES.map((x) => ({ cells: [x.no, x.dim, (c) => x.items.forEach(([n, q]) => T(c, (ITEMS[n - 1].cm || ITEMS[n - 1].m) + ' × ' + q, { size: 9, color: INK })), x.gw, x.nw, (c) => { if (x.ph) photo(c, 72); else T(c, 'Photo not available', { size: 8, color: MUTE }); }] })), { rh: 84 });
     T(pg, 'ITEM SUMMARY', { size: 11, weight: 700, color: INK });
     const shipped = { 1: 20, 2: 20, 3: 30, 4: 6, 5: 4, 6: 4 };
     const cols2 = [['No.', 30], ['Customer P/N', 124], ['Model', 'fill_container'], ['Brand', 70], ['Ordered', 54, 'r'], ['This shipment', 76, 'r'], ['Shipped to date', 86, 'r'], ['Remaining', 62, 'r']];
@@ -146,7 +146,12 @@ function templatePage(p, C, o = {}) {
     if (k === 3) { const h = H(c, 6); pill(h, '启用', C.greenSoft, C.greenInk); if (r.def) pill(h, '默认', C.primarySoft, C.link); }
     if (k === 4) { const h = H(c, 16); T(h, '预览导出', { size: 14, color: C.link }); T(h, '下载', { size: 14, color: C.link }); if (!r.def) T(h, '设为默认', { size: 14, color: C.link }); }
   }), { rowH: 56 });
-  if (o.problems) {
+  return pg;
+}
+
+function uploadModal(p, C) {
+  const K = kit(C); const { T, H, V, grow, primaryBtn, ghostBtn, icon } = K;
+  {
     const m = V(p, 0, { width: 520, cornerRadius: 12, fill: fill(C.card), effects: C.shadow, ...K.edge });
     const mh = H(m, 8, { width: 'fill_container', padding: [16, 20] }); T(mh, '上传到货清单模板', { size: 16, weight: 600, color: C.ink }); grow(mh); icon(mh, 'x', 16, C.mute);
     const mb = V(m, 12, { width: 'fill_container', padding: [4, 20, 16, 20] });
@@ -155,10 +160,9 @@ function templatePage(p, C, o = {}) {
     const al = V(mb, 6, { width: 'fill_container', padding: [12, 14], cornerRadius: 8, fill: fill(C.redSoft) });
     const ah = H(al, 6); icon(ah, 'circle-alert', 14, C.redInk); T(ah, '模板有 2 处问题，改好后重新选择文件', { size: 14, weight: 600, color: C.redInk });
     T(al, 'B4　不认识的占位符 ${ship.trackingNo}（到货清单没有出运信息）', { size: 13, color: C.ink });
-    T(al, '—　缺少 ${list.body}：在 A 列标出清单正文从哪一行开始', { size: 13, color: C.ink });
-    const mf = H(m, 8, { width: 'fill_container', padding: [12, 20] }); grow(mf); ghostBtn(mf, '取消'); primaryBtn(mf, '上传', null, { dim: 1 });
+    T(al, '缺少 ${list.body}：在 A 列标出清单正文从哪一行开始', { size: 13, color: C.ink });
+    const mf = H(m, 8, { width: 'fill_container', padding: [12, 20] }); grow(mf); ghostBtn(mf, '取消'); primaryBtn(mf, '保存为 V3', null, { dim: 1 });
   }
-  return pg;
 }
 
 function placeholderPanel(p, C) {
@@ -193,10 +197,11 @@ function sheetSketch(p) {
 
 // ———————————————— 画板
 const L = THEMES.light; const D = THEMES.dark;
+const grow0 = (p) => I(p, { type: 'frame', width: 'fill_container', height: 1 });
 let b = board('A1 单据模板-到货清单-浅色', L, 1138, { page: 1 }); templatePage(b, L);
 b = board('A2 单据模板-到货清单-深色', D, 1138, { page: 1 }); templatePage(b, D);
 b = board('A3 占位符说明-浅色', L, 544, { page: 1 }); placeholderPanel(b, L);
-b = board('A4 上传校验失败-浅色', L, 1138, { page: 1, v: 1 }); templatePage(b, L, { problems: 1 });
+b = board('A4 上传校验失败-浅色', L, 1138, { pad: 80 }); grow0(b); uploadModal(b, L); grow0(b);
 b = board('B1 模板在Excel里的样子', L, 838, { page: 1 }); sheetSketch(b);
 b = board('S1 到货清单-带公司抬头', L, 838, { page: 1 }); docPage(b, 'arrival', { lh: 1 });
 b = board('S2 发货清单-带公司抬头', L, 838, { page: 1 }); docPage(b, 'ship', { lh: 1 });

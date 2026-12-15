@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: 断言里的 ${…} 是单据模板占位符，不是模板字符串
 import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';

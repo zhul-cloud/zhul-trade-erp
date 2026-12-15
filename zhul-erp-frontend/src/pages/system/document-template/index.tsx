@@ -496,7 +496,7 @@ const DocumentTemplatePage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        help="报价单、PI、CI、PL 与文字报价统一管理；每类单据只有一个默认版本，所有业务员导出都用它"
+        help="报价单、PI、CI、PL、文字报价与交付跟进的两份清单统一管理；每类单据只有一个默认版本，所有业务员导出都用它"
         extra={
           <>
             <Button
@@ -719,7 +719,10 @@ const DocumentTemplatePage: React.FC = () => {
           aria-label="版本说明"
         />
         <div style={{ fontSize: 12, color: palette.mute, marginTop: 8 }}>
-          看不懂占位符？打开「
+          {isList
+            ? '在示例模板的标题上方加公司抬头和 Logo，保留 A 列的 ${list.body}。'
+            : '看不懂占位符？'}
+          打开「
           <button
             type="button"
             className="zhul-link"
@@ -756,7 +759,7 @@ const DocumentTemplatePage: React.FC = () => {
       <Drawer
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        title="占位符说明"
+        title={`占位符说明 · ${current?.name ?? ''}`}
         size={560}
       >
         {isList ? (
