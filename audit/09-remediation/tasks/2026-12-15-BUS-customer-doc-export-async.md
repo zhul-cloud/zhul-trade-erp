@@ -13,7 +13,7 @@
 | 目标与影响范围 | 交付跟进的到货清单、发货清单导出；`CustomerDocJobs`、`CustomerDocService`、`DocumentConverter`、`PdfOpenZoom`、`customer_doc_export`（迁移 V1.5.93）、前端 `useDocExport` 与两个抽屉、通知节点。报价单、PI 等其他导出不变 |
 | 起点 commit / 工作分支 | develop 5a45da5c；feat/doc-export-async |
 | OpenSpec | feedback-1215：新增「清单后台生成」，修改「导出客户清单」 |
-| PR / 目标分支 | → develop |
+| PR / 目标分支 | #672 → develop |
 | 合并证据 | 未合并 |
 | 目标版本 / 环境 | 1.86.0 |
 
