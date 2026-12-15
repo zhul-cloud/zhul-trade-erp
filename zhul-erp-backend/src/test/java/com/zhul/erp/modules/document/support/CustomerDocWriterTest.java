@@ -1,0 +1,138 @@
+package com.zhul.erp.modules.document.support;
+
+import com.zhul.erp.modules.document.constants.DocTypes;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFPicture;
+import org.apache.poi.xssf.usermodel.XSSFShape;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** 客户清单套模板（spec document/document-template「客户清单模版」） */
+class CustomerDocWriterTest {
+
+    private static byte[] builtin(String name) throws IOException {
+        try (InputStream in = new ClassPathResource("document-template/" + name).getInputStream()) {
+            return in.readAllBytes();
+        }
+    }
+
+    private static List<String> texts(XSSFSheet sh) {
+        List<String> out = new ArrayList<>();
+        for (Row row : sh) {
+            row.forEach(c -> {
+                if (c.getCellType() == CellType.STRING && !c.getStringCellValue().isBlank()) {
+                    out.add(c.getStringCellValue());
+                }
+            });
+        }
+        return out;
+    }
+
+    @Test
+    void builtinTemplatesPassUploadCheck() throws IOException {
+        for (Object[] x : new Object[][]{{"arrival-list-v1.xlsx", DocTypes.ARRIVAL_LIST}, {"shipping-list-v1.xlsx", DocTypes.SHIPPING_LIST}}) {
+            try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(builtin((String) x[0])))) {
+                assertEquals(List.of(), ListTemplate.inspect(wb.getSheetAt(0), (int) x[1]), (String) x[0]);
+            }
+        }
+        // 发货清单模板当到货清单上传：出运字段不认识
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(builtin("shipping-list-v1.xlsx")))) {
+            assertEquals(3, ListTemplate.inspect(wb.getSheetAt(0), DocTypes.ARRIVAL_LIST).size());
+        }
+    }
+
+    @Test
+    void builtinArrival_fillsHeaderAndKeepsLabelColors() throws IOException {
+        byte[] out = CustomerDocWriter.arrival(SampleData.arrivalList(), builtin("arrival-list-v1.xlsx"), id -> null);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            XSSFSheet sh = wb.getSheetAt(0);
+            List<String> t = texts(sh);
+            assertEquals("ORDER STATUS REPORT", t.get(0));
+            assertTrue(t.get(1).startsWith("Ref. SO20261004001    Date: "), t.get(1));
+            assertTrue(t.contains("Customer    Sample Trading LLC"), t.toString());
+            assertTrue(t.contains("Prepared by    Sales Rep"), t.toString());
+            assertTrue(t.contains("RECEIVED AT OUR WAREHOUSE"), t.toString());
+            assertFalse(String.join("|", t).contains("${"), t.toString());
+            XSSFCell customer = sh.getRow(3).getCell(0);
+            assertEquals(2, customer.getRichStringCellValue().numFormattingRuns(), "标签与值仍是两段字体");
+            assertTrue(customer.getRichStringCellValue().getFontOfFormattingRun(0).getColor()
+                    != customer.getRichStringCellValue().getFontOfFormattingRun(1).getColor(), "标签灰、值黑");
+            assertEquals(6 * 256, sh.getColumnWidth(0));
+            assertEquals("Page &P of &N", sh.getFooter().getRight());
+        }
+    }
+
+    @Test
+    void builtinShipping_fillsShipInfo() throws IOException {
+        byte[] out = CustomerDocWriter.shipping(SampleData.shippingList(), builtin("shipping-list-v1.xlsx"), id -> null);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            List<String> t = texts(wb.getSheetAt(0));
+            assertTrue(t.contains("Ship via    DHL Express"), t.toString());
+            assertTrue(t.contains("Tracking No.    1234567890"), t.toString());
+            assertTrue(t.contains("ITEM SUMMARY"), t.toString());
+            assertFalse(String.join("|", t).contains("${"), t.toString());
+        }
+    }
+
+    /** 租户模板：公司抬头 + Logo 在上，${list.body} 下面还有旧内容（文字、合并格、图片）要被清掉 */
+    @Test
+    void letterheadTemplate_keepsHeaderAndClearsBelowBody() throws IOException {
+        byte[] tpl;
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream o = new ByteArrayOutputStream()) {
+            XSSFSheet sh = wb.createSheet("Mine");
+            wb.createSheet("Notes").createRow(0).createCell(0).setCellValue("内部备注");
+            sh.createRow(0).createCell(1).setCellValue("FOUWELL TECHNOLOGY CO., LTD.");
+            sh.createRow(1).createCell(0).setCellValue("PACKING DETAILS · ${doc.ref} · ${ship.trackingNo}");
+            sh.createRow(3).createCell(0).setCellValue("${list.body}");
+            sh.createRow(4).createCell(0).setCellValue("旧的明细行");
+            sh.addMergedRegion(new CellRangeAddress(4, 4, 0, 3));
+            XSSFDrawing d = sh.createDrawingPatriarch();
+            int pic = wb.addPicture(png(), XSSFWorkbook.PICTURE_TYPE_PNG);
+            d.createPicture(new XSSFClientAnchor(0, 0, 0, 0, 0, 0, 1, 1), pic);
+            d.createPicture(new XSSFClientAnchor(0, 0, 0, 0, 0, 5, 1, 6), pic);
+            wb.write(o);
+            tpl = o.toByteArray();
+        }
+        byte[] out = CustomerDocWriter.shipping(SampleData.shippingList(), tpl, id -> null);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            assertEquals(1, wb.getNumberOfSheets(), "只保留第一个工作表");
+            XSSFSheet sh = wb.getSheetAt(0);
+            List<String> t = texts(sh);
+            assertEquals("FOUWELL TECHNOLOGY CO., LTD.", t.get(0));
+            assertEquals("PACKING DETAILS · OB20261004001 · 1234567890", t.get(1));
+            assertTrue(t.get(2).startsWith("Total: 2 cartons"), "正文从 ${list.body} 那一行写起：" + t);
+            assertEquals(3, sh.getRow(3).getRowNum());
+            assertFalse(t.contains("旧的明细行"));
+            assertTrue(sh.getMergedRegions().stream().noneMatch(m -> m.getFirstRow() == 4 && m.getLastColumn() == 3));
+            List<XSSFShape> shapes = sh.getDrawingPatriarch().getShapes();
+            assertEquals(1, shapes.size(), "只剩页头的 Logo");
+            assertEquals(0, ((XSSFPicture) shapes.get(0)).getClientAnchor().getRow1());
+        }
+    }
+
+    private static byte[] png() throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", o);
+        return o.toByteArray();
+    }
+}

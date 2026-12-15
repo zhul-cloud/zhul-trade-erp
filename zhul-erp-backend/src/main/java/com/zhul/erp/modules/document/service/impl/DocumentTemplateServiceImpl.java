@@ -17,6 +17,7 @@ import com.zhul.erp.modules.document.entity.DocumentTemplateVersionDO;
 import com.zhul.erp.modules.document.repository.DocumentTemplateMapper;
 import com.zhul.erp.modules.document.repository.DocumentTemplateVersionMapper;
 import com.zhul.erp.modules.document.service.DocumentTemplateService;
+import com.zhul.erp.modules.document.support.CustomerDocWriter;
 import com.zhul.erp.modules.document.support.DocumentConverter;
 import com.zhul.erp.modules.document.support.SampleData;
 import com.zhul.erp.modules.document.support.TemplateProblem;
@@ -208,6 +209,8 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
             case DocTypes.PI -> XlsxRenderer.render(fileOf(v), DocTypes.PI, SampleData.pi());
             case DocTypes.CI -> XlsxRenderer.render(fileOf(v), DocTypes.CI, SampleData.ci());
             case DocTypes.PL -> XlsxRenderer.render(fileOf(v), DocTypes.PL, SampleData.pl());
+            case DocTypes.ARRIVAL_LIST -> CustomerDocWriter.arrival(SampleData.arrivalList(), fileOf(v), id -> null);
+            case DocTypes.SHIPPING_LIST -> CustomerDocWriter.shipping(SampleData.shippingList(), fileOf(v), id -> null);
             default -> XlsxRenderer.render(fileOf(v), SampleData.quotation());
         };
         if ("pdf".equalsIgnoreCase(format)) {
@@ -239,6 +242,9 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     }
 
     private static List<String> warnings(int docType, byte[] bytes) {
+        if (DocTypes.isList(docType)) {
+            return List.of(); // 两份清单的页码由系统设
+        }
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             return XlsxTemplateInspector.hasPageNumber(wb) ? List.of()
                     : List.of("页眉页脚里没有页码，多页单据无法显示「第几页 / 共几页」，可在 Excel 页面设置里加上");

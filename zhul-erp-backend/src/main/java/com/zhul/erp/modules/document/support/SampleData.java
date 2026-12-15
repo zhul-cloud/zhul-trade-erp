@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.document.support;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ArrayList;
@@ -244,5 +245,33 @@ public final class SampleData {
         m.put("box.dimensions", dims == null ? "" : dims);
         m.put("box.volume", vol == null ? "" : vol);
         return m;
+    }
+
+    /** 到货清单预览：3 个型号（2 个已到、1 个未到），没有照片 */
+    public static CustomerDocWriter.ArrivalDoc arrivalList() {
+        CustomerDocWriter.Header h = new CustomerDocWriter.Header("SO20261004001", LocalDate.now(), "Sample Trading LLC",
+                "PI20261004001", "Sales Rep", "sales@example.com", "+86 000 0000 0000", null);
+        return new CustomerDocWriter.ArrivalDoc(h, "Summary: 3 items, 30 pcs — 20 pcs received at our warehouse, 10 pcs pending",
+                List.of(new CustomerDocWriter.ArrivalRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", "Siemens", 10, 10, 0, "Received"),
+                        new CustomerDocWriter.ArrivalRow(2, "E3Z-D61", "E3Z-D61", "Omron", 10, 10, 0, "Received")),
+                List.of(new CustomerDocWriter.ArrivalRow(3, "ATV320U15N4B", "ATV320U15N4B", "Schneider", 10, 0, 10,
+                        LocalDate.now().plusDays(7).toString())),
+                List.of());
+    }
+
+    /** 发货清单预览：2 箱，没有箱照 */
+    public static CustomerDocWriter.ShippingDoc shippingList() {
+        CustomerDocWriter.Header h = new CustomerDocWriter.Header("OB20261004001", LocalDate.now(), "Sample Trading LLC",
+                "PI20261004001", "Sales Rep", "sales@example.com", "+86 000 0000 0000",
+                new CustomerDocWriter.Ship("DHL Express", "1234567890", LocalDate.now().toString()));
+        return new CustomerDocWriter.ShippingDoc(h, "Total: 2 cartons · G.W. 30.00 kg · N.W. 28.00 kg · 0.132 CBM",
+                List.of(new CustomerDocWriter.Carton(1, "55 × 40 × 30", new BigDecimal("16.00"), new BigDecimal("15.00"),
+                                List.of("CPU1214C × 10", "E3Z-D61 × 10"), null),
+                        new CustomerDocWriter.Carton(2, "55 × 40 × 30", new BigDecimal("14.00"), new BigDecimal("13.00"),
+                                List.of("ATV320U15N4B × 4"), null)),
+                List.of(new CustomerDocWriter.ItemRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", "Siemens", 10, 10, 10, 0),
+                        new CustomerDocWriter.ItemRow(2, "E3Z-D61", "E3Z-D61", "Omron", 10, 10, 10, 0),
+                        new CustomerDocWriter.ItemRow(3, "ATV320U15N4B", "ATV320U15N4B", "Schneider", 10, 4, 4, 6)),
+                List.of());
     }
 }

@@ -95,10 +95,10 @@ class DocumentTemplateContractTest extends TenantContractSupport {
     // ---------------------------------------------------------------- 场景
 
     @Test
-    void newTenantSeesFiveBuiltinDefaults() throws Exception {
+    void newTenantSeesSevenBuiltinDefaults() throws Exception {
         String a = token("it_doc_admin", TENANT_A);
         JsonNode types = ok(call(get(API), a));
-        assertEquals(5, types.size());
+        assertEquals(7, types.size());
         for (JsonNode t : types) {
             assertEquals(1, t.path("defaultVersionNo").asInt(), t.toString());
         }
@@ -173,6 +173,55 @@ class DocumentTemplateContractTest extends TenantContractSupport {
                 .path("detail").toString().contains("${box.netWeight}"));
         ok(upload(a, 3, "ci.xlsx", xlsxWith("${ci.no} ${consignee.name} ${item.model} ${item.hsCode}"), "CI 占位符"));
         ok(upload(a, 4, "pl.xlsx", xlsxWith("${pl.no} ${item.model} ${box.grossWeight}"), "PL 占位符"));
+    }
+
+    /** 到货清单、发货清单模板只排页头：${list.body} 唯一且在 A 列，到货清单不认出运字段；预览导出用示例数据 */
+    @Test
+    void customerListTemplates() throws Exception {
+        String a = token("it_doc_admin", TENANT_A);
+        assertTrue(fail(upload(a, 6, "arrival.xlsx", xlsxWith("${doc.ref}"), "缺正文位置")).path("data").path("detail").toString()
+                .contains("缺少 ${list.body}"));
+        assertTrue(fail(upload(a, 6, "arrival.xlsx", xlsxWith("${list.body}"), "不在 A 列")).path("data").path("detail").toString()
+                .contains("要放在 A 列"));
+        assertTrue(fail(upload(a, 6, "arrival.xlsx", listTemplate("${ship.trackingNo}"), "到货清单用了出运字段")).path("data")
+                .path("detail").toString().contains("${ship.trackingNo}"));
+        JsonNode v2 = ok(upload(a, 7, "shipping.xlsx", listTemplate("${ship.trackingNo} ${seller.email}"), "加公司抬头"));
+        assertEquals(2, v2.path("versionNo").asInt());
+        assertEquals(0, v2.path("warnings").size(), "页码由系统设，不提示");
+        for (int t : new int[]{6, 7}) {
+            long v1 = byNo(versions(a, t), 1).path("id").asLong();
+            MockHttpServletResponse preview = perform(get(API + "/versions/" + v1 + "/preview").param("format", "xlsx"), a);
+            assertEquals(XLSX, preview.getContentType());
+            try (XSSFWorkbook wb = new XSSFWorkbook(new java.io.ByteArrayInputStream(preview.getContentAsByteArray()))) {
+                String all = sheetText(wb);
+                assertTrue(all.contains("Sample Trading LLC"), all);
+                assertFalse(all.contains("${"), all);
+            }
+        }
+    }
+
+    /** 公司抬头在第 1 行，正文位置在 A3 */
+    private static byte[] listTemplate(String headerText) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            var sh = wb.createSheet();
+            sh.createRow(0).createCell(0).setCellValue("FOUWELL TECHNOLOGY");
+            sh.createRow(1).createCell(0).setCellValue(headerText);
+            sh.createRow(2).createCell(0).setCellValue("${list.body}");
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static String sheetText(XSSFWorkbook wb) {
+        StringBuilder sb = new StringBuilder();
+        for (var row : wb.getSheetAt(0)) {
+            for (var c : row) {
+                if (c.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING) {
+                    sb.append(c.getStringCellValue()).append('\n');
+                }
+            }
+        }
+        return sb.toString();
     }
 
     @Test
