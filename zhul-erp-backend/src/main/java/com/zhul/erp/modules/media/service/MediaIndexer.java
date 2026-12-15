@@ -60,6 +60,7 @@ public class MediaIndexer {
     private final BizAttachmentMapper attachmentMapper;
     private final BizAttachmentModelMapper tagMapper;
     private final CustomerInquiryAttachmentMapper inquiryAttachmentMapper;
+    private final com.zhul.erp.modules.media.support.MediaKeys mediaKeys;
 
     /** 一个型号：品牌 + 型号 */
     public record ModelRef(String brand, String model) {
@@ -175,7 +176,7 @@ public class MediaIndexer {
                 .map(a -> new Desired(a.getId(), key(brand, model), brand.trim(), model.trim(), MediaCategory.MARKETING, 1))
                 .toList();
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, all.stream().map(BizAttachmentDO::getId).toList(), desired);
-        events.publishEvent(SiteContentChanged.assets(key(brand, model)));
+        events.publishEvent(SiteContentChanged.assets(mediaKeys.key(brand, model)));
     }
 
     /**
@@ -192,7 +193,7 @@ public class MediaIndexer {
                         .map(a -> new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.IMAGE_ASSET, 1)).toList());
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, outputAttachments,
                 approvedVideos.stream().map(id -> new Desired(id, k, brand.trim(), model.trim(), MediaCategory.VIDEO_ASSET, 2)).toList());
-        events.publishEvent(SiteContentChanged.assets(k));
+        events.publishEvent(SiteContentChanged.assets(mediaKeys.key(brand, model)));
     }
 
     /** 老站点导入的图片、视频：归「图片素材」「视频素材」，默认用于发品（BUS-117） */
@@ -205,7 +206,7 @@ public class MediaIndexer {
                         : new Desired(a.getId(), k, brand.trim(), model.trim(), MediaCategory.IMAGE_ASSET, 1))
                 .toList();
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, all.stream().map(BizAttachmentDO::getId).toList(), desired);
-        events.publishEvent(SiteContentChanged.assets(k));
+        events.publishEvent(SiteContentChanged.assets(mediaKeys.key(brand, model)));
     }
 
     /** 询价回价：图片归回价型号的「供方实拍」（PDF 报价单不算素材） */
@@ -257,8 +258,9 @@ public class MediaIndexer {
 
     /** 这些型号里还没有营销实拍的（显示型号），保持传入顺序、去重 */
     public List<String> missingMarketing(int tenantId, Collection<ModelRef> models) {
+        Map<String, ModelRef> canonical = mediaKeys.canonicalAll(models);
         Map<String, ModelRef> distinct = new LinkedHashMap<>();
-        models.forEach(m -> distinct.putIfAbsent(m.assetKey(), m));
+        models.forEach(m -> distinct.putIfAbsent(canonical.get(m.assetKey()).assetKey(), m));
         if (distinct.isEmpty()) {
             return List.of();
         }
@@ -291,7 +293,7 @@ public class MediaIndexer {
         MediaCategory c = MediaCategory.OFFICIAL_IMAGE;
         String b = brand == null ? "" : brand.trim();
         sync(tenant, sourceTable, List.of(sourceId), List.of(new Desired(sourceId, key(b, model), b, model.trim(), c, kind)));
-        events.publishEvent(SiteContentChanged.assets(key(b, model)));
+        events.publishEvent(SiteContentChanged.assets(mediaKeys.key(b, model)));
     }
 
     /** 商品档案删除图片、视频：各公司素材库里对应的行一并移出（平台范围，按来源记录定位） */
@@ -303,16 +305,53 @@ public class MediaIndexer {
                 .isNull(MediaItemDO::getDeletedAt)));
     }
 
-    /** 让 sourceIds 这些来源记录的索引行恰好等于 desired：新增、恢复、移出；已有行的标记不动 */
-    private void sync(int tenantId, String sourceTable, Collection<Long> sourceIds, List<Desired> desired) {
+    /**
+     * 让 sourceIds 这些来源记录的索引行恰好等于 desired：新增、恢复、移出；已有行的标记不动。
+     * 型号先换成规范型号（BUS-125）；已有行还是旧写法的，就地改成规范型号（标记保留），同一份素材规范型号下已有行的，旧行移出。
+     */
+    private void sync(int tenantId, String sourceTable, Collection<Long> sourceIds, List<Desired> rawDesired) {
         if (sourceIds.isEmpty()) {
             return;
         }
-        Map<String, MediaItemDO> existing = itemMapper.selectList(new LambdaQueryWrapper<MediaItemDO>()
-                        .eq(MediaItemDO::getTenantId, tenantId)
-                        .eq(MediaItemDO::getSourceTable, sourceTable)
-                        .in(MediaItemDO::getSourceId, sourceIds)).stream()
-                .collect(Collectors.toMap(i -> i.getSourceId() + "|" + i.getAssetKey(), i -> i, (x, y) -> x));
+        List<MediaItemDO> rows = itemMapper.selectList(new LambdaQueryWrapper<MediaItemDO>()
+                .eq(MediaItemDO::getTenantId, tenantId)
+                .eq(MediaItemDO::getSourceTable, sourceTable)
+                .in(MediaItemDO::getSourceId, sourceIds));
+        List<ModelRef> refs = new ArrayList<>();
+        rawDesired.forEach(d -> refs.add(new ModelRef(d.brand(), d.model())));
+        rows.forEach(i -> refs.add(new ModelRef(i.getBrand(), i.getModel())));
+        Map<String, ModelRef> canonical = mediaKeys.canonicalAll(refs);
+        Map<String, Desired> byKey = new LinkedHashMap<>();
+        for (Desired d : rawDesired) {
+            ModelRef c = canonical.get(key(d.brand(), d.model()));
+            byKey.putIfAbsent(d.sourceId() + "|" + c.assetKey(),
+                    new Desired(d.sourceId(), c.assetKey(), c.brand(), c.model(), d.category(), d.kind()));
+        }
+        List<Desired> desired = new ArrayList<>(byKey.values());
+        Map<String, MediaItemDO> existing = new HashMap<>();
+        rows.stream().filter(i -> i.getAssetKey().equals(canonical.get(key(i.getBrand(), i.getModel())).assetKey()))
+                .forEach(i -> existing.putIfAbsent(i.getSourceId() + "|" + i.getAssetKey(), i));
+        for (MediaItemDO i : rows) {
+            ModelRef c = canonical.get(key(i.getBrand(), i.getModel()));
+            if (i.getAssetKey().equals(c.assetKey())) {
+                continue;
+            }
+            String k = i.getSourceId() + "|" + c.assetKey();
+            if (existing.containsKey(k)) {
+                existing.putIfAbsent(i.getSourceId() + "|" + i.getAssetKey(), i);
+                continue;
+            }
+            MediaItemDO upd = new MediaItemDO();
+            upd.setId(i.getId());
+            upd.setAssetKey(c.assetKey());
+            upd.setBrand(c.brand());
+            upd.setModel(c.model());
+            itemMapper.updateById(upd);
+            i.setAssetKey(c.assetKey());
+            i.setBrand(c.brand());
+            i.setModel(c.model());
+            existing.put(k, i);
+        }
         Set<String> wanted = new HashSet<>();
         for (Desired d : desired) {
             String k = d.sourceId() + "|" + d.assetKey();

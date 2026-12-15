@@ -23,6 +23,10 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
     private long a;
     private long b;
     private long site;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.media.support.MediaRekey rekey;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.media.support.MediaKeys keys;
 
     @BeforeEach
     void seed() {
@@ -154,6 +158,41 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
 
         // 已并入的商品不能再合并
         assertEquals("只有已建档的商品可以合并到其他商品", fail(merge("再并一次")).path("message").asText());
+    }
+
+    private void mediaRow(int tenant, String model, long sourceId) {
+        jdbc.update("insert into media_item (tenant_id, asset_key, brand, model, source_table, source_id) values (?, ?, 'MRGBrand', ?, 'biz_attachment', ?)",
+                tenant, MediaIndexer.key("MRGBrand", model), model, sourceId);
+    }
+
+    private int alive(String model) {
+        return jdbc.queryForObject("select count(*) from media_item where asset_key = ? and deleted_at is null", Integer.class,
+                MediaIndexer.key("MRGBrand", model));
+    }
+
+    /** BUS-125：同一商品的不同写法归成一个型号；合并后原商品各种写法的素材都改归保留的型号，同一份素材两边都有时不撞唯一键 */
+    @Test
+    void media_variantsRekeyed_andMergeMovesAllVariantsWithoutConflict() throws Exception {
+        mediaRow(9, "MRGB-1", 901);
+        mediaRow(9, "mrgb 1", 902);
+        mediaRow(9, "MRGB 1", 901);
+        mediaRow(9, "MRGA-1", 901);
+        mediaRow(9, "MRGX-9", 903);
+
+        rekey.rekeyAll();
+        assertEquals(2, alive("MRGB-1"), "MRGB-1 的几种写法归成一个型号，同一份素材只留一行");
+        assertEquals(0, alive("mrgb 1"));
+        assertEquals(1, alive("MRGX-9"), "对应不上商品的保留原文");
+        assertEquals("MRGB-1", jdbc.queryForObject("select model from media_item where source_id = 902 and deleted_at is null", String.class));
+        assertEquals(0, rekey.rekeyAll(), "重复执行无副作用");
+
+        ok(merge("同型号重复建档"));
+        assertEquals(0, alive("MRGB-1"));
+        assertEquals(2, alive("MRGA-1"), "并入后素材都归保留的型号，901 两边都有只留一行");
+        assertEquals(1, jdbc.queryForObject("select count(*) from media_item where tenant_id = 9 and source_id = 901 and deleted_at is null", Integer.class));
+
+        // 合并之后，单据上还写着原商品型号的新素材也直接归到保留的型号
+        assertEquals(MediaIndexer.key("MRGBrand", "MRGA-1"), keys.key("mrgbrand", "MRGB 1"));
     }
 
     @Test

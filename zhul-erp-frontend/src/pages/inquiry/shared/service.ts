@@ -1318,6 +1318,9 @@ export const priceHistoryApi = {
     noStock?: boolean;
     /** 一级品类（含细分） */
     categoryId?: number;
+    /** 询盘客户、负责人：无货分析点客户 / 业务员跳过来 */
+    customerId?: number;
+    ownerId?: number;
     dateFrom?: string;
     dateTo?: string;
     page: number;

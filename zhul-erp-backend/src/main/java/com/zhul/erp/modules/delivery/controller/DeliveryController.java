@@ -6,6 +6,8 @@ import com.zhul.erp.modules.delivery.dto.ArrivalDetailVO;
 import com.zhul.erp.modules.delivery.dto.ArrivalExportRequest;
 import com.zhul.erp.modules.delivery.dto.ArrivalRowVO;
 import com.zhul.erp.modules.delivery.dto.DeliveryQuery;
+import com.zhul.erp.modules.delivery.dto.DocPhotoRequest;
+import com.zhul.erp.modules.delivery.dto.PhotoCandidatesVO;
 import com.zhul.erp.modules.delivery.dto.ExportRecordVO;
 import com.zhul.erp.modules.delivery.dto.PackingPhotoRequest;
 import com.zhul.erp.modules.delivery.dto.ShipRowVO;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -75,6 +78,35 @@ public class DeliveryController {
     @PreAuthorize(EXPORT)
     public Result<ExportRecordVO> exportShipping(@PathVariable Long outboundId) {
         return Result.ok(docs.exportShipping(outboundId));
+    }
+
+    /** 到货清单一个型号的选图弹窗（openspec feedback-1215） */
+    @GetMapping("/arrivals/{soId}/items/{soItemId}/photo-candidates")
+    @PreAuthorize(EXPORT)
+    public Result<PhotoCandidatesVO> arrivalPhotoCandidates(@PathVariable Long soId, @PathVariable Long soItemId) {
+        return Result.ok(service.arrivalPhotoCandidates(soId, soItemId));
+    }
+
+    /** 保存到货清单一个型号选的照片，或恢复自动 */
+    @PutMapping("/arrivals/{soId}/items/{soItemId}/photos")
+    @PreAuthorize(EXPORT)
+    public Result<ArrivalDetailVO> saveArrivalPhotos(@PathVariable Long soId, @PathVariable Long soItemId,
+                                                     @Valid @RequestBody DocPhotoRequest req) {
+        return Result.ok(service.saveArrivalPhotos(soId, soItemId, req));
+    }
+
+    @GetMapping("/shipments/{outboundId}/items/{soItemId}/photo-candidates")
+    @PreAuthorize(EXPORT)
+    public Result<PhotoCandidatesVO> shippingPhotoCandidates(@PathVariable Long outboundId, @PathVariable Long soItemId) {
+        return Result.ok(service.shippingPhotoCandidates(outboundId, soItemId));
+    }
+
+    /** 保存发货清单型号汇总一行附的商品图（refs 为空即不附） */
+    @PutMapping("/shipments/{outboundId}/items/{soItemId}/photos")
+    @PreAuthorize(EXPORT)
+    public Result<ShippingDetailVO> saveShippingPhotos(@PathVariable Long outboundId, @PathVariable Long soItemId,
+                                                       @Valid @RequestBody DocPhotoRequest req) {
+        return Result.ok(service.saveShippingPhotos(outboundId, soItemId, req));
     }
 
     /** 添加箱照、合照，或把照片改归到另一箱 / 未归箱 */

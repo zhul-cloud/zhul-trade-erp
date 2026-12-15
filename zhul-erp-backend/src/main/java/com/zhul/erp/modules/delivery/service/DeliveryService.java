@@ -13,6 +13,8 @@ import com.zhul.erp.modules.delivery.dto.ArrivalLineVO;
 import com.zhul.erp.modules.delivery.dto.ArrivalRowVO;
 import com.zhul.erp.modules.delivery.dto.BoxVO;
 import com.zhul.erp.modules.delivery.dto.DeliveryQuery;
+import com.zhul.erp.modules.delivery.dto.DocPhotoRequest;
+import com.zhul.erp.modules.delivery.dto.PhotoCandidatesVO;
 import com.zhul.erp.modules.delivery.dto.PhotoVO;
 import com.zhul.erp.modules.delivery.dto.ShipItemVO;
 import com.zhul.erp.modules.delivery.dto.ShipRowVO;
@@ -67,6 +69,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -91,6 +94,8 @@ public class DeliveryService {
     private static final BigDecimal CM3_PER_M3 = new BigDecimal("1000000");
 
     private final DataScopeResolver dataScopeResolver;
+    private final DocPhotos docPhotos;
+    private final com.zhul.erp.modules.media.support.MediaKeys mediaKeys;
     private final SalesOrderMapper orderMapper;
     private final SalesOrderItemMapper itemMapper;
     private final ProformaInvoiceMapper piMapper;
@@ -272,7 +277,7 @@ public class DeliveryService {
             }
             lines.add(l);
         }
-        fillArrivalPhotos(lines, own);
+        fillArrivalPhotos(o.getId(), lines, own);
         return lines;
     }
 
@@ -280,9 +285,14 @@ public class DeliveryService {
      * 已到或部分到货的型号附照片：这一行的有效采购入库单上标了这个型号、可发客户的验货图片中最新的 3 张；
      * 没有时用这个型号可发客户的营销实拍前 3 张（决策 5）
      */
-    private void fillArrivalPhotos(List<ArrivalLineVO> lines, List<SalesOrderItemDO> own) {
+    private void fillArrivalPhotos(Long soId, List<ArrivalLineVO> lines, List<SalesOrderItemDO> own) {
         List<ArrivalLineVO> withGoods = lines.stream().filter(l -> l.getArrived() > 0).toList();
-        lines.forEach(l -> l.setPhotos(List.of()));
+        lines.forEach(l -> {
+            l.setPhotos(List.of());
+            l.setAutoRefs(List.of());
+            l.setPhotoMode(DeliveryConstants.PHOTO_AUTO);
+            l.setPhotoUnavailable(0);
+        });
         if (withGoods.isEmpty()) {
             return;
         }
@@ -324,16 +334,19 @@ public class DeliveryService {
                             .orderByDesc(MediaItemDO::getSourceId))
                     .forEach(m -> inspection.computeIfAbsent(m.getAssetKey(), k -> new ArrayList<>()).add(m));
         }
+        // 型号行 → 自动带的素材 ID（同一个文件只取一次）
         Map<Long, List<Long>> chosen = new LinkedHashMap<>();
         Map<Long, String> source = new HashMap<>();
         List<String> needMarketing = new ArrayList<>();
+        // 素材按规范型号归并（BUS-125）：订单上的写法与素材库不同也能对上
+        Map<String, MediaIndexer.ModelRef> canonical = mediaKeys.canonicalAll(withGoods.stream()
+                .map(l -> byId.get(l.getSoItemId())).map(i -> new MediaIndexer.ModelRef(i.getBrand(), i.getModel())).toList());
         for (ArrivalLineVO l : withGoods) {
             SalesOrderItemDO i = byId.get(l.getSoItemId());
-            String key = MediaIndexer.key(i.getBrand(), i.getModel());
+            String key = canonical.get(MediaIndexer.key(i.getBrand(), i.getModel())).assetKey();
             Set<Long> receipts = receiptsByItem.getOrDefault(l.getSoItemId(), Set.of());
-            List<Long> ids = inspection.getOrDefault(key, List.of()).stream()
-                    .filter(m -> receipts.contains(attachmentReceipt.get(m.getSourceId())))
-                    .map(MediaItemDO::getSourceId).distinct().limit(MAX_PHOTOS).toList();
+            List<Long> ids = distinctFiles(inspection.getOrDefault(key, List.of()).stream()
+                    .filter(m -> receipts.contains(attachmentReceipt.get(m.getSourceId()))).toList());
             if (!ids.isEmpty()) {
                 chosen.put(l.getSoItemId(), ids);
                 source.put(l.getSoItemId(), "验货");
@@ -342,7 +355,7 @@ public class DeliveryService {
             }
         }
         if (!needMarketing.isEmpty()) {
-            Map<String, List<Long>> marketing = new HashMap<>();
+            Map<String, List<MediaItemDO>> marketing = new HashMap<>();
             mediaMapper.selectList(new LambdaQueryWrapper<MediaItemDO>()
                             .eq(MediaItemDO::getTenantId, tenant)
                             .in(MediaItemDO::getAssetKey, needMarketing)
@@ -352,16 +365,12 @@ public class DeliveryService {
                             .eq(MediaItemDO::getKind, AttachmentService.IMAGE)
                             .isNull(MediaItemDO::getDeletedAt)
                             .orderByAsc(MediaItemDO::getId))
-                    .forEach(m -> {
-                        List<Long> list = marketing.computeIfAbsent(m.getAssetKey(), k -> new ArrayList<>());
-                        if (list.size() < MAX_PHOTOS && !list.contains(m.getSourceId())) {
-                            list.add(m.getSourceId());
-                        }
-                    });
+                    .forEach(m -> marketing.computeIfAbsent(m.getAssetKey(), k -> new ArrayList<>()).add(m));
             for (ArrivalLineVO l : withGoods) {
                 if (!chosen.containsKey(l.getSoItemId())) {
                     SalesOrderItemDO i = byId.get(l.getSoItemId());
-                    List<Long> ids = marketing.getOrDefault(MediaIndexer.key(i.getBrand(), i.getModel()), List.of());
+                    String key = canonical.get(MediaIndexer.key(i.getBrand(), i.getModel())).assetKey();
+                    List<Long> ids = distinctFiles(marketing.getOrDefault(key, List.of()));
                     if (!ids.isEmpty()) {
                         chosen.put(l.getSoItemId(), ids);
                         source.put(l.getSoItemId(), "营销实拍");
@@ -369,11 +378,31 @@ public class DeliveryService {
                 }
             }
         }
-        Map<Long, PhotoVO> photos = photos(chosen.values().stream().flatMap(List::stream).toList());
+        // 业务员选过的型号用选的（openspec feedback-1215）
+        Map<Long, List<String>> picks = docPhotos.picks(DeliveryConstants.DOC_ARRIVAL, soId);
+        Set<String> refs = new LinkedHashSet<>();
         for (ArrivalLineVO l : withGoods) {
-            l.setPhotos(chosen.getOrDefault(l.getSoItemId(), List.of()).stream().map(photos::get).filter(Objects::nonNull).toList());
-            l.setPhotoSource(l.getPhotos().isEmpty() ? null : source.get(l.getSoItemId()));
+            l.setAutoRefs(chosen.getOrDefault(l.getSoItemId(), List.of()).stream().map(DocPhotos::media).toList());
+            refs.addAll(picks.getOrDefault(l.getSoItemId(), l.getAutoRefs()));
         }
+        var resolved = docPhotos.resolve(refs);
+        for (ArrivalLineVO l : withGoods) {
+            List<String> pick = picks.get(l.getSoItemId());
+            DocPhotos.Picked p = docPhotos.photos(pick != null ? pick : l.getAutoRefs(), resolved);
+            l.setPhotos(p.photos());
+            if (pick != null) {
+                l.setPhotoMode(DeliveryConstants.PHOTO_MANUAL);
+                l.setPhotoUnavailable(p.unavailable());
+            } else {
+                l.setPhotoSource(l.getPhotos().isEmpty() ? null : source.get(l.getSoItemId()));
+            }
+        }
+    }
+
+    /** 素材按文件去重（同一附件可能登记成多条素材），取前 MAX_PHOTOS 张的素材 ID */
+    private static List<Long> distinctFiles(List<MediaItemDO> items) {
+        Set<Long> files = new HashSet<>();
+        return items.stream().filter(m -> files.add(m.getSourceId())).limit(MAX_PHOTOS).map(MediaItemDO::getId).toList();
     }
 
     // ================================================================ 发货
@@ -565,6 +594,7 @@ public class DeliveryService {
         vo.setGroupPhotos(photos.group());
         vo.setUnassigned(photos.unassigned());
         vo.setItems(shipItems(group, obItems, soItems, orders));
+        fillProductPhotos(anchor.getId(), vo.getItems());
         vo.setExports(exports.records(DeliveryConstants.DOC_SHIPPING, anchor.getId()));
         return vo;
     }
@@ -611,6 +641,82 @@ public class DeliveryService {
             out.add(x);
         }
         return out;
+    }
+
+    // ================================================================ 清单照片可选（openspec feedback-1215）
+
+    /** 到货清单一个型号的选图弹窗：当前照片与素材库里可选的图片（只有已到货的型号能选） */
+    public PhotoCandidatesVO arrivalPhotoCandidates(Long soId, Long soItemId) {
+        ArrivalLineVO l = arrivedLine(soId, soItemId);
+        PhotoCandidatesVO vo = new PhotoCandidatesVO();
+        vo.setSelected(l.getPhotos());
+        vo.setMode(l.getPhotoMode());
+        vo.setUnavailable(l.getPhotoUnavailable());
+        vo.setGroups(docPhotos.candidates(l.getBrand(), l.getModel(), l.getAutoRefs()));
+        return vo;
+    }
+
+    public ArrivalDetailVO saveArrivalPhotos(Long soId, Long soItemId, DocPhotoRequest req) {
+        ArrivalLineVO l = arrivedLine(soId, soItemId);
+        docPhotos.save(DeliveryConstants.DOC_ARRIVAL, soId, soItemId, req.isAuto() ? null : nn(req.getRefs()), l.getBrand(), l.getModel());
+        return arrival(soId);
+    }
+
+    private ArrivalLineVO arrivedLine(Long soId, Long soItemId) {
+        SalesOrderDO o = visibleOrder(soId);
+        ArrivalLineVO l = arrivalLines(o, orderItems(soId)).stream().filter(x -> Objects.equals(x.getSoItemId(), soItemId))
+                .findFirst().orElseThrow(() -> new BizException("型号不在这张订单的到货清单里，请刷新后重试"));
+        if (l.getArrived() <= 0) {
+            throw new BizException("这个型号还没到货，到货后才能选照片");
+        }
+        return l;
+    }
+
+    /** 发货清单型号汇总一行的选图弹窗 */
+    public PhotoCandidatesVO shippingPhotoCandidates(Long outboundId, Long soItemId) {
+        ShippingDetailVO d = shipping(outboundId);
+        ShipItemVO i = shipItem(d, soItemId);
+        PhotoCandidatesVO vo = new PhotoCandidatesVO();
+        vo.setSelected(i.getPhotos());
+        vo.setMode(docPhotos.picks(DeliveryConstants.DOC_SHIPPING, d.getAnchorId()).containsKey(soItemId)
+                ? DeliveryConstants.PHOTO_MANUAL : DeliveryConstants.PHOTO_AUTO);
+        vo.setUnavailable(i.getPhotoUnavailable());
+        vo.setGroups(docPhotos.candidates(i.getBrand(), i.getModel(), List.of()));
+        return vo;
+    }
+
+    public ShippingDetailVO saveShippingPhotos(Long outboundId, Long soItemId, DocPhotoRequest req) {
+        ShippingDetailVO d = shipping(outboundId);
+        ShipItemVO i = shipItem(d, soItemId);
+        docPhotos.save(DeliveryConstants.DOC_SHIPPING, d.getAnchorId(), soItemId, req.isAuto() ? null : nn(req.getRefs()),
+                i.getBrand(), i.getModel());
+        return shipping(outboundId);
+    }
+
+    private static ShipItemVO shipItem(ShippingDetailVO d, Long soItemId) {
+        return d.getItems().stream().filter(x -> Objects.equals(x.getSoItemId(), soItemId)).findFirst()
+                .orElseThrow(() -> new BizException("型号不在这张发货清单里，请刷新后重试"));
+    }
+
+    private static List<String> nn(List<String> refs) {
+        return refs == null ? List.of() : refs;
+    }
+
+    /** 型号汇总里业务员附的商品图（openspec feedback-1215） */
+    private void fillProductPhotos(Long anchorId, List<ShipItemVO> items) {
+        Map<Long, List<String>> picks = docPhotos.picks(DeliveryConstants.DOC_SHIPPING, anchorId);
+        if (picks.isEmpty()) {
+            return;
+        }
+        var resolved = docPhotos.resolve(picks.values().stream().flatMap(List::stream).toList());
+        for (ShipItemVO i : items) {
+            List<String> pick = picks.get(i.getSoItemId());
+            if (pick != null) {
+                DocPhotos.Picked p = docPhotos.photos(pick, resolved);
+                i.setPhotos(p.photos());
+                i.setPhotoUnavailable(p.unavailable());
+            }
+        }
     }
 
     // ================================================================ 公共
@@ -665,26 +771,6 @@ public class DeliveryService {
 
     public List<SalesOrderItemDO> orderItems(Long soId) {
         return itemsByOrder(List.of(soId)).getOrDefault(soId, List.of());
-    }
-
-    /** 附件 ID → 照片（链接按调用方已校验的订单数据范围签发） */
-    Map<Long, PhotoVO> photos(Collection<Long> attachmentIds) {
-        List<Long> ids = attachmentIds.stream().filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, PhotoVO> out = new HashMap<>();
-        for (BizAttachmentDO a : attachmentMapper.selectBatchIds(ids)) {
-            if (a.getDeletedAt() != null || !Objects.equals(a.getTenantId(), PiStore.tenantId())) {
-                continue;
-            }
-            PhotoVO p = new PhotoVO();
-            p.setAttachmentId(a.getId());
-            p.setFileName(a.getFileName());
-            p.setUrl(attachments.link(a, false).url());
-            out.put(a.getId(), p);
-        }
-        return out;
     }
 
     private Map<Long, List<SalesOrderItemDO>> itemsByOrder(Collection<Long> soIds) {

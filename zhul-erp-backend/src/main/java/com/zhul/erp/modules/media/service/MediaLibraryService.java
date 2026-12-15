@@ -100,6 +100,7 @@ public class MediaLibraryService {
     private final InquiryLookups lookups;
     private final CurrentUserResolver currentUser;
     private final PermissionChecker perm;
+    private final com.zhul.erp.modules.media.support.MediaKeys mediaKeys;
 
     // ================================================================ 型号列表
 
@@ -175,7 +176,7 @@ public class MediaLibraryService {
     public MediaDetailVO detail(String brand, String model) {
         requireModel(brand, model);
         int tenant = PiStore.tenantId();
-        String key = MediaIndexer.key(brand, model);
+        String key = mediaKeys.key(brand, model);
         List<MediaItemDO> rows = itemMapper.selectList(new LambdaQueryWrapper<MediaItemDO>()
                 .eq(MediaItemDO::getTenantId, tenant)
                 .eq(MediaItemDO::getAssetKey, key)
@@ -397,7 +398,7 @@ public class MediaLibraryService {
         if (!Objects.equals(productId, p.getId())) {
             throw new BizException("素材不存在");
         }
-        String key = MediaIndexer.key(ref.getBrand(), ref.getModel());
+        String key = mediaKeys.key(ref.getBrand(), ref.getModel());
         MediaItemDO existing = itemMapper.selectOne(new LambdaQueryWrapper<MediaItemDO>()
                 .eq(MediaItemDO::getTenantId, tenant)
                 .eq(MediaItemDO::getSourceTable, ref.getOfficialTable())
@@ -410,9 +411,10 @@ public class MediaLibraryService {
         MediaCategory c = doc ? MediaCategory.PRODUCT_DOCUMENT : MediaCategory.OFFICIAL_IMAGE;
         MediaItemDO i = new MediaItemDO();
         i.setTenantId(tenant);
+        MediaIndexer.ModelRef canon = mediaKeys.canonical(ref.getBrand(), ref.getModel());
         i.setAssetKey(key);
-        i.setBrand(ref.getBrand().trim());
-        i.setModel(ref.getModel().trim());
+        i.setBrand(canon.brand());
+        i.setModel(canon.model());
         i.setCategory(c.code());
         i.setKind(doc ? 3 : Optional.ofNullable(productMediaMapper.selectById(ref.getOfficialId())).map(ProductMediaDO::getMediaType).orElse(1));
         i.setSourceTable(ref.getOfficialTable());
@@ -539,7 +541,7 @@ public class MediaLibraryService {
     public List<ReusableImage> reusableImages(String brand, String model) {
         List<MediaItemDO> items = itemMapper.selectList(new LambdaQueryWrapper<MediaItemDO>()
                 .eq(MediaItemDO::getTenantId, PiStore.tenantId())
-                .eq(MediaItemDO::getAssetKey, MediaIndexer.key(brand, model))
+                .eq(MediaItemDO::getAssetKey, mediaKeys.key(brand, model))
                 .eq(MediaItemDO::getKind, 1)
                 .in(MediaItemDO::getCategory, SHOOT_REUSABLE)
                 .in(MediaItemDO::getSourceTable, List.of(MediaCategory.BIZ_ATTACHMENT, MediaCategory.PRODUCT_MEDIA))
@@ -573,7 +575,7 @@ public class MediaLibraryService {
     public BizAttachmentDO reusableFile(Long itemId, String brand, String model) {
         MediaItemDO i = itemId == null ? null : itemMapper.selectById(itemId);
         BizAttachmentDO f = i == null || i.getDeletedAt() != null || !Objects.equals(i.getTenantId(), PiStore.tenantId())
-                || !MediaIndexer.key(brand, model).equals(i.getAssetKey()) || !Objects.equals(i.getKind(), 1)
+                || !mediaKeys.key(brand, model).equals(i.getAssetKey()) || !Objects.equals(i.getKind(), 1)
                 || !SHOOT_REUSABLE.contains(i.getCategory()) ? null : shareable(i);
         if (f == null) {
             throw new BizException("图片不存在或不能引用，请刷新后再选");
@@ -613,7 +615,7 @@ public class MediaLibraryService {
     public MediaItemVO uploadNetwork(String brand, String model, String note, MultipartFile file) {
         requireModel(brand, model);
         int tenant = PiStore.tenantId();
-        String key = MediaIndexer.key(brand, model);
+        String key = mediaKeys.key(brand, model);
         long count = itemMapper.selectCount(new LambdaQueryWrapper<MediaItemDO>()
                 .eq(MediaItemDO::getTenantId, tenant)
                 .eq(MediaItemDO::getAssetKey, key)
@@ -629,9 +631,10 @@ public class MediaLibraryService {
         AttachmentVO a = attachments.uploadForModel(AttachmentService.NETWORK, brand.trim(), model.trim(), file);
         MediaItemDO i = new MediaItemDO();
         i.setTenantId(tenant);
+        MediaIndexer.ModelRef c = mediaKeys.canonical(brand, model);
         i.setAssetKey(key);
-        i.setBrand(brand.trim());
-        i.setModel(model.trim());
+        i.setBrand(c.brand());
+        i.setModel(c.model());
         i.setCategory(MediaCategory.NETWORK_IMAGE.code());
         i.setKind(1);
         i.setSourceTable(MediaCategory.BIZ_ATTACHMENT);

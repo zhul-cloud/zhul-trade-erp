@@ -56,6 +56,8 @@ public class PriceHistoryServiceImpl implements PriceHistoryService {
     private final ProductOrderCodes orderCodes;
     private final com.zhul.erp.modules.inquiry.support.QuoteDicts quoteDicts;
     private final com.zhul.erp.modules.inquiry.support.InquiryCategories inquiryCategories;
+    private final com.zhul.erp.modules.inquiry.customerinquiry.repository.CustomerInquiryMapper customerInquiryMapper;
+    private final com.zhul.erp.modules.inquiry.support.CurrentUserResolver currentUser;
 
     @Override
     public PriceMatchVO match(String brand, String model) {
@@ -139,6 +141,23 @@ public class PriceHistoryServiceImpl implements PriceHistoryService {
                             }))
                     .stream().map(InquiryItemDO::getId).toList();
             w.in("inquiry_item_id", itemIds.isEmpty() ? List.of(-1L) : itemIds);
+        }
+        if (q.getCustomerId() != null || q.getOwnerId() != null) {
+            if (lookups.isPartTime(currentUser.resolve()) && q.getCustomerId() != null) {
+                // 兼职采购看不到客户，不能按客户反推
+                w.eq("id", -1L);
+            } else {
+                List<Long> inquiries = customerInquiryMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO>()
+                                .select(com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getId)
+                                .eq(q.getCustomerId() != null, com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getCustomerId, q.getCustomerId())
+                                .eq(q.getOwnerId() != null, com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getOwnerId, q.getOwnerId())
+                                .isNull(com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getDeletedAt))
+                        .stream().map(com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getId).toList();
+                List<Long> itemIds = inquiries.isEmpty() ? List.of() : itemMapper.selectList(new LambdaQueryWrapper<InquiryItemDO>()
+                                .select(InquiryItemDO::getId).in(InquiryItemDO::getCustomerInquiryId, inquiries))
+                        .stream().map(InquiryItemDO::getId).toList();
+                w.in("inquiry_item_id", itemIds.isEmpty() ? List.of(-1L) : itemIds);
+            }
         }
         // 没有货源权限时忽略渠道筛选，避免通过筛选结果反推货源
         if (q.getChannel() != null && perm.has(InquiryConstants.PERM_SUPPLIER_VIEW)) {
