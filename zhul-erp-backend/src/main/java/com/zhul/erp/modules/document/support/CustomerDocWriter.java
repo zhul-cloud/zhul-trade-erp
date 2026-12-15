@@ -48,10 +48,17 @@ public final class CustomerDocWriter {
     /** 列宽（字符）：No. / Customer P/N / Model / Brand / 四个数量或日期列 */
     private static final int[] WIDTHS = {6, 21, 21, 12, 10, 12, 13, 12};
     private static final int COLS = WIDTHS.length;
-    private static final int IMAGE_MAX = 800;
+    /** 放进文件的照片最长边（像素）：两列大图在 A4 上约 9 cm 宽，1600 像素放大看铭牌也清楚 */
+    private static final int IMAGE_MAX = 1600;
+    private static final float JPEG_QUALITY = 0.9f;
     private static final int GRID_GAP = 10;
     private static final int GRID_PHOTO_H = 170;
     private static final int CARTON_PHOTO = 110;
+    /** 每个型号最多导出的照片张数，两列排成四宫格 */
+    public static final int PHOTOS_PER_MODEL = 4;
+    /** A4 纵向、左右边距各 0.5 英寸、上下 0.6 英寸（含页脚）后的可打印尺寸（磅） */
+    private static final float PRINT_W = (8.27f - 1.0f) * 72;
+    private static final float PRINT_H = (11.69f - 1.2f) * 72;
 
     private final XSSFWorkbook wb;
     private final XSSFSheet sheet;
@@ -70,6 +77,10 @@ public final class CustomerDocWriter {
     private final XSSFCellStyle totalNum;
     private final XSSFCellStyle tbc;
     private final XSSFCellStyle warnNum;
+    private final XSSFCellStyle modelTitle;
+    private final XSSFCellStyle modelSub;
+    private final XSSFCellStyle modelNo;
+    private final XSSFCellStyle rule;
     private int r;
 
     /** 页头占位符的值：单号、日期、客户、PI 号、业务员；发货清单另有 ship（到货清单为 null） */
@@ -102,8 +113,11 @@ public final class CustomerDocWriter {
     public record ArrivalRow(int no, String partNo, String model, String brand, int ordered, int received, int pending, String ready) {
     }
 
-    /** 一个型号的照片（照片引用：a+附件 ID、m+素材 ID、p+商品图片 ID，由调用方的 images 读取） */
-    public record PhotoRow(int no, String partNo, String model, List<String> photoIds) {
+    /**
+     * 一个型号的照片（照片引用：a+附件 ID、m+素材 ID、p+商品图片 ID，由调用方的 images 读取）；
+     * qty 为数量说明，如 Received 10 pcs、This shipment 3 pcs
+     */
+    public record PhotoRow(int no, String partNo, String model, String brand, String qty, List<String> photoIds) {
     }
 
     public record ArrivalDoc(Header header, String summary, List<ArrivalRow> received, List<ArrivalRow> pending,
@@ -186,6 +200,17 @@ public final class CustomerDocWriter {
         warnNum = wb.createCellStyle();
         warnNum.cloneStyleFrom(tbc);
         warnNum.setAlignment(HorizontalAlignment.RIGHT);
+        // 照片段每个型号的标题：上方一条通栏细线分隔各型号，型号大字，下一行品牌 · 客户料号 · 数量
+        // （LibreOffice 转 PDF 不认单元格缩进，不用左侧竖条，免得贴着文字）
+        modelTitle = style(font(16, true, IndexedColors.BLACK), false, false);
+        modelTitle.setVerticalAlignment(VerticalAlignment.BOTTOM);
+        modelSub = style(font(9, false, IndexedColors.GREY_80_PERCENT), false, false);
+        modelNo = style(font(9, false, IndexedColors.GREY_50_PERCENT), false, false);
+        modelNo.setAlignment(HorizontalAlignment.RIGHT);
+        modelNo.setVerticalAlignment(VerticalAlignment.BOTTOM);
+        rule = wb.createCellStyle();
+        rule.setBorderTop(BorderStyle.THIN);
+        rule.setTopBorderColor(IndexedColors.GREY_25_PERCENT.getIndex());
     }
 
     // ================================================================ 到货清单
@@ -213,9 +238,7 @@ public final class CustomerDocWriter {
         w.totalRow(new Object[]{"", "Total", "", "", all.stream().mapToInt(ArrivalRow::ordered).sum(),
                 all.stream().mapToInt(ArrivalRow::received).sum(), all.stream().mapToInt(ArrivalRow::pending).sum(), ""});
         if (d.photos().stream().anyMatch(p -> !p.photoIds().isEmpty())) {
-            w.gap();
-            w.line("PHOTOS OF RECEIVED GOODS", w.section);
-            w.photoRows(d.photos());
+            w.photoRows("PHOTOS OF RECEIVED GOODS", d.photos());
         }
         w.gap();
         w.line("Est. Ready = estimated date the goods are ready at our warehouse; it may change. TBC = to be confirmed.", w.muted);
@@ -295,9 +318,7 @@ public final class CustomerDocWriter {
                 d.items().stream().mapToInt(ItemRow::thisQty).sum(), d.items().stream().mapToInt(ItemRow::toDate).sum(),
                 d.items().stream().mapToInt(ItemRow::remaining).sum()});
         if (d.productPhotos().stream().anyMatch(p -> !p.photoIds().isEmpty())) {
-            w.gap();
-            w.line("PRODUCT PHOTOS", w.section);
-            w.photoRows(d.productPhotos());
+            w.photoRows("PRODUCT PHOTOS", d.productPhotos());
         }
         if (!d.groupPhotoIds().isEmpty()) {
             w.gap();
@@ -337,20 +358,83 @@ public final class CustomerDocWriter {
         sheet.createRow(r++).setHeightInPoints(8);
     }
 
-    /** 一行最多 3 张照片，按页宽三等分，保持比例 */
-    /** 每个型号一行说明，下面每 3 张一行照片 */
-    private void photoRows(List<PhotoRow> rows) {
+    /**
+     * 每个型号一块：型号大字标题 + 品牌、客户料号、数量，下面两列大图（最多 4 张，四宫格）。
+     * 一块放不进当前页的剩余空间时从新的一页开始，型号标题不和照片分开；段落标题跟第一块一起分页。
+     */
+    private void photoRows(String heading, List<PhotoRow> rows) {
+        int cellW = (totalWidth() - GRID_GAP) / 2;
+        int cellH = cellW * 3 / 4;
+        float photoRowPt = cellH * 0.75f + GRID_GAP;
+        boolean first = true;
         for (PhotoRow p : rows) {
-            if (p.photoIds().isEmpty()) {
+            List<String> ids = p.photoIds().subList(0, Math.min(PHOTOS_PER_MODEL, p.photoIds().size()));
+            if (ids.isEmpty()) {
                 continue;
             }
-            line("No. " + p.no() + " · " + p.partNo() + (p.partNo().equals(p.model()) ? "" : " (" + p.model() + ")"), text);
-            for (int i = 0; i < p.photoIds().size(); i += 3) {
-                photoGrid(p.photoIds().subList(i, Math.min(i + 3, p.photoIds().size())));
+            float block = 6 + 24 + 15 + 6 + (ids.size() + 1) / 2 * photoRowPt;
+            if (first) {
+                keepTogether(8 + 20 + block);
+                gap();
+                line(heading, section);
+                first = false;
+            } else {
+                keepTogether(block);
+            }
+            XSSFRow line = sheet.createRow(r++);
+            line.setHeightInPoints(6);
+            for (int c = 0; c < COLS; c++) {
+                put(line, c, "", rule);
+            }
+            XSSFRow title = sheet.createRow(r++);
+            title.setHeightInPoints(24);
+            put(title, 0, p.model(), modelTitle);
+            put(title, 7, "No. " + p.no(), modelNo);
+            XSSFRow sub = sheet.createRow(r++);
+            sub.setHeightInPoints(15);
+            List<String> parts = new java.util.ArrayList<>();
+            if (!nz(p.brand()).isBlank()) {
+                parts.add(p.brand());
+            }
+            if (!nz(p.partNo()).isBlank() && !p.partNo().equals(p.model())) {
+                parts.add("Customer P/N " + p.partNo());
+            }
+            if (!nz(p.qty()).isBlank()) {
+                parts.add(p.qty());
+            }
+            put(sub, 0, String.join("  ·  ", parts), modelSub);
+            sheet.createRow(r++).setHeightInPoints(6);
+            for (int i = 0; i < ids.size(); i += 2) {
+                XSSFRow row = sheet.createRow(r++);
+                row.setHeightInPoints(photoRowPt);
+                for (int j = i; j < Math.min(i + 2, ids.size()); j++) {
+                    picture(ids.get(j), row.getRowNum(), (j - i) * (cellW + GRID_GAP), 0, cellW, cellH, true);
+                }
             }
         }
     }
 
+    /**
+     * 接下来 heightPt 磅的内容放不进当前页剩下的空间时，在上一行后分页。
+     * 打印按页宽缩放（fitWidth=1），可打印高度按同一比例换算成表格里的磅数；留 3% 余量抵消转换时的取整。
+     */
+    private void keepTogether(float heightPt) {
+        float scale = Math.min(1f, PRINT_W / (totalWidth() * 0.75f));
+        float pageH = PRINT_H / scale * 0.97f;
+        float used = 0;
+        int[] breaks = sheet.getRowBreaks();
+        int start = breaks.length == 0 ? 0 : breaks[breaks.length - 1] + 1;
+        for (int i = start; i < r; i++) {
+            XSSFRow row = sheet.getRow(i);
+            used += row == null ? sheet.getDefaultRowHeightInPoints() : row.getHeightInPoints();
+        }
+        used %= pageH;
+        if (used > 0 && used + heightPt > pageH && r > 0) {
+            sheet.setRowBreak(r - 1);
+        }
+    }
+
+    /** 一行最多 3 张照片，按页宽三等分，保持比例 */
     private void photoGrid(List<String> ids) {
         XSSFRow row = sheet.createRow(r++);
         row.setHeightInPoints(GRID_PHOTO_H * 0.75f + GRID_GAP);
@@ -437,7 +521,7 @@ public final class CustomerDocWriter {
             writer.setOutput(ios);
             ImageWriteParam p = writer.getDefaultWriteParam();
             p.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-            p.setCompressionQuality(0.85f);
+            p.setCompressionQuality(JPEG_QUALITY);
             writer.write(null, new IIOImage(img, null, null), p);
         } catch (IOException e) {
             throw new UncheckedIOException("图片压缩失败", e);

@@ -11,6 +11,7 @@ import com.zhul.erp.modules.delivery.dto.PhotoCandidatesVO;
 import com.zhul.erp.modules.delivery.dto.PhotoVO;
 import com.zhul.erp.modules.delivery.entity.DeliveryDocPhotoDO;
 import com.zhul.erp.modules.delivery.repository.DeliveryDocPhotoMapper;
+import com.zhul.erp.modules.document.support.CustomerDocWriter;
 import com.zhul.erp.modules.media.dto.MediaDetailVO;
 import com.zhul.erp.modules.media.dto.MediaItemVO;
 import com.zhul.erp.modules.media.entity.MediaItemDO;
@@ -50,7 +51,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DocPhotos {
 
-    public static final int MAX = 6;
+    public static final int MAX = CustomerDocWriter.PHOTOS_PER_MODEL;
     private static final int PER_GROUP = 30;
     private static final int IMAGE = 1;
 

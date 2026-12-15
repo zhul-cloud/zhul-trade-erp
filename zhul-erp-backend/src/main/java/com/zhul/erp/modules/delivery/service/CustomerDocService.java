@@ -142,7 +142,9 @@ public class CustomerDocService {
                     l.getQuantity(), l.getArrived(), l.getPending(), ready);
             (l.getPending() == 0 ? received : pending).add(row);
             if (l.getArrived() > 0 && !l.getPhotos().isEmpty()) {
-                photos.add(new CustomerDocWriter.PhotoRow(no, partNo, l.getModel(),
+                String qty = l.getPending() == 0 ? "Received " + l.getArrived() + " pcs"
+                        : "Received " + l.getArrived() + " of " + l.getQuantity() + " pcs";
+                photos.add(new CustomerDocWriter.PhotoRow(no, partNo, l.getModel(), nz(l.getBrand()), qty,
                         l.getPhotos().stream().map(PhotoVO::getRef).toList()));
             }
         }
@@ -245,7 +247,8 @@ public class CustomerDocService {
             rows.add(new CustomerDocWriter.ItemRow(++no, partNo, i.getModel(),
                     nz(i.getBrand()), i.getOrdered(), i.getThisQty(), i.getShippedToDate(), i.getRemaining()));
             if (!i.getPhotos().isEmpty()) {
-                productPhotos.add(new CustomerDocWriter.PhotoRow(no, partNo, i.getModel(), i.getPhotos().stream().map(PhotoVO::getRef).toList()));
+                productPhotos.add(new CustomerDocWriter.PhotoRow(no, partNo, i.getModel(), nz(i.getBrand()),
+                        "This shipment " + i.getThisQty() + " pcs", i.getPhotos().stream().map(PhotoVO::getRef).toList()));
             }
         }
         CustomerDocWriter.Ship ship = new CustomerDocWriter.Ship(blank(d.getCarrier()) ? TBA : d.getCarrier(),
