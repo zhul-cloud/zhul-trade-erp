@@ -73,7 +73,7 @@ class InquiryIntakeContractTest extends InquiryContractSupport {
                 call(json(post(INQ), "{\"customerId\":" + c + ",\"source\":99,\"rawContent\":\"x\"}"), admin)
                         .path("message").asText());
         JsonNode channels = ok(call(get("/api/v1/system/dict-items").param("dictType", "crm_source_channel"), admin));
-        assertEquals(8, channels.size(), "来源渠道字典与商机、客户共用 8 项");
+        assertEquals(9, channels.size(), "来源渠道字典与商机、客户共用 9 项（含中国制造网 RFQ）");
         assertEquals("阿里巴巴国际站", channels.path(0).path("itemName").asText());
         JsonNode fake = call(multipart(INQ + "/attachments").file(new MockMultipartFile("file", "rfq.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "MZ\u0090\u0000fake exe".getBytes(StandardCharsets.ISO_8859_1))), admin);
