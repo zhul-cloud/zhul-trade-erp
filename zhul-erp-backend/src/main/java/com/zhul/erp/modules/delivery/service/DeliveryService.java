@@ -90,7 +90,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DeliveryService {
 
-    private static final int MAX_PHOTOS = 3;
+    private static final int MAX_PHOTOS = DocPhotos.MAX;
     private static final BigDecimal CM3_PER_M3 = new BigDecimal("1000000");
 
     private final DataScopeResolver dataScopeResolver;

@@ -9,6 +9,7 @@ import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
 import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFRichTextString;
+import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFPicture;
 import org.apache.poi.xssf.usermodel.XSSFShape;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
@@ -96,19 +97,46 @@ class CustomerDocWriterTest {
         }
     }
 
-    /** 型号汇总附的商品图在 Item Summary 后单列一段，每 3 张一行（openspec feedback-1215） */
+    /** 型号汇总附的商品图在 Item Summary 后单列一段：型号大字标题 + 品牌、客户料号、数量，两列大图，最多 4 张 */
     @Test
     void shipping_productPhotosAfterItemSummary() throws IOException {
         CustomerDocWriter.ShippingDoc s = SampleData.shippingList();
         CustomerDocWriter.ShippingDoc d = new CustomerDocWriter.ShippingDoc(s.header(), s.summary(), s.cartons(), s.items(), List.of(),
-                List.of(new CustomerDocWriter.PhotoRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", List.of("m1", "m2", "m3", "p4"))));
+                List.of(new CustomerDocWriter.PhotoRow(1, "CPU1214C", "6ES7214-1AG40-0XB0", "Siemens", "This shipment 10 pcs",
+                        List.of("m1", "m2", "m3", "p4", "m5", "m6"))));
         byte[] img = png();
         byte[] out = CustomerDocWriter.shipping(d, builtin("shipping-list-v1.xlsx"), id -> img);
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
             List<String> t = texts(wb.getSheetAt(0));
             assertTrue(t.indexOf("PRODUCT PHOTOS") > t.indexOf("ITEM SUMMARY"), t.toString());
-            assertTrue(t.contains("No. 1 · CPU1214C (6ES7214-1AG40-0XB0)"), t.toString());
-            assertEquals(4, wb.getAllPictures().size(), "4 张都放进去");
+            assertTrue(t.contains("6ES7214-1AG40-0XB0"), t.toString());
+            assertTrue(t.contains("Siemens  ·  Customer P/N CPU1214C  ·  This shipment 10 pcs"), t.toString());
+            assertTrue(t.contains("No. 1"), t.toString());
+            assertEquals(4, wb.getAllPictures().size(), "以前选过 6 张的只导出前 4 张");
+        }
+    }
+
+    /** 每个型号一块，放不下当前页剩余空间就从新的一页开始，标题不和照片分开 */
+    @Test
+    void arrival_photoBlocksNotSplitAcrossPages() throws IOException {
+        CustomerDocWriter.ArrivalDoc a = SampleData.arrivalList();
+        List<CustomerDocWriter.PhotoRow> photos = new java.util.ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            photos.add(new CustomerDocWriter.PhotoRow(i, "P" + i, "M" + i, "Omron", "Received 10 pcs", List.of("m1", "m2", "m3", "m4")));
+        }
+        CustomerDocWriter.ArrivalDoc d = new CustomerDocWriter.ArrivalDoc(a.header(), a.summary(), a.received(), a.pending(), photos);
+        byte[] img = png();
+        byte[] out = CustomerDocWriter.arrival(d, builtin("arrival-list-v1.xlsx"), id -> img);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            XSSFSheet sh = wb.getSheetAt(0);
+            int[] breaks = sh.getRowBreaks();
+            assertTrue(breaks.length >= 1, "三块四宫格放不进一页，要分页");
+            for (int b : breaks) {
+                XSSFRow title = sh.getRow(b + 2);
+                String v = title == null || title.getCell(0) == null ? "" : title.getCell(0).getStringCellValue();
+                assertTrue(v.startsWith("M") || v.equals("PHOTOS OF RECEIVED GOODS"),
+                        "分页后紧接着是段落标题或一个型号块的标题，行 " + (b + 2) + "：" + v);
+            }
         }
     }
 

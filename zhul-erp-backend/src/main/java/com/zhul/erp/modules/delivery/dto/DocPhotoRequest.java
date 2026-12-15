@@ -9,6 +9,6 @@ import java.util.List;
 @Data
 public class DocPhotoRequest {
     private boolean auto;
-    @Size(max = 6, message = "每个型号最多 6 张照片")
+    @Size(max = 4, message = "每个型号最多 4 张照片")
     private List<String> refs;
 }
