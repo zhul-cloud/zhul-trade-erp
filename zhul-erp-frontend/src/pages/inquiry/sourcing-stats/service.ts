@@ -107,8 +107,10 @@ export interface NoStockStats {
   customers: NoStockCustomer[];
   /** 业务员（询盘负责人） */
   sales: NoStockSales[];
-  /** 能看销售订单才有成交额与占比 */
+  /** 能看销售订单且数据范围是全部才有成交额与占比 */
   amountVisible: boolean;
+  /** 兼职采购看不到客户，不显示客户排行 */
+  customersVisible?: boolean;
   trend: {
     label: string;
     dateFrom: string;

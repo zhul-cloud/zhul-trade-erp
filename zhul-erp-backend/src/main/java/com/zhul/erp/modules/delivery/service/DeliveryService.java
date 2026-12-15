@@ -768,26 +768,6 @@ public class DeliveryService {
         return itemsByOrder(List.of(soId)).getOrDefault(soId, List.of());
     }
 
-    /** 附件 ID → 照片（链接按调用方已校验的订单数据范围签发） */
-    Map<Long, PhotoVO> photos(Collection<Long> attachmentIds) {
-        List<Long> ids = attachmentIds.stream().filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, PhotoVO> out = new HashMap<>();
-        for (BizAttachmentDO a : attachmentMapper.selectBatchIds(ids)) {
-            if (a.getDeletedAt() != null || !Objects.equals(a.getTenantId(), PiStore.tenantId())) {
-                continue;
-            }
-            PhotoVO p = new PhotoVO();
-            p.setAttachmentId(a.getId());
-            p.setFileName(a.getFileName());
-            p.setUrl(attachments.link(a, false).url());
-            out.put(a.getId(), p);
-        }
-        return out;
-    }
-
     private Map<Long, List<SalesOrderItemDO>> itemsByOrder(Collection<Long> soIds) {
         if (soIds.isEmpty()) {
             return Map.of();

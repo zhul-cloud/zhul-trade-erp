@@ -40,6 +40,8 @@ const PhotoPicker: React.FC<{
       .then((r) => {
         setData(r);
         setSelected(r.selected);
+        // 自动带的照片原样点「确定」仍是自动，不固定成手动选择
+        setAuto(!!canRestoreAuto && r.mode === 'AUTO');
       })
       .catch((e) => setError(readBizError(e).message));
   };
@@ -162,7 +164,18 @@ const PhotoPicker: React.FC<{
               {selected.length} / {MAX_PHOTOS}
               {selected.length > 1 ? ' · 拖动调整顺序' : ''}
             </span>
-            {canRestoreAuto && (
+            {canRestoreAuto && auto && selected.length > 0 && (
+              <span
+                style={{
+                  marginLeft: 'auto',
+                  fontSize: 13,
+                  color: palette.mute,
+                }}
+              >
+                当前是自动带的照片
+              </span>
+            )}
+            {canRestoreAuto && !auto && (
               <Button
                 type="link"
                 size="small"
@@ -202,7 +215,7 @@ const PhotoPicker: React.FC<{
                   false,
                   <button
                     type="button"
-                    aria-label={`去掉 ${p.fileName ?? '照片'}`}
+                    aria-label={`从已选去掉 ${p.fileName ?? '照片'}`}
                     onClick={() => toggle(p)}
                     style={{
                       position: 'absolute',

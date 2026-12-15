@@ -150,7 +150,8 @@ public class PriceHistoryServiceImpl implements PriceHistoryService {
                 List<Long> inquiries = customerInquiryMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO>()
                                 .select(com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getId)
                                 .eq(q.getCustomerId() != null, com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getCustomerId, q.getCustomerId())
-                                .eq(q.getOwnerId() != null, com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getOwnerId, q.getOwnerId()))
+                                .eq(q.getOwnerId() != null, com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getOwnerId, q.getOwnerId())
+                                .isNull(com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getDeletedAt))
                         .stream().map(com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO::getId).toList();
                 List<Long> itemIds = inquiries.isEmpty() ? List.of() : itemMapper.selectList(new LambdaQueryWrapper<InquiryItemDO>()
                                 .select(InquiryItemDO::getId).in(InquiryItemDO::getCustomerInquiryId, inquiries))

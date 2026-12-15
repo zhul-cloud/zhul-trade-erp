@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -144,6 +145,17 @@ class NoStockStatsContractTest extends InquiryContractSupport {
             assertEquals(BUYER_LIN, sales.get(0).path("ownerId").asLong());
             assertEquals(2, sales.get(0).path("noStock").asInt());
             assertEquals(1, sales.get(0).path("customers").asInt());
+
+            // 能看销售订单菜单、但数据范围不是全部的人：有排行，没有成交额
+            for (String path : new String[] {"/inquiry/sourcing-stats", "/sales/orders"}) {
+                jdbc.update("insert into role_resource (role_code, resource_id, resource_code) select ?, id, '' from resource "
+                        + "where path = ? and type = 2 limit 1", BUYER_ROLE, path);
+            }
+            JsonNode scoped = ok(call(get(API).param("period", "WEEK").param("date", "2026-10-14"), token("it_lin")));
+            assertEquals(2, scoped.path("customers").size());
+            assertFalse(scoped.path("amountVisible").asBoolean(), "数据范围不是全部：不给成交额");
+            assertTrue(scoped.path("customers").get(0).path("salesAmount").isMissingNode()
+                    || scoped.path("customers").get(0).path("salesAmount").isNull());
 
             JsonNode h = ok(call(json(post(HISTORY + "/page"), "{\"noStock\":true,\"customerId\":" + acme + "}"), admin));
             assertEquals(2, h.path("total").asInt(), h.toString());

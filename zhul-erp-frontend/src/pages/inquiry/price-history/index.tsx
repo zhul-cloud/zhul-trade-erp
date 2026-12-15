@@ -50,7 +50,7 @@ interface Filters {
   ownerName?: string;
 }
 
-/** 只从链接带来的筛选（不在表单里，用标签显示、可单独去掉）：查询、重置表单时保留 */
+/** 只从链接带来的筛选（不在表单里，用标签显示、可单独去掉）：点查询时保留，重置时清空 */
 const LINKED = [
   { id: 'categoryId', name: 'categoryName', label: '品类' },
   { id: 'customerId', name: 'customerName', label: '客户' },

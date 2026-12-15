@@ -2,6 +2,7 @@ package com.zhul.erp.modules.inquiry.sourcing.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
+import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.framework.security.PermissionChecker;
 import com.zhul.erp.modules.inquiry.constants.InquiryConstants;
 import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO;
@@ -59,6 +60,7 @@ public class NoStockStatsService {
     private final InquiryLookups lookups;
     private final CurrentUserResolver currentUser;
     private final PermissionChecker perm;
+    private final DataScopeResolver dataScopeResolver;
 
     private static final int CUSTOMER_LIMIT = 50;
     private static final String SALES_ORDERS_MENU = "/sales/orders";
@@ -167,6 +169,7 @@ public class NoStockStatsService {
      * 所以同一型号被两个客户询价各算一次。兼职采购看不到客户，客户排行为空。
      */
     private void byCustomerAndSales(NoStockStatsVO vo, List<SourcingQuoteDO> rows, Range cur) {
+        vo.setCustomersVisible(!lookups.isPartTime(currentUser.resolve()));
         List<SourcingQuoteDO> inRange = rows.stream().filter(q -> q.getQuotedAt() != null && q.getInquiryItemId() != null
                 && !q.getQuotedAt().toLocalDate().isBefore(cur.from()) && !q.getQuotedAt().toLocalDate().isAfter(cur.to())).toList();
         if (inRange.isEmpty()) {
@@ -208,8 +211,7 @@ public class NoStockStatsService {
                 }
             }
         }
-        boolean partTime = lookups.isPartTime(currentUser.resolve());
-        if (!partTime) {
+        if (vo.isCustomersVisible()) {
             vo.setCustomers(customerGroups(byCustomer, inquiryOwner));
             fillAmounts(vo, cur);
         }
@@ -250,9 +252,12 @@ public class NoStockStatsService {
         return list;
     }
 
-    /** 本期成交额与占比：只给能看销售订单的人（占比的分母是期内全部客户成交额） */
+    /**
+     * 本期成交额与占比：只给能看销售订单、且销售订单数据范围是全部的人（占比的分母是全公司期内成交额，
+     * 只能看本人或本部门订单的人不能借此看到别人的成交额）。售后补发单不算成交。
+     */
     private void fillAmounts(NoStockStatsVO vo, Range cur) {
-        if (vo.getCustomers().isEmpty() || !perm.canAccessMenu(SALES_ORDERS_MENU)) {
+        if (vo.getCustomers().isEmpty() || !perm.canAccessMenu(SALES_ORDERS_MENU) || !dataScopeResolver.current().isAll()) {
             return;
         }
         vo.setAmountVisible(true);
@@ -261,6 +266,7 @@ public class NoStockStatsService {
                         .select(SalesOrderDO::getCustomerId, SalesOrderDO::getTotalAmountCny)
                         .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                         .ne(SalesOrderDO::getStatus, SalesConstants.SO_CANCELLED)
+                        .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
                         .isNull(SalesOrderDO::getDeletedAt)
                         .ge(SalesOrderDO::getSalesDate, cur.from())
                         .le(SalesOrderDO::getSalesDate, cur.to()))

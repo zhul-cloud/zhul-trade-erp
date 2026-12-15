@@ -31,8 +31,10 @@ public class NoStockStatsVO {
     private List<CustomerGroup> customers = new ArrayList<>();
     /** 业务员（询盘负责人），按无货数倒序 */
     private List<SalesGroup> sales = new ArrayList<>();
-    /** 能看销售订单的才返回客户成交额与占比 */
+    /** 能看销售订单且数据范围是全部的才返回客户成交额与占比 */
     private boolean amountVisible;
+    /** 能看客户（兼职采购为否，客户排行不显示） */
+    private boolean customersVisible = true;
 
     /** 客户排行一行：型号先按客户分组再去重；成交额为本期销售订单本位币金额（订单日期在期内、未作废） */
     @Data

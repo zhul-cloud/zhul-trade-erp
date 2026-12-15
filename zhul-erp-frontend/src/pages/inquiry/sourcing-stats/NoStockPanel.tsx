@@ -29,7 +29,8 @@ import {
 } from './service';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
-const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
+const rateText = (v?: number | null) =>
+  v == null ? '—' : `${Number(v).toFixed(1)}%`;
 
 /** 较上期：按方向着色并配上下箭头（ui-design-patterns「涨跌颜色」），持平只写文字 */
 const delta = (cur?: number | null, prev?: number | null, points = false) => {
@@ -115,10 +116,10 @@ const NoStockPanel: React.FC = () => {
 
   const rateCell = (v?: number | null) => (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ ...num, width: 48 }}>{rateText(v)}</span>
+      <span style={{ ...num, width: 56 }}>{rateText(v)}</span>
       <span
         style={{
-          width: 80,
+          width: 60,
           height: 6,
           borderRadius: 3,
           background: palette.hairline,
@@ -143,7 +144,7 @@ const NoStockPanel: React.FC = () => {
     {
       title: by === 'brand' ? '品牌' : '品类',
       dataIndex: 'name',
-      width: by === 'brand' ? 120 : 160,
+      width: by === 'brand' ? 110 : 160,
       render: (v: string) => <b style={{ color: palette.ink }}>{v}</b>,
     },
     {
@@ -175,7 +176,7 @@ const NoStockPanel: React.FC = () => {
     {
       title: '无货率',
       dataIndex: 'rate',
-      width: by === 'brand' ? 96 : 150,
+      width: by === 'brand' ? 132 : 160,
       render: rateCell,
     },
     ...(by === 'brand'
@@ -396,31 +397,33 @@ const NoStockPanel: React.FC = () => {
       <div
         style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}
       >
-        <div style={{ flex: '3 1 560px', minWidth: 0 }}>
-          <MainCard
-            left={<CardTitle>客户排行</CardTitle>}
-            right={
-              data?.amountVisible ? (
-                <span style={{ color: palette.mute, fontSize: 12 }}>
-                  成交额为本{unit}销售订单本位币金额，占比 = 该客户 ÷ 本{unit}
-                  全部客户
-                </span>
-              ) : undefined
-            }
-          >
-            <Table<NoStockCustomer>
-              rowKey="customerId"
-              size="small"
-              loading={loading}
-              columns={customerColumns}
-              dataSource={data?.customers ?? []}
-              pagination={false}
-              scroll={{ x: tableScrollX(customerColumns), y: 400 }}
-              locale={{ emptyText: emptyText(`这${unit}没有无货的客户`) }}
-            />
-          </MainCard>
-        </div>
-        <div style={{ flex: '2 1 400px', minWidth: 0 }}>
+        {data?.customersVisible !== false && (
+          <div style={{ flex: '1 1 100%', minWidth: 0 }}>
+            <MainCard
+              left={<CardTitle>客户排行</CardTitle>}
+              right={
+                data?.amountVisible ? (
+                  <span style={{ color: palette.mute, fontSize: 12 }}>
+                    成交额为本{unit}销售订单本位币金额，占比 = 该客户 ÷ 本{unit}
+                    全部客户
+                  </span>
+                ) : undefined
+              }
+            >
+              <Table<NoStockCustomer>
+                rowKey="customerId"
+                size="small"
+                loading={loading}
+                columns={customerColumns}
+                dataSource={data?.customers ?? []}
+                pagination={false}
+                scroll={{ x: tableScrollX(customerColumns), y: 400 }}
+                locale={{ emptyText: emptyText(`这${unit}没有无货的客户`) }}
+              />
+            </MainCard>
+          </div>
+        )}
+        <div style={{ flex: '1 1 100%', minWidth: 0 }}>
           <MainCard left={<CardTitle>业务员排行</CardTitle>}>
             <Table<NoStockSales>
               rowKey="ownerId"

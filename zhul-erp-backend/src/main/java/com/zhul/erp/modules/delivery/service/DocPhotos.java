@@ -166,10 +166,44 @@ public class DocPhotos {
 
     /**
      * 这个型号能选的图片：素材库里可发客户的图片（含商品档案的官方图），按类别分组，每组最多 30 张；autoRefs 标为自动带的。
+     * 同一个文件登记成多条素材时只列一次（优先列自动带的那条）。
      */
     public List<PhotoCandidatesVO.Group> candidates(String brand, String model, Collection<String> autoRefs) {
+        Map<String, String> category = sendable(brand, model);
+        Map<String, Resolved> resolved = resolve(category.keySet());
+        // 同一文件：自动带的那条优先，其余跳过
+        Map<String, String> fileRef = new HashMap<>();
+        category.keySet().stream().filter(resolved::containsKey)
+                .sorted((a, b) -> Boolean.compare(autoRefs.contains(b), autoRefs.contains(a)))
+                .forEach(ref -> fileRef.putIfAbsent(file(resolved.get(ref)), ref));
+        Map<String, PhotoCandidatesVO.Group> groups = new LinkedHashMap<>();
+        category.forEach((ref, name) -> {
+            Resolved r = resolved.get(ref);
+            if (r == null || !ref.equals(fileRef.get(file(r)))) {
+                return;
+            }
+            PhotoCandidatesVO.Group g = groups.computeIfAbsent(name, n -> {
+                PhotoCandidatesVO.Group x = new PhotoCandidatesVO.Group();
+                x.setName(n);
+                return x;
+            });
+            if (g.getPhotos().size() < PER_GROUP) {
+                PhotoVO p = vo(r);
+                p.setAuto(autoRefs.contains(ref));
+                g.getPhotos().add(p);
+            }
+        });
+        return new ArrayList<>(groups.values());
+    }
+
+    private static String file(Resolved r) {
+        return r.storage() + "|" + r.key();
+    }
+
+    /** 这个型号可发客户的图片引用 → 类别名（不截断，保存校验用全量） */
+    private Map<String, String> sendable(String brand, String model) {
         if (!StringUtils.hasText(model)) {
-            return List.of();
+            return Map.of();
         }
         MediaDetailVO detail = mediaLibrary.detail(StringUtils.hasText(brand) ? brand : "", model);
         Map<String, String> category = new LinkedHashMap<>();
@@ -185,25 +219,7 @@ public class DocPhotos {
                 }
             }
         }
-        Map<String, Resolved> resolved = resolve(category.keySet());
-        Map<String, PhotoCandidatesVO.Group> groups = new LinkedHashMap<>();
-        category.forEach((ref, name) -> {
-            Resolved r = resolved.get(ref);
-            if (r == null) {
-                return;
-            }
-            PhotoCandidatesVO.Group g = groups.computeIfAbsent(name, n -> {
-                PhotoCandidatesVO.Group x = new PhotoCandidatesVO.Group();
-                x.setName(n);
-                return x;
-            });
-            if (g.getPhotos().size() < PER_GROUP) {
-                PhotoVO p = vo(r);
-                p.setAuto(autoRefs.contains(ref));
-                g.getPhotos().add(p);
-            }
-        });
-        return new ArrayList<>(groups.values());
+        return category;
     }
 
     /** 保存一个型号的选择：refs 为 null 时恢复自动（软删记录）；选的图必须是这个型号可选的图片 */
@@ -228,8 +244,7 @@ public class DocPhotos {
             throw new BizException("每个型号最多 " + MAX + " 张照片");
         }
         if (!chosen.isEmpty()) {
-            Set<String> allowed = candidates(brand, model, Set.of()).stream()
-                    .flatMap(g -> g.getPhotos().stream()).map(PhotoVO::getRef).collect(Collectors.toSet());
+            Set<String> allowed = resolve(sendable(brand, model).keySet()).keySet();
             if (!allowed.containsAll(chosen)) {
                 throw new BizException("有照片已不可用或不属于这个型号，请重新打开选图");
             }
