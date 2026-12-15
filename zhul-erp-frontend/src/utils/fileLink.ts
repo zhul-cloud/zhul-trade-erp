@@ -16,9 +16,10 @@ export const fileUrl = async (endpoint: string, download = false) => {
   return res.data.url;
 };
 
-/** 在新窗口预览 */
-export const openFile = async (endpoint: string) => {
-  window.open(await fileUrl(endpoint), '_blank', 'noopener');
+/** 在新窗口预览；hash 为地址 # 后的部分，如 PDF 的 `zoom=200`（浏览器自带的 PDF 阅读器认） */
+export const openFile = async (endpoint: string, hash?: string) => {
+  const url = await fileUrl(endpoint);
+  window.open(hash ? `${url}#${hash}` : url, '_blank', 'noopener');
 };
 
 /** 下载：签名链接带「下载」响应头，直接导航即可保存为原文件名 */

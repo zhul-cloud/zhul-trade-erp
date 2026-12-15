@@ -75,6 +75,8 @@ class CustomerDocWriterTest {
             assertTrue(t.contains("Customer    Sample Trading LLC"), t.toString());
             assertTrue(t.contains("Prepared by    Sales Rep"), t.toString());
             assertTrue(t.contains("RECEIVED AT OUR WAREHOUSE"), t.toString());
+            assertTrue(t.contains("6ES7214-1AG40-0XB0\nSiemens  ·  Your P/N CPU1214C"), "型号在上，客户型号不同时写在第二行：" + t);
+            assertTrue(t.contains("E3Z-D61\nOmron"), "客户型号与型号相同时不重复写：" + t);
             assertFalse(String.join("|", t).contains("${"), t.toString());
             XSSFCell customer = sh.getRow(3).getCell(0);
             assertEquals(2, customer.getRichStringCellValue().numFormattingRuns(), "标签与值仍是两段字体");
@@ -115,9 +117,42 @@ class CustomerDocWriterTest {
             List<String> t = texts(wb.getSheetAt(0));
             assertTrue(t.indexOf("PRODUCT PHOTOS") > t.indexOf("ITEM SUMMARY"), t.toString());
             assertTrue(t.contains("6ES7214-1AG40-0XB0"), t.toString());
-            assertTrue(t.contains("Siemens  ·  Customer P/N CPU1214C  ·  This shipment 10 pcs"), t.toString());
+            assertTrue(t.contains("Siemens  ·  Your P/N CPU1214C  ·  This shipment 10 pcs"), t.toString());
             assertTrue(t.contains("No. 1"), t.toString());
             assertEquals(1, wb.getAllPictures().size(), "一个型号的照片拼成一张图");
+        }
+    }
+
+    /** 模板默认字体是宋体时列会变宽、整页缩得更小：统一成 Arial 10，各模板打印字号一致 */
+    @Test
+    void templateDefaultFontNormalized() throws IOException {
+        byte[] tpl;
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream o = new ByteArrayOutputStream()) {
+            wb.getFontAt(0).setFontName("宋体");
+            wb.createSheet().createRow(0).createCell(0).setCellValue("${list.body}");
+            wb.write(o);
+            tpl = o.toByteArray();
+        }
+        byte[] out = CustomerDocWriter.arrival(SampleData.arrivalList(), tpl, id -> null);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            XSSFFont f = wb.getFontAt((int) wb.getStylesSource().getCellStyleXfAt(0).getFontId());
+            assertEquals("Arial", f.getFontName());
+            assertEquals(10, f.getFontHeightInPoints());
+        }
+    }
+
+    /** 整批合照的段落标题和第一张图在同一页 */
+    @Test
+    void shipping_groupPhotoHeadingStaysWithPhoto() throws IOException {
+        CustomerDocWriter.ShippingDoc s = SampleData.shippingList();
+        CustomerDocWriter.ShippingDoc d = new CustomerDocWriter.ShippingDoc(s.header(), s.summary(), s.cartons(), s.items(),
+                List.of("a1", "a2", "a3", "a4"), List.of());
+        byte[] img = png();
+        byte[] out = CustomerDocWriter.shipping(d, builtin("shipping-list-v1.xlsx"), id -> img);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+            XSSFSheet sh = wb.getSheetAt(0);
+            assertEquals(1, sh.getRowBreaks().length);
+            assertEquals("ALL CARTONS", sh.getRow(sh.getRowBreaks()[0] + 2).getCell(0).getStringCellValue());
         }
     }
 
@@ -171,7 +206,7 @@ class CustomerDocWriterTest {
             List<String> t = texts(sh);
             assertEquals("FOUWELL TECHNOLOGY CO., LTD.", t.get(0));
             assertEquals("PACKING DETAILS · OB20261004001 · 1234567890", t.get(1));
-            assertTrue(t.get(2).startsWith("Total: 2 cartons"), "正文从 ${list.body} 那一行写起：" + t);
+            assertTrue(t.get(2).startsWith("2 cartons"), "正文从 ${list.body} 那一行写起：" + t);
             assertEquals(3, sh.getRow(3).getRowNum());
             assertFalse(t.contains("旧的明细行"));
             assertTrue(sh.getMergedRegions().stream().noneMatch(m -> m.getFirstRow() == 4 && m.getLastColumn() == 3));

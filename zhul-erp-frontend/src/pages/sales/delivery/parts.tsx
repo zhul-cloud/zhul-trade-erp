@@ -3,7 +3,7 @@ import { FileText, History, LoaderCircle, RotateCw, Sheet } from 'lucide-react';
 import React from 'react';
 import { ReasonButton } from '@/components/ReasonButton';
 import { useAppTheme } from '@/theme/AppTheme';
-import { downloadFile } from '@/utils/fileLink';
+import { downloadFile, openFile } from '@/utils/fileLink';
 import { readBizError } from '../service';
 import {
   type DocPhoto,
@@ -130,6 +130,11 @@ export const ExportHistory: React.FC<{
     downloadFile(`${FILE}/${id}`).catch((e) =>
       message.error(`下载失败：${readBizError(e).message}`),
     );
+  // 浏览器不认 PDF 文件里写的打开比例，只认地址上的 #zoom；要下载在打开的页面里点
+  const openPdf = (id?: number) =>
+    openFile(`${FILE}/${id}`, 'zoom=200').catch((e) =>
+      message.error(`打开失败：${readBizError(e).message}`),
+    );
   // 「最新」标在最近一份已完成的上，生成中、失败的还没给到客户
   const newest = records.find((r) => r.status === EXPORT.DONE)?.id;
   const retry = onRetry && (
@@ -203,8 +208,8 @@ export const ExportHistory: React.FC<{
                 retry
               ) : (
                 <ReasonButton
-                  aria-label="下载 PDF"
-                  title="下载 PDF"
+                  aria-label="打开 PDF"
+                  title="打开 PDF"
                   icon={<FileText size={16} />}
                   disabledReason={
                     r.pdfAttachmentId
@@ -213,7 +218,7 @@ export const ExportHistory: React.FC<{
                         ? `PDF 没有生成：${r.error}`
                         : '这次没有生成 PDF'
                   }
-                  onClick={() => download(r.pdfAttachmentId)}
+                  onClick={() => openPdf(r.pdfAttachmentId)}
                 />
               )}
               <ReasonButton
