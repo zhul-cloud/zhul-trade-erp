@@ -112,10 +112,15 @@ public class ProductMasterMerge {
         // 搬过来的发品任务按主商品的品牌型号归素材
         jdbc.update("UPDATE listing_task SET asset_key = :toKey WHERE product_id = :to AND asset_key = :fromKey",
                 p.addValue("toKey", MediaIndexer.key(toBrand, toModel)).addValue("fromKey", MediaIndexer.key(fromBrand, fromModel)));
-        int media = jdbc.update("UPDATE media_item SET asset_key = :toKey, brand = :brand, model = :model, update_time = :now"
-                        + " WHERE asset_key = :fromKey",
-                new MapSqlParameterSource("toKey", MediaIndexer.key(toBrand, toModel)).addValue("brand", toBrand)
-                        .addValue("model", toModel).addValue("now", now).addValue("fromKey", MediaIndexer.key(fromBrand, fromModel)));
+        // 素材：同一份素材两边都有的（唯一键 uk_source_asset）留主商品那行，原商品那行移出（BUS-125：原先整条更新会撞唯一键）；
+        // 原商品的其他写法由合并后的 MediaRekey 改归
+        MapSqlParameterSource mp = new MapSqlParameterSource("toKey", MediaIndexer.key(toBrand, toModel)).addValue("brand", toBrand)
+                .addValue("model", toModel).addValue("now", now).addValue("fromKey", MediaIndexer.key(fromBrand, fromModel));
+        int media = jdbc.update("UPDATE media_item s LEFT JOIN media_item d ON d.tenant_id = s.tenant_id AND d.source_table = s.source_table"
+                + " AND d.source_id = s.source_id AND d.asset_key = :toKey"
+                + " SET s.asset_key = :toKey, s.brand = :brand, s.model = :model, s.update_time = :now"
+                + " WHERE s.asset_key = :fromKey AND d.id IS NULL", mp);
+        jdbc.update("UPDATE media_item SET deleted_at = :now, update_time = :now WHERE asset_key = :fromKey AND deleted_at IS NULL", mp);
         if (media > 0) {
             moved.put("media_item", media);
         }
