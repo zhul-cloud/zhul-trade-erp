@@ -312,7 +312,7 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
                 "lifecycleStatus", 1))), admin);
     }
 
-    /** openspec others-product-rebrand：Others 商品改到真实品牌，候选、素材、发品任务一起跟过去（引用后的锁定见 ProductServiceImplTest） */
+    /** openspec others-product-rebrand：Others 商品改到真实品牌，候选、素材、发品任务一起跟过去，改完就锁定 */
     @Test
     void othersProduct_changeBrand_mediaAndTasksFollow() throws Exception {
         long others = others();
@@ -337,6 +337,26 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
                 "单据上的品牌文字不变");
         assertEquals(brand, jdbc.queryForObject("select brand_id from product_candidate where product_id = ?", Long.class, a), "来源候选的品牌一起改");
         assertEquals(1, jdbc.queryForObject("select count(*) from sys_log where operation = 'Others 改为真实品牌' and content like '%MRGA-1%'", Integer.class));
+
+        JsonNode again = changeBrand(a, "MRGA-1", others);
+        assertEquals("PRODUCT_MPN_IMMUTABLE", again.path("data").path("errorCode").asText(), again.toString());
+    }
+
+    /** audit BUS-127：引用次数按全部单据明细统计（含其他公司），被引用后不能删除、不能改型号；没有引用的不受影响 */
+    @Test
+    void referencedByDocuments_cannotDeleteOrChangeModel() throws Exception {
+        data();
+        assertEquals(3, ok(call(get(P + "/" + b), admin)).path("usageCount").asInt());
+        JsonNode del = call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(P + "/" + b), admin);
+        assertEquals("PRODUCT_IN_USE", del.path("data").path("errorCode").asText(), del.toString());
+        JsonNode model = changeBrand(b, "MRGB-2", brand);
+        assertEquals("PRODUCT_MPN_IMMUTABLE", model.path("data").path("errorCode").asText(), model.toString());
+        ok(changeBrand(b, "MRGB-1", brand));
+
+        jdbc.update("update inquiry_item set deleted_at = now() where product_id = ?", b);
+        assertEquals(0, ok(call(get(P + "/" + b), admin)).path("usageCount").asInt(), "已删除的单据明细不算");
+        ok(changeBrand(b, "MRGB-2", brand));
+        ok(call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(P + "/" + b), admin));
     }
 
     /** 新品牌下已有同型号：拒绝改品牌，去合并 */

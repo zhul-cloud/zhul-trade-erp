@@ -384,6 +384,19 @@ class ProductServiceImplTest {
         verify(othersRebrand).sync(current, saved);
     }
 
+    /** 候选审核建档时确认品牌和型号：候选几乎都已被询盘引用，不受锁定限制（audit BUS-127） */
+    @Test
+    void referencedProductCanChangeMpnInCandidateReview() {
+        usage = 2;
+        ProductDO current = product(5L, "A1", "a1");
+        when(productFinder.lockActive(5L)).thenReturn(current);
+        when(productFinder.active(5L)).thenReturn(product(5L, "A2", "a2"));
+
+        new PlatformScopeGuard().asCandidateReview(() -> service.update(5L, request("A2")));
+
+        verify(productMapper).update(any(ProductDO.class), any());
+    }
+
     @Test
     void referencedProductCanStillChangeName() {
         usage = 2;
