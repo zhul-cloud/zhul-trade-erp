@@ -751,6 +751,7 @@ export const ReviewDrawer: React.FC<{
                           maxLength={64}
                           onChange={(e) => patch({ brandName: e.target.value })}
                           aria-label="新品牌名称"
+                          status={nameCheck.same ? 'error' : undefined}
                         />
                         <span style={{ fontSize: 12, color: palette.mute }}>
                           已按 AI 给出的名称预填，可修改
@@ -855,6 +856,7 @@ export const ReviewDrawer: React.FC<{
                           maxLength={64}
                           onChange={(e) => patch({ brandName: e.target.value })}
                           aria-label="新品牌名称"
+                          status={nameCheck.same ? 'error' : undefined}
                         />
                         <span style={{ fontSize: 12, color: palette.mute }}>
                           名称改了的话，原文「{c.brandText}」自动成为别名

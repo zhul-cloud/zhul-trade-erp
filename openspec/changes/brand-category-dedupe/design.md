@@ -32,7 +32,7 @@
 
 ### 5. 并入时确认别名
 
-候选品牌没认出（`brand_id` 为空）且有品牌原文时，并入请求必须带 `brandAlias`：`true` 把原文加为目标品牌的别名，`false` 不加。没带时返回 `CANDIDATE_BRAND_CONFIRM_REQUIRED`。不给默认选项：SEW Eurodrive / ROD426 并入 Heidenhain 是候选填错品牌，自动加别名会把以后的 SEW 都认成 Heidenhain。
+候选品牌没认出（`brand_id` 为空，或 AI 认不出记为 Others）且有品牌原文时，并入请求必须带 `brandAlias`：`true` 把原文加为目标品牌的别名，`false` 不加。没带时返回 `CANDIDATE_BRAND_CONFIRM_REQUIRED`。不给默认选项：SEW Eurodrive / ROD426 并入 Heidenhain 是候选填错品牌，自动加别名会把以后的 SEW 都认成 Heidenhain。
 
 目标品牌是 Others 时不问、不加。建档时发现同型号改为并入的，品牌已在审核里选定（设为别名、新建或已有），不再问。
 
@@ -40,7 +40,7 @@
 
 ### 6. 查重接口
 
-`GET /product/brands/similar?name=&excludeId=`、`GET /product/categories/similar?nameZh=&name=&parentId=&excludeId=`，返回 `{ same, similar[] }`，每项含名称、依据、商品数。品牌接口对有品牌新增权限或候选审核权限的账号开放，品类接口对有品类新增权限的账号开放。输入停 300ms 后查，保存时后端再查一次。
+`GET /product/brands/similar?name=&excludeId=`、`GET /product/categories/similar?nameZh=&name=&parentId=&excludeId=`，返回 `{ same, similar[] }`，每项含名称、依据、商品数；品类的依据写明是中文名还是英文名，页面把提示放在对应的输入框下面。另加 `POST /product/brands/{id}/aliases`（品牌编辑权限），新增品牌时可以直接设为已有品牌的别名。品牌接口对有品牌新增权限或候选审核权限的账号开放，品类接口对有品类新增权限的账号开放。输入停 300ms 后查，保存时后端再查一次。
 
 租户审核候选时，命中的品牌不在本公司行业内的，「相同」仍拒绝并显示品牌名；「相似」不列出。
 

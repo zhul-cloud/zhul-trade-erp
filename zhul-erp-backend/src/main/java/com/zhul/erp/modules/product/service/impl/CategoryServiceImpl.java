@@ -341,14 +341,15 @@ public class CategoryServiceImpl implements CategoryService {
         Map<Long, Long> counts = productCounts(siblings);
         List<NameCheckVO.Item> similar = new ArrayList<>();
         for (ProductCategoryDO c : siblings) {
-            if (NameDedupe.same(nameZh, c.getCategoryNameZh()) || NameDedupe.same(name, c.getCategoryName())) {
-                return new NameCheckVO(item(c, "名称相同", counts), List.of());
+            // 依据写明是中文名还是英文名，页面把提示放在对应的输入框下面
+            boolean sameZh = NameDedupe.same(nameZh, c.getCategoryNameZh());
+            if (sameZh || NameDedupe.same(name, c.getCategoryName())) {
+                return new NameCheckVO(item(c, sameZh ? "中文名相同" : "英文名相同", counts), List.of());
             }
-            String why = NameDedupe.similarZh(nameZh, c.getCategoryNameZh());
-            if (why == null) {
-                why = NameDedupe.similar(name, c.getCategoryName());
-            }
-            if (why != null && similar.size() < ProductConstants.SIMILAR_MAX) {
+            String byZh = NameDedupe.similarZh(nameZh, c.getCategoryNameZh());
+            String byEn = NameDedupe.similar(name, c.getCategoryName());
+            if ((byZh != null || byEn != null) && similar.size() < ProductConstants.SIMILAR_MAX) {
+                String why = byZh != null ? "中文名包含" : NameDedupe.SPELLING.equals(byEn) ? "英文名拼写接近" : "英文名包含";
                 similar.add(item(c, why, counts));
             }
         }

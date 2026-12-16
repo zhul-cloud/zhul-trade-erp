@@ -63,6 +63,12 @@ export function useNameCheck<P extends object>(
   };
 }
 
+/** 有查重提示时，名称输入框的表单项属性：相同标红，下边距收窄让提示贴着输入框 */
+export const nameItemProps = (check: ReturnType<typeof useNameCheck>) => ({
+  validateStatus: check.same ? ('error' as const) : undefined,
+  style: check.same || check.similar.length ? { marginBottom: 8 } : undefined,
+});
+
 /** 查重提示：相同的标红并给去处；相似的逐个列出，确认不是同一个并写说明后才能保存 */
 export const NameCheckNotice: React.FC<{
   check: ReturnType<typeof useNameCheck>;
@@ -74,6 +80,8 @@ export const NameCheckNotice: React.FC<{
   sameAction?: { label: string; onClick: (item: NameCheckItem) => void };
   /** 相似的每一项右侧的操作；不传不显示 */
   similarAction?: { label: string; onClick: (item: NameCheckItem) => void };
+  /** 正在改名（不是新建），提示文字相应变化 */
+  renaming?: boolean;
   style?: React.CSSProperties;
 }> = ({
   check,
@@ -82,6 +90,7 @@ export const NameCheckNotice: React.FC<{
   similarText,
   sameAction,
   similarAction,
+  renaming,
   style,
 }) => {
   const { palette } = useAppTheme();
@@ -101,7 +110,7 @@ export const NameCheckNotice: React.FC<{
       >
         <CircleX size={14} style={{ flex: 'none' }} />
         <span style={{ flex: 1, minWidth: 0 }}>
-          {sameText}「{same.name}」，不能重复新建
+          {sameText}「{same.name}」，{renaming ? '不能重名' : '不能重复新建'}
           {same.status === 0 && '；它已停用，可以启用'}
         </span>
         {sameAction && (
@@ -178,7 +187,7 @@ export const NameCheckNotice: React.FC<{
         checked={check.confirmed}
         onChange={(e) => check.setConfirmed(e.target.checked)}
       >
-        不是同一{what}，仍要新建
+        不是同一{what}，仍要{renaming ? '保存' : '新建'}
       </Checkbox>
       {check.confirmed && (
         <div>

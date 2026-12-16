@@ -31,6 +31,7 @@ import { tableScrollX } from '@/utils/tableScroll';
 import BrandColorInput from '../components/BrandColorInput';
 import {
   NameCheckNotice,
+  nameItemProps,
   sameName,
   useNameCheck,
 } from '../components/NameDedupe';
@@ -641,6 +642,7 @@ const BrandPage: React.FC = () => {
           name="brandName"
           label="品牌名称"
           placeholder="如 Siemens"
+          formItemProps={nameItemProps(nameCheck)}
           rules={[
             { required: true, message: '请输入品牌名称' },
             { max: 64, message: '品牌名称不超过 64 个字符' },
@@ -654,6 +656,7 @@ const BrandPage: React.FC = () => {
         <NameCheckNotice
           check={nameCheck}
           what="品牌"
+          renaming={!!editing}
           sameText="品牌库已有"
           similarText="品牌库里有相似的品牌"
           sameAction={

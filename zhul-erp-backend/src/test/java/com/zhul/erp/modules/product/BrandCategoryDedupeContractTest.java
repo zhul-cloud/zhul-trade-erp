@@ -155,7 +155,7 @@ class BrandCategoryDedupeContractTest extends InquiryContractSupport {
         category(drive, "zq_servo", "ZQ Servo Motors", "仝己伺服电机");
         JsonNode check = ok(call(get(CATEGORIES + "/similar").param("nameZh", "交流仝己伺服电机")
                 .param("parentId", String.valueOf(drive)), admin));
-        assertEquals("名称包含", check.path("similar").get(0).path("reason").asText());
+        assertEquals("中文名包含", check.path("similar").get(0).path("reason").asText());
         assertEquals("CATEGORY_SIMILAR", code(createCategory(drive, "zq_ac", "Brushless AC Unit", "交流仝己伺服电机", null)));
         ok(createCategory(drive, "zq_ac", "Brushless AC Unit", "交流仝己伺服电机", "只放交流的"));
     }

@@ -40,6 +40,7 @@ import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   NameCheckNotice,
+  nameItemProps,
   sameName,
   useNameCheck,
 } from '../components/NameDedupe';
@@ -163,6 +164,23 @@ const CategoryPage: React.FC = () => {
       },
     });
   };
+
+  // 提示放在撞上的那个名称下面：中文名撞上的放中文名下，否则放英文名下
+  const byZh = (nameCheck.same ?? nameCheck.similar[0])?.reason.startsWith(
+    '中文名',
+  );
+  const nameNotice = (
+    <NameCheckNotice
+      check={nameCheck}
+      what="品类"
+      renaming={!!editing}
+      sameText={`${where}已有`}
+      similarText={`${where}有相似的品类`}
+      sameAction={{ label: '查看已有品类', onClick: viewCategory }}
+      similarAction={{ label: '查看', onClick: viewCategory }}
+      style={{ marginBottom: 24 }}
+    />
+  );
 
   const { options: industryOptions, labelOf: industryLabel } =
     useIndustryOptions();
@@ -683,26 +701,21 @@ const CategoryPage: React.FC = () => {
             }),
             { max: 32, message: '中文名称不超过 32 个字符' },
           ]}
+          formItemProps={byZh ? nameItemProps(nameCheck) : undefined}
           extra="业务界面优先显示中文名；细分品类必填"
         />
+        {byZh && nameNotice}
         <ProFormText
           name="categoryName"
           label="品类名称（英文）"
           placeholder="如 PLC & Controllers"
+          formItemProps={byZh ? undefined : nameItemProps(nameCheck)}
           rules={[
             { required: true, message: '请输入品类名称' },
             { max: 64, message: '名称不超过 64 个字符' },
           ]}
         />
-        <NameCheckNotice
-          check={nameCheck}
-          what="品类"
-          sameText={`${where}已有`}
-          similarText={`${where}有相似的品类`}
-          sameAction={{ label: '查看已有品类', onClick: viewCategory }}
-          similarAction={{ label: '查看', onClick: viewCategory }}
-          style={{ marginBottom: 24 }}
-        />
+        {!byZh && nameNotice}
         <ProFormText
           name="hsCode"
           label="默认海关编码"
