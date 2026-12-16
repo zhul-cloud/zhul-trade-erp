@@ -418,6 +418,9 @@ export interface Completeness {
   missing: string[];
 }
 
+/** 平台品牌 Others：还没认出品牌的商品统一归到这里 */
+export const OTHERS_BRAND = 'Others';
+
 export interface Product {
   id: number;
   brandId: number;

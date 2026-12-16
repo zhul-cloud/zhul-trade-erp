@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.media.support;
 
+import com.zhul.erp.modules.media.service.MediaIndexer;
 import com.zhul.erp.modules.media.service.MediaIndexer.ModelRef;
 import com.zhul.erp.modules.product.support.MpnNormalizer;
 import lombok.RequiredArgsConstructor;
@@ -42,13 +43,22 @@ public class MediaRekey {
         return rekey(refs().stream().filter(r -> mpns.contains(MpnNormalizer.normalize(r.model()))).toList());
     }
 
+    /** 一个商品改了品牌或型号：原品牌型号下的素材改归新的 */
+    public int rekeyProduct(String fromBrand, String fromModel, String toBrand, String toModel) {
+        return move(Map.of(MediaIndexer.key(fromBrand, fromModel), new ModelRef(toBrand.trim(), toModel.trim())));
+    }
+
     private List<ModelRef> refs() {
         return jdbc.query("SELECT asset_key, MIN(brand) brand, MIN(model) model FROM media_item GROUP BY asset_key",
                 (rs, i) -> new ModelRef(rs.getString("brand"), rs.getString("model")));
     }
 
     private int rekey(List<ModelRef> refs) {
-        Map<String, ModelRef> canonical = keys.canonicalAll(refs);
+        return move(keys.canonicalAll(refs));
+    }
+
+    /** 原归并键 → 目标型号，逐个改归 */
+    private int move(Map<String, ModelRef> canonical) {
         LocalDateTime now = LocalDateTime.now();
         int moved = 0;
         for (Map.Entry<String, ModelRef> e : canonical.entrySet()) {
