@@ -345,8 +345,10 @@ public class ProductServiceImpl implements ProductService {
         boolean mpnChanged = !change.getMpnRaw().equals(current.getMpnRaw());
         // 品牌记在 Others 的是还没认出品牌，被引用后也可以改到真实品牌；型号照旧不能改
         boolean leavingOthers = brandChanged && othersRebrand.isOthers(current.getBrandId());
+        // 候选审核建档就是来确认品牌和型号的，候选几乎都已被询盘引用，不受锁定限制
+        boolean locked = usage > 0 && !platformScopeGuard.inCandidateReview();
         if (brandChanged || mpnChanged) {
-            if (usage > 0 && (mpnChanged || !leavingOthers)) {
+            if (locked && (mpnChanged || !leavingOthers)) {
                 throw BizException.of(ProductErrorCodes.PRODUCT_MPN_IMMUTABLE,
                         "商品已被 " + usage + " 处引用，不可修改品牌和型号", Map.of("usageCount", usage));
             }
