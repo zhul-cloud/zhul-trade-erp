@@ -57,7 +57,7 @@ class ProductCoreIntegrationTest extends IntegrationTestBase {
     private static final int RES_PRODUCT_ADD = 110131;
     private static final AtomicLong USAGE = new AtomicLong();
 
-    /** 测试用的引用检查器：本期没有真实的业务模块实现 */
+    /** 测试用的引用检查器：直接指定引用次数，与按单据统计的真实实现相加 */
     @TestConfiguration
     static class UsageCheckerConfig {
         @Bean

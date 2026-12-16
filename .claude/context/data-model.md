@@ -167,7 +167,7 @@ SQL 文件：`zhul-erp-backend/src/main/resources/db/migration/V1.2__product_mas
 ### 关键设计点
 
 - 型号归一化：NFKC → 小写 → 去掉所有非字母数字，存 `mpn_normalized`；原始型号 `mpn_raw` 只去首尾空格
-- 所有表软删除（`deleted_at`）；商品被引用后不可删除（`ProductUsageChecker` 扩展点），已软删除的型号仍占唯一键，重复新建走"恢复"
+- 所有表软删除（`deleted_at`）；商品被引用后不可删除（`DocumentUsageChecker` 按 `DocumentProductTables` 统计全部单据明细），已软删除的型号仍占唯一键，重复新建走"恢复"
 - `product_specification` 的 `(product_id, spec_key)` 只建普通索引：整体替换会软删旧行，唯一键会拦住相同编码的重新插入
 - 品牌、系列名称的大小写不敏感来自 `utf8mb4_0900_ai_ci`；该排序规则不补齐尾部空格，所以首尾空格由 Service 去除
 - 档案完整度（10 个模块）不落库，由各子表实时计算
