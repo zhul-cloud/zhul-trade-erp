@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.product.service;
 
+import com.zhul.erp.modules.product.dto.NameCheckVO;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.modules.product.dto.CategoryOptionVO;
 import com.zhul.erp.modules.product.dto.CategoryQuery;
@@ -24,6 +25,9 @@ public interface CategoryService {
     default List<CategoryVO> tree() {
         return tree(null);
     }
+
+    /** 查重：与同一上级下的品类中文名或英文名相同、相似的（spec product/category「新建品类先查重」） */
+    NameCheckVO checkName(String nameZh, String name, Long parentId, Long excludeId);
 
     CategoryVO create(SaveCategoryRequest req);
 

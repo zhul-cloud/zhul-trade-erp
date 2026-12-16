@@ -28,6 +28,10 @@ public final class ProductConstants {
         return "#" + brandId;
     }
 
+    /** 查重时最多列出的相似品牌、品类数 */
+    public static final int SIMILAR_MAX = 5;
+    /** 区别说明的最大字数 */
+    public static final int DISTINCT_REASON_MAX = 200;
     /** 平台品牌 Others（迁移 V1.5.26 种子数据，按名称查找）：AI 认不出品牌的商品候选统一归到这里 */
     public static final String OTHERS_BRAND = "Others";
 

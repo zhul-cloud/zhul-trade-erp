@@ -191,7 +191,8 @@ class CandidateBatchEditContractTest extends InquiryContractSupport {
     void othersCandidate_approveAsNewBrand() throws Exception {
         long c = candidate("ITBE-31", "Mitsu", others, contactor, 1);
         jdbc.update("update product_candidate set ai_brand = 2, ai_brand_name = 'ITBEMitsubishi' where id = ?", c);
-        Map<String, Object> approve = Map.of("brandMode", "NEW", "brandName", "ITBEMitsubishi", "categoryId", contactor, "lifecycleStatus", 1);
+        Map<String, Object> approve = Map.of("brandMode", "NEW", "brandName", "ITBEMitsubishi",
+                "brandDistinctReason", "测试品牌", "categoryId", contactor, "lifecycleStatus", 1);
         ok(call(json(post(CAND + "/" + c + "/approve"), write(approve)), admin));
         long brand = jdbc.queryForObject("select id from product_brand where brand_name = 'ITBEMitsubishi'", Long.class);
         assertEquals(brand, col("brand_id", c));

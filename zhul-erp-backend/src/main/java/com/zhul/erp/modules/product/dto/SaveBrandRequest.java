@@ -24,4 +24,6 @@ public class SaveBrandRequest {
     private List<String> aliases;
     /** 所属行业编码（字典 industry），至少一个；不传时修改不变、新建按租户行业或默认行业 */
     private List<String> industryCodes;
+    /** 区别说明，≤200 字：与已有品牌相似、确认不是同一品牌时必填，记入操作日志 */
+    private String distinctReason;
 }

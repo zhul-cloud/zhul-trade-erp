@@ -68,6 +68,7 @@ class HsTariffContractTest extends InquiryContractSupport {
         body.put("categoryNameZh", "测试" + code);
         body.put("parentId", parentId);
         body.put("hsCode", hsCode);
+        body.put("distinctReason", "测试品类");
         return ok(call(json(post(CATEGORIES), write(body)), admin)).path("id").asLong();
     }
 

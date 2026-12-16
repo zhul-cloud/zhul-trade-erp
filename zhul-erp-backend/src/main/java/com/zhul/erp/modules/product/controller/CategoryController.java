@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.product.controller;
 
+import com.zhul.erp.modules.product.dto.NameCheckVO;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.product.dto.CategoryOptionVO;
@@ -54,6 +55,16 @@ public class CategoryController {
     @GetMapping("/tree")
     public Result<List<CategoryVO>> tree(@RequestParam(required = false) String industryCode) {
         return Result.ok(categoryService.tree(industryCode));
+    }
+
+    /** 新建、改名前查重 */
+    @GetMapping("/similar")
+    @PreAuthorize("@perm.has('product:category:add') or @perm.has('product:category:edit')")
+    public Result<NameCheckVO> similar(@RequestParam(required = false) String nameZh,
+                                       @RequestParam(required = false) String name,
+                                       @RequestParam(required = false) Long parentId,
+                                       @RequestParam(required = false) Long excludeId) {
+        return Result.ok(categoryService.checkName(nameZh, name, parentId, excludeId));
     }
 
     @PostMapping

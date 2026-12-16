@@ -24,8 +24,13 @@ public final class ProductErrorCodes {
     /** 别名与其他品牌的名称或别名冲突 */
     public static final String BRAND_ALIAS_CONFLICT = "BRAND_ALIAS_CONFLICT";
 
+    /** 与已有品牌相似，没有填区别说明 */
+    public static final String BRAND_SIMILAR = "BRAND_SIMILAR";
+
     public static final String CATEGORY_NOT_FOUND = "CATEGORY_NOT_FOUND";
     public static final String CATEGORY_DUPLICATE = "CATEGORY_DUPLICATE";
+    /** 与同一上级下的已有品类相似，没有填区别说明 */
+    public static final String CATEGORY_SIMILAR = "CATEGORY_SIMILAR";
     public static final String CATEGORY_IN_USE = "CATEGORY_IN_USE";
     public static final String CATEGORY_CODE_IMMUTABLE = "CATEGORY_CODE_IMMUTABLE";
     /** 品类层级不合法：挂到细分品类下、有细分品类的品类挂到别处、商品选了细分品类等 */

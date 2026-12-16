@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.product.service;
 
+import com.zhul.erp.modules.product.dto.NameCheckVO;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.modules.product.dto.BrandOptionVO;
 import com.zhul.erp.modules.product.dto.BrandQuery;
@@ -15,6 +16,9 @@ public interface BrandService {
 
     /** 全部启用品牌，走缓存 */
     List<BrandOptionVO> options();
+
+    /** 查重：与已有品牌的名称、别名相同或相似的（spec product/brand「新建品牌先查重」）；excludeId 为正在修改的品牌 */
+    NameCheckVO checkName(String name, Long excludeId);
 
     BrandVO create(SaveBrandRequest req);
 

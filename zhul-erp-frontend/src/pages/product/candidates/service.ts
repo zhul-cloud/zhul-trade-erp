@@ -88,6 +88,8 @@ export interface ApproveBody {
   brandMode?: 'EXISTING' | 'ALIAS' | 'NEW';
   brandId?: number;
   brandName?: string;
+  /** 新建品牌与已有品牌相似、确认不是同一品牌时的区别说明 */
+  brandDistinctReason?: string;
   categoryId?: number;
   seriesId?: number | null;
   newSeriesName?: string;
@@ -202,8 +204,18 @@ export const candidateApi = {
     send<AiFill>('POST', `${C}/ai-fill`, { mode, ids }),
   aiFillStatus: (taskId: number) =>
     send<AiFill>('GET', `${C}/ai-fill/${taskId}`),
-  merge: (id: number, productId: number, reason?: string) =>
-    send<Candidate>('POST', `${C}/${id}/merge`, { productId, reason }),
+  /** brandAlias：品牌没认出时，原文是不是目标品牌的另一种写法（是则记为别名） */
+  merge: (
+    id: number,
+    productId: number,
+    reason?: string,
+    brandAlias?: boolean,
+  ) =>
+    send<Candidate>('POST', `${C}/${id}/merge`, {
+      productId,
+      reason,
+      brandAlias,
+    }),
   /** 候选商品被各类单据引用的条数 */
   references: (id: number) =>
     send<Record<string, number>>('GET', `${C}/${id}/references`),

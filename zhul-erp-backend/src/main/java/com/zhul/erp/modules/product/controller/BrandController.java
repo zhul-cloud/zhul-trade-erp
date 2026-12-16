@@ -1,7 +1,10 @@
 package com.zhul.erp.modules.product.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.zhul.erp.modules.product.dto.NameCheckVO;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
+import com.zhul.erp.modules.product.dto.BrandAliasRequest;
 import com.zhul.erp.modules.product.dto.BrandOptionVO;
 import com.zhul.erp.modules.product.dto.BrandQuery;
 import com.zhul.erp.modules.product.dto.BrandVO;
@@ -50,6 +53,13 @@ public class BrandController {
         return Result.ok(brandService.options());
     }
 
+    /** 新建、改名前查重；候选审核里新建品牌也用 */
+    @GetMapping("/similar")
+    @PreAuthorize("@perm.has('product:brand:add') or @perm.has('product:brand:edit') or @perm.has('product:candidate:review')")
+    public Result<NameCheckVO> similar(@RequestParam String name, @RequestParam(required = false) Long excludeId) {
+        return Result.ok(brandService.checkName(name, excludeId));
+    }
+
     @PostMapping
     @PreAuthorize("@perm.has('product:brand:add')")
     public Result<BrandVO> create(@RequestBody SaveBrandRequest req) {
@@ -60,6 +70,14 @@ public class BrandController {
     @PreAuthorize("@perm.has('product:brand:edit')")
     public Result<BrandVO> update(@PathVariable Long id, @RequestBody SaveBrandRequest req) {
         return Result.ok(brandService.update(id, req));
+    }
+
+    /** 加一个别名，其他资料不变（新增品牌时发现是已有品牌的另一种写法） */
+    @PostMapping("/{id}/aliases")
+    @PreAuthorize("@perm.has('product:brand:edit')")
+    public Result<Void> addAlias(@PathVariable Long id, @Valid @RequestBody BrandAliasRequest req) {
+        brandService.addAlias(id, req.getAlias());
+        return Result.ok();
     }
 
     @PatchMapping("/{id}/status")
