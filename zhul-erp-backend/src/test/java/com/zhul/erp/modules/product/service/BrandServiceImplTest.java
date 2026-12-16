@@ -65,7 +65,8 @@ class BrandServiceImplTest {
         CountryCatalog countryCatalog = new CountryCatalog(new ObjectMapper());
         countryCatalog.load();
         service = new BrandServiceImpl(brandMapper, productMapper, new PlatformScopeGuard(), optionsCache,
-                countryCatalog, aliasMapper, new com.zhul.erp.modules.product.support.UnlimitedIndustryScope());
+                countryCatalog, aliasMapper, new com.zhul.erp.modules.product.support.UnlimitedIndustryScope(),
+                org.mockito.Mockito.mock(com.zhul.erp.modules.media.support.MediaRekey.class));
     }
 
     @AfterEach
