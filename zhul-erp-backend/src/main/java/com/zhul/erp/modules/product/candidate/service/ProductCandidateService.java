@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.product.candidate.service;
 
+import com.zhul.erp.modules.product.support.BrandResolver;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.common.exception.BizException;
@@ -94,6 +95,7 @@ public class ProductCandidateService {
     private final IndustryScope industryScope;
     private final ProductMergeService mergeService;
     private final PendingBrandService pendingBrandService;
+    private final BrandResolver brandResolver;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final com.zhul.erp.modules.product.support.ProductWriteGuard productWriteGuard;
 
@@ -287,16 +289,51 @@ public class ProductCandidateService {
     }
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public CandidateVO merge(Long id, Long productId, String reason) {
+    public CandidateVO merge(Long id, Long productId, String reason, Boolean brandAlias) {
         ProductCandidateDO c = lockPending(id);
         ProductDO p = productMapper.selectById(productId);
         if (p == null || p.getDeletedAt() != null || !Objects.equals(p.getArchiveStatus(), ProductConstants.ARCHIVE_DONE)) {
             throw new BizException("请选择已建档的商品");
         }
+        boolean aliasAdded = confirmBrandText(c, p.getBrandId(), brandAlias);
         Map<String, Long> affected = mergeInto(c, p.getId(), reason);
         logService.recordOperateLog(CandidateConstants.MENU, "并入已有商品", null,
-                Map.of("candidate", label(c), "productId", productId, "affected", affected));
+                Map.of("candidate", label(c), "productId", productId, "affected", affected,
+                        "brandAliasAdded", aliasAdded));
         return detail(id);
+    }
+
+    /**
+     * 并入时确认品牌写法：候选的品牌没认出（含 AI 认不出、记为 Others 的）时，审核人要回答原文是不是目标品牌的另一种写法，选「是」记为别名（返回 true）。
+     * 目标是 Others、没有原文、或原文已能认出品牌（候选入池后才补的别名）时不问。
+     */
+    private boolean confirmBrandText(ProductCandidateDO c, Long brandId, Boolean brandAlias) {
+        if ((c.getBrandId() != null && !isOthers(brandMapper.selectById(c.getBrandId())))
+                || !StringUtils.hasText(c.getBrandText()) || brandResolver.resolve(c.getBrandText()) != null) {
+            return false;
+        }
+        ProductBrandDO brand = brandId == null ? null : brandMapper.selectById(brandId);
+        if (brand == null || isOthers(brand)) {
+            return false;
+        }
+        String text = c.getBrandText().trim();
+        if (brandAlias == null) {
+            throw BizException.of(CandidateConstants.ERR_BRAND_CONFIRM,
+                    "请确认「" + text + "」是不是 " + brand.getBrandName() + " 的另一种写法",
+                    Map.of("brandText", text, "brandName", brand.getBrandName()));
+        }
+        if (brandAlias) {
+            platformScopeGuard.asCandidateReview(() -> {
+                brandService.addAlias(brandId, text);
+                return null;
+            });
+            recognizeSameBrandText(c, brandId);
+        }
+        return brandAlias;
+    }
+
+    private static boolean isOthers(ProductBrandDO brand) {
+        return brand != null && ProductConstants.OTHERS_BRAND.equalsIgnoreCase(brand.getBrandName());
     }
 
     /** 候选商品被各类单据引用的条数（并入、驳回前给用户看；spec product/product-candidate「候选审核」） */
@@ -527,6 +564,7 @@ public class ProductCandidateService {
                 String name = req.getBrandName().trim();
                 SaveBrandRequest b = new SaveBrandRequest();
                 b.setBrandName(name);
+                b.setDistinctReason(req.getBrandDistinctReason());
                 if (StringUtils.hasText(c.getBrandText()) && !c.getBrandText().trim().equalsIgnoreCase(name)) {
                     b.setAliases(List.of(c.getBrandText().trim()));
                 }

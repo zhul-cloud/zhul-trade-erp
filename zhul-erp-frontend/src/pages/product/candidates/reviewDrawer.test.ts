@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
+import { brandApi } from '../service';
 import { ReviewDrawer } from './index';
 import { candidateApi } from './service';
 
@@ -17,6 +18,7 @@ jest.mock('../service', () => ({
   ...jest.requireActual('../service'),
   brandApi: {
     options: jest.fn(() => Promise.resolve([{ id: 8, brandName: 'Siemens' }])),
+    similar: jest.fn(() => Promise.resolve({ similar: [] })),
   },
   categoryApi: { options: jest.fn(() => Promise.resolve([])) },
   seriesApi: { options: jest.fn(() => Promise.resolve([])) },
@@ -138,4 +140,31 @@ it('相近品牌不在可选品牌里：仍默认新建品牌', async () => {
     brandName: 'Siemen',
   });
   expect(screen.queryByText(/已默认/)).toBeNull();
+});
+
+it('新建品牌与已有品牌相似：没确认前不能建档，可改为设为它的别名', async () => {
+  (candidateApi.detail as jest.Mock).mockResolvedValue(unresolved(99));
+  (candidateApi.approve as jest.Mock).mockResolvedValue({});
+  (brandApi.similar as jest.Mock).mockResolvedValueOnce({
+    similar: [
+      {
+        id: 8,
+        name: 'Siemens',
+        reason: '拼写接近',
+        productCount: 3,
+        status: 1,
+      },
+    ],
+  });
+  renderDrawer();
+  expect(await screen.findByText('请确认是不是已有品牌')).toBeTruthy();
+  const approve = screen.getByRole('button', { name: /通过建档/ });
+  expect((approve as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '设为它的别名' }));
+  fireEvent.click(screen.getByRole('button', { name: /通过建档/ }));
+  await waitFor(() => expect(candidateApi.approve).toHaveBeenCalled());
+  expect((candidateApi.approve as jest.Mock).mock.calls[0][1]).toMatchObject({
+    brandMode: 'ALIAS',
+    brandId: 8,
+  });
 });

@@ -29,6 +29,12 @@ import { useIndustryOptions } from '@/utils/dict';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import BrandColorInput from '../components/BrandColorInput';
+import {
+  NameCheckNotice,
+  nameItemProps,
+  sameName,
+  useNameCheck,
+} from '../components/NameDedupe';
 import { BrandMark, Pill } from '../components/Pills';
 import { useCountries } from '../components/useCountries';
 import {
@@ -39,6 +45,7 @@ import {
 import {
   type Brand,
   brandApi,
+  type NameCheckItem,
   type PendingBrand,
   pendingBrandApi,
   readBizError,
@@ -97,6 +104,8 @@ const BrandPage: React.FC = () => {
   const [open, setOpen] = useState(false);
   // 新建品牌时预填的随机主题色：打开表单时取一次，不能放在 initialValues 里每次渲染重算
   const [defaultColor, setDefaultColor] = useState('');
+  /** 表单里正在填的品牌名称，查重用 */
+  const [nameValue, setNameValue] = useState('');
   const { options: countryOptions, zhOf: countryZh } = useCountries();
   const [tab, setTab] = useState<'brands' | 'pending'>('brands');
   const [pending, setPending] = useState<PendingBrand[]>([]);
@@ -145,8 +154,61 @@ const BrandPage: React.FC = () => {
     setEditing(row);
     setCreatingFrom(from);
     if (!row) setDefaultColor(randomBrandColor());
+    setNameValue(row?.brandName ?? from?.name ?? '');
     setOpen(true);
   };
+
+  // 新建、改名时查重（spec product/brand「新建品牌先查重」）；编辑时名称没变不查
+  const nameCheck = useNameCheck(
+    open &&
+      nameValue.trim() &&
+      !(editing && sameName(nameValue, editing.brandName))
+      ? { name: nameValue.trim(), excludeId: editing?.id }
+      : undefined,
+    brandApi.similar,
+  );
+  const viewBrand = (item: NameCheckItem) => {
+    setOpen(false);
+    setTab('brands');
+    setLevel('all');
+    setStatus(undefined);
+    setDraft({});
+    setCountry(undefined);
+    setIndustry(undefined);
+    setKeywordInput(item.name);
+    setKeyword(item.name);
+  };
+  /** 是已有品牌的另一种写法：设为它的别名，不新建 */
+  const linkAsAlias = (item: NameCheckItem) => {
+    const from = creatingFrom;
+    const alias = from ? from.name : nameValue.trim();
+    modal.confirm({
+      title: `把「${alias}」设为 ${item.name} 的别名？`,
+      content: from
+        ? `询盘、订单、采购单里的这个写法会统一改为 ${item.name}；已发给客户的报价单、PI 不改。`
+        : `以后这个写法会自动归到 ${item.name}。这个弹窗里填的其他内容不保存。`,
+      okText: '设为别名',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          if (from) {
+            await pendingBrandApi.linkAsAlias([from.pendingKey], item.id);
+            loadPending();
+          } else await brandApi.addAlias(item.id, alias);
+        } catch (e) {
+          message.error(readBizError(e).message);
+          return;
+        }
+        message.success(`已设为 ${item.name} 的别名`);
+        setOpen(false);
+        actionRef.current?.reload();
+      },
+    });
+  };
+  const aliasAction =
+    !editing && canConfirm
+      ? { label: '设为它的别名', onClick: linkAsAlias }
+      : undefined;
 
   const toggleStatus = (row: Brand) => {
     const disabling = row.status === 1;
@@ -533,7 +595,11 @@ const BrandPage: React.FC = () => {
         aliases?: string[];
         industryCodes?: string[];
       }>
-        submitter={{ searchConfig: { submitText: '保存' } }}
+        submitter={{
+          searchConfig: { submitText: '保存' },
+          submitButtonProps: { disabled: nameCheck.blocked },
+        }}
+        onValuesChange={(_, all) => setNameValue(all.brandName ?? '')}
         name="brandEdit"
         title={editing ? '编辑品牌' : creatingFrom ? '新建为品牌' : '新增品牌'}
         open={open}
@@ -552,7 +618,11 @@ const BrandPage: React.FC = () => {
               }
         }
         onFinish={async (values) => {
-          const data = { ...values, aliases: values.aliases ?? [] };
+          const data = {
+            ...values,
+            aliases: values.aliases ?? [],
+            distinctReason: nameCheck.distinctReason,
+          };
           try {
             if (editing) await brandApi.update(editing.id, data);
             else if (creatingFrom) {
@@ -572,6 +642,7 @@ const BrandPage: React.FC = () => {
           name="brandName"
           label="品牌名称"
           placeholder="如 Siemens"
+          formItemProps={nameItemProps(nameCheck)}
           rules={[
             { required: true, message: '请输入品牌名称' },
             { max: 64, message: '品牌名称不超过 64 个字符' },
@@ -581,6 +652,20 @@ const BrandPage: React.FC = () => {
               ? `改成规范写法时，原名「${creatingFrom.name}」会自动成为别名`
               : '不区分大小写，Siemens 和 siemens 视为同一个品牌'
           }
+        />
+        <NameCheckNotice
+          check={nameCheck}
+          what="品牌"
+          renaming={!!editing}
+          sameText="品牌库已有"
+          similarText="品牌库里有相似的品牌"
+          sameAction={
+            creatingFrom && aliasAction
+              ? aliasAction
+              : { label: '查看已有品牌', onClick: viewBrand }
+          }
+          similarAction={aliasAction}
+          style={{ marginBottom: 24 }}
         />
         <ProFormSelect
           name="aliases"

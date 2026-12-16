@@ -1,5 +1,9 @@
 package com.zhul.erp.modules.product.service.impl;
 
+import java.util.Objects;
+import com.zhul.erp.modules.system.service.LogService;
+import com.zhul.erp.modules.product.support.NameDedupe;
+import com.zhul.erp.modules.product.dto.NameCheckVO;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
@@ -60,6 +64,7 @@ public class BrandServiceImpl implements BrandService {
     private final ProductBrandAliasMapper aliasMapper;
     private final IndustryScope industryScope;
     private final MediaRekey mediaRekey;
+    private final LogService logService;
 
     @Override
     public PageResult<BrandVO> page(BrandQuery query) {
@@ -167,6 +172,7 @@ public class BrandServiceImpl implements BrandService {
         platformScopeGuard.requirePlatform();
         String name = TextRules.required(req.getBrandName(), "品牌名称", NAME_MAX);
         assertNameFree(name, null);
+        List<NameCheckVO.Item> similar = requireDistinct(name, null, req.getDistinctReason());
         List<String> aliases = validAliases(req.getAliases(), name, null);
 
         ProductBrandDO brand = new ProductBrandDO();
@@ -190,6 +196,7 @@ public class BrandServiceImpl implements BrandService {
             replaceAliases(brand.getId(), aliases);
         }
         industryScope.replaceBrandIndustries(brand.getId(), industries);
+        logDistinct(name, similar, req.getDistinctReason());
         optionsCache.evictAfterCommit(ProductConstants.CACHE_KEY_BRAND_OPTIONS);
         return withAliases(toVO(brand, 0L));
     }
@@ -201,6 +208,9 @@ public class BrandServiceImpl implements BrandService {
         ProductBrandDO current = getActive(id);
         String name = TextRules.required(req.getBrandName(), "品牌名称", NAME_MAX);
         assertNameFree(name, id);
+        // 名称没变（或只改了大小写、符号）时不查相似，老数据照常编辑
+        List<NameCheckVO.Item> similar = NameDedupe.same(name, current.getBrandName()) ? List.of()
+                : requireDistinct(name, id, req.getDistinctReason());
         List<String> aliases = validAliases(req.getAliases(), name, id);
 
         // 用只带变更字段的新对象更新，才能触发 update_time / update_by 的自动填充
@@ -226,6 +236,7 @@ public class BrandServiceImpl implements BrandService {
         if (industries != null) {
             industryScope.replaceBrandIndustries(id, industries);
         }
+        logDistinct(name, similar, req.getDistinctReason());
         optionsCache.evictAfterCommit(ProductConstants.CACHE_KEY_BRAND_OPTIONS);
         return withAliases(toVO(getActive(id), countProducts(id)));
     }
@@ -288,6 +299,99 @@ public class BrandServiceImpl implements BrandService {
         optionsCache.evictAfterCommit(ProductConstants.CACHE_KEY_BRAND_OPTIONS);
     }
 
+    @Override
+    public NameCheckVO checkName(String name, Long excludeId) {
+        if (!StringUtils.hasText(name)) {
+            return new NameCheckVO(null, List.of());
+        }
+        List<ProductBrandDO> brands = otherBrands(excludeId);
+        Map<Long, List<String>> aliases = aliasesOf(brands.stream().map(ProductBrandDO::getId).toList());
+        // 租户审核候选时，相似的只列本公司行业可见的品牌；相同的不论行业都不能再建
+        Set<Long> visible = industryScope.visibleBrandIds();
+        List<NameCheckVO.Item> spelling = new ArrayList<>();
+        List<NameCheckVO.Item> contains = new ArrayList<>();
+        NameCheckVO.Item same = null;
+        for (ProductBrandDO b : brands) {
+            List<String> own = aliases.getOrDefault(b.getId(), List.of());
+            if (NameDedupe.same(name, b.getBrandName())) {
+                same = item(b, "写法相同");
+                break;
+            }
+            String sameAlias = own.stream().filter(a -> NameDedupe.same(name, a)).findFirst().orElse(null);
+            if (sameAlias != null) {
+                same = item(b, "别名 " + sameAlias);
+                break;
+            }
+            if (visible != null && !visible.contains(b.getId())) {
+                continue;
+            }
+            String why = NameDedupe.similar(name, b.getBrandName());
+            for (String a : own) {
+                if (NameDedupe.SPELLING.equals(why)) {
+                    break;
+                }
+                String byAlias = NameDedupe.similar(name, a);
+                if (byAlias != null && (why == null || NameDedupe.SPELLING.equals(byAlias))) {
+                    why = byAlias;
+                }
+            }
+            if (why != null) {
+                (NameDedupe.SPELLING.equals(why) ? spelling : contains).add(item(b, why));
+            }
+        }
+        if (same != null) {
+            same.setProductCount(countProducts(same.getId()));
+            return new NameCheckVO(same, List.of());
+        }
+        spelling.addAll(contains);
+        List<NameCheckVO.Item> similar = spelling.stream().limit(ProductConstants.SIMILAR_MAX).toList();
+        if (!similar.isEmpty()) {
+            Map<Long, Long> counts = toCountMap(productMapper.countByBrandIds(similar.stream().map(NameCheckVO.Item::getId).toList()));
+            similar.forEach(i -> i.setProductCount(counts.getOrDefault(i.getId(), 0L)));
+        }
+        return new NameCheckVO(null, similar);
+    }
+
+    private static NameCheckVO.Item item(ProductBrandDO b, String reason) {
+        return new NameCheckVO.Item(b.getId(), b.getBrandName(), reason, 0L, b.getStatus());
+    }
+
+    /** 未删除的品牌（含停用），excludeId 除外 */
+    private List<ProductBrandDO> otherBrands(Long excludeId) {
+        return brandMapper.selectList(new LambdaQueryWrapper<ProductBrandDO>()
+                .select(ProductBrandDO::getId, ProductBrandDO::getBrandName, ProductBrandDO::getStatus)
+                .eq(ProductBrandDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
+                .isNull(ProductBrandDO::getDeletedAt)
+                .ne(excludeId != null, ProductBrandDO::getId, excludeId)
+                .orderByDesc(ProductBrandDO::getBrandLevel)
+                .orderByAsc(ProductBrandDO::getId));
+    }
+
+    /** 相同的拒绝；相似的没填区别说明时拒绝，填了返回相似的品牌（记日志用） */
+    private List<NameCheckVO.Item> requireDistinct(String name, Long excludeId, String rawReason) {
+        NameCheckVO check = checkName(name, excludeId);
+        NameCheckVO.Item same = check.getSame();
+        if (same != null) {
+            throw BizException.of(ProductErrorCodes.BRAND_DUPLICATE, "品牌库已有「" + same.getName() + "」，不能重复新建"
+                    + (Objects.equals(same.getStatus(), ProductConstants.STATUS_ENABLED) ? "" : "；该品牌已停用，可以启用"),
+                    Map.of("existingId", same.getId(), "existingName", same.getName()));
+        }
+        String reason = TextRules.optional(rawReason, "区别说明", ProductConstants.DISTINCT_REASON_MAX);
+        if (!check.getSimilar().isEmpty() && reason.isEmpty()) {
+            throw BizException.of(ProductErrorCodes.BRAND_SIMILAR, "品牌库里有相似的品牌："
+                    + String.join("、", check.getSimilar().stream().map(NameCheckVO.Item::getName).toList())
+                    + "。不是同一品牌时请填写区别说明", Map.of("similar", check.getSimilar()));
+        }
+        return check.getSimilar();
+    }
+
+    private void logDistinct(String name, List<NameCheckVO.Item> similar, String reason) {
+        if (!similar.isEmpty()) {
+            logService.recordOperateLog("品牌管理", "确认不是同一品牌", null, Map.of("brand", name,
+                    "similar", similar.stream().map(NameCheckVO.Item::getName).toList(), "reason", reason.trim()));
+        }
+    }
+
     private ProductBrandDO getActive(Long id) {
         ProductBrandDO brand = id == null ? null : brandMapper.selectOne(new LambdaQueryWrapper<ProductBrandDO>()
                 .eq(ProductBrandDO::getId, id)
@@ -338,7 +442,30 @@ public class BrandServiceImpl implements BrandService {
                 throw aliasConflict(e.getValue(), owner == null ? "" : owner.getBrandName(), "别名");
             }
         }
+        assertAliasesDistinct(byKey, selfId);
         return List.copyOf(byKey.values());
+    }
+
+    /** 新加的别名不能与其他品牌的名称、别名只差大小写、空格和符号；自己原有的别名不查，老数据照常编辑 */
+    private void assertAliasesDistinct(Map<String, String> byKey, Long selfId) {
+        Set<String> own = selfId == null ? Set.of() : new HashSet<>(aliasesOf(List.of(selfId))
+                .getOrDefault(selfId, List.of()).stream().map(BrandResolver::key).toList());
+        List<String> added = byKey.entrySet().stream().filter(e -> !own.contains(e.getKey())).map(Map.Entry::getValue).toList();
+        if (added.isEmpty()) {
+            return;
+        }
+        List<ProductBrandDO> brands = otherBrands(selfId);
+        Map<Long, List<String>> aliases = aliasesOf(brands.stream().map(ProductBrandDO::getId).toList());
+        for (String alias : added) {
+            for (ProductBrandDO b : brands) {
+                if (NameDedupe.same(alias, b.getBrandName())) {
+                    throw aliasConflict(alias, b.getBrandName(), "名称");
+                }
+                if (aliases.getOrDefault(b.getId(), List.of()).stream().anyMatch(a -> NameDedupe.same(alias, a))) {
+                    throw aliasConflict(alias, b.getBrandName(), "别名");
+                }
+            }
+        }
     }
 
     private static BizException aliasConflict(String alias, String ownerName, String what) {

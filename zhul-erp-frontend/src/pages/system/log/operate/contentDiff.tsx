@@ -171,6 +171,10 @@ export const FIELD_LABEL: Record<string, string> = {
   value: '折算金额',
   voidedQuoteIds: '作废的回价',
   waybill: '运单',
+  // 品牌、品类防重复（openspec brand-category-dedupe）
+  brandAliasAdded: '原写法已记为品牌别名',
+  category: '品类',
+  similar: '相似的已有项',
 };
 
 /**
