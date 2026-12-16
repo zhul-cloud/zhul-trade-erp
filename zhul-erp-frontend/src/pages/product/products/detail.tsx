@@ -32,7 +32,12 @@ import { CompletenessBar } from '../components/CompletenessBar';
 import { ErrorHint } from '../components/EmptyHint';
 import { LifecyclePill, Pill } from '../components/Pills';
 import { COMPLETENESS_MODULES, LIFECYCLE_OPTIONS } from '../constants';
-import { type Product, productApi, readBizError } from '../service';
+import {
+  OTHERS_BRAND,
+  type Product,
+  productApi,
+  readBizError,
+} from '../service';
 import { ProductThemeProvider, useProductTheme } from '../theme';
 import { BasicCard } from './cards/BasicCard';
 import {
@@ -245,7 +250,9 @@ const Sidebar: React.FC<{
           </div>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: palette.sub }}>
             {(product.usageCount ?? 0) > 0
-              ? '被引用后，品牌和型号已锁定，商品不能删除，只能停用。'
+              ? product.brandName === OTHERS_BRAND
+                ? '被引用后，型号已锁定；品牌还是 Others，可以改为真实品牌。商品不能删除，只能停用。'
+                : '被引用后，品牌和型号已锁定，商品不能删除，只能停用。'
               : '还没有被询盘、报价等单据引用。'}
           </p>
         </div>
@@ -479,7 +486,13 @@ const DetailInner: React.FC = () => {
             {maintainer && usage > 0 && (
               <Pill tone="gray">
                 已被 {usage} 处引用
-                <HelpTip title="品牌和型号已锁定，其余信息都可以改" />
+                <HelpTip
+                  title={
+                    product.brandName === OTHERS_BRAND
+                      ? '型号已锁定，品牌可以从 Others 改为真实品牌'
+                      : '品牌和型号已锁定，其余信息都可以改'
+                  }
+                />
               </Pill>
             )}
             {canEdit && (
