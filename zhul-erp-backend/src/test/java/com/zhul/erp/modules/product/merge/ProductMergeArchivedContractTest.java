@@ -53,6 +53,7 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
             jdbc.update("delete from " + t + " where product_id in " + ids);
         }
         jdbc.update("delete from product_merge where from_product_id in " + ids);
+        jdbc.update("delete from product_candidate where mpn_normalized like 'mrg%'");
         jdbc.update("delete from media_item where asset_key like 'mrgbrand %'");
         jdbc.update("delete from product_brand_alias where alias_key like 'mrgbrand%'");
         jdbc.update("delete from product where mpn_normalized like 'mrg%'");
@@ -250,6 +251,57 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
 
         mergeCandidate(c, a);
         assertEquals(1, aliveText("MRGBRAND INDUSTRIAL", "MRGA-1"));
+    }
+
+    /** 候选已审核：品牌原文 → 审核确认的品牌与建档后的商品 */
+    private void approvedCandidate(String brandText, String model, Long brandId, long product) {
+        jdbc.update("insert into product_candidate (tenant_id, brand_id, brand_text, brand_key, mpn_raw, mpn_normalized, status, product_id) "
+                        + "values (0, ?, ?, ?, ?, ?, 2, ?)", brandId, brandText, brandText.toLowerCase(), model,
+                com.zhul.erp.modules.product.support.MpnNormalizer.normalize(model), product);
+    }
+
+    private long others() {
+        return jdbc.queryForObject("select id from product_brand where tenant_id = 0 and brand_name = 'Others'", Long.class);
+    }
+
+    /** BUS-125 生产复现（TSXMRPC001M）：AI 认出品牌、候选直接建档，原写法没记成别名，这种写法的素材也要归到建档的商品 */
+    @Test
+    void media_candidateApprovedWithoutAlias_rekeyed() {
+        approvedCandidate("MRGBrand MRGBrand", "MRGA-1", brand, a);
+        textRow("MRGBRAND MRGBRAND", "MRGA 1", 921);
+        mediaRow(9, "MRGA-1", 922);
+
+        rekey.rekeyAll();
+        assertEquals(2, alive("MRGA-1"));
+        assertEquals(0, aliveText("MRGBRAND MRGBRAND", "MRGA 1"));
+    }
+
+    /** 候选确认的品牌与商品现在的品牌不一致（如「国产」兼容款记在 Others、后来并入正品）、或没有候选的，不按型号猜 */
+    @Test
+    void media_candidateBrandDiffers_orNoCandidate_keepsOwnRow() {
+        approvedCandidate("MRGBrand Clone", "MRGA-1", others(), a);
+        textRow("MRGBRAND CLONE", "MRGA-1", 923);
+        textRow("MRGBRAND OTHER", "MRGA-1", 924);
+
+        rekey.rekeyAll();
+        assertEquals(1, aliveText("MRGBRAND CLONE", "MRGA-1"));
+        assertEquals(1, aliveText("MRGBRAND OTHER", "MRGA-1"));
+    }
+
+    /** 品牌不在品牌库、商品在 Others 下：保留自己的品牌名，型号只差空格的归成一行；别的品牌同型号不动 */
+    @Test
+    void media_othersProduct_unifiesModelSpellingOnly() {
+        long others = others();
+        jdbc.update("update product set brand_id = ?, brand_key = ? where id = ?", others, "#" + others, a);
+        approvedCandidate("MRGBrand Unitec", "MRGA-1", others, a);
+        textRow("MRGBRAND UNITEC", "MRGA-1", 925);
+        textRow("MRGBRAND UNITEC", "MRGA 1", 926);
+        textRow("MRGBRAND OTHER", "MRGA 1", 927);
+
+        rekey.rekeyAll();
+        assertEquals(2, aliveText("MRGBRAND UNITEC", "MRGA-1"));
+        assertEquals(0, aliveText("MRGBRAND UNITEC", "MRGA 1"));
+        assertEquals(1, aliveText("MRGBRAND OTHER", "MRGA 1"));
     }
 
     /** 给品牌补别名后，别名写法的素材马上归过去，不用等重启 */

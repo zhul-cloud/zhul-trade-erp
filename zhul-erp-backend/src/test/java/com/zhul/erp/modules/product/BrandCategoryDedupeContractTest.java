@@ -221,6 +221,23 @@ class BrandCategoryDedupeContractTest extends InquiryContractSupport {
         ok(call(json(post(CAND + "/" + c + "/approve"), write(body)), admin));
     }
 
+    /** BUS-125：候选建档后，它的品牌写法的素材马上归到商品，不用等重启 */
+    @Test
+    void approve_rekeysMediaOfCandidateBrandText() throws Exception {
+        long brand = brand("ZQRekey");
+        long c = candidate("ZQRekey ZQRekey", "ZQR-100");
+        jdbc.update("update product_candidate set brand_id = ?, ai_brand = 1 where id = ?", brand, c);
+        jdbc.update("insert into media_item (tenant_id, asset_key, brand, model, source_table, source_id) "
+                + "values (9, 'zqrekey zqrekey zqr-100', 'ZQRekey ZQRekey', 'ZQR-100', 'biz_attachment', 931)");
+        try {
+            ok(call(json(post(CAND + "/" + c + "/approve"), write(Map.of("brandMode", "EXISTING", "brandId", brand, "categoryId", drive,
+                    "lifecycleStatus", 1))), admin));
+            assertEquals("zqrekey zqr-100", jdbc.queryForObject("select asset_key from media_item where source_id = 931 and deleted_at is null", String.class));
+        } finally {
+            jdbc.update("delete from media_item where source_id = 931 and tenant_id = 9");
+        }
+    }
+
     @Test
     void pendingBrand_createSimilar_needsReason() throws Exception {
         brand("ZQ Schneidex Electric");

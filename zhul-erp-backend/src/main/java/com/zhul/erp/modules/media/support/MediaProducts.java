@@ -2,6 +2,9 @@ package com.zhul.erp.modules.media.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.modules.media.service.MediaIndexer;
+import com.zhul.erp.modules.product.candidate.constants.CandidateConstants;
+import com.zhul.erp.modules.product.candidate.entity.ProductCandidateDO;
+import com.zhul.erp.modules.product.candidate.repository.ProductCandidateMapper;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.entity.ProductBrandDO;
 import com.zhul.erp.modules.product.entity.ProductDO;
@@ -26,7 +29,7 @@ import java.util.stream.Collectors;
 
 /**
  * 素材的型号（品牌 + 型号）与共享商品库商品的对应：品牌按名称与别名解析，型号按归一化规则匹配；没填品牌时只按型号且须唯一。
- * 已并入其他商品的，对应到并入后的商品（BUS-125）。品牌写法认不出来时，看有没有同写法、同型号的候选已并入别的商品。
+ * 已并入其他商品的，对应到并入后的商品（BUS-125）。品牌写法认不出来时，看有没有同写法、同型号的候选已并入别的商品或已建档。
  */
 @Component
 @RequiredArgsConstructor
@@ -41,6 +44,7 @@ public class MediaProducts {
     private final ProductMapper productMapper;
     private final ProductBrandMapper brandMapper;
     private final ProductMergeMapper mergeMapper;
+    private final ProductCandidateMapper candidateMapper;
 
     public Optional<ProductDO> find(String brand, String model) {
         if (model == null || model.isBlank()) {
@@ -53,7 +57,7 @@ public class MediaProducts {
         Long brandId = brandResolver.resolve(brand);
         if (brandId == null) {
             MediaIndexer.ModelRef ref = new MediaIndexer.ModelRef(brand, model);
-            return Optional.ofNullable(mergedByBrandText(List.of(ref)).get(ref.assetKey()));
+            return Optional.ofNullable(byBrandText(List.of(ref)).get(ref.assetKey()));
         }
         return follow(productMapper.selectList(shared()
                         .eq(ProductDO::getBrandId, brandId)
@@ -93,7 +97,71 @@ public class MediaProducts {
                     .ifPresent(p -> mpns.getOrDefault(mpn, List.of()).forEach(k -> out.put(k, p))));
         });
         uniqueByModel(noBrand.keySet()).forEach((mpn, p) -> noBrand.get(mpn).forEach(k -> out.put(k, p)));
-        out.putAll(mergedByBrandText(unknownBrand));
+        out.putAll(byBrandText(unknownBrand));
+        return out;
+    }
+
+    /** 品牌写法认不出来的：先看并入记录，再看候选建档时对应的商品；商品品牌是 Others 的不算 */
+    private Map<String, ProductDO> byBrandText(Collection<MediaIndexer.ModelRef> refs) {
+        Map<String, ProductDO> out = new HashMap<>(byCandidate(refs, false));
+        out.putAll(mergedByBrandText(refs));
+        return out;
+    }
+
+    /**
+     * 品牌不在品牌库、商品建档在 Others 下的：归并键 → 商品的型号原文。素材保留自己的品牌名，只统一型号写法，
+     * 免得同一品牌的「UN/PRF 100」「UN/PRF100」分成两行（BUS-125）。
+     */
+    public Map<String, String> othersModels(Collection<MediaIndexer.ModelRef> refs) {
+        Map<String, String> out = new HashMap<>();
+        byCandidate(refs, true).forEach((key, p) -> out.put(key, p.getMpnRaw()));
+        return out;
+    }
+
+    /**
+     * 按候选的品牌原文找到它建档或并入后的商品：AI 认出品牌、审核人直接通过时，原写法只留在候选上，没有记成别名（BUS-125）。
+     * 候选确认的品牌与商品现在的品牌、型号都一致才算；同一写法对应到几个商品时不猜。others：只要品牌是 Others 的，或只要不是的。
+     */
+    private Map<String, ProductDO> byCandidate(Collection<MediaIndexer.ModelRef> refs, boolean others) {
+        if (refs.isEmpty()) {
+            return Map.of();
+        }
+        List<ProductCandidateDO> candidates = candidateMapper.selectList(new LambdaQueryWrapper<ProductCandidateDO>()
+                .select(ProductCandidateDO::getId, ProductCandidateDO::getBrandId, ProductCandidateDO::getBrandText,
+                        ProductCandidateDO::getMpnNormalized, ProductCandidateDO::getProductId)
+                .eq(ProductCandidateDO::getTenantId, SHARED)
+                .in(ProductCandidateDO::getStatus, CandidateConstants.STATUS_ARCHIVED, CandidateConstants.STATUS_MERGED)
+                .in(ProductCandidateDO::getMpnNormalized, refs.stream().map(r -> MpnNormalizer.normalize(r.model())).distinct().toList())
+                .isNotNull(ProductCandidateDO::getBrandId)
+                .isNotNull(ProductCandidateDO::getProductId)
+                .isNull(ProductCandidateDO::getDeletedAt));
+        if (candidates.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ProductDO> products = productMapper.selectList(shared()
+                        .in(ProductDO::getId, candidates.stream().map(ProductCandidateDO::getProductId).distinct().toList()))
+                .stream().collect(Collectors.toMap(ProductDO::getId, p -> p));
+        Map<String, Map<Long, ProductDO>> byText = new HashMap<>();
+        for (ProductCandidateDO c : candidates) {
+            ProductDO from = products.get(c.getProductId());
+            ProductDO to = from == null ? null : follow(List.of(from)).stream().findFirst().orElse(null);
+            if (to != null && Objects.equals(to.getBrandId(), c.getBrandId())
+                    && MpnNormalizer.normalize(to.getMpnRaw()).equals(c.getMpnNormalized())) {
+                byText.computeIfAbsent(BrandResolver.key(c.getBrandText()) + "|" + c.getMpnNormalized(), k -> new HashMap<>())
+                        .put(to.getId(), to);
+            }
+        }
+        Map<Long, String> brands = brandNames(byText.values().stream().flatMap(m -> m.values().stream()).toList());
+        Map<String, ProductDO> out = new HashMap<>();
+        for (MediaIndexer.ModelRef r : refs) {
+            Map<Long, ProductDO> found = byText.getOrDefault(BrandResolver.key(r.brand()) + "|" + MpnNormalizer.normalize(r.model()), Map.of());
+            if (found.size() == 1) {
+                ProductDO to = found.values().iterator().next();
+                if (OTHERS.equalsIgnoreCase(brands.get(to.getBrandId())) == others) {
+                    out.put(r.assetKey(), to);
+                }
+            }
+        }
         return out;
     }
 

@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.media.support;
 
 import com.zhul.erp.modules.media.service.MediaIndexer.ModelRef;
+import com.zhul.erp.modules.product.support.MpnNormalizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -8,11 +9,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * 把素材库已有的行改归到规范型号（BUS-125）：应用启动时、商品合并后各跑一次，已是规范型号的不动，重复执行无副作用。
+ * 把素材库已有的行改归到规范型号（BUS-125）：应用启动时、商品合并、品牌补别名后各跑一次，
+ * 候选审核通过、并入后只处理那些型号；已是规范型号的不动，重复执行无副作用。
  * <p>
  * 规范型号只取决于共享商品库，各公司相同，所以按归并键跨租户处理；改键时按（租户、来源表、来源记录）对上同一份素材，
  * 不会把一家公司的素材并到另一家。同一份素材在规范型号下已有一行的（唯一键 uk_source_asset），保留那一行：
@@ -28,8 +33,21 @@ public class MediaRekey {
 
     /** 返回改归的素材行数 */
     public int rekeyAll() {
-        List<ModelRef> refs = jdbc.query("SELECT asset_key, MIN(brand) brand, MIN(model) model FROM media_item GROUP BY asset_key",
+        return rekey(refs());
+    }
+
+    /** 只处理这些型号（按归一化型号比较）的素材 */
+    public int rekeyModels(Collection<String> models) {
+        Set<String> mpns = models.stream().map(MpnNormalizer::normalize).collect(Collectors.toSet());
+        return rekey(refs().stream().filter(r -> mpns.contains(MpnNormalizer.normalize(r.model()))).toList());
+    }
+
+    private List<ModelRef> refs() {
+        return jdbc.query("SELECT asset_key, MIN(brand) brand, MIN(model) model FROM media_item GROUP BY asset_key",
                 (rs, i) -> new ModelRef(rs.getString("brand"), rs.getString("model")));
+    }
+
+    private int rekey(List<ModelRef> refs) {
         Map<String, ModelRef> canonical = keys.canonicalAll(refs);
         LocalDateTime now = LocalDateTime.now();
         int moved = 0;

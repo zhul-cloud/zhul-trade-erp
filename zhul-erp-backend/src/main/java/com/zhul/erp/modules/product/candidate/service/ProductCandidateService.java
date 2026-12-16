@@ -96,6 +96,7 @@ public class ProductCandidateService {
     private final ProductMergeService mergeService;
     private final PendingBrandService pendingBrandService;
     private final BrandResolver brandResolver;
+    private final com.zhul.erp.modules.media.support.MediaRekey mediaRekey;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final com.zhul.erp.modules.product.support.ProductWriteGuard productWriteGuard;
 
@@ -177,6 +178,8 @@ public class ProductCandidateService {
     public CandidateVO approve(Long id, ApproveCandidateRequest req) {
         ProductCandidateDO c = lockPending(id);
         Long productId = archive(c, req);
+        // 候选的品牌写法没记成别名时，这种写法的素材按候选归到建档后的商品（BUS-125）
+        mediaRekey.rekeyModels(List.of(c.getMpnRaw()));
         logService.recordOperateLog(CandidateConstants.MENU, "通过建档", null, Map.of("candidate", label(c), "productId", productId));
         return detail(id);
     }
@@ -187,6 +190,7 @@ public class ProductCandidateService {
         BatchApproveVO vo = new BatchApproveVO();
         List<BatchApproveVO.Skipped> skipped = new ArrayList<>();
         int approved = 0;
+        List<String> models = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             ProductCandidateDO c = candidateMapper.selectById(id);
             if (c == null || c.getDeletedAt() != null || !canSee(c.getId())) {
@@ -222,7 +226,11 @@ public class ProductCandidateService {
             // 批量通过时与已建档商品重复的直接并入（与原来的批量行为一致）
             req.setConfirmMerge(true);
             archive(c, req);
+            models.add(c.getMpnRaw());
             approved++;
+        }
+        if (!models.isEmpty()) {
+            mediaRekey.rekeyModels(models);
         }
         vo.setApproved(approved);
         vo.setSkipped(skipped);
@@ -297,6 +305,8 @@ public class ProductCandidateService {
         }
         boolean aliasAdded = confirmBrandText(c, p.getBrandId(), brandAlias);
         Map<String, Long> affected = mergeInto(c, p.getId(), reason);
+        // 并入时的改归早于候选状态更新，这里按候选的品牌写法再归一次（BUS-125）
+        mediaRekey.rekeyModels(List.of(c.getMpnRaw()));
         logService.recordOperateLog(CandidateConstants.MENU, "并入已有商品", null,
                 Map.of("candidate", label(c), "productId", productId, "affected", affected,
                         "brandAliasAdded", aliasAdded));
