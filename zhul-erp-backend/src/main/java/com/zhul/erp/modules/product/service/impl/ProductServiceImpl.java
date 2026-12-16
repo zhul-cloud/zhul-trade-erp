@@ -32,6 +32,7 @@ import com.zhul.erp.modules.product.support.MpnNormalizer;
 import com.zhul.erp.modules.product.support.ProductCategoryChangedEvent;
 import com.zhul.erp.modules.product.support.ProductOrderCodes;
 import com.zhul.erp.modules.product.support.IndustryScope;
+import com.zhul.erp.modules.product.support.OthersRebrand;
 import com.zhul.erp.modules.product.support.PlatformScopeGuard;
 import com.zhul.erp.modules.product.support.ProductWriteGuard;
 import com.zhul.erp.modules.product.support.ProductFinder;
@@ -86,6 +87,7 @@ public class ProductServiceImpl implements ProductService {
     /** 延迟取：候选建档逻辑依赖商品服务，避免构造时循环依赖 */
     private final ObjectProvider<com.zhul.erp.modules.product.candidate.service.ProductArchiver> candidateLinks;
     private final com.zhul.erp.modules.product.repository.ProductMediaMapper mediaMapper;
+    private final OthersRebrand othersRebrand;
 
     public ProductServiceImpl(ProductMapper productMapper, ProductBrandMapper brandMapper,
                               ProductCategoryMapper categoryMapper, ProductSeriesMapper seriesMapper,
@@ -98,7 +100,9 @@ public class ProductServiceImpl implements ProductService {
                               ProductOrderCodes orderCodes, ApplicationEventPublisher events,
                               ObjectProvider<com.zhul.erp.modules.product.candidate.service.ProductArchiver> candidateLinks,
                               com.zhul.erp.modules.product.repository.ProductMediaMapper mediaMapper,
-                              org.springframework.beans.factory.ObjectProvider<com.zhul.erp.modules.product.merge.service.ProductMergeService> mergeInfo) {
+                              org.springframework.beans.factory.ObjectProvider<com.zhul.erp.modules.product.merge.service.ProductMergeService> mergeInfo,
+                              OthersRebrand othersRebrand) {
+        this.othersRebrand = othersRebrand;
         this.mediaMapper = mediaMapper;
         this.mergeInfo = mergeInfo;
         this.events = events;
@@ -337,10 +341,12 @@ public class ProductServiceImpl implements ProductService {
         long usage = usageCount(id);
         ProductDO change = buildFields(req, current);
 
-        boolean identityChanged = !Objects.equals(change.getBrandId(), current.getBrandId())
-                || !change.getMpnRaw().equals(current.getMpnRaw());
-        if (identityChanged) {
-            if (usage > 0) {
+        boolean brandChanged = !Objects.equals(change.getBrandId(), current.getBrandId());
+        boolean mpnChanged = !change.getMpnRaw().equals(current.getMpnRaw());
+        // 品牌记在 Others 的是还没认出品牌，被引用后也可以改到真实品牌；型号照旧不能改
+        boolean leavingOthers = brandChanged && othersRebrand.isOthers(current.getBrandId());
+        if (brandChanged || mpnChanged) {
+            if (usage > 0 && (mpnChanged || !leavingOthers)) {
                 throw BizException.of(ProductErrorCodes.PRODUCT_MPN_IMMUTABLE,
                         "商品已被 " + usage + " 处引用，不可修改品牌和型号", Map.of("usageCount", usage));
             }
@@ -367,7 +373,7 @@ public class ProductServiceImpl implements ProductService {
         }
 
         // 品牌改了时订货号跟着换到新品牌下（同品牌唯一按新品牌校验）
-        if (req.getOrderCodes() != null || !Objects.equals(change.getBrandId(), current.getBrandId())) {
+        if (req.getOrderCodes() != null || brandChanged) {
             orderCodes.replace(id, change.getBrandId(),
                     req.getOrderCodes() != null ? req.getOrderCodes() : orderCodes.codesOf(id));
         }
@@ -375,6 +381,9 @@ public class ProductServiceImpl implements ProductService {
             events.publishEvent(new ProductCategoryChangedEvent(List.of(id)));
         }
         ProductDO saved = productFinder.active(id);
+        if (leavingOthers) {
+            othersRebrand.sync(current, saved);
+        }
         ProductVO vo = toVO(saved, productNames.load(List.of(saved)));
         vo.setOrderCodes(orderCodes.codesOf(id));
         vo.setUsageCount(usage);

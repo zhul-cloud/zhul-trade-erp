@@ -57,6 +57,8 @@ class ProductServiceImplTest {
     private ProductMapper productMapper;
     @Mock
     private ProductBrandMapper brandMapper;
+    private final com.zhul.erp.modules.product.support.OthersRebrand othersRebrand =
+            org.mockito.Mockito.mock(com.zhul.erp.modules.product.support.OthersRebrand.class);
     @Mock
     private ProductCategoryMapper categoryMapper;
     @Mock
@@ -94,7 +96,7 @@ class ProductServiceImplTest {
                 com.zhul.erp.modules.product.support.TestProductWriteGuards.ownedBy(0), orderCodes, event -> { },
                 org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class),
                 org.mockito.Mockito.mock(com.zhul.erp.modules.product.repository.ProductMediaMapper.class),
-                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class));
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class), othersRebrand);
         when(brandMapper.selectOne(any())).thenReturn(brand(1L, 1));
         when(categoryMapper.selectOne(any())).thenReturn(category(2L, 1));
     }
@@ -356,6 +358,30 @@ class ProductServiceImplTest {
         brandChange.setBrandId(3L);
         assertBiz(() -> service.update(5L, brandChange), ProductErrorCodes.PRODUCT_MPN_IMMUTABLE);
         verify(productMapper, never()).update(any(ProductDO.class), any());
+    }
+
+    /** Others 是还没认出品牌：被引用后可以改到真实品牌，但型号照旧不能改 */
+    @Test
+    void referencedOthersProductCanChangeBrandButNotMpn() {
+        usage = 2;
+        ProductDO current = product(5L, "A1", "a1");
+        ProductDO saved = product(5L, "A1", "a1");
+        saved.setBrandId(3L);
+        when(productFinder.lockActive(5L)).thenReturn(current);
+        when(productFinder.active(5L)).thenReturn(saved);
+        when(othersRebrand.isOthers(1L)).thenReturn(true);
+        ProductBrandDO real = brand(3L, 1);
+        when(brandMapper.selectOne(any())).thenReturn(real);
+
+        SaveProductRequest both = request("A2");
+        both.setBrandId(3L);
+        assertBiz(() -> service.update(5L, both), ProductErrorCodes.PRODUCT_MPN_IMMUTABLE);
+        verify(othersRebrand, never()).sync(any(), any());
+
+        SaveProductRequest req = request("A1");
+        req.setBrandId(3L);
+        service.update(5L, req);
+        verify(othersRebrand).sync(current, saved);
     }
 
     @Test

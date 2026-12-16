@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /** openspec product-merge-archived：已建档商品合并前检查与合并（资料搬移、规格冲突、独立站冲突、其他公司引用只给条数） */
 class ProductMergeArchivedContractTest extends SalesContractSupport {
@@ -59,6 +60,7 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
         jdbc.update("delete from product where mpn_normalized like 'mrg%'");
         jdbc.update("delete from product_brand where brand_name = 'MRGBrand'");
         jdbc.update("delete from website_site where url = 'https://mrg.example'");
+        jdbc.update("delete from sys_log where operation = 'Others 改为真实品牌' and content like '%MRGA-1%'");
     }
 
     private long product(String model) {
@@ -302,6 +304,48 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
         assertEquals(2, aliveText("MRGBRAND UNITEC", "MRGA-1"));
         assertEquals(0, aliveText("MRGBRAND UNITEC", "MRGA 1"));
         assertEquals(1, aliveText("MRGBRAND OTHER", "MRGA 1"));
+    }
+
+    private JsonNode changeBrand(long product, String model, long toBrand) throws Exception {
+        return call(json(put(P + "/" + product), write(Map.of("brandId", toBrand, "mpnRaw", model,
+                "categoryId", jdbc.queryForObject("select min(id) from product_category where tenant_id = 0 and status = 1 and deleted_at is null", Long.class),
+                "lifecycleStatus", 1))), admin);
+    }
+
+    /** openspec others-product-rebrand：Others 商品改到真实品牌，候选、素材、发品任务一起跟过去（引用后的锁定见 ProductServiceImplTest） */
+    @Test
+    void othersProduct_changeBrand_mediaAndTasksFollow() throws Exception {
+        long others = others();
+        jdbc.update("update product set brand_id = ?, brand_key = ? where id = ?", others, "#" + others, a);
+        jdbc.update("insert into inquiry_item (tenant_id, product_id, brand, original_model) values (7, ?, 'MRGBrand Unitec', 'MRGA-1')", a);
+        approvedCandidate("MRGBrand Unitec", "MRGA-1", others, a);
+        textRow("MRGBRAND UNITEC", "MRGA-1", 931);
+        textRow("Others", "MRGA-1", 932);
+        textRow("MRGBRAND CLONE", "MRGA-1", 933);
+        jdbc.update("insert into listing_task (tenant_id, product_id, platform, asset_key, status) values (0, ?, 'ALIBABA', ?, 1)",
+                a, MediaIndexer.key("Others", "MRGA-1"));
+
+        ok(changeBrand(a, "MRGA-1", brand));
+
+        assertEquals(brand, jdbc.queryForObject("select brand_id from product where id = ?", Long.class, a));
+        assertEquals(2, alive("MRGA-1"), "原品牌写法和 Others 下的素材都归到新品牌");
+        assertEquals(1, aliveText("MRGBRAND CLONE", "MRGA-1"), "别的写法不猜");
+        assertEquals(MediaIndexer.key("MRGBrand", "MRGA-1"),
+                jdbc.queryForObject("select asset_key from listing_task where product_id = ?", String.class, a), "发品任务按新品牌取素材");
+        assertEquals(0, rekey.rekeyAll(), "重启时不会再改归");
+        assertEquals("MRGBrand Unitec", jdbc.queryForObject("select brand from inquiry_item where product_id = ?", String.class, a),
+                "单据上的品牌文字不变");
+        assertEquals(brand, jdbc.queryForObject("select brand_id from product_candidate where product_id = ?", Long.class, a), "来源候选的品牌一起改");
+        assertEquals(1, jdbc.queryForObject("select count(*) from sys_log where operation = 'Others 改为真实品牌' and content like '%MRGA-1%'", Integer.class));
+    }
+
+    /** 新品牌下已有同型号：拒绝改品牌，去合并 */
+    @Test
+    void othersProduct_sameModelInTargetBrand_rejected() throws Exception {
+        long others = others();
+        jdbc.update("update product set brand_id = ?, brand_key = ?, mpn_raw = 'MRGB 1', mpn_normalized = 'mrgb1' where id = ?", others, "#" + others, a);
+        assertEquals("PRODUCT_DUPLICATE", changeBrand(a, "MRGB 1", brand).path("data").path("errorCode").asText());
+        assertEquals(others, jdbc.queryForObject("select brand_id from product where id = ?", Long.class, a));
     }
 
     /** 给品牌补别名后，别名写法的素材马上归过去，不用等重启 */

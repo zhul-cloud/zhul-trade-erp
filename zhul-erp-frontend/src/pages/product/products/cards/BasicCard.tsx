@@ -8,6 +8,7 @@ import {
   brandApi,
   type CategoryOption,
   categoryApi,
+  OTHERS_BRAND,
   type Product,
   productApi,
   type SeriesOption,
@@ -33,7 +34,7 @@ interface FormValues {
   shortDescription?: string;
 }
 
-/** 基本信息：品牌、型号、品类、系列、名称、摘要、简介；被引用后品牌和原始型号锁定 */
+/** 基本信息：品牌、型号、品类、系列、名称、摘要、简介；被引用后品牌和原始型号锁定（品牌是 Others 的可以改到真实品牌） */
 export const BasicCard: React.FC<{
   product: Product;
   readOnly: boolean;
@@ -49,6 +50,9 @@ export const BasicCard: React.FC<{
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [seriesList, setSeriesList] = useState<SeriesOption[]>([]);
   const locked = (product.usageCount ?? 0) > 0;
+  // 品牌记在 Others 的是还没认出品牌，被引用后仍可改到真实品牌，改完就锁定
+  const fromOthers = locked && product.brandName === OTHERS_BRAND;
+  const brandLocked = locked && !fromOthers;
   const brandId = Form.useWatch('brandId', form);
 
   useEffect(() => {
@@ -151,7 +155,7 @@ export const BasicCard: React.FC<{
             <Form.Item
               name="brandId"
               label={
-                locked ? (
+                brandLocked ? (
                   <span>
                     <Lock size="1em" /> 品牌（{lockHint}）
                   </span>
@@ -159,11 +163,14 @@ export const BasicCard: React.FC<{
                   '品牌'
                 )
               }
+              extra={
+                fromOthers ? '商品已被引用，改为真实品牌后会锁定' : undefined
+              }
               rules={[{ required: true, message: '请选择品牌' }]}
             >
               <Select
                 showSearch={{ optionFilterProp: 'label' }}
-                disabled={locked}
+                disabled={brandLocked}
                 options={brands.map((b) => ({
                   value: b.id,
                   label: b.brandName,
