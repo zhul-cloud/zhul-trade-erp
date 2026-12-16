@@ -27,6 +27,12 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
     private com.zhul.erp.modules.media.support.MediaRekey rekey;
     @org.springframework.beans.factory.annotation.Autowired
     private com.zhul.erp.modules.media.support.MediaKeys keys;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.product.merge.service.ProductMergeService mergeService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.product.service.BrandService brandService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.transaction.support.TransactionTemplate tx;
 
     @BeforeEach
     void seed() {
@@ -48,6 +54,7 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
         }
         jdbc.update("delete from product_merge where from_product_id in " + ids);
         jdbc.update("delete from media_item where asset_key like 'mrgbrand %'");
+        jdbc.update("delete from product_brand_alias where alias_key like 'mrgbrand%'");
         jdbc.update("delete from product where mpn_normalized like 'mrg%'");
         jdbc.update("delete from product_brand where brand_name = 'MRGBrand'");
         jdbc.update("delete from website_site where url = 'https://mrg.example'");
@@ -193,6 +200,65 @@ class ProductMergeArchivedContractTest extends SalesContractSupport {
 
         // 合并之后，单据上还写着原商品型号的新素材也直接归到保留的型号
         assertEquals(MediaIndexer.key("MRGBrand", "MRGA-1"), keys.key("mrgbrand", "MRGB 1"));
+    }
+
+    private long candidate(String brandText, String model) {
+        String key = com.zhul.erp.modules.product.support.MpnNormalizer.normalize(model);
+        jdbc.update("insert into product (tenant_id, brand_id, brand_key, mpn_raw, mpn_normalized, mpn_display, product_name, status, archive_status) "
+                + "values (0, 0, ?, ?, ?, ?, ?, 1, 1)", brandText, model, key, model, model);
+        return jdbc.queryForObject("select id from product where brand_key = ? and mpn_normalized = ?", Long.class, brandText, key);
+    }
+
+    private void textRow(String brandText, String model, long sourceId) {
+        jdbc.update("insert into media_item (tenant_id, asset_key, brand, model, source_table, source_id) values (9, ?, ?, ?, 'biz_attachment', ?)",
+                MediaIndexer.key(brandText, model), brandText, model, sourceId);
+    }
+
+    private int aliveText(String brandText, String model) {
+        return jdbc.queryForObject("select count(*) from media_item where asset_key = ? and deleted_at is null", Integer.class,
+                MediaIndexer.key(brandText, model));
+    }
+
+    private void mergeCandidate(long from, long to) {
+        com.zhul.erp.framework.tenant.TenantContext.runAs(0,
+                () -> tx.executeWithoutResult(s -> mergeService.merge(from, to, "审核时与已建档商品重复")));
+    }
+
+    /** BUS-125 生产复现：候选的品牌写法不在品牌库、别名里，并入后这种写法的素材也要归到保留的型号 */
+    @Test
+    void media_candidateWithUnknownBrandText_rekeyedAfterMerge() {
+        long c = candidate("mrgbrand industrial", "MRGA-1");
+        textRow("MRGBRAND INDUSTRIAL", "MRGA-1", 911);
+        mediaRow(9, "MRGA-1", 912);
+        rekey.rekeyAll();
+        assertEquals(1, aliveText("MRGBRAND INDUSTRIAL", "MRGA-1"), "合并前认不出品牌，保留原文");
+
+        mergeCandidate(c, a);
+        assertEquals(0, aliveText("MRGBRAND INDUSTRIAL", "MRGA-1"));
+        assertEquals(2, alive("MRGA-1"), "合并后两种写法归成一个型号");
+        assertEquals(MediaIndexer.key("MRGBrand", "MRGA-1"), keys.key("MRGBrand Industrial", "MRGA-1"), "之后新进的素材也归过去");
+        assertEquals("mrgbrand other mrga-1", keys.key("MRGBrand Other", "MRGA-1"), "没有合并过的写法不猜");
+    }
+
+    /** 并入 Others 的不改归，免得素材丢掉原来的品牌名 */
+    @Test
+    void media_candidateMergedIntoOthers_keepsBrandText() {
+        long others = jdbc.queryForObject("select id from product_brand where tenant_id = 0 and brand_name = 'Others'", Long.class);
+        jdbc.update("update product set brand_id = ?, brand_key = ? where id = ?", others, "#" + others, a);
+        long c = candidate("mrgbrand industrial", "MRGA-1");
+        textRow("MRGBRAND INDUSTRIAL", "MRGA-1", 913);
+
+        mergeCandidate(c, a);
+        assertEquals(1, aliveText("MRGBRAND INDUSTRIAL", "MRGA-1"));
+    }
+
+    /** 给品牌补别名后，别名写法的素材马上归过去，不用等重启 */
+    @Test
+    void media_rekeyedWhenAliasAdded() {
+        textRow("MRGBRAND INDUSTRIAL", "MRGA-1", 914);
+        com.zhul.erp.framework.tenant.TenantContext.runAs(0, () -> brandService.addAlias(brand, "MRGBrand Industrial"));
+        assertEquals(0, aliveText("MRGBRAND INDUSTRIAL", "MRGA-1"));
+        assertEquals(1, alive("MRGA-1"));
     }
 
     @Test

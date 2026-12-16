@@ -139,8 +139,6 @@ public class ProductMergeService {
                 .set(ProductDO::getMergedIntoId, toId)
                 .set(ProductDO::getBrandKey, "~" + fromId)
                 .set(ProductDO::getUpdateTime, LocalDateTime.now()));
-        // 素材：原商品的各种写法改归主商品（BUS-125），与合并在同一事务内
-        mediaRekey.rekeyAll();
         ProductMergeDO m = new ProductMergeDO();
         m.setTenantId(ProductConstants.PLATFORM_TENANT_ID);
         m.setFromProductId(fromId);
@@ -155,6 +153,8 @@ public class ProductMergeService {
         Integer tenant = TenantContext.getTenantId();
         m.setOperatorTenantId(tenant == null ? 0 : tenant);
         mergeMapper.insert(m);
+        // 素材：原商品的各种写法改归主商品（BUS-125），与合并在同一事务内；要用到上面这条合并记录里的原品牌写法
+        mediaRekey.rekeyAll();
         log.info("商品合并，fromId={}, toId={}, affected={}", fromId, toId, byTable);
         // 候选的视频任务按主商品进入发品任务（openspec listing-video-entry）
         events.publishEvent(new MarketingChangedEvent(null, List.of(toId)));

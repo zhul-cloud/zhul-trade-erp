@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.StatusCounts;
+import com.zhul.erp.modules.media.support.MediaRekey;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.constants.ProductErrorCodes;
 import com.zhul.erp.modules.product.dto.BrandOptionVO;
@@ -58,6 +59,7 @@ public class BrandServiceImpl implements BrandService {
     private final CountryCatalog countryCatalog;
     private final ProductBrandAliasMapper aliasMapper;
     private final IndustryScope industryScope;
+    private final MediaRekey mediaRekey;
 
     @Override
     public PageResult<BrandVO> page(BrandQuery query) {
@@ -246,6 +248,8 @@ public class BrandServiceImpl implements BrandService {
                 aliasMapper.insert(row);
             }
         }
+        // 素材：新别名写法的素材改归这个品牌（BUS-125）
+        mediaRekey.rekeyAll();
         optionsCache.evictAfterCommit(ProductConstants.CACHE_KEY_BRAND_OPTIONS);
     }
 
@@ -353,6 +357,8 @@ public class BrandServiceImpl implements BrandService {
             row.setAliasKey(BrandResolver.key(alias));
             aliasMapper.insert(row);
         }
+        // 素材：新别名写法的素材改归这个品牌（BUS-125）
+        mediaRekey.rekeyAll();
     }
 
     private Map<Long, List<String>> aliasesOf(Collection<Long> brandIds) {
