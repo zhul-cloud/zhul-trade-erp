@@ -5,6 +5,8 @@ import com.zhul.erp.modules.media.service.MediaIndexer;
 import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.entity.ProductBrandDO;
 import com.zhul.erp.modules.product.entity.ProductDO;
+import com.zhul.erp.modules.product.merge.entity.ProductMergeDO;
+import com.zhul.erp.modules.product.merge.repository.ProductMergeMapper;
 import com.zhul.erp.modules.product.repository.ProductBrandMapper;
 import com.zhul.erp.modules.product.repository.ProductMapper;
 import com.zhul.erp.modules.product.support.BrandResolver;
@@ -24,7 +26,7 @@ import java.util.stream.Collectors;
 
 /**
  * 素材的型号（品牌 + 型号）与共享商品库商品的对应：品牌按名称与别名解析，型号按归一化规则匹配；没填品牌时只按型号且须唯一。
- * 已并入其他商品的，对应到并入后的商品（BUS-125）。
+ * 已并入其他商品的，对应到并入后的商品（BUS-125）。品牌写法认不出来时，看有没有同写法、同型号的候选已并入别的商品。
  */
 @Component
 @RequiredArgsConstructor
@@ -32,10 +34,13 @@ public class MediaProducts {
 
     /** 共享商品库的租户 */
     private static final int SHARED = 0;
+    /** 认不出品牌时统一用的平台品牌（迁移 V1.5.26，按名称查找） */
+    private static final String OTHERS = "Others";
 
     private final BrandResolver brandResolver;
     private final ProductMapper productMapper;
     private final ProductBrandMapper brandMapper;
+    private final ProductMergeMapper mergeMapper;
 
     public Optional<ProductDO> find(String brand, String model) {
         if (model == null || model.isBlank()) {
@@ -47,7 +52,8 @@ public class MediaProducts {
         }
         Long brandId = brandResolver.resolve(brand);
         if (brandId == null) {
-            return Optional.empty();
+            MediaIndexer.ModelRef ref = new MediaIndexer.ModelRef(brand, model);
+            return Optional.ofNullable(mergedByBrandText(List.of(ref)).get(ref.assetKey()));
         }
         return follow(productMapper.selectList(shared()
                         .eq(ProductDO::getBrandId, brandId)
@@ -61,6 +67,7 @@ public class MediaProducts {
         Map<Long, Map<String, List<String>>> byBrand = new HashMap<>();
         Map<String, List<String>> noBrand = new HashMap<>();
         Map<String, Long> brandIds = new HashMap<>();
+        List<MediaIndexer.ModelRef> unknownBrand = new ArrayList<>();
         for (MediaIndexer.ModelRef m : models) {
             if (m.model() == null || m.model().isBlank()) {
                 continue;
@@ -71,7 +78,9 @@ public class MediaProducts {
                 continue;
             }
             Long brandId = brandIds.computeIfAbsent(BrandResolver.key(m.brand()), k -> brandResolver.resolve(m.brand()));
-            if (brandId != null) {
+            if (brandId == null) {
+                unknownBrand.add(m);
+            } else {
                 byBrand.computeIfAbsent(brandId, k -> new HashMap<>()).computeIfAbsent(mpn, k -> new ArrayList<>()).add(m.assetKey());
             }
         }
@@ -84,6 +93,46 @@ public class MediaProducts {
                     .ifPresent(p -> mpns.getOrDefault(mpn, List.of()).forEach(k -> out.put(k, p))));
         });
         uniqueByModel(noBrand.keySet()).forEach((mpn, p) -> noBrand.get(mpn).forEach(k -> out.put(k, p)));
+        out.putAll(mergedByBrandText(unknownBrand));
+        return out;
+    }
+
+    /**
+     * 品牌写法认不出来的：候选当时也没认出品牌，并入后原写法只留在合并记录的「品牌 / 型号」里，按它找到并入后的商品（BUS-125）。
+     * 并入后的商品品牌是 Others 的不算：改归后素材会丢掉原来的品牌名。
+     */
+    private Map<String, ProductDO> mergedByBrandText(Collection<MediaIndexer.ModelRef> refs) {
+        if (refs.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ProductDO> merged = productMapper.selectList(shared()
+                        .eq(ProductDO::getArchiveStatus, ProductConstants.ARCHIVE_MERGED)
+                        .in(ProductDO::getMpnNormalized, refs.stream().map(r -> MpnNormalizer.normalize(r.model())).distinct().toList()))
+                .stream().collect(Collectors.toMap(ProductDO::getId, p -> p));
+        if (merged.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ProductDO> byText = new HashMap<>();
+        for (ProductMergeDO m : mergeMapper.selectList(new LambdaQueryWrapper<ProductMergeDO>()
+                .in(ProductMergeDO::getFromProductId, merged.keySet())
+                .isNull(ProductMergeDO::getDeletedAt)
+                .orderByAsc(ProductMergeDO::getId))) {
+            ProductDO from = merged.get(m.getFromProductId());
+            String tail = " / " + from.getMpnRaw();
+            if (m.getFromLabel() != null && m.getFromLabel().endsWith(tail)) {
+                String brandText = m.getFromLabel().substring(0, m.getFromLabel().length() - tail.length());
+                follow(List.of(from)).stream().findFirst()
+                        .ifPresent(to -> byText.put(BrandResolver.key(brandText) + "|" + MpnNormalizer.normalize(from.getMpnRaw()), to));
+            }
+        }
+        Map<Long, String> brands = brandNames(byText.values());
+        Map<String, ProductDO> out = new HashMap<>();
+        for (MediaIndexer.ModelRef r : refs) {
+            ProductDO to = byText.get(BrandResolver.key(r.brand()) + "|" + MpnNormalizer.normalize(r.model()));
+            if (to != null && !OTHERS.equalsIgnoreCase(brands.get(to.getBrandId()))) {
+                out.put(r.assetKey(), to);
+            }
+        }
         return out;
     }
 
