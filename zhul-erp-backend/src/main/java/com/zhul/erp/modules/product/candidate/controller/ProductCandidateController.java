@@ -169,7 +169,7 @@ public class ProductCandidateController {
     @PostMapping("/{id}/merge")
     @PreAuthorize(REVIEW)
     public Result<CandidateVO> merge(@PathVariable Long id, @Valid @RequestBody MergeCandidateRequest req) {
-        return Result.ok(service.merge(id, req.getProductId(), req.getReason()));
+        return Result.ok(service.merge(id, req.getProductId(), req.getReason(), req.getBrandAlias()));
     }
 
     @PostMapping("/{id}/reject")

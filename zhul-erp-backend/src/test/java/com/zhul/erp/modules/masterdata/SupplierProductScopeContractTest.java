@@ -93,7 +93,7 @@ class SupplierProductScopeContractTest extends IntegrationTestBase {
         for (String alias : aliases) {
             a.append(a.length() == 0 ? "" : ",").append('"').append(alias).append('"');
         }
-        return ok(call(json(post(BRAND), "{\"brandName\":\"" + name + "\",\"aliases\":[" + a + "]}"), admin));
+        return ok(call(json(post(BRAND), "{\"brandName\":\"" + name + "\",\"distinctReason\":\"测试品牌\",\"aliases\":[" + a + "]}"), admin));
     }
 
     /**
@@ -105,7 +105,7 @@ class SupplierProductScopeContractTest extends IntegrationTestBase {
                 rs -> rs.next() ? rs.getLong(1) : null);
         if (top == null) {
             top = ok(call(json(post("/api/v1/product/categories"),
-                    "{\"categoryCode\":\"scopeit_top\",\"categoryName\":\"ScopeIT Controllers\"}"), admin));
+                    "{\"categoryCode\":\"scopeit_top\",\"categoryName\":\"ScopeIT Controllers\",\"distinctReason\":\"测试品类\"}"), admin));
         }
         String full = "scopeit_" + code;
         Long existing = jdbc.query("select id from product_category where category_code = ?",
@@ -115,7 +115,7 @@ class SupplierProductScopeContractTest extends IntegrationTestBase {
         }
         String zh = switch (code) { case "plc" -> "PLC"; case "hmi" -> "HMI"; default -> "变频器"; };
         return ok(call(json(post("/api/v1/product/categories"), "{\"categoryCode\":\"" + full + "\",\"categoryName\":\""
-                + full + "\",\"categoryNameZh\":\"" + zh + "\",\"parentId\":" + top + "}"), admin));
+                + full + "\",\"categoryNameZh\":\"" + zh + "\",\"distinctReason\":\"测试品类\",\"parentId\":" + top + "}"), admin));
     }
 
     /** 按需创建一级品类（供应商主营品类只能选一级品类） */
@@ -127,7 +127,7 @@ class SupplierProductScopeContractTest extends IntegrationTestBase {
             return existing;
         }
         return ok(call(json(post("/api/v1/product/categories"), "{\"categoryCode\":\"" + full + "\",\"categoryName\":\""
-                + full + "\",\"categoryNameZh\":\"" + zh + "\"}"), token("scope_admin")));
+                + full + "\",\"categoryNameZh\":\"" + zh + "\",\"distinctReason\":\"测试品类\"}"), token("scope_admin")));
     }
 
     private long supplier(String admin, String code, String scopes) throws Exception {

@@ -35,6 +35,10 @@ import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { groupedCategoryOptions } from '@/pages/product/components/categoryOptions';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
+import {
+  NameCheckNotice,
+  useNameCheck,
+} from '@/pages/product/components/NameDedupe';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatDateTime } from '@/utils/format';
@@ -473,20 +477,52 @@ export const ReviewDrawer: React.FC<{
       </>
     ) : null;
   const patch = (p: Partial<ApproveBody>) => setForm((f) => ({ ...f, ...p }));
+  // 新建品牌先查重（spec product/brand「新建品牌先查重」）
+  const nameCheck = useNameCheck(
+    editable && form.brandMode === 'NEW' && form.brandName?.trim()
+      ? { name: form.brandName.trim() }
+      : undefined,
+    brandApi.similar,
+  );
+  /** 用已有品牌：品牌没认出且有原文时设为别名，AI 记为 Others 的直接改选 */
+  const toExisting = {
+    label: c?.brandId ? '选用这个品牌' : '设为它的别名',
+    onClick: (b: { id: number }) =>
+      patch({
+        brandMode: c?.brandId ? 'EXISTING' : 'ALIAS',
+        brandId: b.id,
+        brandName: undefined,
+        seriesId: undefined,
+      }),
+  };
+  const brandNotice = (
+    <NameCheckNotice
+      check={nameCheck}
+      what="品牌"
+      sameText="品牌库已有"
+      similarText="品牌库里有相似的品牌"
+      sameAction={toExisting}
+      similarAction={toExisting}
+    />
+  );
   const finalProblem = !c
     ? '加载中'
     : form.brandMode === 'NEW' && !form.brandName?.trim()
       ? '请填写品牌名称'
-      : form.brandMode !== 'NEW' && !form.brandId
-        ? '请选择品牌'
-        : !form.categoryId
-          ? '请选择品类'
-          : !form.lifecycleStatus
-            ? '请选择生命周期'
-            : (form.lifecycleStatus === 4 || form.lifecycleStatus === 5) &&
-                !form.lifecycleSource?.trim()
-              ? '已停产、停产无替代要写依据'
-              : undefined;
+      : nameCheck.blocked
+        ? nameCheck.same
+          ? '品牌已存在，请选用已有品牌'
+          : '请确认是不是已有品牌'
+        : form.brandMode !== 'NEW' && !form.brandId
+          ? '请选择品牌'
+          : !form.categoryId
+            ? '请选择品类'
+            : !form.lifecycleStatus
+              ? '请选择生命周期'
+              : (form.lifecycleStatus === 4 || form.lifecycleStatus === 5) &&
+                  !form.lifecycleSource?.trim()
+                ? '已停产、停产无替代要写依据'
+                : undefined;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -508,6 +544,7 @@ export const ReviewDrawer: React.FC<{
     const body = {
       ...form,
       seriesId: form.seriesId && form.seriesId > 0 ? form.seriesId : undefined,
+      brandDistinctReason: nameCheck.distinctReason,
       confirmMerge,
     };
     setBusy(true);
@@ -718,6 +755,7 @@ export const ReviewDrawer: React.FC<{
                         <span style={{ fontSize: 12, color: palette.mute }}>
                           已按 AI 给出的名称预填，可修改
                         </span>
+                        {brandNotice}
                       </>
                     ) : (
                       <Select
@@ -821,6 +859,7 @@ export const ReviewDrawer: React.FC<{
                         <span style={{ fontSize: 12, color: palette.mute }}>
                           名称改了的话，原文「{c.brandText}」自动成为别名
                         </span>
+                        {brandNotice}
                       </>
                     )}
                   </div>
@@ -1101,10 +1140,10 @@ export const ReviewDrawer: React.FC<{
           candidate={c}
           onClose={() => setMerging(false)}
           busy={busy}
-          onSubmit={async (productId, reason) => {
+          onSubmit={async (productId, reason, brandAlias) => {
             if (
               await run(
-                () => candidateApi.merge(c.id, productId, reason),
+                () => candidateApi.merge(c.id, productId, reason, brandAlias),
                 '已并入',
               )
             )
@@ -1253,16 +1292,25 @@ const RejectModal: React.FC<{
   );
 };
 
-const MergeModal: React.FC<{
+export const MergeModal: React.FC<{
   open: boolean;
   candidate: Candidate;
   busy?: boolean;
   onClose: () => void;
-  onSubmit: (productId: number, reason?: string) => void;
+  onSubmit: (productId: number, reason?: string, brandAlias?: boolean) => void;
 }> = ({ open, candidate, busy, onClose, onSubmit }) => {
   const { palette } = useAppTheme();
   const [options, setOptions] = useState<ProductOption[]>([]);
-  const [value, setValue] = useState<number>();
+  const [target, setTarget] = useState<ProductOption>();
+  const [brandAlias, setBrandAlias] = useState<boolean>();
+  const value = target?.id;
+  // 候选的品牌没认出时，要回答原文是不是目标品牌的另一种写法；不预选，免得把填错的品牌记成别名
+  const brandText = candidate.brandText?.trim();
+  const askBrand =
+    !!target &&
+    !!brandText &&
+    (!candidate.brandId || candidate.brandName === 'Others') &&
+    target.brandName !== 'Others';
   const [reason, setReason] = useState('');
   const search = useCallback(
     (kw: string) => {
@@ -1275,7 +1323,8 @@ const MergeModal: React.FC<{
   );
   useEffect(() => {
     if (open) {
-      setValue(undefined);
+      setTarget(undefined);
+      setBrandAlias(undefined);
       setReason('');
       search('');
     }
@@ -1286,9 +1335,34 @@ const MergeModal: React.FC<{
       title={`并入已有商品 · ${candidate.mpnRaw}`}
       okText="并入"
       confirmLoading={busy}
-      okButtonProps={{ disabled: !value }}
+      okButtonProps={{
+        disabled: !value || (askBrand && brandAlias === undefined),
+      }}
+      footer={(_, { OkBtn, CancelBtn }) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span
+            style={{
+              flex: 1,
+              textAlign: 'left',
+              fontSize: 12,
+              color: palette.mute,
+            }}
+          >
+            并入后不能撤销
+          </span>
+          <CancelBtn />
+          <OkBtn />
+        </div>
+      )}
       onCancel={onClose}
-      onOk={() => value && onSubmit(value, reason.trim() || undefined)}
+      onOk={() =>
+        value &&
+        onSubmit(
+          value,
+          reason.trim() || undefined,
+          askBrand ? brandAlias : undefined,
+        )
+      }
       destroyOnHidden
     >
       <div style={{ color: palette.sub, marginBottom: 12 }}>
@@ -1299,7 +1373,10 @@ const MergeModal: React.FC<{
       <Select
         value={value}
         showSearch={{ filterOption: false, onSearch: search }}
-        onChange={setValue}
+        onChange={(v) => {
+          setTarget(options.find((p) => p.id === v));
+          setBrandAlias(undefined);
+        }}
         placeholder="搜索型号或名称"
         options={options
           .filter((p) => !p.candidate)
@@ -1310,6 +1387,39 @@ const MergeModal: React.FC<{
         style={{ width: '100%' }}
         aria-label="商品"
       />
+      {askBrand && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: 14,
+            borderRadius: 8,
+            background: palette.inset,
+          }}
+        >
+          <FieldLabel required style={{ fontWeight: 600 }}>
+            「{brandText}」是 {target.brandName} 的另一种写法吗？
+          </FieldLabel>
+          <Radio.Group
+            value={brandAlias}
+            onChange={(e) => setBrandAlias(e.target.value)}
+            style={{ display: 'grid', gap: 10 }}
+          >
+            <Radio value={true}>
+              是，同一品牌
+              <div style={{ fontSize: 12, color: palette.mute }}>
+                记为 {target.brandName} 的别名，以后的单据和素材都归到{' '}
+                {target.brandName}
+              </div>
+            </Radio>
+            <Radio value={false}>
+              不是，这条候选的品牌填错了
+              <div style={{ fontSize: 12, color: palette.mute }}>
+                只并入这个型号，不加别名
+              </div>
+            </Radio>
+          </Radio.Group>
+        </div>
+      )}
       <Input
         value={reason}
         maxLength={180}

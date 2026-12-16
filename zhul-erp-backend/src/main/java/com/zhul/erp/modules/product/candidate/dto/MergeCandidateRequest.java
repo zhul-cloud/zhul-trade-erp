@@ -12,4 +12,7 @@ public class MergeCandidateRequest {
     /** 并入原因，可空 */
     @jakarta.validation.constraints.Size(max = 180, message = "原因不能超过 180 个字")
     private String reason;
+
+    /** 候选的品牌原文是不是目标品牌的另一种写法：true 记为别名、false 不记；品牌没认出时必填 */
+    private Boolean brandAlias;
 }

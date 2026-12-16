@@ -7,6 +7,8 @@ public final class CandidateConstants {
 
     /** 审核建档时与已建档商品重复，需确认并入（detail 带 targetId、targetLabel、references） */
     public static final String ERR_WILL_MERGE = "CANDIDATE_WILL_MERGE";
+    /** 候选品牌没认出，并入前要确认品牌原文是不是目标品牌的另一种写法 */
+    public static final String ERR_BRAND_CONFIRM = "CANDIDATE_BRAND_CONFIRM_REQUIRED";
 
 
     private CandidateConstants() {

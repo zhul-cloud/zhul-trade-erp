@@ -20,4 +20,6 @@ public class SaveCategoryRequest {
     private String industryCode;
     /** 默认海关编码：6~10 位数字（可带点和空格），空字符串表示清空；不传时修改保持不变 */
     private String hsCode;
+    /** 区别说明，≤200 字：与同一上级下的品类相似、确认不是同一品类时必填，记入操作日志 */
+    private String distinctReason;
 }

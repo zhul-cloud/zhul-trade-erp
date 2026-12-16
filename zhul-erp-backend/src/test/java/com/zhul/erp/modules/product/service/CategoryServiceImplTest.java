@@ -51,7 +51,8 @@ class CategoryServiceImplTest {
     void setUp() {
         TenantContext.setTenantId(0);
         service = new CategoryServiceImpl(categoryMapper, productMapper, new PlatformScopeGuard(), optionsCache,
-                new com.zhul.erp.modules.product.support.UnlimitedIndustryScope(), tariffService);
+                new com.zhul.erp.modules.product.support.UnlimitedIndustryScope(), tariffService,
+                org.mockito.Mockito.mock(com.zhul.erp.modules.system.service.LogService.class));
     }
 
     @AfterEach

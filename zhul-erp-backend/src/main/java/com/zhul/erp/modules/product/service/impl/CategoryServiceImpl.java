@@ -1,5 +1,8 @@
 package com.zhul.erp.modules.product.service.impl;
 
+import com.zhul.erp.modules.system.service.LogService;
+import com.zhul.erp.modules.product.support.NameDedupe;
+import com.zhul.erp.modules.product.dto.NameCheckVO;
 import com.zhul.erp.modules.product.service.HsTariffService;
 import com.zhul.erp.modules.product.support.CategoryHsCodes;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -56,6 +59,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final OptionsCache optionsCache;
     private final IndustryScope industryScope;
     private final HsTariffService tariffService;
+    private final LogService logService;
 
     @Override
     public PageResult<CategoryVO> page(CategoryQuery query) {
@@ -142,6 +146,7 @@ public class CategoryServiceImpl implements CategoryService {
         Long parentId = validParent(req.getParentId(), null);
         String nameZh = validNameZh(req.getCategoryNameZh(), parentId);
         assertCodeFree(code, null);
+        List<NameCheckVO.Item> similar = requireDistinct(nameZh, name, parentId, null, req.getDistinctReason());
 
         ProductCategoryDO category = new ProductCategoryDO();
         category.setParentId(parentId);
@@ -160,6 +165,7 @@ public class CategoryServiceImpl implements CategoryService {
         } catch (DuplicateKeyException e) {
             throw duplicate(null, false, e);
         }
+        logDistinct(name, similar, req.getDistinctReason());
         optionsCache.evictAfterCommit(ProductConstants.CACHE_KEY_CATEGORY_OPTIONS);
         return toVO(category, 0L);
     }
@@ -181,6 +187,11 @@ public class CategoryServiceImpl implements CategoryService {
             }
             assertCodeFree(code, id);
         }
+        // 只查改过的名称；换了上级时两个名称都查。都没变时不查，老数据照常编辑
+        boolean moved = !Objects.equals(parentId, current.getParentId());
+        String checkZh = moved || !NameDedupe.key(nameZh).equals(NameDedupe.key(current.getCategoryNameZh())) ? nameZh : "";
+        String checkName = moved || !NameDedupe.same(name, current.getCategoryName()) ? name : "";
+        List<NameCheckVO.Item> similar = requireDistinct(checkZh, checkName, parentId, id, req.getDistinctReason());
 
         ProductCategoryDO change = new ProductCategoryDO();
         change.setId(id);
@@ -205,6 +216,7 @@ public class CategoryServiceImpl implements CategoryService {
         } catch (DuplicateKeyException e) {
             throw duplicate(null, false, e);
         }
+        logDistinct(name, similar, req.getDistinctReason());
         optionsCache.evictAfterCommit(ProductConstants.CACHE_KEY_CATEGORY_OPTIONS);
         return toVO(getActive(id), usage);
     }
@@ -311,6 +323,73 @@ public class CategoryServiceImpl implements CategoryService {
         return parentId != null
                 ? TextRules.required(raw, "中文名称", NAME_ZH_MAX)
                 : TextRules.optional(raw, "中文名称", NAME_ZH_MAX);
+    }
+
+    @Override
+    public NameCheckVO checkName(String nameZh, String name, Long parentId, Long excludeId) {
+        if (!StringUtils.hasText(nameZh) && !StringUtils.hasText(name)) {
+            return new NameCheckVO(null, List.of());
+        }
+        List<ProductCategoryDO> siblings = categoryMapper.selectList(new LambdaQueryWrapper<ProductCategoryDO>()
+                .eq(ProductCategoryDO::getTenantId, ProductConstants.PLATFORM_TENANT_ID)
+                .isNull(ProductCategoryDO::getDeletedAt)
+                .isNull(parentId == null, ProductCategoryDO::getParentId)
+                .eq(parentId != null, ProductCategoryDO::getParentId, parentId)
+                .ne(excludeId != null, ProductCategoryDO::getId, excludeId)
+                .orderByAsc(ProductCategoryDO::getSortOrder)
+                .orderByAsc(ProductCategoryDO::getId));
+        Map<Long, Long> counts = productCounts(siblings);
+        List<NameCheckVO.Item> similar = new ArrayList<>();
+        for (ProductCategoryDO c : siblings) {
+            if (NameDedupe.same(nameZh, c.getCategoryNameZh()) || NameDedupe.same(name, c.getCategoryName())) {
+                return new NameCheckVO(item(c, "名称相同", counts), List.of());
+            }
+            String why = NameDedupe.similarZh(nameZh, c.getCategoryNameZh());
+            if (why == null) {
+                why = NameDedupe.similar(name, c.getCategoryName());
+            }
+            if (why != null && similar.size() < ProductConstants.SIMILAR_MAX) {
+                similar.add(item(c, why, counts));
+            }
+        }
+        return new NameCheckVO(null, similar);
+    }
+
+    private static NameCheckVO.Item item(ProductCategoryDO c, String reason, Map<Long, Long> counts) {
+        return new NameCheckVO.Item(c.getId(), label(c), reason, counts.getOrDefault(c.getId(), 0L), c.getStatus());
+    }
+
+    private String where(Long parentId) {
+        return parentId == null ? "一级品类里" : "「" + label(getActive(parentId)) + "」下";
+    }
+
+    private static String label(ProductCategoryDO c) {
+        return StringUtils.hasText(c.getCategoryNameZh()) ? c.getCategoryNameZh() + " " + c.getCategoryName() : c.getCategoryName();
+    }
+
+    /** 相同的拒绝；相似的没填区别说明时拒绝，填了返回相似的品类（记日志用） */
+    private List<NameCheckVO.Item> requireDistinct(String nameZh, String name, Long parentId, Long excludeId, String rawReason) {
+        NameCheckVO check = checkName(nameZh, name, parentId, excludeId);
+        NameCheckVO.Item same = check.getSame();
+        if (same != null) {
+            throw BizException.of(ProductErrorCodes.CATEGORY_DUPLICATE, where(parentId) + "已有「" + same.getName() + "」，不能重复新建"
+                    + (Objects.equals(same.getStatus(), ProductConstants.STATUS_ENABLED) ? "" : "；该品类已停用，可以启用"),
+                    Map.of("existingId", same.getId(), "existingName", same.getName()));
+        }
+        String reason = TextRules.optional(rawReason, "区别说明", ProductConstants.DISTINCT_REASON_MAX);
+        if (!check.getSimilar().isEmpty() && reason.isEmpty()) {
+            throw BizException.of(ProductErrorCodes.CATEGORY_SIMILAR, where(parentId) + "有相似的品类："
+                    + String.join("、", check.getSimilar().stream().map(NameCheckVO.Item::getName).toList())
+                    + "。不是同一品类时请填写区别说明", Map.of("similar", check.getSimilar()));
+        }
+        return check.getSimilar();
+    }
+
+    private void logDistinct(String name, List<NameCheckVO.Item> similar, String reason) {
+        if (!similar.isEmpty()) {
+            logService.recordOperateLog("品类管理", "确认不是同一品类", null, Map.of("category", name,
+                    "similar", similar.stream().map(NameCheckVO.Item::getName).toList(), "reason", reason.trim()));
+        }
     }
 
     private long countChildren(Long id) {

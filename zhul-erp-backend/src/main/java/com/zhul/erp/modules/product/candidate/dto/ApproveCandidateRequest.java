@@ -14,6 +14,9 @@ public class ApproveCandidateRequest {
     /** NEW 时必填 */
     @Size(max = 64, message = "品牌名称不能超过 64 字")
     private String brandName;
+    /** NEW 时：新品牌与已有品牌相似，确认不是同一品牌的说明 */
+    @Size(max = 200, message = "区别说明不能超过 200 字")
+    private String brandDistinctReason;
     @NotNull(message = "请选择品类")
     private Long categoryId;
     private Long seriesId;

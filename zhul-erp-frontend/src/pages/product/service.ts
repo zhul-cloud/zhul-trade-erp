@@ -105,6 +105,37 @@ export interface SaveBrand {
   aliases?: string[];
   /** 所属行业编码，至少一个；不传时修改不变 */
   industryCodes?: string[];
+  /** 与已有品牌相似、确认不是同一品牌时的区别说明 */
+  distinctReason?: string;
+}
+
+/** 查重结果里的一个已有品牌或品类 */
+export interface NameCheckItem {
+  id: number;
+  name: string;
+  /** 依据，如「拼写接近」「名称包含」 */
+  reason: string;
+  productCount: number;
+  /** 0-停用、1-启用 */
+  status: number;
+}
+
+/** 新建、改名前的查重：same 有值时不能保存，similar 不为空时要确认并填区别说明 */
+export interface NameCheck {
+  same?: NameCheckItem;
+  similar: NameCheckItem[];
+}
+
+export interface BrandNameParams {
+  name: string;
+  excludeId?: number;
+}
+
+export interface CategoryNameParams {
+  nameZh?: string;
+  name?: string;
+  parentId?: number;
+  excludeId?: number;
 }
 
 export interface Category {
@@ -192,6 +223,8 @@ export interface SaveCategory {
   industryCode?: string;
   /** 默认海关编码，空字符串表示清空 */
   hsCode?: string;
+  /** 与同一上级下的品类相似、确认不是同一品类时的区别说明 */
+  distinctReason?: string;
 }
 
 export interface Series {
@@ -245,6 +278,15 @@ export const brandApi = {
     industryCode?: string;
   }) => call<Record<string, number>>(`${BASE}/brands/level-counts`, { params }),
   options: () => call<BrandOption[]>(`${BASE}/brands/options`),
+  /** 查重：失败时不提示，保存时后端会再查一次 */
+  similar: (params: BrandNameParams) =>
+    call<NameCheck>(`${BASE}/brands/similar`, { params, ...quiet }),
+  addAlias: (id: number, alias: string) =>
+    call<void>(`${BASE}/brands/${id}/aliases`, {
+      method: 'POST',
+      data: { alias },
+      ...quiet,
+    }),
   create: (data: SaveBrand) =>
     call<Brand>(`${BASE}/brands`, { method: 'POST', data }),
   update: (id: number, data: SaveBrand) =>
@@ -267,6 +309,9 @@ export const categoryApi = {
   /** 两级品类树（含停用的）；industryCode：平台账号按行业筛选，租户账号固定为本租户行业 */
   tree: (industryCode?: string) =>
     call<Category[]>(`${BASE}/categories/tree`, { params: { industryCode } }),
+  /** 查重：失败时不提示，保存时后端会再查一次 */
+  similar: (params: CategoryNameParams) =>
+    call<NameCheck>(`${BASE}/categories/similar`, { params, ...quiet }),
   create: (data: SaveCategory) =>
     call<Category>(`${BASE}/categories`, { method: 'POST', data }),
   update: (id: number, data: SaveCategory) =>

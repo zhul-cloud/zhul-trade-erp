@@ -38,9 +38,19 @@ import { useIndustryOptions } from '@/utils/dict';
 import { keepIfSame } from '@/utils/keepIfSame';
 import { usePagination } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import {
+  NameCheckNotice,
+  sameName,
+  useNameCheck,
+} from '../components/NameDedupe';
 import { Pill } from '../components/Pills';
 import { DESCRIPTION_MAX } from '../constants';
-import { type Category, categoryApi, readBizError } from '../service';
+import {
+  type Category,
+  categoryApi,
+  type NameCheckItem,
+  readBizError,
+} from '../service';
 import { ProductThemeProvider } from '../theme';
 import TariffModal from './TariffModal';
 
@@ -62,6 +72,12 @@ const CategoryPage: React.FC = () => {
   // 新增细分品类时预选的上级品类
   const [presetParent, setPresetParent] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
+  /** 表单里正在填的名称和上级，查重用 */
+  const [names, setNames] = useState<{
+    zh: string;
+    en: string;
+    parentId?: number | null;
+  }>({ zh: '', en: '' });
   const [topLevels, setTopLevels] = useState<Category[]>([]);
   /** 正在查看关税参考的海关编码前 6 位 */
   const [tariffHs6, setTariffHs6] = useState<string>();
@@ -69,7 +85,45 @@ const CategoryPage: React.FC = () => {
   const openForm = (row: Category | null, parentId: number | null = null) => {
     setEditing(row);
     setPresetParent(parentId);
+    setNames({
+      zh: row?.categoryNameZh ?? '',
+      en: row?.categoryName ?? '',
+      parentId: row ? row.parentId : parentId,
+    });
     setOpen(true);
+  };
+
+  // 新建、改名、换上级时查重（spec product/category「新建品类先查重」）：只查改过的名称，换了上级时都查
+  const moved =
+    !editing || (names.parentId ?? null) !== (editing.parentId ?? null);
+  const checkZh =
+    moved || !sameName(names.zh, editing?.categoryNameZh)
+      ? names.zh.trim()
+      : '';
+  const checkEn =
+    moved || !sameName(names.en, editing?.categoryName) ? names.en.trim() : '';
+  const nameCheck = useNameCheck(
+    open && (checkZh || checkEn)
+      ? {
+          nameZh: checkZh || undefined,
+          name: checkEn || undefined,
+          parentId: names.parentId ?? undefined,
+          excludeId: editing?.id,
+        }
+      : undefined,
+    categoryApi.similar,
+  );
+  const parent = topLevels.find((t) => t.id === names.parentId);
+  const where = parent
+    ? `「${parent.categoryNameZh || parent.categoryName}」下`
+    : '一级品类里';
+  /** 关掉弹窗，在列表里找到已有的品类（名称是「中文 英文」，取第一段搜） */
+  const viewCategory = (item: NameCheckItem) => {
+    const kw = item.name.split(' ')[0];
+    setOpen(false);
+    setKeyword(kw);
+    setDraftIndustry(undefined);
+    setFilters({ keyword: kw });
   };
 
   const toggleStatus = (row: Category) => {
@@ -517,7 +571,17 @@ const CategoryPage: React.FC = () => {
         industryCode?: string;
         hsCode?: string;
       }>
-        submitter={{ searchConfig: { submitText: '保存' } }}
+        submitter={{
+          searchConfig: { submitText: '保存' },
+          submitButtonProps: { disabled: nameCheck.blocked },
+        }}
+        onValuesChange={(_, all) =>
+          setNames({
+            zh: all.categoryNameZh ?? '',
+            en: all.categoryName ?? '',
+            parentId: all.parentId,
+          })
+        }
         name="categoryEdit"
         title={
           editing
@@ -546,6 +610,7 @@ const CategoryPage: React.FC = () => {
             ...values,
             parentId: values.parentId ?? null,
             hsCode: values.hsCode ?? '',
+            distinctReason: nameCheck.distinctReason,
           };
           if (editing) await categoryApi.update(editing.id, data);
           else await categoryApi.create(data);
@@ -628,6 +693,15 @@ const CategoryPage: React.FC = () => {
             { required: true, message: '请输入品类名称' },
             { max: 64, message: '名称不超过 64 个字符' },
           ]}
+        />
+        <NameCheckNotice
+          check={nameCheck}
+          what="品类"
+          sameText={`${where}已有`}
+          similarText={`${where}有相似的品类`}
+          sameAction={{ label: '查看已有品类', onClick: viewCategory }}
+          similarAction={{ label: '查看', onClick: viewCategory }}
+          style={{ marginBottom: 24 }}
         />
         <ProFormText
           name="hsCode"
