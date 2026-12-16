@@ -76,3 +76,16 @@ it('查重失败不拦，由后端再查', async () => {
   await wait();
   expect(save().disabled).toBe(false);
 });
+
+it('写完说明又改名称：重新查完之前不带上一个名称的说明', async () => {
+  const api = () => Promise.resolve({ similar: [item('Baumer')] });
+  const { rerender } = render(<Form name="Bauer" api={api} />);
+  await wait();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.change(screen.getByLabelText('区别说明'), {
+    target: { value: '减速电机' },
+  });
+  expect(save().textContent).toBe('减速电机');
+  rerender(<Form name="Siemenss" api={api} />);
+  expect(save().textContent).toBe('无说明');
+});

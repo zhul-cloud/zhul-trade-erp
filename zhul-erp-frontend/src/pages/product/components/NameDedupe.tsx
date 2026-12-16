@@ -24,6 +24,8 @@ export function useNameCheck<P extends object>(
 ) {
   const key = params ? JSON.stringify(params) : '';
   const [check, setCheck] = useState<NameCheck>();
+  /** 当前结果是按哪组名称查的；名称刚改、还没重查时，之前写的说明不能跟着提交 */
+  const [checkedKey, setCheckedKey] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [reason, setReason] = useState('');
   useEffect(() => {
@@ -34,7 +36,11 @@ export function useNameCheck<P extends object>(
     let alive = true;
     const timer = setTimeout(() => {
       api(JSON.parse(key))
-        .then((r) => alive && setCheck(r))
+        .then((r) => {
+          if (!alive) return;
+          setCheck(r);
+          setCheckedKey(key);
+        })
         .catch(() => alive && setCheck(undefined));
     }, 300);
     return () => {
@@ -59,7 +65,9 @@ export function useNameCheck<P extends object>(
     setReason,
     blocked: !!same || (similar.length > 0 && !(confirmed && reason.trim())),
     distinctReason:
-      similar.length > 0 && confirmed ? reason.trim() || undefined : undefined,
+      similar.length > 0 && confirmed && checkedKey === key
+        ? reason.trim() || undefined
+        : undefined,
   };
 }
 
