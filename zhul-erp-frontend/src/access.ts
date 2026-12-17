@@ -21,6 +21,8 @@ export default function access(initialState: {
 
   return {
     canAdmin: isAdmin,
+    /** 能看到别人名下的数据：列表显示「我的 / 全部」（components/ListScope） */
+    seesOthers: !!currentUser?.seesOthers,
     // 菜单级
     dashboard: can('/dashboard'),
     inquiryMenu: any(

@@ -23,6 +23,11 @@ import {
   PageHeader,
   QuickFilters,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
@@ -90,6 +95,8 @@ const OpportunityPage: React.FC = () => {
   const [query, setQuery] = useState<OpportunityQuery>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('crm-opportunity', 'SALES');
+  const { mine, countAll } = scope;
   const [rows, setRows] = useState<OpportunityItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -120,11 +127,11 @@ const OpportunityPage: React.FC = () => {
 
   const loadSummary = useCallback(() => {
     opportunityApi
-      .summary()
+      .summary(mine)
       .then(setSummary)
       // lint-ui-ignore swallow-error: 页头汇总取不到时显示「—」，不影响列表
       .catch(() => setSummary(null));
-  }, []);
+  }, [mine]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,13 +139,17 @@ const OpportunityPage: React.FC = () => {
     try {
       // 快捷筛选「今日新增」：首次接触日期取今天，与汇总口径一致
       const today = dayjs().format('YYYY-MM-DD');
-      const res = await opportunityApi.page({
+      const q = {
         ...query,
         ...(todayOnly ? { from: today, to: today } : {}),
         ...(pendingOnly ? { stage: PENDING_REASON } : {}),
         page,
         pageSize,
-      });
+      };
+      const res = await opportunityApi.page(q, mine);
+      await countAll(res.total, () =>
+        opportunityApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(res.records);
       setTotal(res.total);
       setStageCounts(res.statusCounts);
@@ -147,7 +158,7 @@ const OpportunityPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [query, todayOnly, pendingOnly, page, pageSize]);
+  }, [query, todayOnly, pendingOnly, page, pageSize, mine, countAll]);
 
   useEffect(() => {
     load();
@@ -171,6 +182,12 @@ const OpportunityPage: React.FC = () => {
   const search = () => {
     setPage(1);
     setQuery(toQuery(form.getFieldsValue()));
+  };
+  /** 切换「我的 / 全部」：「我的」里没有负责人筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('ownerId', undefined);
+    setQuery(({ ownerId: _ownerId, ...q }) => q);
+    setPage(1);
   };
   const reset = () => {
     form.resetFields();
@@ -285,12 +302,16 @@ const OpportunityPage: React.FC = () => {
       width: 260,
       render: (v: string) => <EllipsisText text={v} />,
     },
-    {
-      title: '负责人',
-      dataIndex: 'ownerName',
-      width: 110,
-      render: (v?: string) => <EllipsisText text={v || '未分配'} />,
-    },
+    ...(mine
+      ? []
+      : [
+          {
+            title: '负责人',
+            dataIndex: 'ownerName',
+            width: 110,
+            render: (v?: string) => <EllipsisText text={v || '未分配'} />,
+          },
+        ]),
     ...auditColumns<OpportunityItem>(),
     // 操作列只有「查看」，和可点的商机编号重复；列表上没有可复用的行内动作，去掉操作列（用户决定 4，UI-139 C9）
   ];
@@ -353,22 +374,34 @@ const OpportunityPage: React.FC = () => {
     </FilterField>
   );
 
-  const noQuery = JSON.stringify(query) === '{}' && !todayOnly && !pendingOnly;
+  const noQuery =
+    !Object.values(query).some(Boolean) && !todayOnly && !pendingOnly;
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '商机',
+    unit: '条',
+    noFilter: noQuery,
+    onSwitch: onScopeSwitch,
+  });
 
   return (
     <div>
       <PageHeader
         help={HELP.page}
         extra={
-          canAdd && (
-            <Button
-              type="primary"
-              icon={<Plus size={18} />}
-              onClick={() => setDrawerOpen(true)}
-            >
-              登记商机
-            </Button>
-          )
+          <>
+            <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />
+            {canAdd && (
+              <Button
+                type="primary"
+                icon={<Plus size={18} />}
+                onClick={() => setDrawerOpen(true)}
+              >
+                登记商机
+              </Button>
+            )}
+          </>
         }
         // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现（UI-139 C15）
         summary={[
@@ -400,7 +433,8 @@ const OpportunityPage: React.FC = () => {
           more={
             <>
               {select('sourceChannel', '来源渠道', sourceOptions)}
-              {owners.length > 0 &&
+              {!mine &&
+                owners.length > 0 &&
                 select('ownerId', '负责人', owners, {
                   showSearch: { optionFilterProp: 'label' },
                 })}
@@ -442,7 +476,7 @@ const OpportunityPage: React.FC = () => {
 
       {error ? (
         <ErrorHint message={error} onRetry={load} />
-      ) : !loading && total === 0 && noQuery ? (
+      ) : !loading && total === 0 && noQuery && !scopeEmpty ? (
         <MainCard>
           <EmptyHint
             title="还没有商机"
@@ -489,10 +523,9 @@ const OpportunityPage: React.FC = () => {
             dataSource={rows}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '没有符合条件的商机，换个筛选条件试试',
-                loading,
-              ),
+              emptyText:
+                scopeEmpty ??
+                tableEmpty('没有符合条件的商机，换个筛选条件试试', loading),
             }}
             onRow={(r) => ({
               style: { cursor: 'pointer' },

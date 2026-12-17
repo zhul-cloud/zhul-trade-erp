@@ -4,6 +4,7 @@ import type { ItemRemarkResult } from '@/components/DocFields/ItemRemark';
 import type { DocNotes } from '@/components/DocFiles';
 import type { Attachment } from '@/pages/warehouse/service';
 import { fileUrl } from '@/utils/fileLink';
+import { scopedUrl } from '@/utils/listScope';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
 
@@ -969,10 +970,13 @@ export const inquiryApi = {
   priceMatch: (brand: string, model: string) =>
     get<PriceMatch>(`${INQ}/price-match`, { brand, model }),
   submit: (data: SubmitPayload) => send<CustomerInquiry>('POST', INQ, data),
-  page: (query: InquiryQuery & { page: number; pageSize: number }) =>
+  page: (
+    query: InquiryQuery & { page: number; pageSize: number },
+    mine?: boolean,
+  ) =>
     send<{ records: CustomerInquiry[]; total: number }>(
       'POST',
-      `${INQ}/page`,
+      scopedUrl(`${INQ}/page`, mine),
       query,
     ),
   detail: (id: number) => get<InquiryDetail>(`${INQ}/${id}`),
@@ -1308,7 +1312,40 @@ export const myTaskApi = {
     send<void>('POST', `${MY}/import/confirm`, { files }),
 };
 
+export interface PriceQuoteBody {
+  currencyCode: string;
+  /** 毛利率（%）与单价二选一 */
+  marginRate?: number;
+  unitPrice?: number;
+  quantity: number;
+  condition?: number;
+  leadTime: string;
+}
+
+/** 按询价记录算出的售价与文字，不保存 */
+export interface PriceQuote {
+  text: string;
+  currencyCode: string;
+  currencySymbol: string;
+  unitPrice: number;
+  costPrice: number;
+  exchangeRate: number;
+  marginRate?: number | null;
+  floorMargin?: number | null;
+  belowFloor: boolean;
+  /** 询价记录自己的货况，红线按它取 */
+  conditionName?: string;
+  condition: number;
+}
+
 export const priceHistoryApi = {
+  /** 按一条询价记录生成文字报价，不留报价单 */
+  textQuote: (id: number, body: PriceQuoteBody) =>
+    send<PriceQuote>(
+      'POST',
+      `/api/v1/inquiry/price-history/${id}/text-quote`,
+      body,
+    ),
   page: (query: {
     model?: string;
     brand?: string;

@@ -46,6 +46,8 @@ class PayableContractTest extends SalesContractSupport {
     @Autowired
     private PayableBackfill backfill;
     @Autowired
+    private com.zhul.erp.modules.finance.service.PayableDueNotifyJob dueJob;
+    @Autowired
     private PayableSyncService payableSync;
     @Autowired
     private com.zhul.erp.modules.purchase.service.PurchaseOrderService purchaseOrderService;
@@ -1056,5 +1058,62 @@ class PayableContractTest extends SalesContractSupport {
 
         // 采购员没有应付管理菜单：不能改
         assertEquals(403, perform(json(post(AP + "/" + apId + "/remark"), "{\"remark\":\"x\"}"), lin).getStatus());
+    }
+
+    // ---------------------------------------------------------------- 到期通知（openspec feedback-1217 第 7 条）
+
+    private JsonNode dueNotice(String token, String tab) throws Exception {
+        for (JsonNode n : ok(call(get("/api/v1/notifications").param("tab", tab), token)).path("records")) {
+            if ("PAYABLE_DUE".equals(n.path("node").asText())) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    private int dueRows() {
+        return jdbc.queryForObject("select count(*) from notification where tenant_id = 0 and node_code = 'PAYABLE_DUE'", Integer.class);
+    }
+
+    @Test
+    void dueInstallment_notifiesFinance_staysUntilPaid() throws Exception {
+        jdbc.update("delete from notification where tenant_id = 0");
+        jdbc.update("delete from notification_receiver where tenant_id = 0");
+        jdbc.update("insert into notification_receiver (tenant_id, post_code, user_id, status) values (0, 'FINANCE', ?, 1)", BUYER_LIN);
+        try {
+            long sup = supplier("到期通知供应商", null);
+            // 30% 下单后当天到期，70% 入库后
+            long poId = orderedPo(sup, "DUE-1", 1, "1000", List.of(term(30, 1, 0), term(70, 3, 0))).path("id").asLong();
+            JsonNode ap = bySource(poId, admin);
+            long apId = ap.path("id").asLong();
+            String no = ap.path("payableNo").asText();
+
+            JsonNode n = dueNotice(lin, "todo");
+            assertEquals(no + " 今天到期", n.path("title").asText(), "下单当天就到期，不等第二天");
+            assertEquals("/finance/payables/" + apId, n.path("link").asText());
+            assertTrue(n.path("content").asText().startsWith("到期通知供应商 · 第 1 期 30% · CNY 300.00"), n.path("content").asText());
+            assertFalse(n.path("urgent").asBoolean());
+
+            dueJob.run(LocalDate.now());
+            assertEquals(1, dueRows(), "同一张应付单不重复通知");
+            dueJob.run(LocalDate.now().plusDays(3));
+            assertEquals(1, dueRows());
+            n = dueNotice(lin, "todo");
+            assertEquals(no + " 有款逾期未付", n.path("title").asText());
+            assertTrue(n.path("urgent").asBoolean());
+
+            long paymentId = ok(pay(payBody(1, "300.00", Map.of(apId, "300.00"), admin), admin)).path("id").asLong();
+            assertEquals(null, dueNotice(lin, "todo"), "到期的这期付清就处理了，没到期的不催");
+            assertTrue(dueNotice(lin, "all").path("done").asBoolean());
+            dueJob.run(LocalDate.now().plusDays(3));
+            assertEquals(1, dueRows(), "第二期待入库，没有到期日");
+
+            ok(call(json(post(PY + "/" + paymentId + "/void"), "{\"reason\":\"登记错了\"}"), admin));
+            dueJob.run(LocalDate.now());
+            assertEquals(no + " 今天到期", dueNotice(lin, "todo").path("title").asText(), "付款作废后重新提醒");
+        } finally {
+            jdbc.update("delete from notification where tenant_id = 0");
+            jdbc.update("delete from notification_receiver where tenant_id = 0");
+        }
     }
 }

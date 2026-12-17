@@ -1,4 +1,4 @@
-// openspec feedback-1217 原型：新建 PI 列出已成交的报价单（第 5 条）。
+// openspec feedback-1217 原型：A 为新建 PI 列出已成交的报价单（第 5 条），B 为第二批（第 1、6、7、8 条）。
 // 单独用 op design 生成；令牌取自 src/theme/palette.ts（琥珀主题，浅色、深色），弹窗宽 960 照现有组件。数据为示意。
 try {
 const F = 'Public Sans';
@@ -130,6 +130,157 @@ const L = THEMES.light, D = THEMES.dark;
 b = board('A1 新建PI-列出已成交-浅色', L, 1530); piModal(b, L); copyConfirm(b, L);
 b = board('A2 新建PI-按型号搜只有已成交-浅色', L, 1040); piModal(b, L, { kw: '24V5630', onlyWon: 1 });
 b = board('A3 新建PI-列出已成交-深色', D, 1040); piModal(b, D);
+
+// ---------------------------------------------------------------- 第二批：出运实际重量、询价记录报价、应付通知、我的 / 全部
+// 分段控件：选中项为主题色浅底（ScopeSwitch、通知分类同款）
+const seg = (K, C, p, items, on) => { const s = K.H(p, 4, { height: 36, padding: [4, 4], cornerRadius: 8, fill: fill(C.track) }); items.forEach((t, i) => { const x = K.H(s, 0, { height: 28, padding: [0, 12], cornerRadius: 6, ...(i === on ? { fill: fill(C.card) } : {}) }); K.T(x, t, { size: 14, weight: i === on ? 600 : 400, color: i === on ? C.ink : C.mute }); }); return s; };
+
+// 第 1 条：登记出运加「实际重量（kg）」
+function shipModal(p, C, pickup) {
+  const K = kit(C); const { T, H, V, icon } = K;
+  const M = K.modal(p, (pickup ? '登记出运 · SH20261217002' : '登记出运 · SH20261217001'), 640);
+  const w = V(M.b, 6, { width: 'fill_container' });
+  const lb = H(w, 4); T(lb, '*', { size: 13, color: C.redInk }); T(lb, '交给谁', { size: 13, weight: 500, color: C.sub });
+  const g = H(w, 10, { width: 'fill_container', alignItems: 'start' });
+  [['我们的货代', '我们安排国际运输，填运单与国际运费，进货代对账'], ['客户的货代', '客户安排国际运输，我们只送到货代，不进对账']].forEach(([t, d], i) => {
+    const on = pickup ? i === 1 : i === 0;
+    const c = H(g, 10, { width: 'fill_container', padding: [10, 12], cornerRadius: 10, alignItems: 'start', ...(on ? { fill: fill(C.primarySoft) } : {}), stroke: { thickness: 1, align: 'inside', fill: fill(on ? C.primary : C.hairline) } });
+    const r = H(c, 0, { width: 16, height: 16, cornerRadius: 8, justifyContent: 'center', stroke: { thickness: on ? 5 : 1, align: 'inside', fill: fill(on ? C.primary : C.control) } });
+    const v = V(c, 2, { width: 'fill_container' }); T(v, t, { weight: 600, color: C.ink }); T(v, d, { size: 12, color: C.sub, w: 232 });
+  });
+  const row1 = H(M.b, 12, { width: 'fill_container', alignItems: 'start' });
+  K.field(row1, '承运商', 'DHL', { req: !pickup, sel: 1 }); K.field(row1, '运单号', pickup ? '' : '1234567890', { req: !pickup });
+  const row2 = H(M.b, 12, { width: 'fill_container', alignItems: 'start' });
+  K.field(row2, pickup ? '取件日期' : '出运日期', '2026-12-17', { req: 1, date: 1 });
+  K.field(row2, '实际重量（kg）', '12.80', { focus: !pickup, below: (f) => T(f, '装箱毛重 12.40 kg', { size: 12, color: C.mute }) });
+  if (!pickup) K.field(row2, '实际运费（CNY）', '860.00', { req: 1, prefix: 'CNY' });
+  const fs = V(M.b, 6, { width: 'fill_container' }); T(fs, '面单', { size: 13, weight: 500, color: C.sub }); K.ghostBtn(fs, '上传面单', { ic: 'upload', h: 32 });
+  const n = H(M.b, 6, { width: 'fill_container', alignItems: 'start' }); icon(n, 'info', 14, C.mute);
+  T(n, pickup ? '客户用自己的快递账号约快递上门取件，没有运费，不进对账；确认后订单型号变「已出运」。' : '运费按计费重分到箱（体积系数 5000），再按货值分到型号行；确认后订单型号变「已出运」。月底与货代对账时可以按账单调整。', { size: 12, color: C.mute, w: 560 });
+  K.grow(M.f); K.ghostBtn(M.f, '取消'); K.primaryBtn(M.f, pickup ? '确认已取件' : '出运', pickup ? undefined : 'ship');
+  return M.m;
+}
+// 出运单详情的表头：加「实际重量」一格
+function shipHead(p, C) {
+  const K = kit(C); const { T, H, V } = K;
+  const c = K.card(p, 640, { gap: 16 });
+  const h = H(c, 8, { width: 'fill_container' }); T(h, 'SH20261217001', { size: 18, weight: 700, color: C.ink }); K.pill(h, '已出运', C.greenSoft, C.greenInk); K.grow(h); K.ghostBtn(h, '修改运单与运费', { h: 32, ic: 'pencil' });
+  [[['货代', '示例货代（体积系数 5000）'], ['承运商 · 运单号', 'DHL 1234567890'], ['出运日期', '2026-12-17']], [['实际重量', '12.80 kg'], ['运费', 'CNY 860.00'], ['对账', '未对账']]].forEach((r) => {
+    const g = H(c, 16, { width: 'fill_container', alignItems: 'start' });
+    r.forEach(([k, v]) => { const x = V(g, 4, { width: 'fill_container' }); T(x, k, { size: 12, color: C.mute }); T(x, v, { size: 14, color: C.ink, weight: 500 }); });
+  });
+  return c;
+}
+
+// 第 6 条：询价记录展开后，每条有价的记录可以直接报价
+function priceHistory(p, C) {
+  const K = kit(C); const { T, H, V, icon, grow } = K;
+  const pg = V(p, 16, { width: 1066 });
+  const ph = H(pg, 6); T(ph, '询价记录', { size: 20, weight: 700, color: C.ink }); icon(ph, 'info', 16, C.mute);
+  const fc = H(K.card(pg, 1066, { padding: 16 }), 12, { width: 'fill_container' });
+  const inp = (w, ic, t, ph2, lab) => { const s = H(fc, 8, { width: w, height: 40, padding: [0, 12], cornerRadius: 8, stroke: { thickness: 1, align: 'inside', fill: fill(C.control) } }); if (ic) icon(s, ic, 16, C.mute); if (lab) T(s, lab, { color: C.sub }); T(s, t, { color: ph2 ? C.faint : C.ink }); if (lab && !ic) { grow(s); icon(s, 'chevron-down', 16, C.mute); } return s; };
+  inp(330, 'search', '6ES7214'); inp('fill_container', '', '如 三菱', 1, '品牌'); inp(140, '', '有价', 0, '回价'); inp(140, '', '全部', 0, '货况'); K.ghostBtn(fc, '重置', { h: 40 }); const q = H(fc, 0, { height: 40, padding: [0, 16], cornerRadius: 8, fill: fill(C.primary) }); T(q, '查询', { weight: 600, color: '#FFFFFF' });
+  const mc = K.card(pg, 1066, { gap: 12 }); T(mc, '共 1 个型号', { color: C.ink, weight: 500 });
+  const tb = V(mc, 0, { width: 'fill_container' });
+  const cols = [['fill_container', 0], [140, 1], [140, 1], [90, 1], [190, 0]];
+  const row = (cells, head) => { const r = H(tb, 0, { width: 'fill_container', padding: [head ? 11 : 12, 12], ...(head ? { fill: fill(C.head), cornerRadius: 8 } : {}) }); const ex = H(r, 0, { width: 32 }); if (!head) icon(ex, 'chevron-down', 16, C.mute); cells.forEach((f, i) => { const c = V(r, 2, { width: cols[i][0], padding: [0, 8], alignItems: cols[i][1] ? 'end' : 'start' }); if (head) T(c, f, { size: 13, weight: 500, color: C.mute }); else f(c); }); };
+  row(['品牌 / 型号', '最低价（CNY）', '最高价（CNY）', '记录数', '最近询价'], 1);
+  row([(c) => { T(c, '6ES7214-1AG40-0XB0', { weight: 600, color: C.ink }); T(c, 'Siemens · PLC', { size: 12, color: C.mute }); }, (c) => T(c, '2,640.00', { weight: 700, color: C.ink }), (c) => T(c, '2,980.00'), (c) => T(c, '3'), (c) => T(c, '2026-12-11 · 6 天前', { size: 12, color: C.mute })]);
+  const sub = V(tb, 0, { width: 'fill_container', padding: [4, 12, 8, 44], fill: fill(C.inset), cornerRadius: 8 });
+  const sw = [100, 90, 'fill_container', 100, 70, 160, 130, 60];
+  const sr = (cells, head, last) => { const r = H(sub, 12, { width: 'fill_container', padding: [head ? 8 : 10, 0] }); cells.forEach((f, i) => { const c = H(r, 6, { width: sw[i], justifyContent: i === 7 ? 'end' : 'start' }); if (typeof f === 'string') T(c, f, { size: head ? 12 : 13, color: head ? C.mute : C.sub }); else f(c); }); if (!last) K.hr(sub); };
+  sr(['单价（CNY）', '货况', '渠道 · 含税', '交期 / 备注', '询价人', '询价日期', '来源', '操作'], 1);
+  const quote = (c) => { const b = H(c, 0, { height: 28, padding: [0, 11], cornerRadius: 6, fill: fill(C.card), stroke: { thickness: 1, align: 'inside', fill: fill(C.control) } }); T(b, '报价', { size: 13, weight: 500, color: C.ink }); };
+  const link = (t) => (c) => T(c, t, { size: 12, color: C.ink });
+  const age = (t, old) => (c) => T(c, t, { size: 12, color: old ? C.orange : C.mute });
+  const price = (t) => (c) => T(c, t, { weight: 700, color: C.ink });
+  const cond = (t) => (c) => K.pill(c, t, C.neutralSoft, C.sub);
+  sr([price('2,640.00'), cond('全新原装'), '示例供应商甲 · 不含税', '3-5 天', '采购甲', age('2026-12-11 · 6 天前'), link('IQ20261211002'), quote]);
+  sr([price('2,980.00'), cond('全新原装'), '示例供应商乙 · 含税 13%', '现货', '采购乙', age('2026-08-20 · 119 天前', 1), link('IQ20260820005'), quote]);
+  sr([(c) => T(c, '无货', { weight: 600, color: C.mute }), '', '示例供应商丙', '已停产', '采购甲', age('2026-08-02 · 137 天前', 1), link('IQ20260802001'), ''], 0, 1);
+  return pg;
+}
+function quoteModal(p, C, o = {}) {
+  const K = kit(C); const { T, H, V, icon } = K;
+  const M = K.modal(p, '文字报价 · 6ES7214-1AG40-0XB0', 720);
+  const src = V(M.b, 4, { width: 'fill_container', padding: [12, 14], cornerRadius: 8, fill: fill(C.inset) });
+  const s1 = H(src, 8, { width: 'fill_container' }); T(s1, '询价 CNY 2,640.00', { weight: 600, color: C.ink }); K.pill(s1, '全新原装', C.neutralSoft, C.sub); T(s1, '不含税 · 采购货期 3-5 天', { size: 13, color: C.sub });
+  T(src, '2026-12-11 · 6 天前 · 采购甲', { size: 12, color: C.mute });
+  const r1 = H(M.b, 12, { width: 'fill_container', alignItems: 'start' });
+  K.field(r1, '毛利率（%）', o.pct || '10', { focus: !o.low }); K.field(r1, '币种', 'USD', { sel: 1 });
+  K.field(r1, '单价', o.price || '417.34', { prefix: '$' }); K.field(r1, '数量', '1');
+  const calc = V(M.b, 6, { width: 'fill_container' });
+  const c1 = H(calc, 8); T(c1, 'CNY 2,640.00 ÷ (1 − ' + (o.pct || '10') + '%) ÷ 汇率 7.028600', { size: 12, color: C.mute });
+  const c2 = H(calc, 8); if (o.low) T(c2, '低于「全新原装」红线 10%', { size: 12, color: C.redInk });
+  const r2 = H(M.b, 12, { width: 'fill_container', alignItems: 'start' });
+  K.field(r2, '报价货况', '全新原装', { sel: 1 }); K.field(r2, '报价货期', '按采购货期顺延', { sel: 1 }); 
+  const t = V(M.b, 6, { width: 'fill_container' }); T(t, '发给客户的文字', { size: 13, weight: 500, color: C.sub });
+  const ta = V(t, 0, { width: 'fill_container', height: 84, padding: [10, 12], cornerRadius: 8, fill: fill(C.card), stroke: { thickness: 1, align: 'inside', fill: fill(C.control) } });
+  T(ta, '6ES7214-1AG40-0XB0 Siemens 1 ' + (o.price ? '$' + o.price : '$417.34') + ' 5-7 days Brand New 12 months warranty time', { size: 13, color: C.ink, w: 640 });
+  if (o.copied) { const ok = H(M.b, 8, { width: 'fill_container', padding: [10, 14], cornerRadius: 8, fill: fill(C.greenSoft) }); icon(ok, 'circle-check', 16, C.greenInk); T(ok, '已复制，可以粘贴给客户了', { size: 13, color: C.greenInk }); }
+  else T(M.b, '只生成文字，不留报价单；客户要下单时再新建报价单', { size: 12, color: C.mute });
+  K.grow(M.f); K.ghostBtn(M.f, '关闭'); K.primaryBtn(M.f, '复制', 'copy');
+  return M.m;
+}
+
+// 第 7 条：应付到期通知（财务接收人的通知抽屉）
+function notifyDrawer(p, C, o = {}) {
+  const K = kit(C); const { T, H, V, icon, grow } = K;
+  const d = V(p, 0, { width: 440, height: 720, fill: fill(C.card), effects: C.modalShadow, ...(C.stroke ? { stroke: C.stroke } : {}) });
+  const h = H(d, 8, { width: 'fill_container', height: 56, padding: [0, 24] }); icon(h, 'x', 18, C.mute); T(h, '通知', { size: 16, weight: 600, color: C.ink }); grow(h); T(h, '全部已读', { size: 14, weight: 500, color: C.link }); K.hr(d);
+  const b = V(d, 10, { width: 'fill_container', padding: [12, 24] });
+  seg(K, C, b, [o.done ? '待处理 2' : '待处理 3', '全部'], o.done ? 1 : 0);
+  const item = (n) => {
+    const r = H(b, 12, { width: 'fill_container', padding: 14, cornerRadius: 10, alignItems: 'start', ...(n.done ? { opacity: 0.6 } : {}), fill: fill(C.card), stroke: { thickness: 1, align: 'inside', fill: fill(C.hairline) } });
+    const ic = H(r, 0, { width: 36, height: 36, cornerRadius: 10, justifyContent: 'center', fill: fill(C.orangeSoft) }); I(ic, { type: 'icon_font', name: 'fill=' + C.orange, iconFontName: 'wallet', width: 16, height: 16, fill: fill(C.orange) });
+    const v = V(r, 4, { width: 'fill_container' }); const t = H(v, 6, { width: 'fill_container' }); T(t, n.node, { size: 12, color: C.mute });
+    const chip = (x, bg, fg) => { const z = H(t, 0, { height: 20, padding: [0, 8], cornerRadius: 10, fill: fill(bg) }); T(z, x, { size: 12, color: fg }); };
+    if (n.done) chip('已处理', C.inset, C.mute); else chip('待办', C.orangeSoft, C.orange); if (n.urgent) chip('紧急', C.redSoft, C.redInk);
+    grow(t); T(t, n.time, { size: 12, color: C.mute }); if (!n.done) I(t, { type: 'frame', width: 6, height: 6, cornerRadius: 3, fill: fill(C.red) });
+    T(v, n.title, { weight: 600, color: C.ink, w: 312 }); T(v, n.text, { size: 12, color: C.sub, w: 312 });
+  };
+  T(b, '今天', { size: 12, color: C.mute });
+  const od = { node: '应付到期', urgent: !o.done, done: o.done, time: o.done ? '10:26' : '09:00', title: 'AP20261203004 有款逾期未付', text: '示例供应商甲 · 第 1 期 30% · CNY 3,600.00 · 12-15 到期' };
+  item(od);
+  item({ node: '应付到期', time: '09:00', title: 'AP20261116002 今天到期', text: '示例供应商乙 · 第 2 期 70% · CNY 8,400.00' });
+  item({ node: '付款水单待登记', time: '08:42', title: 'FWPI20261216004 客户付款待登记', text: 'Example Automation GmbH · USD 1,260.00' });
+  return d;
+}
+
+// 第 8 条：列表页头的「我的 / 全部」，以销售订单为例
+function scopeList(p, C, all) {
+  const K = kit(C); const { T, H, V, icon, grow } = K;
+  const pg = V(p, 16, { width: 1066 });
+  const ph = H(pg, 12, { width: 'fill_container' }); T(ph, '销售订单', { size: 20, weight: 700, color: C.ink }); grow(ph); seg(K, C, ph, ['我的', '全部'], all ? 1 : 0); K.primaryBtn(ph, '新建销售订单', 'plus');
+  const fc = H(K.card(pg, 1066, { padding: 16 }), 12, { width: 'fill_container' });
+  const inp = (w, ic, t, ph2, lab, chev) => { const s = H(fc, 8, { width: w, height: 40, padding: [0, 12], cornerRadius: 8, stroke: { thickness: 1, align: 'inside', fill: fill(C.control) } }); if (ic) icon(s, ic, 16, C.mute); if (lab) T(s, lab, { color: C.sub }); T(s, t, { color: ph2 ? C.faint : C.ink }); if (chev) { grow(s); icon(s, 'chevron-down', 16, C.mute); } return s; };
+  inp(all ? 250 : 300, 'search', '编号、客户/联系人、型号', 1); inp(130, '', '全部', 0, '状态', 1); if (all) inp(140, '', '全部', 0, '业务员', 1); inp('fill_container', '', '2026-09-17 → 2026-12-17', 0, '下单日期'); K.ghostBtn(fc, '重置', { h: 40 }); const q = H(fc, 0, { height: 40, padding: [0, 16], cornerRadius: 8, fill: fill(C.primary) }); T(q, '查询', { weight: 600, color: '#FFFFFF' });
+  const mc = K.card(pg, 1066, { gap: 12 }); T(mc, all ? '共 186 张' : '共 24 张', { color: C.ink, weight: 500 });
+  const tb = V(mc, 0, { width: 'fill_container' });
+  const ws = all ? [190, 'fill_container', 110, 110, 150, 170] : [190, 'fill_container', 110, 150, 170];
+  const row = (cells, head, last) => { const r = H(tb, 0, { width: 'fill_container', padding: [head ? 11 : 12, 8], ...(head ? { fill: fill(C.head), cornerRadius: 8 } : {}) }); cells.forEach((f, i) => { const right = ws[i] === 150; const c = V(r, 2, { width: ws[i], padding: [0, 8], alignItems: right ? 'end' : 'start' }); if (head) T(c, f, { size: 13, weight: 500, color: C.mute }); else f(c); }); if (!head && !last) K.hr(tb); };
+  row(all ? ['编号 · 下单日期', '客户', '状态', '业务员', '金额', '型号'] : ['编号 · 下单日期', '客户', '状态', '金额', '型号'], 1);
+  const mk = (no, d, cu, cs, st, ow, am, md, last) => { const cs0 = [(c) => { T(c, no, { weight: 600, color: C.ink }); T(c, d, { size: 12, color: C.mute }); }, (c) => { T(c, cu, { color: C.ink }); T(c, cs, { size: 12, color: C.mute }); }, (c) => K.pill(c, st, st === '已出运' ? C.greenSoft : C.infoSoft, st === '已出运' ? C.greenInk : C.info)]; if (all) cs0.push((c) => T(c, ow)); cs0.push((c) => T(c, am, { weight: 600, color: C.ink }), (c) => T(c, md, { weight: 600, color: C.ink })); row(cs0, 0, last); };
+  mk('SO20261216003', '2026-12-16', 'Nordic Drives AB', '老客户 · 瑞典', '采购中', '业务员甲', 'USD 2,120.00', '24V5630');
+  if (all) mk('SO20261216001', '2026-12-16', 'Example Automation GmbH', '新客户 · 德国', '采购中', '业务员乙', 'USD 1,260.00', '6ES7214-1AG40-0XB0');
+  mk('SO20261210002', '2026-12-10', 'Sample Controls Ltd', '老客户 · 英国', '已出运', '业务员甲', 'USD 860.00', 'E3Z-D61', 1);
+  return pg;
+}
+// 名下没有单据时的空状态：直接给「看全部」
+function scopeEmpty(p, C) {
+  const K = kit(C); const { T, V, icon } = K;
+  const c = K.card(p, 520, { gap: 8, alignItems: 'center', padding: [48, 20] });
+  icon(c, 'inbox', 40, C.faint); T(c, '你名下还没有销售订单', { size: 16, weight: 600, color: C.ink }); T(c, '「全部」里有 186 张', { size: 13, color: C.mute }); K.ghostBtn(c, '看全部', { h: 32 });
+  return c;
+}
+
+b = board('B1 登记出运-实际重量-浅色', L, 1392); shipModal(b, L); { const v = kit(L).V(b, 32, { width: 640 }); shipHead(v, L); shipModal(v, L, 1); }
+b = board('B2 询价记录-每条记录可报价-浅色', L, 1146, { page: 1 }); priceHistory(b, L);
+b = board('B3 按询价记录生成文字报价-浅色', L, 1552); quoteModal(b, L); quoteModal(b, L, { copied: 1 });
+b = board('B4 应付到期通知-浅色', L, 992); notifyDrawer(b, L); notifyDrawer(b, L, { done: 1 });
+b = board('B5 我的与全部-浅色', L, 1146, { v: 1, page: 1 }); scopeList(b, L); scopeList(b, L, 1); scopeEmpty(b, L);
+b = board('B6 第二批-深色', D, 1912); shipModal(b, D); quoteModal(b, D, { low: 1, pct: '8', price: '408.27' }); notifyDrawer(b, D);
+b = board('B7 询价记录与我的全部-深色', D, 1146, { v: 1, page: 1 }); priceHistory(b, D); scopeList(b, D, 1);
 } catch (e) {
   I(null, { type: 'text', name: 'SCRIPT-ERROR', content: 'SCRIPT-ERROR ' + String(e && e.stack || e), fontSize: 14 });
 }

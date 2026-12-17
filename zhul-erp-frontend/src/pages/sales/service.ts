@@ -2,6 +2,7 @@ import { request } from '@umijs/max';
 import type { ItemRemarkResult } from '@/components/DocFields/ItemRemark';
 import type { DocNotes } from '@/components/DocFiles';
 import type { Attachment } from '@/pages/warehouse/service';
+import { scopedUrl } from '@/utils/listScope';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
 
@@ -1054,9 +1055,13 @@ const download = async (url: string, params: object, fallback: string) => {
 };
 
 export const piApi = {
-  page: (q: PiQuery) =>
-    send<{ total: number; records: PiListItem[] }>('POST', `${PI}/page`, q),
-  stats: () => get<PiStats>(`${PI}/stats`),
+  page: (q: PiQuery, mine?: boolean) =>
+    send<{ total: number; records: PiListItem[] }>(
+      'POST',
+      scopedUrl(`${PI}/page`, mine),
+      q,
+    ),
+  stats: (mine?: boolean) => get<PiStats>(scopedUrl(`${PI}/stats`, mine)),
   byQuotation: (quotationId: number) =>
     get<PiListItem[]>(`${PI}/by-quotation/${quotationId}`),
   /** 列表「查看」弹窗：分页列出当前版本的全部型号 */
@@ -1105,7 +1110,8 @@ export const piApi = {
   ) => send<Pi>('POST', `${PI}/${id}/close`, body),
   reopen: (id: number, validUntil?: string) =>
     send<Pi>('POST', `${PI}/${id}/reopen`, validUntil ? { validUntil } : {}),
-  overdue: () => get<OverduePis>(`${PI}/overdue`),
+  overdue: (mine?: boolean) =>
+    get<OverduePis>(scopedUrl(`${PI}/overdue`, mine)),
   remove: (id: number) => send<void>('DELETE', `${PI}/${id}`),
   exportFile: (
     id: number,
@@ -1303,9 +1309,13 @@ export const orderApi = {
     send<ItemRemarkResult>('PUT', `${SO}/${id}/items/${itemId}/remark`, {
       remark,
     }),
-  page: (q: OrderQuery) =>
-    send<{ total: number; records: OrderListItem[] }>('POST', `${SO}/page`, q),
-  stats: () => get<OrderStats>(`${SO}/stats`),
+  page: (q: OrderQuery, mine?: boolean) =>
+    send<{ total: number; records: OrderListItem[] }>(
+      'POST',
+      scopedUrl(`${SO}/page`, mine),
+      q,
+    ),
+  stats: (mine?: boolean) => get<OrderStats>(scopedUrl(`${SO}/stats`, mine)),
   /** 「再下一单」的预填内容 */
   reorder: (id: number) => get<ReorderDraft>(`${SO}/${id}/reorder`),
   candidatePis: (keyword?: string) =>

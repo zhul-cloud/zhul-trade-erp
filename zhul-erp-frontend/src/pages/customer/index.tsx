@@ -34,6 +34,11 @@ import {
   SelectionCount,
   ViewTabs,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { StatusSwitch } from '@/components/StatusSwitch';
@@ -131,6 +136,8 @@ const CustomerListPage: React.FC = () => {
   const [query, setQuery] = useState<CustomerQuery>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('customer', 'SALES');
+  const { mine, countAll } = scope;
   const [rows, setRows] = useState<CustomerListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -145,7 +152,9 @@ const CustomerListPage: React.FC = () => {
   );
 
   // 「负责业务员」筛选和列只对数据范围为全部 / 自定义的人有意义
-  const showOwner = owners?.scope === 'ALL' || owners?.scope === 'CUSTOM';
+  // 看「我的」时都是自己名下的，也不显示
+  const showOwner =
+    !mine && (owners?.scope === 'ALL' || owners?.scope === 'CUSTOM');
   const hasCondition = Object.keys(query).length > 0;
 
   useEffect(() => {
@@ -167,20 +176,19 @@ const CustomerListPage: React.FC = () => {
     setLoading(true);
     setError(undefined);
     try {
-      const data = await customerApi.page({
-        ...query,
-        ...sort,
-        page,
-        pageSize,
-      });
+      const q = { ...query, ...sort };
+      const data = await customerApi.page({ ...q, page, pageSize }, mine);
       if (data.records.length === 0 && data.total > 0 && page > 1) {
         setPage(page - 1);
         return;
       }
+      await countAll(data.total, () =>
+        customerApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(data.records);
       setTotal(data.total);
       customerApi
-        .profileCounts(query)
+        .profileCounts(query, mine)
         .then(setCounts)
         .catch(() => undefined);
     } catch (e) {
@@ -189,7 +197,7 @@ const CustomerListPage: React.FC = () => {
       setLoading(false);
       setFirstLoad(false);
     }
-  }, [query, sort, page, pageSize]);
+  }, [query, sort, page, pageSize, mine, countAll]);
 
   useEffect(() => {
     load();
@@ -204,6 +212,14 @@ const CustomerListPage: React.FC = () => {
     setQuery(compact(form.getFieldsValue()));
     setPage(1);
     setSelected([]);
+  };
+
+  /** 切换「我的 / 全部」：「我的」里没有负责业务员筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('ownerId', undefined);
+    setQuery(({ ownerId: _ownerId, ...q }) => q);
+    setSelected([]);
+    setPage(1);
   };
 
   const reset = () => {
@@ -282,7 +298,7 @@ const CustomerListPage: React.FC = () => {
       onOk: async () => {
         setExporting(true);
         try {
-          const result = await customerApi.export(query);
+          const result = await customerApi.export(query, mine);
           if (result.ok) message.success('已开始下载');
           else message.error(result.message);
         } finally {
@@ -533,6 +549,15 @@ const CustomerListPage: React.FC = () => {
     setPage(1);
   };
 
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '客户',
+    unit: '个',
+    noFilter: !hasCondition,
+    onSwitch: onScopeSwitch,
+  });
+
   const selectedRows = rows.filter((r) => selected.includes(r.id));
 
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */
@@ -590,6 +615,7 @@ const CustomerListPage: React.FC = () => {
         extra={
           tab === 'all' && (
             <>
+              <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />
               {canExport && (
                 <Button
                   type="text"
@@ -778,23 +804,25 @@ const CustomerListPage: React.FC = () => {
                   },
                 }}
                 locale={{
-                  emptyText: tableEmpty(
-                    hasCondition ? (
-                      <EmptyHint
-                        title="没有找到匹配的客户"
-                        secondaryText="清空筛选"
-                        onSecondary={reset}
-                      />
-                    ) : (
-                      <EmptyHint
-                        title="还没有客户档案"
-                        description="成交或需要做单的客户建档后，报价单和 PI 会自动带出客户信息。"
-                        actionText={canAdd ? '新增客户' : undefined}
-                        onAction={() => history.push(`${LIST_PATH}/new`)}
-                      />
+                  emptyText:
+                    scopeEmpty ??
+                    tableEmpty(
+                      hasCondition ? (
+                        <EmptyHint
+                          title="没有找到匹配的客户"
+                          secondaryText="清空筛选"
+                          onSecondary={reset}
+                        />
+                      ) : (
+                        <EmptyHint
+                          title="还没有客户档案"
+                          description="成交或需要做单的客户建档后，报价单和 PI 会自动带出客户信息。"
+                          actionText={canAdd ? '新增客户' : undefined}
+                          onAction={() => history.push(`${LIST_PATH}/new`)}
+                        />
+                      ),
+                      loading,
                     ),
-                    loading,
-                  ),
                 }}
               />
             )}

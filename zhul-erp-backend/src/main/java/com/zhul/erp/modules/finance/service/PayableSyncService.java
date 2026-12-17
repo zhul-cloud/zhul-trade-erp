@@ -75,6 +75,7 @@ public class PayableSyncService {
     private final PurchaseReturnMapper purchaseReturnMapper;
     private final com.zhul.erp.modules.system.doclog.DocLogs docLogs;
     private final com.zhul.erp.modules.inventory.service.InventoryCosting costing;
+    private final com.zhul.erp.modules.finance.support.PayableDueNotices dueNotices;
 
     /** 采购订单：已下单的生成或重算；取消的关闭（已付转为欠款）；草稿不处理。之后重算库存批次成本（触发原因记为采购订单） */
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
@@ -248,6 +249,11 @@ public class PayableSyncService {
         p.setNextDueDate(closed ? null : InstallmentPlanner.nextDue(filled));
         payableMapper.updateById(p);
         saveInstallments(p, filled);
+        // 下单、账单确认当天就到期的不等第二天的定时任务；费用单由财务自己登记，只走定时任务
+        if (p.getNextDueDate() != null && !p.getNextDueDate().isAfter(LocalDate.now())
+                && !Objects.equals(p.getSourceType(), FinanceConstants.SOURCE_EXPENSE)) {
+            dueNotices.send(p, installmentsOf(p.getId()), LocalDate.now());
+        }
         logChange(p, created, before, wasClosed, closed);
     }
 

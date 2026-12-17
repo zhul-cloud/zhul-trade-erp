@@ -1,5 +1,6 @@
 import { request } from '@umijs/max';
 import { downloadFile, openFile } from '@/utils/fileLink';
+import { scopedUrl } from '@/utils/listScope';
 
 export { readBizError } from '@/pages/crm/opportunity/service';
 
@@ -527,9 +528,13 @@ export const requirementApi = {
 };
 
 export const poApi = {
-  page: (q: PoQuery) =>
-    send<{ total: number; records: PoListItem[] }>('POST', `${PO}/page`, q),
-  stats: () => get<PoStats>(`${PO}/stats`),
+  page: (q: PoQuery, mine?: boolean) =>
+    send<{ total: number; records: PoListItem[] }>(
+      'POST',
+      scopedUrl(`${PO}/page`, mine),
+      q,
+    ),
+  stats: (mine?: boolean) => get<PoStats>(scopedUrl(`${PO}/stats`, mine)),
   detail: (id: number) => get<PurchaseOrder>(`${PO}/${id}`),
   save: (id: number, body: SavePoBody) =>
     send<PurchaseOrder>('PUT', `${PO}/${id}`, body),

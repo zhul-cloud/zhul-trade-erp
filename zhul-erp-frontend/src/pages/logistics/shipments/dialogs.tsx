@@ -453,6 +453,7 @@ export const ShipModal: React.FC<{
   const [waybillNo, setWaybillNo] = useState('');
   const [date, setDate] = useState<Dayjs>(dayjs());
   const [freight, setFreight] = useState<number | null>(null);
+  const [weight, setWeight] = useState<number | null>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -470,6 +471,7 @@ export const ShipModal: React.FC<{
     setWaybillNo(sh.waybillNo ?? '');
     setDate(sh.shippedDate ? dayjs(sh.shippedDate) : dayjs());
     setFreight(sh.freight ?? null);
+    setWeight(sh.actualWeight ?? null);
     setFiles(sh.faceSheets ?? []);
   }, [open, sh]);
 
@@ -495,6 +497,7 @@ export const ShipModal: React.FC<{
           waybillNo: waybillNo.trim(),
           shippedDate: date.format('YYYY-MM-DD'),
           freight: pickup ? undefined : (freight ?? (customer ? undefined : 0)),
+          actualWeight: weight ?? undefined,
           attachmentIds: files.map((f) => f.id),
           ...(update ? {} : { customerForwarder: customer }),
         },
@@ -645,6 +648,15 @@ export const ShipModal: React.FC<{
             </div>
           )}
         </div>
+      </div>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: pickup ? '1fr 1fr' : '1fr 1fr 1fr',
+          gap: 12,
+          marginBottom: 12,
+        }}
+      >
         <div>
           <FieldLabel required>{dateLabel}</FieldLabel>
           <DatePicker
@@ -655,6 +667,23 @@ export const ShipModal: React.FC<{
             style={{ width: '100%' }}
             aria-label={dateLabel}
           />
+        </div>
+        <div>
+          <FieldLabel>实际重量（kg）</FieldLabel>
+          <InputNumber
+            value={weight}
+            min={0.01}
+            max={99999999}
+            precision={2}
+            onChange={(v) => setWeight(v === null ? null : Number(v))}
+            style={{ width: '100%' }}
+            aria-label="实际重量"
+          />
+          {!!sh.grossWeight && (
+            <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
+              装箱毛重 {sh.grossWeight.toFixed(2)} kg
+            </div>
+          )}
         </div>
         <div hidden={pickup}>
           <FieldLabel required={!customer}>

@@ -458,7 +458,8 @@ public class LogisticsShipmentService {
         progress.sync(outbounds.soItemIds(obs.stream().map(OutboundOrderDO::getId).toList()));
         logService.recordOperateLog(LogisticsConstants.MENU_SHIPMENT, "登记出运", null, Map.of("shNo", sh.getShNo(),
                 "waybill", waybillText(sh), "freight", "CNY " + sh.getFreight()));
-        docLogs.add(DocumentType.SH, id, "登记出运", waybillText(sh) + "，" + freightLabel(sh) + " " + MoneyText.of("CNY", sh.getFreight()));
+        docLogs.add(DocumentType.SH, id, "登记出运", waybillText(sh) + "，" + freightLabel(sh) + " " + MoneyText.of("CNY", sh.getFreight())
+                + weightText(sh));
         followupHooks.customerChanged(sh.getCustomerId());
         return detail(id);
     }
@@ -487,7 +488,8 @@ public class LogisticsShipmentService {
         }
         logService.recordOperateLog(LogisticsConstants.MENU_SHIPMENT, "修改运单", Map.of("shNo", sh.getShNo(), "freight", String.valueOf(before)),
                 Map.of("shNo", sh.getShNo(), "waybill", waybillText(sh), "freight", String.valueOf(after)));
-        docLogs.add(DocumentType.SH, id, "修改出运信息", waybillText(sh) + "，" + freightLabel(sh) + " " + MoneyText.of("CNY", sh.getFreight()));
+        docLogs.add(DocumentType.SH, id, "修改出运信息", waybillText(sh) + "，" + freightLabel(sh) + " " + MoneyText.of("CNY", sh.getFreight())
+                + weightText(sh));
         followupHooks.customerChanged(sh.getCustomerId());
         return detail(id);
     }
@@ -533,6 +535,7 @@ public class LogisticsShipmentService {
         sh.setCarrier(carrier);
         sh.setWaybillNo(waybillNo);
         sh.setShippedDate(req.getShippedDate());
+        sh.setActualWeight(req.getActualWeight());
         if (!Objects.equals(sh.getReconciled(), 1)) {
             sh.setFreight(freightOf(sh, req));
         }
@@ -552,6 +555,10 @@ public class LogisticsShipmentService {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
         return req.getFreight().setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String weightText(LogisticsShipmentDO sh) {
+        return sh.getActualWeight() == null ? "" : "，实际重量 " + sh.getActualWeight().toPlainString() + " kg";
     }
 
     private static String waybillText(LogisticsShipmentDO sh) {
@@ -736,6 +743,7 @@ public class LogisticsShipmentService {
             vo.setWaybillNo(sh.getWaybillNo());
             vo.setShippedDate(sh.getShippedDate());
             vo.setFreight(sh.getFreight());
+            vo.setActualWeight(sh.getActualWeight());
             vo.setReconciled(Objects.equals(sh.getReconciled(), 1));
             vo.setVoidReason(sh.getVoidReason());
             vo.setNote(sh.getNote());
@@ -762,6 +770,7 @@ public class LogisticsShipmentService {
             List<OutboundBoxDO> bs = new ArrayList<>(mine.stream().flatMap(o -> boxes.getOrDefault(o.getId(), List.of()).stream())
                     .collect(Collectors.toMap(OutboundBoxDO::getId, b -> b, (a, b) -> a, LinkedHashMap::new)).values());
             vo.setBoxCount(bs.size());
+            vo.setGrossWeight(bs.stream().map(OutboundBoxDO::getGrossWeight).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add));
             Map<Long, BigDecimal> chargeable = new LinkedHashMap<>();
             bs.forEach(b -> chargeable.put(b.getId(), FreightService.chargeable(b, divisor)));
             vo.setChargeableWeight(chargeable.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add));
