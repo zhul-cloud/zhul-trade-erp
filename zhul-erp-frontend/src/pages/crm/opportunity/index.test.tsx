@@ -10,6 +10,7 @@ jest.mock('@umijs/max', () => ({
   useAccess: () => ({}),
   useModel: () => ({ initialState: {} }),
   useLocation: () => ({ pathname: '/crm/opportunity' }),
+  Link: ({ children }: { children: unknown }) => children,
 }));
 jest.mock('./service', () => ({
   ...jest.requireActual('./service'),
@@ -110,4 +111,25 @@ it('阶段下拉分组显示名称与数量，整组为组内之和', async () =
       (el) => el.textContent,
     ),
   ).toEqual(['进行中', '已结束']);
+});
+
+/** lead-intake：线索自动建的商机允许没有国家，列表标出来提醒补 */
+it('没有国家的商机标「国家待补」', async () => {
+  page.mockResolvedValue({
+    records: [
+      {
+        id: 1,
+        opportunityCode: 'OP20261217003',
+        customerId: 50,
+        customerName: 'Marco Ruiz',
+        country: '',
+        stageCode: 'S1',
+        stageName: '新商机',
+        stageCategory: 1,
+      },
+    ],
+    total: 1,
+  });
+  const view = render(h(Pane, { active: true }));
+  expect(await view.findByText('国家待补')).toBeTruthy();
 });

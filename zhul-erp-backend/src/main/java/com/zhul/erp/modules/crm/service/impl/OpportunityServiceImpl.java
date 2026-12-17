@@ -120,13 +120,24 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long register(RegisterOpportunityRequest req) {
+        return register(req, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long registerFromLead(RegisterOpportunityRequest req, Long ownerId) {
+        return register(req, ownerId);
+    }
+
+    /** ownerId 为空时负责人取登记人 */
+    private Long register(RegisterOpportunityRequest req, Long ownerId) {
         int tenantId = currentTenantId();
         DataScope scope = dataScopeResolver.current();
         OpportunityStageRules.Stages stages = stageRules.load();
         // 查重在客户服务里做（客户是查重对象）；命中时直接抛 CUSTOMER_DUPLICATE
         Long customerId = customerService.createLead(new CustomerLeadCommand(req.getCustomerName(),
                 req.getContactName().trim(), req.getCountry(), req.getSourceChannel(), req.getAliLevel(), req.getEmail(),
-                req.getWhatsapp(), req.getPhone(), req.getWebsite(), req.getAddress(), req.getBusinessUnitId()));
+                req.getWhatsapp(), req.getPhone(), req.getWebsite(), req.getAddress(), req.getBusinessUnitId(), ownerId));
 
         OpportunityDO o = new OpportunityDO();
         o.setTenantId(tenantId);
@@ -136,7 +147,7 @@ public class OpportunityServiceImpl implements OpportunityService {
         o.setSourceChannel(req.getSourceChannel());
         o.setAliLevel(aliLevel(req.getSourceChannel(), req.getAliLevel()));
         o.setFirstContactDate(req.getFirstContactDate());
-        o.setOwnerId(scope.selfId() != null ? scope.selfId() : 0L);
+        o.setOwnerId(ownerId != null ? ownerId : scope.selfId() != null ? scope.selfId() : 0L);
         o.setStageCode(stages.first());
         o.setStageChangedAt(LocalDateTime.now());
         o.setReopenStageCode("");
@@ -616,7 +627,20 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void onInquiryCreated(Long opportunityId, String inquiryCode) {
-        OpportunityDO o = lockedInScope(opportunityId);
+        inquiryCreated(lockedInScope(opportunityId), inquiryCode);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void onInquiryCreatedFromLead(Long opportunityId, String inquiryCode) {
+        OpportunityDO o = lockedRow(opportunityId);
+        if (o == null || o.getDeletedAt() != null || !Objects.equals(o.getTenantId(), currentTenantId())) {
+            throw new BizException("商机不存在");
+        }
+        inquiryCreated(o, inquiryCode);
+    }
+
+    private void inquiryCreated(OpportunityDO o, String inquiryCode) {
         OpportunityStageRules.Stages stages = stageRules.load();
         if (!stages.isActive(o.getStageCode())) {
             throw new BizException("商机已结束，不能再创建询盘；老客户的新需求请在询盘单列表新建");

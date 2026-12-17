@@ -30,10 +30,11 @@ export default function access(initialState: {
       '/inquiry/price-history',
       '/inquiry/sourcing-stats',
     ),
-    // 商机管理：crmMenu 是两个子菜单任一为真，供 /crm 父路由的 access 用
+    // 线索、商机：crmMenu 是子菜单任一为真，供 /crm 父路由的 access 用
+    crmLead: can('/crm/leads'),
     crmOpportunity: can('/crm/opportunities'),
     crmOpportunityStats: can('/crm/opportunity-stats'),
-    crmMenu: can('/crm/opportunities') || can('/crm/opportunity-stats'),
+    crmMenu: any('/crm/leads', '/crm/opportunities', '/crm/opportunity-stats'),
     inquiryCustomerInquiry: can('/inquiry/customer-inquiries'),
     inquirySourcingBoard: can('/inquiry/sourcing-board'),
     inquiryMyTasks: can('/inquiry/my-tasks'),
@@ -339,6 +340,9 @@ export default function access(initialState: {
     supplierMenu: can('/supplier/list'),
     // 平台账号才有档案完整度、缺项筛选等平台视角
     productPlatform: platform,
+    // 按钮级 - 线索
+    'crm:lead:assign': can('crm:lead:assign'),
+    'crm:lead:mailbox': can('crm:lead:mailbox'),
     // 按钮级 - 商机
     'crm:opportunity:add': can('crm:opportunity:add'),
     'crm:opportunity:edit': can('crm:opportunity:edit'),

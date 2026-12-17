@@ -23,7 +23,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { CountryText } from '@/components/CountryText';
+import { CountryPending, CountryText } from '@/components/CountryText';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
 import {
@@ -355,7 +355,8 @@ const CustomerListPage: React.FC = () => {
       // 140：国旗加六个字的国名放得下，「阿拉伯联合酋长国」这类更长的省略、悬停看全称（UI-139 C10）
       width: 140,
       // 国旗 + 中文名，单行省略、悬停看英文名（C2）
-      render: (v: string) => <CountryText value={v} />,
+      render: (v: string) =>
+        v ? <CountryText value={v} /> : <CountryPending />,
     },
     {
       title: '主联系人',

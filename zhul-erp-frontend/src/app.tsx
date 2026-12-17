@@ -23,6 +23,7 @@ import { tabsActions } from '@/components/PageTabs/store';
 import PasteToUpload from '@/components/PasteToUpload';
 import {
   AppLogo,
+  MenuCount,
   NotificationBell,
   ShellStyle,
   SiderPeek,
@@ -250,7 +251,7 @@ export const layout: RunTimeLayoutConfig = ({
           <Link
             to={item.path}
             prefetch
-            style={{ display: 'block', width: '100%' }}
+            style={{ display: 'block', width: '100%', position: 'relative' }}
             onClick={(e) => {
               // 普通左键点菜单：切到该菜单的标签（没有就新建）；Ctrl/⌘/Shift/中键仍按浏览器方式在新窗口打开
               if (
@@ -266,6 +267,7 @@ export const layout: RunTimeLayoutConfig = ({
             }}
           >
             {dom}
+            <MenuCount path={item.path} />
           </Link>
         );
       }

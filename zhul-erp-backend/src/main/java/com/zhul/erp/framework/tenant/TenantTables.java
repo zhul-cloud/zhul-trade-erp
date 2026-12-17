@@ -69,6 +69,12 @@ public final class TenantTables {
             Map.entry("customer_background_report", Policy.PRIVATE),
             Map.entry("country_profile", Policy.PRIVATE),
             Map.entry("opportunity", Policy.PRIVATE),
+            // 线索接入：收信邮箱、原始邮件、线索
+            Map.entry("lead_mailbox", Policy.PRIVATE),
+            Map.entry("lead_message", Policy.PRIVATE),
+            Map.entry("lead_platform_sender", Policy.PRIVATE),
+            Map.entry("lead_skipped_sender", Policy.PRIVATE),
+            Map.entry("sales_lead", Policy.PRIVATE),
             Map.entry("opportunity_attachment", Policy.PRIVATE),
             Map.entry("opportunity_stage", Policy.SHARED_READ),
             Map.entry("opportunity_stage_log", Policy.PRIVATE),

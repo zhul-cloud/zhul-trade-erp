@@ -1,6 +1,7 @@
 import { Tooltip } from 'antd';
 import { Globe } from 'lucide-react';
 import React from 'react';
+import { Pill } from '@/components/Pill';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
 
@@ -129,3 +130,8 @@ export const CountryText: React.FC<{ value?: string | null }> = ({ value }) => {
     body
   );
 };
+
+/** 客户没有国家（线索自动建的客户允许先空着）：提醒补上，编辑客户时必填 */
+export const CountryPending: React.FC = () => (
+  <Pill tone="orange">国家待补</Pill>
+);

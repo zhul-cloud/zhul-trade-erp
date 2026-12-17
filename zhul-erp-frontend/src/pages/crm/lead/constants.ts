@@ -1,0 +1,131 @@
+import dayjs from 'dayjs';
+import type { PillTone } from '@/components/Pill';
+
+export const LIST_PATH = '/crm/leads';
+
+export const RECOGNIZING = 1;
+export const PENDING = 2;
+export const CREATED = 3;
+export const NOTIFIED = 4;
+export const IGNORED = 5;
+/** 只用于列表筛选：待处理里归在「建议忽略」的 */
+export const VIEW_SUGGEST_IGNORE = 6;
+
+export const STATUS: Record<number, { label: string; tone: PillTone }> = {
+  [RECOGNIZING]: { label: '识别中', tone: 'gray' },
+  [PENDING]: { label: '待处理', tone: 'orange' },
+  [CREATED]: { label: '已建单', tone: 'green' },
+  [NOTIFIED]: { label: '已提醒', tone: 'green' },
+  [IGNORED]: { label: '已忽略', tone: 'gray' },
+};
+
+/** 状态下拉的顺序：要处理的在前 */
+export const VIEWS = [
+  { value: PENDING, label: '待处理' },
+  { value: RECOGNIZING, label: '识别中' },
+  { value: VIEW_SUGGEST_IGNORE, label: '建议忽略' },
+  { value: CREATED, label: '已建单' },
+  { value: NOTIFIED, label: '已提醒' },
+  { value: IGNORED, label: '已忽略' },
+];
+
+export const TYPE_REPLY = 2;
+export const TYPES: Record<number, string> = {
+  1: '新询盘',
+  2: '客户回复',
+  3: '平台通知',
+  4: '广告',
+  5: '其他',
+};
+export const typeLabel = (t: number) => TYPES[t] ?? '未识别';
+
+export const MATCH_NONE = 0;
+export const MATCH_EXISTING = 1;
+export const MATCH_POOL = 2;
+export const MATCH_SUSPECT = 3;
+export const MATCH_NEW = 4;
+export const MATCHES: Record<number, string> = {
+  [MATCH_EXISTING]: '已有客户',
+  [MATCH_POOL]: '公海客户',
+  [MATCH_SUSPECT]: '疑似重复',
+  [MATCH_NEW]: '新客户',
+};
+
+export const ACTION_ALL = 1;
+export const ACTION_OPPORTUNITY = 2;
+export const ACTION_INQUIRY = 3;
+export const ACTION_NOTIFY = 4;
+export const ACTION_IGNORE = 5;
+export const ACTIONS: Record<number, string> = {
+  [ACTION_ALL]: '建客户、商机和询盘',
+  [ACTION_OPPORTUNITY]: '建客户和商机',
+  [ACTION_INQUIRY]: '建询盘',
+  [ACTION_NOTIFY]: '只提醒负责人',
+  [ACTION_IGNORE]: '忽略',
+};
+
+export const IGNORE_REASONS: Record<number, string> = {
+  1: '广告',
+  2: '平台通知',
+  3: '重复',
+  4: '无效询盘',
+  5: '其他',
+};
+
+/** 收取范围 */
+export const SCOPE_ALL = 1;
+export const SCOPE_PLATFORM = 2;
+export const SCOPES = [
+  { value: SCOPE_ALL, label: '全部邮件', note: '公共邮箱：客户会直接写来' },
+  {
+    value: SCOPE_PLATFORM,
+    label: '只收平台通知',
+    note: '个人邮箱：其他邮件不读取内容',
+  },
+];
+
+/** 多久以前：一天内按分钟、小时，再早按天 */
+export const ago = (t?: string) => {
+  if (!t) return '';
+  const minutes = dayjs().diff(dayjs(t), 'minute');
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时前`;
+  return `${Math.floor(minutes / 60 / 24)} 天前`;
+};
+
+/** 当天只写时间，当年写月日，跨年写全 */
+export const shortTime = (t?: string) => {
+  if (!t) return '';
+  const d = dayjs(t);
+  const now = dayjs();
+  if (d.isSame(now, 'day')) return d.format('HH:mm');
+  return d.format(d.isSame(now, 'year') ? 'MM-DD HH:mm' : 'YYYY-MM-DD HH:mm');
+};
+
+/** 线索的称呼：客户名，没有时取公司、联系人、发件人，都没有时写邮件标题 */
+export const leadName = (l: {
+  customerName?: string;
+  companyName: string;
+  contactName: string;
+  senderName: string;
+  senderAddress: string;
+  subject: string;
+  status: number;
+  recognizeFailed: boolean;
+  matchType: number;
+  suggestIgnore: boolean;
+}): { name: string; from: 'customer' | 'sender' | 'subject' } => {
+  const customer =
+    (l.matchType === MATCH_EXISTING ||
+    l.matchType === MATCH_POOL ||
+    l.status >= CREATED
+      ? l.customerName
+      : '') ||
+    l.companyName ||
+    l.contactName;
+  if (customer) return { name: customer, from: 'customer' };
+  if (l.status === RECOGNIZING)
+    return { name: l.senderName || l.senderAddress, from: 'sender' };
+  return { name: l.subject || l.senderAddress, from: 'subject' };
+};

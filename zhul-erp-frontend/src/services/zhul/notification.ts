@@ -20,7 +20,7 @@ export type NotificationItem = {
 export type NotificationCount = { todo: number; unread: number; total: number };
 
 export type ReceiverPost = {
-  /** PURCHASE_LEAD-采购负责人、RECEIVER-收货人、FINANCE-财务 */
+  /** PURCHASE_LEAD-采购负责人、RECEIVER-收货人、FINANCE-财务、LEAD_ASSIGNER-线索分配人 */
   post: string;
   postName: string;
   /** 收货人跟采购订单的采购员走 */

@@ -18,6 +18,8 @@ import com.zhul.erp.framework.storage.StorageArea;
 import com.zhul.erp.framework.storage.UploadRules;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.aitask.dto.AiTaskVO;
+import com.zhul.erp.modules.aitask.exception.AiNotConfiguredException;
+import com.zhul.erp.modules.aitask.exception.AiUnavailableException;
 import com.zhul.erp.modules.aitask.service.AiTaskService;
 import com.zhul.erp.modules.crm.dto.OpportunityDetailVO;
 import com.zhul.erp.modules.crm.dto.OpportunityVO;
@@ -230,6 +232,23 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CustomerInquiryVO submit(SubmitCustomerInquiryRequest req) {
+        return toVos(List.of(save(req, null))).get(0);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CustomerInquiryVO submitFromLead(SubmitCustomerInquiryRequest req, Long ownerId) {
+        CustomerInquiryDO inquiry = save(req, ownerId);
+        try {
+            return submitParseTask(inquiry);
+        } catch (AiNotConfiguredException | AiUnavailableException e) {
+            log.warn("线索建的询盘没有可用的 AI，停在待解析，inquiryId={}", inquiry.getId());
+            return toVos(List.of(inquiry)).get(0);
+        }
+    }
+
+    /** leadOwnerId 有值表示由线索创建：负责人用它，来源商机不按当前人的数据范围检查 */
+    private CustomerInquiryDO save(SubmitCustomerInquiryRequest req, Long leadOwnerId) {
         int tenantId = tenantId();
         CustomerDO customer = customerMapper.selectById(req.getCustomerId());
         if (customer == null || customer.getDeletedAt() != null || !Objects.equals(customer.getTenantId(), tenantId)) {
@@ -237,7 +256,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         }
         // 公海客户认领后才能新建询盘（audit BUS-086）
         com.zhul.erp.modules.masterdata.support.CustomerPool.requireClaimed(customer);
-        if (req.getOpportunityId() != null
+        if (leadOwnerId == null && req.getOpportunityId() != null
                 && !Objects.equals(opportunityService.customerIdOf(req.getOpportunityId()), req.getCustomerId())) {
             throw new BizException("来源商机与客户不一致");
         }
@@ -280,7 +299,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         inquiry.setPricedItemCount(0);
         inquiry.setPendingVerifyCount(0);
         inquiry.setNeedsReview(0);
-        inquiry.setOwnerId(currentUser.resolve());
+        inquiry.setOwnerId(leadOwnerId != null ? leadOwnerId : currentUser.resolve());
         inquiry.setParseError("");
         inquiry.setRemark(req.getRemark() == null ? "" : req.getRemark());
         insertWithRetry(inquiry);
@@ -288,9 +307,13 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         saveAttachments(inquiry, refs, 0L, InquiryConstants.ATTACHMENT_KIND_FILE);
         saveAttachments(inquiry, plates, 0L, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE);
         if (req.getOpportunityId() != null) {
-            opportunityService.onInquiryCreated(req.getOpportunityId(), inquiry.getInquiryCode());
+            if (leadOwnerId != null) {
+                opportunityService.onInquiryCreatedFromLead(req.getOpportunityId(), inquiry.getInquiryCode());
+            } else {
+                opportunityService.onInquiryCreated(req.getOpportunityId(), inquiry.getInquiryCode());
+            }
         }
-        return toVos(List.of(inquiry)).get(0);
+        return inquiry;
     }
 
     /**

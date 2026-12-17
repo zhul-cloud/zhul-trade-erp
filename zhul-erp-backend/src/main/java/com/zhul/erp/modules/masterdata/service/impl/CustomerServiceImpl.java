@@ -208,7 +208,9 @@ public class CustomerServiceImpl implements CustomerService {
         DataScope scope = dataScopeResolver.current();
         String name = text(cmd.name());
         requireNoCjk(name);
-        String country = canonicalCountry(cmd.country());
+        // 线索里没写国家时先留空，标「国家待补」；页面登记仍必填
+        String country = cmd.ownerId() != null && text(cmd.country()).isEmpty() ? "" : canonicalCountry(cmd.country());
+        Long ownerId = cmd.ownerId() != null ? cmd.ownerId() : scope.selfId();
 
         CustomerDO customer = new CustomerDO();
         customer.setTenantId(tenantId);
@@ -248,7 +250,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setShippingMethod(CustomerConstants.UNSET);
         customer.setDestinationPort("");
         customer.setCreditCurrency("");
-        customer.setOwnerId(scope.selfId() != null ? scope.selfId() : 0L);
+        customer.setOwnerId(ownerId != null ? ownerId : 0L);
         customer.setStatus(1);
         customer.setBusinessUnitId(businessUnitService.forNewCustomer(customer.getOwnerId(), cmd.businessUnitId()));
         customerMapper.insert(customer);
@@ -973,6 +975,17 @@ public class CustomerServiceImpl implements CustomerService {
         if (self == null) {
             throw new BizException("你的账号没有业务员档案，不能认领客户");
         }
+        takeFromPool(id, self, "认领公海客户", null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void claimForLead(Long id, Long ownerId) {
+        takeFromPool(id, ownerId, "线索确认转出公海客户", CustomerConstants.ERROR_CLAIMED);
+    }
+
+    /** 公海客户转给 owner 并移出公海；claimedCode 有值时，已被认领的异常带错误码与认领人 */
+    private void takeFromPool(Long id, Long self, String operation, String claimedCode) {
         CustomerDO c = customerMapper.selectById(id);
         if (c == null || c.getDeletedAt() != null || !Objects.equals(c.getTenantId(), currentTenantId())) {
             throw new BizException(CustomerConstants.NOT_FOUND_MESSAGE);
@@ -992,10 +1005,14 @@ public class CustomerServiceImpl implements CustomerService {
         if (n == 0) {
             CustomerDO now = customerMapper.selectById(id);
             String who = now == null ? null : ownerNames(List.of(now)).get(now.getOwnerId());
+            if (claimedCode != null && who != null) {
+                throw BizException.of(claimedCode, "该客户已被 " + who + " 认领，请核对负责人后重新确认",
+                        Map.of("customerId", id, "ownerId", now.getOwnerId(), "ownerName", who));
+            }
             throw new BizException(who != null ? "已被 " + who + " 认领" : "客户已不在公海");
         }
         followupSync.ownerChanged(id, self);
-        logService.recordOperateLog("客户管理", "认领公海客户", Map.of("customerCode", c.getCustomerCode()),
+        logService.recordOperateLog("客户管理", operation, Map.of("customerCode", c.getCustomerCode()),
                 Map.of("customerCode", c.getCustomerCode(), "ownerId", self));
     }
 
