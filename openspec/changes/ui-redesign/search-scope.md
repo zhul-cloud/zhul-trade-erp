@@ -16,6 +16,7 @@
 | 形式发票 | PI 编号、客户名称或简称、型号 | `sales/service/impl/PiServiceImpl:1099` | 无 |
 | 报价管理 | 报价单编号、客户名称或简称、型号（只搜当前版本） | `quotation/service/impl/QuotationServiceImpl:1195` | 无 |
 | 询盘管理 | 询盘编号、客户名称或联系人、型号（规范化） | `inquiry/customerinquiry/service/impl/CustomerInquiryServiceImpl:399` | 漏了联系人 |
+| 线索管理 | 客户名称、联系人、公司、需求内容、邮件标题、发件邮箱 | `lead/service/LeadQueryService` 关键字条件 | 无 |
 | 商机管理 | 商机编号；客户编号、名称、联系人、邮箱、WhatsApp | `crm/service/impl/OpportunityServiceImpl:373、772` | 无 |
 | 客户管理 | 英文名、中文名、简称（客户编码、联系人另有输入框） | `masterdata/service/impl/CustomerServiceImpl:614` | 无 |
 | 客户跟进 | 客户名称、中文名、客户编号、单据编号 | `crm/followup/repository/FollowupItemMapper:48` | 无 |
