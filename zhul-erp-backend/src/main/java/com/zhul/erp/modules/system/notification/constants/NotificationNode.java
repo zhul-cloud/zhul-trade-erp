@@ -12,6 +12,11 @@ public enum NotificationNode {
     MODEL_DOUBT("型号存疑，请核实", Kind.INFO, null, "{no} 有 {n} 个型号被退回：型号存疑"),
     // 商机
     OPPORTUNITY_DUE("商机快到期", Kind.INFO, null, "{no} 首次接触已 17 天，3 天后没有赢单或输单将自动结束"),
+    // 线索（openspec lead-intake）
+    LEAD_PENDING("线索待处理", Kind.TODO, null, "有新线索待处理：{no}"),
+    LEAD_UNASSIGNED("线索待分配", Kind.TODO, NotificationPost.LEAD_ASSIGNER, "有 {n} 条线索待分配"),
+    LEAD_CUSTOMER_MESSAGE("客户有新消息", Kind.INFO, null, "{no} 有新消息"),
+    LEAD_MAILBOX_ERROR("收信邮箱异常", Kind.TODO, NotificationPost.LEAD_ASSIGNER, "收信邮箱 {no} 收不到邮件"),
     // 收款
     RECEIPT_SLIP("付款水单待登记", Kind.TODO, NotificationPost.FINANCE, "{no} 客户付款待登记"),
     RECEIPT_CONFIRMED("客户款已到账", Kind.INFO, null, "{no} 客户款已到账"),

@@ -1326,6 +1326,69 @@ def process_spec_summary(payload: dict, callback_url: str):
         print(f"[ai-orchestrator] spec-summary failed: {message}")
         send_callback(callback_url, "failed", error=message[:500])
 
+LEAD_EXTRACT_SKILL = "lead-extract"
+LEAD_TYPES = ("inquiry", "reply", "platform_notice", "ad", "other")
+LEAD_FIELDS = ("contactName", "company", "country", "email", "phone", "whatsapp", "website", "address", "ipLocation",
+               "salutation", "demand")
+LEAD_VALUE_MAX = 2000
+LEAD_EVIDENCE_MAX = 500
+_LEAD_ITEM = {
+    "type": "object",
+    "properties": {"value": {"type": "string"}, "evidence": {"type": "string"}},
+    "required": ["value", "evidence"],
+}
+LEAD_EXTRACT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "type": {"type": "string", "enum": list(LEAD_TYPES)},
+        "fields": {"type": "object", "properties": {f: _LEAD_ITEM for f in LEAD_FIELDS}, "required": list(LEAD_FIELDS)},
+    },
+    "required": ["type", "fields"],
+}
+
+
+def sanitize_lead_extract(structured: dict) -> dict:
+    """只留约定的类型与字段；没有值或没有依据的项丢掉，是否真在原文里由后端核对"""
+    kind = structured.get("type")
+    fields = structured.get("fields") if isinstance(structured.get("fields"), dict) else {}
+    out = {}
+    for name in LEAD_FIELDS:
+        item = fields.get(name) if isinstance(fields.get(name), dict) else {}
+        value = str(item.get("value") or "").strip()[:LEAD_VALUE_MAX]
+        evidence = str(item.get("evidence") or "").strip()[:LEAD_EVIDENCE_MAX]
+        if value and evidence:
+            out[name] = {"value": value, "evidence": evidence}
+    return {"type": kind if kind in LEAD_TYPES else "other", "fields": out}
+
+
+def call_lead_extract(cfg: AiConfig, input_data: dict) -> dict:
+    """线索提取（openspec lead-intake）：不联网、不带工具，邮件只作为数据传入"""
+    structured = call_api(cfg, _read_skill(LEAD_EXTRACT_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
+                          LEAD_EXTRACT_SCHEMA, role="translate")
+    if "type" not in structured:
+        raise RuntimeError("AI 未返回符合 schema 的线索信息")
+    return sanitize_lead_extract(structured)
+
+
+def process_lead_extract(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        input_data = payload.get("input") or {}
+        if not (input_data.get("subject") or input_data.get("body")):
+            send_callback(callback_url, "failed", error="邮件没有内容")
+            return
+        send_callback(callback_url, "success", output=call_lead_extract(cfg, input_data))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] lead-extract failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
 PRODUCT_CONTENT_SKILL = "product-content"
 # 一个商品的资料与营销内容要核实多个网页，联网次数至少这么多（公司设置更高时按公司设置）
 PRODUCT_CONTENT_MIN_WEB_CALLS = int(os.environ.get("AI_PRODUCT_CONTENT_MIN_WEB_CALLS") or "40")
@@ -2318,6 +2381,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == SPEC_SUMMARY_SKILL:
             if callback_url:
                 threading.Thread(target=process_spec_summary, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == LEAD_EXTRACT_SKILL:
+            if callback_url:
+                threading.Thread(target=process_lead_extract, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == BACKGROUND_SKILL:

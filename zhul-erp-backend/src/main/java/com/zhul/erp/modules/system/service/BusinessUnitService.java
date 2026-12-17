@@ -64,6 +64,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class BusinessUnitService {
 
+    /** 负责人在公共部门、公司有多个事业部：需要人工选客户所属的事业部 */
+    public static final String ERROR_UNIT_REQUIRED = "BUSINESS_UNIT_REQUIRED";
     public static final String CONFIG_MIN_SHARE = "finance.bu.min-share-percent";
     private static final int DEFAULT_MIN_SHARE = 20;
     private static final int MAX_DEPTH = 20;
@@ -175,7 +177,7 @@ public class BusinessUnitService {
             if (all.size() == 1) {
                 return all.get(0).id();
             }
-            throw new BizException("负责人不属于任何事业部，请选择客户所属的事业部");
+            throw BizException.of(ERROR_UNIT_REQUIRED, "负责人不属于任何事业部，请选择客户所属的事业部");
         }
         return require(chosen);
     }

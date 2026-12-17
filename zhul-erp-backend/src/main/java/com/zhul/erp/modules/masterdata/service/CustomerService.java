@@ -55,6 +55,9 @@ public interface CustomerService {
     /** 认领公海客户：同时认领只有第一个成功 */
     void claim(Long id);
 
+    /** 线索确认时把公海客户转给指定业务员并移出公海（openspec lead-intake）；已被认领时抛 {@code CUSTOMER_CLAIMED}，带认领人 */
+    void claimForLead(Long id, Long ownerId);
+
     PageResult<CustomerVO> page(CustomerPageQuery query);
 
     /** 列表上方的建档统计（全部 / 已建档 / 待完善），按数据范围，不带其他筛选 */

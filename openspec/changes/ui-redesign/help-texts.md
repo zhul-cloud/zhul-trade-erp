@@ -131,6 +131,16 @@
 
 页头：详情标题由客户名改为询盘编号，状态、紧急、历史迁移标签放标题后，副信息「客户 · 新 / 老客户 · 询盘日期」；修改、追加型号、手动录入为文字按钮，取消询盘、删除收进「更多」。确认页副信息补上询盘编号。
 
+## 线索管理
+
+代码位置：`zhul-erp-frontend/src/pages/crm/lead/`。
+
+| 位置 | 帮助文字 | 来源 |
+|---|---|---|
+| 关键词 | 可搜：客户名称、联系人、需求内容、邮件标题、发件邮箱。包含匹配 | `search-scope.md` 线索管理行 |
+| 快捷筛选 | 按全部待处理的线索统计，不跟着上面的搜索条件变 | `LeadQueryService` 待处理数量 |
+| 详情「邮件原文」 | 只显示文字：邮件里的图片不加载，链接不能点，避免被钓鱼邮件跟踪 | spec crm/lead-intake「线索列表与详情」 |
+
 ## 商机管理列表
 
 代码位置：`zhul-erp-frontend/src/pages/crm/opportunity/index.tsx`（`HELP`），口径取自 `OpportunityServiceImpl.summary()`。

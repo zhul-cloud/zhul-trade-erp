@@ -1,6 +1,7 @@
 export { AppLogo } from './AppLogo';
 export { DefaultLogo, SiteFavicon } from './BrandLogo';
 export { IconButton } from './IconButton';
+export { MenuCount, refreshMenuCount } from './MenuCount';
 export { NotificationBell } from './NotificationBell';
 export { ShellStyle } from './ShellStyle';
 export { SiderPeek } from './SiderPeek';

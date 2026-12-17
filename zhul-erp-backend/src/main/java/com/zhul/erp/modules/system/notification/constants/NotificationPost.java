@@ -8,7 +8,8 @@ public enum NotificationPost {
     PURCHASE_LEAD("采购负责人", "purchase:requirement:assign"),
     /** 收货人：默认「采购订单的采购员」（存为 user_id = 0），也可以改为指定的人 */
     RECEIVER("收货人", "warehouse:receipt:create"),
-    FINANCE("财务", "sales:pi:receipt-confirm");
+    FINANCE("财务", "sales:pi:receipt-confirm"),
+    LEAD_ASSIGNER("线索分配人", "crm:lead:assign");
 
     /** 收货人岗位里表示「采购订单的采购员」的 user_id */
     public static final long PO_BUYER = 0L;

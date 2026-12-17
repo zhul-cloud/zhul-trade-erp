@@ -33,6 +33,12 @@ public interface CustomerInquiryService {
 
     CustomerInquiryVO submit(SubmitCustomerInquiryRequest req);
 
+    /**
+     * 由线索创建询盘单并发起 AI 解析（openspec lead-intake）：负责人为线索的负责人，不取当前登录人。
+     * 解析在事务提交后才发出；AI 没配置或暂不可用时询盘停在「待解析」，不影响建单。
+     */
+    CustomerInquiryVO submitFromLead(SubmitCustomerInquiryRequest req, Long ownerId);
+
     PageResult<CustomerInquiryVO> page(CustomerInquiryPageQuery query);
 
     CustomerInquiryDetailVO detail(Long id);

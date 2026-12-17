@@ -280,6 +280,19 @@ export default [
     routes: [
       { path: '/crm', redirect: '/crm/opportunities' },
       {
+        path: '/crm/leads',
+        name: 'lead',
+        icon: 'unorderedList',
+        access: 'crmLead',
+        component: './crm/lead',
+      },
+      {
+        path: '/crm/leads/:id',
+        hideInMenu: true,
+        access: 'crmLead',
+        component: './crm/lead/detail',
+      },
+      {
         path: '/crm/opportunities',
         name: 'opportunity',
         icon: 'unorderedList',

@@ -1,0 +1,61 @@
+package com.zhul.erp.modules.lead.constants;
+
+import java.util.Map;
+
+/** 线索接入的取值（openspec lead-intake），与 sales_lead 的字段注释一致 */
+public final class LeadConstants {
+
+    private LeadConstants() {
+    }
+
+    public static final int STATUS_RECOGNIZING = 1;
+    public static final int STATUS_PENDING = 2;
+    public static final int STATUS_CREATED = 3;
+    public static final int STATUS_NOTIFIED = 4;
+    public static final int STATUS_IGNORED = 5;
+
+    public static final int TYPE_UNKNOWN = 0;
+    public static final int TYPE_INQUIRY = 1;
+    public static final int TYPE_REPLY = 2;
+    public static final int TYPE_PLATFORM_NOTICE = 3;
+    public static final int TYPE_AD = 4;
+    public static final int TYPE_OTHER = 5;
+
+    public static final int MATCH_UNKNOWN = 0;
+    public static final int MATCH_EXISTING = 1;
+    public static final int MATCH_POOL = 2;
+    public static final int MATCH_SUSPECT = 3;
+    public static final int MATCH_NEW = 4;
+
+    public static final int ACTION_NONE = 0;
+    public static final int ACTION_CUSTOMER_OPPORTUNITY_INQUIRY = 1;
+    public static final int ACTION_CUSTOMER_OPPORTUNITY = 2;
+    public static final int ACTION_INQUIRY = 3;
+    public static final int ACTION_NOTIFY = 4;
+    public static final int ACTION_IGNORE = 5;
+
+    public static final int IGNORE_AD = 1;
+    public static final int IGNORE_PLATFORM_NOTICE = 2;
+    public static final int IGNORE_DUPLICATE = 3;
+    public static final int IGNORE_INVALID = 4;
+    public static final int IGNORE_OTHER = 5;
+    public static final Map<Integer, String> IGNORE_REASONS = Map.of(IGNORE_AD, "广告", IGNORE_PLATFORM_NOTICE, "平台通知",
+            IGNORE_DUPLICATE, "重复", IGNORE_INVALID, "无效询盘", IGNORE_OTHER, "其他");
+
+    /** 来源渠道（字典 crm_source_channel 的码值） */
+    public static final int CHANNEL_UNKNOWN = 0;
+    public static final int CHANNEL_ALIBABA = 1;
+    public static final int CHANNEL_MADE_IN_CHINA = 2;
+    public static final int CHANNEL_WEBSITE = 3;
+
+    public static final int MAILBOX_ENABLED = 1;
+    public static final int MAILBOX_DISABLED = 0;
+    /** 收取范围：全部邮件；只收平台通知（个人邮箱，其他邮件不读取内容） */
+    public static final int SCOPE_ALL = 1;
+    public static final int SCOPE_PLATFORM = 2;
+    public static final Map<Integer, String> SCOPES = Map.of(SCOPE_ALL, "全部邮件", SCOPE_PLATFORM, "只收平台通知");
+    /** 连续失败几次算收信异常 */
+    public static final int MAILBOX_ALERT_FAILS = 3;
+
+    public static final String SKILL_EXTRACT = "lead-extract";
+}

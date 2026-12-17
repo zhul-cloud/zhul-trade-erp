@@ -7,6 +7,7 @@ import { Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
+import { CountryPending } from '@/components/CountryText';
 import { CustomerCell } from '@/components/DocFields';
 import EllipsisText from '@/components/EllipsisText';
 import { tableEmpty } from '@/components/EmptyState';
@@ -220,9 +221,17 @@ const OpportunityPage: React.FC = () => {
             contact={r.customerContact}
             href={r.customerId ? `/customer/list/${r.customerId}` : undefined}
           />
-          {r.customerNameMissing && (
-            <div style={{ marginTop: 4 }}>
-              <Pill tone="orange">未填客户名称</Pill>
+          {(r.customerNameMissing || !r.country) && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 4,
+                marginTop: 4,
+              }}
+            >
+              {r.customerNameMissing && <Pill tone="orange">未填客户名称</Pill>}
+              {!r.country && <CountryPending />}
             </div>
           )}
         </div>

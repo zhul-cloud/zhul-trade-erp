@@ -25,6 +25,9 @@ public interface OpportunityService {
     /** 登记商机并创建客户；客户已存在时抛 CUSTOMER_DUPLICATE。返回商机 ID */
     Long register(RegisterOpportunityRequest req);
 
+    /** 由线索登记（openspec lead-intake）：负责人为线索的负责人，不取当前登录人；国家可以待补。其余与 {@link #register} 相同 */
+    Long registerFromLead(RegisterOpportunityRequest req, Long ownerId);
+
     void update(Long id, UpdateOpportunityRequest req);
 
     void changeStage(Long id, ChangeStageRequest req);
@@ -63,6 +66,9 @@ public interface OpportunityService {
      * 还没到有效阶段的（S1、S2）自动推进到第一个有效阶段并记入阶段记录
      */
     void onInquiryCreated(Long opportunityId, String inquiryCode);
+
+    /** 线索建询盘后推进商机：分配人替业务员确认时，商机可能不在自己的数据范围内，所以不检查范围 */
+    void onInquiryCreatedFromLead(Long opportunityId, String inquiryCode);
 
     /**
      * 关联询盘生成报价单：商机进行中且还在「已报价」之前时推进到「已报价」，之后的阶段不回退；

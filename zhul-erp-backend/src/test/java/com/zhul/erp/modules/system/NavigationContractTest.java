@@ -93,7 +93,7 @@ class NavigationContractTest extends InquiryContractSupport {
         assertEquals(List.of("供应链跟进", "覆盖矩阵"), all.get("供应链管理"));
         assertEquals(List.of("商品候选", "资料任务", "营销任务", "视频任务", "发品任务", "收录任务", "素材管理", "站点管理"), all.get("运营管理"), "运营人员处理的任务");
         assertEquals(List.of("销售统计", "询价统计", "砍价统计", "利润统计", "经营统计", "商机统计"), all.get("统计分析"), "只读统计统一在这里");
-        assertEquals(List.of("客户跟进", "商机管理", "客户管理", "询盘管理", "报价管理", "形式发票", "销售订单", "交付跟进", "销售退货", "售后管理"), all.get("销售管理"));
+        assertEquals(List.of("客户跟进", "线索管理", "商机管理", "客户管理", "询盘管理", "报价管理", "形式发票", "销售订单", "交付跟进", "销售退货", "售后管理"), all.get("销售管理"));
         assertEquals(List.of("询价分配", "我的询价", "询价记录", "采购需求", "采购订单", "发货跟踪", "采购退货", "供应商库"), all.get("采购管理"));
         assertEquals(List.of("采购入库", "销售出库", "退货入库", "其他出库", "库存查询", "库存流水", "库存台账", "仓库档案", "实拍任务"), all.get("仓库管理"));
         assertEquals(List.of("出运管理", "运费账单", "货代管理"), all.get("物流管理"));

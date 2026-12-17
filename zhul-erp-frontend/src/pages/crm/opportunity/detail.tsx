@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
-import { CountryText } from '@/components/CountryText';
+import { CountryPending, CountryText } from '@/components/CountryText';
 import { DocColumns } from '@/components/DocFields/DocPage';
 import { HelpTip, MoreActions, PageHeader } from '@/components/ListLayout';
 import { usePageTitle } from '@/components/PageTabs/hooks';
@@ -608,7 +608,14 @@ const OpportunityDetailPage: React.FC = () => {
                 ),
                 d.customerNameMissing,
               )}
-              {kv('国家/地区', d.country && <CountryText value={d.country} />)}
+              {kv(
+                '国家/地区',
+                d.country ? (
+                  <CountryText value={d.country} />
+                ) : (
+                  <CountryPending />
+                ),
+              )}
               {kv('WhatsApp', d.whatsapp)}
               {kv('邮箱', d.email)}
               {kv('联系电话', d.phone)}

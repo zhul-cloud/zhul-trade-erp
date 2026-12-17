@@ -56,6 +56,8 @@ public final class CustomerConstants {
 
     public static final String ERROR_CODE_DUPLICATE = "CUSTOMER_CODE_DUPLICATE";
     public static final String ERROR_DUPLICATE = "CUSTOMER_DUPLICATE";
+    /** 线索确认时公海客户已被别人认领 */
+    public static final String ERROR_CLAIMED = "CUSTOMER_CLAIMED";
     public static final String NOT_FOUND_MESSAGE = "客户不存在或无权查看";
     public static final String ENGLISH_ONLY_MESSAGE = "单据字段请使用英文";
 }
