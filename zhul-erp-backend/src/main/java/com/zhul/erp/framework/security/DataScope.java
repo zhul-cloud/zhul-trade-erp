@@ -30,6 +30,12 @@ public record DataScope(Type type, Long selfId, Set<Long> ownerIds) {
         return new DataScope(Type.ALL, selfId, Collections.emptySet());
     }
 
+    /** 只看自己名下的：列表切到「我的」时用，只会收窄、不会放宽 */
+    public DataScope mine() {
+        return selfId == null ? new DataScope(Type.NONE, null, Collections.emptySet())
+                : new DataScope(Type.SELF, selfId, Set.of(selfId));
+    }
+
     public boolean isAll() {
         return type == Type.ALL;
     }

@@ -294,6 +294,8 @@ export interface Logistics extends Audit {
   waybillNo?: string;
   shippedDate?: string;
   freight?: number | null;
+  /** 实际重量（kg，整票总重），选填，只作记录 */
+  actualWeight?: number | null;
   reconciled: boolean;
   /** 交客户指定货代：运单号选填（未填显示「客户安排」），运费为送货运费，不进运费账单 */
   customerForwarder?: boolean;
@@ -315,6 +317,8 @@ export interface Logistics extends Audit {
   categories?: string[];
   orders: { id: number; soNo?: string }[];
   boxCount: number;
+  /** 装箱毛重合计（kg） */
+  grossWeight?: number;
   chargeableWeight: number;
   outbounds?: Outbound[];
   boxFreight?: Record<number, number>;
@@ -589,6 +593,7 @@ export const logisticsApi = {
       shippedDate: string;
       /** 交客户的货代时可不填（送货运费为 0） */
       freight?: number;
+      actualWeight?: number;
       attachmentIds: number[];
       /** 交给谁：true-客户的货代；只在登记出运时传 */
       customerForwarder?: boolean;

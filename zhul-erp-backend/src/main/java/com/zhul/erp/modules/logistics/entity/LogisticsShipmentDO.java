@@ -34,6 +34,9 @@ public class LogisticsShipmentDO {
     private LocalDate shippedDate;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal freight;
+    /** 实际重量（kg，整票总重），选填，只作记录 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal actualWeight;
     private Integer reconciled;
     private String voidReason;
     private String note;

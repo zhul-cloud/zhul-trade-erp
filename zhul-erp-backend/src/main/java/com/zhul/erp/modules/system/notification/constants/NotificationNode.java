@@ -20,6 +20,8 @@ public enum NotificationNode {
     // 收款
     RECEIPT_SLIP("付款水单待登记", Kind.TODO, NotificationPost.FINANCE, "{no} 客户付款待登记"),
     RECEIPT_CONFIRMED("客户款已到账", Kind.INFO, null, "{no} 客户款已到账"),
+    // 付款（openspec feedback-1217）
+    PAYABLE_DUE("应付到期", Kind.TODO, NotificationPost.FINANCE, "{no} 今天到期"),
     // 销售订单与采购
     SO_PURCHASE("有型号需要你采购", Kind.TODO, null, "{no} 有 {n} 个型号需要你采购"),
     SO_NO_PURCHASER("有型号没指定采购员", Kind.TODO, NotificationPost.PURCHASE_LEAD, "{no} 有 {n} 个型号没指定采购员"),
@@ -79,7 +81,10 @@ public enum NotificationNode {
         return post;
     }
 
-    public String title(String bizNo, int count) {
+    public String title(String bizNo, int count, boolean urgent) {
+        if (this == PAYABLE_DUE && urgent) {
+            return (bizNo == null ? "" : bizNo) + " 有款逾期未付";
+        }
         if (this == SOURCING_ASSIGNED && count == 1) {
             return "你有新的询价任务 " + bizNo;
         }

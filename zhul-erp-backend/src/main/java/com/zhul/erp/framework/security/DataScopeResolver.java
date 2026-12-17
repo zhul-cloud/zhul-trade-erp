@@ -18,6 +18,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -44,6 +46,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DataScopeResolver {
 
+    private static final String PARAM = "dataScope";
+    private static final String MINE = "mine";
+
     private static final int SCOPE_ALL = 1;
     private static final int SCOPE_CUSTOM = 2;
 
@@ -60,7 +65,14 @@ public class DataScopeResolver {
         if (auth == null || !StringUtils.hasText(auth.getName())) {
             return new DataScope(DataScope.Type.NONE, null, Set.of());
         }
-        return resolve(auth.getName());
+        DataScope scope = resolve(auth.getName());
+        return mineRequested() ? scope.mine() : scope;
+    }
+
+    /** 列表选了「我的」（openspec feedback-1217 第 8 条）：地址带 dataScope=mine，列表、状态数量与统计一起只算自己名下的 */
+    private static boolean mineRequested() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs
+                && MINE.equals(attrs.getRequest().getParameter(PARAM));
     }
 
     public DataScope resolve(String username) {

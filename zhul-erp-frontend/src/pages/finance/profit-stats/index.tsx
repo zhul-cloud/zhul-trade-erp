@@ -23,8 +23,8 @@ import StatsRangeFilter, {
 } from '@/components/StatsRangeFilter';
 import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
-import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { readBizError } from '@/pages/sales/service';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';

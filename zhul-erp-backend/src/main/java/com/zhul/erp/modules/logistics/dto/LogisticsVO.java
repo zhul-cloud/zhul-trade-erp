@@ -36,6 +36,8 @@ public class LogisticsVO {
     private String waybillNo;
     private LocalDate shippedDate;
     private BigDecimal freight;
+    /** 实际重量（kg，整票总重），没填为空 */
+    private BigDecimal actualWeight;
     private Boolean reconciled;
     private String voidReason;
     private String note;
@@ -51,6 +53,8 @@ public class LogisticsVO {
     private List<String> categories;
     private List<SoRef> orders;
     private Integer boxCount;
+    /** 装箱毛重合计（kg） */
+    private BigDecimal grossWeight;
     /** 按货代体积系数的计费重合计 */
     private BigDecimal chargeableWeight;
     /** 详情才有：销售出库单（箱上带国际运费分摊） */

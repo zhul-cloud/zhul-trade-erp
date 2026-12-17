@@ -118,10 +118,20 @@ export async function getInitialState(): Promise<{
       // 即使是租户自己的管理员登录也不会出现在这份列表里）。
       // 走统一的 request（而非裸 fetch），token 过期时才能命中刷新重放逻辑
       try {
-        const permissions: string[] = await umiRequest('/api/v1/auth/menus', {
-          method: 'GET',
-        }).then((res) => res.data ?? []);
-        return { ...currentUser, permissions };
+        const [permissions, seesOthers] = await Promise.all([
+          umiRequest('/api/v1/auth/menus', { method: 'GET' }).then(
+            (res): string[] => res.data ?? [],
+          ),
+          // 取不到就不显示列表的「我的 / 全部」，照常看权限范围内的全部
+          umiRequest('/api/v1/auth/sees-others', {
+            method: 'GET',
+            skipErrorHandler: true,
+          }).then(
+            (res) => !!res.data,
+            () => false,
+          ),
+        ]);
+        return { ...currentUser, permissions, seesOthers };
       } catch {
         return { ...currentUser, permissions: [] };
       }

@@ -29,9 +29,11 @@ import { CHANNEL_OPTIONS, PATHS } from '../shared/constants';
 import QuoteExtras from '../shared/QuoteExtras';
 import {
   type PriceHistoryGroup,
+  type PriceRecord,
   priceHistoryApi,
   readBizError,
 } from '../shared/service';
+import TextQuoteModal from './TextQuoteModal';
 
 interface Filters {
   model?: string;
@@ -92,6 +94,12 @@ const PriceHistoryPage: React.FC = () => {
   const canSeeSupplier = !!access['inquiry:supplier:view'];
   /** 能进客户询盘页就能新建询盘单（那页的「新建询盘单」不另设按钮权限） */
   const canInquire = !!access.inquiryCustomerInquiry;
+  /** 能做报价的人才能直接按记录报价 */
+  const canQuote = !!access.quotationList;
+  const [quoting, setQuoting] = useState<{
+    record: PriceRecord;
+    model: string;
+  }>();
   const { conditionOptions } = useQuoteDicts();
   const [form] = Form.useForm<Filters>();
   const [params] = useSearchParams();
@@ -215,7 +223,7 @@ const PriceHistoryPage: React.FC = () => {
   // 展开的子记录：表头与每行同一套栅格（UI-139：原来没有列标题，价格、货况、渠道、交期靠猜）
   const subGrid: React.CSSProperties = {
     display: 'grid',
-    gridTemplateColumns: '110px 100px 1.4fr 100px 90px 170px 1fr',
+    gridTemplateColumns: `100px 90px 1fr 100px 70px 160px 130px${canQuote ? ' 60px' : ''}`,
     gap: 12,
     alignItems: 'center',
     borderBottom: `1px solid ${palette.hairline}`,
@@ -238,7 +246,8 @@ const PriceHistoryPage: React.FC = () => {
         <span>交期 / 备注</span>
         <span>询价人</span>
         <span>询价日期</span>
-        <span style={{ textAlign: 'right' }}>来源</span>
+        <span>来源</span>
+        {canQuote && <span style={{ textAlign: 'right' }}>操作</span>}
       </div>
       {g.records.map((q) => (
         <div key={q.id} style={{ ...subGrid, padding: '8px 0' }}>
@@ -271,7 +280,7 @@ const PriceHistoryPage: React.FC = () => {
           ) : (
             <AgeText days={q.daysAgo} date={q.quotedAt} />
           )}
-          <span style={{ textAlign: 'right' }}>
+          <span>
             {q.customerInquiryId && (
               <button
                 type="button"
@@ -281,10 +290,22 @@ const PriceHistoryPage: React.FC = () => {
                   history.push(`${PATHS.inquiries}/${q.customerInquiryId}`)
                 }
               >
-                来自 {q.customerInquiryCode}
+                {q.customerInquiryCode}
               </button>
             )}
           </span>
+          {canQuote && (
+            <span style={{ textAlign: 'right' }}>
+              {!q.noStock && q.unitPriceCny != null && (
+                <Button
+                  size="small"
+                  onClick={() => setQuoting({ record: q, model: g.model })}
+                >
+                  报价
+                </Button>
+              )}
+            </span>
+          )}
         </div>
       ))}
     </div>
@@ -458,6 +479,11 @@ const PriceHistoryPage: React.FC = () => {
           />
         </MainCard>
       )}
+      <TextQuoteModal
+        record={quoting?.record}
+        model={quoting?.model ?? ''}
+        onClose={() => setQuoting(undefined)}
+      />
     </div>
   );
 };

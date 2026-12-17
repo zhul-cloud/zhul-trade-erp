@@ -26,6 +26,8 @@ export interface CurrentUser {
   /** admin-管理员、user-成员，只用于展示文案，权限以 permissions 为准 */
   access?: 'admin' | 'user';
   tenantName?: string;
+  /** 数据范围能看到别人名下的数据；每次进系统时取 */
+  seesOthers?: boolean;
 }
 
 export interface ApiResponse<T> {

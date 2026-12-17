@@ -23,6 +23,10 @@ public class ShipRequest {
     @DecimalMin(value = "0", message = "运费不能为负数")
     @Digits(integer = 16, fraction = 2, message = "运费最多两位小数")
     private BigDecimal freight;
+    /** 实际重量（kg，整票总重），选填，只作记录，不参与运费分摊 */
+    @DecimalMin(value = "0.01", message = "实际重量需要大于 0")
+    @Digits(integer = 8, fraction = 2, message = "实际重量最多两位小数")
+    private BigDecimal actualWeight;
     /** 面单（PDF 或图片，先上传附件拿到 ID） */
     private List<Long> attachmentIds;
     /** 交给谁：true-客户的货代、false-我们的货代；只在登记出运时生效，不传按货代归属 */

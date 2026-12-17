@@ -384,6 +384,12 @@ const ShipmentDetail: React.FC = () => {
           value: sh.shippedDate,
         },
         {
+          label: '实际重量',
+          value: sh.actualWeight == null ? undefined : kg(sh.actualWeight),
+          // 出运后才有；没填显示「—」，可在「修改运单与运费」补
+          hidden: sh.status !== 2,
+        },
+        {
           label: sh.pickup
             ? '运费'
             : sh.customerForwarder

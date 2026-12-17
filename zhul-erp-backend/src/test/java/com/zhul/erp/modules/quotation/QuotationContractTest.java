@@ -1271,4 +1271,56 @@ class QuotationContractTest extends InquiryContractSupport {
             jdbc.update("delete from product_brand where brand_name = 'ITQSBRAND'");
         }
     }
+
+    // ---------------------------------------------------------------- 按询价记录直接报价（openspec feedback-1217 第 6 条）
+
+    @Test
+    void priceRecord_textQuote_marginTenByDefault_savesNothing() throws Exception {
+        long c = customer("ACROBOT", "India");
+        seedInquiry(c, 6, "2026-10-08", m("6ES7214-1AG40-0XB0", "2640"), m("NO-PRICE", "NOSTOCK"));
+        long record = jdbc.queryForObject("select max(id) from sourcing_quote where tenant_id = 0 and no_stock = 0", Long.class);
+        long noStock = jdbc.queryForObject("select max(id) from sourcing_quote where tenant_id = 0 and no_stock = 1", Long.class);
+        int before = jdbc.queryForObject("select count(*) from quotation", Integer.class);
+        String url = "/api/v1/inquiry/price-history/" + record + "/text-quote";
+
+        // 2640 ÷ 0.9 ÷ 7.15 = 410.2564 → 410.26
+        JsonNode q = ok(call(json(post(url), "{}"), admin));
+        money("410.26", q.path("unitPrice"));
+        money("10.00", q.path("marginRate"));
+        assertFalse(q.path("belowFloor").asBoolean());
+        assertTrue(q.path("text").asText().contains("6ES7214-1AG40-0XB0"), q.path("text").asText());
+        assertTrue(q.path("text").asText().contains("$410.26"), q.path("text").asText());
+        assertFalse(q.path("text").asText().contains("1688"), "不带货源信息");
+
+        // 直接填单价：毛利率反算，1 − 2640 ÷ (400 × 7.15) = 7.69%，低于全新原装红线 10%
+        q = ok(call(json(post(url), "{\"unitPrice\":400,\"quantity\":3}"), admin));
+        money("7.69", q.path("marginRate"));
+        assertTrue(q.path("belowFloor").asBoolean());
+        assertTrue(q.path("text").asText().contains(" 3 $400 "), q.path("text").asText());
+
+        // 人民币报价汇率为 1
+        q = ok(call(json(post(url), "{\"currencyCode\":\"CNY\",\"marginRate\":0}"), admin));
+        money("2640.00", q.path("unitPrice"));
+
+        assertEquals("这条询价记录没有价格，不能报价",
+                fail(call(json(post("/api/v1/inquiry/price-history/" + noStock + "/text-quote"), "{}"), admin)).path("message").asText());
+        assertEquals(before, jdbc.queryForObject("select count(*) from quotation", Integer.class), "不留报价单");
+        // 只有询价记录菜单、不能报价的采购员用不了
+        assertEquals(403, perform(json(post(url), "{}"), token("it_lin")).getStatus());
+    }
+
+    /** 「我的」：列表、状态数量、统计一起只算自己名下的（openspec feedback-1217 第 8 条） */
+    @Test
+    void dataScopeMine_narrowsListCountsAndStats() throws Exception {
+        long c = customer("ACROBOT", "India");
+        byInquiries(seedInquiry(c, 6, "2026-10-08", m("A-1", "100")));
+        long other = byInquiries(seedInquiry(c, 6, "2026-10-08", m("A-2", "100"))).path("id").asLong();
+        jdbc.update("update quotation set owner_id = ? where id = ?", BUYER_LIN, other);
+
+        assertEquals(2, ok(call(json(post(QT + "/page"), "{}"), admin)).path("total").asInt());
+        assertEquals(1, ok(call(json(post(QT + "/page?dataScope=mine"), "{}"), admin)).path("total").asInt());
+        assertEquals(2, ok(call(get(QT + "/stats"), admin)).path("draftCount").asInt());
+        assertEquals(1, ok(call(get(QT + "/stats").param("dataScope", "mine"), admin)).path("draftCount").asInt());
+        assertTrue(ok(call(get("/api/v1/auth/sees-others"), admin)).asBoolean());
+    }
 }
