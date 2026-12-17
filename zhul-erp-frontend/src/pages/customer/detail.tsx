@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CountryPending } from '@/components/CountryText';
 import { ErrorState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/ListLayout';
 import { MissingFields } from '@/components/MissingFields';
@@ -748,7 +749,9 @@ const CustomerDetailPage: React.FC = () => {
             </SectionCard>
             <SectionCard icon={<MapPin size="1em" />} title="注册地址与税务">
               <Grid onFill={canEdit ? goEdit : undefined}>
-                <Field label="国家/地区">{countryLabel(r.country)}</Field>
+                <Field label="国家/地区">
+                  {r.country ? countryLabel(r.country) : <CountryPending />}
+                </Field>
                 <Field label="州/省">{r.state}</Field>
                 <Field label="城市">{r.city}</Field>
                 <Field label="邮编">{r.postcode}</Field>
@@ -907,7 +910,9 @@ const CustomerDetailPage: React.FC = () => {
                   adjusted={!!profile?.grade.adjust}
                 />
               </SideRow>
-              <SideRow label="所在国家">{zhOf(r.country)}</SideRow>
+              <SideRow label="所在国家">
+                {r.country ? zhOf(r.country) : <CountryPending />}
+              </SideRow>
             </SideCard>
             <LocalTimeCard timezone={r.timezone} />
             <SideCard title="系统信息">

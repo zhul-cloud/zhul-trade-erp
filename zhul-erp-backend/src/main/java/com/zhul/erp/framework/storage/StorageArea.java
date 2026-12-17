@@ -8,6 +8,8 @@ public enum StorageArea {
 
     INQUIRY("inquiry", false, "customer-inquiry"),
     OPPORTUNITY("opportunity", false, "opportunity"),
+    /** 线索：收到的原始邮件与附件 */
+    LEAD("lead", false, null),
     SOURCING("sourcing", false, "sourcing-import"),
     SUPPLIER("supplier", false, "supplier"),
     /** 客户资料：上传的背调报告原件等 */
