@@ -283,7 +283,7 @@ const CustomerInquiryPage: React.FC = () => {
   }, [loadStats]);
 
   useEffect(() => {
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) => {
         setOwners(res.map((u) => ({ value: u.id, label: u.name })));
       })

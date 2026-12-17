@@ -31,7 +31,7 @@ export const STATUS_META: Record<number, { label: string; tone: Tone }> = {
   4: { label: '解析失败', tone: 'red' },
   5: { label: '询价中', tone: 'accent' },
   6: { label: '可报价', tone: 'green' },
-  7: { label: '已报价', tone: 'violet' },
+  7: { label: '已报价', tone: 'indigo' },
   8: { label: '已成交', tone: 'green' },
   9: { label: '未成交', tone: 'mute' },
   10: { label: '已取消', tone: 'mute' },

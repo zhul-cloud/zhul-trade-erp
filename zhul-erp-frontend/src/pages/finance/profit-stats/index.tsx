@@ -23,7 +23,7 @@ import StatsRangeFilter, {
 } from '@/components/StatsRangeFilter';
 import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
-import { useUserOptions } from '@/pages/sales/orders/dialogs';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
@@ -61,7 +61,7 @@ export const HELP = {
 const ProfitStatsPage: React.FC = () => {
   const { palette } = useAppTheme();
   const profitOf = useProfitColor();
-  const users = useUserOptions();
+  const users = useDutyUsers('SALES', true);
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() => {
     // 经营统计跳转时 URL 带日期范围
     const p = new URLSearchParams(window.location.search);

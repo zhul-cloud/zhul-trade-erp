@@ -20,7 +20,7 @@ import StatsRangeFilter, {
 } from '@/components/StatsRangeFilter';
 import { personColumn } from '@/components/TableColumns';
 import { SupplierPicker } from '@/pages/purchase/components';
-import { useUserOptions } from '@/pages/sales/orders/dialogs';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
@@ -57,7 +57,7 @@ const BargainStatsPage: React.FC = () => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
   const { of: deltaOf } = useDeltaColor();
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE', true);
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
     presetRange('month'),
   );

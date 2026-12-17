@@ -58,6 +58,40 @@ it('全选不勾已在其他 PI 中和已成交的型号', () => {
   expect([...next.keys()]).toEqual([1]);
 });
 
+/** openspec feedback-1217：整张已成交的报价单可以全选再开 PI，还在其他 PI 里的仍不勾 */
+it('已成交的报价单可以全选', () => {
+  const onChange = jest.fn();
+  const q = {
+    quotationId: 1,
+    quotationNo: 'BJ1',
+    status: 3,
+    statusName: '已成交',
+    currencyCode: 'USD',
+    totalAmount: 60,
+    items: [
+      line(1, { won: true }),
+      line(2, { won: true }),
+      line(3, { won: true, inPiNo: 'PI20261118001' }),
+    ],
+    fees: [],
+  };
+  render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(QuotationLines, {
+        q: q as never,
+        picked: new Map(),
+        onChange,
+      }),
+    ),
+  );
+  expect(screen.queryByText('已成交')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选' }));
+  const next = onChange.mock.calls[0][0] as Map<number, number>;
+  expect([...next.keys()]).toEqual([1, 2]);
+});
+
 /** UI-139 第 7 批 N7：手动勾上已在其他 PI 中的型号，按 PI 号汇总，页脚和确认框用 */
 it('按 PI 号汇总勾上的重复型号，没勾的不算', () => {
   const q = {

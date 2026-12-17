@@ -12,9 +12,9 @@
 
 | 页面 | 可搜范围 | 代码位置 | 提示问题 |
 |---|---|---|---|
-| 销售订单 | 订单编号、PI 编号（不带前缀也能搜到）、客户名称或简称、型号 | `sales/service/impl/SalesOrderServiceImpl` 关键字条件 | 无 |
-| 形式发票 | PI 编号、客户名称或简称、型号 | `sales/service/impl/PiServiceImpl:1099` | 无 |
-| 报价管理 | 报价单编号、客户名称或简称、型号（只搜当前版本） | `quotation/service/impl/QuotationServiceImpl:1195` | 无 |
+| 销售订单 | 订单编号、PI 编号（不带前缀也能搜到）、客户名称或简称、主要联系人、型号 | `sales/service/impl/SalesOrderServiceImpl` 关键字条件 | 无 |
+| 形式发票 | PI 编号、客户名称或简称、主要联系人、型号 | `sales/service/impl/PiServiceImpl:1099` | 无 |
+| 报价管理 | 报价单编号、客户名称或简称、主要联系人、型号（只搜当前版本） | `quotation/service/impl/QuotationServiceImpl:1195` | 无 |
 | 询盘管理 | 询盘编号、客户名称或联系人、型号（规范化） | `inquiry/customerinquiry/service/impl/CustomerInquiryServiceImpl:399` | 漏了联系人 |
 | 线索管理 | 客户名称、联系人、公司、需求内容、邮件标题、发件邮箱 | `lead/service/LeadQueryService` 关键字条件 | 无 |
 | 商机管理 | 商机编号；客户编号、名称、联系人、邮箱、WhatsApp | `crm/service/impl/OpportunityServiceImpl:373、772` | 无 |

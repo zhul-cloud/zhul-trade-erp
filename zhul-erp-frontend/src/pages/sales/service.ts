@@ -1252,6 +1252,7 @@ export interface ReorderDraft {
     unitPrice: number;
     costPrice?: number | null;
     purchaserId?: number | null;
+    purchaserName?: string | null;
     stockType?: number;
   }[];
   fees: {

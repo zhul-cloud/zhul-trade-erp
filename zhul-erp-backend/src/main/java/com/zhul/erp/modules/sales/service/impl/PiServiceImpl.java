@@ -108,7 +108,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PiServiceImpl implements PiService {
 
-    private static final Set<Integer> PI_SOURCE_STATUSES = Set.of(QuotationConstants.STATUS_SENT, QuotationConstants.STATUS_PARTIAL);
+    /** 已成交的也能开：客户按原价再次采购时直接选（openspec feedback-1217） */
+    private static final Set<Integer> PI_SOURCE_STATUSES = Set.of(QuotationConstants.STATUS_SENT, QuotationConstants.STATUS_PARTIAL,
+            QuotationConstants.STATUS_WON);
     private static final int KEYWORD_LIMIT = 500;
     private static final int OVERDUE_TOP = 5;
 
@@ -283,7 +285,10 @@ public class PiServiceImpl implements PiService {
         return list;
     }
 
-    /** 报价行 → 所在的另一张未作废 PI 的编号（只看当前有效或编辑中的版本） */
+    /**
+     * 报价行 → 所在的另一张还没转订单的 PI 的编号（只看当前有效或编辑中的版本）。
+     * 已转订单的不算：那笔已经成交，再选是客户再次采购，不是重复开 PI
+     */
     private Map<Long, String> piNosByQuotationItem(Collection<Long> quotationItemIds, Long excludePiId) {
         if (quotationItemIds.isEmpty()) {
             return Map.of();
@@ -297,7 +302,7 @@ public class PiServiceImpl implements PiService {
         }
         Map<Long, ProformaInvoiceDO> pis = piMapper.selectBatchIds(rows.stream().map(PiItemDO::getPiId).collect(Collectors.toSet()))
                 .stream().filter(p -> p.getDeletedAt() == null && p.getStatus() != SalesConstants.PI_VOID
-                        && p.getStatus() != SalesConstants.PI_CLOSED && !p.getId().equals(excludePiId))
+                        && p.getStatus() != SalesConstants.PI_CLOSED && p.getStatus() != SalesConstants.PI_CONVERTED && !p.getId().equals(excludePiId))
                 .collect(Collectors.toMap(ProformaInvoiceDO::getId, p -> p));
         if (pis.isEmpty()) {
             return Map.of();
@@ -506,7 +511,7 @@ public class PiServiceImpl implements PiService {
     private static void requireSource(QuotationDO q) {
         if (!PI_SOURCE_STATUSES.contains(q.getStatus())) {
             throw new BizException("报价单 " + q.getQuotationNo() + " 当前" + QuotationConstants.STATUS_NAMES.get(q.getStatus())
-                    + "，只有已发送或部分成交的报价单可以开 PI");
+                    + "，只有已发送、部分成交或已成交的报价单可以开 PI");
         }
     }
 
@@ -1219,7 +1224,8 @@ public class PiServiceImpl implements PiService {
             List<Long> customerIds = customerMapper.selectList(new LambdaQueryWrapper<CustomerDO>()
                             .select(CustomerDO::getId)
                             .eq(CustomerDO::getTenantId, tenant)
-                            .and(x -> x.like(CustomerDO::getName, kw).or().like(CustomerDO::getShortName, kw))
+                            .and(x -> x.like(CustomerDO::getName, kw).or().like(CustomerDO::getShortName, kw)
+                                    .or().like(CustomerDO::getContactName, kw).or().like(CustomerDO::getContactNameCn, kw))
                             .last("LIMIT " + KEYWORD_LIMIT))
                     .stream().map(CustomerDO::getId).toList();
             List<Long> byModel = itemMapper.selectList(new LambdaQueryWrapper<PiItemDO>()

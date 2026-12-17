@@ -383,7 +383,7 @@ const PasteQuoteModal: React.FC<{
       width: 110,
       render: (_, r) =>
         r.locked ? (
-          <Pill tone="violet">已报给客户</Pill>
+          <Pill tone="indigo">已报给客户</Pill>
         ) : r.confidence === 'CHECK' ? (
           <Pill tone="orange">请核对</Pill>
         ) : (
@@ -491,7 +491,7 @@ const PasteQuoteModal: React.FC<{
       width: 130,
       render: (_, r) =>
         r.locked ? (
-          <Pill tone="violet">已报给客户，不能改</Pill>
+          <Pill tone="indigo">已报给客户，不能改</Pill>
         ) : ready(r) ? (
           <span
             style={{

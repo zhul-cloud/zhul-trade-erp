@@ -1837,7 +1837,8 @@ export const AddItemsModal: React.FC<{
       ]}
     >
       <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
-        只列出同一客户、币种为 {pi?.currencyCode} 的已发送 / 部分成交报价单。
+        只列出同一客户、币种为 {pi?.currencyCode}{' '}
+        的已发送、部分成交和已成交报价单。
       </div>
       {error ? (
         <ErrorState
@@ -1887,6 +1888,11 @@ export const AddItemsModal: React.FC<{
                           }}
                         >
                           已在这张 PI 中
+                        </span>
+                      )}
+                      {!inThis && i.won && (
+                        <span style={{ marginLeft: 8 }}>
+                          <Pill tone="green">已成交</Pill>
                         </span>
                       )}
                       {!inThis && i.inPiNo && (

@@ -135,7 +135,7 @@ class PiContractTest extends SalesContractSupport {
         assertEquals("所选报价单币种不同（USD、EUR），请分开开 PI",
                 fail(createPi(List.of(quotationItemIds(a).get(0), quotationItemIds(eur).get(0)))).path("message").asText());
         long draft = quotation(c, 1, "USD", null, l("3RT2026-1BB40", 1, "300", "60"));
-        assertTrue(fail(createPi(quotationItemIds(draft))).path("message").asText().contains("只有已发送或部分成交的报价单可以开 PI"));
+        assertTrue(fail(createPi(quotationItemIds(draft))).path("message").asText().contains("只有已发送、部分成交或已成交的报价单可以开 PI"));
         long other = quotation(customer("Other Co", "Japan"), 2, "USD", null, l("X1", 1, "10", "5"));
         assertEquals("只能选择同一客户的报价单", fail(createPi(List.of(quotationItemIds(a).get(0), quotationItemIds(other).get(0)))).path("message").asText());
     }
@@ -367,6 +367,8 @@ class PiContractTest extends SalesContractSupport {
 
         JsonNode byModel = ok(call(json(post(PI + "/page"), "{\"keyword\":\"6AV2123\"}"), admin));
         assertEquals(1, byModel.path("total").asInt(), "按型号搜索");
+        jdbc.update("update customer set contact_name = 'Maria Lopez' where id = ?", c);
+        assertEquals(2, ok(call(json(post(PI + "/page"), "{\"keyword\":\"lopez\"}"), admin)).path("total").asInt(), "按联系人搜索");
         assertEquals(others, byModel.path("records").get(0).path("id").asLong());
         JsonNode row = byModel.path("records").get(0);
         assertEquals(4, row.path("totalQuantity").asInt(), "两行各 2 件");

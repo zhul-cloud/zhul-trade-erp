@@ -155,7 +155,7 @@ const ReturnModal: React.FC<{
                   </span>
                   <span style={{ flex: '0 0 170px' }}>
                     {r.locked ? (
-                      <Pill tone="violet">已报给客户</Pill>
+                      <Pill tone="indigo">已报给客户</Pill>
                     ) : r.quoteStatus === ITEM_PENDING ? (
                       <Pill tone="orange">待询价</Pill>
                     ) : r.quoteStatus === ITEM_NO_STOCK ? (

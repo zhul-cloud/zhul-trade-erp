@@ -101,7 +101,8 @@ const QUICK_EXPIRED = 'expired';
 
 /** 帮助文字：help-texts.md「形式发票列表」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
-  keyword: '可搜：PI 编号、客户名称或简称、型号。包含匹配，整段文字一起匹配',
+  keyword:
+    '可搜：PI 编号、客户名称或简称、主要联系人、型号。包含匹配，整段文字一起匹配',
   created: '默认最近 3 个月，清空后看全部',
   monthReceived: '本月确认到账的金额（按到账日期），各币种折合人民币合计',
   monthOrders: '本月由 PI 转成的销售订单',
@@ -195,7 +196,7 @@ const PiList: React.FC = () => {
       .overdue()
       .then((r) => setOverdueCount(r.count))
       .catch(() => setOverdueCount(undefined));
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )
@@ -648,7 +649,7 @@ const PiList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="PI 编号、客户、型号"
+                placeholder="编号、客户/联系人、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />

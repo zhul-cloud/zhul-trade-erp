@@ -230,7 +230,7 @@ export const ConvertOpportunityModal: React.FC<{
 
   useEffect(() => {
     if (!item) return;
-    getUserOptions()
+    getUserOptions({ status: 1, duty: 'SALES' })
       .then((r) => setUsers(r.map((u) => ({ value: u.id, label: u.name }))))
       .catch(() => setUsers([]));
   }, [item]);

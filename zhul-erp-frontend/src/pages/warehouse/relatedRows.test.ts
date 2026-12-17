@@ -16,7 +16,7 @@ describe('relatedRows 采购订单状态色（和采购订单详情页头一致�
       po(2, '已发货'),
       po(2, '已入库'),
     ]).map((r) => r.tone);
-    expect(tones).toEqual(['gray', 'accent', 'violet', 'green']);
+    expect(tones).toEqual(['gray', 'accent', 'indigo', 'green']);
   });
 
   it('草稿、已取消、已下单（没有进度）按单据状态取色', () => {
