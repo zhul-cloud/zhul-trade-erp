@@ -28,13 +28,13 @@ export const ALL_TASK_STATES = [
 ];
 /**
  * 状态色按 status-colors.md：待分配、询价中、已回价与任务详情抽屉（TASK_STATUS_META）同色，
- * 已报价为信息色，已关闭中性（UI-139：原来已回价在表格里是灰、抽屉里是绿）
+ * 已报价为靛蓝（等客户，UI-147），已关闭中性（UI-139：原来已回价在表格里是灰、抽屉里是绿）
  */
 const STATE_TONE: Record<number, Tone> = {
   1: TASK_STATUS_META[1].tone,
   2: TASK_STATUS_META[2].tone,
   3: TASK_STATUS_META[3].tone,
-  4: 'accent',
+  4: 'indigo',
   5: 'mute',
 };
 

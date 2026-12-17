@@ -82,7 +82,7 @@ interface Filters {
 /** 帮助文字：help-texts.md「报价管理列表」，关键词范围以 search-scope.md 为准，统计口径取自 QuotationServiceImpl.stats() */
 export const HELP = {
   keyword:
-    '可搜：报价单编号、客户名称或简称、型号（只搜当前版本）。包含匹配，整段文字一起匹配',
+    '可搜：报价单编号、客户名称或简称、主要联系人、型号（只搜当前版本）。包含匹配，整段文字一起匹配',
   created: '默认最近 3 个月，清空后看全部',
   monthWon:
     '本月成交或部分成交的报价单（按成交时间）；成交金额、净利润按人民币合计',
@@ -157,7 +157,7 @@ const QuotationList: React.FC = () => {
       .stats()
       .then(setStats)
       .catch(() => setStats(undefined));
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )
@@ -482,7 +482,7 @@ const QuotationList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="报价单编号、客户、型号"
+                placeholder="编号、客户/联系人、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />

@@ -1219,7 +1219,8 @@ public class QuotationServiceImpl implements QuotationService {
             List<Long> customerIds = customerMapper.selectList(new LambdaQueryWrapper<CustomerDO>()
                             .select(CustomerDO::getId)
                             .eq(CustomerDO::getTenantId, tenant)
-                            .and(x -> x.like(CustomerDO::getName, kw).or().like(CustomerDO::getShortName, kw))
+                            .and(x -> x.like(CustomerDO::getName, kw).or().like(CustomerDO::getShortName, kw)
+                                    .or().like(CustomerDO::getContactName, kw).or().like(CustomerDO::getContactNameCn, kw))
                             .last("LIMIT " + KEYWORD_LIMIT))
                     .stream().map(CustomerDO::getId).toList();
             List<Long> byModel = itemMapper.selectList(new LambdaQueryWrapper<QuotationItemDO>()

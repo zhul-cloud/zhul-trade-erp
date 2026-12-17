@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.system.service;
 
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.modules.system.support.UserDuty;
 import com.zhul.erp.modules.system.dto.CreateUserRequest;
 import com.zhul.erp.modules.system.dto.UpdateUserRequest;
 import com.zhul.erp.modules.system.dto.UserOptionVO;
@@ -18,8 +19,8 @@ public interface UserService {
     int STATUS_DELETED = 2;
 
     PageResult<UserVO> listUsers(UserPageQuery query);
-    /** 下拉选项：未删除的用户，可按姓名、状态筛选，最多 limit 条（1–500，默认 200） */
-    List<UserOptionVO> listUserOptions(String name, Integer status, Integer limit);
+    /** 下拉选项：未删除的用户，可按姓名、状态筛选，最多 limit 条（1–500，默认 200）；duty 只列业务员或采购员，history 见 DutyUsers */
+    List<UserOptionVO> listUserOptions(String name, Integer status, Integer limit, UserDuty duty, boolean history);
     /** 登录账号换姓名：列表的创建人、更新人存的是账号，页面显示姓名；只查本租户，最多 200 个账号，查不到的不返回 */
     Map<String, String> namesByUsername(List<String> usernames);
     UserStatsVO getUserStats();

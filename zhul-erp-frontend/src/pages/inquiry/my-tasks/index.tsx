@@ -1306,7 +1306,7 @@ const MyTasksPage: React.FC = () => {
                       {it.quantity} {it.unit}
                     </span>
                     {it.locked && (
-                      <Pill tone="violet">已报给客户，回价只读</Pill>
+                      <Pill tone="indigo">已报给客户，回价只读</Pill>
                     )}
                     {handedOver && it.quoteStatus === 1 && (
                       <Pill tone="orange">需要找</Pill>

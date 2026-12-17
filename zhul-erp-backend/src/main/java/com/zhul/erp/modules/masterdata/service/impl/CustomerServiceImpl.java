@@ -44,6 +44,9 @@ import com.zhul.erp.modules.system.entity.DepartmentDO;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.DepartmentMapper;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
+import com.zhul.erp.modules.system.service.UserService;
+import com.zhul.erp.modules.system.support.DutyUsers;
+import com.zhul.erp.modules.system.support.UserDuty;
 import com.zhul.erp.modules.system.service.DictItemService;
 import com.zhul.erp.modules.system.service.LogService;
 import lombok.RequiredArgsConstructor;
@@ -89,6 +92,7 @@ public class CustomerServiceImpl implements CustomerService {
     };
 
     private final CustomerMapper customerMapper;
+    private final DutyUsers dutyUsers;
     private final CustomerPartySync partySync;
     private final DataScopeResolver dataScopeResolver;
     private final CountryCatalog countryCatalog;
@@ -771,14 +775,17 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public AssignableOwnersVO assignableOwners() {
+    public AssignableOwnersVO assignableOwners(boolean history) {
         DataScope scope = dataScopeResolver.current();
+        Set<Integer> sales = dutyUsers.ids(UserDuty.SALES, history);
         LambdaQueryWrapper<UserBasicDO> w = new LambdaQueryWrapper<UserBasicDO>()
                 .eq(UserBasicDO::getTenantId, currentTenantId())
-                .eq(UserBasicDO::getStatus, 1)
+                .eq(!history, UserBasicDO::getStatus, 1)
+                .ne(UserBasicDO::getStatus, UserService.STATUS_DELETED)
+                .in(!sales.isEmpty(), UserBasicDO::getId, sales)
                 .orderByAsc(UserBasicDO::getName);
         List<UserBasicDO> users;
-        if (scope.type() == DataScope.Type.NONE) {
+        if (scope.type() == DataScope.Type.NONE || sales.isEmpty()) {
             users = List.of();
         } else if (scope.isAll()) {
             users = userBasicMapper.selectList(w);

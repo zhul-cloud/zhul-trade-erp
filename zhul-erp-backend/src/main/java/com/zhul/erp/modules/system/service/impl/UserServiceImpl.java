@@ -29,6 +29,8 @@ import com.zhul.erp.modules.system.repository.RoleMapper;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import com.zhul.erp.modules.system.service.AccountSessionService;
 import com.zhul.erp.modules.system.service.UserService;
+import com.zhul.erp.modules.system.support.DutyUsers;
+import com.zhul.erp.modules.system.support.UserDuty;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +54,7 @@ public class UserServiceImpl implements UserService {
     private final AccountMapper accountMapper;
     private final AccountLocalAuthMapper accountLocalAuthMapper;
     private final AccountSessionService accountSessionService;
+    private final DutyUsers dutyUsers;
 
     @Override
     public PageResult<UserVO> listUsers(UserPageQuery query) {
@@ -128,7 +132,11 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<UserOptionVO> listUserOptions(String name, Integer status, Integer limit) {
+    public List<UserOptionVO> listUserOptions(String name, Integer status, Integer limit, UserDuty duty, boolean history) {
+        Set<Integer> dutyIds = duty == null ? null : dutyUsers.ids(duty, history);
+        if (dutyIds != null && dutyIds.isEmpty()) {
+            return List.of();
+        }
         int max = limit == null ? 200 : Math.min(Math.max(limit, 1), 500);
         LambdaQueryWrapper<UserBasicDO> wrapper = new LambdaQueryWrapper<UserBasicDO>()
                 .select(UserBasicDO::getId, UserBasicDO::getName)
@@ -142,6 +150,9 @@ public class UserServiceImpl implements UserService {
         }
         if (status != null) {
             wrapper.eq(UserBasicDO::getStatus, status);
+        }
+        if (dutyIds != null) {
+            wrapper.in(UserBasicDO::getId, dutyIds);
         }
         wrapper.orderByDesc(UserBasicDO::getUpdateTime).last("LIMIT " + max);
         List<UserBasicDO> rows = userBasicMapper.selectList(wrapper);

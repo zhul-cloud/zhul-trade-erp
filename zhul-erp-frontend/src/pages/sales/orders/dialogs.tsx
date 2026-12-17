@@ -40,6 +40,7 @@ import type { ProductOption } from '@/pages/product/service';
 import { CURRENCIES } from '@/pages/quotation/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { searchCustomers } from '@/services/zhul/masterdata';
+import { useDutyUsers, withCurrent } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { formatAmount, formatMoney } from '@/utils/format';
@@ -70,8 +71,7 @@ export const StockPill: React.FC<{ type?: number }> = ({ type }) => (
   </Pill>
 );
 
-/** 本租户用户（采购员候选） */
-/** 采购员候选：本租户启用的用户，有采购或销售订单菜单即可取，不要求「用户」菜单权限 */
+/** 本租户启用的用户（垫付人、采购退货负责人用，谁都可以选）；业务员、采购员下拉用 useDutyUsers */
 export const useUserOptions = () => {
   const [users, setUsers] = useState<{ value: number; label: string }[]>([]);
   useEffect(() => {
@@ -303,6 +303,8 @@ interface Line extends Partial<CreateOrderLine> {
   reorderModel?: string;
   /** 修改订单：原有型号能改什么（0-不能改、1-只能改单价、2-都可以）；新增的为空 */
   scope?: EditScope | null;
+  /** 带过来的采购员姓名：他已不在采购员名单时下拉仍显示姓名 */
+  purchaserName?: string | null;
 }
 
 let lineSeq = 0;
@@ -478,7 +480,7 @@ export const CreateOrderDrawer: React.FC<{
   const { palette } = useAppTheme();
   const { zhOf } = useCountries();
   const access = useAccess() as Record<string, boolean>;
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE');
   const [customerId, setCustomerId] = useState<number>();
   const [customerOptions, setCustomerOptions] = useState<
     { value: number; label: string }[]
@@ -532,6 +534,7 @@ export const CreateOrderDrawer: React.FC<{
             unitPrice: i.unitPrice,
             costPrice: i.costPrice ?? null,
             purchaserId: i.purchaserId ?? null,
+            purchaserName: i.purchaserName,
             stockType: i.stockType ?? STOCK.SPOT,
           })),
       );
@@ -581,6 +584,7 @@ export const CreateOrderDrawer: React.FC<{
             unitPrice: i.unitPrice,
             costPrice: i.costPrice ?? null,
             purchaserId: i.purchaserId ?? null,
+            purchaserName: i.purchaserName,
             stockType: i.stockType ?? STOCK.SPOT,
           }))
         : [newLine()],
@@ -928,7 +932,7 @@ export const CreateOrderDrawer: React.FC<{
               placeholder="选填"
               value={l.purchaserId ?? undefined}
               onChange={(v) => patch(l.key, { purchaserId: v ?? null })}
-              options={users}
+              options={withCurrent(users, l.purchaserId, l.purchaserName)}
               showSearch={{ optionFilterProp: 'label' }}
             />
             <Select
@@ -1179,7 +1183,7 @@ export const PurchaserModal: React.FC<{
 }> = ({ order, itemIds, open, onClose, onDone }) => {
   const { message } = App.useApp();
   const { palette } = useAppTheme();
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE');
   const [userId, setUserId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const selected = (order?.items ?? []).filter((i) => itemIds.includes(i.id));

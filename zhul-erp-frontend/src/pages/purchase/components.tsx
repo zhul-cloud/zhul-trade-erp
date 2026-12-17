@@ -55,7 +55,7 @@ export const SHIP_PROGRESS = [
 const SHIP_TONE: Record<string, Tone> = {
   UNSHIPPED: 'gray',
   PARTIAL: 'accent',
-  SHIPPED: 'violet',
+  SHIPPED: 'indigo',
   RECEIVED: 'green',
 };
 

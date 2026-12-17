@@ -292,9 +292,11 @@ export const customerApi = {
       { method: 'GET', params, ...quiet },
     ).then((r) => r.data),
 
-  assignableOwners: () =>
+  /** history：列表筛选用，另外带上名下已有单据的人 */
+  assignableOwners: (history = false) =>
     request<{ data: AssignableOwners }>(`${BASE}/assignable-owners`, {
       method: 'GET',
+      params: { history },
     }).then((r) => r.data),
 
   /** 导出当前筛选结果为 xlsx 并触发下载 */

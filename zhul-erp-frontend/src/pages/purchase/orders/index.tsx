@@ -24,7 +24,7 @@ import {
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
-import { useUserOptions } from '@/pages/sales/orders/dialogs';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
@@ -105,7 +105,7 @@ const QUICK_OVERDUE = 'overdue';
 
 const PurchaseOrderList: React.FC = () => {
   const { palette } = useAppTheme();
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE', true);
   const [form] = Form.useForm<Filters>();
   // 下单日期默认最近 3 个月，清空日期看全部
   const [defaults] = useState<Filters>(() => ({ range: recentRange() }));

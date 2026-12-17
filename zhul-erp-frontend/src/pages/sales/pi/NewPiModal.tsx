@@ -1,3 +1,4 @@
+import { history } from '@umijs/max';
 import {
   Alert,
   App,
@@ -11,6 +12,7 @@ import {
 } from 'antd';
 import {
   CircleCheck,
+  Copy,
   Info,
   ListChecks,
   Search,
@@ -23,6 +25,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { feeLabelOf } from '@/components/FeeRows';
 import { ReasonButton } from '@/components/ReasonButton';
 import { useCountries } from '@/pages/product/components/useCountries';
+import { PATHS } from '@/pages/quotation/components';
+import { quotationApi } from '@/pages/quotation/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
 import { formatAmount, formatDateTime } from '@/utils/format';
@@ -40,6 +44,10 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 /** 左侧客户、右侧报价单每页条数（12-04 反馈第 8 条：客户多时分页，不再一长串滚动） */
 const CUSTOMER_PAGE = 6;
 const QUOTATION_PAGE = 4;
+
+/** 报价单状态：3-已成交、6-部分成交 */
+const QUOTATION_WON = 3;
+const QUOTATION_PARTIAL = 6;
 
 /** 选中的报价行 → 数量 */
 type Picked = Map<number, number>;
@@ -131,8 +139,10 @@ export const QuotationLines: React.FC<{
   keyword?: string;
 }> = ({ q, picked, onChange, keyword }) => {
   const { palette } = useAppTheme();
-  // 全选只管可以开的型号：已在其他 PI 中、已成交的要单独手动勾（与默认勾选规则一致，UI-139 第 6 批）
-  const open = q.items.filter((i) => !i.inPiNo && !i.won);
+  /** 整张都已成交：再选是客户再次采购，行上不再逐个标「已成交」，全选也可用（openspec feedback-1217） */
+  const allWon = q.status === QUOTATION_WON;
+  // 全选只管可以开的型号：已在其他 PI 中、部分成交里已成交的要单独手动勾（与默认勾选规则一致，UI-139 第 6 批）
+  const open = q.items.filter((i) => !i.inPiNo && (allWon || !i.won));
   const all =
     open.length > 0 && open.every((i) => picked.has(i.quotationItemId));
   const some = q.items.some((i) => picked.has(i.quotationItemId));
@@ -186,7 +196,7 @@ export const QuotationLines: React.FC<{
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, color: palette.ink }}>
                 <ModelText model={i.model} keyword={keyword} />
-                {i.won && (
+                {i.won && !allWon && (
                   <span style={{ marginLeft: 8 }}>
                     <Pill tone="green">已成交</Pill>
                   </span>
@@ -239,7 +249,7 @@ export const QuotationLines: React.FC<{
 
 /**
  * 新建 PI：传 quotationId 时按这张报价单开（带入全部型号，可取消勾选、改数量）；
- * 不传时先选客户，再从该客户已发送 / 部分成交的报价单里挑型号（同一币种）。
+ * 不传时先选客户，再从该客户已发送、部分成交或已成交的报价单里挑型号（同一币种）。
  */
 const NewPiModal: React.FC<{
   open: boolean;
@@ -264,6 +274,7 @@ const NewPiModal: React.FC<{
   const [showKept, setShowKept] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [copying, setCopying] = useState<number>();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -410,6 +421,34 @@ const NewPiModal: React.FC<{
     }
   };
 
+  /** 价格或数量要变时复制成新报价单再走一遍；会离开这个弹窗，有已选型号时先确认 */
+  const copyQuotation = async (q: CandidateQuotation) => {
+    setCopying(q.quotationId);
+    try {
+      const res = await quotationApi.copy(q.quotationId);
+      message.success(`已复制为新报价单 ${res.quotationNo}`);
+      onClose();
+      history.push(PATHS.detail(res.id));
+    } catch (e) {
+      message.error(readBizError(e).message);
+    } finally {
+      setCopying(undefined);
+    }
+  };
+  const askCopy = (q: CandidateQuotation) => {
+    if (picked.size === 0) {
+      copyQuotation(q);
+      return;
+    }
+    modal.confirm({
+      title: `去新报价单会放弃已选的 ${picked.size} 个型号`,
+      content: '要保留，就先生成这张 PI，再回来复制。',
+      okText: '复制并打开',
+      cancelText: '取消',
+      onOk: () => copyQuotation(q),
+    });
+  };
+
   const dupes = pickedDuplicates([...seen.values()], picked);
   const dupeCount = [...dupes.values()].reduce((n, m) => n + m.length, 0);
   const dupeNos = [...dupes.keys()].join('、');
@@ -470,7 +509,14 @@ const NewPiModal: React.FC<{
           }}
         >
           <b style={{ color: palette.ink }}>{q.quotationNo}</b>
-          <Pill tone={q.status === 6 ? 'green' : 'info'} dot>
+          <Pill
+            tone={
+              q.status === QUOTATION_WON || q.status === QUOTATION_PARTIAL
+                ? 'green'
+                : 'info'
+            }
+            dot
+          >
             {q.statusName}
           </Pill>
           <span style={{ fontSize: 12, color: palette.mute }}>
@@ -479,6 +525,16 @@ const NewPiModal: React.FC<{
           <span style={{ ...num, marginLeft: 'auto', color: palette.sub }}>
             {formatAmount(q.totalAmount, q.currencyCode)}
           </span>
+          {!quotationId && q.status === QUOTATION_WON && (
+            <Button
+              size="small"
+              icon={<Copy size="1em" />}
+              loading={copying === q.quotationId}
+              onClick={() => askCopy(q)}
+            >
+              复制为新报价单
+            </Button>
+          )}
         </div>
         <QuotationLines
           q={q}
@@ -591,7 +647,7 @@ const NewPiModal: React.FC<{
               onChange={(e) => setKeyword(e.target.value)}
             />
             <div style={{ fontSize: 12, color: palette.mute }}>
-              只列出有「已发送 / 部分成交」报价单的客户
+              只列出发送过报价单的客户
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               {!customers ? (

@@ -39,6 +39,7 @@ import {
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
@@ -68,7 +69,6 @@ import {
   NewOrderDrawer,
   ReorderPickModal,
   STOCK,
-  useUserOptions,
 } from './dialogs';
 import {
   GoodsBar,
@@ -118,7 +118,7 @@ const MORE_KEYS = [
 /** 帮助文字：help-texts.md「销售订单列表」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
   keyword:
-    '可搜：订单编号、PI 编号（不带前缀也能搜到）、客户名称或简称、型号。包含匹配，整段文字一起匹配',
+    '可搜：订单编号、PI 编号（不带前缀也能搜到）、客户名称或简称、主要联系人、型号。包含匹配，整段文字一起匹配',
   salesDate: '默认最近 3 个月，清空后看全部',
   profit: '毛利 = 收入（毛额 × 结汇汇率）− 实际成本',
   receipt: '收款进度 = 已到账（毛额）÷ 合计',
@@ -183,7 +183,7 @@ const OrderList: React.FC = () => {
   const [viewing, setViewing] = useState<OrderListItem>();
   const canFromPi = !!access.salesPi;
   const canManual = !!access['sales:order:create'];
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE', true);
   const [bu] = useBusinessUnits();
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
 
@@ -237,7 +237,7 @@ const OrderList: React.FC = () => {
       .stats()
       .then(setStats)
       .catch(() => setStats(undefined));
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )
@@ -744,7 +744,7 @@ const OrderList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="订单编号、客户、型号"
+                placeholder="编号、客户/联系人、型号"
                 aria-label="关键词"
                 onPressEnter={search}
               />

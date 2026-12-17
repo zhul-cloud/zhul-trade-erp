@@ -238,7 +238,7 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
   const canAssign = !!lead?.canAssign;
   useEffect(() => {
     if (!canAssign) return;
-    getUserOptions({ status: 1 })
+    getUserOptions({ status: 1, duty: 'SALES' })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )

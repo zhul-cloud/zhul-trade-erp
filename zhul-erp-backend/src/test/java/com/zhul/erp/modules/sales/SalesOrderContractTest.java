@@ -12,6 +12,7 @@ import java.util.Map;
 import static com.zhul.erp.support.TestDates.today;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -142,6 +143,8 @@ class SalesOrderContractTest extends SalesContractSupport {
         m.put("items", List.of(Map.of("productId", manualProduct("LOSS-M"), "quantity", 1, "unitPrice", "100", "costPrice", "5000")));
         long manual = ok(call(json(post(SO), write(m)), admin)).path("id").asLong();
 
+        jdbc.update("update customer set contact_name = 'Maria Lopez' where id = ?", c);
+        assertTrue(ok(call(json(post(SO + "/page"), write(Map.of("keyword", "lopez"))), admin)).path("total").asInt() > 0, "按联系人搜索");
         JsonNode page = ok(call(json(post(SO + "/page"), write(Map.of("lossOnly", true))), admin));
         assertEquals(2, page.path("total").asInt(), "毛利为正、已取消的不算");
         java.util.Set<Long> hit = new java.util.HashSet<>();
@@ -244,6 +247,35 @@ class SalesOrderContractTest extends SalesContractSupport {
         JsonNode so2 = ok(call(json(post(PI + "/" + pi2 + "/convert"), write(Map.of("payLater", true, "payLaterReason", "不该记"))), admin));
         assertFalse(so2.path("payLater").asBoolean());
         assertEquals("", jdbc.queryForObject("select pay_later_reason from sales_order where id = ?", String.class, so2.path("id").asLong()));
+    }
+
+    /** openspec feedback-1217：已成交报价单的型号可以再开 PI、再转订单；取消其中一张，另一张还在就仍是已成交 */
+    @Test
+    void wonQuotation_canOpenPiAgain_cancelOneKeepsWon() throws Exception {
+        long c = customer("ACROBOT", "India");
+        long q = quotation(c, 2, "USD", null, FOUR[0], FOUR[1]);
+        List<Long> lines = quotationItemIds(q);
+        long pi1 = sentPi(lines, null);
+        JsonNode open = ok(call(get(PI + "/candidates/quotations/" + q), admin));
+        assertFalse(open.path("items").get(0).path("inPiNo").asText("").isEmpty(), "还没转订单的 PI 仍提示重复");
+        ok(confirmReceipt(pi1, "500", null, false, admin));
+        long so1 = ok(convert(pi1)).path("id").asLong();
+        assertEquals(3, quotationStatus(q), "已成交");
+
+        String model = open.path("items").get(0).path("model").asText();
+        JsonNode list = ok(call(get(PI + "/candidates/quotations").param("customerId", String.valueOf(c)).param("model", model), admin));
+        assertEquals("已成交", list.get(0).path("statusName").asText(), "搜型号能列出已成交的报价单");
+        assertTrue(list.get(0).path("items").get(0).path("won").asBoolean());
+        assertEquals("", list.get(0).path("items").get(0).path("inPiNo").asText("").replace("null", ""), "已转订单的 PI 不提示重复");
+
+        long pi2 = sentPi(lines, null);
+        ok(confirmReceipt(pi2, "500", null, false, admin));
+        long so2 = ok(convert(pi2)).path("id").asLong();
+        assertNotEquals(so1, so2);
+        ok(cancel(so2, "客户取消"));
+        assertEquals(3, quotationStatus(q), "第一张订单还在，仍是已成交");
+        ok(cancel(so1, "客户取消"));
+        assertEquals(2, quotationStatus(q), "都取消后回到已发送");
     }
 
     @Test

@@ -66,7 +66,8 @@ import { rowAlert } from '@/components/RowAlert';
 import { selectionLabels } from '@/components/TableColumns';
 import { CustomerTypePill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
-import { StockPill, useUserOptions } from '@/pages/sales/orders/dialogs';
+import { StockPill } from '@/pages/sales/orders/dialogs';
+import { useDutyUsers, withCurrent } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
@@ -141,7 +142,9 @@ const RequirementList: React.FC = () => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const access = useAccess();
-  const users = useUserOptions();
+  /** 筛选带上有旧需求的人；拆分、指派只列现在的采购员 */
+  const filterUsers = useDutyUsers('PURCHASE', true);
+  const users = useDutyUsers('PURCHASE');
   const canSplit = !!access['purchase:requirement:split'];
   const canRemove = !!access['purchase:requirement:delete'];
   const canAssign = !!access['purchase:requirement:assign'];
@@ -783,7 +786,7 @@ const RequirementList: React.FC = () => {
                   allowClear
                   placeholder="全部"
                   value={draftFilters.purchaserId}
-                  options={users}
+                  options={filterUsers}
                   showSearch={{ optionFilterProp: 'label' }}
                   onChange={(v) =>
                     setDraftFilters((f) => ({ ...f, purchaserId: v }))
@@ -1485,7 +1488,11 @@ const SplitModal: React.FC<{
                   <Select
                     style={{ width: '100%' }}
                     value={purchaserId}
-                    options={users}
+                    options={withCurrent(
+                      users,
+                      target?.purchaserId,
+                      target?.purchaserName,
+                    )}
                     onChange={setPurchaserId}
                     showSearch={{ optionFilterProp: 'label' }}
                     aria-label="采购员"

@@ -31,6 +31,7 @@ public class ReorderDraftVO {
         private BigDecimal unitPrice;
         private BigDecimal costPrice;
         private Long purchaserId;
+        private String purchaserName;
         private Integer stockType;
     }
 

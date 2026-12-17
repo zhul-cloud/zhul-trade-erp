@@ -111,7 +111,7 @@ const OpportunityPage: React.FC = () => {
       .then(setStages)
       .catch(() => undefined);
     // 负责人筛选：有用户管理权限时才能取到名单，取不到就不显示这个筛选项
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )

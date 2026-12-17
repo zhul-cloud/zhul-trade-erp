@@ -150,7 +150,7 @@ const CustomerListPage: React.FC = () => {
 
   useEffect(() => {
     customerApi
-      .assignableOwners()
+      .assignableOwners(true)
       .then(setOwners)
       .catch(() => undefined);
     profileApi

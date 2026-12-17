@@ -66,7 +66,7 @@ const GROUP_LABEL: Record<number, string> = {
 const GROUP_TONE = {
   [READY]: 'green',
   [SOURCING]: 'accent',
-  [QUOTED]: 'violet',
+  [QUOTED]: 'indigo',
 } as const;
 
 /** 滚动到底时调用 onReach（列表底部放一个哨兵元素） */

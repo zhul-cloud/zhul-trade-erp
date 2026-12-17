@@ -457,7 +457,7 @@ public class PayableQueryService {
                 }
                 vo.getInstallments().add(iv);
             }
-            DueNow.Result now = DueNow.of(vo.getUnpaidAmount(), insts, today,
+            DueNow.Result now = DueNow.of(vo.getUnpaidAmount(), insts,
                     i -> triggerName(i.getTriggerType(), i.getOffsetDays() == null ? 0 : i.getOffsetDays()));
             vo.setDueNowAmount(now.amount());
             vo.setDueNowNote(now.note());
@@ -483,12 +483,11 @@ public class PayableQueryService {
     /** 各应付单的当期应付（批量付款核销用）：按应付单上的未付与付款计划算，规则同 {@link DueNow} */
     public Map<Long, BigDecimal> dueNowAmounts(List<PayableDO> payables) {
         Map<Long, List<PayableInstallmentDO>> insts = installmentsOf(payables.stream().map(PayableDO::getId).toList());
-        LocalDate today = LocalDate.now();
         Map<Long, BigDecimal> out = new java.util.HashMap<>();
         for (PayableDO p : payables) {
             BigDecimal unpaid = p.getStatus() == FinanceConstants.STATUS_CLOSED ? BigDecimal.ZERO
                     : p.getAmount().subtract(p.getPaidAmount()).max(BigDecimal.ZERO);
-            out.put(p.getId(), DueNow.of(unpaid, insts.getOrDefault(p.getId(), List.of()), today,
+            out.put(p.getId(), DueNow.of(unpaid, insts.getOrDefault(p.getId(), List.of()),
                     i -> triggerName(i.getTriggerType(), i.getOffsetDays() == null ? 0 : i.getOffsetDays())).amount());
         }
         return out;

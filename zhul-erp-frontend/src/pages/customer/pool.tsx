@@ -10,7 +10,7 @@ import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { auditColumns } from '@/components/UserName';
 import { useCountries } from '@/pages/product/components/useCountries';
-import { useUserOptions } from '@/pages/sales/orders/dialogs';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
 import { formatDateTime } from '@/utils/format';
@@ -181,7 +181,7 @@ export const PoolTab: React.FC<{ onCount?: (n: number) => void }> = ({
   const { labelOf: sourceLabel } = useDictOptions(DICT_SOURCE_CHANNEL);
   const { options: countryOptions, zhOf } = useCountries();
   const claim = useClaim();
-  const users = useUserOptions();
+  const users = useDutyUsers('SALES', true);
   const [query, setQuery] = useState<CustomerPoolQuery>({});
   const [sort, setSort] = useState<GradeSort>({});
   const [draft, setDraft] = useState<CustomerPoolQuery>({});

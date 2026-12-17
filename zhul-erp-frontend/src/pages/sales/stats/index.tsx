@@ -29,8 +29,8 @@ import StatsRangeFilter, {
 } from '@/components/StatsRangeFilter';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useCountries } from '@/pages/product/components/useCountries';
-import { useUserOptions } from '@/pages/sales/orders/dialogs';
 import { readBizError } from '@/pages/sales/service';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
@@ -82,7 +82,7 @@ const SalesStatsPage: React.FC = () => {
   const { zhOf } = useCountries();
   const customerPager = usePagination(20, 'customer');
   const profitOf = useProfitColor();
-  const users = useUserOptions();
+  const users = useDutyUsers('SALES', true);
   const [range, setRange] = useState<[Dayjs, Dayjs]>(() =>
     presetRange('month'),
   );

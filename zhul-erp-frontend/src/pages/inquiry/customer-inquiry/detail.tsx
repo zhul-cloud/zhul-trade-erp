@@ -296,7 +296,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const actualEditable = inq.status !== STATUS.CANCELLED && !inq.migrated;
   const quoteStatus = (r: InquiryItem) =>
     r.quoted ? (
-      <Pill tone="violet" dot>
+      <Pill tone="indigo" dot>
         已报出
       </Pill>
     ) : r.priceSource === PRICE_SOURCE_HISTORY ? (

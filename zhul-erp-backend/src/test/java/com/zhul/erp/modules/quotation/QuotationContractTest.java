@@ -1187,6 +1187,9 @@ class QuotationContractTest extends InquiryContractSupport {
         jdbc.update("update quotation set owner_id = ? where id = ?", BUYER_LIN, othersId);
         JsonNode byModel = ok(call(json(post(QT + "/page"), "{\"keyword\":\"6ES7214\"}"), admin));
         assertEquals(1, byModel.path("total").asInt(), "按型号搜索");
+        jdbc.update("update customer set contact_name = 'Maria Lopez', contact_name_cn = '玛丽亚' where id = ?", c);
+        assertEquals(2, ok(call(json(post(QT + "/page"), "{\"keyword\":\"lopez\"}"), admin)).path("total").asInt(), "按联系人搜索");
+        assertEquals(2, ok(call(json(post(QT + "/page"), write(Map.of("keyword", "玛丽"))), admin)).path("total").asInt(), "按联系人中文名搜索");
         assertEquals("Australia", byModel.path("records").get(0).path("customerCountry").asText());
         assertEquals(1, byModel.path("records").get(0).path("totalQuantity").asInt());
 
