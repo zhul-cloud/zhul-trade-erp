@@ -104,6 +104,8 @@ export function buildAntdTheme(
         footerBg: p.card,
         boxShadow: light ? DIALOG_SHADOW : 'none',
       },
+      // 抽屉和弹窗一样用卡片色：antd 默认用弹出层底色，深色下 #222222 与卡内浅灰（inset #232323）分不出
+      Drawer: { colorBgElevated: p.card },
       // 分段控件：antd 默认轨道用页面底色，放在页面上就看不见；轨道比页面底深一档，选中块用卡片色（深色再亮一档）（D38）
       Segmented: {
         trackBg: p.track,

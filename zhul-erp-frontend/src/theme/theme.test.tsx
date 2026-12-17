@@ -209,6 +209,18 @@ describe('Ant Design 主题', () => {
     expect(t.token?.controlHeight).toBe(36);
   });
 
+  it('抽屉底色用卡片色，和弹窗一致；卡内浅灰在上面分得出来', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      const p = buildPalette(mode, 'amber');
+      const c = buildAntdTheme(mode, 'amber').components;
+      expect(c?.Drawer?.colorBgElevated).toBe(p.card);
+      expect(c?.Modal?.contentBg).toBe(p.card);
+    }
+    const dark = buildPalette('dark', 'amber');
+    const red = (hex: string) => Number.parseInt(hex.slice(1, 3), 16);
+    expect(red(dark.inset) - red(dark.card)).toBeGreaterThanOrEqual(8);
+  });
+
   it('危险实底按钮的字：浅色照参考模板原色白字不低于 3:1，深色亮红底用深色字不低于 4.5:1', () => {
     for (const mode of ['light', 'dark'] as const) {
       const p = buildPalette(mode, 'amber');

@@ -2,6 +2,7 @@ import { Button, Drawer } from 'antd';
 import { PanelRightOpen } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTabActive } from '@/components/PageTabs/hooks';
+import { useAppTheme } from '@/theme/AppTheme';
 
 const read = (key: string) => {
   try {
@@ -28,6 +29,7 @@ export function useSidePanel(storageKey: string, title: string) {
   const [open, setOpen] = useState(() => read(storageKey));
   // 抽屉挂在 body 上：切到别的标签页时页面只是隐藏，抽屉要跟着收起，回来再显示
   const active = useTabActive();
+  const { mode, palette } = useAppTheme();
   const set = (v: boolean) => {
     setOpen(v);
     write(storageKey, v);
@@ -48,7 +50,14 @@ export function useSidePanel(storageKey: string, title: string) {
       onClose={() => set(false)}
       mask={false}
       size={400}
-      styles={{ body: { padding: 16 } }}
+      styles={{
+        body: { padding: 16 },
+        // 没有遮罩，深色下又没有阴影：加描边，不和旁边同色的白卡连成一片
+        section:
+          mode === 'dark'
+            ? { borderInlineStart: `1px solid ${palette.elevatedLine}` }
+            : undefined,
+      }}
     >
       {children}
     </Drawer>
