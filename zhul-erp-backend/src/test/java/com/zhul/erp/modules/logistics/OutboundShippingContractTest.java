@@ -293,16 +293,19 @@ class OutboundShippingContractTest extends SalesContractSupport {
         // 货代改为这个客户的指定货代后登记：只填交货日期与送货运费
         jdbc.update("update supplier set customer_id = ? where id = ?", customerId, forwarder);
         JsonNode shipped = ok(call(json(post(SH + "/" + shId + "/ship"), write(Map.of(
-                "shippedDate", LocalDate.now().toString(), "freight", "80"))), admin));
+                "shippedDate", LocalDate.now().toString(), "freight", "80", "actualWeight", "3.25"))), admin));
         assertEquals("已出运", shipped.path("statusName").asText());
         assertTrue(shipped.path("customerForwarder").asBoolean());
         assertEquals("", shipped.path("waybillNo").asText());
+        assertEquals(0, shipped.path("actualWeight").decimalValue().compareTo(new BigDecimal("3.25")), "实际重量只作记录");
+        assertEquals(0, shipped.path("grossWeight").decimalValue().compareTo(new BigDecimal("30")), shipped.path("grossWeight").asText());
         assertEquals(new BigDecimal("80.00"), allocated(2, shId), "送货运费照常分摊");
         assertEquals("已出运", order(soId).path("items").get(0).path("progressName").asText());
         // 不填送货运费也能改：为 0
         JsonNode updated = ok(call(json(put(SH + "/" + shId + "/shipping"), write(Map.of(
                 "shippedDate", LocalDate.now().toString()))), admin));
         assertEquals(0, updated.path("freight").decimalValue().compareTo(BigDecimal.ZERO));
+        assertTrue(updated.path("actualWeight").isNull() || updated.path("actualWeight").isMissingNode(), "可以清空");
         assertEquals("这个月没有要对账的出运单", fail(call(json(post(ST), write(Map.of("forwarderId", forwarder,
                 "period", LocalDate.now().toString().substring(0, 7)))), admin)).path("message").asText(),
                 "交客户指定货代的出运单不进运费账单");

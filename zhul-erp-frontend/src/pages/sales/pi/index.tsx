@@ -35,6 +35,11 @@ import {
   PageHeader,
   QuickFilters,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
@@ -101,7 +106,8 @@ const QUICK_EXPIRED = 'expired';
 
 /** 帮助文字：help-texts.md「形式发票列表」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
-  keyword: '可搜：PI 编号、客户名称或简称、型号。包含匹配，整段文字一起匹配',
+  keyword:
+    '可搜：PI 编号、客户名称或简称、主要联系人、型号。包含匹配，整段文字一起匹配',
   created: '默认最近 3 个月，清空后看全部',
   monthReceived: '本月确认到账的金额（按到账日期），各币种折合人民币合计',
   monthOrders: '本月由 PI 转成的销售订单',
@@ -133,6 +139,8 @@ const PiList: React.FC = () => {
   const [overdueCount, setOverdueCount] = useState<number>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('pi', 'SALES');
+  const { mine, countAll } = scope;
   const [rows, setRows] = useState<PiListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -168,7 +176,10 @@ const PiList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await piApi.page(q);
+      const res = await piApi.page(q, mine);
+      await countAll(res.total, () =>
+        piApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
@@ -176,7 +187,7 @@ const PiList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sort]);
+  }, [filters, page, pageSize, sort, mine, countAll]);
 
   useEffect(() => {
     load();
@@ -188,14 +199,17 @@ const PiList: React.FC = () => {
 
   useEffect(() => {
     piApi
-      .stats()
+      .stats(mine)
       .then(setStats)
       .catch(() => setStats(undefined));
     piApi
-      .overdue()
+      .overdue(mine)
       .then((r) => setOverdueCount(r.count))
       .catch(() => setOverdueCount(undefined));
-    getUserOptions()
+  }, [mine]);
+
+  useEffect(() => {
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )
@@ -222,6 +236,13 @@ const PiList: React.FC = () => {
     }
   };
 
+  /** 切换「我的 / 全部」：「我的」里没有业务员筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('ownerId', undefined);
+    setFilters((f) => ({ ...f, ownerId: undefined }));
+    setPage(1);
+  };
+
   const noFilter =
     !filters.keyword &&
     !filters.status &&
@@ -230,6 +251,15 @@ const PiList: React.FC = () => {
     !filters.unpaid &&
     !filters.ownerId &&
     !filters.range;
+
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '形式发票',
+    unit: '张',
+    noFilter,
+    onSwitch: onScopeSwitch,
+  });
 
   const sub = (text: React.ReactNode) => (
     <div style={{ fontSize: 12, color: palette.mute }}>{text}</div>
@@ -479,7 +509,11 @@ const PiList: React.FC = () => {
           '—'
         ),
     },
-    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
+    ...(mine
+      ? []
+      : [
+          personColumn<PiListItem>({ title: '业务员', dataIndex: 'ownerName' }),
+        ]),
     {
       title: '最近发送',
       dataIndex: 'sentAt',
@@ -573,13 +607,16 @@ const PiList: React.FC = () => {
     <div>
       <PageHeader
         extra={
-          <Button
-            type="primary"
-            icon={<Plus size={18} />}
-            onClick={() => setNewOpen(true)}
-          >
-            新建 PI
-          </Button>
+          <>
+            <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />
+            <Button
+              type="primary"
+              icon={<Plus size={18} />}
+              onClick={() => setNewOpen(true)}
+            >
+              新建 PI
+            </Button>
+          </>
         }
         // 指标始终渲染，数据未到时值传 undefined 显示「—」，不让整排晚出现（UI-139 C15）
         summary={[
@@ -637,9 +674,10 @@ const PiList: React.FC = () => {
                       : v.label,
                 })),
               )}
-              {select('ownerId', '业务员', owners, {
-                showSearch: { optionFilterProp: 'label' },
-              })}
+              {!mine &&
+                select('ownerId', '业务员', owners, {
+                  showSearch: { optionFilterProp: 'label' },
+                })}
             </>
           }
         >
@@ -648,7 +686,7 @@ const PiList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="PI 编号、客户、型号"
+                placeholder="编号、客户/联系人、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />
@@ -687,7 +725,7 @@ const PiList: React.FC = () => {
 
       {error ? (
         <ErrorHint message={error} onRetry={load} />
-      ) : !loading && rows.length === 0 && noFilter ? (
+      ) : !loading && rows.length === 0 && noFilter && !scopeEmpty ? (
         <MainCard>
           <EmptyHint
             title="还没有 PI"
@@ -748,10 +786,9 @@ const PiList: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '没有符合条件的 PI，换个筛选条件试试',
-                loading,
-              ),
+              emptyText:
+                scopeEmpty ??
+                tableEmpty('没有符合条件的 PI，换个筛选条件试试', loading),
             }}
             pagination={{
               ...PAGER_STYLE,

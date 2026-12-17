@@ -15,6 +15,11 @@ import {
   PageHeader,
   QuickFilters,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import {
   actionsColumnHidden,
@@ -24,7 +29,7 @@ import {
 import { fillWidth, personColumn } from '@/components/TableColumns';
 import { TagList } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
-import { useUserOptions } from '@/pages/sales/orders/dialogs';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
@@ -105,7 +110,7 @@ const QUICK_OVERDUE = 'overdue';
 
 const PurchaseOrderList: React.FC = () => {
   const { palette } = useAppTheme();
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE', true);
   const [form] = Form.useForm<Filters>();
   // 下单日期默认最近 3 个月，清空日期看全部
   const [defaults] = useState<Filters>(() => ({ range: recentRange() }));
@@ -119,6 +124,8 @@ const PurchaseOrderList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('purchase-orders', 'PURCHASE');
+  const { mine, countAll } = scope;
   /** 用户点表头选的排序；没点过（undefined）时按视图默认：「逾期未发」按预计发货，其余按更新时间 */
   const [userSort, setSort] = useState<Sort>();
   const sort =
@@ -158,7 +165,10 @@ const PurchaseOrderList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await poApi.page(q);
+      const res = await poApi.page(q, mine);
+      await countAll(res.total, () =>
+        poApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
@@ -166,7 +176,7 @@ const PurchaseOrderList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sortField, sortOrder]);
+  }, [filters, page, pageSize, sortField, sortOrder, mine, countAll]);
 
   useEffect(() => {
     load();
@@ -178,12 +188,19 @@ const PurchaseOrderList: React.FC = () => {
 
   useEffect(() => {
     poApi
-      .stats()
+      .stats(mine)
       .then(setStats)
       .catch(() => setStats(undefined));
-  }, []);
+  }, [mine]);
 
   const sortOf = (field: string) => (sort.field === field ? sort.order : null);
+  /** 切换「我的 / 全部」：「我的」里没有采购员筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('purchaserId', undefined);
+    setFilters((f) => ({ ...f, purchaserId: undefined }));
+    setPage(1);
+  };
+
   const noFilter =
     !filters.keyword &&
     !filters.status &&
@@ -194,6 +211,15 @@ const PurchaseOrderList: React.FC = () => {
     !filters.purchaserId &&
     !filters.stockType &&
     !filters.range;
+
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '采购订单',
+    unit: '张',
+    noFilter,
+    onSwitch: onScopeSwitch,
+  });
 
   const columns: TableColumnsType<PoListItem> = [
     {
@@ -320,7 +346,14 @@ const PurchaseOrderList: React.FC = () => {
       width: 160,
       render: (_, r) => <PoSourceCell row={r} />,
     },
-    personColumn({ title: '采购员', dataIndex: 'purchaserName' }),
+    ...(mine
+      ? []
+      : [
+          personColumn<PoListItem>({
+            title: '采购员',
+            dataIndex: 'purchaserName',
+          }),
+        ]),
     ...auditColumns<PoListItem>(),
     {
       // 单号已能进详情，操作列不再放「查看」；放工作队列的主动作「登记发货」（用户决定 4，UI-139 C9）。
@@ -421,6 +454,7 @@ const PurchaseOrderList: React.FC = () => {
       {/* 列表指标只走 PageHeader 的 summary（UI-139 C15），数据未到时显示「—」；本月指标不随下单日期筛选变，标题写明「本月」 */}
       <PageHeader
         help={HELP.page}
+        extra={<ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />}
         summary={[
           {
             key: 'ordered',
@@ -496,9 +530,10 @@ const PurchaseOrderList: React.FC = () => {
                   />
                 </Form.Item>
               </FilterField>
-              {select('purchaserId', '采购员', users, {
-                showSearch: { optionFilterProp: 'label' },
-              })}
+              {!mine &&
+                select('purchaserId', '采购员', users, {
+                  showSearch: { optionFilterProp: 'label' },
+                })}
               {select('stockType', '现货 / 期货', [
                 { value: 1, label: '现货' },
                 { value: 2, label: '期货' },
@@ -551,7 +586,7 @@ const PurchaseOrderList: React.FC = () => {
 
       {error ? (
         <ErrorHint message={error} onRetry={load} />
-      ) : !loading && rows.length === 0 && noFilter ? (
+      ) : !loading && rows.length === 0 && noFilter && !scopeEmpty ? (
         <MainCard>
           <EmptyHint
             title="还没有采购订单"
@@ -609,10 +644,9 @@ const PurchaseOrderList: React.FC = () => {
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             onChange={onTableChange}
             locale={{
-              emptyText: tableEmpty(
-                '没有符合条件的采购订单，换个筛选条件试试',
-                loading,
-              ),
+              emptyText:
+                scopeEmpty ??
+                tableEmpty('没有符合条件的采购订单，换个筛选条件试试', loading),
             }}
             pagination={{
               ...PAGER_STYLE,

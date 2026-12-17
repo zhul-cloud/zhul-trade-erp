@@ -22,6 +22,8 @@ import com.zhul.erp.modules.product.support.CountryCatalog;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.DepartmentMapper;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
+import com.zhul.erp.modules.system.support.DutyUsers;
+import com.zhul.erp.modules.system.support.UserDuty;
 import com.zhul.erp.modules.system.service.BusinessUnitService;
 import com.zhul.erp.modules.system.service.DictItemService;
 import com.zhul.erp.modules.system.service.LogService;
@@ -73,6 +75,7 @@ class CustomerServiceImplTest {
     @Mock private DataScopeResolver dataScopeResolver;
     @Mock private CountryCatalog countryCatalog;
     @Mock private UserBasicMapper userBasicMapper;
+    @Mock private DutyUsers dutyUsers;
     @Mock private DepartmentMapper departmentMapper;
     @Mock private LogService logService;
     @Mock private DictItemService dictItemService;
@@ -98,7 +101,7 @@ class CustomerServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new CustomerServiceImpl(customerMapper, new CustomerPartySync(partyMapper), dataScopeResolver,
+        service = new CustomerServiceImpl(customerMapper, dutyUsers, new CustomerPartySync(partyMapper), dataScopeResolver,
                 countryCatalog, userBasicMapper, departmentMapper, logService, dictItemService, businessUnitService,
                 org.mockito.Mockito.mock(com.zhul.erp.modules.masterdata.customerprofile.support.PrimaryContactSync.class),
                 org.mockito.Mockito.mock(com.zhul.erp.modules.crm.followup.support.FollowupSync.class),
@@ -465,9 +468,10 @@ class CustomerServiceImplTest {
 
     @Test
     void assignableOwners_selfScopeReturnsScopeType() {
+        when(dutyUsers.ids(UserDuty.SALES, false)).thenReturn(Set.of((int) SELF));
         when(userBasicMapper.selectList(any())).thenReturn(List.of(user(SELF, "张伟")));
 
-        AssignableOwnersVO vo = service.assignableOwners();
+        AssignableOwnersVO vo = service.assignableOwners(false);
 
         assertThat(vo.getScope()).isEqualTo("SELF");
         assertThat(vo.getOwners()).extracting(AssignableOwnersVO.OwnerOptionVO::getName).containsExactly("张伟");

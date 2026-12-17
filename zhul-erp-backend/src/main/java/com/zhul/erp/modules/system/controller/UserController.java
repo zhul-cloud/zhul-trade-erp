@@ -9,6 +9,7 @@ import com.zhul.erp.modules.system.dto.UserOptionVO;
 import com.zhul.erp.modules.system.dto.UserPageQuery;
 import com.zhul.erp.modules.system.dto.UserStatsVO;
 import com.zhul.erp.modules.system.dto.UserVO;
+import com.zhul.erp.modules.system.support.UserDuty;
 import com.zhul.erp.modules.system.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -50,8 +51,10 @@ public class UserController {
     @GetMapping("/options")
     public Result<List<UserOptionVO>> options(@RequestParam(required = false) String name,
                                               @RequestParam(required = false) Integer status,
-                                              @RequestParam(required = false) Integer limit) {
-        return Result.ok(userService.listUserOptions(name, status, limit));
+                                              @RequestParam(required = false) Integer limit,
+                                              @RequestParam(required = false) UserDuty duty,
+                                              @RequestParam(defaultValue = "false") boolean history) {
+        return Result.ok(userService.listUserOptions(name, status, limit, duty, history));
     }
 
     @Operation(summary = "登录账号换姓名（列表的创建人、更新人显示姓名用，登录即可用，只返回账号与姓名）")

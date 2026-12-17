@@ -116,8 +116,8 @@ public class CustomerController {
 
     /** 当前用户可指定 / 转移给的负责人及其数据范围类型 */
     @GetMapping("/assignable-owners")
-    public Result<AssignableOwnersVO> assignableOwners() {
-        return Result.ok(customerService.assignableOwners());
+    public Result<AssignableOwnersVO> assignableOwners(@RequestParam(defaultValue = "false") boolean history) {
+        return Result.ok(customerService.assignableOwners(history));
     }
 
     @PostMapping("/transfer")

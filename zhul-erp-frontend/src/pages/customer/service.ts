@@ -1,5 +1,6 @@
 import { request } from '@umijs/max';
 import { readableRequestMessage } from '@/utils/bizMessage';
+import { scopedUrl } from '@/utils/listScope';
 
 export interface CustomerListItem {
   id: number;
@@ -213,9 +214,12 @@ const quiet = { skipErrorHandler: true } as const;
 const BASE = '/api/v1/masterdata/customers';
 
 export const customerApi = {
-  page: (params: CustomerQuery & { page: number; pageSize: number }) =>
+  page: (
+    params: CustomerQuery & { page: number; pageSize: number },
+    mine?: boolean,
+  ) =>
     request<{ data: { records: CustomerListItem[]; total: number } }>(
-      `${BASE}/page`,
+      scopedUrl(`${BASE}/page`, mine),
       {
         method: 'GET',
         params,
@@ -286,22 +290,25 @@ export const customerApi = {
 
   /** 列表上方的「全部 / 已建档 / 待完善」数量（按数据范围，不带其他筛选） */
   /** 按列表当前的筛选条件统计（建档状态本身不影响数量） */
-  profileCounts: (params: CustomerQuery) =>
+  profileCounts: (params: CustomerQuery, mine?: boolean) =>
     request<{ data: { all: number; done: number; pending: number } }>(
-      `${BASE}/profile-counts`,
+      scopedUrl(`${BASE}/profile-counts`, mine),
       { method: 'GET', params, ...quiet },
     ).then((r) => r.data),
 
-  assignableOwners: () =>
+  /** history：列表筛选用，另外带上名下已有单据的人 */
+  assignableOwners: (history = false) =>
     request<{ data: AssignableOwners }>(`${BASE}/assignable-owners`, {
       method: 'GET',
+      params: { history },
     }).then((r) => r.data),
 
   /** 导出当前筛选结果为 xlsx 并触发下载 */
   async export(
     params: CustomerQuery,
+    mine?: boolean,
   ): Promise<{ ok: true } | { ok: false; message: string }> {
-    const res = await request(`${BASE}/export`, {
+    const res = await request(scopedUrl(`${BASE}/export`, mine), {
       method: 'GET',
       params,
       responseType: 'blob',

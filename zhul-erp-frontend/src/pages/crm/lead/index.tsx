@@ -179,7 +179,7 @@ const LeadPage: React.FC = () => {
   }, [loadAround]);
   useEffect(() => {
     if (!canAssign) return;
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )

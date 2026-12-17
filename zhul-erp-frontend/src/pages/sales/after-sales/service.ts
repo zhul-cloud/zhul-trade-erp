@@ -33,7 +33,7 @@ export const TH_STATUS_TONE: Record<number, Tone> = {
 };
 /** 退款申请：0-待验收、1-待审批、2-待财务处理、3-已执行、4-已驳回、5-已撤回 */
 export const RQ_STATUS_TONE: Record<number, Tone> = {
-  0: 'violet',
+  0: 'indigo',
   1: 'accent',
   2: 'orange',
   3: 'green',
@@ -68,6 +68,7 @@ export type Tone =
   | 'cyan'
   | 'accent'
   | 'violet'
+  | 'indigo'
   | 'orange'
   | 'green'
   | 'red'
@@ -83,7 +84,7 @@ export const LEVEL_TONE: Record<string, Tone> = {
 };
 export const AS_STATUS_TONE: Record<number, Tone> = {
   1: 'accent',
-  2: 'violet',
+  2: 'indigo',
   3: 'green',
   4: 'mute',
 };

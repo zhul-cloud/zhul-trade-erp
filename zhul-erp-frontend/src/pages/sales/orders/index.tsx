@@ -28,6 +28,11 @@ import {
   PageHeader,
   QuickFilters,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
@@ -39,6 +44,7 @@ import {
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
 import { CURRENCIES } from '@/pages/quotation/components';
+import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
@@ -68,7 +74,6 @@ import {
   NewOrderDrawer,
   ReorderPickModal,
   STOCK,
-  useUserOptions,
 } from './dialogs';
 import {
   GoodsBar,
@@ -118,7 +123,7 @@ const MORE_KEYS = [
 /** 帮助文字：help-texts.md「销售订单列表」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
   keyword:
-    '可搜：订单编号、PI 编号（不带前缀也能搜到）、客户名称或简称、型号。包含匹配，整段文字一起匹配',
+    '可搜：订单编号、PI 编号（不带前缀也能搜到）、客户名称或简称、主要联系人、型号。包含匹配，整段文字一起匹配',
   salesDate: '默认最近 3 个月，清空后看全部',
   profit: '毛利 = 收入（毛额 × 结汇汇率）− 实际成本',
   receipt: '收款进度 = 已到账（毛额）÷ 合计',
@@ -165,6 +170,8 @@ const OrderList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(initial);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('sales-orders', 'SALES');
+  const { mine, countAll } = scope;
   const [sort, setSort] = useState<{
     field?: string;
     order?: 'ascend' | 'descend';
@@ -183,7 +190,7 @@ const OrderList: React.FC = () => {
   const [viewing, setViewing] = useState<OrderListItem>();
   const canFromPi = !!access.salesPi;
   const canManual = !!access['sales:order:create'];
-  const users = useUserOptions();
+  const users = useDutyUsers('PURCHASE', true);
   const [bu] = useBusinessUnits();
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
 
@@ -214,7 +221,10 @@ const OrderList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await orderApi.page(q);
+      const res = await orderApi.page(q, mine);
+      await countAll(res.total, () =>
+        orderApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
@@ -222,7 +232,7 @@ const OrderList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sort]);
+  }, [filters, page, pageSize, sort, mine, countAll]);
 
   useEffect(() => {
     load();
@@ -234,15 +244,25 @@ const OrderList: React.FC = () => {
 
   useEffect(() => {
     orderApi
-      .stats()
+      .stats(mine)
       .then(setStats)
       .catch(() => setStats(undefined));
-    getUserOptions()
+  }, [mine]);
+
+  useEffect(() => {
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )
       .catch(() => setOwners([]));
   }, []);
+
+  /** 切换「我的 / 全部」：「我的」里没有业务员筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('ownerId', undefined);
+    setFilters((f) => ({ ...f, ownerId: undefined }));
+    setPage(1);
+  };
 
   const noFilter =
     !filters.keyword &&
@@ -257,6 +277,15 @@ const OrderList: React.FC = () => {
     !filters.source &&
     !filters.lossOnly &&
     !filters.range;
+
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '销售订单',
+    unit: '张',
+    noFilter,
+    onSwitch: onScopeSwitch,
+  });
 
   const sub = (text: React.ReactNode, color: string = palette.mute) => (
     <div style={{ fontSize: 12, color }}>{text}</div>
@@ -557,7 +586,14 @@ const OrderList: React.FC = () => {
         <SourceNos refs={orderSourceRefs(r)} empty="手动创建" />
       ),
     },
-    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
+    ...(mine
+      ? []
+      : [
+          personColumn<OrderListItem>({
+            title: '业务员',
+            dataIndex: 'ownerName',
+          }),
+        ]),
     ...auditColumns<OrderListItem>(),
     {
       title: '操作',
@@ -674,15 +710,18 @@ const OrderList: React.FC = () => {
           },
         ]}
         extra={
-          (canFromPi || canManual) && (
-            <Button
-              type="primary"
-              icon={<Plus size={18} />}
-              onClick={() => setNewOpen(true)}
-            >
-              新建销售订单
-            </Button>
-          )
+          <>
+            <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />
+            {(canFromPi || canManual) && (
+              <Button
+                type="primary"
+                icon={<Plus size={18} />}
+                onClick={() => setNewOpen(true)}
+              >
+                新建销售订单
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -692,7 +731,11 @@ const OrderList: React.FC = () => {
           onSearch={search}
           onReset={() => {
             form.resetFields();
-            applyFilters(initial());
+            // 地址里带着业务员进来的，切到「我的」后重置不再带回
+            applyFilters({
+              ...initial(),
+              ...(mine ? { ownerId: undefined } : {}),
+            });
           }}
           moreCount={moreCount}
           more={
@@ -724,9 +767,10 @@ const OrderList: React.FC = () => {
                 '币种',
                 CURRENCIES.map((c) => ({ value: c, label: c })),
               )}
-              {select('ownerId', '业务员', owners, {
-                showSearch: { optionFilterProp: 'label' },
-              })}
+              {!mine &&
+                select('ownerId', '业务员', owners, {
+                  showSearch: { optionFilterProp: 'label' },
+                })}
               {bu.enabled &&
                 select(
                   'businessUnitId',
@@ -744,7 +788,7 @@ const OrderList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="订单编号、客户、型号"
+                placeholder="编号、客户/联系人、型号"
                 aria-label="关键词"
                 onPressEnter={search}
               />
@@ -784,7 +828,7 @@ const OrderList: React.FC = () => {
 
       {error ? (
         <ErrorHint message={error} onRetry={load} />
-      ) : !loading && rows.length === 0 && noFilter ? (
+      ) : !loading && rows.length === 0 && noFilter && !scopeEmpty ? (
         <MainCard>
           <EmptyHint
             title="还没有销售订单"
@@ -820,10 +864,9 @@ const OrderList: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(cols.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '没有符合条件的订单，换个筛选条件试试',
-                loading,
-              ),
+              emptyText:
+                scopeEmpty ??
+                tableEmpty('没有符合条件的订单，换个筛选条件试试', loading),
             }}
             onChange={(_, __, sorter, extra) => {
               // 翻页也会触发 onChange：只处理排序，否则会把页码重置回 1

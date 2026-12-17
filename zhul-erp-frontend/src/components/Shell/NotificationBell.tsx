@@ -46,7 +46,7 @@ const nodeStyle = (node: string, p: Palette, mode: ThemeMode) => {
       bg: p.infoSoft,
     };
   }
-  if (node.startsWith('RECEIPT')) {
+  if (node.startsWith('RECEIPT') || node === 'PAYABLE_DUE') {
     return { icon: <Wallet size="1em" />, color: p.orange, bg: p.orangeSoft };
   }
   if (node === 'DISCREPANCY' || node === 'CUSTOMER_DOC_FAILED') {

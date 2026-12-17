@@ -121,7 +121,7 @@ const FollowupPage: React.FC = () => {
 
   useEffect(() => {
     if (!canTeam) return;
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(
           res.map((u) => ({

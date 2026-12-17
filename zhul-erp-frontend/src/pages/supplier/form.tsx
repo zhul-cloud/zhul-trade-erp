@@ -157,7 +157,7 @@ const toPayload = (v: FormState): SupplierFormValues => ({
   attachments: toAttachmentPayload(v.attachments),
 });
 
-/** 所属采购员：本公司启用的用户；已停用的原值保留并标出（openspec supplier-purchaser） */
+/** 所属采购员：本公司能下采购单的人；已停用的原值保留并标出（openspec supplier-purchaser） */
 const PurchaserSelect: React.FC<{
   record?: SupplierItem | null;
   value?: number;
@@ -165,7 +165,7 @@ const PurchaserSelect: React.FC<{
 }> = ({ record, value, onChange }) => {
   const [users, setUsers] = useState<UserOption[]>([]);
   useEffect(() => {
-    getUserOptions({ status: 1 })
+    getUserOptions({ status: 1, duty: 'PURCHASE' })
       .then(setUsers)
       .catch(() => setUsers([]));
   }, []);

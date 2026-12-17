@@ -3,6 +3,7 @@ import type { ActualModelResult } from '@/components/DocFields/ActualModel';
 import type { DocNotes } from '@/components/DocFiles';
 import type { ModelRow } from '@/pages/inquiry/customer-inquiry/ModelCells';
 import type { Attachment } from '@/pages/warehouse/service';
+import { scopedUrl } from '@/utils/listScope';
 import type { Tier } from './strategy';
 import { type TextOptions, textQuery } from './textOptions';
 
@@ -437,13 +438,14 @@ export const quotationApi = {
   strategyTiers: () => get<Tier[]>(`${QT}/strategy-tiers`),
   saveStrategyTiers: (tiers: Tier[]) =>
     send<Tier[]>('PUT', `${QT}/strategy-tiers`, { tiers }),
-  page: (q: QuotationQuery) =>
+  page: (q: QuotationQuery, mine?: boolean) =>
     send<{ total: number; records: QuotationListItem[] }>(
       'POST',
-      `${QT}/page`,
+      scopedUrl(`${QT}/page`, mine),
       q,
     ),
-  stats: () => get<QuotationStats>(`${QT}/stats`),
+  stats: (mine?: boolean) =>
+    get<QuotationStats>(scopedUrl(`${QT}/stats`, mine)),
   byInquiry: (inquiryId: number) =>
     get<QuotationListItem[]>(`${QT}/by-inquiry/${inquiryId}`),
   /** version 不传时为修改中的版本，没有时为当前版本 */

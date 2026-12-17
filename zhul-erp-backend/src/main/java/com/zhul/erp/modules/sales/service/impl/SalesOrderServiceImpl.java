@@ -1951,6 +1951,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 .orderByAsc(SalesOrderItemDO::getLineNo));
         Iterator<DocItemProducts.Info> products = docItemProducts.resolve(items.stream()
                 .map(i -> new DocItemProducts.Line(i.getProductId(), i.getInquiryItemId(), i.getBrand(), i.getModel())).toList()).iterator();
+        Map<Long, String> purchasers = lookups.userNames(items.stream().map(SalesOrderItemDO::getPurchaserId).filter(Objects::nonNull).toList());
         List<com.zhul.erp.modules.sales.dto.ReorderDraftVO.Line> lines = new ArrayList<>(items.size());
         for (SalesOrderItemDO i : items) {
             DocItemProducts.Info info = products.next();
@@ -1968,6 +1969,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             l.setUnitPrice(i.getUnitPrice());
             l.setCostPrice(i.getCostPrice());
             l.setPurchaserId(i.getPurchaserId());
+            l.setPurchaserName(purchasers.get(i.getPurchaserId()));
             l.setStockType(i.getStockType());
             lines.add(l);
         }
@@ -2474,7 +2476,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             List<Long> customerIds = customerMapper.selectList(new LambdaQueryWrapper<CustomerDO>()
                             .select(CustomerDO::getId)
                             .eq(CustomerDO::getTenantId, tenant)
-                            .and(x -> x.like(CustomerDO::getName, kw).or().like(CustomerDO::getShortName, kw))
+                            .and(x -> x.like(CustomerDO::getName, kw).or().like(CustomerDO::getShortName, kw)
+                                    .or().like(CustomerDO::getContactName, kw).or().like(CustomerDO::getContactNameCn, kw))
                             .last("LIMIT " + KEYWORD_LIMIT))
                     .stream().map(CustomerDO::getId).toList();
             // PI 编号按包含匹配：客户水单上写的不带前缀的编号也能找到

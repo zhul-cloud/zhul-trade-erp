@@ -30,6 +30,11 @@ import {
   PageHeader,
   QuickFilters,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -192,6 +197,8 @@ const CustomerInquiryPage: React.FC = () => {
   const [todayOnly, setTodayOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('customer-inquiry', 'SALES');
+  const { mine, countAll } = scope;
   const [sort, setSort] = useState<Sort>({});
   const { levelOptions } = useLevels();
   const [rows, setRows] = useState<CustomerInquiry[]>([]);
@@ -229,11 +236,11 @@ const CustomerInquiryPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await inquiryApi.page({
-        ...toQuery(filters, urgentOnly, timeoutOnly, sort, todayOnly),
-        page,
-        pageSize,
-      });
+      const q = toQuery(filters, urgentOnly, timeoutOnly, sort, todayOnly);
+      const res = await inquiryApi.page({ ...q, page, pageSize }, mine);
+      await countAll(res.total, () =>
+        inquiryApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
@@ -241,14 +248,24 @@ const CustomerInquiryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, urgentOnly, timeoutOnly, todayOnly, sort, page, pageSize]);
+  }, [
+    filters,
+    urgentOnly,
+    timeoutOnly,
+    todayOnly,
+    sort,
+    page,
+    pageSize,
+    mine,
+    countAll,
+  ]);
 
   // 统计跟当前筛选条件走；状态、只看超时由各卡片自己定，否则点了一张卡片其余都变 0
   const loadStats = useCallback(async () => {
     const base = toQuery({ ...filters, status: undefined }, urgentOnly, false);
     const count = (q: InquiryQuery) =>
       inquiryApi
-        .page({ ...base, ...q, page: 1, pageSize: 1 })
+        .page({ ...base, ...q, page: 1, pageSize: 1 }, mine)
         .then((r) => r.total);
     const today = dayjs().format('YYYY-MM-DD');
     try {
@@ -268,7 +285,7 @@ const CustomerInquiryPage: React.FC = () => {
     } catch {
       setStats(null);
     }
-  }, [filters, urgentOnly]);
+  }, [filters, urgentOnly, mine]);
 
   useEffect(() => {
     load();
@@ -283,7 +300,7 @@ const CustomerInquiryPage: React.FC = () => {
   }, [loadStats]);
 
   useEffect(() => {
-    getUserOptions()
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) => {
         setOwners(res.map((u) => ({ value: u.id, label: u.name })));
       })
@@ -310,6 +327,13 @@ const CustomerInquiryPage: React.FC = () => {
     setPresetCustomer(undefined);
     setPresetContent(undefined);
     setNewOpen(true);
+  };
+
+  /** 切换「我的 / 全部」：「我的」里没有负责人筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('ownerId', undefined);
+    setFilters((f) => ({ ...f, ownerId: undefined }));
+    setPage(1);
   };
 
   const applyFilters = () => {
@@ -546,12 +570,16 @@ const CustomerInquiryPage: React.FC = () => {
         <span style={{ whiteSpace: 'nowrap' }}>{sourceLabel(v)}</span>
       ),
     },
-    {
-      title: '负责人',
-      dataIndex: 'ownerName',
-      width: 110,
-      render: (v) => ellipsisRender(v || '—'),
-    },
+    ...(mine
+      ? []
+      : [
+          {
+            title: '负责人',
+            dataIndex: 'ownerName',
+            width: 110,
+            render: (v?: string) => ellipsisRender(v || '—'),
+          },
+        ]),
     ...auditColumns<CustomerInquiry>(),
     {
       title: '操作',
@@ -667,6 +695,15 @@ const CustomerInquiryPage: React.FC = () => {
     !timeoutOnly &&
     !todayOnly;
 
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '询盘',
+    unit: '张',
+    noFilter,
+    onSwitch: onScopeSwitch,
+  });
+
   /** 搜索条件里的下拉：标签在上，读屏名称与标签相同 */
   const select = (
     name: keyof Filters,
@@ -707,9 +744,12 @@ const CustomerInquiryPage: React.FC = () => {
     <div>
       <PageHeader
         extra={
-          <Button type="primary" icon={<Plus size={18} />} onClick={openNew}>
-            新建询盘单
-          </Button>
+          <>
+            <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />
+            <Button type="primary" icon={<Plus size={18} />} onClick={openNew}>
+              新建询盘单
+            </Button>
+          </>
         }
       />
 
@@ -739,9 +779,10 @@ const CustomerInquiryPage: React.FC = () => {
             <>
               {select('level', '询盘等级', levelOptions)}
               {select('source', '来源', sourceOptions)}
-              {select('ownerId', '负责人', owners, {
-                showSearch: { optionFilterProp: 'label' },
-              })}
+              {!mine &&
+                select('ownerId', '负责人', owners, {
+                  showSearch: { optionFilterProp: 'label' },
+                })}
               {select('customerType', '新老客户', [
                 { value: 1, label: '新客户' },
                 { value: 2, label: '老客户' },
@@ -801,7 +842,7 @@ const CustomerInquiryPage: React.FC = () => {
 
       {error ? (
         <ErrorHint message={error} onRetry={load} />
-      ) : !loading && rows.length === 0 && noFilter ? (
+      ) : !loading && rows.length === 0 && noFilter && !scopeEmpty ? (
         <MainCard>
           <EmptyHint
             title="还没有询盘单"
@@ -860,12 +901,14 @@ const CustomerInquiryPage: React.FC = () => {
               setPage(1);
             }}
             locale={{
-              emptyText: tableEmpty(
-                filters.keyword
-                  ? `没有符合条件的询盘，没有找到「${filters.keyword}」，换个关键词或清空筛选再看`
-                  : '没有符合条件的询盘，换个条件或清空筛选再看',
-                loading,
-              ),
+              emptyText:
+                scopeEmpty ??
+                tableEmpty(
+                  filters.keyword
+                    ? `没有符合条件的询盘，没有找到「${filters.keyword}」，换个关键词或清空筛选再看`
+                    : '没有符合条件的询盘，换个条件或清空筛选再看',
+                  loading,
+                ),
             }}
             pagination={{
               ...PAGER_STYLE,

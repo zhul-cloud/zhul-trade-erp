@@ -268,7 +268,7 @@ public class NotificationService {
         vo.setNode(d.getNodeCode());
         vo.setNodeName(node == null ? d.getNodeCode() : node.label());
         vo.setKind(d.getKind() == NotificationNode.Kind.TODO.code() ? "TODO" : "INFO");
-        vo.setTitle(node == null ? d.getBizNo() : node.title(d.getBizNo(), d.getItemCount()));
+        vo.setTitle(node == null ? d.getBizNo() : node.title(d.getBizNo(), d.getItemCount(), d.getUrgent() == 1));
         vo.setContent(d.getContent());
         vo.setBizNo(d.getBizNo());
         vo.setLink(d.getLink());

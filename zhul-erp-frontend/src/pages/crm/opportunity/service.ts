@@ -2,6 +2,7 @@ import { request } from '@umijs/max';
 import type { StatusCounts } from '@/components/FilterInputs';
 import { readableRequestMessage } from '@/utils/bizMessage';
 import { downloadFile, fileUrl } from '@/utils/fileLink';
+import { scopedUrl } from '@/utils/listScope';
 
 export interface OpportunityStage {
   code: string;
@@ -248,14 +249,18 @@ export const opportunityApi = {
     }
     return stageCache;
   },
-  page: (params: OpportunityQuery & { page: number; pageSize: number }) =>
+  page: (
+    params: OpportunityQuery & { page: number; pageSize: number },
+    mine?: boolean,
+  ) =>
     get<{
       records: OpportunityItem[];
       total: number;
       /** 各阶段的条数（阶段编码 → 条数），按除阶段外的同一组条件计（UI-139 第 7 批） */
       statusCounts?: StatusCounts;
-    }>(`${BASE}/page`, params),
-  summary: () => get<OpportunitySummary>(`${BASE}/summary`),
+    }>(scopedUrl(`${BASE}/page`, mine), params),
+  summary: (mine?: boolean) =>
+    get<OpportunitySummary>(scopedUrl(`${BASE}/summary`, mine)),
   stats: (from: string, to: string, groupBy: string) =>
     get<OpportunityStats>(`${BASE}/stats`, { from, to, groupBy }),
   /** 渠道投入产出（按年） */

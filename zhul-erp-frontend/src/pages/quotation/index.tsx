@@ -33,6 +33,11 @@ import {
   MainCard,
   PageHeader,
 } from '@/components/ListLayout';
+import {
+  ListScopeSwitch,
+  mineEmpty,
+  useListScope,
+} from '@/components/ListScope';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { fillWidth, personColumn } from '@/components/TableColumns';
@@ -82,7 +87,7 @@ interface Filters {
 /** 帮助文字：help-texts.md「报价管理列表」，关键词范围以 search-scope.md 为准，统计口径取自 QuotationServiceImpl.stats() */
 export const HELP = {
   keyword:
-    '可搜：报价单编号、客户名称或简称、型号（只搜当前版本）。包含匹配，整段文字一起匹配',
+    '可搜：报价单编号、客户名称或简称、主要联系人、型号（只搜当前版本）。包含匹配，整段文字一起匹配',
   created: '默认最近 3 个月，清空后看全部',
   monthWon:
     '本月成交或部分成交的报价单（按成交时间）；成交金额、净利润按人民币合计',
@@ -99,6 +104,8 @@ const QuotationList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(defaults);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
+  const scope = useListScope('quotation', 'SALES');
+  const { mine, countAll } = scope;
   const [rows, setRows] = useState<QuotationListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -134,7 +141,10 @@ const QuotationList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await quotationApi.page(q);
+      const res = await quotationApi.page(q, mine);
+      await countAll(res.total, () =>
+        quotationApi.page({ ...q, page: 1, pageSize: 1 }),
+      );
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
@@ -142,7 +152,7 @@ const QuotationList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sort]);
+  }, [filters, page, pageSize, sort, mine, countAll]);
 
   useEffect(() => {
     load();
@@ -154,10 +164,13 @@ const QuotationList: React.FC = () => {
 
   useEffect(() => {
     quotationApi
-      .stats()
+      .stats(mine)
       .then(setStats)
       .catch(() => setStats(undefined));
-    getUserOptions()
+  }, [mine]);
+
+  useEffect(() => {
+    getUserOptions({ duty: 'SALES', history: true })
       .then((res) =>
         setOwners(res.map((u) => ({ value: u.id, label: u.name }))),
       )
@@ -180,12 +193,28 @@ const QuotationList: React.FC = () => {
     }
   };
 
+  /** 切换「我的 / 全部」：「我的」里没有业务员筛选，一并清掉 */
+  const onScopeSwitch = () => {
+    form.setFieldValue('ownerId', undefined);
+    setFilters((f) => ({ ...f, ownerId: undefined }));
+    setPage(1);
+  };
+
   const noFilter =
     !filters.keyword &&
     !filters.status &&
     !filters.currencyCode &&
     !filters.ownerId &&
     !filters.range;
+
+  const scopeEmpty = mineEmpty({
+    scope,
+    loading,
+    noun: '报价单',
+    unit: '张',
+    noFilter,
+    onSwitch: onScopeSwitch,
+  });
 
   const sub = (text: React.ReactNode) => (
     <div style={{ fontSize: 12, color: palette.mute }}>{text}</div>
@@ -330,7 +359,14 @@ const QuotationList: React.FC = () => {
         />
       ),
     },
-    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
+    ...(mine
+      ? []
+      : [
+          personColumn<QuotationListItem>({
+            title: '业务员',
+            dataIndex: 'ownerName',
+          }),
+        ]),
     ...auditColumns<QuotationListItem>(),
     {
       title: '操作',
@@ -431,6 +467,7 @@ const QuotationList: React.FC = () => {
         ]}
         extra={
           <>
+            <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />
             <Button
               type="text"
               icon={<SlidersHorizontal size={16} />}
@@ -471,9 +508,10 @@ const QuotationList: React.FC = () => {
                 '币种',
                 CURRENCIES.map((c) => ({ value: c, label: c })),
               )}
-              {select('ownerId', '业务员', owners, {
-                showSearch: { optionFilterProp: 'label' },
-              })}
+              {!mine &&
+                select('ownerId', '业务员', owners, {
+                  showSearch: { optionFilterProp: 'label' },
+                })}
             </>
           }
         >
@@ -482,7 +520,7 @@ const QuotationList: React.FC = () => {
               <Input
                 allowClear
                 prefix={<Search size={16} />}
-                placeholder="报价单编号、客户、型号"
+                placeholder="编号、客户/联系人、型号"
                 aria-label="关键词"
                 onPressEnter={searchNow}
               />
@@ -517,7 +555,7 @@ const QuotationList: React.FC = () => {
 
       {error ? (
         <ErrorHint message={error} onRetry={load} />
-      ) : !loading && rows.length === 0 && noFilter ? (
+      ) : !loading && rows.length === 0 && noFilter && !scopeEmpty ? (
         <MainCard>
           <EmptyHint
             title="还没有报价单"
@@ -549,10 +587,9 @@ const QuotationList: React.FC = () => {
             loading={loading}
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
-              emptyText: tableEmpty(
-                '没有符合条件的报价单，换个筛选条件试试',
-                loading,
-              ),
+              emptyText:
+                scopeEmpty ??
+                tableEmpty('没有符合条件的报价单，换个筛选条件试试', loading),
             }}
             pagination={{
               ...PAGER_STYLE,

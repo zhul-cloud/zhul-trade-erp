@@ -74,7 +74,7 @@ public interface CustomerService {
 
     void transfer(CustomerTransferRequest req);
 
-    AssignableOwnersVO assignableOwners();
+    AssignableOwnersVO assignableOwners(boolean history);
 
     Workbook export(CustomerPageQuery query);
 

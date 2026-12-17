@@ -1,6 +1,8 @@
 package com.zhul.erp.modules.auth.controller;
 
 import com.zhul.erp.common.result.Result;
+import com.zhul.erp.framework.security.DataScope;
+import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.modules.auth.dto.LoginRequest;
 import com.zhul.erp.modules.auth.dto.LoginResponse;
 import com.zhul.erp.modules.auth.dto.RefreshTokenResponse;
@@ -30,6 +32,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final MenuService menuService;
+    private final DataScopeResolver dataScopeResolver;
 
     @Operation(summary = "用户登录")
     @PostMapping("/login")
@@ -78,5 +81,13 @@ public class AuthController {
     public Result<List<String>> currentUserMenus() {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
         return Result.ok(menuService.getEffectiveMenuKeys(username));
+    }
+
+    @Operation(summary = "当前用户能否看到别人名下的数据（列表是否显示「我的 / 全部」）")
+    @GetMapping("/sees-others")
+    public Result<Boolean> seesOthers() {
+        DataScope scope = dataScopeResolver.current();
+        return Result.ok(scope.selfId() != null
+                && (scope.isAll() || scope.type() == DataScope.Type.CUSTOM && scope.ownerIds().size() > 1));
     }
 }
