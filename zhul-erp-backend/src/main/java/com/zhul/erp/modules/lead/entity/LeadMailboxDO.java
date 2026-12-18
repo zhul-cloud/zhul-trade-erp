@@ -24,7 +24,7 @@ public class LeadMailboxDO {
     /** 专用密码或授权码（AES-256-GCM 密文） */
     @ToString.Exclude
     private String passwordEnc;
-    /** 收取范围（1-全部邮件、2-只收平台通知） */
+    /** 收取范围（1-全部邮件、2-只收规则里的发件人） */
     private Integer receiveScope;
     /** 收件箱的 UIDVALIDITY；NULL 表示还没定过位置 */
     private Long uidValidity;

@@ -1,6 +1,6 @@
 {
   "name": "zhul-erp-frontend",
-  "version": "1.94.0",
+  "version": "1.95.0",
   "private": true,
   "description": "烛龙ERP — 外贸业财一体化智能中台前端",
   "scripts": {
@@ -47,6 +47,7 @@
     "clsx": "^2.1.1",
     "d3": "^7.9.0",
     "dayjs": "^1.11.20",
+    "dompurify": "^3.5.1",
     "flag-icons": "^7.6.0",
     "highlight.js": "^11.11.1",
     "lucide-react": "^1.77.0",

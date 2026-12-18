@@ -14,6 +14,7 @@ import com.zhul.erp.modules.lead.support.ImapMailClient.MailHandler;
 import com.zhul.erp.modules.lead.support.ImapMailClient.MailboxUnavailableException;
 import com.zhul.erp.modules.lead.support.ImapMailClient.Position;
 import com.zhul.erp.modules.lead.support.InboundMail;
+import com.zhul.erp.modules.lead.support.ReceiveRuleSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,7 +22,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 每分钟从启用的邮箱收一次新邮件（spec「定时收信」「收信异常提醒」）。没有登录上下文：先在平台范围查出邮箱，
@@ -71,20 +71,20 @@ public class LeadReceiveJob {
     }
 
     private MailHandler handler(LeadMailboxDO m) {
-        Set<String> platformSenders = rules.platformSenders();
+        ReceiveRuleSet ruleSet = rules.ruleSet();
         return new MailHandler() {
             @Override
             public boolean wants(String senderAddress) {
-                boolean wanted = LeadReceiveRuleService.accepts(m.getReceiveScope(), platformSenders, senderAddress);
-                if (!wanted) {
-                    rules.skipped(senderAddress);
+                ReceiveRuleSet.Decision d = ruleSet.decide(m.getReceiveScope(), senderAddress);
+                if (!d.accept()) {
+                    rules.notReceived(d, senderAddress);
                 }
-                return wanted;
+                return d.accept();
             }
 
             @Override
             public void accept(InboundMail mail) {
-                inbox.receive(m, mail);
+                inbox.receive(m, mail, ruleSet.decide(m.getReceiveScope(), mail.senderAddress()).ruleId());
             }
 
             @Override

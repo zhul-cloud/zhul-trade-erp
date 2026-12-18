@@ -10,6 +10,7 @@ import {
   Send,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -39,7 +40,7 @@ import { PATHS as SALES_PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { AttachmentWall, ReasonModal } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime, formatMoney } from '@/utils/format';
+import { formatAmount, formatMoney } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { round2 } from '../calc';
 import { PATHS } from '../components';
@@ -347,8 +348,7 @@ const PurchaseReturnDetail: React.FC = () => {
                 <SourceNos mode="inline" refs={[src]} /> ·{' '}
               </>
             )}
-            {p.ownerName ?? '—'} · {formatDateTime(p.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('负责人', p.ownerName, p.createTime)}
           </>
         }
         // 页头操作（照销售订单详情）：一个主按钮，改数量、重新打开为文字按钮，作废收进「更多」

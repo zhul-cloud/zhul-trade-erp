@@ -13,7 +13,7 @@
 
     <groupId>com.zhul</groupId>
     <artifactId>zhul-erp</artifactId>
-    <version>1.94.0</version>
+    <version>1.95.0</version>
     <name>zhul-erp</name>
     <description>烛龙ERP — 外贸业财一体化智能中台</description>
 
@@ -146,6 +146,13 @@
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-all</artifactId>
             <version>${hutool.version}</version>
+        </dependency>
+
+        <!-- jsoup，线索邮件按原格式显示前清理网页内容（白名单，去掉脚本、表单、事件） -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.21.2</version>
         </dependency>
 
         <!-- Apache POI，Excel 导出（操作日志） -->

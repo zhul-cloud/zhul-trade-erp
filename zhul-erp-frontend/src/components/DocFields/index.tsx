@@ -7,6 +7,7 @@ import EllipsisText from '@/components/EllipsisText';
 import { INCOTERMS } from '@/pages/customer/constants';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_TRADE_TERM_PLACE, useDictTexts } from '@/utils/dict';
+import { formatDateTime } from '@/utils/format';
 
 /** 改选贸易术语时带出的默认地点：DAP 为客户国家，FOB 为香港，EXW 为福州；其他术语保留原地点 */
 export const defaultPlaceOf = (
@@ -128,6 +129,16 @@ export const DictTextInput: React.FC<{
 };
 
 /**
+ * 详情页头说明行的末尾：「业务员 张三 · 2026-12-18 10:00 创建」。负责人要写明角色（业务员、采购员、负责人、收货人），
+ * 只写名字读起来像创建人（12-18 反馈）；登记人、申请人本身就是创建人的单据不用它。
+ */
+export const docByline = (
+  role: string,
+  name: string | undefined | null,
+  createTime?: string,
+) => `${role} ${name ?? '—'} · ${formatDateTime(createTime).slice(0, 16)} 创建`;
+
+/**
  * 列表的客户列：名称一行，下面一行「新 / 老客户 · 国家 / 地区 · 主联系人」（销售订单原型 A1），缺哪项不显示哪项。
  * 新 / 老客户是客户的属性，不是状态，写成文字不用标签。全站列表的客户列都用它，最多两行（D21 行高）。
  */
@@ -136,7 +147,7 @@ export const CustomerCell: React.FC<{
   country?: string;
   type?: number;
   contact?: string;
-  /** 接在第二行最后的补充，如「业务员 王五」 */
+  /** 第二行的补充，排在主联系人前面，如「业务员 王五」 */
   extra?: React.ReactNode;
   /** 客户详情地址：传了客户名就能点（表格里墨色，悬停主题色下划线，D23），不传只显示文字 */
   href?: string;
@@ -179,7 +190,7 @@ export const CustomerCell: React.FC<{
   );
 };
 
-/** 客户名下面一行：「新 / 老客户 · 国旗 国家 · 主联系人」，缺哪项不显示哪项（列表客户列、单据详情客户卡共用） */
+/** 客户名下面一行：「新 / 老客户 · 国旗 国家 · 补充 · 主联系人」，缺哪项不显示哪项（列表客户列、单据详情客户卡共用） */
 export const CustomerSubLine: React.FC<{
   country?: string;
   type?: number;
@@ -190,8 +201,9 @@ export const CustomerSubLine: React.FC<{
   const parts = [
     type ? (type === 2 ? '老客户' : '新客户') : undefined,
     country ? <CountryText key="c" value={country} /> : undefined,
-    contact,
+    // 补充（如「业务员 王五」）排在主联系人前面：窄列里从右边截断，联系人最次要（12-18 反馈）
     extra,
+    contact,
   ].filter(Boolean);
   if (parts.length === 0) return null;
   return (

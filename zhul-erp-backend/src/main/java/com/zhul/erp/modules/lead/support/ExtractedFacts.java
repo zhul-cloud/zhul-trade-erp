@@ -22,6 +22,9 @@ public final class ExtractedFacts {
 
     private static final Pattern IP = Pattern.compile("(?i)(?<![a-z])ip(?![a-z])");
 
+    /** 技能要求 150 字以内，留余量 */
+    private static final int SUMMARY_MAX = 300;
+
     private final String source;
     private final String sourceDigits;
     private final String sourceCompact;
@@ -42,6 +45,15 @@ public final class ExtractedFacts {
             case "other" -> LeadConstants.TYPE_OTHER;
             default -> LeadConstants.TYPE_UNKNOWN;
         };
+    }
+
+    /** 中文总结：不是事实字段，不核对原文，只截断；没有时为空 */
+    public static String summaryOf(JsonNode output) {
+        if (output == null) {
+            return "";
+        }
+        String s = output.path("summary").asText("").strip();
+        return s.length() > SUMMARY_MAX ? s.substring(0, SUMMARY_MAX) : s;
     }
 
     public LeadFacts clean(JsonNode output, CountryCatalog countries) {

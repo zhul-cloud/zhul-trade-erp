@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
-import { lead, mailbox } from './fixtures';
+import { lead, mailbox, rule } from './fixtures';
 import LeadPage from './index';
 import { leadApi, mailboxApi } from './service';
 
@@ -34,12 +34,19 @@ jest.mock('./service', () => ({
     disable: jest.fn(),
     create: jest.fn(),
     rules: jest.fn(),
-    savePlatformSenders: jest.fn(),
     addPlatformSender: jest.fn(),
+    createRule: jest.fn(),
+    updateRule: jest.fn(),
+    enableRule: jest.fn(),
+    disableRule: jest.fn(),
+    setBlockCompany: jest.fn(),
   },
 }));
 jest.mock('@/components/Shell/MenuCount', () => ({
   refreshMenuCount: jest.fn(),
+}));
+jest.mock('@/services/zhul/masterdata', () => ({
+  searchCustomers: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('@/services/zhul/users', () => ({
   getUserOptions: jest.fn().mockResolvedValue([]),
@@ -96,17 +103,38 @@ beforeEach(() => {
   });
   boxes.list.mockResolvedValue([mailbox()]);
   boxes.rules.mockResolvedValue({
+    blockCompany: true,
+    companyDomains: ['example.com'],
+    rules: [
+      rule({
+        id: 21,
+        matchValue: 'rfq@contoh-yard.example',
+        action: 1,
+        customerId: 50,
+        customerName: 'PT. Contoh Galangan',
+        ownerId: 8,
+        ownerName: '张伟',
+        ownerInvalid: true,
+        recentCount: 3,
+      }),
+      rule({
+        id: 22,
+        matchType: 2,
+        matchValue: 'promo.example',
+        action: 2,
+        remark: '广告',
+        recentCount: 4,
+      }),
+      rule({
+        id: 23,
+        matchValue: 'feedback@email.alibaba.com',
+        action: 3,
+        platformChannel: 1,
+      }),
+    ],
     platforms: [
-      {
-        channel: 1,
-        domain: 'alibaba.com',
-        addresses: ['feedback@email.alibaba.com'],
-      },
-      {
-        channel: 2,
-        domain: 'made-in-china.com',
-        addresses: ['en_notification@made-in-china.com'],
-      },
+      { channel: 1, name: '阿里巴巴国际站', domain: 'alibaba.com' },
+      { channel: 2, name: '中国制造网', domain: 'made-in-china.com' },
     ],
     skipped: [
       {
@@ -211,12 +239,14 @@ it('收信设置：停用要先确认，密码不回显', async () => {
     fireEvent.click(await screen.findByRole('button', { name: /收信设置/ }));
   });
   expect(await screen.findByText('info@example.com')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: /编\s?辑/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^编\s?辑$/ }));
   const password = (await screen.findByPlaceholderText(
     '已设置，不改请留空',
   )) as HTMLInputElement;
   expect(password.value).toBe('');
-  fireEvent.click(screen.getByRole('switch'));
+  fireEvent.click(
+    screen.getByRole('switch', { name: /^info@example.com 已启用/ }),
+  );
   expect(boxes.disable).not.toHaveBeenCalled();
   await act(async () => {
     fireEvent.click(await screen.findByRole('button', { name: /^停\s?用$/ }));
@@ -246,7 +276,7 @@ it('添加邮箱：须选收取范围，不替用户默认', async () => {
   });
   expect(await screen.findByText('请选择收取范围')).toBeTruthy();
   expect(boxes.create).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('radio', { name: /只收平台通知/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /只收规则里的发件人/ }));
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '保存并启用' }));
   });
@@ -258,13 +288,15 @@ it('添加邮箱：须选收取范围，不替用户默认', async () => {
   );
 });
 
-it('没收的平台邮件：点「加入」后收这个地址', async () => {
+it('没收的平台邮件：点「加为平台通知」后收这个地址', async () => {
   boxes.addPlatformSender.mockResolvedValue(undefined);
   await openSettings();
-  expect(await screen.findByText('5 封')).toBeTruthy();
+  expect(await screen.findByText(/5 封 · 最近/)).toBeTruthy();
   await act(async () => {
     fireEvent.click(
-      screen.getByRole('button', { name: '加入 news@made-in-china.com' }),
+      screen.getByRole('button', {
+        name: '加为平台通知 news@made-in-china.com',
+      }),
     );
   });
   expect(boxes.addPlatformSender).toHaveBeenCalledWith(
@@ -273,51 +305,74 @@ it('没收的平台邮件：点「加入」后收这个地址', async () => {
   expect(boxes.rules).toHaveBeenCalledTimes(2);
 });
 
-it('平台通知地址：不属于平台的不能保存，改对后统一存小写', async () => {
-  boxes.savePlatformSenders.mockResolvedValue(undefined);
+it('收件规则：列出动作、预设和近 7 天封数，预设失效时提示', async () => {
   await openSettings();
-  fireEvent.click(await screen.findByRole('button', { name: /修\s?改/ }));
-  const type = async (value: string) => {
-    // 表单里有下拉时 jsdom 按角色查会报样式选择器错误，改按标签和文字查
-    const input = await screen.findByLabelText('中国制造网');
-    await act(async () => {
-      fireEvent.change(input, { target: { value } });
-      fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
-    });
-  };
-  const submit = () =>
-    act(async () => {
-      fireEvent.click(screen.getByText(/^保\s?存$/));
-    });
-  await type('notice@example.com');
-  await submit();
+  expect(await screen.findByText('rfq@contoh-yard.example')).toBeTruthy();
+  expect(
+    screen.getByText('固定询盘来源 · 客户 PT. Contoh Galangan · 负责人 张伟'),
+  ).toBeTruthy();
+  expect(
+    screen.getByText('负责人 张伟 已停用，收到的询盘按客户负责人建议'),
+  ).toBeTruthy();
+  expect(screen.getByText('整个域名')).toBeTruthy();
+  expect(screen.getByText(/近 7 天挡掉\s*4 封/)).toBeTruthy();
+  expect(screen.getByText('平台通知 · 阿里巴巴国际站')).toBeTruthy();
+  // 按动作筛选
+  fireEvent.click(screen.getByText('不收 1'));
+  expect(screen.queryByText('rfq@contoh-yard.example')).toBeNull();
+  expect(screen.getByText('promo.example')).toBeTruthy();
+});
+
+it('收件规则：本公司的邮件开关、停用规则先确认', async () => {
+  boxes.setBlockCompany.mockResolvedValue(undefined);
+  boxes.disableRule.mockResolvedValue(undefined);
+  await openSettings();
   expect(
     await screen.findByText(
-      'notice@example.com 不是中国制造网的邮箱，地址须以 made-in-china.com 结尾',
+      'example.com 发来的不进线索；同事的个别地址可以另设为固定询盘来源',
     ),
   ).toBeTruthy();
-  expect(boxes.savePlatformSenders).not.toHaveBeenCalled();
-  const bad = screen
-    .getByText('notice@example.com')
-    .closest('.ant-select-selection-item') as Element;
   await act(async () => {
-    fireEvent.click(
-      bad.querySelector('.ant-select-selection-item-remove') as Element,
-    );
+    fireEvent.click(screen.getByRole('switch', { name: '本公司的邮件不收' }));
   });
-  await type('News@Made-in-China.com');
-  await submit();
+  expect(boxes.setBlockCompany).toHaveBeenCalledWith(false);
+  fireEvent.click(
+    screen.getByRole('switch', { name: /^promo.example 已启用/ }),
+  );
+  expect(boxes.disableRule).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /^停\s?用$/ }));
+  });
+  expect(boxes.disableRule).toHaveBeenCalledWith(22);
+});
+
+it('添加规则：地址格式不对不能保存，按域名存小写', async () => {
+  boxes.createRule.mockResolvedValue({ id: 30 });
+  await openSettings();
+  fireEvent.click(await screen.findByRole('button', { name: /添加规则/ }));
+  const input = await screen.findByLabelText('发件人');
+  const save = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^保\s?存$/ }));
+    });
+  fireEvent.change(input, { target: { value: 'not-an-address' } });
+  await save();
+  expect(
+    await screen.findByText('not-an-address 不是正确的邮箱地址'),
+  ).toBeTruthy();
+  expect(boxes.createRule).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('按域名'));
+  fireEvent.click(screen.getByText('不收'));
+  fireEvent.change(input, { target: { value: '@Ads.Example' } });
+  await save();
   await waitFor(() =>
-    expect(boxes.savePlatformSenders).toHaveBeenCalledWith([
-      { channel: 1, addresses: ['feedback@email.alibaba.com'] },
-      {
-        channel: 2,
-        addresses: [
-          'en_notification@made-in-china.com',
-          'news@made-in-china.com',
-        ],
-      },
-    ]),
+    expect(boxes.createRule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matchType: 2,
+        matchValue: 'ads.example',
+        action: 2,
+      }),
+    ),
   );
 });
 

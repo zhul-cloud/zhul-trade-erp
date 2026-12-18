@@ -11,6 +11,8 @@ import com.zhul.erp.modules.lead.dto.LeadPendingVO;
 import com.zhul.erp.modules.lead.dto.LeadVO;
 import com.zhul.erp.modules.lead.service.LeadActionService;
 import com.zhul.erp.modules.lead.service.LeadQueryService;
+import com.zhul.erp.modules.lead.support.MailHtml;
+import com.zhul.erp.modules.lead.service.LeadTranslateService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -38,6 +40,7 @@ public class LeadController {
 
     private final LeadQueryService queries;
     private final LeadActionService actions;
+    private final LeadTranslateService translations;
 
     @PostMapping("/page")
     @PreAuthorize(MENU)
@@ -69,6 +72,13 @@ public class LeadController {
     public Result<FileLink> attachmentLink(@PathVariable Long id, @PathVariable int index,
                                            @RequestParam(defaultValue = "false") boolean download) {
         return Result.ok(queries.attachmentLink(id, index, download));
+    }
+
+    /** 原邮件：清理后的网页正文，外部图片地址在 data-src 里 */
+    @GetMapping("/{id}/mail-html")
+    @PreAuthorize(MENU)
+    public Result<MailHtml.Result> mailHtml(@PathVariable Long id) {
+        return Result.ok(queries.mailHtml(id));
     }
 
     /** 补填联系方式后重新匹配客户，只返回结果 */
@@ -111,6 +121,13 @@ public class LeadController {
     public Result<Void> restore(@PathVariable Long id) {
         actions.restore(id);
         return Result.ok();
+    }
+
+    /** 邮件译成中文：已有译文直接返回，否则提交翻译，页面轮询详情 */
+    @PostMapping("/{id}/translate")
+    @PreAuthorize(MENU)
+    public Result<LeadVO.Translation> translate(@PathVariable Long id) {
+        return Result.ok(translations.translate(id));
     }
 
     @PostMapping("/{id}/recognize")

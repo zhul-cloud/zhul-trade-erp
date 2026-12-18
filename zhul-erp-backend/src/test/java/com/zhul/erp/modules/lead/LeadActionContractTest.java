@@ -11,6 +11,9 @@ import com.zhul.erp.modules.lead.repository.LeadMailboxMapper;
 import com.zhul.erp.modules.lead.service.LeadMatcher;
 import com.zhul.erp.modules.lead.service.LeadNotices;
 import com.zhul.erp.modules.lead.service.LeadRecognitionService;
+import com.zhul.erp.modules.lead.service.LeadTranslateResultHandler;
+import com.zhul.erp.modules.aitask.constants.AiTaskStatus;
+import com.zhul.erp.modules.aitask.entity.AiTaskDO;
 import com.zhul.erp.modules.lead.support.BytesFile;
 import com.zhul.erp.modules.lead.support.LeadAttachment;
 import com.zhul.erp.modules.lead.support.MatchResult;
@@ -33,6 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,6 +61,7 @@ class LeadActionContractTest extends TenantContractSupport {
     @Autowired private LeadNotices leadNotices;
     @Autowired private LeadMailboxMapper mailboxes;
     @MockBean private AiTaskService aiTasks;
+    @Autowired private LeadTranslateResultHandler translateHandler;
 
     private int seq;
 
@@ -81,10 +88,12 @@ class LeadActionContractTest extends TenantContractSupport {
 
     private void cleanup() {
         for (String t : List.of("sales_lead", "lead_message", "lead_mailbox", "followup_item", "customer_followup", "customer_inquiry_attachment",
-                "customer_inquiry", "opportunity_stage_log", "opportunity", "customer_contact", "customer", "notification", "notification_receiver")) {
+                "customer_inquiry", "opportunity_stage_log", "opportunity", "customer_contact", "customer", "notification", "notification_receiver",
+                "lead_receive_rule")) {
             jdbc.update("delete from " + t + " where tenant_id = 0");
         }
         jdbc.update("delete from user_basic where id in (?, ?)", LINA, ZHANG);
+        jdbc.update("delete from ai_task where tenant_id = 0 and skill_id = ?", LeadConstants.SKILL_TRANSLATE);
     }
 
     // ---------------------------------------------------------------- 造数据
@@ -556,5 +565,127 @@ class LeadActionContractTest extends TenantContractSupport {
         assertEquals(1, todo(boss));
         jdbc.update("update lead_mailbox set fail_count = 0 where id = ?", box);
         assertEquals(0, todo(boss), "恢复收信后自动变为已处理");
+    }
+
+    // ---------------------------------------------------------------- 第二期：看中文、原邮件、从线索加规则
+
+    private long messageOf(long leadId) {
+        return jdbc.queryForObject("select message_id from sales_lead where id = ?", Long.class, leadId);
+    }
+
+    private void translateTask(long leadId, int status, String error) {
+        Long task = jdbc.queryForObject("select translate_task_id from lead_message where id = ?", Long.class, messageOf(leadId));
+        jdbc.update("delete from ai_task where id = ?", task);
+        jdbc.update("insert into ai_task (id, tenant_id, skill_id, status, error_message) values (?, 0, ?, ?, ?)",
+                task, LeadConstants.SKILL_TRANSLATE, status, error);
+    }
+
+    /** 回调在没有租户上下文的另一个线程里处理，租户取自任务 */
+    private void translated(long leadId, String output) throws Exception {
+        AiTaskDO t = new AiTaskDO();
+        t.setId(jdbc.queryForObject("select translate_task_id from lead_message where id = ?", Long.class, messageOf(leadId)));
+        t.setSkillId(LeadConstants.SKILL_TRANSLATE);
+        t.setStatus(AiTaskStatus.COMPLETED);
+        t.setOutput(output);
+        Throwable[] error = {null};
+        Thread thread = new Thread(() -> TenantContext.runAs(0, () -> translateHandler.handle(t)));
+        thread.setUncaughtExceptionHandler((x, e) -> error[0] = e);
+        thread.start();
+        thread.join();
+        assertEquals(null, error[0]);
+    }
+
+    @Test
+    void translate_onceThenSaved_retryAfterFailure_onlyVisibleLeads() throws Exception {
+        String sales = salesman();
+        long id = lead(LeadConstants.MATCH_NEW, null, 1, SELF);
+        assertEquals(0, ok(call(get(BASE + "/" + id), sales)).path("translation").path("status").asInt());
+        assertEquals(1, ok(call(post(BASE + "/" + id + "/translate"), sales)).path("status").asInt(), "翻译中");
+        translateTask(id, AiTaskStatus.PROCESSING, "");
+        assertEquals(1, ok(call(post(BASE + "/" + id + "/translate"), sales)).path("status").asInt());
+        verify(aiTasks, times(1)).createAndSubmit(eq(LeadConstants.SKILL_TRANSLATE), any(), any());
+
+        translated(id, "{\"subject\":\"需要 PLC\",\"body\":\"我们需要 6ES7 972-0BA12-0XA0 x 3\"}");
+        JsonNode t = ok(call(get(BASE + "/" + id), sales)).path("translation");
+        assertEquals(2, t.path("status").asInt());
+        assertEquals("需要 PLC", t.path("subject").asText());
+        assertEquals("我们需要 6ES7 972-0BA12-0XA0 x 3", t.path("body").asText());
+        assertEquals(2, ok(call(post(BASE + "/" + id + "/translate"), assigner())).path("status").asInt(), "别人再看直接用译文");
+        verify(aiTasks, times(1)).createAndSubmit(eq(LeadConstants.SKILL_TRANSLATE), any(), any());
+
+        sales = salesman();
+        long failed = lead(LeadConstants.MATCH_NEW, null, 1, SELF);
+        ok(call(post(BASE + "/" + failed + "/translate"), sales));
+        translateTask(failed, AiTaskStatus.FAILED, "AI 服务暂时不可用");
+        t = ok(call(get(BASE + "/" + failed), sales)).path("translation");
+        assertEquals(3, t.path("status").asInt());
+        assertEquals("AI 服务暂时不可用", t.path("error").asText());
+        assertEquals(1, ok(call(post(BASE + "/" + failed + "/translate"), sales)).path("status").asInt(), "失败后可以重试");
+        verify(aiTasks, times(3)).createAndSubmit(eq(LeadConstants.SKILL_TRANSLATE), any(), any());
+
+        long others = lead(LeadConstants.MATCH_NEW, null, 1, LINA);
+        assertEquals("线索不存在", fail(call(post(BASE + "/" + others + "/translate"), sales)).path("message").asText());
+    }
+
+    @Test
+    void mailHtml_cleanedFromRawMail_plainTextHasNone() throws Exception {
+        String raw = "From: Marco <marco@gulf-star.example>\r\nSubject: Need PLC\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+                + "<html><head><style>body{background:url(https://track.example/a.png)}</style></head><body onload=\"x()\">"
+                + "<script>alert(1)</script><table border=\"1\"><tr><td style=\"color:red;position:fixed;background:url(https://t.example/b)\">"
+                + "6ES7 972-0BA12-0XA0</td></tr></table><img src=\"https://track.example/open.png\"><img src=\"cid:logo1\">"
+                + "<form action=\"https://evil.example\"><input name=\"p\"></form><iframe src=\"https://evil.example\"></iframe>"
+                + "<a href=\"javascript:alert(1)\">bad</a><a href=\"https://www.alibaba.com\" onclick=\"x()\">www.alibaba.com</a>"
+                + "</body></html>\r\n--B\r\nContent-Type: image/png\r\nContent-ID: <logo1>\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                + "iVBORw0KGgo=\r\n--B--\r\n";
+        var f = storage.storeValidated(StorageArea.LEAD, 0, new BytesFile("mail.eml", raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "eml");
+        long id = lead(LeadConstants.MATCH_NEW, null, 1, SELF);
+        jdbc.update("update lead_message set raw_storage = ?, raw_file_key = ? where id = ?", f.storage(), f.fileKey(), messageOf(id));
+        JsonNode r = ok(call(get(BASE + "/" + id + "/mail-html"), salesman()));
+        String html = r.path("html").asText();
+        assertTrue(html.contains("6ES7 972-0BA12-0XA0") && html.contains("<table"), html);
+        for (String bad : List.of("<script", "alert", "onload", "onclick", "<form", "<input", "<iframe", "javascript:", "url(", "position", "<style")) {
+            assertFalse(html.contains(bad), bad + " 应去掉：" + html);
+        }
+        assertTrue(html.contains("data-src=\"https://track.example/open.png\""), "外部图片地址移到 data-src");
+        assertFalse(html.contains(" src=\"https://track.example"), "外部图片不直接加载");
+        assertTrue(html.contains("src=\"data:image/png;base64,iVBORw0KGgo=\""), "邮件自带图片直接显示");
+        assertTrue(html.contains("rel=\"noopener noreferrer\""));
+        assertEquals(1, r.path("externalImages").asInt());
+
+        long plain = lead(LeadConstants.MATCH_NEW, null, 1, SELF);
+        String text = "From: a@b.example\r\nSubject: hi\r\nContent-Type: text/plain\r\n\r\nhello\r\n";
+        var g = storage.storeValidated(StorageArea.LEAD, 0, new BytesFile("mail.eml", text.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "eml");
+        jdbc.update("update lead_message set raw_storage = ?, raw_file_key = ? where id = ?", g.storage(), g.fileKey(), messageOf(plain));
+        JsonNode p = ok(call(get(BASE + "/" + plain + "/mail-html"), salesman()));
+        assertTrue(p.path("html").isMissingNode(), "只有纯文字时按文字显示");
+        assertTrue(p.path("reason").isMissingNode());
+        assertEquals("线索不存在", fail(call(get(BASE + "/" + lead(LeadConstants.MATCH_NEW, null, 1, LINA) + "/mail-html"), salesman()))
+                .path("message").asText());
+    }
+
+    @Test
+    void ruleFromLead_assignerCanAdd_salesmanCannot_detailShowsRule() throws Exception {
+        long id = lead(LeadConstants.MATCH_NEW, null, 1, SELF);
+        String sales = salesman();
+        JsonNode d = ok(call(get(BASE + "/" + id), sales));
+        assertFalse(d.path("canEditRule").asBoolean());
+        assertTrue(d.path("senderRule").isMissingNode(), "没有规则时不返回");
+        assertEquals("gulf-star.example", d.path("ruleDomain").asText(), "公司域名可以按域名加规则");
+        String rule = "{\"matchType\":1,\"matchValue\":\"marco@gulf-star.example\",\"action\":2,\"sourceLeadId\":" + id + "}";
+        assertEquals(403, perform(json(post("/api/v1/crm/lead-mailboxes/rules"), rule), sales).getStatus(), "业务员没有入口");
+
+        String boss = assigner();
+        assertTrue(ok(call(get(BASE + "/" + id), boss)).path("canEditRule").asBoolean());
+        long ruleId = ok(call(json(post("/api/v1/crm/lead-mailboxes/rules"), rule), boss)).path("id").asLong();
+        JsonNode sr = ok(call(get(BASE + "/" + id), boss)).path("senderRule");
+        assertEquals(ruleId, sr.path("id").asLong());
+        assertEquals(LeadConstants.RULE_BLOCK, sr.path("action").asInt());
+        assertEquals(id, sr.path("sourceLeadId").asLong());
+        assertEquals(403, perform(post("/api/v1/crm/lead-mailboxes/rules/" + ruleId + "/disable"), boss).getStatus(),
+                "停用要「收信设置」权限");
+        String fixed = "{\"matchType\":1,\"matchValue\":\"marco@gulf-star.example\",\"action\":1,\"ownerId\":" + LINA + "}";
+        ok(call(json(put("/api/v1/crm/lead-mailboxes/rules/" + ruleId), fixed), boss));
+        assertEquals(LeadConstants.RULE_FIXED_SOURCE, ok(call(get(BASE + "/" + id), boss)).path("senderRule").path("action").asInt());
     }
 }
