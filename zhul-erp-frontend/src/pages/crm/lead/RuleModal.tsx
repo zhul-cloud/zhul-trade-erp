@@ -1,11 +1,12 @@
 import { App, Form, Input, Modal, Segmented, Select } from 'antd';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import FieldLabel from '@/components/FieldLabel';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
+import { useLatestRequest } from '@/utils/liveRequests';
 import {
   MATCH_BY_ADDRESS,
   MATCH_BY_DOMAIN,
@@ -25,8 +26,8 @@ import {
 export interface RuleTarget {
   rule?: ReceiveRule;
   initial?: Partial<RuleForm> & { customerName?: string; ownerName?: string };
-  /** 从线索加：标题下写「来自线索 …」，动作固定 */
-  fromLead?: { id: number; subject: string };
+  /** 从线索加：标题下写「来自线索 …」，动作固定；domain 为空表示发件域名不能整个加（公共邮箱、平台域名） */
+  fromLead?: { id: number; subject: string; domain?: string | null };
 }
 
 const EMAIL = /^[^\s@,;]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
@@ -62,7 +63,8 @@ const RuleModal: React.FC<{
         r?.platformChannel || init.platformChannel || platforms[0]?.channel,
       customerId: (r ? r.customerId : init.customerId) || undefined,
       ownerId: (r ? r.ownerId : init.ownerId) || undefined,
-      channel: r?.channel ?? init.channel ?? 0,
+      // 0 是「不预设」：显示成占位文字，和客户、负责人一致（原型 R4）
+      channel: (r?.channel ?? init.channel) || undefined,
       remark: r?.remark ?? init.remark ?? '',
     };
   }, [target, platforms]);
@@ -91,20 +93,37 @@ const RuleModal: React.FC<{
           opts.unshift({ value: owner, label: `${ownerName}（已停用）` });
         setOwners(opts);
       })
-      .catch(() => setOwners([]));
+      .catch(() => {
+        // 取不到名单时至少把预设的负责人按名字显示，不显示成编号
+        const owner = r ? r.ownerId : init.ownerId;
+        const ownerName = r ? r.ownerName : init.ownerName;
+        setOwners(
+          owner && ownerName ? [{ value: owner, label: ownerName }] : [],
+        );
+      });
   }, [target]);
 
-  const search = (keyword: string) =>
-    searchCustomers(keyword || undefined)
-      .then((list) =>
-        setCustomers(
-          list.slice(0, 20).map((c) => ({
-            value: c.id,
-            label: c.displayName || c.name,
-          })),
-        ),
-      )
-      .catch(() => setCustomers([]));
+  // 输入停 300 毫秒再查；只认最后一次查询的结果，先发后到的不覆盖
+  const latest = useLatestRequest();
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const search = (keyword: string) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const current = latest();
+      searchCustomers(keyword || undefined)
+        .then((list) => {
+          if (!current()) return;
+          setCustomers(
+            list.slice(0, 20).map((c) => ({
+              value: c.id,
+              label: c.displayName || c.name,
+            })),
+          );
+        })
+        .catch(() => current() && setCustomers([]));
+    }, 300);
+  };
 
   const save = async () => {
     // 含没显示出来的字段（如刚切换动作时的预设），按动作取需要的
@@ -166,7 +185,11 @@ const RuleModal: React.FC<{
                 color: palette.sub,
               }}
             >
-              来自线索 {fromLead.subject || '（没有标题）'}；已按识别结果填好
+              来自线索 {fromLead.subject || '（没有标题）'}
+              {(target?.initial?.customerId ||
+                target?.initial?.ownerId ||
+                target?.initial?.channel) &&
+                '；已按识别结果填好'}
             </div>
           )}
         </>
@@ -211,7 +234,12 @@ const RuleModal: React.FC<{
               aria-label="按地址还是按域名"
               options={[
                 { value: MATCH_BY_ADDRESS, label: '按地址' },
-                { value: MATCH_BY_DOMAIN, label: '按域名' },
+                {
+                  value: MATCH_BY_DOMAIN,
+                  label: '按域名',
+                  // 从线索加时，公共邮箱、平台域名不能整个加（后端同样拒绝）
+                  disabled: !!fromLead && !target?.rule && !fromLead.domain,
+                },
               ]}
             />
           </Form.Item>
@@ -318,14 +346,13 @@ const RuleModal: React.FC<{
                 style={{ flex: 1, minWidth: 0 }}
               >
                 <Select
+                  allowClear
+                  placeholder="不预设"
                   aria-label="渠道"
-                  options={[
-                    { value: 0, label: '不预设' },
-                    ...channels.map((c) => ({
-                      value: Number(c.value),
-                      label: c.label,
-                    })),
-                  ]}
+                  options={channels.map((c) => ({
+                    value: Number(c.value),
+                    label: c.label,
+                  }))}
                 />
               </Form.Item>
             </div>

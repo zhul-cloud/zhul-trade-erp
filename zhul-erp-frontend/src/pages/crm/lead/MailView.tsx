@@ -11,16 +11,54 @@ import React, {
 import { useAppTheme } from '@/theme/AppTheme';
 import { buildPalette, METRIC_FAMILY } from '@/theme/palette';
 
+/** 样式值里的函数只认颜色和计算：image-set()、cross-fade() 等不用 url() 也能取外部图片（与后端 MailHtml 一致） */
+const CSS_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'calc']);
+const cleanStyle = (style: string) =>
+  style
+    .split(';')
+    .filter((decl) => {
+      const i = decl.indexOf(':');
+      if (i <= 0) return false;
+      const prop = decl.slice(0, i).trim().toLowerCase();
+      const value = decl.slice(i + 1);
+      if (
+        prop === 'position' ||
+        /expression|javascript:|@import|behavior|\\/i.test(value)
+      )
+        return false;
+      return [...value.matchAll(/([a-z-]*)\s*\(/gi)].every((m) =>
+        CSS_FUNCTIONS.has(m[1].toLowerCase()),
+      );
+    })
+    .join(';');
+
 /**
  * 原邮件的第二道清理（第一道在后端 jsoup，openspec lead-intake-rules design 决策 8）：
- * 只留排版内容；外部图片地址留在 data-src，点「显示图片」才换回 src。
+ * 只留排版内容；外部图片地址留在 data-src，点「显示图片」才换回 src；
+ * 链接地址移到 data-href，页面里的链接本身打不开（中键、右键「新标签打开」、拖动都没有地址），只能经确认弹窗打开。
  */
 export const cleanMail = (html: string) => {
   const purify = DOMPurify();
   purify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A') {
-      node.setAttribute('rel', 'noopener noreferrer');
-      node.setAttribute('target', '_blank');
+      const href = node.getAttribute('href');
+      node.removeAttribute('href');
+      node.removeAttribute('target');
+      if (href && /^(https?:|mailto:)/i.test(href))
+        node.setAttribute('data-href', href);
+    }
+    const style = node.getAttribute('style');
+    if (style !== null) {
+      const kept = cleanStyle(style);
+      if (kept) node.setAttribute('style', kept);
+      else node.removeAttribute('style');
+    }
+    // 外部地址的 src 一律不直接加载：图片转成 data-src 等用户点「显示图片」，其他元素直接去掉
+    const external = node.getAttribute('src');
+    if (external !== null && /^(?:https?:)?\/\//i.test(external.trim())) {
+      node.removeAttribute('src');
+      if (node.tagName === 'IMG' && !node.hasAttribute('data-src'))
+        node.setAttribute('data-src', external.trim());
     }
     // DOMPurify 对 img 的 data: 另有放行，SVG 等不是位图的也会留下
     const src = node.getAttribute('src');
@@ -50,8 +88,20 @@ export const cleanMail = (html: string) => {
       'embed',
       'svg',
       'math',
+      'video',
+      'audio',
+      'source',
+      'picture',
+      'track',
     ],
-    FORBID_ATTR: ['srcset', 'action', 'formaction', 'background'],
+    FORBID_ATTR: [
+      'srcset',
+      'action',
+      'formaction',
+      'background',
+      'poster',
+      'target',
+    ],
     // DOMPurify 用这个式子查所有属性值：不带协议的值（如 border="1"、width="400"）要放行，
     // 带协议的只认 http(s)、mailto 和常见位图
     ALLOWED_URI_REGEXP:
@@ -89,12 +139,16 @@ export const mismatched = (text: string, href: string) => {
 };
 
 /** 真实网址里把域名加粗，钓鱼链接靠域名分辨 */
-const Highlighted: React.FC<{ href: string }> = ({ href }) => {
+const Highlighted: React.FC<{ href: string }> = ({ href: raw }) => {
+  // 用规范化后的网址：仿冒的国际化域名（如西里尔字母的 аpple.com）会显示成 xn-- 开头，一眼能看出不对
   let host = '';
+  let href = raw;
   try {
-    host = new URL(href).hostname;
+    const u = new URL(raw);
+    host = u.hostname;
+    href = u.href;
   } catch {
-    return <>{href}</>;
+    return <>{raw}</>;
   }
   const i = host ? href.indexOf(host) : -1;
   if (i < 0) return <>{href}</>;
@@ -120,6 +174,8 @@ const BASE = `
 .mail { font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: ${LIGHT.ink};
   overflow-wrap: anywhere; word-break: break-word; }
 .mail img { max-width: 100%; height: auto; }
+.mail img[data-failed] { display: inline-block; min-width: 120px; min-height: 40px; padding: 8px;
+  font-size: 12px; color: ${LIGHT.mute}; border: 1px dashed ${LIGHT.hairline}; border-radius: 6px; background: ${LIGHT.inset}; }
 .mail img[data-src]:not([data-shown]) { display: inline-block; min-width: 120px; min-height: 40px;
   border: 1px dashed ${LIGHT.hairline}; border-radius: 6px; background: ${LIGHT.inset}; }
 .mail table { max-width: 100%; border-collapse: collapse; }
@@ -137,6 +193,8 @@ const MailView: React.FC<{
 }> = ({ html, externalImages, locked }) => {
   const { palette } = useAppTheme();
   const host = useRef<HTMLDivElement>(null);
+  /** 打开确认弹窗的链接：关掉弹窗后焦点回到它（影子节点里的元素，弹窗自己找不回来） */
+  const opener = useRef<HTMLElement | null>(null);
   const [images, setImages] = useState(false);
   const [link, setLink] = useState<{ text: string; href: string } | null>(null);
   const clean = useMemo(() => cleanMail(html), [html]);
@@ -146,13 +204,28 @@ const MailView: React.FC<{
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${BASE}</style><div class="mail${locked ? ' locked' : ''}">${clean}</div>`;
-    for (const a of root.querySelectorAll('a[href]'))
-      a.setAttribute('title', a.getAttribute('href') ?? '');
+    for (const a of root.querySelectorAll('a[data-href]')) {
+      a.setAttribute('title', a.getAttribute('data-href') ?? '');
+      // 没有 href 的链接不能用键盘走到：补上 tabindex 和 role，回车同样弹确认
+      if (!locked) {
+        a.setAttribute('tabindex', '0');
+        a.setAttribute('role', 'link');
+      }
+    }
     // 没点「显示图片」时放一张透明的占位图：没有 src 的图片一直算「没加载完」，打印、截图会一直等它
     for (const img of root.querySelectorAll('img[data-src]')) {
       if (images) {
         img.setAttribute('src', img.getAttribute('data-src') ?? '');
         img.setAttribute('data-shown', '');
+        // 加载失败时留一个写明原因的占位框，不只剩一个小点（Gmail 同样留占位）
+        img.addEventListener(
+          'error',
+          () => {
+            img.setAttribute('data-failed', '');
+            img.setAttribute('alt', '图片加载失败');
+          },
+          { once: true },
+        );
       } else {
         img.setAttribute('src', BLANK);
         // 占位按图片原来的尺寸：样式里的 height: auto 会让透明图按 1:1 撑成正方形
@@ -165,16 +238,23 @@ const MailView: React.FC<{
   useEffect(() => {
     const root = host.current?.shadowRoot;
     if (!root) return;
-    const onClick = (e: Event) => {
+    const open = (e: Event) => {
+      if (e instanceof MouseEvent && e.type === 'auxclick' && e.button !== 1)
+        return;
+      if (e instanceof KeyboardEvent && e.key !== 'Enter') return;
       const a = (e.target as Element | null)?.closest?.('a');
       if (!a) return;
       e.preventDefault();
-      const href = a.getAttribute('href') ?? '';
+      const href = a.getAttribute('data-href') ?? '';
       if (locked || !/^(https?:|mailto:)/i.test(href)) return;
+      opener.current = a as HTMLElement;
       setLink({ text: a.textContent ?? '', href });
     };
-    root.addEventListener('click', onClick);
-    return () => root.removeEventListener('click', onClick);
+    const events = ['click', 'auxclick', 'keydown'] as const;
+    for (const t of events) root.addEventListener(t, open);
+    return () => {
+      for (const t of events) root.removeEventListener(t, open);
+    };
   }, [locked]);
 
   const bar: React.CSSProperties = {
@@ -228,6 +308,9 @@ const MailView: React.FC<{
         title="打开邮件里的链接？"
         width={480}
         onCancel={() => setLink(null)}
+        afterOpenChange={(open) => {
+          if (!open) opener.current?.focus();
+        }}
         footer={[
           <Button
             key="open"

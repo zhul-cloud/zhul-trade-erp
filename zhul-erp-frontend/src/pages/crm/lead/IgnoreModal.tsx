@@ -91,6 +91,23 @@ const IgnoreModal: React.FC<{
       onOk={save}
       onCancel={onClose}
       destroyOnHidden
+      // 说明和按钮放同一行左侧（与收件规则弹窗一致，「表单弹窗结构」）
+      footer={(buttons) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span
+            style={{
+              flex: 1,
+              minWidth: 0,
+              textAlign: 'left',
+              fontSize: 13,
+              color: palette.mute,
+            }}
+          >
+            忽略后可以恢复{block && '；规则在收信设置里可以停用'}
+          </span>
+          {buttons}
+        </div>
+      )}
     >
       <FieldLabel required>原因</FieldLabel>
       <ChoiceChips
@@ -156,9 +173,6 @@ const IgnoreModal: React.FC<{
           )}
         </div>
       )}
-      <div style={{ marginTop: 12, fontSize: 12, color: palette.mute }}>
-        忽略后可以恢复{lead?.block && '；规则在收信设置里可以停用'}
-      </div>
     </Modal>
   );
 };

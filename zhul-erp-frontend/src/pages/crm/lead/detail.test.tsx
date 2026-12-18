@@ -75,7 +75,7 @@ const show = async (d = detail()) => {
   const view = render(
     React.createElement(App, null, React.createElement(LeadDetailPage)),
   );
-  await screen.findByText('邮件原文');
+  await screen.findByText('邮件');
   return view;
 };
 const button = (name: string | RegExp) =>
@@ -402,6 +402,41 @@ it('发件人未验证：原邮件里的链接不能点，悬停显示网址', a
   await click(a);
   expect(screen.queryByText('打开邮件里的链接？')).toBeNull();
   expect(screen.getByText(/发件人未验证，链接不能点/)).toBeTruthy();
+  // 链接里没有地址：中键、右键「新标签打开」都打不开
+  expect(a.hasAttribute('href')).toBe(false);
+  expect(a.getAttribute('tabindex')).toBeNull();
+  fireEvent(a, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+  expect(screen.queryByText('打开邮件里的链接？')).toBeNull();
+});
+
+it('原邮件的链接：中键也先弹确认', async () => {
+  api.mailHtml.mockResolvedValue({ html: MAIL, externalImages: 0 });
+  await show();
+  await waitFor(() => expect(shadow()?.querySelector('a')).toBeTruthy());
+  const a = shadow().querySelector('a') as HTMLElement;
+  expect(a.hasAttribute('href')).toBe(false);
+  expect(a.getAttribute('tabindex')).toBe('0');
+  fireEvent(a, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+  expect(await screen.findByText('打开邮件里的链接？')).toBeTruthy();
+});
+
+it('原邮件的链接：键盘回车也先弹确认', async () => {
+  api.mailHtml.mockResolvedValue({ html: MAIL, externalImages: 0 });
+  await show();
+  await waitFor(() => expect(shadow()?.querySelector('a')).toBeTruthy());
+  fireEvent.keyDown(shadow().querySelector('a') as Element, { key: 'Enter' });
+  expect(await screen.findByText('打开邮件里的链接？')).toBeTruthy();
+});
+
+it('原邮件加载失败：留在「原邮件」，可以重试', async () => {
+  api.mailHtml
+    .mockRejectedValueOnce(new Error('network'))
+    .mockResolvedValueOnce({ html: MAIL, externalImages: 0 });
+  await show();
+  expect(await screen.findByText('原邮件加载失败')).toBeTruthy();
+  expect(screen.getByText('原邮件')).toBeTruthy();
+  await click(button('重试'));
+  await waitFor(() => expect(shadow()?.querySelector('table')).toBeTruthy());
 });
 
 it('原邮件过大时按文字显示并写明原因，没有「原邮件」这一项', async () => {
