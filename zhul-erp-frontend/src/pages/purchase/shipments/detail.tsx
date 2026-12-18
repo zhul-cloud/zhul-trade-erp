@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis, PackageCheck, Pencil } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -36,7 +37,6 @@ import {
   shipmentApi,
 } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import ShipmentDrawer from './ShipmentDrawer';
 
@@ -129,8 +129,7 @@ const ShipmentDetailPage: React.FC = () => {
                 ·{' '}
               </>
             )}
-            {s.purchaserName ?? '—'} ·{' '}
-            {formatDateTime(s.createTime).slice(0, 16)} 创建
+            {docByline('采购员', s.purchaserName, s.createTime)}
           </>
         }
         // 页头操作（照销售订单详情）：验收入库为主按钮，编辑为文字按钮，作废收进「更多」

@@ -11,6 +11,7 @@ import {
   Truck,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -268,8 +269,7 @@ const OutboundDetailPage: React.FC = () => {
                 ·{' '}
               </>
             )}
-            {ob.ownerName ?? '—'} · {formatDateTime(ob.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('业务员', ob.ownerName, ob.createTime)}
           </>
         }
         // 页头操作（照销售订单详情）：打包或交货代为主按钮，修改通知、修改装箱、拆开为文字按钮，撤回、撤销交货代收进「更多」

@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CellAlert } from '@/components/CellAlert';
-import { CustomerSubLine } from '@/components/DocFields';
+import { CustomerSubLine, docByline } from '@/components/DocFields';
 import DocModelCell, {
   DocDescription,
   docModelColumn,
@@ -2135,8 +2135,7 @@ const OrderDetail: React.FC = () => {
                 </Link>
               </>
             )}{' '}
-            · {o.ownerName ?? '—'} · {formatDateTime(o.createTime).slice(0, 16)}{' '}
-            创建
+            · {docByline('业务员', o.ownerName, o.createTime)}
           </>
         }
         extra={headerActions}

@@ -1,10 +1,10 @@
-import { Alert, App } from 'antd';
+import { Alert } from 'antd';
 import dayjs from 'dayjs';
 import { File, FileText } from 'lucide-react';
 import React from 'react';
+import { useDocPreview } from '@/components/DocFiles';
 import { Section, STUCK_HEADER_BOTTOM } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
-import { readBizError } from '@/pages/crm/opportunity/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { MailBody } from './components';
 import { shortTime } from './constants';
@@ -24,7 +24,23 @@ const MailCard: React.FC<{
   sticky: boolean;
 }> = ({ lead: l, active, sticky }) => {
   const { palette } = useAppTheme();
-  const { message } = App.useApp();
+  // 附件在弹窗里预览（图片、PDF、表格），可左右切换；id 用附件在邮件里的序号
+  const preview = useDocPreview({
+    url: (f, download) => leadApi.attachmentUrl(l.id, f.id, download),
+  });
+  const viewable = l.attachments.flatMap((a, i) =>
+    a.viewable
+      ? [
+          {
+            id: i,
+            kind: /\.pdf$/i.test(a.fileName) ? 3 : 1,
+            fileName: a.fileName,
+            fileSize: a.fileSize,
+            contentType: '',
+          },
+        ]
+      : [],
+  );
   const line = (label: string, value: React.ReactNode) => (
     <div style={{ display: 'flex', gap: 12, padding: '3px 0', fontSize: 13 }}>
       <span style={{ flex: 'none', width: 44, color: palette.mute }}>
@@ -37,17 +53,11 @@ const MailCard: React.FC<{
       </span>
     </div>
   );
-  const view = async (index: number) => {
-    try {
-      window.open(
-        await leadApi.attachmentUrl(l.id, index),
-        '_blank',
-        'noopener',
-      );
-    } catch (e) {
-      message.error(readBizError(e).message);
-    }
-  };
+  const view = (index: number) =>
+    preview.open(
+      viewable,
+      viewable.findIndex((f) => f.id === index),
+    );
   const today = dayjs(l.receivedAt).isSame(dayjs(), 'day');
   const rule = `1px solid ${palette.hairline}`;
   return (
@@ -161,6 +171,7 @@ const MailCard: React.FC<{
           ))}
         </div>
       )}
+      {preview.node}
     </Section>
   );
 };

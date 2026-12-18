@@ -215,10 +215,12 @@ export const leadApi = {
   pendingCount: (mine = false) =>
     call<PendingCount>('GET', `${BASE}/pending-count`, undefined, { mine }),
   detail: (id: number) => call<LeadDetail>('GET', `${BASE}/${id}`),
-  attachmentUrl: (id: number, index: number) =>
+  attachmentUrl: (id: number, index: number, download = false) =>
     call<{ url: string }>(
       'GET',
       `${BASE}/${id}/attachments/${index}/link`,
+      undefined,
+      { download },
     ).then((r) => r.url),
   match: (id: number, data: object) =>
     call<LeadMatch>('POST', `${BASE}/${id}/match`, data),

@@ -487,6 +487,9 @@ class LeadReceiveIntegrationTest extends TenantContractSupport {
         assertEquals(LeadConstants.MATCH_EXISTING, num(l.get("match_type")));
         assertEquals(customer, ((Number) l.get("match_customer_id")).longValue());
         assertTrue(String.valueOf(l.get("match_detail")).contains("发件邮箱一致"));
+        int existingChannel = Integer.parseInt(jdbc.queryForObject("select item_value from dict_item where item_code = ? "
+                + "and tenant_id = 0", String.class, LeadConstants.CHANNEL_CODE_EXISTING_CUSTOMER));
+        assertEquals(existingChannel, num(l.get("channel")), "老客户直接来信不算独立站");
         assertEquals(LeadConstants.ACTION_NOTIFY, num(l.get("suggest_action")));
         assertEquals(LINA, ((Number) l.get("owner_id")).longValue());
 

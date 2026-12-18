@@ -68,6 +68,13 @@ export interface DocNotes {
 }
 
 export const isExcel = (name: string) => /\.xlsx?$/i.test(name);
+/** 能按表格预览的：Excel 和 CSV（邮件附件里会有 CSV） */
+const isSheet = (name: string) => /\.(xlsx?|csv)$/i.test(name);
+
+/** 附件不在单据附件表里时（如线索的邮件附件），由调用方给出取链接的方法；download 为 true 时链接强制下载 */
+export interface PreviewSource {
+  url: (file: Attachment, download: boolean) => Promise<string>;
+}
 
 const errorText = (e: unknown) =>
   (e as { data?: { message?: string } })?.data?.message ??
@@ -184,19 +191,24 @@ const ExcelView: React.FC<{ url: string; name: string }> = ({ url, name }) => {
 };
 
 /** 预览弹窗：同一张单据的附件可以左右切换；图片、视频、PDF、Excel 都在弹窗里看 */
-export const useDocPreview = () => {
+export const useDocPreview = (source?: PreviewSource) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [files, setFiles] = useState<Attachment[]>([]);
   const [index, setIndex] = useState<number>();
   const [url, setUrl] = useState<string>();
+  // 调用方每次渲染可能传新对象，放进 ref，免得切换时重复取链接
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
   const current = index === undefined ? undefined : files[index];
   useEffect(() => {
     if (!current) return undefined;
     let alive = true;
     setUrl(undefined);
-    attachmentApi
-      .blobUrl(current.id)
+    (sourceRef.current
+      ? sourceRef.current.url(current, false)
+      : attachmentApi.blobUrl(current.id)
+    )
       .then((u) => alive && setUrl(u))
       .catch((e) => {
         if (!alive) return;
@@ -215,11 +227,21 @@ export const useDocPreview = () => {
     setIndex((i) =>
       i === undefined ? i : (i + d + files.length) % files.length,
     );
-  const download = () =>
-    current &&
-    downloadFile(`/api/v1/attachments/${current.id}`).catch((e) =>
-      message.error(errorText(e)),
-    );
+  const download = () => {
+    if (!current) return;
+    const src = sourceRef.current;
+    (src
+      ? src.url(current, true).then((u) => {
+          const a = document.createElement('a');
+          a.href = u;
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        })
+      : downloadFile(`/api/v1/attachments/${current.id}`)
+    ).catch((e) => message.error(errorText(e)));
+  };
   const arrow = (d: number) => (
     <Button
       shape="circle"
@@ -232,7 +254,7 @@ export const useDocPreview = () => {
     <div style={{ padding: 60, textAlign: 'center' }}>
       <Spin />
     </div>
-  ) : isExcel(current.fileName) ? (
+  ) : isSheet(current.fileName) ? (
     <ExcelView url={url} name={current.fileName} />
   ) : current.kind === 2 ? (
     // biome-ignore lint/a11y/useMediaCaption: 现场视频没有字幕
@@ -359,7 +381,7 @@ const FileIcon: React.FC<{ file: Attachment; size?: number }> = ({
   file,
   size = 16,
 }) =>
-  isExcel(file.fileName) ? (
+  isSheet(file.fileName) ? (
     <FileSpreadsheet size="1em" style={{ fontSize: size }} />
   ) : file.kind === 2 ? (
     <CirclePlay size="1em" style={{ fontSize: size }} />

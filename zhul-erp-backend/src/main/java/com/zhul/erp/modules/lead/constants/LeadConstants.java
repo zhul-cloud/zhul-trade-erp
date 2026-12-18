@@ -47,6 +47,8 @@ public final class LeadConstants {
     public static final int CHANNEL_ALIBABA = 1;
     public static final int CHANNEL_MADE_IN_CHINA = 2;
     public static final int CHANNEL_WEBSITE = 3;
+    /** 「老客户询盘」的字典编码：码值按公司字典现有最大值 + 1 生成，不固定，按编码查 */
+    public static final String CHANNEL_CODE_EXISTING_CUSTOMER = "EXISTING_CUSTOMER";
 
     public static final int MAILBOX_ENABLED = 1;
     public static final int MAILBOX_DISABLED = 0;

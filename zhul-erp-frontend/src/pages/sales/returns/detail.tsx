@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis, Pencil } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -329,8 +330,7 @@ const SalesReturnDetail: React.FC = () => {
                 ·{' '}
               </>
             )}
-            {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('负责人', r.ownerName, r.createTime)}
           </>
         }
         // 页头操作（照销售订单详情）：一个主按钮，编辑、补填快递为文字按钮，作废收进「更多」
