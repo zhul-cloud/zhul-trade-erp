@@ -38,6 +38,8 @@ public class LeadDO {
     private String companyName;
     /** 需求内容 */
     private String demandSummary;
+    /** AI 中文总结（以原文为准；空为没有） */
+    private String summary;
     /** 有没有具体需求（0-否、1-是） */
     private Integer hasDemand;
     /** 匹配结果（0-未识别、1-已有客户、2-公海客户、3-疑似重复、4-新客户） */

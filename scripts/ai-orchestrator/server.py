@@ -1332,6 +1332,8 @@ LEAD_FIELDS = ("contactName", "company", "country", "email", "phone", "whatsapp"
                "salutation", "demand")
 LEAD_VALUE_MAX = 2000
 LEAD_EVIDENCE_MAX = 500
+# 中文总结：技能要求 150 字以内，这里只防超长
+LEAD_SUMMARY_MAX = 300
 _LEAD_ITEM = {
     "type": "object",
     "properties": {"value": {"type": "string"}, "evidence": {"type": "string"}},
@@ -1341,14 +1343,15 @@ LEAD_EXTRACT_SCHEMA = {
     "type": "object",
     "properties": {
         "type": {"type": "string", "enum": list(LEAD_TYPES)},
+        "summary": {"type": "string"},
         "fields": {"type": "object", "properties": {f: _LEAD_ITEM for f in LEAD_FIELDS}, "required": list(LEAD_FIELDS)},
     },
-    "required": ["type", "fields"],
+    "required": ["type", "summary", "fields"],
 }
 
 
 def sanitize_lead_extract(structured: dict) -> dict:
-    """只留约定的类型与字段；没有值或没有依据的项丢掉，是否真在原文里由后端核对"""
+    """只留约定的类型、总结与字段；没有值或没有依据的项丢掉，是否真在原文里由后端核对。总结不是事实字段，只截断"""
     kind = structured.get("type")
     fields = structured.get("fields") if isinstance(structured.get("fields"), dict) else {}
     out = {}
@@ -1358,7 +1361,8 @@ def sanitize_lead_extract(structured: dict) -> dict:
         evidence = str(item.get("evidence") or "").strip()[:LEAD_EVIDENCE_MAX]
         if value and evidence:
             out[name] = {"value": value, "evidence": evidence}
-    return {"type": kind if kind in LEAD_TYPES else "other", "fields": out}
+    summary = str(structured.get("summary") or "").strip()[:LEAD_SUMMARY_MAX]
+    return {"type": kind if kind in LEAD_TYPES else "other", "summary": summary, "fields": out}
 
 
 def call_lead_extract(cfg: AiConfig, input_data: dict) -> dict:
@@ -1387,6 +1391,45 @@ def process_lead_extract(payload: dict, callback_url: str):
     except Exception as e:
         message = scrub(str(e), key)
         print(f"[ai-orchestrator] lead-extract failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
+LEAD_TRANSLATE_SKILL = "lead-translate"
+LEAD_TRANSLATE_SCHEMA = {
+    "type": "object",
+    "properties": {"subject": {"type": "string"}, "body": {"type": "string"}},
+    "required": ["subject", "body"],
+}
+LEAD_TRANSLATE_SUBJECT_MAX = 1000
+LEAD_TRANSLATE_BODY_MAX = 60000
+
+
+def call_lead_translate(cfg: AiConfig, input_data: dict) -> dict:
+    """线索邮件译成中文（openspec lead-intake-rules）：不联网、不带工具，邮件只作为数据"""
+    structured = call_api(cfg, _read_skill(LEAD_TRANSLATE_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
+                          LEAD_TRANSLATE_SCHEMA, role="translate")
+    if "body" not in structured:
+        raise RuntimeError("AI 未返回译文")
+    return {"subject": str(structured.get("subject") or "").strip()[:LEAD_TRANSLATE_SUBJECT_MAX],
+            "body": str(structured.get("body") or "").strip()[:LEAD_TRANSLATE_BODY_MAX]}
+
+
+def process_lead_translate(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        input_data = payload.get("input") or {}
+        if not (input_data.get("subject") or input_data.get("body")):
+            send_callback(callback_url, "failed", error="邮件没有内容")
+            return
+        send_callback(callback_url, "success", output=call_lead_translate(cfg, input_data))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] lead-translate failed: {message}")
         send_callback(callback_url, "failed", error=message[:500])
 
 PRODUCT_CONTENT_SKILL = "product-content"
@@ -2386,6 +2429,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == LEAD_EXTRACT_SKILL:
             if callback_url:
                 threading.Thread(target=process_lead_extract, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == LEAD_TRANSLATE_SKILL:
+            if callback_url:
+                threading.Thread(target=process_lead_translate, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == BACKGROUND_SKILL:

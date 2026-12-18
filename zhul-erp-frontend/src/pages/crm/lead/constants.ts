@@ -74,15 +74,40 @@ export const IGNORE_REASONS: Record<number, string> = {
 
 /** 收取范围 */
 export const SCOPE_ALL = 1;
-export const SCOPE_PLATFORM = 2;
+export const SCOPE_RULES = 2;
 export const SCOPES = [
   { value: SCOPE_ALL, label: '全部邮件', note: '公共邮箱：客户会直接写来' },
   {
-    value: SCOPE_PLATFORM,
-    label: '只收平台通知',
-    note: '个人邮箱：其他邮件不读取内容',
+    value: SCOPE_RULES,
+    label: '只收规则里的发件人',
+    note: '个人邮箱：只收平台通知和固定询盘来源，其他邮件不读取内容',
   },
 ];
+
+/** 收件规则：按地址或域名 */
+export const MATCH_BY_ADDRESS = 1;
+export const MATCH_BY_DOMAIN = 2;
+/** 收件规则的动作 */
+export const RULE_FIXED_SOURCE = 1;
+export const RULE_BLOCK = 2;
+export const RULE_PLATFORM = 3;
+export const RULE_ACTIONS: Record<number, { label: string; note: string }> = {
+  [RULE_FIXED_SOURCE]: {
+    label: '固定询盘来源',
+    note: '一律按新询盘收，AI 只提取需求和联系方式',
+  },
+  [RULE_BLOCK]: { label: '不收', note: '不进线索，不读取内容' },
+  [RULE_PLATFORM]: {
+    label: '平台通知',
+    note: '平台发来的询盘通知；平台的其他邮件不收',
+  },
+};
+
+/** 译文状态 */
+export const TRANSLATE_NONE = 0;
+export const TRANSLATING = 1;
+export const TRANSLATED = 2;
+export const TRANSLATE_FAILED = 3;
 
 /** 多久以前：一天内按分钟、小时，再早按天 */
 export const ago = (t?: string) => {

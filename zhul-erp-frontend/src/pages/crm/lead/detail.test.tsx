@@ -33,7 +33,11 @@ jest.mock('./service', () => ({
     page: jest.fn(),
     pendingCount: jest.fn(),
     attachmentUrl: jest.fn(),
+    // 默认只有纯文字：按文字显示
+    mailHtml: jest.fn().mockResolvedValue({ externalImages: 0 }),
+    translate: jest.fn(),
   },
+  mailboxApi: { createRule: jest.fn(), updateRule: jest.fn() },
 }));
 jest.mock('@/components/Shell/MenuCount', () => ({
   refreshMenuCount: jest.fn(),
@@ -334,4 +338,195 @@ it('附件在弹窗里预览，可左右切换；不支持的类型提示到邮�
   await click(button('上一个'));
   expect(api.attachmentUrl).toHaveBeenLastCalledWith(1, 0, false);
   expect(await screen.findByAltText('photo.jpeg')).toBeTruthy();
+});
+
+// ---------------------------------------------------------------- 第二期：总结、原邮件、中文、加规则
+
+const MAIL =
+  '<p onclick="steal()">Dear Sir,</p><script>alert(1)</script>' +
+  '<table><tr><td>INQ/CG/2612/0042</td></tr></table>' +
+  '<img data-src="https://track.example/logo.png" src="">' +
+  '<a href="http://alibaba-login.example/verify">www.alibaba.com</a>';
+const shadow = () =>
+  (screen.getByTestId('mail-html').shadowRoot as ShadowRoot) ?? null;
+
+it('AI 总结显示在最上面，标明以原文为准', async () => {
+  await show(detail({ summary: '印尼船厂发来询价单，请报价' }));
+  expect(screen.getByText('印尼船厂发来询价单，请报价')).toBeTruthy();
+  expect(screen.getByText('以原文为准')).toBeTruthy();
+});
+
+it('原邮件：按原格式显示，去掉脚本；外部图片点了才加载', async () => {
+  api.mailHtml.mockResolvedValue({ html: MAIL, externalImages: 1 });
+  await show();
+  await waitFor(() => expect(shadow()?.querySelector('table')).toBeTruthy());
+  const root = shadow();
+  expect(root.innerHTML).not.toContain('<script');
+  expect(root.innerHTML).not.toContain('onclick');
+  const img = root.querySelector('img') as HTMLImageElement;
+  expect(img.getAttribute('src')).toMatch(/^data:image\/gif;base64,/);
+  expect(screen.getByText('已隐藏 1 张外部图片')).toBeTruthy();
+  await click(button('显示图片'));
+  expect(
+    (shadow().querySelector('img') as HTMLImageElement).getAttribute('src'),
+  ).toBe('https://track.example/logo.png');
+});
+
+it('原邮件的链接：先弹窗写明真实网址，域名不一致时标出，取消就不打开', async () => {
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+  api.mailHtml.mockResolvedValue({ html: MAIL, externalImages: 0 });
+  await show();
+  await waitFor(() => expect(shadow()?.querySelector('a')).toBeTruthy());
+  await click(shadow().querySelector('a') as Element);
+  expect(
+    await screen.findByText(/两个网址的域名不同，可能是钓鱼链接/),
+  ).toBeTruthy();
+  await click(button(/^取\s?消$/));
+  expect(open).not.toHaveBeenCalled();
+  await click(shadow().querySelector('a') as Element);
+  await click(await screen.findByRole('button', { name: '仍要打开' }));
+  expect(open).toHaveBeenCalledWith(
+    'http://alibaba-login.example/verify',
+    '_blank',
+    'noopener,noreferrer',
+  );
+  open.mockRestore();
+});
+
+it('发件人未验证：原邮件里的链接不能点，悬停显示网址', async () => {
+  api.mailHtml.mockResolvedValue({ html: MAIL, externalImages: 0 });
+  await show(detail({ senderUnverified: true }));
+  await waitFor(() => expect(shadow()?.querySelector('a')).toBeTruthy());
+  const a = shadow().querySelector('a') as Element;
+  expect(a.getAttribute('title')).toBe('http://alibaba-login.example/verify');
+  await click(a);
+  expect(screen.queryByText('打开邮件里的链接？')).toBeNull();
+  expect(screen.getByText(/发件人未验证，链接不能点/)).toBeTruthy();
+});
+
+it('原邮件过大时按文字显示并写明原因，没有「原邮件」这一项', async () => {
+  api.mailHtml.mockResolvedValue({
+    externalImages: 0,
+    reason: '原邮件超过 2 MB，按文字显示',
+  });
+  await show();
+  expect(await screen.findByText('原邮件超过 2 MB，按文字显示')).toBeTruthy();
+  expect(screen.queryByText('原邮件')).toBeNull();
+});
+
+it('中文：点了才翻译，翻译中可以先看原文，完成后显示译文', async () => {
+  jest.useFakeTimers();
+  try {
+    api.translate.mockResolvedValue({ status: 1 });
+    await show();
+    expect(api.translate).not.toHaveBeenCalled();
+    await click(screen.getByText('中文'));
+    expect(api.translate).toHaveBeenCalledWith(1);
+    expect(screen.getByText(/正在翻译，约 10 秒/)).toBeTruthy();
+    api.detail.mockResolvedValue(
+      detail({
+        translation: { status: 2, subject: '需要 PLC', body: '买家：Marco' },
+      }),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(await screen.findByText('买家：Marco')).toBeTruthy();
+    expect(screen.getByText('AI 翻译，以原文为准')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('中文：翻译失败写明原因，可以重试；中文邮件没有「中文」', async () => {
+  api.translate
+    .mockResolvedValueOnce({ status: 3, error: 'AI 服务暂时不可用' })
+    .mockResolvedValueOnce({ status: 1 });
+  const view = await show();
+  await click(screen.getByText('中文'));
+  expect(await screen.findByText('翻译失败：AI 服务暂时不可用')).toBeTruthy();
+  await click(button('重试'));
+  expect(api.translate).toHaveBeenCalledTimes(2);
+  view.unmount();
+  await show(detail({ subject: '询价', bodyText: '您好，我们需要报价两个。' }));
+  expect(screen.queryByText('中文')).toBeNull();
+});
+
+it('更多：分配人可以为发件人加规则，业务员看不到', async () => {
+  await show();
+  expect(screen.queryByRole('button', { name: '更多' })).toBeNull();
+});
+
+it('更多：设为固定询盘来源，按匹配结果填好客户和负责人', async () => {
+  const { mailboxApi } = jest.requireMock('./service');
+  mailboxApi.createRule.mockResolvedValue({ id: 30 });
+  await show(
+    detail({
+      canEditRule: true,
+      canAssign: true,
+      senderAddress: 'marco@gulf-star.example',
+      matchType: 1,
+      customerId: 50,
+      customerName: 'Gulf Star Trading LLC',
+      ownerId: 8,
+      ownerName: '张伟',
+    }),
+  );
+  await click(button('更多'));
+  await click(await screen.findByText('设为固定询盘来源'));
+  expect(
+    await screen.findByText(/来自线索 Marco Ruiz sent you an inquiry/),
+  ).toBeTruthy();
+  await click(button(/^保\s?存$/));
+  await waitFor(() =>
+    expect(mailboxApi.createRule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        matchType: 1,
+        matchValue: 'marco@gulf-star.example',
+        action: 1,
+        customerId: 50,
+        ownerId: 8,
+        sourceLeadId: 1,
+      }),
+    ),
+  );
+});
+
+it('忽略时可以勾「以后不收」：默认不勾、默认按地址', async () => {
+  const { mailboxApi } = jest.requireMock('./service');
+  mailboxApi.createRule.mockResolvedValue({ id: 31 });
+  api.ignore.mockResolvedValue({ count: 1 });
+  await show(
+    detail({
+      canEditRule: true,
+      senderAddress: 'marco@gulf-star.example',
+      ruleDomain: 'gulf-star.example',
+    }),
+  );
+  await click(button(/^忽\s?略$/));
+  const box = (await screen.findByRole('checkbox', {
+    name: '以后不收这个发件人',
+  })) as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  await click(box);
+  expect(
+    (
+      screen.getByRole('radio', {
+        name: '只是 marco@gulf-star.example',
+      }) as HTMLInputElement
+    ).checked,
+  ).toBe(true);
+  await click(screen.getByRole('radio', { name: '整个 gulf-star.example' }));
+  await click(screen.getByRole('radio', { name: '广告' }));
+  const dialog = screen.getByRole('dialog');
+  await click(dialog.querySelector('.ant-btn-primary') as Element);
+  expect(api.ignore).toHaveBeenCalledWith([1], 1, '');
+  expect(mailboxApi.createRule).toHaveBeenCalledWith(
+    expect.objectContaining({
+      matchType: 2,
+      matchValue: 'gulf-star.example',
+      action: 2,
+      sourceLeadId: 1,
+    }),
+  );
 });

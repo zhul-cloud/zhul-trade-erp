@@ -27,6 +27,8 @@ import java.util.Map;
 @PreAuthorize("@perm.has('crm:lead:mailbox')")
 public class LeadMailboxController {
 
+    private static final String RULE_EDITOR = "@perm.has('crm:lead:mailbox') or (@perm.canAccessMenu('/crm/leads') and @perm.has('crm:lead:assign'))";
+
     private final LeadMailboxService service;
     private final LeadReceiveRuleService rules;
 
@@ -66,22 +68,49 @@ public class LeadMailboxController {
         return Result.ok();
     }
 
-    /** 平台通知地址与近 7 天没收的平台邮件 */
+    /** 收件规则、本公司邮件开关与近 7 天没收的平台邮件 */
     @GetMapping("/rules")
     public Result<LeadReceiveRules> rules() {
         return Result.ok(rules.get());
     }
 
-    @PutMapping("/platform-senders")
-    public Result<Void> savePlatformSenders(@Valid @RequestBody LeadReceiveRules.SaveRequest req) {
-        rules.save(req.platforms());
+    /** 线索分配人也能在线索里为发件人加规则、改规则 */
+    @PostMapping("/rules")
+    @PreAuthorize(RULE_EDITOR)
+    public Result<Map<String, Long>> createRule(@Valid @RequestBody LeadReceiveRules.SaveRequest req) {
+        return Result.ok(Map.of("id", rules.create(req)));
+    }
+
+    @PutMapping("/rules/{id}")
+    @PreAuthorize(RULE_EDITOR)
+    public Result<Void> updateRule(@PathVariable Long id, @Valid @RequestBody LeadReceiveRules.SaveRequest req) {
+        rules.update(id, req);
         return Result.ok();
     }
 
-    /** 把没收的平台地址加入通知地址 */
+    @PostMapping("/rules/{id}/enable")
+    public Result<Void> enableRule(@PathVariable Long id) {
+        rules.setEnabled(id, true);
+        return Result.ok();
+    }
+
+    @PostMapping("/rules/{id}/disable")
+    public Result<Void> disableRule(@PathVariable Long id) {
+        rules.setEnabled(id, false);
+        return Result.ok();
+    }
+
+    /** 本公司的邮件不收 */
+    @PutMapping("/rules/company")
+    public Result<Void> blockCompany(@Valid @RequestBody LeadReceiveRules.CompanyRequest req) {
+        rules.setBlockCompany(req.block());
+        return Result.ok();
+    }
+
+    /** 把没收的平台地址加为平台通知 */
     @PostMapping("/platform-senders")
     public Result<Void> addPlatformSender(@Valid @RequestBody LeadReceiveRules.AddRequest req) {
-        rules.add(req.address());
+        rules.addPlatformSender(req.address());
         return Result.ok();
     }
 }

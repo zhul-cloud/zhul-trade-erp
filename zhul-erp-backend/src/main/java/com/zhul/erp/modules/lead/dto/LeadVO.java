@@ -70,6 +70,27 @@ public class LeadVO {
         private Boolean mine;
         /** 客户、商机没有国家 */
         private Boolean countryPending;
+        /** AI 中文总结；空为没有（升级前的线索或识别失败） */
+        private String summary;
+        /** 中文译文与翻译状态 */
+        private Translation translation;
+        /** 发件人现在对应的收件规则；没有为 null */
+        private LeadReceiveRules.Rule senderRule;
+        /** 当前用户能不能为发件人加规则（「收信设置」或「分配线索」） */
+        private Boolean canEditRule;
+        /** 发件人的域名能按域名加规则时给出；公共邮箱、平台域名为 null，只能按地址 */
+        private String ruleDomain;
+    }
+
+    /**
+     * @param status 0-没翻译过、1-翻译中、2-已翻译、3-失败
+     * @param error  失败原因
+     */
+    public record Translation(int status, String subject, String body, String error) {
+        public static final int NONE = 0;
+        public static final int TRANSLATING = 1;
+        public static final int DONE = 2;
+        public static final int FAILED = 3;
     }
 
     /** viewable 为假时系统里不能打开，要到邮箱里看 */

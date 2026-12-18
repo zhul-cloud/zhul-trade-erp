@@ -125,10 +125,11 @@ class LeadReceiveIntegrationTest extends TenantContractSupport {
     }
 
     private void cleanup() {
-        for (String t : List.of("sales_lead", "lead_message", "lead_mailbox", "lead_platform_sender", "lead_skipped_sender", "customer", "customer_contact", "notification", "user_basic")) {
+        for (String t : List.of("sales_lead", "lead_message", "lead_mailbox", "lead_platform_sender", "lead_skipped_sender",
+                "lead_receive_rule", "lead_receive_rule_hit", "sys_config", "customer", "customer_contact", "notification", "user_basic")) {
             jdbc.update("delete from " + t + " where tenant_id = ?", TENANT);
         }
-        jdbc.update("delete from sys_log where content like '%corp.example%' or operation = '修改平台通知地址'");
+        jdbc.update("delete from sys_log where content like '%corp.example%' or operation like '%收件规则%' or operation = '修改本公司的邮件不收'");
     }
 
     private String adminToken() {
@@ -311,8 +312,8 @@ class LeadReceiveIntegrationTest extends TenantContractSupport {
 
     @Test
     void personalMailbox_takesPlatformNoticesOnly_neverReadsOthers() throws Exception {
-        long id = ok(call(json(post(BASE), body("sales@corp.example", SECRET, LeadConstants.SCOPE_PLATFORM)), adminToken())).path("id").asLong();
-        assertEquals(LeadConstants.SCOPE_PLATFORM, ok(call(get(BASE), adminToken())).get(0).path("receiveScope").asInt());
+        long id = ok(call(json(post(BASE), body("sales@corp.example", SECRET, LeadConstants.SCOPE_RULES)), adminToken())).path("id").asLong();
+        assertEquals(LeadConstants.SCOPE_RULES, ok(call(get(BASE), adminToken())).get(0).path("receiveScope").asInt());
         deliver("sales@corp.example", "m1@x", "Private", "dinner tonight", "Friend <friend@home.example>", "");
         deliver("sales@corp.example", "m2@x", "Inquiry", "Dear Lina", MIC, "");
         job.tick();
@@ -365,23 +366,24 @@ class LeadReceiveIntegrationTest extends TenantContractSupport {
     }
 
     @Test
-    void platformSenders_defaultsThenAddThenValidate() throws Exception {
+    void platformRules_defaultsThenAddThenValidate() throws Exception {
         String admin = adminToken();
         addMailbox("info@corp.example");
-        JsonNode platforms = ok(call(get(BASE + "/rules"), admin)).path("platforms");
-        assertEquals("feedback@email.alibaba.com", platforms.get(0).path("addresses").get(0).asText());
-        assertEquals("en_notification@made-in-china.com", platforms.get(1).path("addresses").get(0).asText());
-        assertEquals("made-in-china.com", platforms.get(1).path("domain").asText());
+        JsonNode rules = ok(call(get(BASE + "/rules"), admin));
+        assertEquals(List.of("en_notification@made-in-china.com", "feedback@email.alibaba.com"), platformAddresses(rules),
+                "没保存过的平台写入默认地址");
+        assertEquals("made-in-china.com", rules.path("platforms").get(1).path("domain").asText());
 
         String notice = "Made-in-China <inquiry@news.made-in-china.com>";
         deliver("info@corp.example", "a1@x", "Inquiry", "first", notice, "");
         job.tick();
         assertEquals(0, count("sales_lead"));
         ok(call(json(post(BASE + "/platform-senders"), "{\"address\":\"Inquiry@news.made-in-china.com\"}"), admin));
-        ok(call(json(post(BASE + "/platform-senders"), "{\"address\":\"inquiry@news.made-in-china.com\"}"), admin));
-        JsonNode rules = ok(call(get(BASE + "/rules"), admin));
-        assertEquals("[\"en_notification@made-in-china.com\",\"inquiry@news.made-in-china.com\"]",
-                rules.path("platforms").get(1).path("addresses").toString());
+        assertEquals("inquiry@news.made-in-china.com 已经有规则了，请在列表里修改",
+                fail(call(json(post(BASE + "/platform-senders"), "{\"address\":\"inquiry@news.made-in-china.com\"}"), admin))
+                        .path("message").asText());
+        rules = ok(call(get(BASE + "/rules"), admin));
+        assertTrue(platformAddresses(rules).contains("inquiry@news.made-in-china.com"));
         assertEquals(0, rules.path("skipped").size(), "加入后不再列出");
         job.tick();
         assertEquals(0, count("sales_lead"), "已经到达的不补收");
@@ -390,20 +392,187 @@ class LeadReceiveIntegrationTest extends TenantContractSupport {
         assertEquals(1, count("sales_lead"));
 
         assertEquals("notice@example.com 不是中国制造网的邮箱，地址须以 made-in-china.com 结尾",
-                fail(save(admin, 2, "\"en_notification@made-in-china.com\",\"notice@example.com\"")).path("message").asText());
-        fail(save(admin, 2, "\"x@evilmade-in-china.com\""));
-        fail(save(admin, 2, "\"a,b@made-in-china.com\""));
-        fail(save(admin, 3, "\"a@made-in-china.com\""));
-        fail(save(admin, 2, ""));
-        fail(call(json(post(BASE + "/platform-senders"), "{\"address\":\"marco@gulf-star.example\"}"), admin));
-        assertEquals(1, jdbc.queryForObject("select count(*) from sys_log where operation = '修改平台通知地址'", Integer.class), "没变化、没保存成的不写日志");
-        ok(save(admin, 2, "\"inquiry@news.made-in-china.com\""));
-        assertEquals("inquiry@news.made-in-china.com",
-                jdbc.queryForObject("select addresses from lead_platform_sender where tenant_id = ?", String.class, TENANT));
+                fail(createRule(admin, 1, "notice@example.com", LeadConstants.RULE_PLATFORM, ",\"platformChannel\":2")).path("message").asText());
+        fail(createRule(admin, 1, "x@evilmade-in-china.com", LeadConstants.RULE_PLATFORM, ",\"platformChannel\":2"));
+        fail(createRule(admin, 1, "a,b@made-in-china.com", LeadConstants.RULE_PLATFORM, ",\"platformChannel\":2"));
+        fail(createRule(admin, 1, "a@made-in-china.com", LeadConstants.RULE_PLATFORM, ",\"platformChannel\":3"));
+        fail(createRule(admin, 2, "made-in-china.com", LeadConstants.RULE_PLATFORM, ",\"platformChannel\":2"));
+        assertEquals("阿里巴巴国际站的邮箱只能设为平台通知；不想收的通知不加平台通知规则即可",
+                fail(createRule(admin, 2, "service.alibaba.com", LeadConstants.RULE_BLOCK, "")).path("message").asText());
+        fail(createRule(admin, 1, "x@alibaba.com", LeadConstants.RULE_FIXED_SOURCE, ""));
+
+        long alibaba = ruleId("feedback@email.alibaba.com");
+        assertEquals("阿里巴巴国际站至少要留一个平台通知地址，否则收不到它的询盘",
+                fail(call(post(BASE + "/rules/" + alibaba + "/disable"), admin)).path("message").asText());
+        ok(call(post(BASE + "/rules/" + ruleId("en_notification@made-in-china.com") + "/disable"), admin));
+        assertEquals(1, jdbc.queryForObject("select count(*) from sys_log where operation = '添加收件规则'", Integer.class),
+                "没保存成的不写日志");
+        assertEquals(1, jdbc.queryForObject("select count(*) from sys_log where operation = '停用收件规则'", Integer.class));
     }
 
-    private JsonNode save(String token, int channel, String addresses) throws Exception {
-        return call(json(put(BASE + "/platform-senders"), "{\"platforms\":[{\"channel\":" + channel + ",\"addresses\":[" + addresses + "]}]}"), token);
+    private static List<String> platformAddresses(JsonNode rules) {
+        List<String> out = new java.util.ArrayList<>();
+        rules.path("rules").forEach(r -> {
+            if (r.path("action").asInt() == LeadConstants.RULE_PLATFORM) {
+                out.add(r.path("matchValue").asText());
+            }
+        });
+        return out.stream().sorted().toList();
+    }
+
+    private JsonNode createRule(String token, int matchType, String value, int action, String extra) throws Exception {
+        return call(json(post(BASE + "/rules"), "{\"matchType\":" + matchType + ",\"matchValue\":\"" + value + "\",\"action\":"
+                + action + extra + "}"), token);
+    }
+
+    private long ruleId(String value) {
+        return jdbc.queryForObject("select id from lead_receive_rule where tenant_id = ? and match_value = ?", Long.class, TENANT, value);
+    }
+
+    @Test
+    void rules_addressBeforeDomain_mostSpecificDomain_blockedNotRead() throws Exception {
+        String admin = adminToken();
+        addMailbox("info@corp.example");
+        ok(createRule(admin, 2, "contoh-yard.example", LeadConstants.RULE_BLOCK, ",\"remark\":\"广告\""));
+        ok(createRule(admin, 1, "RFQ@Contoh-Yard.example", LeadConstants.RULE_FIXED_SOURCE, ""));
+        ok(createRule(admin, 2, "rfq.contoh-yard.example", LeadConstants.RULE_FIXED_SOURCE, ""));
+        assertEquals("gmail.com 是公共邮箱，只能按完整地址配置",
+                fail(createRule(admin, 2, "gmail.com", LeadConstants.RULE_BLOCK, "")).path("message").asText());
+        ok(createRule(admin, 1, "spam@gmail.com", LeadConstants.RULE_BLOCK, ""));
+        assertEquals("contoh-yard.example 已经有规则了，请在列表里修改",
+                fail(createRule(admin, 2, "@contoh-yard.example", LeadConstants.RULE_FIXED_SOURCE, "")).path("message").asText());
+        fail(createRule(admin, 1, "not-an-address", LeadConstants.RULE_BLOCK, ""));
+
+        deliver("info@corp.example", "w1@x", "Promo", "buy", "Contoh <news@contoh-yard.example>", "");
+        deliver("info@corp.example", "w2@x", "Inquiry", "see attachment", "Automation <rfq@contoh-yard.example>", "");
+        deliver("info@corp.example", "w3@x", "RFQ", "see attachment", "RFQ <bot@rfq.contoh-yard.example>", "");
+        deliver("info@corp.example", "w4@x", "Promo", "buy", "Contoh <news@contoh-yard.example>", "");
+        job.tick();
+        assertEquals(List.of("rfq@contoh-yard.example", "bot@rfq.contoh-yard.example"), senders());
+        assertEquals(ruleId("rfq@contoh-yard.example"), jdbc.queryForObject(
+                "select rule_id from lead_message where tenant_id = ? and sender_address = 'rfq@contoh-yard.example'", Long.class, TENANT));
+        assertEquals(ruleId("rfq.contoh-yard.example"), jdbc.queryForObject(
+                "select rule_id from lead_message where tenant_id = ? and sender_address = 'bot@rfq.contoh-yard.example'", Long.class, TENANT));
+        assertFalse(String.valueOf(jdbc.queryForList("select body_text from lead_message where tenant_id = ?", String.class, TENANT))
+                .contains("buy"), "不收的邮件不保存内容");
+        assertEquals(0, count("lead_skipped_sender"), "不收规则挡掉的不记录发件人");
+        JsonNode rules = ok(call(get(BASE + "/rules"), admin)).path("rules");
+        for (JsonNode r : rules) {
+            if (r.path("matchValue").asText().equals("contoh-yard.example")) {
+                assertEquals(2, r.path("recentCount").asInt(), "近 7 天挡掉 2 封");
+            }
+            if (r.path("matchValue").asText().equals("rfq@contoh-yard.example")) {
+                assertEquals(1, r.path("recentCount").asInt(), "近 7 天收到 1 封");
+            }
+        }
+        assertEquals(4L, jdbc.queryForObject("select last_uid from lead_mailbox where tenant_id = ?", Long.class, TENANT));
+    }
+
+    @Test
+    void companyMailNotReceived_unlessAddressRule_orSwitchedOff() throws Exception {
+        String admin = adminToken();
+        addMailbox("info@corp.example");
+        assertTrue(ok(call(get(BASE + "/rules"), admin)).path("blockCompany").asBoolean(), "默认开");
+        assertEquals("[\"corp.example\"]", ok(call(get(BASE + "/rules"), admin)).path("companyDomains").toString());
+        ok(createRule(admin, 1, "forward@corp.example", LeadConstants.RULE_FIXED_SOURCE, ""));
+        deliver("info@corp.example", "c1@x", "Re: quote", "cc to info", "Li <li@corp.example>", "");
+        deliver("info@corp.example", "c2@x", "Fwd: inquiry", "customer inquiry", "Sales <forward@corp.example>", "");
+        deliver("info@corp.example", "c3@x", "Re: quote", "cc", "Li <li@mail.corp.example>", "");
+        job.tick();
+        assertEquals(List.of("forward@corp.example"), senders(), "同事的邮件不收，地址规则例外");
+
+        ok(call(json(put(BASE + "/rules/company"), "{\"block\":false}"), admin));
+        assertFalse(ok(call(get(BASE + "/rules"), admin)).path("blockCompany").asBoolean());
+        deliver("info@corp.example", "c4@x", "Re: quote", "cc", "Li <li@corp.example>", "");
+        job.tick();
+        assertEquals(List.of("forward@corp.example", "li@corp.example"), senders());
+        assertEquals(1, jdbc.queryForObject("select count(*) from sys_log where operation = '修改本公司的邮件不收'", Integer.class));
+    }
+
+    @Test
+    void rulesOnlyMailbox_takesFixedSourcesToo() throws Exception {
+        String admin = adminToken();
+        ok(call(json(post(BASE), body("sales@corp.example", SECRET, LeadConstants.SCOPE_RULES)), admin));
+        ok(createRule(admin, 1, "rfq@contoh-yard.example", LeadConstants.RULE_FIXED_SOURCE, ""));
+        deliver("sales@corp.example", "p1@x", "Inquiry", "see attachment", "Automation <rfq@contoh-yard.example>", "");
+        deliver("sales@corp.example", "p2@x", "Hello", "hi", "Friend <friend@home.example>", "");
+        job.tick();
+        assertEquals(List.of("rfq@contoh-yard.example"), senders());
+    }
+
+    // ---------------------------------------------------------------- 固定询盘来源
+
+    private long fixedSourceCustomer() {
+        jdbc.update("insert into customer (tenant_id, customer_code, name, name_key, name_cn, country, owner_id, status, email_key) "
+                + "values (?, 'ITL9', 'PT Contoh Galangan', 'ptcontohgalangan', '', 'Indonesia', ?, 1, '')", TENANT, LINA);
+        return jdbc.queryForObject("select id from customer where tenant_id = ? and customer_code = 'ITL9'", Long.class, TENANT);
+    }
+
+    private void fixedSourceMail(String id) throws Exception {
+        deliver("info@corp.example", id, "INQ/CG/2612/0042", "Kindly confirm receipt", "Automation <rfq@contoh-yard.example>", "");
+        job.tick();
+    }
+
+    @Test
+    void fixedSource_presetsReplaceRecognition() throws Exception {
+        String admin = adminToken();
+        jdbc.update("insert into user_basic (id, tenant_id, name, username, email, role_code, status) values (?, ?, '陈晨', 'it_lead_boss', '', '', 1)",
+                BOSS, TENANT);
+        long customer = fixedSourceCustomer();
+        addMailbox("info@corp.example");
+        int existing = Integer.parseInt(jdbc.queryForObject("select item_value from dict_item where item_code = ? and tenant_id = 0",
+                String.class, LeadConstants.CHANNEL_CODE_EXISTING_CUSTOMER));
+        ok(createRule(admin, 1, "rfq@contoh-yard.example", LeadConstants.RULE_FIXED_SOURCE,
+                ",\"customerId\":" + customer + ",\"ownerId\":" + BOSS));
+        fixedSourceMail("f1@x");
+        aiResult(AiTaskStatus.COMPLETED, "{\"type\":\"other\",\"summary\":\"印尼船厂发来询价单，请报价\",\"fields\":{}}");
+        Map<String, Object> l = lead();
+        assertEquals(LeadConstants.TYPE_INQUIRY, num(l.get("lead_type")), "AI 判成其他也按新询盘");
+        assertEquals(0, num(l.get("suggest_ignore")));
+        assertEquals(LeadConstants.MATCH_EXISTING, num(l.get("match_type")));
+        assertEquals(customer, ((Number) l.get("match_customer_id")).longValue());
+        assertTrue(String.valueOf(l.get("match_detail")).contains(LeadConstants.BASIS_FIXED_SOURCE));
+        assertEquals(BOSS, ((Number) l.get("owner_id")).longValue(), "预设负责人替代客户负责人");
+        assertEquals(LeadConstants.ACTION_INQUIRY, num(l.get("suggest_action")));
+        assertEquals(existing, num(l.get("channel")), "没预设渠道：对上已有客户算老客户询盘");
+        assertEquals("印尼船厂发来询价单，请报价", l.get("summary"));
+
+        jdbc.update("update user_basic set status = 0 where id = ?", BOSS);
+        fixedSourceMail("f2@x");
+        aiResult(AiTaskStatus.COMPLETED, "{\"type\":\"inquiry\",\"fields\":{}}");
+        assertEquals(LINA, ((Number) lead().get("owner_id")).longValue(), "预设负责人已停用时按客户负责人");
+        assertEquals("", lead().get("summary"), "AI 没返回总结时为空");
+        JsonNode rule = ok(call(get(BASE + "/rules"), admin)).path("rules");
+        boolean flagged = false;
+        for (JsonNode r : rule) {
+            flagged |= r.path("matchValue").asText().equals("rfq@contoh-yard.example") && r.path("ownerInvalid").asBoolean();
+        }
+        assertTrue(flagged, "规则列表提示负责人已停用");
+
+        jdbc.update("update customer set deleted_at = now() where id = ?", customer);
+        fixedSourceMail("f3@x");
+        aiResult(AiTaskStatus.FAILED, null);
+        Map<String, Object> l3 = lead();
+        assertEquals(LeadConstants.TYPE_INQUIRY, num(l3.get("lead_type")), "识别失败也按新询盘");
+        assertEquals(1, num(l3.get("recognize_failed")));
+        assertEquals(LeadConstants.MATCH_NEW, num(l3.get("match_type")), "预设客户已删除时照常匹配");
+    }
+
+    @Test
+    void fixedSource_disabledRule_recognizedAgainAsNormalMail() throws Exception {
+        String admin = adminToken();
+        long customer = fixedSourceCustomer();
+        addMailbox("info@corp.example");
+        ok(createRule(admin, 1, "rfq@contoh-yard.example", LeadConstants.RULE_FIXED_SOURCE, ",\"customerId\":" + customer));
+        fixedSourceMail("d1@x");
+        aiResult(AiTaskStatus.COMPLETED, "{\"type\":\"other\",\"fields\":{}}");
+        assertEquals(LINA, ((Number) lead().get("owner_id")).longValue(), "只设客户时负责人取客户负责人");
+        ok(call(post(BASE + "/rules/" + ruleId("rfq@contoh-yard.example") + "/disable"), admin));
+        long leadId = ((Number) lead().get("id")).longValue();
+        ok(call(post("/api/v1/crm/leads/" + leadId + "/recognize"), admin));
+        aiResult(AiTaskStatus.COMPLETED, "{\"type\":\"other\",\"fields\":{}}");
+        assertEquals(LeadConstants.TYPE_OTHER, num(lead().get("lead_type")), "规则停用后重新识别按普通邮件");
+        assertEquals(1, num(lead().get("suggest_ignore")));
     }
 
     @Test

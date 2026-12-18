@@ -7,19 +7,19 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** 平台通知地址：平台发来的邮件只收这些地址的（openspec lead-intake「收件规则」） */
+/** 「不收」规则每天挡掉的封数：不记录发件人和内容 */
 @Data
-@TableName("lead_platform_sender")
-public class LeadPlatformSenderDO {
+@TableName("lead_receive_rule_hit")
+public class LeadReceiveRuleHitDO {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Integer tenantId;
-    /** 平台（来源渠道字典） */
-    private Integer channel;
-    /** 通知地址（小写，逗号分隔） */
-    private String addresses;
+    private Long ruleId;
+    private LocalDate hitDate;
+    private Integer mailCount;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

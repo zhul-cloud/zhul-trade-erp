@@ -49,7 +49,8 @@ public class LeadInbox {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate tx;
 
-    public void receive(LeadMailboxDO mailbox, InboundMail mail) {
+    /** @param ruleId 收信时命中的收件规则，没有命中为 0 */
+    public void receive(LeadMailboxDO mailbox, InboundMail mail, long ruleId) {
         String key = messageKey(mail);
         LeadMessageDO existing = find(key);
         if (existing != null) {
@@ -72,6 +73,7 @@ public class LeadInbox {
         m.setRawStorage(raw.storage());
         m.setRawFileKey(raw.fileKey());
         m.setAttachments(write(attachments(tenantId, mail)));
+        m.setRuleId(ruleId);
         try {
             tx.executeWithoutResult(s -> {
                 messageMapper.insert(m);

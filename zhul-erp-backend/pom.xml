@@ -148,6 +148,13 @@
             <version>${hutool.version}</version>
         </dependency>
 
+        <!-- jsoup，线索邮件按原格式显示前清理网页内容（白名单，去掉脚本、表单、事件） -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.21.2</version>
+        </dependency>
+
         <!-- Apache POI，Excel 导出（操作日志） -->
         <dependency>
             <groupId>org.apache.poi</groupId>
