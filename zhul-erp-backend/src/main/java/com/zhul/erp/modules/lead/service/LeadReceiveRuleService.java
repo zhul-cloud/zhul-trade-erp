@@ -234,7 +234,7 @@ public class LeadReceiveRuleService {
             row.setConfigValue(block ? "1" : "0");
             configMapper.updateById(row);
         }
-        logService.recordOperateLog(MENU, "修改本公司的邮件不收", Map.of("block", !block), Map.of("block", block));
+        logService.recordOperateLog(MENU, "修改本公司的邮件不收", Map.of("blockCompanyMail", !block), Map.of("blockCompanyMail", block));
     }
 
     // ---------------------------------------------------------------- 校验

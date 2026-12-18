@@ -671,6 +671,7 @@ class LeadActionContractTest extends TenantContractSupport {
         JsonNode d = ok(call(get(BASE + "/" + id), sales));
         assertFalse(d.path("canEditRule").asBoolean());
         assertTrue(d.path("senderRule").isMissingNode(), "没有规则时不返回");
+        assertEquals("gulf-star.example", d.path("ruleDomain").asText(), "公司域名可以按域名加规则");
         String rule = "{\"matchType\":1,\"matchValue\":\"marco@gulf-star.example\",\"action\":2,\"sourceLeadId\":" + id + "}";
         assertEquals(403, perform(json(post("/api/v1/crm/lead-mailboxes/rules"), rule), sales).getStatus(), "业务员没有入口");
 

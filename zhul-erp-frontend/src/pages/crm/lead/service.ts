@@ -85,8 +85,32 @@ export interface LeadMatch {
   candidates: Candidate[];
 }
 
+/** 中文译文：0-没翻译、1-翻译中、2-已翻译、3-失败 */
+export interface Translation {
+  status: number;
+  subject?: string;
+  body?: string;
+  error?: string;
+}
+
+/** 原邮件：html 为空时按文字显示，reason 说明原因（解析失败、超过 2 MB） */
+export interface MailHtml {
+  html?: string;
+  externalImages: number;
+  reason?: string;
+}
+
 export interface LeadDetail extends LeadItem {
   bodyText: string;
+  /** AI 中文总结，升级前的线索为空 */
+  summary?: string;
+  translation: Translation;
+  /** 发件人命中的收件规则 */
+  senderRule?: ReceiveRule;
+  /** 能从线索加收件规则（分配人或有收信设置权限） */
+  canEditRule: boolean;
+  /** 能按域名加规则时为发件人的域名；公共邮箱、平台域名只能按地址 */
+  ruleDomain?: string;
   recipients: string[];
   attachments: { fileName: string; fileSize: number; viewable: boolean }[];
   facts: Partial<Record<FactKey, Fact | null>>;
@@ -139,7 +163,7 @@ export interface Mailbox {
   address: string;
   host: string;
   passwordSet: boolean;
-  /** 收取范围：1-全部邮件、2-只收平台通知 */
+  /** 收取范围：1-全部邮件、2-只收规则里的发件人 */
   receiveScope: number;
   /** 0-停用、1-启用 */
   status: number;
@@ -157,16 +181,55 @@ export interface MailboxForm {
   receiveScope: number;
 }
 
-export interface PlatformSender {
+/** 收件规则（spec crm/lead-intake「收件规则」）；取值见 constants.ts 的 RULE_* */
+export interface ReceiveRule {
+  id: number;
+  /** 1-地址、2-域名 */
+  matchType: number;
+  matchValue: string;
+  /** 1-固定询盘来源、2-不收、3-平台通知 */
+  action: number;
+  /** 平台通知所属的平台（渠道字典值） */
+  platformChannel: number;
+  customerId?: number;
+  customerName?: string;
+  /** 预设客户已删除，按没设处理 */
+  customerInvalid: boolean;
+  ownerId?: number;
+  ownerName?: string;
+  /** 预设负责人已停用，按没设处理 */
+  ownerInvalid: boolean;
+  /** 预设渠道，0 不预设 */
   channel: number;
-  /** 通知地址须属于这个域名 */
-  domain: string;
-  addresses: string[];
+  remark: string;
+  /** 0-停用、1-启用 */
+  status: number;
+  /** 近 7 天：不收为挡掉的封数，其他为收到的封数 */
+  recentCount: number;
+  sourceLeadId?: number;
+  updateTime: string;
 }
 
-/** 收件规则：平台通知地址，和近 7 天没收的平台邮件 */
+export interface RuleForm {
+  matchType: number;
+  matchValue: string;
+  action: number;
+  platformChannel?: number;
+  customerId?: number;
+  ownerId?: number;
+  channel?: number;
+  remark?: string;
+  sourceLeadId?: number;
+}
+
 export interface ReceiveRules {
-  platforms: PlatformSender[];
+  /** 本公司的邮件不收 */
+  blockCompany: boolean;
+  companyDomains: string[];
+  rules: ReceiveRule[];
+  /** 平台通知须属于平台的域名 */
+  platforms: { channel: number; name: string; domain: string }[];
+  /** 近 7 天没收的平台邮件 */
   skipped: {
     channel: number;
     address: string;
@@ -235,6 +298,9 @@ export const leadApi = {
     call<void>('POST', `${BASE}/ignore/undo`, { ids }),
   restore: (id: number) => call<void>('POST', `${BASE}/${id}/restore`),
   recognize: (id: number) => call<void>('POST', `${BASE}/${id}/recognize`),
+  translate: (id: number) =>
+    call<Translation>('POST', `${BASE}/${id}/translate`),
+  mailHtml: (id: number) => call<MailHtml>('GET', `${BASE}/${id}/mail-html`),
   accuracy: (from: string, to: string) =>
     call<AccuracyRow[]>('GET', `${BASE}/accuracy`, undefined, { from, to }),
 };
@@ -248,8 +314,16 @@ export const mailboxApi = {
   enable: (id: number) => call<void>('POST', `${MAILBOX}/${id}/enable`),
   disable: (id: number) => call<void>('POST', `${MAILBOX}/${id}/disable`),
   rules: () => call<ReceiveRules>('GET', `${MAILBOX}/rules`),
-  savePlatformSenders: (platforms: Omit<PlatformSender, 'domain'>[]) =>
-    call<void>('PUT', `${MAILBOX}/platform-senders`, { platforms }),
+  createRule: (data: RuleForm) =>
+    call<{ id: number }>('POST', `${MAILBOX}/rules`, data),
+  updateRule: (id: number, data: RuleForm) =>
+    call<void>('PUT', `${MAILBOX}/rules/${id}`, data),
+  enableRule: (id: number) =>
+    call<void>('POST', `${MAILBOX}/rules/${id}/enable`),
+  disableRule: (id: number) =>
+    call<void>('POST', `${MAILBOX}/rules/${id}/disable`),
+  setBlockCompany: (block: boolean) =>
+    call<void>('PUT', `${MAILBOX}/rules/company`, { block }),
   addPlatformSender: (address: string) =>
     call<void>('POST', `${MAILBOX}/platform-senders`, { address }),
 };

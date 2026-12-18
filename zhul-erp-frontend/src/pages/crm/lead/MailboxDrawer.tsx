@@ -36,12 +36,10 @@ const MailboxDrawer: React.FC<{
   /** 最近一次测试连接的结果 */
   const [result, setResult] = useState<{ ok: boolean; text: string }>();
   const scope = Form.useWatch('receiveScope', form);
-  const [rulesDirty, setRulesDirty] = useState(false);
   const close = useDirtyClose({
     open,
     onClose,
     form,
-    dirty: rulesDirty,
     what: '收信设置',
   });
 
@@ -75,7 +73,6 @@ const MailboxDrawer: React.FC<{
   useEffect(() => {
     if (!open) return;
     setRows(undefined);
-    setRulesDirty(false);
     load().then((list) => {
       if (!list) return;
       edit(list.find((m) => m.id === editId) ?? (list.length ? null : 'new'));
@@ -388,7 +385,7 @@ const MailboxDrawer: React.FC<{
             ))}
             {editing && editor}
           </section>
-          <ReceiveRules onDirty={setRulesDirty} />
+          <ReceiveRules />
         </div>
       )}
     </Drawer>

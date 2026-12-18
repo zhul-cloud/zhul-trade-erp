@@ -1,15 +1,28 @@
-import { App, Input, Modal } from 'antd';
+import { App, Checkbox, Input, Modal, Radio } from 'antd';
 import React, { useEffect, useState } from 'react';
 import FieldLabel from '@/components/FieldLabel';
 import { ChoiceChips } from '@/components/ListLayout';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { IGNORE_REASONS } from './constants';
-import { leadApi } from './service';
+import {
+  IGNORE_REASONS,
+  MATCH_BY_ADDRESS,
+  MATCH_BY_DOMAIN,
+  RULE_BLOCK,
+} from './constants';
+import { leadApi, mailboxApi } from './service';
 
-/** 忽略一条线索：原因必选，不预选 */
+/**
+ * 忽略一条线索：原因必选，不预选。
+ * 能加规则的人还可以勾「以后不收这个发件人」（默认不勾、默认按地址，原型 R9）。
+ */
 const IgnoreModal: React.FC<{
-  lead: { id: number; name: string } | null;
+  lead: {
+    id: number;
+    name: string;
+    /** 有值时显示「以后不收这个发件人」 */
+    block?: { address: string; domain?: string };
+  } | null;
   onClose: () => void;
   onDone: () => void;
 }> = ({ lead, onClose, onDone }) => {
@@ -19,12 +32,16 @@ const IgnoreModal: React.FC<{
   const [note, setNote] = useState('');
   const [missing, setMissing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [block, setBlock] = useState(false);
+  const [byDomain, setByDomain] = useState(false);
 
   useEffect(() => {
     if (!lead) return;
     setReason(undefined);
     setNote('');
     setMissing(false);
+    setBlock(false);
+    setByDomain(false);
   }, [lead]);
 
   const save = async () => {
@@ -36,7 +53,26 @@ const IgnoreModal: React.FC<{
     setSaving(true);
     try {
       await leadApi.ignore([lead.id], Number(reason), note.trim());
-      message.success('已忽略');
+      const sender = lead.block;
+      if (block && sender) {
+        const value =
+          byDomain && sender.domain ? sender.domain : sender.address;
+        try {
+          await mailboxApi.createRule({
+            matchType:
+              byDomain && sender.domain ? MATCH_BY_DOMAIN : MATCH_BY_ADDRESS,
+            matchValue: value,
+            action: RULE_BLOCK,
+            remark: IGNORE_REASONS[Number(reason)] ?? '',
+            sourceLeadId: lead.id,
+          });
+          message.success(`已忽略；以后 ${value} 发来的不进线索`);
+        } catch (e) {
+          message.warning(
+            `已忽略，但没加上不收规则：${readBizError(e).message}`,
+          );
+        }
+      } else message.success('已忽略');
       onDone();
     } catch (e) {
       message.error(readBizError(e).message);
@@ -85,8 +121,43 @@ const IgnoreModal: React.FC<{
         placeholder="选填"
         aria-label="说明"
       />
+      {lead?.block && (
+        <div
+          style={{
+            marginTop: 16,
+            padding: '10px 14px',
+            borderRadius: 8,
+            background: palette.inset,
+          }}
+        >
+          <Checkbox
+            checked={block}
+            onChange={(e) => setBlock(e.target.checked)}
+          >
+            以后不收这个发件人
+          </Checkbox>
+          {block && lead.block.domain && (
+            <Radio.Group
+              aria-label="不收的范围"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 4,
+                marginTop: 6,
+                paddingLeft: 24,
+              }}
+              value={byDomain}
+              onChange={(e) => setByDomain(e.target.value)}
+              options={[
+                { value: false, label: `只是 ${lead.block.address}` },
+                { value: true, label: `整个 ${lead.block.domain}` },
+              ]}
+            />
+          )}
+        </div>
+      )}
       <div style={{ marginTop: 12, fontSize: 12, color: palette.mute }}>
-        忽略后可以恢复
+        忽略后可以恢复{lead?.block && '；规则在收信设置里可以停用'}
       </div>
     </Modal>
   );

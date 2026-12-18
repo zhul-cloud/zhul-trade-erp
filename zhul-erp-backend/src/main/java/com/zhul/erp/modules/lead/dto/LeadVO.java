@@ -78,6 +78,8 @@ public class LeadVO {
         private LeadReceiveRules.Rule senderRule;
         /** 当前用户能不能为发件人加规则（「收信设置」或「分配线索」） */
         private Boolean canEditRule;
+        /** 发件人的域名能按域名加规则时给出；公共邮箱、平台域名为 null，只能按地址 */
+        private String ruleDomain;
     }
 
     /**

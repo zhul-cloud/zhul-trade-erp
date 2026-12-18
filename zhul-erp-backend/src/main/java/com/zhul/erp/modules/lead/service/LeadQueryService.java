@@ -29,6 +29,7 @@ import com.zhul.erp.modules.lead.support.LeadAccuracy;
 import com.zhul.erp.modules.lead.support.LeadAttachment;
 import com.zhul.erp.modules.lead.support.LeadFacts;
 import com.zhul.erp.modules.lead.support.MatchResult;
+import com.zhul.erp.modules.lead.support.SenderCheck;
 import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.masterdata.repository.CustomerMapper;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
@@ -190,6 +191,9 @@ public class LeadQueryService {
         vo.setTranslation(translations.of(m));
         vo.setSenderRule(rules.ruleOf(m.getSenderAddress()));
         vo.setCanEditRule(viewer.assigner() || permissions.has("crm:lead:mailbox"));
+        String domain = SenderCheck.domainOf(m.getSenderAddress());
+        vo.setRuleDomain(domain.isEmpty() || ChannelRules.isPublicDomain(domain) || ChannelRules.isPlatformAddress(m.getSenderAddress())
+                ? null : domain);
         return vo;
     }
 

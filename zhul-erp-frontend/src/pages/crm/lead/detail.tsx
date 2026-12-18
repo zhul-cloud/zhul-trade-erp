@@ -1,11 +1,28 @@
 import { history, Link, useParams } from '@umijs/max';
-import { Alert, App, Button, Form, Input, Select, Skeleton } from 'antd';
-import { CircleCheck, RefreshCw } from 'lucide-react';
+import {
+  Alert,
+  App,
+  Button,
+  Dropdown,
+  Form,
+  Input,
+  Select,
+  Skeleton,
+} from 'antd';
+import {
+  Ban,
+  CircleCheck,
+  Ellipsis,
+  Inbox,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { CountryPending, CountryText } from '@/components/CountryText';
-import { PageHeader, Section } from '@/components/ListLayout';
+import { PageHeader, Panel, Section } from '@/components/ListLayout';
 import {
   usePageTitle,
   useTabActive,
@@ -43,12 +60,17 @@ import {
   NOTIFIED,
   PENDING,
   RECOGNIZING,
+  RULE_ACTIONS,
+  RULE_BLOCK,
+  RULE_FIXED_SOURCE,
+  RULE_PLATFORM,
   shortTime,
   TYPE_REPLY,
   typeLabel,
 } from './constants';
 import IgnoreModal from './IgnoreModal';
 import MailCard from './MailCard';
+import RuleModal, { type RuleTarget } from './RuleModal';
 import {
   type FactKey,
   type LeadDetail,
@@ -180,10 +202,10 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
     text: string;
     customerId?: number;
   }>();
-  const [ignoring, setIgnoring] = useState<{ id: number; name: string } | null>(
-    null,
-  );
+  const [ignoring, setIgnoring] =
+    useState<React.ComponentProps<typeof IgnoreModal>['lead']>(null);
   const [left, setLeft] = useState<number>();
+  const [ruleTarget, setRuleTarget] = useState<RuleTarget | null>(null);
   /** 这位负责人不属于任何事业部，要人工选 */
   const [unitFor, setUnitFor] = useState<number>();
   /** 人工选过客户：之后重新匹配只更新候选，不改选择 */
@@ -848,6 +870,103 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
     </div>
   );
 
+  // 「更多」里为发件人加规则（原型 R7）：只有分配人和管收信设置的人能看到
+  const sr = lead.senderRule;
+  const fromLead = { id: lead.id, subject: lead.subject };
+  const ruleItem = (
+    icon: React.ReactNode,
+    label: string,
+    note: string,
+    onClick?: () => void,
+  ) => ({
+    key: label,
+    icon,
+    disabled: !onClick,
+    onClick,
+    label: (
+      <div style={{ padding: '2px 0' }}>
+        <div style={{ color: palette.ink }}>{label}</div>
+        <div style={{ fontSize: 12, color: palette.mute }}>{note}</div>
+      </div>
+    ),
+  });
+  const ruleMenu = lead.canEditRule && (
+    <Dropdown
+      trigger={['click']}
+      placement="bottomRight"
+      menu={{
+        style: { minWidth: 280 },
+        items: sr
+          ? [
+              ruleItem(
+                sr.action === RULE_BLOCK ? (
+                  <Ban size={16} />
+                ) : (
+                  <Inbox size={16} />
+                ),
+                `已设为${RULE_ACTIONS[sr.action]?.label ?? '收件规则'}`,
+                [
+                  sr.matchValue,
+                  sr.customerName && `客户 ${sr.customerName}`,
+                  sr.ownerName && `负责人 ${sr.ownerName}`,
+                  sr.status !== 1 && '已停用',
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              ),
+              ...(sr.action === RULE_PLATFORM
+                ? []
+                : [
+                    {
+                      key: 'edit',
+                      icon: <Pencil size={16} />,
+                      label: '修改规则',
+                      onClick: () => setRuleTarget({ rule: sr, fromLead }),
+                    },
+                  ]),
+            ]
+          : [
+              ruleItem(
+                <Ban size={16} />,
+                '以后不收这个发件人',
+                `之后 ${lead.senderAddress} 发来的不进线索`,
+                () =>
+                  setRuleTarget({
+                    fromLead,
+                    initial: {
+                      action: RULE_BLOCK,
+                      matchValue: lead.senderAddress,
+                    },
+                  }),
+              ),
+              ruleItem(
+                <Inbox size={16} />,
+                '设为固定询盘来源',
+                '之后一律按询盘收，预设客户和负责人',
+                () => {
+                  const known =
+                    lead.matchType === MATCH_EXISTING ||
+                    lead.matchType === MATCH_POOL;
+                  setRuleTarget({
+                    fromLead,
+                    initial: {
+                      action: RULE_FIXED_SOURCE,
+                      matchValue: lead.senderAddress,
+                      customerId: known ? lead.customerId : undefined,
+                      customerName: known ? lead.customerName : undefined,
+                      ownerId: lead.ownerId || undefined,
+                      ownerName: lead.ownerName,
+                    },
+                  });
+                },
+              ),
+            ],
+      }}
+    >
+      <Button shape="circle" icon={<Ellipsis size={16} />} aria-label="更多" />
+    </Dropdown>
+  );
+
   const note = blocked ? (
     <span style={{ color: palette.orange }}>{blocked}</span>
   ) : missing.length > 0 ? (
@@ -878,18 +997,55 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
           `${ago(lead.receivedAt)}收到`,
         ].join(' · ')}
         extra={
-          status === PENDING && (
-            <Button
-              type="text"
-              icon={<RefreshCw size={16} />}
-              loading={busy === 'recognize'}
-              onClick={onRecognize}
-            >
-              重新识别
-            </Button>
-          )
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {status === PENDING && (
+              <Button
+                type="text"
+                icon={<RefreshCw size={16} />}
+                loading={busy === 'recognize'}
+                onClick={onRecognize}
+              >
+                重新识别
+              </Button>
+            )}
+            {ruleMenu}
+          </div>
         }
       />
+      {lead.summary && (
+        <Panel style={{ padding: '16px 24px', marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 12 }}>
+            <span
+              aria-hidden
+              style={{
+                width: 32,
+                height: 32,
+                flex: 'none',
+                borderRadius: 9,
+                display: 'grid',
+                placeItems: 'center',
+                background: palette.inset,
+                color: palette.primary,
+              }}
+            >
+              <Sparkles size={16} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ marginBottom: 2 }}>
+                <b style={{ color: palette.ink }}>AI 总结</b>
+                <span
+                  style={{ marginLeft: 8, fontSize: 12, color: palette.mute }}
+                >
+                  以原文为准
+                </span>
+              </div>
+              <div style={{ color: palette.ink, lineHeight: 1.7 }}>
+                {lead.summary}
+              </div>
+            </div>
+          </div>
+        </Panel>
+      )}
       <div
         style={{
           display: 'grid',
@@ -926,7 +1082,22 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
         bar(
           note,
           <>
-            <Button disabled={!!busy} onClick={() => setIgnoring({ id, name })}>
+            <Button
+              disabled={!!busy}
+              onClick={() =>
+                setIgnoring({
+                  id,
+                  name,
+                  block:
+                    lead.canEditRule && !lead.senderRule
+                      ? {
+                          address: lead.senderAddress,
+                          domain: lead.ruleDomain,
+                        }
+                      : undefined,
+                })
+              }
+            >
               忽略
             </Button>
             {canAssign && ownerId && ownerId !== lead.ownerId && (
@@ -968,6 +1139,15 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
             )}
           </>,
         )}
+      <RuleModal
+        target={ruleTarget}
+        platforms={[]}
+        onClose={() => setRuleTarget(null)}
+        onSaved={() => {
+          setRuleTarget(null);
+          load();
+        }}
+      />
       <IgnoreModal
         lead={ignoring}
         onClose={() => setIgnoring(null)}

@@ -1,4 +1,10 @@
-import type { Candidate, LeadDetail, LeadItem, Mailbox } from './service';
+import type {
+  Candidate,
+  LeadDetail,
+  LeadItem,
+  Mailbox,
+  ReceiveRule,
+} from './service';
 
 /** 测试用的虚构数据 */
 export const lead = (over: Partial<LeadItem> = {}): LeadItem => ({
@@ -49,6 +55,8 @@ export const detail = (over: Partial<LeadDetail> = {}): LeadDetail => ({
   canAssign: false,
   mine: true,
   countryPending: false,
+  translation: { status: 0 },
+  canEditRule: false,
   ...over,
 });
 
@@ -78,5 +86,21 @@ export const mailbox = (over: Partial<Mailbox> = {}): Mailbox => ({
   abnormal: false,
   lastError: '',
   todayCount: 31,
+  ...over,
+});
+
+export const rule = (over: Partial<ReceiveRule>): ReceiveRule => ({
+  id: 1,
+  matchType: 1,
+  matchValue: '',
+  action: 1,
+  platformChannel: 0,
+  customerInvalid: false,
+  ownerInvalid: false,
+  channel: 0,
+  remark: '',
+  status: 1,
+  recentCount: 0,
+  updateTime: '2026-12-16T10:00:00',
   ...over,
 });
