@@ -25,7 +25,7 @@ public class LeadMailboxRequest {
     @Size(max = 128, message = "服务器地址不能超过128个字符")
     private String host;
 
-    /** 1-全部邮件、2-只收平台通知 */
+    /** 1-全部邮件、2-只收规则里的发件人 */
     @NotNull(message = "请选择收取范围")
     @Min(value = 1, message = "收取范围不正确")
     @Max(value = 2, message = "收取范围不正确")

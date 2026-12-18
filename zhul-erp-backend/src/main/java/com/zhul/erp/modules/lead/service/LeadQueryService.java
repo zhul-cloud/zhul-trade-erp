@@ -17,7 +17,9 @@ import com.zhul.erp.modules.lead.dto.LeadActionRequests;
 import com.zhul.erp.modules.lead.dto.LeadPageQuery;
 import com.zhul.erp.modules.lead.dto.LeadPendingVO;
 import com.zhul.erp.modules.lead.dto.LeadVO;
+import com.zhul.erp.framework.security.PermissionChecker;
 import com.zhul.erp.modules.lead.entity.LeadDO;
+import com.zhul.erp.modules.lead.support.MailHtml;
 import com.zhul.erp.modules.lead.entity.LeadMessageDO;
 import com.zhul.erp.modules.lead.repository.LeadMapper;
 import com.zhul.erp.modules.lead.repository.LeadMessageMapper;
@@ -32,9 +34,11 @@ import com.zhul.erp.modules.masterdata.repository.CustomerMapper;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
@@ -49,6 +53,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** 线索的列表、详情、待处理数量、重新匹配与准确率（spec crm/lead-intake） */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LeadQueryService {
@@ -68,6 +73,9 @@ public class LeadQueryService {
     private final UserBasicMapper userMapper;
     private final FileStorageService storage;
     private final ObjectMapper objectMapper;
+    private final LeadTranslateService translations;
+    private final LeadReceiveRuleService rules;
+    private final PermissionChecker permissions;
 
     // ---------------------------------------------------------------- 列表
 
@@ -178,6 +186,10 @@ public class LeadQueryService {
         vo.setMine(viewer.selfId() != null && Objects.equals(viewer.selfId(), lead.getOwnerId()));
         CustomerDO c = lead.getCustomerId() == null ? null : customerMapper.selectById(lead.getCustomerId());
         vo.setCountryPending(c != null && !StringUtils.hasText(c.getCountry()));
+        vo.setSummary(lead.getSummary());
+        vo.setTranslation(translations.of(m));
+        vo.setSenderRule(rules.ruleOf(m.getSenderAddress()));
+        vo.setCanEditRule(viewer.assigner() || permissions.has("crm:lead:mailbox"));
         return vo;
     }
 
@@ -213,6 +225,23 @@ public class LeadQueryService {
     }
 
     /** 补填联系方式后重新匹配，不保存 */
+    /** 按原格式显示的邮件：读收信时保存的原始邮件，清理后返回；只有纯文字时 html 为空 */
+    public MailHtml.Result mailHtml(Long id) {
+        LeadDO lead = access.require(id, access.viewer());
+        LeadMessageDO m = messageMapper.selectById(lead.getMessageId());
+        if (!StringUtils.hasText(m.getRawFileKey())) {
+            return new MailHtml.Result(null, 0, "没有保存原邮件，按文字显示");
+        }
+        byte[] raw;
+        try {
+            raw = storage.readAll(m.getRawStorage(), m.getRawFileKey());
+        } catch (UncheckedIOException e) {
+            log.warn("原始邮件读取失败，messageId={}", m.getId(), e);
+            return new MailHtml.Result(null, 0, "原邮件读取失败，按文字显示");
+        }
+        return MailHtml.of(raw);
+    }
+
     public LeadVO.Match rematch(Long id, LeadActionRequests.Match in) {
         LeadDO lead = access.require(id, access.viewer());
         LeadMessageDO m = messageMapper.selectById(lead.getMessageId());

@@ -52,12 +52,28 @@ public final class LeadConstants {
 
     public static final int MAILBOX_ENABLED = 1;
     public static final int MAILBOX_DISABLED = 0;
-    /** 收取范围：全部邮件；只收平台通知（个人邮箱，其他邮件不读取内容） */
+    /** 收取范围：全部邮件；只收规则里的发件人（平台通知与固定询盘来源，个人邮箱用，其他邮件不读取内容） */
     public static final int SCOPE_ALL = 1;
-    public static final int SCOPE_PLATFORM = 2;
-    public static final Map<Integer, String> SCOPES = Map.of(SCOPE_ALL, "全部邮件", SCOPE_PLATFORM, "只收平台通知");
+    public static final int SCOPE_RULES = 2;
+    public static final Map<Integer, String> SCOPES = Map.of(SCOPE_ALL, "全部邮件", SCOPE_RULES, "只收规则里的发件人");
+
+    /** 收件规则的匹配方式 */
+    public static final int MATCH_BY_ADDRESS = 1;
+    public static final int MATCH_BY_DOMAIN = 2;
+    /** 收件规则的动作 */
+    public static final int RULE_FIXED_SOURCE = 1;
+    public static final int RULE_BLOCK = 2;
+    public static final int RULE_PLATFORM = 3;
+    public static final Map<Integer, String> RULE_ACTIONS = Map.of(RULE_FIXED_SOURCE, "固定询盘来源", RULE_BLOCK, "不收",
+            RULE_PLATFORM, "平台通知");
+    /** 「本公司的邮件不收」开关（sys_config，按租户，没设为开） */
+    public static final String CONFIG_BLOCK_COMPANY = "lead.block_company_mail";
     /** 连续失败几次算收信异常 */
     public static final int MAILBOX_ALERT_FAILS = 3;
 
+    /** 按固定询盘来源预设客户时的匹配依据 */
+    public static final String BASIS_FIXED_SOURCE = "固定询盘来源";
+
     public static final String SKILL_EXTRACT = "lead-extract";
+    public static final String SKILL_TRANSLATE = "lead-translate";
 }

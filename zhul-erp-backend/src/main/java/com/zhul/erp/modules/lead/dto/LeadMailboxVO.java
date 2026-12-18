@@ -11,7 +11,7 @@ public class LeadMailboxVO {
     private String address;
     private String host;
     private Boolean passwordSet;
-    /** 收取范围（1-全部邮件、2-只收平台通知） */
+    /** 收取范围（1-全部邮件、2-只收规则里的发件人） */
     private Integer receiveScope;
     /** 0-停用、1-启用 */
     private Integer status;

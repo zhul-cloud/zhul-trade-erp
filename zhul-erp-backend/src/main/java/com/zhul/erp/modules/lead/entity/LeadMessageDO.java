@@ -40,6 +40,14 @@ public class LeadMessageDO {
     private String rawFileKey;
     /** 附件（JSON 数组：storage、fileKey、fileName、fileSize） */
     private String attachments;
+    /** 收信时命中的收件规则（lead_receive_rule.id；0-没有命中） */
+    private Long ruleId;
+    /** 最近一次翻译的 AI 任务；null 表示没翻译过 */
+    private Long translateTaskId;
+    /** 标题的中文译文 */
+    private String subjectZh;
+    /** 正文的中文译文；null 表示还没有译文 */
+    private String bodyZh;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
