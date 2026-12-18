@@ -13,7 +13,7 @@
 | 目标与影响范围 | 线索详情附件、线索识别的类型与渠道、来源渠道字典（客户、商机、询盘共用）；不改已建的客户、商机、询盘 |
 | 起点 commit / 工作分支 | `49e73972`（develop）/ `fix/lead-feedback-1218` |
 | OpenSpec | lead-intake 未归档，直接在其 spec 里补场景（渠道与类型识别、线索详情预览附件） |
-| PR / 目标分支 | 未创建 |
+| PR / 目标分支 | [#706](https://github.com/zhul-cloud/zhul-trade-erp/pull/706)：fix/lead-feedback-1218 → develop |
 | 合并证据 | 未合并 |
 | 目标版本 / 环境 | 下一版（1.95.0）；生产租户福唯 |
 
