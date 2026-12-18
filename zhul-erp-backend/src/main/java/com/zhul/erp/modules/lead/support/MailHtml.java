@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -49,6 +50,9 @@ public final class MailHtml {
             "table-row", "table-cell", "list-item");
     private static final Pattern CSS_DANGER = Pattern.compile("url\\s*\\(|expression|javascript:|@import|behavior|\\\\",
             Pattern.CASE_INSENSITIVE);
+    /** 样式值里的函数只认颜色和计算：image-set()、cross-fade() 等不用 url() 也能取外部图片 */
+    private static final Pattern CSS_FUNCTION = Pattern.compile("([a-z-]*)\\s*\\(", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> CSS_FUNCTIONS = Set.of("rgb", "rgba", "hsl", "hsla", "calc");
     private static final Safelist SAFE = Safelist.relaxed()
             .addTags("font", "center", "hr", "span", "div", "small", "big", "s", "strike", "sup", "sub")
             .addAttributes(":all", "style", "align", "valign", "dir", "title", "width", "height", "bgcolor")
@@ -140,7 +144,8 @@ public final class MailHtml {
             }
             String prop = decl.substring(0, colon).strip().toLowerCase(Locale.ROOT);
             String value = decl.substring(colon + 1).strip();
-            if (!CSS_PROPS.contains(prop) || value.isEmpty() || CSS_DANGER.matcher(value).find()) {
+            if (!CSS_PROPS.contains(prop) || value.isEmpty() || CSS_DANGER.matcher(value).find()
+                    || !functionsAllowed(value)) {
                 continue;
             }
             if (prop.equals("display") && !DISPLAY_VALUES.contains(value.toLowerCase(Locale.ROOT))) {
@@ -149,6 +154,16 @@ public final class MailHtml {
             out.append(prop).append(": ").append(value).append("; ");
         }
         return out.toString().strip();
+    }
+
+    private static boolean functionsAllowed(String value) {
+        Matcher m = CSS_FUNCTION.matcher(value);
+        while (m.find()) {
+            if (!CSS_FUNCTIONS.contains(m.group(1).toLowerCase(Locale.ROOT))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static final class Source {

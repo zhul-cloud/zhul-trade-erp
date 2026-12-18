@@ -76,4 +76,14 @@ class ReceiveRuleSetTest {
         assertFalse(h.contains("ftp://"));
         assertEquals(0, r.externalImages());
     }
+
+    @Test
+    void mailHtml_cssFunctionsThatFetchImages_dropped() {
+        String h = MailHtml.clean("<div style=\"background: image-set('https://t.example/a.gif' 1x); "
+                + "list-style: -webkit-image-set('https://t.example/b.gif' 1x); border-color: rgb(1, 2, 3); "
+                + "background-color: cross-fade('https://t.example/c.gif', red, 50%); width: calc(100% - 8px)\">Hi</div>",
+                Map.of()).html();
+        assertFalse(h.contains("t.example"), "image-set、cross-fade 不用 url() 也会取外部图片：" + h);
+        assertTrue(h.contains("rgb(1, 2, 3)") && h.contains("calc(100% - 8px)"), "颜色和计算函数照留：" + h);
+    }
 }

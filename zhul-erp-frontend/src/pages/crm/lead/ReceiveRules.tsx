@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { EmptyState } from '@/components/EmptyState';
 import { Pill } from '@/components/Pill';
 import { StatusSwitch } from '@/components/StatusSwitch';
 import { readBizError } from '@/pages/crm/opportunity/service';
@@ -224,6 +225,16 @@ const ReceiveRules: React.FC = () => {
           />
         )}
         <div style={{ marginTop: 4 }}>
+          {shown.length === 0 &&
+            (rules.rules.length === 0 ? (
+              <EmptyState
+                compact
+                title="还没有收件规则"
+                description="点右上「添加规则」，或在线索详情的「更多」里加"
+              />
+            ) : (
+              <EmptyState compact kind="noResult" title="这一类还没有规则" />
+            ))}
           {shown.map((r, i) => {
             const look = LOOK[r.action] ?? LOOK[RULE_BLOCK];
             const [color, soft] = METRIC_FAMILY[mode][look.family];
