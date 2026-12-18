@@ -23,8 +23,7 @@ it('原邮件第二道清理：保留排版属性，去掉脚本、事件、表�
     'height="48"',
     'data-src="https://t.example/a.png"',
     'style="color:red"',
-    'href="mailto:a@b.example"',
-    'rel="noopener noreferrer"',
+    'data-href="mailto:a@b.example"',
   ])
     expect(out).toContain(keep);
   for (const drop of [
@@ -35,7 +34,23 @@ it('原邮件第二道清理：保留排版属性，去掉脚本、事件、表�
     '<input',
     '<iframe',
     'svg',
+    ' href=',
   ])
+    expect(out).not.toContain(drop);
+});
+
+it('外部地址一律不直接加载：样式里的 image-set、img 的 http 和 // 地址、音视频', () => {
+  const out = cleanMail(
+    `<div style="background:image-set('https://t.example/a.gif' 1x);color:rgb(1,2,3)">A</div>` +
+      '<img src="https://t.example/b.png"><img src="//t.example/c.png">' +
+      '<video poster="https://t.example/d.png" src="https://t.example/e.mp4"></video>' +
+      '<audio autoplay src="https://t.example/f.mp3"></audio>' +
+      '<p style="position:fixed;top:0">B</p>',
+  );
+  expect(out).toContain('color:rgb(1,2,3)');
+  expect(out).toContain('data-src="https://t.example/b.png"');
+  expect(out).not.toMatch(/ src="(https?:)?\/\//);
+  for (const drop of ['image-set', 'poster', '<video', '<audio', 'position'])
     expect(out).not.toContain(drop);
 });
 

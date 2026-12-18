@@ -872,7 +872,11 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
 
   // 「更多」里为发件人加规则（原型 R7）：只有分配人和管收信设置的人能看到
   const sr = lead.senderRule;
-  const fromLead = { id: lead.id, subject: lead.subject };
+  const fromLead = {
+    id: lead.id,
+    subject: lead.subject,
+    domain: lead.ruleDomain,
+  };
   const ruleItem = (
     icon: React.ReactNode,
     label: string,

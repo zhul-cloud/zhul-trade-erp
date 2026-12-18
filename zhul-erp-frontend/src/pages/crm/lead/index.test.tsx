@@ -323,6 +323,17 @@ it('收件规则：列出动作、预设和近 7 天封数，预设失效时提�
   expect(screen.getByText('promo.example')).toBeTruthy();
 });
 
+it('收件规则：一条都没有时给出空状态和添加入口', async () => {
+  boxes.rules.mockResolvedValue({
+    ...(await boxes.rules()),
+    rules: [],
+  });
+  await openSettings();
+  expect(await screen.findByText('还没有收件规则')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /添加规则/ }));
+  expect(await screen.findByText('添加收件规则')).toBeTruthy();
+});
+
 it('收件规则：本公司的邮件开关、停用规则先确认', async () => {
   boxes.setBlockCompany.mockResolvedValue(undefined);
   boxes.disableRule.mockResolvedValue(undefined);

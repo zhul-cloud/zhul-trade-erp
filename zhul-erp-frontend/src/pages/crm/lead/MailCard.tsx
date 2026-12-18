@@ -4,6 +4,7 @@ import { CircleX, File, FileText, Info, LoaderCircle } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDocPreview } from '@/components/DocFiles';
 import { Section, STUCK_HEADER_BOTTOM } from '@/components/ListLayout';
+import { useTabActive } from '@/components/PageTabs/hooks';
 import { Pill } from '@/components/Pill';
 import { readBizError } from '@/pages/crm/opportunity/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -55,7 +56,11 @@ const MailCard: React.FC<{
   const { palette } = useAppTheme();
   const chinese = isChinese(`${l.subject}\n${l.bodyText}`);
   const [view, setView] = useState<View>('html');
-  const [mail, setMail] = useState<MailHtml | 'loading'>();
+  // 'error'：取原邮件失败（网络等），留着「原邮件」这一项，可以重试
+  const [mail, setMail] = useState<MailHtml | 'loading' | 'error'>();
+  const tabActive = useTabActive();
+  /** 本地查满 2 分钟判为超时；服务端可能还在翻，重试时先看一眼，不重复发起 */
+  const timedOut = useRef(false);
   const [translation, setTranslation] = useState<Translation>(l.translation);
   const polls = useRef(0);
 
@@ -74,14 +79,13 @@ const MailCard: React.FC<{
         setMail(m);
         if (!m.html) setView('text');
       })
-      .catch(() => {
-        setMail({ externalImages: 0, reason: '原邮件加载失败，按文字显示' });
-        setView('text');
-      });
+      .catch(() => setMail('error'));
   }, [view, mail, l.id]);
   useEffect(() => {
-    if (translation.status !== TRANSLATING) return;
+    // 页签切走时不查（页签不卸载），切回来接着查
+    if (translation.status !== TRANSLATING || !tabActive) return;
     if (polls.current >= POLL_LIMIT) {
+      timedOut.current = true;
       setTranslation({
         status: TRANSLATE_FAILED,
         error: '翻译超过 2 分钟没有完成，请稍后重试',
@@ -96,12 +100,20 @@ const MailCard: React.FC<{
         .catch(() => setTranslation({ ...translation }));
     }, POLL_MS);
     return () => window.clearTimeout(t);
-  }, [translation, l.id]);
+  }, [translation, l.id, tabActive]);
 
   const translate = useCallback(async () => {
     polls.current = 0;
     setTranslation({ status: TRANSLATING });
     try {
+      if (timedOut.current) {
+        timedOut.current = false;
+        const now = (await leadApi.detail(l.id)).translation;
+        if (now.status === TRANSLATING || now.status === TRANSLATED) {
+          setTranslation(now);
+          return;
+        }
+      }
       setTranslation(await leadApi.translate(l.id));
     } catch (e) {
       setTranslation({
@@ -155,7 +167,7 @@ const MailCard: React.FC<{
     );
   const today = dayjs(l.receivedAt).isSame(dayjs(), 'day');
   const rule = `1px solid ${palette.hairline}`;
-  const fallback = mail && mail !== 'loading' && !mail.html;
+  const fallback = mail && mail !== 'loading' && mail !== 'error' && !mail.html;
   const views = [
     ...(fallback ? [] : [{ value: 'html' as View, label: '原邮件' }]),
     { value: 'text' as View, label: '文字' },
@@ -199,6 +211,19 @@ const MailCard: React.FC<{
     view === 'html' ? (
       !mail || mail === 'loading' ? (
         <Skeleton active title={false} paragraph={{ rows: 4 }} />
+      ) : mail === 'error' ? (
+        note(
+          <CircleX size={14} aria-hidden />,
+          '原邮件加载失败',
+          'error',
+          <button
+            type="button"
+            className="zhul-link"
+            onClick={() => setMail(undefined)}
+          >
+            重试
+          </button>,
+        )
       ) : (
         <MailView
           html={mail.html ?? ''}
@@ -224,17 +249,11 @@ const MailCard: React.FC<{
           )}
         {translation.status === TRANSLATED ? (
           <>
-            {translation.subject && (
-              <div
-                style={{ marginBottom: 8, fontWeight: 600, color: palette.ink }}
-              >
-                {translation.subject}
-              </div>
-            )}
-            <MailBody text={translation.body ?? ''} marks={[]} />
-            <div style={{ marginTop: 12, fontSize: 12, color: palette.mute }}>
+            {/* 说明放在正文前（Gmail、Outlook 的「已翻译」都在顶部）；标题已在上面「主题」一行换成译文，不再重复 */}
+            <div style={{ marginBottom: 8, fontSize: 12, color: palette.mute }}>
               AI 翻译，以原文为准
             </div>
+            <MailBody text={translation.body ?? ''} marks={[]} />
           </>
         ) : (
           <div style={{ color: palette.mute }}>{text}</div>
@@ -250,7 +269,7 @@ const MailCard: React.FC<{
     );
   return (
     <Section
-      title="邮件原文"
+      title="邮件"
       extra={
         <Segmented<View>
           size="small"
@@ -266,106 +285,124 @@ const MailCard: React.FC<{
               position: 'sticky',
               top: STUCK_HEADER_BOTTOM + 16,
               maxHeight: `calc(100vh - ${STUCK_HEADER_BOTTOM + 32}px)`,
-              overflow: 'auto',
+              // 卡头（标题、显示方式）不动，只有内容滚动（Gmail、Outlook 阅读窗格的做法）
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
             }
           : undefined
       }
     >
-      {line(
-        '主题',
-        view === 'zh' &&
-          translation.status === TRANSLATED &&
-          translation.subject
-          ? translation.subject
-          : l.subject || '（没有标题）',
-      )}
-      {line(
-        '发件人',
-        <span
-          style={{
-            display: 'inline-flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          {l.senderName && l.senderName !== l.senderAddress
-            ? `${l.senderName} · ${l.senderAddress}`
-            : l.senderAddress}
-          {l.senderUnverified && <Pill tone="orange">未验证</Pill>}
-        </span>,
-      )}
-      {l.recipients.length > 0 && line('收件人', l.recipients.join('、'))}
-      {line(
-        '收到',
-        <span className="num">
-          {today && '今天 '}
-          {shortTime(l.receivedAt)}
-        </span>,
-      )}
-      {l.senderUnverified && view !== 'html' && (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginTop: 10 }}
-          title="发件地址没有通过验证，可能是冒充的。先到平台后台或用已知的联系方式核对，不要点邮件里的链接。"
-        />
-      )}
-      <div style={{ marginTop: 14, paddingTop: 14, borderTop: rule }}>
-        {body}
-      </div>
-      {l.attachments.length > 0 && (
+      <div
+        data-testid="mail-scroll"
+        style={
+          sticky
+            ? {
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                margin: '0 -24px -20px',
+                padding: '0 24px 20px',
+              }
+            : undefined
+        }
+      >
+        {line(
+          '主题',
+          view === 'zh' &&
+            translation.status === TRANSLATED &&
+            translation.subject
+            ? translation.subject
+            : l.subject || '（没有标题）',
+        )}
+        {line(
+          '发件人',
+          <span
+            style={{
+              display: 'inline-flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            {l.senderName && l.senderName !== l.senderAddress
+              ? `${l.senderName} · ${l.senderAddress}`
+              : l.senderAddress}
+            {l.senderUnverified && <Pill tone="orange">未验证</Pill>}
+          </span>,
+        )}
+        {l.recipients.length > 0 && line('收件人', l.recipients.join('、'))}
+        {line(
+          '收到',
+          <span className="num">
+            {today && '今天 '}
+            {shortTime(l.receivedAt)}
+          </span>,
+        )}
+        {l.senderUnverified && view !== 'html' && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginTop: 10 }}
+            title="发件地址没有通过验证，可能是冒充的。先到平台后台或用已知的联系方式核对，不要点邮件里的链接。"
+          />
+        )}
         <div style={{ marginTop: 14, paddingTop: 14, borderTop: rule }}>
-          <div style={{ fontWeight: 600, color: palette.ink, fontSize: 13 }}>
-            附件 {l.attachments.length}
-          </div>
-          {l.attachments.map((a, i) => (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: 附件没有编号，顺序固定，可能重名
-              key={i}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                marginTop: 10,
-                fontSize: 13,
-              }}
-            >
-              {a.viewable ? <FileText size={16} /> : <File size={16} />}
-              <span
+          {body}
+        </div>
+        {l.attachments.length > 0 && (
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: rule }}>
+            <div style={{ fontWeight: 600, color: palette.ink, fontSize: 13 }}>
+              附件 {l.attachments.length}
+            </div>
+            {l.attachments.map((a, i) => (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: 附件没有编号，顺序固定，可能重名
+                key={i}
                 style={{
-                  minWidth: 0,
-                  color: palette.ink,
-                  overflowWrap: 'anywhere',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  marginTop: 10,
+                  fontSize: 13,
                 }}
               >
-                {a.fileName}
-              </span>
-              <span
-                className="num"
-                style={{ flex: 1, fontSize: 12, color: palette.mute }}
-              >
-                {fileSize(a.fileSize)}
-              </span>
-              {a.viewable ? (
-                <button
-                  type="button"
-                  className="zhul-link"
-                  aria-label={`查看 ${a.fileName}`}
-                  onClick={() => viewFile(i)}
+                {a.viewable ? <FileText size={16} /> : <File size={16} />}
+                <span
+                  style={{
+                    minWidth: 0,
+                    color: palette.ink,
+                    overflowWrap: 'anywhere',
+                  }}
                 >
-                  查看
-                </button>
-              ) : (
-                <span style={{ flex: 'none', color: palette.mute }}>
-                  到邮箱里看
+                  {a.fileName}
                 </span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      {preview.node}
+                <span
+                  className="num"
+                  style={{ flex: 1, fontSize: 12, color: palette.mute }}
+                >
+                  {fileSize(a.fileSize)}
+                </span>
+                {a.viewable ? (
+                  <button
+                    type="button"
+                    className="zhul-link"
+                    aria-label={`查看 ${a.fileName}`}
+                    onClick={() => viewFile(i)}
+                  >
+                    查看
+                  </button>
+                ) : (
+                  <span style={{ flex: 'none', color: palette.mute }}>
+                    到邮箱里看
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {preview.node}
+      </div>
     </Section>
   );
 };
