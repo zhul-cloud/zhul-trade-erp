@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BlockerCallout } from '@/components/Callout';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -35,7 +36,7 @@ import {
   relatedRows,
 } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { kg, LOGISTICS_PATHS, ShStatusPill } from '../components';
 import {
@@ -579,8 +580,7 @@ const ShipmentDetail: React.FC = () => {
                 <SourceNos mode="inline" refs={outboundRefs} /> ·{' '}
               </>
             )}
-            {sh.ownerName ?? '—'} · {formatDateTime(sh.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('业务员', sh.ownerName, sh.createTime)}
           </>
         }
         // 页头操作（照销售订单详情）：登记出运为主按钮，其余为文字按钮，作废收进「更多」

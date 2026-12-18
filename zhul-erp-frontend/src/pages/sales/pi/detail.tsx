@@ -64,6 +64,7 @@ import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import {
   DictTextInput,
+  docByline,
   IncotermInput,
   PreviewPages,
 } from '@/components/DocFields';
@@ -2895,8 +2896,7 @@ const PiDetail: React.FC = () => {
                 <SourceNos mode="inline" refs={quotationRefs} /> ·{' '}
               </>
             )}
-            {pi.ownerName ?? '—'} · {formatDateTime(pi.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('业务员', pi.ownerName, pi.createTime)}
           </>
         }
         extra={actions}

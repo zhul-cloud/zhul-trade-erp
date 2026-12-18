@@ -32,6 +32,7 @@ jest.mock('./service', () => ({
     restore: jest.fn(),
     page: jest.fn(),
     pendingCount: jest.fn(),
+    attachmentUrl: jest.fn(),
   },
 }));
 jest.mock('@/components/Shell/MenuCount', () => ({
@@ -310,4 +311,27 @@ it('没识别出来的先按发件邮箱查重，不把老客户当新客户', a
   );
   expect(screen.getByText(/已有客户 · 发件邮箱一致/)).toBeTruthy();
   expect(button('建询盘')).toBeTruthy();
+});
+
+it('附件在弹窗里预览，可左右切换；不支持的类型提示到邮箱里看', async () => {
+  api.attachmentUrl.mockResolvedValue('https://oss.example/a');
+  await show(
+    detail({
+      attachments: [
+        { fileName: 'photo.jpeg', fileSize: 71500, viewable: true },
+        { fileName: 'notes.docx', fileSize: 2048, viewable: false },
+        { fileName: 'INQ-SQ.pdf', fileSize: 79683, viewable: true },
+      ],
+    }),
+  );
+  expect(screen.getByText('到邮箱里看')).toBeTruthy();
+  await click(button('查看 INQ-SQ.pdf'));
+  expect(api.attachmentUrl).toHaveBeenCalledWith(1, 2, false);
+  await waitFor(() =>
+    expect(document.querySelector('iframe[title="INQ-SQ.pdf"]')).toBeTruthy(),
+  );
+  expect(screen.getByText('2 / 2')).toBeTruthy();
+  await click(button('上一个'));
+  expect(api.attachmentUrl).toHaveBeenLastCalledWith(1, 0, false);
+  expect(await screen.findByAltText('photo.jpeg')).toBeTruthy();
 });

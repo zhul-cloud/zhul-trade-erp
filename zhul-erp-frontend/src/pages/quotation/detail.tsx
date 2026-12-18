@@ -55,6 +55,7 @@ import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import {
   DictTextInput,
+  docByline,
   IncotermInput,
   PreviewPages,
 } from '@/components/DocFields';
@@ -2608,8 +2609,7 @@ const QuotationDetail: React.FC = () => {
                 <SourceNos mode="inline" refs={inquiryRefs} /> ·{' '}
               </>
             )}
-            {q.ownerName ?? '—'} · {formatDateTime(q.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('业务员', q.ownerName, q.createTime)}
             {q.copiedFromNo && (
               <>
                 {' '}

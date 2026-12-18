@@ -411,6 +411,8 @@ const CustomerInquiryPage: React.FC = () => {
           country={r.customerCountry}
           type={r.customerType}
           contact={r.customerContact}
+          // 看全部时业务员写在第二行：单独一列 1366 宽放不下（12-18 反馈）
+          extra={!mine && r.ownerName && `负责人 ${r.ownerName}`}
         />
       ),
     },

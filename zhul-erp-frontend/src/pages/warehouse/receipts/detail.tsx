@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { CircleX, Ellipsis } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -21,7 +22,6 @@ import { PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
   Card,
@@ -186,8 +186,7 @@ const ReceiptDetailPage: React.FC = () => {
                 ·{' '}
               </>
             )}
-            {r.receivedByName ?? '—'} ·{' '}
-            {formatDateTime(r.createTime).slice(0, 16)} 创建
+            {docByline('收货人', r.receivedByName, r.createTime)}
           </>
         }
         // 冲销属危险操作，收进「更多」

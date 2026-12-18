@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BlockerCallout } from '@/components/Callout';
+import { docByline } from '@/components/DocFields';
 import { DocColumns, RelatedDocsCard } from '@/components/DocFields/DocPage';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
@@ -917,7 +918,7 @@ const AfterSalesDetail: React.FC = () => {
             ) : (
               ' · 没有订单'
             )}
-            {` · 负责人 ${a.ownerName ?? '—'} · ${formatDateTime(a.createTime).slice(0, 16)} 创建`}
+            {` · ${docByline('负责人', a.ownerName, a.createTime)}`}
           </>
         }
         // 页头操作（照销售订单详情）：结案为主按钮，登记费用为文字按钮，撤销收进「更多」

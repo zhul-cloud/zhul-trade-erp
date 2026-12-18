@@ -4,6 +4,7 @@ import { App, Button, Dropdown, Skeleton, Table } from 'antd';
 import { Ellipsis, RotateCcw } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CellAlert } from '@/components/CellAlert';
+import { docByline } from '@/components/DocFields';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
@@ -37,7 +38,7 @@ import {
 import { PATHS } from '@/pages/sales/components';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { formatAmount, formatDateTime } from '@/utils/format';
+import { formatAmount } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
 import { ReasonModal } from '../components';
 import { DISP_TONE, DisposeModal, ReceiveModal } from './dialogs';
@@ -321,8 +322,7 @@ const ReturnReceiptDetail: React.FC = () => {
                 ·{' '}
               </>
             )}
-            {r.ownerName ?? '—'} · {formatDateTime(r.createTime).slice(0, 16)}{' '}
-            创建
+            {docByline('负责人', r.ownerName, r.createTime)}
           </>
         }
         // 页头操作（照销售订单详情）：验收或处理去向为主按钮，撤回入库收进「更多」
