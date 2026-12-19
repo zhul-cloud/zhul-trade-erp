@@ -36,6 +36,7 @@ import {
   SelectionCount,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { Pill } from '@/components/Pill';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import { refreshMenuCount } from '@/components/Shell/MenuCount';
 import { selectionLabels } from '@/components/TableColumns';
@@ -72,6 +73,8 @@ import {
 } from './constants';
 import MailboxDrawer from './MailboxDrawer';
 import {
+  type AutoClass,
+  autoApi,
   type LeadItem,
   type LeadQuery,
   leadApi,
@@ -79,6 +82,7 @@ import {
   mailboxApi,
   type PendingCount,
 } from './service';
+import { canUndoAuto, useAutoUndo } from './useAutoUndo';
 
 interface FilterState {
   keyword?: string;
@@ -101,7 +105,7 @@ const toQuery = (f: FilterState): LeadQuery => ({
   receivedTo: f.range?.[1]?.format('YYYY-MM-DD'),
 });
 
-type Quick = 'unassigned' | 'suspect' | 'unrecognized';
+type Quick = 'unassigned' | 'suspect' | 'unrecognized' | 'auto';
 
 const LeadPage: React.FC = () => {
   const { palette } = useAppTheme();
@@ -123,6 +127,7 @@ const LeadPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<StatusCounts>();
   const [pending, setPending] = useState<PendingCount>();
+  const [autoClasses, setAutoClasses] = useState<AutoClass[]>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<number[]>([]);
@@ -165,6 +170,11 @@ const LeadPage: React.FC = () => {
       .then(setPending)
       // 快捷筛选的数量取不到时只是不带数，不影响列表
       .catch(() => setPending(undefined));
+    autoApi
+      .list()
+      .then(setAutoClasses)
+      // 取不到时只是不写哪几类开了
+      .catch(() => setAutoClasses(undefined));
     if (canAssign || canMailbox)
       mailboxApi
         .list()
@@ -193,10 +203,14 @@ const LeadPage: React.FC = () => {
     refreshMenuCount(LIST_PATH);
   };
   useOnReactivate(reload);
+  const undoAuto = useAutoUndo(reload);
 
   const search = () => {
     const next = toQuery(form.getFieldsValue());
-    if (next.view !== PENDING) setQuick([]);
+    // 自动处理的都不在待处理里，其余几项只针对待处理
+    setQuick((q) =>
+      q.filter((x) => (x === 'auto') === (next.view !== PENDING)),
+    );
     setPage(1);
     setQuery(next);
   };
@@ -209,6 +223,23 @@ const LeadPage: React.FC = () => {
   const showAll = () => {
     form.setFieldValue('view', undefined);
     search();
+  };
+  /** 「自动处理」和其余几项针对不同状态，选一边就换到对应的状态 */
+  const pickQuick = (next: Quick[]) => {
+    const added = next.find((q) => !quick.includes(q));
+    const auto = added ? added === 'auto' : next.includes('auto');
+    setQuick(next.filter((q) => (q === 'auto') === auto));
+    setPage(1);
+    const view =
+      auto && query.view === PENDING
+        ? undefined
+        : !auto && query.view === undefined
+          ? PENDING
+          : query.view;
+    if (view !== query.view) {
+      form.setFieldValue('view', view);
+      setQuery({ ...query, view });
+    }
   };
   const open = (r: LeadItem) => history.push(`${LIST_PATH}/${r.id}`);
   const openMailbox = (id?: number) => {
@@ -318,7 +349,8 @@ const LeadPage: React.FC = () => {
   };
 
   const outcome = (r: LeadItem) => {
-    const by = [r.handledByName, shortTime(r.handledAt)]
+    // 系统处理的已有「自动」标签，只写时间
+    const by = [r.auto ? '' : r.handledByName, shortTime(r.handledAt)]
       .filter(Boolean)
       .join(' ');
     const second =
@@ -331,7 +363,10 @@ const LeadPage: React.FC = () => {
             : by;
     return (
       <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
-        <LeadStatusPill status={r.status} />
+        <span style={{ display: 'inline-flex', gap: 6 }}>
+          <LeadStatusPill status={r.status} />
+          {r.auto && <Pill tone="gray">自动</Pill>}
+        </span>
         {second && <EllipsisText text={second} style={small} />}
       </div>
     );
@@ -351,6 +386,12 @@ const LeadPage: React.FC = () => {
     fixed: 'right',
     width: rowActionsWidth(0, label),
     render: (_, r) => {
+      if (canUndoAuto(r))
+        return (
+          <RowActions
+            primary={{ key: 'undo', label: '撤销', onClick: () => undoAuto(r) }}
+          />
+        );
       if (r.status === IGNORED || ignoring)
         return (
           <RowActions
@@ -476,6 +517,40 @@ const LeadPage: React.FC = () => {
     .map((m) => m.lastSuccessAt ?? '')
     .sort()
     .at(0);
+  const opened = autoClasses?.filter((c) => c.enabled) ?? [];
+  const autoNote = !autoClasses
+    ? ''
+    : opened.length > 0
+      ? `自动处理已开启：${opened.map((c) => c.label).join('、')}。`
+      : '自动处理都没有开启。';
+  const picked = quick.includes('auto');
+  const quickOptions = [
+    ...(query.view === PENDING || (picked && query.view === undefined)
+      ? [
+          ...(canAssign && !mine
+            ? [
+                {
+                  value: 'unassigned',
+                  label: '未分配',
+                  count: pending?.unassigned,
+                },
+              ]
+            : []),
+          { value: 'suspect', label: '疑似重复', count: pending?.suspect },
+          {
+            value: 'unrecognized',
+            label: '未识别',
+            count: pending?.unrecognized,
+          },
+        ]
+      : []),
+    // 一直没开过的公司不显示
+    ...(!ignoring &&
+    query.view !== RECOGNIZING &&
+    (picked || opened.length > 0 || !!pending?.auto)
+      ? [{ value: 'auto', label: '自动处理', count: pending?.auto }]
+      : []),
+  ];
   const filters = { ...query, mine: mine || undefined, quick };
   const filtered = hasFilter(filters, { view: PENDING });
   const neverUsed =
@@ -654,11 +729,7 @@ const LeadPage: React.FC = () => {
                 ...channelOptions.filter((o) => [1, 2, 3].includes(o.value)),
                 { value: 0, label: '未识别' },
               ])}
-              {select(
-                'leadType',
-                '类型',
-                TYPE_FILTERS,
-              )}
+              {select('leadType', '类型', TYPE_FILTERS)}
             </FilterCard>
           </Form>
           {error ? (
@@ -683,34 +754,13 @@ const LeadPage: React.FC = () => {
                 )
               }
               quick={
-                query.view === PENDING && (
+                quickOptions.length > 0 && (
                   <QuickFilters
-                    help="按全部待处理的线索统计，不跟着上面的搜索条件变"
-                    options={[
-                      ...(canAssign && !mine
-                        ? [
-                            {
-                              value: 'unassigned',
-                              label: '未分配',
-                              count: pending?.unassigned,
-                            },
-                          ]
-                        : []),
-                      {
-                        value: 'suspect',
-                        label: '疑似重复',
-                        count: pending?.suspect,
-                      },
-                      {
-                        value: 'unrecognized',
-                        label: '未识别',
-                        count: pending?.unrecognized,
-                      },
-                    ]}
+                    help={`「自动处理」按全部线索统计，其余按全部待处理的线索统计，不跟着上面的搜索条件变。${autoNote}`}
+                    options={quickOptions}
                     value={quick}
                     onChange={(v) => {
-                      setQuick(v as Quick[]);
-                      setPage(1);
+                      pickQuick(v as Quick[]);
                     }}
                   />
                 )

@@ -1651,7 +1651,20 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        CustomerInquiryDO inquiry = getEditable(id);
+        remove(getEditable(id));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteFromLead(Long id) {
+        CustomerInquiryDO inquiry = inquiryMapper.selectById(id);
+        if (inquiry != null && inquiry.getDeletedAt() == null && Objects.equals(inquiry.getTenantId(), tenantId())) {
+            remove(inquiry);
+        }
+    }
+
+    private void remove(CustomerInquiryDO inquiry) {
+        Long id = inquiry.getId();
         progress.lock(id);
         if (!inquiryMapper.selectDownstream(tenantId(), id).isEmpty()) {
             throw new BizException("这条询盘已有询价任务、报价单、PI 或销售订单引用，不能删除");

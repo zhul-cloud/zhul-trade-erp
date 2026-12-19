@@ -41,6 +41,12 @@ export interface LeadItem {
   inquiryStatus?: number;
   handledByName?: string;
   handledAt?: string;
+  /** 系统自动处理的，已撤销的不算 */
+  auto?: boolean;
+  /** 自动处理后在这个时间前可以撤销 */
+  undoUntil?: string;
+  /** 自动处理没有完成的原因，留在待处理 */
+  autoFailReason?: string;
   receivedAt: string;
   createTime: string;
   createBy: string;
@@ -119,6 +125,8 @@ export interface LeadDetail extends LeadItem {
   attachments: { fileName: string; fileSize: number; viewable: boolean }[];
   facts: Partial<Record<FactKey, Fact | null>>;
   match: LeadMatch;
+  /** 自动处理后已有后续业务、不能撤销的原因 */
+  undoBlocked?: string;
   canAssign: boolean;
   mine: boolean;
   countryPending: boolean;
@@ -135,6 +143,8 @@ export interface LeadQuery {
   unassigned?: boolean;
   suspect?: boolean;
   unrecognized?: boolean;
+  /** 只看系统自动处理的 */
+  auto?: boolean;
   receivedFrom?: string;
   receivedTo?: string;
 }
@@ -161,6 +171,8 @@ export interface PendingCount {
   unassigned: number;
   suspect: number;
   unrecognized: number;
+  /** 系统自动处理的条数，不是待处理 */
+  auto: number;
 }
 
 export interface Mailbox {
@@ -243,6 +255,33 @@ export interface ReceiveRules {
   }[];
 }
 
+/** 自动处理的一类（spec crm/lead-auto-process） */
+export interface AutoClass {
+  /** 1-忽略广告和平台通知、2-只提醒负责人、3-已有客户建询盘、4-新客户建客户商机询盘 */
+  code: number;
+  label: string;
+  enabled: boolean;
+  /** 开启门槛为「无限制」 */
+  unlimited: boolean;
+  /** 近 14 天手动处理的条数与准确率（%） */
+  total: number;
+  rate?: number | null;
+  needTotal: number;
+  needRate: number;
+  reached: boolean;
+  enabledByName?: string;
+  enabledAt?: string;
+  /** 开启以来自动处理、撤销的条数 */
+  autoTotal: number;
+  autoUndone: number;
+  autoUndoneRate?: number | null;
+  /** 撤销太多自动关闭的时间与当时的条数 */
+  stoppedAt?: string;
+  stopTotal?: number;
+  stopUndone?: number;
+  stopRate?: number;
+}
+
 export interface AccuracyRow {
   /** -1 为合计 */
   channel: number;
@@ -302,12 +341,24 @@ export const leadApi = {
   undoIgnore: (ids: number[]) =>
     call<void>('POST', `${BASE}/ignore/undo`, { ids }),
   restore: (id: number) => call<void>('POST', `${BASE}/${id}/restore`),
+  /** 撤销自动处理；stopped 为因撤销太多自动关闭的类别 */
+  undoAuto: (id: number) =>
+    call<{ stopped: string }>('POST', `${BASE}/${id}/auto-undo`),
   recognize: (id: number) => call<void>('POST', `${BASE}/${id}/recognize`),
   translate: (id: number) =>
     call<Translation>('POST', `${BASE}/${id}/translate`),
   mailHtml: (id: number) => call<MailHtml>('GET', `${BASE}/${id}/mail-html`),
   accuracy: (from: string, to: string) =>
     call<AccuracyRow[]>('GET', `${BASE}/accuracy`, undefined, { from, to }),
+};
+
+const AUTO = '/api/v1/crm/lead-auto';
+export const autoApi = {
+  list: () => call<AutoClass[]>('GET', AUTO),
+  setEnabled: (code: number, on: boolean) =>
+    call<void>('PUT', `${AUTO}/${code}/enabled`, { on }),
+  setUnlimited: (code: number, on: boolean) =>
+    call<void>('PUT', `${AUTO}/${code}/unlimited`, { on }),
 };
 
 export const mailboxApi = {

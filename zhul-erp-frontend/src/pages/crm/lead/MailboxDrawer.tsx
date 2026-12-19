@@ -9,6 +9,7 @@ import { readBizError } from '@/pages/crm/opportunity/service';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
+import AutoProcess from './AutoProcess';
 import { Dot, PartTitle } from './components';
 import { ago, SCOPES, shortTime } from './constants';
 import ReceiveRules from './ReceiveRules';
@@ -385,6 +386,7 @@ const MailboxDrawer: React.FC<{
             ))}
             {editing && editor}
           </section>
+          <AutoProcess onChanged={onChanged} />
           <ReceiveRules />
         </div>
       )}

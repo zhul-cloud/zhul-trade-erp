@@ -53,6 +53,12 @@ public class LeadVO {
     private Integer inquiryStatus;
     private String handledByName;
     private LocalDateTime handledAt;
+    /** 系统自动处理的，已撤销的不算 */
+    private Boolean auto;
+    /** 自动处理后在这个时间前可以撤销；不是自动处理的为 null */
+    private LocalDateTime undoUntil;
+    /** 自动处理没有完成的原因，留在待处理；空为没有 */
+    private String autoFailReason;
     private LocalDateTime receivedAt;
     private LocalDateTime createTime;
     private String createBy;
@@ -84,6 +90,8 @@ public class LeadVO {
         private Boolean canEditRule;
         /** 发件人的域名能按域名加规则时给出；公共邮箱、平台域名为 null，只能按地址 */
         private String ruleDomain;
+        /** 自动处理后已有后续业务、不能撤销的原因；可以撤销时为 null */
+        private String undoBlocked;
     }
 
     /**
