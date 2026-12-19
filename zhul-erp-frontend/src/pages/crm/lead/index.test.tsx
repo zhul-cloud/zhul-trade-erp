@@ -489,7 +489,7 @@ it('自动处理：快捷筛选换到全部状态，取消后回到待处理', a
     ),
   );
   expect(await screen.findByText('自动')).toBeTruthy();
-  expect(screen.getByText(/IQ20261217008 · 系统/)).toBeTruthy();
+  expect(screen.getByText('IQ20261217008')).toBeTruthy();
   await clickButton(/疑似重复/);
   await waitFor(() => {
     const q = api.page.mock.calls.at(-1)?.[0];

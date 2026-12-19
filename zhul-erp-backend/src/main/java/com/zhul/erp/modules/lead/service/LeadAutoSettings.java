@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -104,7 +105,8 @@ public class LeadAutoSettings {
                 requireReached(accuracy(handled(LocalDateTime.now().minusDays(LeadAutoRules.WINDOW_DAYS)), type));
             }
             s.setEnabledBy(scopes.current().selfId());
-            s.setEnabledAt(LocalDateTime.now());
+            // 处理时间在库里只到秒：不截断的话，开启后同一秒内处理的会被算成开启之前
+            s.setEnabledAt(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
             s.setStoppedAt(null);
             s.setStopTotal(null);
             s.setStopUndone(null);

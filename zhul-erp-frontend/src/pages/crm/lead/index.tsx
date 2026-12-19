@@ -349,7 +349,8 @@ const LeadPage: React.FC = () => {
   };
 
   const outcome = (r: LeadItem) => {
-    const by = [r.auto ? '系统' : r.handledByName, shortTime(r.handledAt)]
+    // 系统处理的已有「自动」标签，只写时间
+    const by = [r.auto ? '' : r.handledByName, shortTime(r.handledAt)]
       .filter(Boolean)
       .join(' ');
     const second =

@@ -269,7 +269,15 @@ const AutoProcess: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
             >
               <Icon size={16} />
             </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'grid',
+                gap: 4,
+                lineHeight: 1.5,
+              }}
+            >
               <div style={{ color: palette.ink, fontWeight: 600 }}>
                 {c.label}
                 {c.code === 4 && (
@@ -304,7 +312,7 @@ const AutoProcess: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
               disabled={busy === c.code}
               onChange={(v) => setGate(c, v === 1)}
             />
-            <Tooltip title={locked ? `${gap(c)}才能开启` : undefined}>
+            <Tooltip title={locked ? `${gap(c)}，才能开启` : undefined}>
               <span
                 style={{ flex: 'none', width: SWITCH_WIDTH, textAlign: 'end' }}
               >
