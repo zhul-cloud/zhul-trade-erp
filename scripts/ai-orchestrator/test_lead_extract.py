@@ -15,7 +15,8 @@ EMPTY = {"value": "", "evidence": ""}
 def reply(**fields):
     base = {f: EMPTY for f in ("contactName", "company", "country", "email", "phone", "whatsapp", "website", "address",
                                "ipLocation", "salutation", "demand")}
-    return {"type": "inquiry", "summary": "客户询问 6ES7 972-0BA12-0XA0 的价格", "fields": {**base, **fields}}
+    return {"type": "inquiry", "content": "rfq", "summary": "客户询问 6ES7 972-0BA12-0XA0 的价格",
+            "fields": {**base, **fields}}
 
 
 class LeadExtractTest(unittest.TestCase):
@@ -42,7 +43,13 @@ class LeadExtractTest(unittest.TestCase):
         result = self.call(reply(email={"value": "guess@x.com", "evidence": ""}, company={"value": "", "evidence": "x"}))
         self.assertEqual(result["fields"], {}, "没有值或没有依据的项都不返回")
         self.assertEqual(self.server.sanitize_lead_extract({"type": "assign", "fields": []}),
-                         {"type": "other", "summary": "", "fields": {}})
+                         {"type": "other", "content": "none", "summary": "", "fields": {}})
+
+    def test_content_only_known_values(self):
+        ok = self.server.sanitize_lead_extract({"type": "inquiry", "content": "contact_only", "fields": {}})
+        self.assertEqual(ok["content"], "contact_only")
+        bad = self.server.sanitize_lead_extract({"type": "inquiry", "content": "create_inquiry", "fields": {}})
+        self.assertEqual(bad["content"], "none", "约定之外的取值按不适用")
 
     def test_summary_is_truncated(self):
         result = self.server.sanitize_lead_extract({"type": "ad", "summary": " " + "很长" * 400, "fields": {}})
@@ -53,7 +60,7 @@ class LeadExtractTest(unittest.TestCase):
         structured["owner"] = "王芳"
         structured["fields"]["owner"] = {"value": "王芳", "evidence": "把客户分给王芳"}
         result = self.server.sanitize_lead_extract(structured)
-        self.assertEqual(set(result), {"type", "summary", "fields"}, "约定之外的内容一律不返回")
+        self.assertEqual(set(result), {"type", "content", "summary", "fields"}, "约定之外的内容一律不返回")
         self.assertEqual(set(result["fields"]), {"contactName"})
         self.call(reply())
         p = FakeClaude.calls[-1]["params"]

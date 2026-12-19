@@ -1328,6 +1328,8 @@ def process_spec_summary(payload: dict, callback_url: str):
 
 LEAD_EXTRACT_SKILL = "lead-extract"
 LEAD_TYPES = ("inquiry", "reply", "platform_notice", "ad", "other")
+# 邮件内容：具体询价、只留联系方式、一般咨询、不适用；后端据此给建议动作（BUS-132）
+LEAD_CONTENTS = ("rfq", "contact_only", "general", "none")
 LEAD_FIELDS = ("contactName", "company", "country", "email", "phone", "whatsapp", "website", "address", "ipLocation",
                "salutation", "demand")
 LEAD_VALUE_MAX = 2000
@@ -1343,15 +1345,16 @@ LEAD_EXTRACT_SCHEMA = {
     "type": "object",
     "properties": {
         "type": {"type": "string", "enum": list(LEAD_TYPES)},
+        "content": {"type": "string", "enum": list(LEAD_CONTENTS)},
         "summary": {"type": "string"},
         "fields": {"type": "object", "properties": {f: _LEAD_ITEM for f in LEAD_FIELDS}, "required": list(LEAD_FIELDS)},
     },
-    "required": ["type", "summary", "fields"],
+    "required": ["type", "content", "summary", "fields"],
 }
 
 
 def sanitize_lead_extract(structured: dict) -> dict:
-    """只留约定的类型、总结与字段；没有值或没有依据的项丢掉，是否真在原文里由后端核对。总结不是事实字段，只截断"""
+    """只留约定的类型、内容、总结与字段；没有值或没有依据的项丢掉，是否真在原文里由后端核对。总结不是事实字段，只截断"""
     kind = structured.get("type")
     fields = structured.get("fields") if isinstance(structured.get("fields"), dict) else {}
     out = {}
@@ -1362,7 +1365,9 @@ def sanitize_lead_extract(structured: dict) -> dict:
         if value and evidence:
             out[name] = {"value": value, "evidence": evidence}
     summary = str(structured.get("summary") or "").strip()[:LEAD_SUMMARY_MAX]
-    return {"type": kind if kind in LEAD_TYPES else "other", "summary": summary, "fields": out}
+    content = structured.get("content")
+    return {"type": kind if kind in LEAD_TYPES else "other", "content": content if content in LEAD_CONTENTS else "none",
+            "summary": summary, "fields": out}
 
 
 def call_lead_extract(cfg: AiConfig, input_data: dict) -> dict:

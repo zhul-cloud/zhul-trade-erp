@@ -18,6 +18,10 @@ public class LeadVO {
     private Boolean suggestIgnore;
     private Integer channel;
     private Integer leadType;
+    /** 询盘类邮件：0-待确认客户、1-新商机、2-新询盘；其他类型为 null */
+    private Integer inquiryKind;
+    /** 邮件内容：0-未判断、1-具体询价、2-只留联系方式、3-一般咨询 */
+    private Integer contentKind;
     private Boolean recognizeFailed;
     /** 发件人没有通过验证，或只是名字像平台 */
     private Boolean senderUnverified;

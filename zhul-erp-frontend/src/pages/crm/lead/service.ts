@@ -9,6 +9,10 @@ export interface LeadItem {
   /** 来源渠道（字典 crm_source_channel），0 未识别 */
   channel: number;
   leadType: number;
+  /** 询盘类：0-待确认客户、1-新商机、2-新询盘；其他类型为 null */
+  inquiryKind?: number | null;
+  /** 邮件内容：0-未判断、1-具体询价、2-只留联系方式、3-一般咨询 */
+  contentKind?: number;
   recognizeFailed: boolean;
   senderUnverified: boolean;
   contactName: string;
@@ -125,6 +129,7 @@ export interface LeadQuery {
   view?: number;
   channel?: number;
   leadType?: number;
+  inquiryKind?: number;
   ownerId?: number;
   mine?: boolean;
   unassigned?: boolean;

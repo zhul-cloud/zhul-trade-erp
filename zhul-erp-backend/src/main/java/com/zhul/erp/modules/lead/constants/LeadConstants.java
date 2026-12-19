@@ -21,6 +21,17 @@ public final class LeadConstants {
     public static final int TYPE_AD = 4;
     public static final int TYPE_OTHER = 5;
 
+    /** 邮件内容（AI 先判断客户发来的是什么，建议动作据此给）：未判断、具体询价、只留联系方式、一般咨询 */
+    public static final int CONTENT_UNKNOWN = 0;
+    public static final int CONTENT_RFQ = 1;
+    public static final int CONTENT_CONTACT_ONLY = 2;
+    public static final int CONTENT_GENERAL = 3;
+
+    /** 询盘类邮件按客户分：没对上客户的是新商机，对上已有客户（含公海）的是新询盘，疑似重复等待确认 */
+    public static final int KIND_PENDING = 0;
+    public static final int KIND_OPPORTUNITY = 1;
+    public static final int KIND_INQUIRY = 2;
+
     public static final int MATCH_UNKNOWN = 0;
     public static final int MATCH_EXISTING = 1;
     public static final int MATCH_POOL = 2;

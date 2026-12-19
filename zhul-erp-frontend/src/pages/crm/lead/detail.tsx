@@ -21,6 +21,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
+import { CopyText } from '@/components/CopyText';
 import { CountryPending, CountryText } from '@/components/CountryText';
 import { PageHeader, Panel, Section } from '@/components/ListLayout';
 import {
@@ -65,6 +66,7 @@ import {
   RULE_FIXED_SOURCE,
   RULE_PLATFORM,
   shortTime,
+  CONTENT_RFQ,
   TYPE_REPLY,
   typeLabel,
 } from './constants';
@@ -126,21 +128,36 @@ const choiceOf = (m: LeadMatch): Choice => {
   return 'new';
 };
 
-/** 换了客户后的动作：原来的还能用就保留，否则按线索类型给一个 */
+/**
+ * 有没有具体需求：与后端 LeadRules.hasDemand 同一口径，AI 判断了内容的以判断为准，没判断的看有没有提取到需求；
+ * 没识别出来的不知道，按有需求给（业务员读过邮件自己改）
+ */
+const hasDemand = (l: LeadDetail) =>
+  l.recognizeFailed ||
+  (l.contentKind ? l.contentKind === CONTENT_RFQ : !!l.facts.demand?.value);
+
+/**
+ * 换了客户后的动作：原来的还能用就保留，否则按规则给一个（与后端 LeadRules.action 一致）：
+ * 新客户有需求建客户、商机和询盘，没有只建客户和商机；老客户的回复或没有具体需求的只提醒负责人，公海客户没人可提醒按询盘
+ */
 const actionFor = (
   choice: Choice,
   current: number | undefined,
-  leadType: number,
+  l: LeadDetail,
 ) => {
   if (!choice) return undefined;
   if (choice === 'new')
     return current === ACTION_ALL || current === ACTION_OPPORTUNITY
       ? current
-      : ACTION_ALL;
+      : hasDemand(l)
+        ? ACTION_ALL
+        : ACTION_OPPORTUNITY;
   const canNotify = !choice.inPool && !!choice.ownerId;
   if (current === ACTION_INQUIRY) return current;
   if (current === ACTION_NOTIFY && canNotify) return current;
-  return leadType === TYPE_REPLY && canNotify ? ACTION_NOTIFY : ACTION_INQUIRY;
+  return (l.leadType === TYPE_REPLY || !hasDemand(l)) && canNotify
+    ? ACTION_NOTIFY
+    : ACTION_INQUIRY;
 };
 
 const initial = (l: LeadDetail): FormState => {
@@ -236,7 +253,7 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
       if (choiceOf(m) !== 'new')
         form.setFieldValue(
           'action',
-          actionFor(choiceOf(m), undefined, l.leadType),
+          actionFor(choiceOf(m), undefined, l),
         );
       setDuplicate(undefined);
       setDirty(false);
@@ -332,7 +349,7 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
     setDuplicate(undefined);
     form.setFieldValue(
       'action',
-      actionFor(next, form.getFieldValue('action'), lead.leadType),
+      actionFor(next, form.getFieldValue('action'), lead),
     );
     if (byHand) setDirty(true);
   };
@@ -993,11 +1010,11 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
   return (
     <div>
       <PageHeader
-        title={name}
+        title={<CopyText text={name}>{name}</CopyText>}
         tags={<LeadStatusPill status={lead.status} />}
         sub={[
           channelLabel(lead.channel),
-          typeLabel(lead.leadType),
+          typeLabel(lead.leadType, lead.inquiryKind),
           `${ago(lead.receivedAt)}收到`,
         ].join(' · ')}
         extra={

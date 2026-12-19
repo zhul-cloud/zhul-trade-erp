@@ -31,13 +31,44 @@ export const VIEWS = [
 
 export const TYPE_REPLY = 2;
 export const TYPES: Record<number, string> = {
-  1: '新询盘',
+  1: '询盘',
   2: '客户回复',
   3: '平台通知',
   4: '广告',
   5: '其他',
 };
-export const typeLabel = (t: number) => TYPES[t] ?? '未识别';
+export const TYPE_INQUIRY = 1;
+/** 询盘类邮件按客户再分（BUS-130）：没对上客户的是新商机，对上已有客户（含公海）的是新询盘 */
+export const KIND_PENDING = 0;
+export const KIND_OPPORTUNITY = 1;
+export const KIND_INQUIRY = 2;
+const KINDS: Record<number, string> = {
+  [KIND_PENDING]: '询盘 · 待确认',
+  [KIND_OPPORTUNITY]: '新商机',
+  [KIND_INQUIRY]: '新询盘',
+};
+/** 询盘类显示新商机、新询盘；其他类型照常 */
+export const typeLabel = (t: number, kind?: number | null) =>
+  t === TYPE_INQUIRY && kind != null
+    ? KINDS[kind]
+    : (TYPES[t] ?? '未识别');
+/** 类型筛选：询盘拆成新商机、新询盘两项（取值 101、102，提交时换成类型 + 询盘分类） */
+export const TYPE_FILTERS = [
+  { value: 100 + KIND_OPPORTUNITY, label: '新商机' },
+  { value: 100 + KIND_INQUIRY, label: '新询盘' },
+  ...Object.entries(TYPES)
+    .filter(([v]) => Number(v) !== TYPE_INQUIRY)
+    .map(([value, label]) => ({ value: Number(value), label })),
+];
+export const typeFilterQuery = (v?: number) =>
+  v == null
+    ? {}
+    : v > 100
+      ? { inquiryKind: v - 100 }
+      : { leadType: v };
+
+/** 邮件内容（BUS-132）：AI 先判断客户发来的是什么 */
+export const CONTENT_RFQ = 1;
 
 export const MATCH_NONE = 0;
 export const MATCH_EXISTING = 1;
