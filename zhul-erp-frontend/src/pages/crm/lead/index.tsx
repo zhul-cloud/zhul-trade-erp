@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
+import { CopyText } from '@/components/CopyText';
 import { CountryText } from '@/components/CountryText';
 import EllipsisText from '@/components/EllipsisText';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
@@ -63,7 +64,8 @@ import {
   PENDING,
   RECOGNIZING,
   shortTime,
-  TYPES,
+  TYPE_FILTERS,
+  typeFilterQuery,
   typeLabel,
   VIEW_SUGGEST_IGNORE,
   VIEWS,
@@ -93,7 +95,7 @@ const toQuery = (f: FilterState): LeadQuery => ({
   keyword: f.keyword?.trim() || undefined,
   view: f.view,
   channel: f.channel,
-  leadType: f.leadType,
+  ...typeFilterQuery(f.leadType),
   ownerId: f.ownerId,
   receivedFrom: f.range?.[0]?.format('YYYY-MM-DD'),
   receivedTo: f.range?.[1]?.format('YYYY-MM-DD'),
@@ -262,14 +264,16 @@ const LeadPage: React.FC = () => {
     const contact = r.contactName !== n.name ? r.contactName : '';
     return (
       <div style={{ minWidth: 0 }}>
-        <button
-          type="button"
-          className="zhul-link zhul-link-doc"
-          style={{ display: 'block', maxWidth: '100%', textAlign: 'start' }}
-          onClick={() => open(r)}
-        >
-          <EllipsisText text={n.name} style={{ color: 'inherit' }} />
-        </button>
+        <CopyText text={n.name}>
+          <button
+            type="button"
+            className="zhul-link zhul-link-doc"
+            style={{ display: 'block', minWidth: 0, textAlign: 'start' }}
+            onClick={() => open(r)}
+          >
+            <EllipsisText text={n.name} style={{ color: 'inherit' }} />
+          </button>
+        </CopyText>
         <div style={{ ...small, display: 'flex', gap: 4, minWidth: 0 }}>
           {n.from === 'sender' ? (
             '发件人'
@@ -385,7 +389,7 @@ const LeadPage: React.FC = () => {
           ? '—'
           : two(
               r.channel ? channelLabel(r.channel) : '—',
-              typeLabel(r.leadType),
+              typeLabel(r.leadType, r.inquiryKind),
             ),
     },
     {
@@ -454,7 +458,7 @@ const LeadPage: React.FC = () => {
       title: '类型',
       dataIndex: 'leadType',
       width: 110,
-      render: (v: number) => typeLabel(v),
+      render: (v: number, r) => typeLabel(v, r.inquiryKind),
     },
     received,
     ...auditColumns<LeadItem>(),
@@ -653,10 +657,7 @@ const LeadPage: React.FC = () => {
               {select(
                 'leadType',
                 '类型',
-                Object.entries(TYPES).map(([value, label]) => ({
-                  value: Number(value),
-                  label,
-                })),
+                TYPE_FILTERS,
               )}
             </FilterCard>
           </Form>

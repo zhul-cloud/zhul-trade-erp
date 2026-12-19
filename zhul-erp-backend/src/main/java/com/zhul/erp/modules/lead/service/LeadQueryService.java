@@ -12,6 +12,7 @@ import com.zhul.erp.modules.crm.repository.OpportunityMapper;
 import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO;
 import com.zhul.erp.modules.inquiry.customerinquiry.repository.CustomerInquiryMapper;
 import com.zhul.erp.modules.lead.constants.LeadConstants;
+import com.zhul.erp.modules.lead.support.LeadRules;
 import com.zhul.erp.modules.lead.dto.LeadAccuracyVO;
 import com.zhul.erp.modules.lead.dto.LeadActionRequests;
 import com.zhul.erp.modules.lead.dto.LeadPageQuery;
@@ -132,6 +133,7 @@ public class LeadQueryService {
             LambdaQueryWrapper<LeadDO> w = viewer.apply(new LambdaQueryWrapper<LeadDO>().isNull(LeadDO::getDeletedAt))
                     .eq(q.getChannel() != null, LeadDO::getChannel, q.getChannel())
                     .eq(q.getLeadType() != null, LeadDO::getLeadType, q.getLeadType())
+                    .and(q.getInquiryKind() != null, x -> inquiryKind(x, q.getInquiryKind()))
                     .eq(q.getOwnerId() != null, LeadDO::getOwnerId, q.getOwnerId())
                     .eq(Boolean.TRUE.equals(q.getMine()), LeadDO::getOwnerId, viewer.selfId() == null ? -1L : viewer.selfId())
                     .eq(Boolean.TRUE.equals(q.getUnassigned()), LeadDO::getOwnerId, 0L)
@@ -337,6 +339,17 @@ public class LeadQueryService {
 
     // ---------------------------------------------------------------- 工具
 
+    /** 与 {@link LeadRules#inquiryKind} 同一口径：处理过的按最终动作，没处理的（最终动作为 0）按匹配结果 */
+    private static void inquiryKind(LambdaQueryWrapper<LeadDO> x, int kind) {
+        boolean opp = kind == LeadConstants.KIND_OPPORTUNITY;
+        List<Integer> finals = opp ? List.of(LeadConstants.ACTION_CUSTOMER_OPPORTUNITY_INQUIRY, LeadConstants.ACTION_CUSTOMER_OPPORTUNITY)
+                : List.of(LeadConstants.ACTION_INQUIRY, LeadConstants.ACTION_NOTIFY);
+        List<Integer> matches = opp ? List.of(LeadConstants.MATCH_NEW) : List.of(LeadConstants.MATCH_EXISTING, LeadConstants.MATCH_POOL);
+        x.eq(LeadDO::getLeadType, LeadConstants.TYPE_INQUIRY)
+                .and(y -> y.in(LeadDO::getFinalAction, finals)
+                        .or(z -> z.eq(LeadDO::getFinalAction, LeadConstants.ACTION_NONE).in(LeadDO::getMatchType, matches)));
+    }
+
     private <T extends LeadVO> List<T> toVos(List<LeadDO> leads, Supplier<T> factory) {
         Map<Long, LeadMessageDO> messages = messageMapper.selectList(new LambdaQueryWrapper<LeadMessageDO>()
                         .select(LeadMessageDO::getId, LeadMessageDO::getSubject, LeadMessageDO::getSenderName,
@@ -358,6 +371,8 @@ public class LeadQueryService {
             vo.setSuggestIgnore(l.getSuggestIgnore() == 1);
             vo.setChannel(l.getChannel());
             vo.setLeadType(l.getLeadType());
+            vo.setInquiryKind(LeadRules.inquiryKind(l.getLeadType(), l.getFinalAction(), l.getMatchType()));
+            vo.setContentKind(l.getContentKind());
             vo.setRecognizeFailed(l.getRecognizeFailed() == 1);
             vo.setSenderUnverified(m.getSenderVerified() != 1
                     || ChannelRules.suspicious(m.getSenderName(), m.getSenderAddress(), true));

@@ -47,6 +47,19 @@ public final class ExtractedFacts {
         };
     }
 
+    /** 邮件内容：只认固定取值，其他按未判断 */
+    public static int contentOf(JsonNode output) {
+        if (output == null) {
+            return LeadConstants.CONTENT_UNKNOWN;
+        }
+        return switch (output.path("content").asText("")) {
+            case "rfq" -> LeadConstants.CONTENT_RFQ;
+            case "contact_only" -> LeadConstants.CONTENT_CONTACT_ONLY;
+            case "general" -> LeadConstants.CONTENT_GENERAL;
+            default -> LeadConstants.CONTENT_UNKNOWN;
+        };
+    }
+
     /** 中文总结：不是事实字段，不核对原文，只截断；没有时为空 */
     public static String summaryOf(JsonNode output) {
         if (output == null) {

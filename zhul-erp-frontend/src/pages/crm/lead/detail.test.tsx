@@ -317,6 +317,33 @@ it('没识别出来的先按发件邮箱查重，不把老客户当新客户', a
   expect(button('建询盘')).toBeTruthy();
 });
 
+it('老客户只留了电话：换成这个客户后建议提醒负责人，不建询盘', async () => {
+  api.match.mockResolvedValue({
+    type: 1,
+    checked: ['邮箱'],
+    candidates: [candidate()],
+  });
+  await show(
+    detail({
+      suggestAction: 0,
+      leadType: 1,
+      contentKind: 2,
+      facts: {},
+      demandSummary: '',
+      match: { type: 0, checked: [], candidates: [] },
+    }),
+  );
+  expect(screen.getByText(/已有客户 · 发件邮箱一致/)).toBeTruthy();
+  expect(button('提醒 张伟')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '建询盘' })).toBeNull();
+});
+
+it('标题可复制；询盘按客户分新商机、新询盘', async () => {
+  await show(detail({ inquiryKind: 1 }));
+  expect(button('复制 Marco Ruiz')).toBeTruthy();
+  expect(screen.getByText(/新商机/)).toBeTruthy();
+});
+
 it('附件在弹窗里预览，可左右切换；不支持的类型提示到邮箱里看', async () => {
   api.attachmentUrl.mockResolvedValue('https://oss.example/a');
   await show(

@@ -58,6 +58,7 @@ public class LeadActionService {
     private final LeadMessageMapper messageMapper;
     private final LeadAccess access;
     private final LeadRecognitionService recognition;
+    private final LeadTranslateService translator;
     private final LeadNotices notices;
     private final CustomerMapper customerMapper;
     private final CustomerService customerService;
@@ -372,7 +373,9 @@ public class LeadActionService {
         if (n == 0) {
             throw lead.getStatus() == LeadConstants.STATUS_RECOGNIZING ? new BizException("正在识别，请稍候") : handled(id);
         }
-        recognition.start(lead, messageMapper.selectById(lead.getMessageId()));
+        LeadMessageDO message = messageMapper.selectById(lead.getMessageId());
+        translator.reset(message);
+        recognition.start(lead, message);
     }
 
     // ---------------------------------------------------------------- 工具

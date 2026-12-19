@@ -15,6 +15,8 @@ public class LeadPageQuery {
     private Integer view;
     private Integer channel;
     private Integer leadType;
+    /** 询盘类邮件再分：1-新商机、2-新询盘（同时限定为询盘） */
+    private Integer inquiryKind;
     /** 负责人，只对能看到多个负责人的用户有意义 */
     private Long ownerId;
     /** 只看自己负责的 */

@@ -627,6 +627,99 @@ class LeadActionContractTest extends TenantContractSupport {
         assertEquals("线索不存在", fail(call(post(BASE + "/" + others + "/translate"), sales)).path("message").asText());
     }
 
+    // ---------------------------------------------------------------- 12-19 反馈：自动翻译、先判断内容、新商机与新询盘
+
+    private int translateCalls() {
+        return (int) org.mockito.Mockito.mockingDetails(aiTasks).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("createAndSubmit") && LeadConstants.SKILL_TRANSLATE.equals(i.getArgument(0)))
+                .count();
+    }
+
+    @Test
+    void recognized_inquiryAndReplyTranslatedRightAway_othersAndChineseNot() throws Exception {
+        recognized(lead(LeadConstants.MATCH_UNKNOWN, null, 0, 0), "{\"type\":\"inquiry\",\"content\":\"rfq\",\"fields\":{}}");
+        assertEquals(1, translateCalls(), "询盘识别完就翻译");
+        recognized(lead(LeadConstants.MATCH_UNKNOWN, null, 0, 0), "{\"type\":\"ad\",\"content\":\"none\",\"fields\":{}}");
+        assertEquals(1, translateCalls(), "广告不自动翻译，要看时再点");
+
+        long zh = lead(LeadConstants.MATCH_UNKNOWN, null, 0, 0);
+        jdbc.update("update lead_message set body_text = '您好，我们需要 6ES7 972-0BA12-0XA0 三个' where id = ?", messageOf(zh));
+        recognized(zh, "{\"type\":\"reply\",\"fields\":{}}");
+        assertEquals(1, translateCalls(), "中文邮件不用翻译");
+
+        long id = lead(LeadConstants.MATCH_UNKNOWN, null, 0, 0);
+        recognized(id, "{\"type\":\"reply\",\"fields\":{}}");
+        assertEquals(2, translateCalls());
+        String sales = salesman();
+        jdbc.update("update sales_lead set owner_id = ? where id = ?", SELF, id);
+        translateTask(id, AiTaskStatus.PROCESSING, "");
+        assertEquals(1, ok(call(get(BASE + "/" + id), sales)).path("translation").path("status").asInt(), "打开时已在翻译，不用再点");
+        translated(id, "{\"subject\":\"需要 PLC\",\"body\":\"我们需要 6ES7 972-0BA12-0XA0 x 3\"}");
+        assertEquals(2, ok(call(get(BASE + "/" + id), sales)).path("translation").path("status").asInt());
+
+        // 重新识别：清掉旧译文，识别完重新翻译
+        ok(call(post(BASE + "/" + id + "/recognize"), sales));
+        assertEquals(0, ok(call(get(BASE + "/" + id), sales)).path("translation").path("status").asInt(), "旧译文已清掉");
+        recognized(id, "{\"type\":\"reply\",\"fields\":{}}");
+        assertEquals(3, translateCalls(), "重新识别后重新翻译");
+    }
+
+    @Test
+    void existingCustomerLeftOnlyPhone_notifyOwnerNotInquiry() throws Exception {
+        String sales = salesman();
+        customer("Gulf Star", "Angola", "marco@gulf-star.example", SELF, 0);
+        long phone = lead(LeadConstants.MATCH_UNKNOWN, null, 0, 0);
+        // AI 把「请打电话」当成了需求，也以内容判断为准
+        recognized(phone, "{\"type\":\"inquiry\",\"content\":\"contact_only\",\"fields\":{\"demand\":"
+                + "{\"value\":\"We need 6ES7 972-0BA12-0XA0 x 3\",\"evidence\":\"We need 6ES7 972-0BA12-0XA0 x 3\"}}}");
+        assertEquals(LeadConstants.ACTION_NOTIFY, jdbc.queryForObject("select suggest_action from sales_lead where id = ?", Integer.class, phone));
+        assertEquals(LeadConstants.CONTENT_CONTACT_ONLY, jdbc.queryForObject("select content_kind from sales_lead where id = ?", Integer.class, phone));
+        assertEquals(0, jdbc.queryForObject("select has_demand from sales_lead where id = ?", Integer.class, phone));
+
+        long rfq = lead(LeadConstants.MATCH_UNKNOWN, null, 0, 0);
+        recognized(rfq, "{\"type\":\"inquiry\",\"content\":\"rfq\",\"fields\":{}}");
+        assertEquals(LeadConstants.ACTION_INQUIRY, jdbc.queryForObject("select suggest_action from sales_lead where id = ?", Integer.class, rfq),
+                "需求写在附件里、没提取到需求的具体询价照样建询盘");
+
+        JsonNode d = ok(call(get(BASE + "/" + phone), sales));
+        assertEquals(LeadConstants.CONTENT_CONTACT_ONLY, d.path("contentKind").asInt());
+        assertEquals(LeadConstants.KIND_INQUIRY, d.path("inquiryKind").asInt(), "老客户发来的是新询盘");
+    }
+
+    @Test
+    void inquiryKind_newOpportunityVsNewInquiry_listAndFilter() throws Exception {
+        String sales = salesman();
+        long opp = lead(LeadConstants.MATCH_NEW, null, 1, SELF);
+        long inq = lead(LeadConstants.MATCH_EXISTING, null, 3, SELF);
+        long pool = lead(LeadConstants.MATCH_POOL, null, 3, SELF);
+        long suspect = lead(LeadConstants.MATCH_SUSPECT, null, 0, SELF);
+        long reply = lead(LeadConstants.MATCH_NEW, null, 2, SELF, LeadConstants.STATUS_PENDING, 0, LeadConstants.TYPE_REPLY, null);
+        // 疑似重复由业务员选了老客户建询盘：按最终结果算新询盘
+        long picked = lead(LeadConstants.MATCH_SUSPECT, null, 0, SELF, LeadConstants.STATUS_CREATED, 0, LeadConstants.TYPE_INQUIRY, null);
+        jdbc.update("update sales_lead set final_action = 3 where id = ?", picked);
+
+        Map<Long, JsonNode> rows = new java.util.HashMap<>();
+        ok(call(json(post(BASE + "/page"), "{\"pageSize\":50}"), sales)).path("records").forEach(r -> rows.put(r.path("id").asLong(), r));
+        assertEquals(LeadConstants.KIND_OPPORTUNITY, rows.get(opp).path("inquiryKind").asInt());
+        assertEquals(LeadConstants.KIND_INQUIRY, rows.get(inq).path("inquiryKind").asInt());
+        assertEquals(LeadConstants.KIND_INQUIRY, rows.get(pool).path("inquiryKind").asInt(), "公海客户也是新询盘");
+        assertEquals(LeadConstants.KIND_PENDING, rows.get(suspect).path("inquiryKind").asInt());
+        assertTrue(rows.get(reply).path("inquiryKind").isMissingNode() || rows.get(reply).path("inquiryKind").isNull(), "客户回复不分");
+        assertEquals(LeadConstants.KIND_INQUIRY, rows.get(picked).path("inquiryKind").asInt());
+
+        java.util.function.Function<Integer, java.util.Set<Long>> filter = kind -> {
+            java.util.Set<Long> ids = new java.util.HashSet<>();
+            try {
+                ok(call(json(post(BASE + "/page"), "{\"pageSize\":50,\"inquiryKind\":" + kind + "}"), sales)).path("records").forEach(r -> ids.add(r.path("id").asLong()));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return ids;
+        };
+        assertEquals(java.util.Set.of(opp), filter.apply(LeadConstants.KIND_OPPORTUNITY), "筛选与显示同一口径");
+        assertEquals(java.util.Set.of(inq, pool, picked), filter.apply(LeadConstants.KIND_INQUIRY));
+    }
+
     @Test
     void mailHtml_cleanedFromRawMail_plainTextHasNone() throws Exception {
         String raw = "From: Marco <marco@gulf-star.example>\r\nSubject: Need PLC\r\nMIME-Version: 1.0\r\n"

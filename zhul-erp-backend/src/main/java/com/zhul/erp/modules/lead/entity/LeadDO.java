@@ -42,6 +42,8 @@ public class LeadDO {
     private String summary;
     /** 有没有具体需求（0-否、1-是） */
     private Integer hasDemand;
+    /** 邮件内容（0-未判断、1-具体询价、2-只留联系方式、3-一般咨询） */
+    private Integer contentKind;
     /** 匹配结果（0-未识别、1-已有客户、2-公海客户、3-疑似重复、4-新客户） */
     private Integer matchType;
     /** 匹配到的客户（已有客户、公海客户时有值） */

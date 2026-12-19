@@ -162,6 +162,34 @@ it('业务员：默认看待处理，没有收信、准确率与数据范围入�
   expect(mockPush).toHaveBeenCalledWith('/crm/leads/1');
 });
 
+it('类型：询盘按客户分新商机、新询盘，筛选时换成询盘分类；客户名称可复制', async () => {
+  api.page.mockResolvedValue({
+    records: [
+      lead({ id: 1, contactName: 'Marco Ruiz', inquiryKind: 1 }),
+      lead({ id: 2, contactName: 'Omar Nasser', inquiryKind: 2, matchType: 1 }),
+      lead({ id: 3, contactName: 'Lina Park', leadType: 2, inquiryKind: null }),
+    ],
+    total: 3,
+    statusCounts: { 2: 3 },
+  });
+  show();
+  expect(await screen.findByText('Omar Nasser')).toBeTruthy();
+  expect(screen.getByText('新商机')).toBeTruthy();
+  expect(screen.getByText('新询盘')).toBeTruthy();
+  expect(screen.getByText('客户回复')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '复制 Omar Nasser' })).toBeTruthy();
+  await choose('类型', /^新询盘$/);
+  await waitFor(() =>
+    expect(api.page.mock.lastCall[0]).toMatchObject({ inquiryKind: 2 }),
+  );
+  expect(api.page.mock.lastCall[0].leadType).toBeUndefined();
+  await choose('类型', /^广告$/);
+  await waitFor(() =>
+    expect(api.page.mock.lastCall[0]).toMatchObject({ leadType: 4 }),
+  );
+  expect(api.page.mock.lastCall[0].inquiryKind).toBeUndefined();
+});
+
 it('分配人：看到收信状态、快捷筛选未分配，点后按条件查', async () => {
   mockAccess = ASSIGNER;
   show();

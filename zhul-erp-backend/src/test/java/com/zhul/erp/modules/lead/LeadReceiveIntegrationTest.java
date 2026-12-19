@@ -41,7 +41,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -109,7 +108,8 @@ class LeadReceiveIntegrationTest extends TenantContractSupport {
         mail.start();
         mail.setUser("info@corp.example", "info@corp.example", SECRET);
         mail.setUser("sales@corp.example", "sales@corp.example", SECRET);
-        when(aiTasks.createAndSubmit(eq(LeadConstants.SKILL_EXTRACT), any(), any())).thenAnswer(i -> {
+        // 识别与识别后自动翻译（询盘、回复）都会提交任务
+        when(aiTasks.createAndSubmit(any(), any(), any())).thenAnswer(i -> {
             AiTaskVO vo = new AiTaskVO();
             vo.setId(taskIds.incrementAndGet());
             return vo;
