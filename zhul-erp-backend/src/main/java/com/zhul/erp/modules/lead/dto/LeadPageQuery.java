@@ -25,6 +25,8 @@ public class LeadPageQuery {
     private Boolean unassigned;
     private Boolean suspect;
     private Boolean unrecognized;
+    /** 只看系统自动处理的（已撤销的不算） */
+    private Boolean auto;
     private LocalDate receivedFrom;
     private LocalDate receivedTo;
     /** 排序字段：updateTime（默认）、receivedAt、createTime */

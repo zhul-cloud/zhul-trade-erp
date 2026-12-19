@@ -16,6 +16,9 @@ public enum NotificationNode {
     LEAD_PENDING("线索待处理", Kind.TODO, null, "有新线索待处理：{no}"),
     LEAD_UNASSIGNED("线索待分配", Kind.TODO, NotificationPost.LEAD_ASSIGNER, "有 {n} 条线索待分配"),
     LEAD_CUSTOMER_MESSAGE("客户有新消息", Kind.INFO, null, "{no} 有新消息"),
+    LEAD_AUTO_INQUIRY("线索自动建单", Kind.INFO, null, "系统已自动建询盘：{no}"),
+    LEAD_AUTO_OPPORTUNITY("线索自动建单", Kind.INFO, null, "系统已自动建客户和商机：{no}"),
+    LEAD_AUTO_STOPPED("线索自动处理已停用", Kind.INFO, null, "撤销较多，已自动关闭：{no}"),
     LEAD_MAILBOX_ERROR("收信邮箱异常", Kind.TODO, NotificationPost.LEAD_ASSIGNER, "收信邮箱 {no} 收不到邮件"),
     // 收款
     RECEIPT_SLIP("付款水单待登记", Kind.TODO, NotificationPost.FINANCE, "{no} 客户付款待登记"),

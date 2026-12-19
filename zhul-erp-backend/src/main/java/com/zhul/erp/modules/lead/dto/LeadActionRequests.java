@@ -24,6 +24,9 @@ public final class LeadActionRequests {
     public record Undo(@NotEmpty(message = "请选择线索") @Size(max = 200, message = "一次最多撤销 200 条") List<Long> ids) {
     }
 
+    public record Switch(@NotNull(message = "请选择开或关") Boolean on) {
+    }
+
     /** 补填联系方式后重新匹配客户，只返回结果，不保存 */
     public record Match(Integer channel, @Size(max = 100) String contactName, @Size(max = 200) String customerName,
                         @Size(max = 100) String country, @Size(max = 100) String email, @Size(max = 32) String phone,

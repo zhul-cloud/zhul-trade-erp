@@ -301,7 +301,19 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        OpportunityDO o = getInScope(id);
+        remove(getInScope(id));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteFromLead(Long id) {
+        OpportunityDO o = lockedRow(id);
+        if (o != null && o.getDeletedAt() == null && Objects.equals(o.getTenantId(), currentTenantId())) {
+            remove(o);
+        }
+    }
+
+    private void remove(OpportunityDO o) {
         if (!opportunityMapper.selectLinkedInquiries(o.getTenantId(), o.getId()).isEmpty()) {
             throw new BizException("这条商机已有关联的询盘，不能删除");
         }

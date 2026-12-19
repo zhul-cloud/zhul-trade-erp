@@ -39,6 +39,9 @@ public interface OpportunityService {
     /** 删除商机（软删除）：有关联询盘时不能删除；客户档案保留 */
     void delete(Long id);
 
+    /** 撤销线索自动处理时删除它建的商机：分配人可能看不到，不检查数据范围；其余与 {@link #delete} 相同 */
+    void deleteFromLead(Long id);
+
     PageResult<OpportunityVO> page(OpportunityPageQuery query);
 
     OpportunitySummaryVO summary();

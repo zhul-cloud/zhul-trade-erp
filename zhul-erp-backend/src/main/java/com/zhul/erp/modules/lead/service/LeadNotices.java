@@ -1,14 +1,18 @@
 package com.zhul.erp.modules.lead.service;
 
+import com.zhul.erp.modules.lead.constants.LeadAutoClass;
 import com.zhul.erp.modules.lead.entity.LeadDO;
 import com.zhul.erp.modules.lead.entity.LeadMailboxDO;
 import com.zhul.erp.modules.lead.entity.LeadMessageDO;
 import com.zhul.erp.modules.system.notification.constants.NotificationNode;
+import com.zhul.erp.modules.system.notification.constants.NotificationPost;
+import com.zhul.erp.modules.system.notification.service.NotificationReceiverService;
 import com.zhul.erp.modules.system.notification.support.Notice;
 import com.zhul.erp.modules.system.notification.support.Notifier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** 线索的站内通知（spec system/notification「线索通知」）；只发给公司内部，不联系客户 */
@@ -20,6 +24,7 @@ public class LeadNotices {
     private static final int NAME_MAX = 60;
 
     private final Notifier notifier;
+    private final NotificationReceiverService receivers;
 
     /** 待处理：有负责人的发给负责人，没有的发给线索分配人 */
     public void pending(LeadDO lead, LeadMessageDO message) {
@@ -40,6 +45,19 @@ public class LeadNotices {
     public void mailboxError(LeadMailboxDO mailbox, String reason) {
         notifier.send(Notice.of(NotificationNode.LEAD_MAILBOX_ERROR, mailbox.getAddress(), LIST)
                 .merge(mailbox.getId()).ids(List.of(mailbox.getId())).content(reason));
+    }
+
+    /** 自动建单后告诉负责人；点开线索能看到建好的单据 */
+    public void autoCreated(LeadDO lead, LeadMessageDO message, LeadAutoClass type, String docs) {
+        NotificationNode node = type == LeadAutoClass.INQUIRY ? NotificationNode.LEAD_AUTO_INQUIRY : NotificationNode.LEAD_AUTO_OPPORTUNITY;
+        notifier.send(Notice.of(node, name(lead, message), LIST + "/" + lead.getId()).merge(lead.getId()).content(docs).to(lead.getOwnerId()));
+    }
+
+    /** 某一类撤销太多被自动关闭：告诉开启人和线索分配人 */
+    public void autoStopped(LeadAutoClass type, String reason, Long enabledBy) {
+        List<Long> to = new ArrayList<>(receivers.resolve(NotificationPost.LEAD_ASSIGNER, List.of()));
+        to.add(enabledBy);
+        notifier.send(Notice.of(NotificationNode.LEAD_AUTO_STOPPED, type.label(), LIST).content(reason).to(to));
     }
 
     static String name(LeadDO lead, LeadMessageDO message) {

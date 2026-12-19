@@ -78,6 +78,7 @@ public class LeadQueryService {
     private final LeadTranslateService translations;
     private final LeadReceiveRuleService rules;
     private final PermissionChecker permissions;
+    private final LeadUndoService undoes;
 
     // ---------------------------------------------------------------- 列表
 
@@ -139,6 +140,8 @@ public class LeadQueryService {
                     .eq(Boolean.TRUE.equals(q.getUnassigned()), LeadDO::getOwnerId, 0L)
                     .eq(Boolean.TRUE.equals(q.getSuspect()), LeadDO::getMatchType, LeadConstants.MATCH_SUSPECT)
                     .eq(Boolean.TRUE.equals(q.getUnrecognized()), LeadDO::getRecognizeFailed, 1)
+                    .gt(Boolean.TRUE.equals(q.getAuto()), LeadDO::getAutoClass, 0)
+                    .isNull(Boolean.TRUE.equals(q.getAuto()), LeadDO::getAutoUndoneAt)
                     .ge(q.getReceivedFrom() != null, LeadDO::getReceivedAt,
                             q.getReceivedFrom() == null ? null : q.getReceivedFrom().atStartOfDay())
                     .lt(q.getReceivedTo() != null, LeadDO::getReceivedAt,
@@ -169,7 +172,11 @@ public class LeadQueryService {
         return new LeadPendingVO(leads.size(),
                 leads.stream().filter(l -> l.getOwnerId() == 0).count(),
                 leads.stream().filter(l -> l.getMatchType() == LeadConstants.MATCH_SUSPECT).count(),
-                leads.stream().filter(l -> l.getRecognizeFailed() == 1).count());
+                leads.stream().filter(l -> l.getRecognizeFailed() == 1).count(),
+                leadMapper.selectCount(viewer.apply(new LambdaQueryWrapper<LeadDO>().isNull(LeadDO::getDeletedAt))
+                        .gt(LeadDO::getAutoClass, 0)
+                        .isNull(LeadDO::getAutoUndoneAt)
+                        .eq(mine, LeadDO::getOwnerId, viewer.selfId() == null ? -1L : viewer.selfId())));
     }
 
     // ---------------------------------------------------------------- 详情
@@ -196,6 +203,7 @@ public class LeadQueryService {
         String domain = SenderCheck.domainOf(m.getSenderAddress());
         vo.setRuleDomain(domain.isEmpty() || ChannelRules.isPublicDomain(domain) || ChannelRules.isPlatformAddress(m.getSenderAddress())
                 ? null : domain);
+        vo.setUndoBlocked(LeadUndoService.auto(lead) ? undoes.blocked(lead) : null);
         return vo;
     }
 
@@ -332,6 +340,8 @@ public class LeadQueryService {
                         LeadDO::getCustomerChanged, LeadDO::getOwnerChanged)
                 .in(LeadDO::getStatus, LeadConstants.STATUS_CREATED, LeadConstants.STATUS_NOTIFIED, LeadConstants.STATUS_IGNORED)
                 .ne(LeadDO::getSuggestAction, LeadConstants.ACTION_IGNORE)
+                // 自动处理的没有人核对过，不算
+                .eq(LeadDO::getAutoClass, 0)
                 .ge(LeadDO::getHandledAt, from.atStartOfDay())
                 .lt(LeadDO::getHandledAt, to.plusDays(1).atStartOfDay())
                 .isNull(LeadDO::getDeletedAt)));
@@ -406,6 +416,9 @@ public class LeadQueryService {
             vo.setInquiryStatus(i == null ? null : i.getStatus());
             vo.setHandledByName(users.get(l.getHandledBy()));
             vo.setHandledAt(l.getHandledAt());
+            vo.setAuto(LeadUndoService.auto(l));
+            vo.setUndoUntil(LeadUndoService.auto(l) ? LeadUndoService.deadline(l) : null);
+            vo.setAutoFailReason(l.getStatus() == LeadConstants.STATUS_PENDING ? l.getAutoFailReason() : "");
             vo.setReceivedAt(l.getReceivedAt());
             vo.setCreateTime(l.getCreateTime());
             vo.setCreateBy(l.getCreateBy());

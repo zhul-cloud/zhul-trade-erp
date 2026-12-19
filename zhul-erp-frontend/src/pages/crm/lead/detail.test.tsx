@@ -30,6 +30,7 @@ jest.mock('./service', () => ({
     ignore: jest.fn(),
     recognize: jest.fn(),
     restore: jest.fn(),
+    undoAuto: jest.fn(),
     page: jest.fn(),
     pendingCount: jest.fn(),
     attachmentUrl: jest.fn(),
@@ -591,4 +592,62 @@ it('忽略时可以勾「以后不收」：默认不勾、默认按地址', asyn
       sourceLeadId: 1,
     }),
   );
+});
+
+// ---------------------------------------------------------------- 自动处理
+
+const auto = (over: object = {}) =>
+  detail({
+    status: 3,
+    finalAction: 1,
+    auto: true,
+    undoUntil: '2999-12-30T10:17:00',
+    customerId: 50,
+    customerName: 'Marco Ruiz',
+    opportunityId: 60,
+    opportunityCode: 'OP20261217003',
+    customerInquiryId: 70,
+    inquiryCode: 'IQ20261217008',
+    inquiryStatus: 1,
+    handledAt: '2026-12-16T10:30:00',
+    ...over,
+  });
+
+it('自动建新客户：标自动和新客户，撤销前列出会作废的单据', async () => {
+  api.undoAuto.mockResolvedValue({ stopped: '' });
+  await show(auto());
+  expect(screen.getByText('自动')).toBeTruthy();
+  expect(screen.getByText('新客户')).toBeTruthy();
+  expect(screen.getByText(/系统自动处理/)).toBeTruthy();
+  expect(screen.getByText('12-30 10:17 前可以撤销')).toBeTruthy();
+  await click(button(/撤\s?销/));
+  expect(api.undoAuto).not.toHaveBeenCalled();
+  expect(
+    await screen.findByText(
+      /客户 Marco Ruiz、商机 OP20261217003、询盘 IQ20261217008 会作废/,
+    ),
+  ).toBeTruthy();
+  const all = screen.getAllByRole('button', { name: /撤\s?销/ });
+  await click(all[all.length - 1]);
+  await waitFor(() => expect(api.undoAuto).toHaveBeenCalledWith(1));
+  expect(await screen.findByText('已撤销，线索回到待处理')).toBeTruthy();
+});
+
+it('有后续业务或超过 7 天：不能撤销并写明原因', async () => {
+  const view = await show(
+    auto({ undoBlocked: '询盘已有报价，请在询盘里处理' }),
+  );
+  expect(screen.getAllByText('询盘已有报价，请在询盘里处理')[0]).toBeTruthy();
+  await click(button(/撤\s?销/));
+  expect(api.undoAuto).not.toHaveBeenCalled();
+  view.unmount();
+  await show(auto({ undoUntil: '2020-01-01T00:00:00' }));
+  expect(screen.getAllByText('已超过 7 天，不能撤销')[0]).toBeTruthy();
+});
+
+it('自动处理没有完成：留在待处理并写原因', async () => {
+  await show(detail({ autoFailReason: '客户已存在' }));
+  expect(
+    screen.getByText('自动处理没有完成：客户已存在。请确认后处理'),
+  ).toBeTruthy();
 });

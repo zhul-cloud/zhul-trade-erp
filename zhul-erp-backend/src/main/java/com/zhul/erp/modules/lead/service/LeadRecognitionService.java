@@ -9,6 +9,7 @@ import com.zhul.erp.modules.aitask.exception.AiNotConfiguredException;
 import com.zhul.erp.modules.aitask.exception.AiUnavailableException;
 import com.zhul.erp.common.constants.DictTypes;
 import com.zhul.erp.modules.aitask.service.AiTaskService;
+import com.zhul.erp.modules.lead.constants.LeadAutoClass;
 import com.zhul.erp.modules.lead.constants.LeadConstants;
 import com.zhul.erp.modules.lead.entity.LeadDO;
 import com.zhul.erp.modules.lead.entity.LeadMessageDO;
@@ -27,9 +28,11 @@ import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import com.zhul.erp.modules.system.service.DictItemService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -59,13 +62,16 @@ public class LeadRecognitionService {
     private final DictItemService dictItems;
     private final LeadReceiveRuleService rules;
     private final LeadTranslateService translator;
+    private final LeadAutoSettings auto;
+    private final ApplicationEventPublisher events;
     /** 延迟取：AI 任务的结果分发器会收集本模块的处理器，直接注入会循环依赖 */
     private final AiTaskService aiTasks;
 
     public LeadRecognitionService(LeadMapper leadMapper, LeadMessageMapper messageMapper, LeadMatcher matcher,
                                   LeadNotices notices, CustomerMapper customerMapper, UserBasicMapper userMapper,
                                   CountryCatalog countries, ObjectMapper objectMapper, DictItemService dictItems,
-                                  LeadReceiveRuleService rules, LeadTranslateService translator, @Lazy AiTaskService aiTasks) {
+                                  LeadReceiveRuleService rules, LeadTranslateService translator, LeadAutoSettings auto,
+                                  ApplicationEventPublisher events, @Lazy AiTaskService aiTasks) {
         this.leadMapper = leadMapper;
         this.messageMapper = messageMapper;
         this.matcher = matcher;
@@ -77,6 +83,8 @@ public class LeadRecognitionService {
         this.dictItems = dictItems;
         this.rules = rules;
         this.translator = translator;
+        this.auto = auto;
+        this.events = events;
         this.aiTasks = aiTasks;
     }
 
@@ -172,6 +180,9 @@ public class LeadRecognitionService {
         if (!assigned) {
             lead.setOwnerId(owner);
         }
+        // 识别过的线索一定有提取结果：重新识别的由人处理，不自动处理
+        boolean first = !StringUtils.hasText(lead.getExtracted());
+        int suggest = LeadRules.action(type, match.type(), hasDemand);
         lead.setStatus(LeadConstants.STATUS_PENDING);
         leadMapper.update(null, new LambdaUpdateWrapper<LeadDO>()
                 .eq(LeadDO::getId, lead.getId())
@@ -191,7 +202,8 @@ public class LeadRecognitionService {
                 .set(LeadDO::getMatchType, match.type())
                 .set(LeadDO::getMatchCustomerId, match.customerId())
                 .set(LeadDO::getMatchDetail, write(match))
-                .set(LeadDO::getSuggestAction, LeadRules.action(type, match.type(), hasDemand))
+                .set(LeadDO::getSuggestAction, suggest)
+                .set(LeadDO::getAutoFailReason, "")
                 .set(LeadDO::getSuggestOwnerId, owner)
                 .set(LeadDO::getOwnerId, lead.getOwnerId())
                 .set(LeadDO::getUpdateTime, LocalDateTime.now()));
@@ -202,6 +214,9 @@ public class LeadRecognitionService {
             lead.setContactName(LeadFacts.value(facts.getContactName()));
             lead.setCompanyName(LeadFacts.value(facts.getCompany()));
             notices.pending(lead, message);
+        }
+        if (first && auto.enabled(LeadAutoClass.of(suggest, type))) {
+            events.publishEvent(new LeadAutoProcessor.Recognized(lead.getTenantId(), lead.getId()));
         }
     }
 
