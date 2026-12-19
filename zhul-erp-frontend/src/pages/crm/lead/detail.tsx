@@ -9,6 +9,7 @@ import {
   Select,
   Skeleton,
 } from 'antd';
+import dayjs from 'dayjs';
 import {
   Ban,
   CircleCheck,
@@ -29,6 +30,7 @@ import {
   useTabActive,
   useTabDirty,
 } from '@/components/PageTabs/hooks';
+import { Pill } from '@/components/Pill';
 import { ReasonButton } from '@/components/ReasonButton';
 import { refreshMenuCount } from '@/components/Shell/MenuCount';
 import { readBizError } from '@/pages/crm/opportunity/service';
@@ -49,6 +51,7 @@ import {
   ACTION_OPPORTUNITY,
   ACTIONS,
   ago,
+  CONTENT_RFQ,
   CREATED,
   IGNORE_REASONS,
   IGNORED,
@@ -66,7 +69,6 @@ import {
   RULE_FIXED_SOURCE,
   RULE_PLATFORM,
   shortTime,
-  CONTENT_RFQ,
   TYPE_REPLY,
   typeLabel,
 } from './constants';
@@ -79,6 +81,7 @@ import {
   type LeadMatch,
   leadApi,
 } from './service';
+import { canUndoAuto, useAutoUndo } from './useAutoUndo';
 
 interface FormState {
   action?: number;
@@ -251,10 +254,7 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
       setMatch(m);
       setChoice(choiceOf(m));
       if (choiceOf(m) !== 'new')
-        form.setFieldValue(
-          'action',
-          actionFor(choiceOf(m), undefined, l),
-        );
+        form.setFieldValue('action', actionFor(choiceOf(m), undefined, l));
       setDuplicate(undefined);
       setDirty(false);
       manual.current = false;
@@ -294,6 +294,13 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
       // 只影响「下一条」按钮上的数字
       .catch(() => setLeft(undefined));
   }, [handled]);
+
+  const undoAuto = useAutoUndo(
+    useCallback(() => {
+      refreshMenuCount(LIST_PATH);
+      load();
+    }, [load]),
+  );
 
   const name = lead ? leadName(lead).name : '';
   usePageTitle(lead ? `线索 ${name}` : undefined, name);
@@ -613,6 +620,14 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
             title="AI 没有识别出内容。点「重新识别」再试，或对照邮件原文填写。"
           />
         )}
+        {lead.autoFailReason && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={`自动处理没有完成：${lead.autoFailReason}。请确认后处理`}
+          />
+        )}
         {duplicate && (
           <DuplicateAlert
             message={duplicate.text}
@@ -807,7 +822,10 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
       {text}
     </Link>
   );
-  const by = [lead.handledByName, shortTime(lead.handledAt)]
+  const by = [
+    lead.auto ? '系统自动处理' : lead.handledByName,
+    shortTime(lead.handledAt),
+  ]
     .filter(Boolean)
     .join(' · ');
   const result = (
@@ -835,7 +853,14 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
         row(
           '客户',
           doc(`/customer/list/${lead.customerId}`, lead.customerName),
-          lead.countryPending && <CountryPending />,
+          <>
+            {lead.auto &&
+              (lead.finalAction === ACTION_ALL ||
+                lead.finalAction === ACTION_OPPORTUNITY) && (
+                <Pill tone="gray">新客户</Pill>
+              )}
+            {lead.countryPending && <CountryPending />}
+          </>,
         )}
       {lead.opportunityId &&
         row(
@@ -988,6 +1013,14 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
     </Dropdown>
   );
 
+  const undoReason =
+    lead.undoBlocked ??
+    (canUndoAuto(lead) ? undefined : '已超过 7 天，不能撤销');
+  const undoNote = lead.auto
+    ? (undoReason ??
+      `${dayjs(lead.undoUntil).format('MM-DD HH:mm')} 前可以撤销`)
+    : undefined;
+
   const note = blocked ? (
     <span style={{ color: palette.orange }}>{blocked}</span>
   ) : missing.length > 0 ? (
@@ -1011,7 +1044,12 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
     <div>
       <PageHeader
         title={<CopyText text={name}>{name}</CopyText>}
-        tags={<LeadStatusPill status={lead.status} />}
+        tags={
+          <>
+            <LeadStatusPill status={lead.status} />
+            {lead.auto && <Pill tone="gray">自动</Pill>}
+          </>
+        }
         sub={[
           channelLabel(lead.channel),
           typeLabel(lead.leadType, lead.inquiryKind),
@@ -1146,9 +1184,18 @@ const Detail: React.FC<{ id: number }> = ({ id }) => {
         )}
       {handled &&
         bar(
-          left === 0 ? '线索都已处理' : '',
+          undoNote ?? (left === 0 ? '线索都已处理' : ''),
           <>
-            {status === IGNORED && <Button onClick={restore}>恢复</Button>}
+            {lead.auto ? (
+              <ReasonButton
+                disabledReason={undoReason}
+                onClick={() => undoAuto(lead)}
+              >
+                撤销
+              </ReasonButton>
+            ) : (
+              status === IGNORED && <Button onClick={restore}>恢复</Button>
+            )}
             {left === 0 ? (
               <Button onClick={() => history.push(LIST_PATH)}>
                 去线索管理

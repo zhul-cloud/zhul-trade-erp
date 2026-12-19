@@ -13,6 +13,7 @@ import com.zhul.erp.modules.lead.service.LeadActionService;
 import com.zhul.erp.modules.lead.service.LeadQueryService;
 import com.zhul.erp.modules.lead.support.MailHtml;
 import com.zhul.erp.modules.lead.service.LeadTranslateService;
+import com.zhul.erp.modules.lead.service.LeadUndoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -41,6 +42,7 @@ public class LeadController {
     private final LeadQueryService queries;
     private final LeadActionService actions;
     private final LeadTranslateService translations;
+    private final LeadUndoService undoes;
 
     @PostMapping("/page")
     @PreAuthorize(MENU)
@@ -121,6 +123,14 @@ public class LeadController {
     public Result<Void> restore(@PathVariable Long id) {
         actions.restore(id);
         return Result.ok();
+    }
+
+    /** 撤销自动处理；stopped 为因撤销太多自动关闭的类别名称，没关闭时为空串 */
+    @PostMapping("/{id}/auto-undo")
+    @PreAuthorize(MENU)
+    public Result<Map<String, String>> undoAuto(@PathVariable Long id) {
+        String stopped = undoes.undo(id);
+        return Result.ok(Map.of("stopped", stopped == null ? "" : stopped));
     }
 
     /** 邮件译成中文：已有译文直接返回，否则提交翻译，页面轮询详情 */

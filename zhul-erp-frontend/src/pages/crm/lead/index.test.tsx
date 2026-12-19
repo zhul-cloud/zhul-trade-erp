@@ -7,9 +7,9 @@ import {
 } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
-import { lead, mailbox, rule } from './fixtures';
+import { autoClass, lead, mailbox, rule } from './fixtures';
 import LeadPage from './index';
-import { leadApi, mailboxApi } from './service';
+import { autoApi, leadApi, mailboxApi } from './service';
 
 let mockAccess: Record<string, boolean> = {};
 const mockPush = jest.fn();
@@ -28,6 +28,12 @@ jest.mock('./service', () => ({
     undoIgnore: jest.fn(),
     restore: jest.fn(),
     accuracy: jest.fn(),
+    undoAuto: jest.fn(),
+  },
+  autoApi: {
+    list: jest.fn(),
+    setEnabled: jest.fn(),
+    setUnlimited: jest.fn(),
   },
   mailboxApi: {
     list: jest.fn(),
@@ -69,6 +75,7 @@ jest.mock('@/utils/dict', () => ({
 }));
 
 const api = leadApi as unknown as Record<string, jest.Mock>;
+const autos = autoApi as unknown as Record<string, jest.Mock>;
 const boxes = mailboxApi as unknown as Record<string, jest.Mock>;
 const show = () =>
   render(React.createElement(App, null, React.createElement(LeadPage)));
@@ -100,7 +107,9 @@ beforeEach(() => {
     unassigned: 2,
     suspect: 1,
     unrecognized: 0,
+    auto: 0,
   });
+  autos.list.mockResolvedValue([autoClass()]);
   boxes.list.mockResolvedValue([mailbox()]);
   boxes.rules.mockResolvedValue({
     blockCompany: true,
@@ -442,4 +451,141 @@ it('准确率：没有处理过的项写「—」', async () => {
   expect(await screen.findByText('合计')).toBeTruthy();
   expect(screen.getAllByText('95.0%')).toHaveLength(2);
   expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
+});
+
+// ---------------------------------------------------------------- 自动处理
+
+const clickButton = (name: string | RegExp) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }));
+  });
+
+it('自动处理：快捷筛选换到全部状态，取消后回到待处理', async () => {
+  api.pendingCount.mockResolvedValue({
+    total: 1,
+    unassigned: 0,
+    suspect: 1,
+    unrecognized: 0,
+    auto: 37,
+  });
+  api.page.mockResolvedValue({
+    records: [
+      lead({
+        status: 3,
+        finalAction: 3,
+        auto: true,
+        undoUntil: '2999-01-01T00:00:00',
+        inquiryCode: 'IQ20261217008',
+      }),
+    ],
+    total: 37,
+  });
+  show();
+  await screen.findByRole('button', { name: /自动处理/ });
+  await clickButton(/自动处理/);
+  await waitFor(() =>
+    expect(api.page).toHaveBeenLastCalledWith(
+      expect.objectContaining({ auto: true, view: undefined }),
+    ),
+  );
+  expect(await screen.findByText('自动')).toBeTruthy();
+  expect(screen.getByText(/IQ20261217008 · 系统/)).toBeTruthy();
+  await clickButton(/疑似重复/);
+  await waitFor(() => {
+    const q = api.page.mock.calls.at(-1)?.[0];
+    expect(q).toMatchObject({ suspect: true, view: 2 });
+    expect(q.auto).toBeUndefined();
+  });
+});
+
+it('没开过自动处理：不显示快捷筛选', async () => {
+  show();
+  await screen.findByRole('button', { name: /疑似重复/ });
+  expect(screen.queryByRole('button', { name: /自动处理/ })).toBeNull();
+});
+
+it('列表撤销：建了单据的先确认，忽略的直接撤销并提示自动关闭', async () => {
+  api.undoAuto.mockResolvedValue({ stopped: '忽略广告和平台通知' });
+  api.page.mockResolvedValue({
+    records: [
+      lead({
+        id: 5,
+        status: 5,
+        finalAction: 5,
+        auto: true,
+        undoUntil: '2999-01-01T00:00:00',
+      }),
+    ],
+    total: 1,
+  });
+  show();
+  await screen.findByRole('button', { name: /撤\s?销/ });
+  await clickButton(/撤\s?销/);
+  expect(api.undoAuto).toHaveBeenCalledWith(5);
+  expect(
+    await screen.findByText(/「忽略广告和平台通知」撤销较多，已自动关闭/),
+  ).toBeTruthy();
+});
+
+it('收信设置的自动处理：四种状态，改为无限制要确认', async () => {
+  mockAccess = ASSIGNER;
+  autos.list.mockResolvedValue([
+    autoClass({
+      code: 1,
+      label: '忽略广告和平台通知',
+      enabled: true,
+      unlimited: true,
+      enabledByName: '李娜',
+      enabledAt: '2026-12-20T09:00:00',
+      autoTotal: 36,
+      autoUndone: 1,
+      autoUndoneRate: 2.8,
+    }),
+    autoClass({
+      code: 2,
+      label: '只提醒负责人',
+      total: 41,
+      rate: 97.6,
+      reached: true,
+    }),
+    autoClass(),
+    autoClass({
+      code: 4,
+      label: '新客户：建客户、商机和询盘',
+      total: 9,
+      rate: 77.8,
+      stoppedAt: '2026-12-22T09:00:00',
+      stopTotal: 20,
+      stopUndone: 3,
+      stopRate: 15,
+    }),
+  ]);
+  autos.setEnabled.mockResolvedValue(undefined);
+  autos.setUnlimited.mockResolvedValue(undefined);
+  show();
+  await screen.findByRole('button', { name: /收信设置/ });
+  await clickButton(/收信设置/);
+  expect(
+    await screen.findByText(/李娜开启 · 已自动处理 36 条，撤销 1 条（2.8%）/),
+  ).toBeTruthy();
+  expect(screen.getByText('已达标，可以开启')).toBeTruthy();
+  expect(screen.getByText('还差 12 条，准确率要到 95%')).toBeTruthy();
+  expect(
+    screen.getByText(/自动关闭：自动处理 20 条，撤销 3 条（15.0%）/),
+  ).toBeTruthy();
+  const sw = (name: RegExp) =>
+    screen.getByRole('switch', { name }) as HTMLButtonElement;
+  expect(sw(/已有客户：建询盘/).disabled).toBe(true);
+  await act(async () => {
+    fireEvent.click(sw(/只提醒负责人/));
+  });
+  expect(autos.setEnabled).toHaveBeenCalledWith(2, true);
+
+  await choose('已有客户：建询盘的开启门槛', /无限制/);
+  expect(autos.setUnlimited).not.toHaveBeenCalled();
+  expect(
+    (await screen.findAllByText('「已有客户：建询盘」改为无限制？'))[0],
+  ).toBeTruthy();
+  await clickButton('改为无限制');
+  await waitFor(() => expect(autos.setUnlimited).toHaveBeenCalledWith(3, true));
 });

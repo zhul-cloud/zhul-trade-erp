@@ -70,6 +70,9 @@ public interface CustomerService {
 
     void delete(Long id);
 
+    /** 撤销线索自动处理时删除它建的客户：分配人可能看不到，不检查数据范围；其余与 {@link #delete} 相同 */
+    void deleteFromLead(Long id);
+
     CustomerBatchDeleteResultVO batchDelete(List<Long> ids);
 
     void transfer(CustomerTransferRequest req);

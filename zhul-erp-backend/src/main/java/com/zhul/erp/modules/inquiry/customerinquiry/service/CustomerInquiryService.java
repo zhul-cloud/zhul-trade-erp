@@ -82,6 +82,9 @@ public interface CustomerInquiryService {
     /** 删除询盘（软删除）：有下游单据时不能删除；已取消的询价任务一并删除 */
     void delete(Long id);
 
+    /** 撤销线索自动处理时删除它建的询盘：分配人可能看不到，不检查数据范围；其余与 {@link #delete} 相同 */
+    void deleteFromLead(Long id);
+
     /** 调整询盘等级，记操作日志 */
     void updateLevel(Long id, Integer level);
 

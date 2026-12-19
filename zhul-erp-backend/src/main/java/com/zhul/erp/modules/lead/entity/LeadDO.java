@@ -78,6 +78,14 @@ public class LeadDO {
     private Long handledBy;
     /** 处理时间 */
     private LocalDateTime handledAt;
+    /** 自动处理的类别（0-不是自动处理，其余见 LeadAutoClass） */
+    private Integer autoClass;
+    /** 自动处理时间，撤销后保留 */
+    private LocalDateTime autoProcessedAt;
+    /** 自动处理被撤销的时间 */
+    private LocalDateTime autoUndoneAt;
+    /** 自动处理没有完成的原因 */
+    private String autoFailReason;
     /** 邮件收到时间 */
     private LocalDateTime receivedAt;
     private LocalDateTime deletedAt;

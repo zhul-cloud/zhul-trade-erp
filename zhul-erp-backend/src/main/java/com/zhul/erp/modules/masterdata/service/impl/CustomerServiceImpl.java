@@ -685,7 +685,20 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        CustomerDO customer = getActiveInScope(id, dataScopeResolver.current());
+        remove(getActiveInScope(id, dataScopeResolver.current()));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteFromLead(Long id) {
+        CustomerDO c = customerMapper.selectById(id);
+        if (c != null && c.getDeletedAt() == null && Objects.equals(c.getTenantId(), currentTenantId())) {
+            remove(c);
+        }
+    }
+
+    private void remove(CustomerDO customer) {
+        Long id = customer.getId();
         // 先锁客户行再查引用，同一客户的删除串行执行
         customerMapper.lockById(id);
         if (!customerMapper.selectReferencedCustomerIds(List.of(id)).isEmpty()) {

@@ -1,4 +1,5 @@
 import type {
+  AutoClass,
   Candidate,
   LeadDetail,
   LeadItem,
@@ -102,5 +103,20 @@ export const rule = (over: Partial<ReceiveRule>): ReceiveRule => ({
   status: 1,
   recentCount: 0,
   updateTime: '2026-12-16T10:00:00',
+  ...over,
+});
+
+export const autoClass = (over: Partial<AutoClass> = {}): AutoClass => ({
+  code: 3,
+  label: '已有客户：建询盘',
+  enabled: false,
+  unlimited: false,
+  total: 18,
+  rate: 94.4,
+  needTotal: 30,
+  needRate: 95,
+  reached: false,
+  autoTotal: 0,
+  autoUndone: 0,
   ...over,
 });

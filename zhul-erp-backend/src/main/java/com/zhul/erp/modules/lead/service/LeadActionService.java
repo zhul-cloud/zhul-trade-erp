@@ -69,13 +69,18 @@ public class LeadActionService {
     private final FileStorageService storage;
     private final ObjectMapper objectMapper;
     private final LogService logService;
+    private final LeadUndoService undoes;
 
     // ---------------------------------------------------------------- 确认
 
     @Transactional(rollbackFor = Exception.class)
     public void confirm(Long id, LeadConfirmRequest req) {
         Viewer viewer = access.viewer();
-        LeadDO lead = access.require(id, viewer);
+        confirm(access.require(id, viewer), req, viewer);
+    }
+
+    /** 确认的核心：人工确认传登录人，自动处理传系统；须在事务里调用 */
+    void confirm(LeadDO lead, LeadConfirmRequest req, Viewer viewer) {
         int action = req.getAction();
         boolean isNew = req.getCustomerId() == null;
         requireAction(action, isNew);
@@ -302,17 +307,22 @@ public class LeadActionService {
             if (reason == null && lead.getSuggestIgnore() != 1) {
                 throw new BizException("请选择忽略原因");
             }
-            int n = leadMapper.update(null, handledBy(viewer, LeadConstants.STATUS_IGNORED, id, LeadConstants.STATUS_PENDING)
-                    .set(LeadDO::getFinalAction, LeadConstants.ACTION_IGNORE)
-                    .set(LeadDO::getIgnoreReason, reason != null ? reason : reasonOf(lead.getLeadType()))
-                    .set(LeadDO::getIgnoreNote, StringUtils.hasText(note) ? note.trim() : "")
-                    .set(LeadDO::getActionChanged, lead.getSuggestAction() == LeadConstants.ACTION_IGNORE ? 0 : 1));
+            int n = ignoreOne(lead, reason, note, viewer);
             if (n == 0 && ids.size() == 1) {
                 throw handled(id);
             }
             done += n;
         }
         return done;
+    }
+
+    /** 忽略一条待处理的线索；已被处理的返回 0 */
+    int ignoreOne(LeadDO lead, Integer reason, String note, Viewer viewer) {
+        return leadMapper.update(null, handledBy(viewer, LeadConstants.STATUS_IGNORED, lead.getId(), LeadConstants.STATUS_PENDING)
+                .set(LeadDO::getFinalAction, LeadConstants.ACTION_IGNORE)
+                .set(LeadDO::getIgnoreReason, reason != null ? reason : reasonOf(lead.getLeadType()))
+                .set(LeadDO::getIgnoreNote, StringUtils.hasText(note) ? note.trim() : "")
+                .set(LeadDO::getActionChanged, lead.getSuggestAction() == LeadConstants.ACTION_IGNORE ? 0 : 1));
     }
 
     private static int reasonOf(int type) {
@@ -327,6 +337,10 @@ public class LeadActionService {
     @Transactional(rollbackFor = Exception.class)
     public void restore(Long id) {
         LeadDO lead = access.require(id, access.viewer());
+        if (lead.getStatus() == LeadConstants.STATUS_IGNORED && LeadUndoService.auto(lead)) {
+            undoes.apply(lead);
+            return;
+        }
         int n = leadMapper.update(null, reopened(id, 0)
                 .and(w -> w.eq(LeadDO::getStatus, LeadConstants.STATUS_IGNORED)
                         .or(x -> x.eq(LeadDO::getStatus, LeadConstants.STATUS_PENDING).eq(LeadDO::getSuggestIgnore, 1))));
@@ -344,11 +358,13 @@ public class LeadActionService {
             access.require(id, viewer);
             leadMapper.update(null, reopened(id, 1)
                     .eq(LeadDO::getStatus, LeadConstants.STATUS_IGNORED)
-                    .eq(LeadDO::getSuggestAction, LeadConstants.ACTION_IGNORE));
+                    .eq(LeadDO::getSuggestAction, LeadConstants.ACTION_IGNORE)
+                    // 自动忽略的走「撤销」，要计入撤销比例
+                    .and(w -> w.eq(LeadDO::getAutoClass, 0).or().isNotNull(LeadDO::getAutoUndoneAt)));
         }
     }
 
-    private static LambdaUpdateWrapper<LeadDO> reopened(Long id, int suggestIgnore) {
+    static LambdaUpdateWrapper<LeadDO> reopened(Long id, int suggestIgnore) {
         return new LambdaUpdateWrapper<LeadDO>()
                 .eq(LeadDO::getId, id)
                 .set(LeadDO::getStatus, LeadConstants.STATUS_PENDING)
