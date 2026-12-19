@@ -129,13 +129,50 @@ class LeadSupportTest {
     @ParameterizedTest(name = "类型 {0}、匹配 {1}、有需求 {2} → 动作 {3}")
     @CsvSource({
             "1,4,true,1", "1,4,false,2", "2,4,true,1", "2,4,false,2",   // 新客户
-            "1,1,true,3", "1,1,false,3", "2,1,true,4", "2,1,false,4",   // 已有客户：询盘建询盘，回复只提醒
+            "1,1,true,3", "1,1,false,4", "2,1,true,4", "2,1,false,4",   // 已有客户：有具体需求建询盘，回复或没需求只提醒（BUS-132）
             "1,2,true,3", "2,2,false,3",                                  // 公海客户
             "1,3,true,0", "2,3,false,0",                                  // 疑似重复由人选
             "0,0,false,0",                                                  // 未识别
             "3,0,false,5", "4,4,true,5", "5,0,false,5"})                  // 平台通知、广告、其他
     void suggestsAction(int type, int match, boolean demand, int action) {
         assertEquals(action, LeadRules.action(type, match, demand));
+    }
+
+    @ParameterizedTest(name = "内容 {0}、提取到需求 {1} → 有需求 {2}")
+    @CsvSource({"1,false,true", "2,true,false", "3,true,false", "0,true,true", "0,false,false"})
+    void demandFollowsContent(int content, boolean extracted, boolean demand) {
+        // 需求写在附件里的具体询价也算；只留电话的，AI 误把「请联系我」当需求也不算；没判断内容的看有没有提取到
+        assertEquals(demand, LeadRules.hasDemand(content, extracted));
+    }
+
+    @Test
+    void contentOnlyKnownValues() throws Exception {
+        ObjectMapper om = new ObjectMapper();
+        assertEquals(LeadConstants.CONTENT_CONTACT_ONLY, ExtractedFacts.contentOf(om.readTree("{\"content\":\"contact_only\"}")));
+        assertEquals(LeadConstants.CONTENT_RFQ, ExtractedFacts.contentOf(om.readTree("{\"content\":\"rfq\"}")));
+        assertEquals(LeadConstants.CONTENT_UNKNOWN, ExtractedFacts.contentOf(om.readTree("{\"content\":\"create_inquiry\"}")));
+        assertEquals(LeadConstants.CONTENT_UNKNOWN, ExtractedFacts.contentOf(null));
+    }
+
+    @ParameterizedTest(name = "类型 {0}、最终动作 {1}、匹配 {2} → {3}")
+    @CsvSource({
+            "1,0,4,1", "1,0,1,2", "1,0,2,2", "1,0,3,0", "1,0,0,0",     // 没处理：按匹配结果，疑似重复待确认
+            "1,1,3,1", "1,2,1,1", "1,3,4,2", "1,4,4,2"})                // 处理过：按最终动作，建了商机的是新商机
+    void inquiryKind(int type, int finalAction, int match, int kind) {
+        assertEquals(kind, LeadRules.inquiryKind(type, finalAction, match));
+    }
+
+    @Test
+    void inquiryKind_onlyForInquiries() {
+        assertNull(LeadRules.inquiryKind(LeadConstants.TYPE_REPLY, 0, LeadConstants.MATCH_NEW));
+        assertNull(LeadRules.inquiryKind(LeadConstants.TYPE_AD, 0, LeadConstants.MATCH_UNKNOWN));
+    }
+
+    @Test
+    void chineseMailNotTranslated() {
+        assertTrue(com.zhul.erp.modules.lead.service.LeadTranslateService.chinese("您好，我们需要 6ES7 972-0BA12-0XA0 三个，请报价"));
+        assertFalse(com.zhul.erp.modules.lead.service.LeadTranslateService.chinese("Hi, we need 3 pcs of 6ES7 972-0BA12-0XA0, 谢谢"));
+        assertTrue(com.zhul.erp.modules.lead.service.LeadTranslateService.chinese(""), "没有正文不翻译");
     }
 
     // ---------------------------------------------------------------- 平台指定的业务员

@@ -58,13 +58,14 @@ public class LeadRecognitionService {
     private final ObjectMapper objectMapper;
     private final DictItemService dictItems;
     private final LeadReceiveRuleService rules;
+    private final LeadTranslateService translator;
     /** 延迟取：AI 任务的结果分发器会收集本模块的处理器，直接注入会循环依赖 */
     private final AiTaskService aiTasks;
 
     public LeadRecognitionService(LeadMapper leadMapper, LeadMessageMapper messageMapper, LeadMatcher matcher,
                                   LeadNotices notices, CustomerMapper customerMapper, UserBasicMapper userMapper,
                                   CountryCatalog countries, ObjectMapper objectMapper, DictItemService dictItems,
-                                  LeadReceiveRuleService rules, @Lazy AiTaskService aiTasks) {
+                                  LeadReceiveRuleService rules, LeadTranslateService translator, @Lazy AiTaskService aiTasks) {
         this.leadMapper = leadMapper;
         this.messageMapper = messageMapper;
         this.matcher = matcher;
@@ -75,6 +76,7 @@ public class LeadRecognitionService {
         this.objectMapper = objectMapper;
         this.dictItems = dictItems;
         this.rules = rules;
+        this.translator = translator;
         this.aiTasks = aiTasks;
     }
 
@@ -158,7 +160,10 @@ public class LeadRecognitionService {
                 }
             }
         }
-        boolean hasDemand = facts.getDemand() != null;
+        int content = ExtractedFacts.contentOf(output);
+        // 固定询盘来源一律按询盘（询价单多在附件里），只有 AI 判断只留了联系方式时才算没有需求
+        boolean hasDemand = fixed != null ? content != LeadConstants.CONTENT_CONTACT_ONLY
+                : LeadRules.hasDemand(content, facts.getDemand() != null);
         boolean ignorable = LeadRules.ignorable(type);
         long presetOwner = fixed == null ? 0 : activeUser(fixed.getOwnerId());
         long owner = ignorable ? 0 : presetOwner > 0 ? presetOwner
@@ -182,6 +187,7 @@ public class LeadRecognitionService {
                 .set(LeadDO::getDemandSummary, LeadFacts.value(facts.getDemand()))
                 .set(LeadDO::getSummary, ExtractedFacts.summaryOf(output))
                 .set(LeadDO::getHasDemand, hasDemand ? 1 : 0)
+                .set(LeadDO::getContentKind, content)
                 .set(LeadDO::getMatchType, match.type())
                 .set(LeadDO::getMatchCustomerId, match.customerId())
                 .set(LeadDO::getMatchDetail, write(match))
@@ -189,6 +195,9 @@ public class LeadRecognitionService {
                 .set(LeadDO::getSuggestOwnerId, owner)
                 .set(LeadDO::getOwnerId, lead.getOwnerId())
                 .set(LeadDO::getUpdateTime, LocalDateTime.now()));
+        if (type == LeadConstants.TYPE_INQUIRY || type == LeadConstants.TYPE_REPLY) {
+            translator.auto(message);
+        }
         if (!ignorable) {
             lead.setContactName(LeadFacts.value(facts.getContactName()));
             lead.setCompanyName(LeadFacts.value(facts.getCompany()));

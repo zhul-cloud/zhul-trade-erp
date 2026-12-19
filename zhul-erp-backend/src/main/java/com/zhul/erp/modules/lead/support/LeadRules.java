@@ -29,7 +29,10 @@ public final class LeadRules {
         return type == LeadConstants.TYPE_PLATFORM_NOTICE || type == LeadConstants.TYPE_AD || type == LeadConstants.TYPE_OTHER;
     }
 
-    /** 公海客户没有负责人可提醒，回复也按询盘处理 */
+    /**
+     * 老客户发来的回复，或没有具体需求（只留了电话、只是客气问候）的邮件，只提醒负责人联系，有具体需求才建询盘；
+     * 公海客户没有负责人可提醒，一律按询盘处理
+     */
     public static int action(int type, int match, boolean hasDemand) {
         if (ignorable(type)) {
             return LeadConstants.ACTION_IGNORE;
@@ -40,11 +43,36 @@ public final class LeadRules {
         return switch (match) {
             case LeadConstants.MATCH_NEW -> hasDemand ? LeadConstants.ACTION_CUSTOMER_OPPORTUNITY_INQUIRY
                     : LeadConstants.ACTION_CUSTOMER_OPPORTUNITY;
-            case LeadConstants.MATCH_EXISTING -> type == LeadConstants.TYPE_REPLY ? LeadConstants.ACTION_NOTIFY
+            case LeadConstants.MATCH_EXISTING -> type == LeadConstants.TYPE_REPLY || !hasDemand ? LeadConstants.ACTION_NOTIFY
                     : LeadConstants.ACTION_INQUIRY;
             case LeadConstants.MATCH_POOL -> LeadConstants.ACTION_INQUIRY;
             default -> LeadConstants.ACTION_NONE;
         };
+    }
+
+    /**
+     * 询盘类邮件是新商机还是新询盘：处理过的按最终动作（建了商机的是新商机），没处理的按匹配结果；不是询盘的返回 null
+     */
+    public static Integer inquiryKind(int type, int finalAction, int match) {
+        if (type != LeadConstants.TYPE_INQUIRY) {
+            return null;
+        }
+        if (finalAction == LeadConstants.ACTION_CUSTOMER_OPPORTUNITY_INQUIRY || finalAction == LeadConstants.ACTION_CUSTOMER_OPPORTUNITY) {
+            return LeadConstants.KIND_OPPORTUNITY;
+        }
+        if (finalAction == LeadConstants.ACTION_INQUIRY || finalAction == LeadConstants.ACTION_NOTIFY) {
+            return LeadConstants.KIND_INQUIRY;
+        }
+        return switch (match) {
+            case LeadConstants.MATCH_NEW -> LeadConstants.KIND_OPPORTUNITY;
+            case LeadConstants.MATCH_EXISTING, LeadConstants.MATCH_POOL -> LeadConstants.KIND_INQUIRY;
+            default -> LeadConstants.KIND_PENDING;
+        };
+    }
+
+    /** 有没有具体需求：AI 判断了邮件内容的以判断为准（需求写在附件里的也算具体询价），没判断的看有没有提取到需求 */
+    public static boolean hasDemand(int content, boolean demandExtracted) {
+        return content == LeadConstants.CONTENT_UNKNOWN ? demandExtracted : content == LeadConstants.CONTENT_RFQ;
     }
 
     /**
