@@ -9,7 +9,7 @@ const swOff = (U, T, p) => { const s = U.box(p, { width: 36, height: 20, cornerR
 const gate = (U, T, p, v) => { const g = U.box(p, { width: 124, height: 32, layout: 'horizontal', gap: 4, alignItems: 'center', padding: [0, 10], cornerRadius: 8, stroke: { thickness: 1, fill: solid(T.field) } }); U.tx(g, v, { fontSize: 13, fill: solid(T.ink), width: 'fill_container' }); U.icon(g, 'chevron-down', 16, T.sub); return g; };
 
 // 每类：图标、名称、统计、状态 [图标, 文字, 语气]、门槛、开关（on / off / dis）
-const CLS = { 忽略: ['ban', '忽略广告和平台通知'], 提醒: ['bell', '只提醒负责人'], 询盘: ['file-text', '建询盘'], 商机: ['user-plus', '建客户和商机'] };
+const CLS = { 忽略: ['ban', '忽略广告和平台通知'], 提醒: ['bell', '只提醒负责人'], 询盘: ['file-text', '已有客户：建询盘'], 商机: ['user-plus', '新客户：建客户、商机和询盘', '没有具体需求的不建询盘'] };
 const ROWS_MIX = [
   ['忽略', '近 14 天手动处理 4 条 · 准确率 100.0%', ['circle-check', '12-20 李娜开启 · 已自动处理 36 条，撤销 1 条（2.8%）', 'ok'], '无限制', 'on'],
   ['提醒', '近 14 天手动处理 41 条 · 准确率 97.6%', ['circle-check', '已达标，可以开启', 'ok'], '达标才能开', 'off'],
@@ -34,7 +34,7 @@ function autoCard(U, T, b, rows) {
     const ib = box(r, { width: 32, height: 32, cornerRadius: 8, layout: 'horizontal', justifyContent: 'center', alignItems: 'center', fill: solid(sw === 'on' ? T.soft : T.tonal) });
     icon(ib, CLS[k][0], 16, sw === 'on' ? P : T.sub, false);
     const m = box(r, { width: 'fill_container', layout: 'vertical', gap: 3 });
-    tx(m, CLS[k][1], { fontSize: 14, fontWeight: 600, fill: solid(T.ink) });
+    const nl = box(m, { layout: 'horizontal', gap: 8, alignItems: 'center' }); tx(nl, CLS[k][1], { fontSize: 14, fontWeight: 600, fill: solid(T.ink) }); if (CLS[k][2]) tx(nl, CLS[k][2], { fontSize: 12, fill: solid(T.sub) });
     tx(m, stat, { fontSize: 12, fill: solid(T.sub) });
     const l = box(m, { layout: 'horizontal', gap: 4, alignItems: 'center' });
     const ink = s[2] ? INK[T.key][s[2]] : T.sub;
@@ -72,7 +72,7 @@ function autoSettings(T, name, rows) {
 function unlimited(T, name) {
   const U = more(T); const { tx, box } = U;
   const root = scrimRoot(T, name, 900, 420);
-  const { b, f } = U.modal(root, '「建询盘」改为无限制？', 480);
+  const { b, f } = U.modal(root, '「已有客户：建询盘」改为无限制？', 480);
   tx(b, '不用达到条数和准确率，就能打开自动处理。', { fontSize: 14, fill: solid(T.body), width: 'fill_container', textGrowth: 'fixed-width', lineHeight: 1.6 });
   const g = box(b, { width: 'fill_container', layout: 'horizontal', gap: 12 });
   for (const [k, v, t, bad] of [['近 14 天手动处理', '18 条', '达标要 30 条', 1], ['准确率', '94.4%', '达标要 95%', 1]]) {
@@ -188,3 +188,20 @@ autoList(DARK, 'A6 线索管理-自动处理-深色');
 autoDetail(LIGHT, 'A7 线索详情-自动建询盘-浅色');
 autoDetail(DARK, 'A8 线索详情-自动建询盘-深色');
 undoStates(LIGHT, 'A9 撤销与失败-浅色');
+
+// 新客户：客户、商机、询盘一起建好；没有具体需求的只有客户和商机
+function autoNew(T, name) {
+  const U = more(T); const { tx, box, icon, card, hr } = U;
+  const root = I(null, { type: 'frame', name, width: 1138, height: 360, layout: 'horizontal', gap: 24, padding: [32, 32], alignItems: 'start', fill: solid(T.page) });
+  const cell = (t, who, rows) => {
+    const c = box(root, { width: 'fill_container', layout: 'vertical', gap: 12 }); tx(c, t, { fontSize: 13, fontWeight: 600, fill: solid(T.sub) });
+    const t1 = box(c, { layout: 'horizontal', gap: 8, alignItems: 'center' }); tx(t1, who, { fontSize: 20, fontWeight: 600, fill: solid(T.ink) }); U.label(t1, '已建单', st(T, 'ok')); autoTag(U, T, t1);
+    const pc = card(c, { width: 'fill_container', layout: 'vertical', gap: 4, padding: [20, 20] });
+    const h = box(pc, { width: 'fill_container', layout: 'horizontal', gap: 8, alignItems: 'center', padding: [0, 0, 8, 0] });
+    icon(h, 'circle-check', 18, INK[T.key].ok); tx(h, '建好的单据', { fontSize: 16, fontWeight: 600, fill: solid(T.ink), width: 'fill_container' }); tx(h, '系统自动处理 · 今天 10:38', { fontSize: 13, fill: solid(T.sub) });
+    rows.forEach(([k, v, extra], i) => { const r = box(pc, { width: 'fill_container', height: 48, layout: 'horizontal', gap: 12, alignItems: 'center' }); tx(r, k, { fontSize: 14, fill: solid(T.sub), width: 48 }); tx(r, v, { fontSize: 14, fontWeight: 500, fill: solid(P), width: 'fill_container' }); if (extra) U.label(r, extra, T.st.neu); if (i < rows.length - 1) hr(pc); });
+  };
+  cell('新客户，写了型号和数量：三张单据一起建', 'Marco Ruiz', [['客户', 'Marco Ruiz', '新客户'], ['商机', 'OP20261223003'], ['询盘', 'IQ20261223012', 'AI 解析中']]);
+  cell('新客户，只留了联系方式：不建询盘', 'Youssef Adel', [['客户', 'Youssef Adel', '新客户'], ['商机', 'OP20261223004']]);
+}
+autoNew(LIGHT, 'A10 线索详情-自动建新客户-浅色');
