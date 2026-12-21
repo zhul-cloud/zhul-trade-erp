@@ -132,7 +132,7 @@ public class FollowupTeamService {
     }
 
     /** 数据权限内的负责人，按部门收窄；null 表示不限 */
-    private Collection<Long> owners(Integer deptId) {
+    public Collection<Long> owners(Integer deptId) {
         DataScope scope = dataScopeResolver.current();
         Set<Long> base = scope.isAll() ? null : new HashSet<>(scope.ownerIds());
         if (base != null && scope.selfId() != null) {

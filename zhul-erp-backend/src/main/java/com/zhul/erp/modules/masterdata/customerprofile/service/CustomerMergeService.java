@@ -54,6 +54,7 @@ public class CustomerMergeService {
             "opportunity", "商机", "customer_inquiry", "询盘", "inquiry_order", "旧版询盘", "quotation", "报价",
             "proforma_invoice", "PI", "sales_order", "销售订单", "outbound_order", "出库单", "logistics_shipment", "出运单",
             "after_sales", "售后单", "customer_party", "单证主体", "customer_followup", "跟进记录",
+            "customer_chat_upload", "聊天上传",
             "customer_background_report", "背调报告", "supplier", "客户指定货代");
     /** 有这些记录时不能合并：属于财务记录，不在合并里改 */
     static final List<String> FINANCE = List.of("fin_customer_credit_entry", "fin_customer_refund");
@@ -253,6 +254,7 @@ public class CustomerMergeService {
         // 客户级的跟进记录（客户经营、主动开发）关联单据就是客户本身，随之指向保留客户
         jdbc.update("UPDATE customer_followup SET target_id = ? WHERE customer_id = ? AND target_type = ? AND target_id = ? AND tenant_id = ?",
                 target.getId(), target.getId(), FollowupConstants.TARGET_CUSTOMER, source.getId(), source.getTenantId());
+        moveChatMessages(target, source);
         moveAnnualPlans(target, source);
         Set<String> targetKeys = contactKeys(target.getId());
         for (CustomerContactDO x : facts.contacts(source.getId())) {
@@ -311,6 +313,15 @@ public class CustomerMergeService {
         Long n = jdbc.queryForObject("SELECT COUNT(*) FROM opportunity WHERE customer_id = ? AND tenant_id = ? AND closed_at IS NULL"
                 + " AND deleted_at IS NULL", Long.class, c.getId(), c.getTenantId());
         return n == null ? 0 : n;
+    }
+
+    /** 聊天消息改挂到保留客户；两边都有的同一条消息（去重键相同）只留保留客户的 */
+    private void moveChatMessages(CustomerDO target, CustomerDO source) {
+        jdbc.update("UPDATE customer_chat_message s JOIN customer_chat_message t ON t.tenant_id = s.tenant_id AND t.dedup_key = s.dedup_key"
+                        + " AND t.customer_id = ? SET s.dedup_key = NULL, s.deleted_at = NOW(), s.update_time = NOW()"
+                        + " WHERE s.customer_id = ? AND s.tenant_id = ?", target.getId(), source.getId(), source.getTenantId());
+        jdbc.update("UPDATE customer_chat_message SET customer_id = ? WHERE customer_id = ? AND tenant_id = ?",
+                target.getId(), source.getId(), source.getTenantId());
     }
 
     /** 年度计划改挂到保留客户；唯一键含年份（含已删除的行），保留客户已有的年份不搬 */

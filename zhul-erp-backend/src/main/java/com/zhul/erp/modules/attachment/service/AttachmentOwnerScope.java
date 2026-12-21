@@ -93,6 +93,8 @@ public class AttachmentOwnerScope {
     private final CustomerInquiryMapper inquiryMapper;
     private final com.zhul.erp.modules.delivery.repository.CustomerDocExportMapper customerDocExportMapper;
 
+    private final com.zhul.erp.modules.crm.chat.repository.ChatUploadMapper chatUploadMapper;
+
     public boolean canSee(BizAttachmentDO a) {
         if (a.getOwnerId() == null || a.getOwnerId() == 0) {
             // 还没挂到单据上（owner_id = 0）的附件只有上传人能看
@@ -108,6 +110,8 @@ public class AttachmentOwnerScope {
             case AttachmentService.QUOTATION -> quotationVisible(quotationMapper.selectById(id));
             case AttachmentService.PI -> piVisible(piMapper.selectById(id));
             case AttachmentService.CUSTOMER_INQUIRY -> inquiryVisible(inquiryMapper.selectById(id));
+            // 聊天截图与导出文件：保存后能看客户的人都能看；没保存或已撤销的只有上传人能看（openspec chat-upload）
+            case AttachmentService.CHAT_UPLOAD -> chatVisible(chatUploadMapper.selectById(id));
             case AttachmentService.AFTER_SALES -> afterSalesVisible(afterSalesMapper.selectById(id));
             case AttachmentService.AFTER_SALES_LOG -> anyMenu("/warehouse/returns", "/finance/refunds")
                     || afterSalesVisible(afterSalesOf(afterSalesLogMapper.selectById(id)));
@@ -275,6 +279,14 @@ public class AttachmentOwnerScope {
 
     private CustomerDO creditCustomer(CustomerCreditEntryDO e) {
         return e == null || e.getCustomerId() == null ? null : customerMapper.selectById(e.getCustomerId());
+    }
+
+    private boolean chatVisible(com.zhul.erp.modules.crm.chat.entity.ChatUploadDO u) {
+        if (u == null || u.getDeletedAt() != null) {
+            return false;
+        }
+        return u.getStatus() == com.zhul.erp.modules.crm.chat.constants.ChatConstants.STATUS_SAVED
+                ? customerVisible(customerMapper.selectById(u.getCustomerId())) : mine(u.getUploaderId());
     }
 
     private boolean customerVisible(CustomerDO c) {

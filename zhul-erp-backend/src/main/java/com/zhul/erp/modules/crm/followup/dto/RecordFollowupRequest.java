@@ -40,6 +40,8 @@ public class RecordFollowupRequest {
     @Size(max = 1000, message = "摘要不能超过1000个字")
     private String summary;
     private Long aiTaskId;
+    /** 由保存聊天带出时填写（openspec chat-upload） */
+    private Long chatUploadId;
     /** 快速记录：由快速跟进生成，不在弹窗里填写 */
     private Boolean quick;
     /** 实际沟通日期：不能晚于今天、不能早于 30 天前，只在快速记录时有效 */
