@@ -5,6 +5,7 @@ import { PaneContext } from '@/components/PageTabs/hooks';
 import FollowupPage from './index';
 import { followupApi } from './service';
 
+let mockAccess: Record<string, boolean> = { 'crm:followup:record': true };
 let mockParams = new URLSearchParams();
 const mockSetSearch = jest.fn();
 const mockResume = jest.fn();
@@ -12,7 +13,7 @@ jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
   Link: () => null,
   request: jest.fn(),
-  useAccess: () => ({ 'crm:followup:record': true }),
+  useAccess: () => mockAccess,
   useLocation: () => ({ pathname: '/sales/followup', search: '' }),
   useModel: () => ({ initialState: {} }),
   useSearchParams: () => [mockParams, mockSetSearch],
@@ -95,6 +96,7 @@ const page = (active: boolean) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = new URLSearchParams();
+  mockAccess = { 'crm:followup:record': true };
   (followupApi.overview as jest.Mock).mockResolvedValue({ boards: [] });
   (followupApi.today as jest.Mock).mockResolvedValue({
     overdue: [],
@@ -138,4 +140,12 @@ it('今日待办末尾有自己的待补聊天', async () => {
     render(page(true));
   });
   expect(screen.getByText('待补聊天名单')).toBeTruthy();
+});
+
+it('没有记跟进权限时不显示待补聊天', async () => {
+  mockAccess = {};
+  await act(async () => {
+    render(page(true));
+  });
+  expect(screen.queryByText('待补聊天名单')).toBeNull();
 });

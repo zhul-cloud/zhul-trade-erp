@@ -31,12 +31,22 @@ export const useImageViewer = () => {
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState(false);
   const view = async (ids: number[], index = 0) => {
+    const at = Math.max(0, index);
+    // 图片下载要几秒：先提示，第一张下完再打开，不让人对着空白遮罩等
+    const close = message.loading('正在打开截图', 0);
     try {
-      setUrls(await Promise.all(ids.map(link)));
-      setCurrent(Math.max(0, index));
+      const all = await Promise.all(ids.map(link));
+      const first = new window.Image();
+      first.src = all[at];
+      // 下载失败也打开，由预览显示失败占位
+      await first.decode?.().catch(() => undefined);
+      setUrls(all);
+      setCurrent(at);
       setOpen(true);
     } catch (e) {
       message.error(readBizError(e).message);
+    } finally {
+      close();
     }
   };
   const node = (

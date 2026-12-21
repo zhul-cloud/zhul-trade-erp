@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
+import PasteToUpload from '@/components/PasteToUpload';
 import ChatSection from './ChatSection';
 import { MyChatGaps, TeamChatGaps } from './Gaps';
 import { chatApi } from './service';
@@ -188,6 +189,40 @@ describe('上传截图', () => {
       imageIds: [102, 101],
     });
     expect(screen.getByText('正在识别 2 张截图')).toBeTruthy();
+  });
+
+  it('粘贴截图：交给全站粘贴上传，接在已有的后面', async () => {
+    // jsdom 没有 DataTransfer 和元素尺寸，也不许给 input.files 赋普通数组
+    const rects = jest
+      .spyOn(Element.prototype, 'getClientRects')
+      .mockReturnValue([{}] as unknown as DOMRectList);
+    const g = globalThis as Record<string, unknown>;
+    g.DataTransfer = class {
+      files: File[] = [];
+      items = { add: (f: File) => this.files.push(f) };
+    };
+    render(h(App, null, h(PasteToUpload), h(Flow, {})));
+    fireEvent.click(screen.getByText('打开'));
+    await flush();
+    const paste = async () => {
+      Object.defineProperty(input(), 'files', {
+        writable: true,
+        configurable: true,
+        value: [],
+      });
+      const e = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'clipboardData', { value: { files: png(1) } });
+      await act(async () => {
+        document.dispatchEvent(e);
+      });
+      await flush();
+    };
+    await paste();
+    expect(screen.getByText(/1 张 · 按聊天先后排好/)).toBeTruthy();
+    await paste();
+    expect(screen.getByText(/2 张 · 按聊天先后排好/)).toBeTruthy();
+    delete g.DataTransfer;
+    rects.mockRestore();
   });
 
   it('一次最多 20 张，太大的和不是图片的不收', async () => {

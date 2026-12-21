@@ -82,6 +82,8 @@ const ShotPane: React.FC<{
   const { palette } = useAppTheme();
   const { url, error, reload } = useFileUrl(ids[page - 1]);
   const viewer = useImageViewer();
+  // 图片下载要一两秒，下完前用骨架占位；换页后地址变了要重新等
+  const [loaded, setLoaded] = useState<string>();
   return (
     <section
       aria-label="原截图"
@@ -124,14 +126,26 @@ const ShotPane: React.FC<{
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {error ? (
           <ErrorState compact message={error} onRetry={reload} />
-        ) : url ? (
-          <img
-            src={url}
-            alt={`第 ${page} 张截图`}
-            style={{ display: 'block', width: '100%', borderRadius: 8 }}
-          />
         ) : (
-          <Skeleton active paragraph={{ rows: 8 }} />
+          <>
+            {(!url || loaded !== url) && (
+              <Skeleton active paragraph={{ rows: 8 }} />
+            )}
+            {url && (
+              <img
+                key={url}
+                src={url}
+                alt={`第 ${page} 张截图`}
+                onLoad={() => setLoaded(url)}
+                onError={() => setLoaded(url)}
+                style={{
+                  display: loaded === url ? 'block' : 'none',
+                  width: '100%',
+                  borderRadius: 8,
+                }}
+              />
+            )}
+          </>
         )}
       </div>
       {viewer.node}
