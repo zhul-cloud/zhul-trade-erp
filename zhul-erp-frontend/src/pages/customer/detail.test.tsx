@@ -28,7 +28,9 @@ jest.mock('@umijs/max', () => ({
   useModel: () => ({ initialState: {} }),
   Link: (p: { children: unknown }) => p.children,
   useAccess: () => mockAccess,
+  useSearchParams: () => mockSearch,
 }));
+const mockSearch = [new URLSearchParams(), jest.fn()];
 // boardStyle 的 JSX 依赖全局 React（jest 下没有）
 jest.mock('@/pages/sales/followup/boardStyle', () => ({
   BOARD_ICON: {},

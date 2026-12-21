@@ -83,6 +83,8 @@ public final class TenantTables {
             Map.entry("followup_item", Policy.PRIVATE),
             Map.entry("customer_followup", Policy.PRIVATE),
             Map.entry("customer_followup_item", Policy.PRIVATE),
+            Map.entry("customer_chat_upload", Policy.PRIVATE),
+            Map.entry("customer_chat_message", Policy.PRIVATE),
             Map.entry("customer_annual_plan", Policy.PRIVATE),
             Map.entry("sop_stage", Policy.SHARED_READ),
             Map.entry("sop_blocker", Policy.SHARED_READ),

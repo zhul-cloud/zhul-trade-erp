@@ -112,6 +112,8 @@ public class AttachmentService {
     public static final String CUSTOMER_INQUIRY = "CUSTOMER_INQUIRY";
     /** 交付跟进导出的客户清单（PDF、Excel），挂在导出记录上（openspec sales-shipping-workbench） */
     public static final String CUSTOMER_DOC = "CUSTOMER_DOC";
+    /** 聊天截图与导出的聊天文件（openspec chat-upload）；截图保持原尺寸，导出文件由聊天上传接口存入 */
+    public static final String CHAT_UPLOAD = "CHAT_UPLOAD";
     private static final Set<String> AFTER_SALES_TYPES = Set.of(AFTER_SALES, AFTER_SALES_LOG);
     /** 单据附件：图片、视频、PDF 与 Excel，每单最多 20 个 */
     private static final Set<String> DOCUMENT_TYPES = Set.of(SALES_RETURN, RETURN_RECEIPT, PURCHASE_RETURN, REFUND_REQUEST,
@@ -130,7 +132,7 @@ public class AttachmentService {
             Map.entry(OUTBOUND, 20), Map.entry(LOGISTICS_DOC, 20), Map.entry(PAYMENT_RECEIPT, 20),
             Map.entry(PAYABLE, 20), Map.entry(FX_SETTLEMENT, 20), Map.entry(PART_TIME_SETTLEMENT, 20), Map.entry(OTHER_OUTBOUND, 20),
             Map.entry(COST_ADJUST, 20), Map.entry(FUND_TRANSFER, 20), Map.entry(FUND_RECONCILE, 5),
-            Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20));
+            Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20), Map.entry(CHAT_UPLOAD, 20));
     /** 只收图片的归属类型（不传视频） */
     private static final Set<String> IMAGE_ONLY_TYPES = Set.of(RECEIPT_DEFECT, PACKING, NETWORK);
     public static final int IMAGE = 1;
@@ -165,7 +167,7 @@ public class AttachmentService {
             Map.entry(OTHER_OUTBOUND, StorageArea.RECEIPT), Map.entry(COST_ADJUST, StorageArea.FINANCE),
             Map.entry(FUND_TRANSFER, StorageArea.FINANCE), Map.entry(FUND_RECONCILE, StorageArea.FINANCE),
             Map.entry(QUOTATION, StorageArea.SALES), Map.entry(PI, StorageArea.SALES), Map.entry(CUSTOMER_INQUIRY, StorageArea.INQUIRY),
-            Map.entry(CUSTOMER_DOC, StorageArea.SALES));
+            Map.entry(CUSTOMER_DOC, StorageArea.SALES), Map.entry(CHAT_UPLOAD, StorageArea.CUSTOMER));
 
     private final BizAttachmentMapper mapper;
     private final BizAttachmentModelMapper tagMapper;
@@ -190,6 +192,9 @@ public class AttachmentService {
         if (CUSTOMER_DOC.equals(ownerType)) {
             s = files.store(area, tenantId, file, Set.of("pdf", "xlsx"), CUSTOMER_DOC_MAX, "客户清单只能是 PDF 或 Excel");
             kind = FILE;
+        } else if (CHAT_UPLOAD.equals(ownerType)) {
+            s = files.storeUnscaled(area, tenantId, file, IMAGE_EXTS, IMAGE_MAX, "只支持 JPG、PNG、WEBP 图片");
+            kind = IMAGE;
         } else if (SALES_ORDER.equals(ownerType)) {
             s = files.store(area, tenantId, file, DOC_EXTS, IMAGE_MAX, "只支持 PDF、JPG、PNG、WEBP、Excel");
             kind = s.contentType().startsWith("image/") ? IMAGE : FILE;
@@ -230,6 +235,28 @@ public class AttachmentService {
             transcode(a);
         }
         return toVos(List.of(a)).get(0);
+    }
+
+    /** 存下导出的聊天文件（txt、md、zip），调用方已解析通过；还没挂到上传记录上 */
+    public BizAttachmentDO storeChatFile(MultipartFile file, String ext) {
+        int tenantId = PiStore.tenantId();
+        FileStorageService.StoredFile s = files.storeValidated(AREAS.get(CHAT_UPLOAD), tenantId, file, ext);
+        BizAttachmentDO a = new BizAttachmentDO();
+        a.setTenantId(tenantId);
+        a.setOwnerType(CHAT_UPLOAD);
+        a.setOwnerId(0L);
+        a.setKind(FILE);
+        a.setStorage(s.storage());
+        a.setFileKey(s.fileKey());
+        a.setUrl("");
+        a.setFileName(s.fileName());
+        a.setFileSize(s.fileSize());
+        a.setContentType(s.contentType());
+        a.setProcessingStatus(VideoTranscoder.NONE);
+        Long me = currentUser.resolve();
+        a.setUploadedBy(me == null ? 0L : me);
+        mapper.insert(a);
+        return a;
     }
 
     /** 所属单据类型对应的存储环节（历史文件迁移按它放目录） */

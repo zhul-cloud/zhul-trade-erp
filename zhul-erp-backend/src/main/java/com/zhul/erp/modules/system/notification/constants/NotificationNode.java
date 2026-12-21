@@ -39,7 +39,10 @@ public enum NotificationNode {
     ORDER_READY("货已到齐", Kind.INFO, null, "{no} 的货已到齐，可以安排打包出运"),
     // 客户清单后台生成（发给导出人）
     CUSTOMER_DOC_READY("客户清单", Kind.INFO, null, "{no} 已生成"),
-    CUSTOMER_DOC_FAILED("客户清单", Kind.INFO, null, "{no} 生成失败");
+    CUSTOMER_DOC_FAILED("客户清单", Kind.INFO, null, "{no} 生成失败"),
+    // 聊天截图识别（发给上传人，openspec chat-upload）
+    CHAT_READY("聊天识别", Kind.INFO, null, "{no} 的聊天识别好了"),
+    CHAT_FAILED("聊天识别", Kind.INFO, null, "{no} 的聊天没有识别出来");
 
     public enum Kind {
         TODO(1), INFO(2);

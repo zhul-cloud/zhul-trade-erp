@@ -23,6 +23,7 @@ import { tableEmpty } from '@/components/EmptyState';
 import { HelpTip } from '@/components/ListLayout';
 import { MetricGrid, MetricTile, TILE_FAMILIES } from '@/components/MetricCard';
 import { rowAlert } from '@/components/RowAlert';
+import { TeamChatGaps } from '@/pages/customer/chat/Gaps';
 import { useWide } from '@/pages/inquiry/shared/components';
 import {
   type DeptTreeOption,
@@ -688,6 +689,10 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
           ))}
         </Card>
       </div>
+      <TeamChatGaps
+        deptId={deptId}
+        owners={data.owners.map((o) => ({ id: o.ownerId, name: o.ownerName }))}
+      />
     </>
   );
 };

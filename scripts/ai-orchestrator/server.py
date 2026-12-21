@@ -47,6 +47,7 @@ import base64
 import copy
 import dataclasses
 import hmac
+import io
 import json
 import os
 import re
@@ -1398,6 +1399,166 @@ def process_lead_extract(payload: dict, callback_url: str):
         print(f"[ai-orchestrator] lead-extract failed: {message}")
         send_callback(callback_url, "failed", error=message[:500])
 
+CHAT_EXTRACT_SKILL = "chat-extract"
+CHAT_TYPES = ("text", "image", "file", "voice", "other")
+CHAT_IMAGES_MAX = 20
+# 长图按高度切片：每段高度不超过宽度的 2 倍，相邻两段重叠一截，切断的消息在下一段有全文
+CHAT_SLICE_RATIO = 2.0
+CHAT_SLICE_OVERLAP = 0.25
+CHAT_SLICES_MAX = 80
+# 每批几段：段数少看得清，批数多可以并行
+CHAT_BATCH = 4
+CHAT_WORKERS = 3
+CHAT_TEXT_MAX = 20000
+CHAT_EXTRACT_SCHEMA = {
+    "type": "object",
+    "properties": {"parts": {"type": "array", "items": {
+        "type": "object",
+        "properties": {
+            "part": {"type": "integer"},
+            "isChat": {"type": "boolean"},
+            "contact": {"type": "string"},
+            "phone": {"type": "string"},
+            "floatingDate": {"type": "string"},
+            "items": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["date", "message"]},
+                    "from": {"type": "string", "enum": ["customer", "me", "unknown"]},
+                    "time": {"type": "string"},
+                    "type": {"type": "string", "enum": list(CHAT_TYPES)},
+                    "text": {"type": "string"},
+                    "quote": {"type": "string"},
+                    "unclear": {"type": "boolean"},
+                    "truncated": {"type": "boolean"},
+                },
+                "required": ["kind", "text"],
+            }},
+        },
+        "required": ["part", "isChat", "items"],
+    }}},
+    "required": ["parts"],
+}
+
+
+def slice_chat_image(raw: bytes, ext: str) -> list:
+    """按显示方向转正；不长的图原样返回，长图切成几段，返回 [(内容, 扩展名)]，按从上到下"""
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(raw)) as opened:
+        image = ImageOps.exif_transpose(opened)
+        width, height = image.size
+        step_height = int(width * CHAT_SLICE_RATIO)
+        # 手机整屏（约 2.2 倍）不切；宽度很小的图切了也看不清，按 400 像素宽算
+        if height <= max(width, 400) * 2.4:
+            return [(raw, ext)]
+        step_height = max(step_height, 800)
+        overlap = int(step_height * CHAT_SLICE_OVERLAP)
+        out = []
+        top = 0
+        while True:
+            bottom = min(top + step_height, height)
+            buf = io.BytesIO()
+            image.crop((0, top, width, bottom)).convert("RGB").save(buf, format="JPEG", quality=92)
+            out.append((buf.getvalue(), ".jpg"))
+            if bottom >= height:
+                return out
+            if len(out) > CHAT_SLICES_MAX:
+                raise RuntimeError("截图太长，请分成几张再上传")
+            top = bottom - overlap
+
+
+def _chat_time(value) -> str:
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(value or "").strip())
+    return f"{int(m[1]):02d}:{m[2]}" if m and int(m[1]) < 24 and int(m[2]) < 60 else ""
+
+
+def _chat_text(value, limit=CHAT_TEXT_MAX) -> str:
+    return str(value or "").strip()[:limit]
+
+
+def sanitize_chat_part(part: dict, image: int) -> dict:
+    """只留约定的字段与取值；没有内容的文字消息丢掉，谁说的看不出来时留空，由业务员选"""
+    items = []
+    for i in part.get("items") or []:
+        if not isinstance(i, dict):
+            continue
+        text = _chat_text(i.get("text"))
+        if i.get("kind") == "date":
+            if text:
+                items.append({"kind": "date", "text": text[:64]})
+            continue
+        kind = i.get("type") if i.get("type") in CHAT_TYPES else "text"
+        quote = _chat_text(i.get("quote"), 2000)
+        if kind == "text" and not text:
+            continue
+        items.append({"kind": "message", "from": i.get("from") if i.get("from") in ("customer", "me") else "",
+                      "time": _chat_time(i.get("time")), "type": kind, "text": text, "quote": quote,
+                      "unclear": i.get("unclear") is True, "truncated": i.get("truncated") is True})
+    is_chat = part.get("isChat") is not False
+    return {"image": image, "isChat": is_chat, "contact": _chat_text(part.get("contact"), 200),
+            "phone": _chat_text(part.get("phone"), 64), "floatingDate": _chat_text(part.get("floatingDate"), 64),
+            "items": items if is_chat else []}
+
+
+def call_chat_batch(cfg, batch: list) -> list:
+    """识别一批图：batch 为 [(段号, 原截图序号, (内容, 扩展名))]，按段号对应结果，少了哪段就报错，不悄悄漏掉"""
+    lines = [{"part": no, "screenshot": image} for no, image, _ in batch]
+    structured = call_api(cfg, _read_skill(CHAT_EXTRACT_SKILL), json.dumps({"images": lines}, ensure_ascii=False),
+                          [ref for _, _, ref in batch], CHAT_EXTRACT_SCHEMA, role="parse")
+    found = {p.get("part"): p for p in structured.get("parts") or [] if isinstance(p, dict)}
+    missing = [no for no, _, _ in batch if no not in found]
+    if missing:
+        raise RuntimeError("AI 漏了部分截图，请重试")
+    return [sanitize_chat_part(found[no], image) for no, image, _ in batch]
+
+
+def call_chat_extract(cfg, images: list) -> dict:
+    """聊天截图识别（openspec chat-upload）：不联网；分批并行，结果按截图先后排列"""
+    parts = []
+    for ref in images:
+        for piece in slice_chat_image(*_read_attachment(ref)):
+            parts.append((len(parts) + 1, int(ref["image"]), piece))
+    if len(parts) > CHAT_SLICES_MAX:
+        raise RuntimeError("截图太长，请减少张数再上传")
+    batches = [parts[i:i + CHAT_BATCH] for i in range(0, len(parts), CHAT_BATCH)]
+
+    usages = []
+
+    def one(batch):
+        try:
+            return call_chat_batch(cfg, batch)
+        finally:
+            usages.append(_take_usage())
+
+    try:
+        results = lp.run_parallel(one, batches, CHAT_WORKERS, _call_deadline_propagator(_JOB.deadline))
+    finally:
+        # 有一批失败时，其他批次的用量也要记
+        for u in filter(None, usages):
+            _record_usage(u["model"], u["inputTokens"], u["outputTokens"], u["webSearches"])
+    return {"parts": [p for r in results for p in r]}
+
+
+def process_chat_extract(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        images = [i for i in ((payload.get("input") or {}).get("images") or []) if i and i.get("url")]
+        if not images or len(images) > CHAT_IMAGES_MAX:
+            send_callback(callback_url, "failed", error="没有截图" if not images else f"一次最多 {CHAT_IMAGES_MAX} 张截图")
+            return
+        send_callback(callback_url, "success", output=call_chat_extract(cfg, images))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] chat-extract failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
+
 LEAD_TRANSLATE_SKILL = "lead-translate"
 LEAD_TRANSLATE_SCHEMA = {
     "type": "object",
@@ -2434,6 +2595,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == LEAD_EXTRACT_SKILL:
             if callback_url:
                 threading.Thread(target=process_lead_extract, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == CHAT_EXTRACT_SKILL:
+            if callback_url:
+                threading.Thread(target=process_chat_extract, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == LEAD_TRANSLATE_SKILL:

@@ -37,6 +37,8 @@ public class CustomerFollowupDO {
     private String rawContent;
     private String aiSummary;
     private Long aiTaskId;
+    /** 关联的聊天上传（openspec chat-upload），没有为空 */
+    private Long chatUploadId;
     private String stageBefore;
     private String stageAfter;
     private LocalDate expectedPayDate;

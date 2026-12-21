@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { contactText, sopLine, TodayList } from './TodayList';
 
@@ -120,4 +120,40 @@ describe('主联系人（feedback-1211）', () => {
     expect(screen.getByText('Maria Lopez（Buyer）')).toBeTruthy();
     expect(screen.getAllByLabelText('主联系人')).toHaveLength(1);
   });
+});
+
+it('「…」里可以给这位客户上传聊天', () => {
+  const onUploadChat = jest.fn();
+  const item = { id: 1, board: 2, nextAction: '跟进报价' };
+  render(
+    h(TodayList, {
+      ...props,
+      onUploadChat,
+      today: {
+        overdue: [],
+        today: [
+          {
+            customerId: 5,
+            customerName: 'ADORA',
+            overdueDays: 0,
+            boards: [
+              {
+                board: 2,
+                stageCode: 'S4',
+                stageName: '已报价',
+                lead: item,
+                items: [item],
+              },
+            ],
+          },
+        ],
+        handled: [],
+        weekRemaining: 0,
+        tomorrow: 0,
+      } as never,
+    }),
+  );
+  fireEvent.click(screen.getByLabelText('更多操作'));
+  fireEvent.click(screen.getByRole('button', { name: '上传聊天' }));
+  expect(onUploadChat).toHaveBeenCalledWith(5, 'ADORA');
 });
