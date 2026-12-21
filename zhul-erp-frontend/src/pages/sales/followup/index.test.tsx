@@ -5,13 +5,29 @@ import { PaneContext } from '@/components/PageTabs/hooks';
 import FollowupPage from './index';
 import { followupApi } from './service';
 
+let mockAccess: Record<string, boolean> = { 'crm:followup:record': true };
+let mockParams = new URLSearchParams();
+const mockSetSearch = jest.fn();
+const mockResume = jest.fn();
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
   Link: () => null,
   request: jest.fn(),
-  useAccess: () => ({ 'crm:followup:record': true }),
+  useAccess: () => mockAccess,
   useLocation: () => ({ pathname: '/sales/followup', search: '' }),
   useModel: () => ({ initialState: {} }),
+  useSearchParams: () => [mockParams, mockSetSearch],
+}));
+jest.mock('@/pages/customer/chat/useChatUpload', () => ({
+  useChatUpload: () => ({
+    start: jest.fn(),
+    resume: mockResume,
+    open: false,
+    node: null,
+  }),
+}));
+jest.mock('@/pages/customer/chat/Gaps', () => ({
+  MyChatGaps: () => require('react').createElement('div', null, '待补聊天名单'),
 }));
 jest.mock('@/pages/product/components/useCountries', () => ({
   useCountries: () => ({ options: [] }),
@@ -79,6 +95,8 @@ const page = (active: boolean) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = new URLSearchParams();
+  mockAccess = { 'crm:followup:record': true };
   (followupApi.overview as jest.Mock).mockResolvedValue({ boards: [] });
   (followupApi.today as jest.Mock).mockResolvedValue({
     overdue: [],
@@ -106,4 +124,28 @@ it('返回时重新取今日待办与计数，弹窗开着时不刷新', async (
   view.rerender(page(false));
   await act(async () => view.rerender(page(true)));
   expect(followupApi.overview).toHaveBeenCalledTimes(2);
+});
+
+it('站内通知带上传编号进来：打开那次上传，并从地址里去掉编号', async () => {
+  mockParams = new URLSearchParams('chatUpload=31');
+  await act(async () => {
+    render(page(true));
+  });
+  expect(mockResume).toHaveBeenCalledWith(31);
+  expect(mockSetSearch.mock.calls[0][0].has('chatUpload')).toBe(false);
+});
+
+it('今日待办末尾有自己的待补聊天', async () => {
+  await act(async () => {
+    render(page(true));
+  });
+  expect(screen.getByText('待补聊天名单')).toBeTruthy();
+});
+
+it('没有记跟进权限时不显示待补聊天', async () => {
+  mockAccess = {};
+  await act(async () => {
+    render(page(true));
+  });
+  expect(screen.queryByText('待补聊天名单')).toBeNull();
 });

@@ -56,20 +56,28 @@ public class FileStorageService {
     public StoredFile store(StorageArea area, int tenantId, MultipartFile file, Set<String> allowedExts,
                             long maxBytes, String typeMessage) {
         String ext = UploadRules.check(file, allowedExts, maxBytes, typeMessage);
-        return save(area, tenantId, null, null, file, ext);
+        return save(area, tenantId, null, null, file, ext, true);
+    }
+
+    /** 与 {@link #store} 相同，但图片保持原尺寸，只去掉元数据（聊天长截图缩小后看不清） */
+    public StoredFile storeUnscaled(StorageArea area, int tenantId, MultipartFile file, Set<String> allowedExts,
+                                    long maxBytes, String typeMessage) {
+        String ext = UploadRules.check(file, allowedExts, maxBytes, typeMessage);
+        return save(area, tenantId, null, null, file, ext, false);
     }
 
     /** 调用方已自行校验（如商品媒体、站点外观有各自的格式规则），ext 为识别出的扩展名 */
     public StoredFile storeValidated(StorageArea area, int tenantId, MultipartFile file, String ext) {
-        return save(area, tenantId, null, null, file, ext);
+        return save(area, tenantId, null, null, file, ext, true);
     }
 
     /** 按「品牌 / 型号」归档（共享商品库），调用方已校验 */
     public StoredFile storeForModel(StorageArea area, int tenantId, String brand, String model, MultipartFile file, String ext) {
-        return save(area, tenantId, brand, model, file, ext);
+        return save(area, tenantId, brand, model, file, ext, true);
     }
 
-    private StoredFile save(StorageArea area, int tenantId, String brand, String model, MultipartFile file, String ext) {
+    private StoredFile save(StorageArea area, int tenantId, String brand, String model, MultipartFile file, String ext,
+                            boolean compress) {
         Path upload = null;
         Path compressed = null;
         try {
@@ -84,7 +92,8 @@ public class FileStorageService {
             Path source = upload;
             String finalExt = ext;
             if (UploadRules.isImage(ext)) {
-                ImageCompressor.Result r = ImageCompressor.compress(upload, ext, workDir);
+                ImageCompressor.Result r = compress ? ImageCompressor.compress(upload, ext, workDir)
+                        : ImageCompressor.stripOnly(upload, ext, workDir);
                 compressed = r.file();
                 source = r.file();
                 finalExt = r.ext();

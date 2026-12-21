@@ -1,4 +1,4 @@
-import { useAccess } from '@umijs/max';
+import { useAccess, useSearchParams } from '@umijs/max';
 import { Button, Input, type InputRef, Select } from 'antd';
 import { Pencil, Plus, Search } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -6,6 +6,8 @@ import { ErrorState } from '@/components/EmptyState';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { useSidePanel } from '@/components/SidePanel';
+import { MyChatGaps } from '@/pages/customer/chat/Gaps';
+import { useChatUpload } from '@/pages/customer/chat/useChatUpload';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { getUserOptions } from '@/services/zhul/users';
 import { useLatestRequest } from '@/utils/liveRequests';
@@ -237,7 +239,28 @@ const FollowupPage: React.FC = () => {
     if (view === 'mine' && boardNo !== VIEW_TODAY) loadList(1);
   }, [loadList, view, boardNo]);
 
+  // 上传聊天（chat-upload）：保存后带出记跟进；站内通知带 ?chatUpload= 进来接着核对
+  const [gapKey, setGapKey] = useState(0);
+  const chats = useChatUpload({
+    onRecord: (t) => {
+      setRecordTarget(t);
+      setRecordOpen(true);
+    },
+    onChanged: () => setGapKey((n) => n + 1),
+  });
+  const [search, setSearch] = useSearchParams();
+  const chatParam = Number(search.get('chatUpload')) || undefined;
+  const { resume: resumeChat } = chats;
+  // 只在地址带了上传编号时打开一次
+  useEffect(() => {
+    if (!chatParam) return;
+    resumeChat(chatParam);
+    search.delete('chatUpload');
+    setSearch(search, { replace: true });
+  }, [chatParam]);
+
   const refresh = () => {
+    setGapKey((n) => n + 1);
     picks.clear();
     loadTop();
     if (boardNo !== VIEW_TODAY) loadList(1);
@@ -252,9 +275,11 @@ const FollowupPage: React.FC = () => {
     !!nurtureItem ||
     !!convertItem ||
     !!stop ||
-    !!inquiryCustomer;
+    !!inquiryCustomer ||
+    chats.open;
   useOnReactivate(() => {
     if (view !== 'mine' || dialogOpen) return;
+    setGapKey((n) => n + 1);
     loadTop();
     if (boardNo !== VIEW_TODAY) loadList(1);
   });
@@ -410,18 +435,24 @@ const FollowupPage: React.FC = () => {
               />
             </Card>
           ) : boardNo === VIEW_TODAY ? (
-            <TodayList
-              today={today}
-              canRecord={canRecord}
-              picked={picks.picked}
-              onPick={picks.toggle}
-              onPickAll={picks.replace}
-              batchBar={renderBatchBar}
-              onRecord={openTarget}
-              onChanged={refresh}
-              onBrowse={() => switchBoard(BOARD_SALES)}
-              tools={tools}
-            />
+            <>
+              <TodayList
+                today={today}
+                canRecord={canRecord}
+                picked={picks.picked}
+                onPick={picks.toggle}
+                onPickAll={picks.replace}
+                batchBar={renderBatchBar}
+                onRecord={openTarget}
+                onChanged={refresh}
+                onBrowse={() => switchBoard(BOARD_SALES)}
+                onUploadChat={chats.start}
+                tools={tools}
+              />
+              {canRecord && ownerScope === 'me' && (
+                <MyChatGaps reloadKey={gapKey} onUpload={chats.start} />
+              )}
+            </>
           ) : (
             <>
               {/* 作战卡默认收起，表头右侧按钮打开，表格占满整行（D74，对比图 R33 方案 B） */}
@@ -492,6 +523,7 @@ const FollowupPage: React.FC = () => {
                   }}
                   onRecord={openRecord}
                   onRecordTarget={openTarget}
+                  onUploadChat={chats.start}
                   picked={picks.picked}
                   onPick={picks.toggle}
                   batchBar={batchBar}
@@ -521,6 +553,7 @@ const FollowupPage: React.FC = () => {
           )}
         </>
       )}
+      {chats.node}
       <RecordFollowupModal
         open={recordOpen}
         target={recordTarget}

@@ -591,6 +591,9 @@ export interface FollowupRecord {
   quick?: boolean;
   /** 快速记录的实际沟通日期 */
   contactDate?: string;
+  /** 这次跟进带着的聊天上传和条数（chat-upload） */
+  chatUploadId?: number;
+  chatCount?: number;
   createTime: string;
 }
 
@@ -625,6 +628,8 @@ export interface RecordRequest {
   rawContent?: string;
   summary?: string;
   aiTaskId?: number;
+  /** 由上传聊天带出时，关联那次上传 */
+  chatUploadId?: number;
   expectedPayDate?: string;
   profile?: Record<string, string>;
   idempotencyKey: string;

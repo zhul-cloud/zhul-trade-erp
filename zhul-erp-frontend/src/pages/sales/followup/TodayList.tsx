@@ -170,8 +170,9 @@ const BoardActions: React.FC<{
   b: TodayBoard;
   canRecord: boolean;
   onRecord: (t: RecordTarget) => void;
+  onUploadChat?: (customerId: number, customerName: string) => void;
   onChanged: () => void;
-}> = ({ c, b, canRecord, onRecord, onChanged }) => (
+}> = ({ c, b, canRecord, onRecord, onUploadChat, onChanged }) => (
   <span style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
     <Button
       size="small"
@@ -185,6 +186,15 @@ const BoardActions: React.FC<{
       placement="bottomRight"
       content={
         <div style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
+          {onUploadChat && (
+            <Button
+              size="small"
+              disabled={!canRecord}
+              onClick={() => onUploadChat(c.customerId, c.customerName)}
+            >
+              上传聊天
+            </Button>
+          )}
           <SnoozeButton
             entries={[
               { customerId: c.customerId, itemIds: b.items.map((i) => i.id) },
@@ -230,6 +240,7 @@ const TodayCard: React.FC<{
   canRecord: boolean;
   onCheck: (on: boolean) => void;
   onRecord: (t: RecordTarget) => void;
+  onUploadChat?: (customerId: number, customerName: string) => void;
   onChanged: () => void;
 }> = ({
   c,
@@ -239,6 +250,7 @@ const TodayCard: React.FC<{
   canRecord,
   onCheck,
   onRecord,
+  onUploadChat,
   onChanged,
 }) => {
   const { palette } = useAppTheme();
@@ -362,6 +374,7 @@ const TodayCard: React.FC<{
                 b={b}
                 canRecord={canRecord}
                 onRecord={onRecord}
+                onUploadChat={onUploadChat}
                 onChanged={onChanged}
               />
             </span>
@@ -402,6 +415,7 @@ export const TodayList: React.FC<{
   onPickAll: (list: Picked[]) => void;
   batchBar: (selectAll: SelectAll) => React.ReactNode;
   onRecord: (t: RecordTarget) => void;
+  onUploadChat?: (customerId: number, customerName: string) => void;
   onChanged: () => void;
   onBrowse: () => void;
   /** 工具栏右侧：搜索、负责人（页面传入） */
@@ -414,6 +428,7 @@ export const TodayList: React.FC<{
   onPickAll,
   batchBar,
   onRecord,
+  onUploadChat,
   onChanged,
   onBrowse,
   tools,
@@ -463,6 +478,7 @@ export const TodayList: React.FC<{
       canRecord={canRecord}
       onCheck={(on) => onPick(pickOfToday(c), on)}
       onRecord={onRecord}
+      onUploadChat={onUploadChat}
       onChanged={onChanged}
     />
   );

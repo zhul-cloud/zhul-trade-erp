@@ -12,12 +12,24 @@ import {
   Tag,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Bot, Hourglass, Lightbulb, LoaderCircle, Zap } from 'lucide-react';
+import {
+  Bot,
+  CircleCheck,
+  Hourglass,
+  Lightbulb,
+  LoaderCircle,
+  Zap,
+} from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { ChoiceChips } from '@/components/ListLayout';
 import { Pill } from '@/components/Pill';
+import {
+  channelName,
+  followupChannel,
+  rangeText,
+} from '@/pages/customer/chat/service';
 import { customerApi } from '@/pages/customer/service';
 import { CreateAfterSalesModal } from '@/pages/sales/after-sales/dialogs';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -213,6 +225,16 @@ export interface RecordTarget {
   item?: FollowupItem;
   /** 这次跟进涉及的单据（客户行、待办卡片带入），默认全选；不传时只有 item 一张 */
   items?: FollowupItem[];
+  /** 刚保存的聊天（chat-upload）：带入方式和内容，自动交给 AI 整理；不记跟进也不影响已保存的聊天 */
+  chat?: {
+    uploadId: number;
+    count: number;
+    /** 聊天渠道，不是跟进方式 */
+    channel: number;
+    dateFrom?: string;
+    dateTo?: string;
+    transcript: string;
+  };
 }
 
 const RecordFollowupModal: React.FC<{
@@ -297,6 +319,10 @@ const RecordFollowupModal: React.FC<{
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [saving, setSaving] = useState(false);
+  const chat = target?.chat;
+  const [showChat, setShowChat] = useState(false);
+  /** 跟进对象已取到：阶段问题按它来，AI 自动整理要等它 */
+  const [docsReady, setDocsReady] = useState(false);
   const keyRef = useRef(newKey());
   const pollRef = useRef<{ timer?: number; run: number }>({ run: 0 });
   /** AI 整理完成时按最新的输入判断：整理期间手填的下一步、手选的日期不被覆盖（audit UI-064） */
@@ -315,13 +341,15 @@ const RecordFollowupModal: React.FC<{
       return;
     }
     keyRef.current = newKey();
-    setRaw('');
+    setRaw(target?.chat?.transcript ?? '');
+    setShowChat(false);
+    setDocsReady(!!target?.item);
     setSituation(0);
     setBlocker(undefined);
     setNextAction('');
     setNextDate(null);
     setDateTouched(false);
-    setChannel(1);
+    setChannel(target?.chat ? followupChannel(target.chat.channel) : 1);
     setPayDate(null);
     setAiState('idle');
     setAiHint(undefined);
@@ -352,7 +380,8 @@ const RecordFollowupModal: React.FC<{
         if (s.current?.expectedPayDate)
           setPayDate(dayjs(s.current.expectedPayDate));
       })
-      .catch(() => alive && pickDocs([]));
+      .catch(() => alive && pickDocs([]))
+      .finally(() => alive && setDocsReady(true));
     return () => {
       alive = false;
     };
@@ -461,6 +490,21 @@ const RecordFollowupModal: React.FC<{
     };
     pollRef.current.timer = window.setTimeout(poll, POLL_MS);
   };
+
+  /** 上传聊天带出的：打开后自动整理一次 */
+  const autoRun = useRef<RecordTarget | undefined>(undefined);
+  // 每次打开只自动跑一次，之后由业务员点「重新整理」
+  useEffect(() => {
+    if (!open) {
+      autoRun.current = undefined;
+      return;
+    }
+    if (!chat?.transcript || !docsReady || autoRun.current === target) return;
+    // 客户还没带入（刚打开的那一次渲染）时等下一次
+    if (customerId !== target?.customerId) return;
+    autoRun.current = target;
+    runAi(chat.transcript);
+  }, [open, target, docsReady, customerId]);
 
   // ------------------------------------------------------------ 快捷项
 
@@ -573,6 +617,7 @@ const RecordFollowupModal: React.FC<{
         rawContent: raw || undefined,
         summary: summary || undefined,
         aiTaskId,
+        chatUploadId: chat?.uploadId,
         expectedPayDate: isPi && payDate ? iso(payDate) : undefined,
         profile: Object.keys(profile).length ? profile : undefined,
         idempotencyKey: keyRef.current,
@@ -675,7 +720,7 @@ const RecordFollowupModal: React.FC<{
               {effect}
             </span>
             <Space>
-              <Button onClick={onClose}>取消</Button>
+              <Button onClick={onClose}>{chat ? '先不记' : '取消'}</Button>
               <Button
                 type="primary"
                 loading={saving}
@@ -688,6 +733,59 @@ const RecordFollowupModal: React.FC<{
           </div>
         }
       >
+        {chat && (
+          <div
+            style={{
+              marginBottom: 14,
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: palette.inset,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
+              }}
+            >
+              <CircleCheck size={16} style={{ color: palette.green }} />
+              <b style={{ color: palette.ink }}>聊天已保存 {chat.count} 条</b>
+              <span style={{ flex: 1, color: palette.sub }}>
+                {[
+                  channelName(chat.channel),
+                  rangeText(chat.dateFrom, chat.dateTo),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <Button
+                type="text"
+                size="small"
+                aria-expanded={showChat}
+                onClick={() => setShowChat((v) => !v)}
+              >
+                {showChat ? '收起' : '查看'}
+              </Button>
+            </div>
+            {showChat && (
+              <div
+                style={{
+                  marginTop: 8,
+                  maxHeight: 240,
+                  overflow: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere',
+                  fontSize: 12,
+                  color: palette.sub,
+                }}
+              >
+                {chat.transcript}
+              </div>
+            )}
+          </div>
+        )}
         {/* 客户与单据：要选客户时加「客户」标签和必填星号（UI-139） */}
         {!target?.customerId && !target?.item && (
           <SectionLabel required first>
@@ -761,18 +859,24 @@ const RecordFollowupModal: React.FC<{
         )}
 
         {/* 粘贴区 */}
-        <SectionLabel>粘贴聊天或邮件（选填，粘贴后 AI 自动整理）</SectionLabel>
-        <Input.TextArea
-          rows={4}
-          value={raw}
-          placeholder="把和客户的 WhatsApp 聊天或邮件直接粘贴进来"
-          onChange={(e) => setRaw(e.target.value)}
-          onPaste={(e) => {
-            const el = e.currentTarget;
-            // 等输入框更新后再整理
-            window.setTimeout(() => runAi(el.value), 0);
-          }}
-        />
+        {!chat && (
+          <>
+            <SectionLabel>
+              粘贴聊天或邮件（选填，粘贴后 AI 自动整理）
+            </SectionLabel>
+            <Input.TextArea
+              rows={4}
+              value={raw}
+              placeholder="把和客户的 WhatsApp 聊天或邮件直接粘贴进来"
+              onChange={(e) => setRaw(e.target.value)}
+              onPaste={(e) => {
+                const el = e.currentTarget;
+                // 等输入框更新后再整理
+                window.setTimeout(() => runAi(el.value), 0);
+              }}
+            />
+          </>
+        )}
         <div
           style={{
             display: 'flex',

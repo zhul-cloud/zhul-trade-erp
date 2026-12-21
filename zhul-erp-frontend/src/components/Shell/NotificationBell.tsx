@@ -5,6 +5,7 @@ import {
   Bell,
   Box,
   FileText,
+  MessagesSquare,
   Search,
   ShoppingCart,
   TriangleAlert,
@@ -63,6 +64,12 @@ const nodeStyle = (node: string, p: Palette, mode: ThemeMode) => {
     node === 'ORDER_READY'
   ) {
     return { icon: <Box size="1em" />, color: p.green, bg: p.greenSoft };
+  }
+  if (node === 'CHAT_READY' || node === 'CHAT_FAILED') {
+    const icon = <MessagesSquare size="1em" />;
+    return node === 'CHAT_READY'
+      ? { icon, color: p.info, bg: p.infoSoft }
+      : { icon, color: p.orange, bg: p.orangeSoft };
   }
   return { icon: <FileText size="1em" />, color: p.mute, bg: p.inset };
 };

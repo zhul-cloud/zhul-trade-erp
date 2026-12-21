@@ -30,6 +30,9 @@ public class FollowupRecordVO {
     private String channelName;
     private String summary;
     private String rawContent;
+    /** 关联的聊天与条数；没有关联或聊天已撤销时为空 */
+    private Long chatUploadId;
+    private Integer chatCount;
     private String stageBefore;
     private String stageAfter;
     private List<ProfileField> profileFields = new ArrayList<>();

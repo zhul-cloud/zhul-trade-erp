@@ -67,6 +67,15 @@ public final class ImageCompressor {
         }
     }
 
+    /** 只去掉元数据，不缩小、不重新编码：聊天长截图缩小后看不清字（openspec chat-upload） */
+    public static Result stripOnly(Path src, String ext, Path workDir) {
+        try {
+            return write(workDir, strip(Files.readAllBytes(src), ext), ext);
+        } catch (IOException e) {
+            throw new UncheckedIOException("处理图片失败", e);
+        }
+    }
+
     private static BufferedImage decode(Path src) {
         try (ImageInputStream in = ImageIO.createImageInputStream(src.toFile())) {
             Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);

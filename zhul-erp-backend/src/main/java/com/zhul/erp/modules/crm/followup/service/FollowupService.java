@@ -17,6 +17,9 @@ import com.zhul.erp.modules.aftersales.constants.AfterSalesConstants;
 import com.zhul.erp.modules.aftersales.entity.AfterSalesDO;
 import com.zhul.erp.modules.aftersales.repository.AfterSalesMapper;
 import com.zhul.erp.modules.crm.followup.constants.FollowupConstants;
+import com.zhul.erp.modules.crm.chat.constants.ChatConstants;
+import com.zhul.erp.modules.crm.chat.entity.ChatUploadDO;
+import com.zhul.erp.modules.crm.chat.repository.ChatUploadMapper;
 import com.zhul.erp.modules.crm.followup.dto.CustomerGroupVO;
 import com.zhul.erp.modules.crm.followup.dto.CustomerGroupListVO;
 import com.zhul.erp.modules.crm.followup.dto.CustomerFollowupVO;
@@ -144,6 +147,7 @@ public class FollowupService {
     private final CurrentUserResolver currentUser;
     private final ObjectMapper objectMapper;
     private final CustomerBackgroundReportMapper reportMapper;
+    private final ChatUploadMapper chatUploadMapper;
 
     // ---------------------------------------------------------------- 链路卡片
 
@@ -746,6 +750,7 @@ public class FollowupService {
         if (develop) {
             situation = DevelopStageRecorder.situation(req);
         }
+        requireSavedChat(req.getChatUploadId(), customer.getId());
         Long me = currentUser.resolve();
 
         // 1. 跟进记录
@@ -768,6 +773,7 @@ public class FollowupService {
         r.setRawContent(tail(req.getRawContent()));
         r.setAiSummary(req.getSummary() == null ? "" : req.getSummary().trim());
         r.setAiTaskId(req.getAiTaskId() == null ? 0L : req.getAiTaskId());
+        r.setChatUploadId(req.getChatUploadId());
         String before = item == null ? "" : item.getStageCode();
         r.setStageBefore(before);
         r.setStageAfter(before);
@@ -845,6 +851,18 @@ public class FollowupService {
         log.info("记一次跟进，customerId={}, itemId={}, recordId={}, stage={}→{}", customer.getId(),
                 item == null ? null : item.getId(), r.getId(), before, after);
         return vo;
+    }
+
+    /** 关联的聊天必须是这位客户已保存的 */
+    private void requireSavedChat(Long uploadId, Long customerId) {
+        if (uploadId == null) {
+            return;
+        }
+        ChatUploadDO u = chatUploadMapper.selectById(uploadId);
+        if (u == null || u.getDeletedAt() != null || !Objects.equals(u.getCustomerId(), customerId)
+                || u.getStatus() != ChatConstants.STATUS_SAVED) {
+            throw new BizException("关联的聊天不存在或已撤销，请刷新后重试");
+        }
     }
 
     /** 单张单据的处理结果：记录后的阶段；订单是否确认客户已收货；售后是否结束；是否要推进商机 */
@@ -1212,6 +1230,10 @@ public class FollowupService {
                         .isNull(CustomerFollowupItemDO::getDeletedAt)
                         .orderByAsc(CustomerFollowupItemDO::getId))
                 .forEach(l -> linked.computeIfAbsent(l.getFollowupId(), k -> new ArrayList<>(4)).add(l.getDocNo()));
+        Set<Long> chatIds = rows.stream().map(CustomerFollowupDO::getChatUploadId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Integer> chatCounts = chatIds.isEmpty() ? Map.of() : chatUploadMapper.selectBatchIds(chatIds).stream()
+                .filter(u -> u.getStatus() == ChatConstants.STATUS_SAVED)
+                .collect(Collectors.toMap(ChatUploadDO::getId, ChatUploadDO::getMessageCount));
         CustomerFollowupDO latestUser = recordMapper.selectOne(new LambdaQueryWrapper<CustomerFollowupDO>()
                 .select(CustomerFollowupDO::getId)
                 .eq(CustomerFollowupDO::getCustomerId, customerId)
@@ -1249,6 +1271,10 @@ public class FollowupService {
             vo.setChannelName(FollowupConstants.CHANNEL_NAMES.getOrDefault(r.getChannel(), ""));
             vo.setSummary(r.getAiSummary());
             vo.setRawContent(r.getRawContent());
+            if (r.getChatUploadId() != null && chatCounts.containsKey(r.getChatUploadId())) {
+                vo.setChatUploadId(r.getChatUploadId());
+                vo.setChatCount(chatCounts.get(r.getChatUploadId()));
+            }
             vo.setStageBefore(r.getStageBefore());
             vo.setStageAfter(r.getStageAfter());
             vo.setProfileFields(profileFields(r.getProfileFields()));
