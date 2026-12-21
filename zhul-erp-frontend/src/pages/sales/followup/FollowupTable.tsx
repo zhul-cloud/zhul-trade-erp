@@ -583,6 +583,7 @@ export const FollowupTable: React.FC<{
   onRecord: (item: FollowupItem) => void;
   /** 客户行「记跟进」：带入本板块全部单据 */
   onRecordTarget?: (t: RecordTarget) => void;
+  onUploadChat?: (customerId: number, customerName: string) => void;
   picked?: Record<number, Picked>;
   onPick?: (p: Picked, on: boolean) => void;
   /** 已选客户时的批量操作条 */
@@ -611,6 +612,7 @@ export const FollowupTable: React.FC<{
   onSelect,
   onRecord,
   onRecordTarget,
+  onUploadChat,
   picked,
   onPick,
   batchBar,
@@ -805,6 +807,17 @@ export const FollowupTable: React.FC<{
                   <div
                     style={{ display: 'grid', gap: 8, justifyItems: 'start' }}
                   >
+                    {onUploadChat && (
+                      <Button
+                        size="small"
+                        disabled={!canRecord}
+                        onClick={() =>
+                          onUploadChat(r.customerId, r.customerName)
+                        }
+                      >
+                        上传聊天
+                      </Button>
+                    )}
                     {r.suggestNurture && (sales || develop) ? (
                       <Button
                         size="small"
@@ -1362,6 +1375,15 @@ export const FollowupTable: React.FC<{
             placement="bottomRight"
             content={
               <div style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
+                {onUploadChat && (
+                  <Button
+                    size="small"
+                    disabled={!canRecord}
+                    onClick={() => onUploadChat(g.customerId, g.customerName)}
+                  >
+                    上传聊天
+                  </Button>
+                )}
                 <SnoozeButton
                   entries={[{ customerId: g.customerId, itemIds: due }]}
                   disabled={!canRecord || due.length === 0}

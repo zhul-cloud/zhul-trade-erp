@@ -26,6 +26,7 @@ jest.mock('./service', () => ({
     customerSummary: jest.fn(() => Promise.resolve({ currentItems: [] })),
     extract: jest.fn(),
     extractResult: jest.fn(),
+    record: jest.fn(),
   },
 }));
 
@@ -116,4 +117,68 @@ it('整理期间手选的日期不被覆盖', async () => {
       .getByRole('radio', { name: '3 个月后' })
       .getAttribute('aria-checked'),
   ).toBe('true');
+});
+
+describe('上传聊天带出的跟进（chat-upload）', () => {
+  const target = {
+    customerId: 1,
+    customerName: 'Siam Automation',
+    chat: {
+      uploadId: 88,
+      count: 14,
+      channel: 2,
+      dateFrom: '2026-12-11',
+      dateTo: '2026-12-13',
+      transcript: '2026-12-11 10:00 客户：Too high',
+    },
+  };
+  const open = async (onClose = jest.fn()) => {
+    render(
+      React.createElement(
+        App,
+        null,
+        React.createElement(RecordFollowupModal, {
+          open: true,
+          target,
+          onClose,
+          onDone: () => undefined,
+        }),
+      ),
+    );
+    await act(async () => {});
+    return onClose;
+  };
+
+  it('自动整理这次的聊天，只跑一次；平台聊天的方式为「其他」', async () => {
+    await open();
+    expect(followupApi.extract).toHaveBeenCalledTimes(1);
+    expect((followupApi.extract as jest.Mock).mock.calls[0][0]).toMatchObject({
+      customerId: 1,
+      rawContent: target.chat.transcript,
+    });
+    await finishAi();
+    expect(screen.getByDisplayValue('客户下周再看')).toBeTruthy();
+    expect(screen.getByText('聊天已保存 14 条')).toBeTruthy();
+    expect(
+      screen.queryByPlaceholderText(
+        '把和客户的 WhatsApp 聊天或邮件直接粘贴进来',
+      ),
+    ).toBeNull();
+    (followupApi.record as jest.Mock).mockResolvedValue({});
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    });
+    expect((followupApi.record as jest.Mock).mock.calls[0][0]).toMatchObject({
+      chatUploadId: 88,
+      channel: 4,
+      rawContent: target.chat.transcript,
+    });
+  });
+
+  it('可以先不记', async () => {
+    const onClose = await open();
+    fireEvent.click(screen.getByRole('button', { name: '先不记' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(followupApi.record).not.toHaveBeenCalled();
+  });
 });

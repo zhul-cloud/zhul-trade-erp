@@ -1,4 +1,4 @@
-import { history, useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams, useSearchParams } from '@umijs/max';
 import { Button, Dropdown, Skeleton } from 'antd';
 import {
   ArrowLeftRight,
@@ -28,6 +28,7 @@ import EntriesDrawer from '@/pages/finance/credits/EntriesDrawer';
 import { type CreditAccount, creditApi } from '@/pages/finance/credits/service';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useCountries } from '@/pages/product/components/useCountries';
+import type { RecordTarget } from '@/pages/sales/followup/RecordFollowupModal';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
 import { formatAmount, formatDateTime } from '@/utils/format';
@@ -37,6 +38,8 @@ import {
   useBackgroundReports,
 } from './background/components';
 import { useBackgroundPrecheck } from './background/precheck';
+import ChatSection from './chat/ChatSection';
+import { useChatUpload } from './chat/useChatUpload';
 import {
   LIST_PATH,
   PartyGroups,
@@ -373,6 +376,33 @@ const CustomerDetailPage: React.FC = () => {
   const canRecordFollowup = showFollowup && !!access['crm:followup:record'];
   /** 「记一次跟进」弹窗：页头主按钮和跟进卡里的次按钮共用 */
   const [recording, setRecording] = useState(false);
+  /** 保存聊天后带出的跟进；关掉弹窗就清掉，手工记跟进不带它 */
+  const [chatRecord, setChatRecord] = useState<RecordTarget>();
+  const [chatKey, setChatKey] = useState(0);
+  const chats = useChatUpload({
+    onRecord: (t) => {
+      setChatRecord(t);
+      setRecording(true);
+    },
+    onChanged: () => setChatKey((n) => n + 1),
+  });
+  /** 跳到某次上传的聊天：时间线的「看聊天」，或别的页面带 ?chat= 进来 */
+  const [chatFocus, setChatFocus] = useState<{
+    uploadId: number;
+    nonce: number;
+  }>();
+  const viewChat = useCallback(
+    (uploadId: number) => setChatFocus({ uploadId, nonce: Date.now() }),
+    [],
+  );
+  const [search, setSearch] = useSearchParams();
+  const chatParam = Number(search.get('chat')) || undefined;
+  useEffect(() => {
+    if (!chatParam) return;
+    viewChat(chatParam);
+    search.delete('chat');
+    setSearch(search, { replace: true });
+  }, [chatParam, search, setSearch, viewChat]);
 
   /** silent：返回刷新时不换成骨架屏、不卸载页面，取数失败保留原内容（audit UI-055） */
   const load = useCallback(
@@ -409,6 +439,7 @@ const CustomerDetailPage: React.FC = () => {
     bg.reload();
     precheck.reload();
     followup.reload();
+    setChatKey((n) => n + 1);
   });
 
   useEffect(() => {
@@ -695,7 +726,23 @@ const CustomerDetailPage: React.FC = () => {
                 failed={followup.failed}
                 onChanged={followup.reload}
                 recording={recording}
-                onRecording={setRecording}
+                onRecording={(open) => {
+                  setRecording(open);
+                  if (!open) setChatRecord(undefined);
+                }}
+                record={chatRecord}
+                onViewChat={viewChat}
+              />
+            )}
+            {ownedId && (
+              <ChatSection
+                customerId={r.id}
+                canUpload={canRecordFollowup}
+                reloadKey={chatKey}
+                focus={chatFocus}
+                onUpload={() => chats.start(r.id, r.displayName)}
+                onResume={chats.resume}
+                onChanged={followup.reload}
               />
             )}
             {profile && <CompletenessCard profile={profile} />}
@@ -930,6 +977,7 @@ const CustomerDetailPage: React.FC = () => {
               </SideRow>
             </SideCard>
           </aside>
+          {chats.node}
           <ManualMergeModal
             open={mergeOpen}
             customerId={r.id}

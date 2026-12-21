@@ -10,6 +10,7 @@ import {
   FileText,
   Mail,
   MessageSquare,
+  MessagesSquare,
   Pencil,
   Phone,
   TrendingUp,
@@ -31,7 +32,9 @@ import {
   StopDevelopModal,
   useDevelopCard,
 } from '@/pages/sales/followup/DevelopPanel';
-import RecordFollowupModal from '@/pages/sales/followup/RecordFollowupModal';
+import RecordFollowupModal, {
+  type RecordTarget,
+} from '@/pages/sales/followup/RecordFollowupModal';
 import {
   type CustomerFollowup,
   type FollowupItem,
@@ -103,10 +106,11 @@ const channelIcon = (r: FollowupRecord) => {
   }
 };
 
-const RecordRow: React.FC<{ r: FollowupRecord; last: boolean }> = ({
-  r,
-  last,
-}) => {
+const RecordRow: React.FC<{
+  r: FollowupRecord;
+  last: boolean;
+  onViewChat?: (uploadId: number) => void;
+}> = ({ r, last, onViewChat }) => {
   const { palette } = useAppTheme();
   const [raw, setRaw] = useState(false);
   const t = dayjs(r.createTime);
@@ -248,6 +252,20 @@ const RecordRow: React.FC<{ r: FollowupRecord; last: boolean }> = ({
             {r.rawContent}
           </div>
         )}
+        {/* 关联的聊天已撤销时没有条数，不给链接 */}
+        {r.chatUploadId && r.chatCount && onViewChat ? (
+          <div style={{ marginTop: 6 }}>
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0 }}
+              icon={<MessagesSquare size="1em" />}
+              onClick={() => onViewChat(r.chatUploadId as number)}
+            >
+              看聊天 · {r.chatCount} 条
+            </Button>
+          </div>
+        ) : null}
         {user && r.rawContent && (
           <div style={{ marginTop: 6 }}>
             <Button
@@ -290,7 +308,9 @@ export const FollowupTimeline: React.FC<{
   customerId: number;
   first: CustomerFollowup;
   reloadKey: unknown;
-}> = ({ customerId, first, reloadKey }) => {
+  /** 跳到这次跟进关联的聊天 */
+  onViewChat?: (uploadId: number) => void;
+}> = ({ customerId, first, reloadKey, onViewChat }) => {
   const { palette } = useAppTheme();
   const [type, setType] = useState<'all' | 'user' | 'system'>('all');
   const [blockerOnly, setBlockerOnly] = useState(false);
@@ -386,7 +406,12 @@ export const FollowupTimeline: React.FC<{
         </div>
       ) : (
         records.map((r, i) => (
-          <RecordRow key={r.id} r={r} last={i === records.length - 1} />
+          <RecordRow
+            key={r.id}
+            r={r}
+            last={i === records.length - 1}
+            onViewChat={onViewChat}
+          />
         ))
       )}
       {error && error.page > 1 ? (
@@ -427,6 +452,10 @@ export const FollowupSection: React.FC<{
   /** 「记一次跟进」弹窗是否打开 */
   recording: boolean;
   onRecording: (open: boolean) => void;
+  /** 上传聊天后带出的跟进；手工记跟进时不传 */
+  record?: RecordTarget;
+  /** 跳到跟进关联的聊天 */
+  onViewChat?: (uploadId: number) => void;
 }> = ({
   customerId,
   customerName,
@@ -436,6 +465,8 @@ export const FollowupSection: React.FC<{
   onChanged,
   recording,
   onRecording: setRecording,
+  record,
+  onViewChat,
 }) => {
   const { palette } = useAppTheme();
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -469,6 +500,14 @@ export const FollowupSection: React.FC<{
     });
   };
   const cur = data?.current;
+  // 打开时定下跟进对象：保存聊天后跟进概况会重新取数，不能把正在填的弹窗重置
+  const target = useRef<RecordTarget | undefined>(undefined);
+  if (!recording) target.current = undefined;
+  else if (!target.current)
+    target.current =
+      record?.customerId && record.customerId !== customerId
+        ? record
+        : { customerId, customerName, item: cur, chat: record?.chat };
 
   const header = (
     <div
@@ -659,6 +698,7 @@ export const FollowupSection: React.FC<{
             customerId={customerId}
             first={data}
             reloadKey={reloadKey}
+            onViewChat={onViewChat}
           />
         </>
       );
@@ -678,7 +718,7 @@ export const FollowupSection: React.FC<{
       {body}
       <RecordFollowupModal
         open={recording}
-        target={{ customerId, customerName, item: cur }}
+        target={target.current}
         onClose={() => setRecording(false)}
         onDone={(_, _newInquiry, refusedItem) => {
           setRecording(false);
