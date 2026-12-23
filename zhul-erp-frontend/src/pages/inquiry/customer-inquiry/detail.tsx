@@ -85,6 +85,7 @@ import {
   STATUS,
 } from '../shared/constants';
 import { FileTile, useFilePreview } from '../shared/FilePreview';
+import { ItemPhotosLink } from '../shared/ItemPhotos';
 import QuoteExtras from '../shared/QuoteExtras';
 import {
   type InquiryAppend,
@@ -489,6 +490,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
               }}
             />
           </span>
+          <ItemPhotosLink model={r.confirmedModel} photos={r.photos} />
         </DocModelCell>
       ),
     }),
@@ -784,6 +786,15 @@ const CustomerInquiryDetailPage: React.FC = () => {
           <>
             <StatusPill status={inq.status} />
             {inq.urgent && <Pill tone="red">紧急</Pill>}
+            {inq.autoConfirmed && (
+              <Tooltip
+                title={`${formatDateTime(inq.autoConfirmedAt).slice(0, 16)} 到时没人确认，由系统确认型号并生成询价任务`}
+              >
+                <span>
+                  <Pill tone="gray">已自动确认</Pill>
+                </span>
+              </Tooltip>
+            )}
             <MigratedPill migrated={inq.migrated} />
           </>
         }

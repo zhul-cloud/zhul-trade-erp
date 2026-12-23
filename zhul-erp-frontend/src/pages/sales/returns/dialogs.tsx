@@ -3,6 +3,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import {
+  PlatformCreditAlert,
+  RefundInfoError,
+  refundMethodDisabled,
+} from '@/pages/finance/refunds/RefundMethodCards';
+import {
   DICT_REFUND_REASON,
   REFUND_METHODS,
   type RequestRefundable,
@@ -17,6 +22,7 @@ import {
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
+import { liveRequests } from '@/utils/liveRequests';
 import { readBizError } from '../service';
 
 const RQ_DEFAULT_REASON = 'QUALITY';
@@ -55,16 +61,23 @@ export const ConfirmReturnModal: React.FC<{
     setReason(RQ_DEFAULT_REASON);
     setPayee('');
     setRemark('');
+  }, [data]);
+  const [loadError, setLoadError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  // 单独取数：重试时不清掉已经填的内容；retry 只用来触发重新取数
+  useEffect(() => {
     setInfo(undefined);
-    if (data.handling === HANDLING.REFUND)
-      refundRequestApi
-        .refundable(data.soId)
-        .then((r) => {
-          setInfo(r);
-          setMethod(r.platformOnly ? 1 : 2);
-        })
-        .catch((e) => message.error(readBizError(e).message));
-  }, [data, message]);
+    setLoadError(undefined);
+    if (data?.handling !== HANDLING.REFUND) return undefined;
+    const { live, cancel } = liveRequests();
+    live(refundRequestApi.refundable(data.soId))
+      .then((r) => {
+        setInfo(r);
+        setMethod(r.hasPlatformReceipt ? 1 : 2);
+      })
+      .catch((e) => setLoadError(readBizError(e).message));
+    return cancel;
+  }, [data, retry]);
   const cur = data?.currencyCode ?? info?.currencyCode ?? 'USD';
   const total = useMemo(
     () =>
@@ -85,7 +98,7 @@ export const ConfirmReturnModal: React.FC<{
       width={refund ? 720 : 520}
       title={`确认退货 ${data.returnNo}`}
       okText="确认退货"
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: refund && !info }}
       onOk={async () => {
         if (!errs.validate()) return;
         setBusy(true);
@@ -100,7 +113,7 @@ export const ConfirmReturnModal: React.FC<{
                   })),
                   reason,
                   method,
-                  payeeInfo: payee.trim() || undefined,
+                  payeeInfo: (method === 2 && payee.trim()) || undefined,
                   remark: remark.trim() || undefined,
                 }
               : undefined,
@@ -130,6 +143,10 @@ export const ConfirmReturnModal: React.FC<{
         </div>
         {refund && (
           <>
+            <RefundInfoError
+              error={loadError}
+              onRetry={() => setRetry((n) => n + 1)}
+            />
             {info && (
               <div style={{ fontSize: 13, color: palette.sub }}>
                 {info.soNo} · 已到账 {formatAmount(info.received, cur)}
@@ -224,26 +241,34 @@ export const ConfirmReturnModal: React.FC<{
                   onChange={setMethod}
                   options={REFUND_METHODS.map((m) => ({
                     ...m,
-                    disabled: !!info?.platformOnly && m.value !== 1,
+                    disabled: refundMethodDisabled(info, m.value),
                   }))}
                   aria-label="建议去向"
                 />
               </div>
             </div>
-            <Input
-              value={payee}
-              maxLength={300}
-              onChange={(e) => setPayee(e.target.value)}
-              placeholder="客户收款信息（银行汇款时填写）"
-              aria-label="客户收款信息"
-            />
-            <Input
-              value={remark}
-              maxLength={500}
-              onChange={(e) => setRemark(e.target.value)}
-              placeholder="退款说明（选填）"
-              aria-label="退款说明"
-            />
+            <PlatformCreditAlert info={info} method={method} />
+            {method === 2 && (
+              <div>
+                <FieldLabel>客户收款信息（选填）</FieldLabel>
+                <Input
+                  value={payee}
+                  maxLength={300}
+                  onChange={(e) => setPayee(e.target.value)}
+                  placeholder="银行名称、账号、收款人"
+                  aria-label="客户收款信息"
+                />
+              </div>
+            )}
+            <div>
+              <FieldLabel>退款说明（选填）</FieldLabel>
+              <Input
+                value={remark}
+                maxLength={500}
+                onChange={(e) => setRemark(e.target.value)}
+                aria-label="退款说明"
+              />
+            </div>
             <div style={{ fontSize: 16 }}>
               退款合计 <b>{formatAmount(total, cur)}</b>
             </div>

@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.attachment.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.framework.security.PermissionChecker;
@@ -26,6 +27,10 @@ import com.zhul.erp.modules.finance.repository.RefundRequestMapper;
 import com.zhul.erp.modules.finance.service.PaymentService;
 import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO;
 import com.zhul.erp.modules.inquiry.customerinquiry.repository.CustomerInquiryMapper;
+import com.zhul.erp.modules.inquiry.item.entity.InquiryItemDO;
+import com.zhul.erp.modules.inquiry.item.repository.InquiryItemMapper;
+import com.zhul.erp.modules.inquiry.sourcing.entity.SourcingTaskAssigneeDO;
+import com.zhul.erp.modules.inquiry.sourcing.repository.SourcingTaskAssigneeMapper;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.logistics.entity.CourierWaybillDO;
 import com.zhul.erp.modules.logistics.entity.LogisticsShipmentDO;
@@ -91,6 +96,8 @@ public class AttachmentOwnerScope {
     private final CourierWaybillMapper waybillMapper;
     private final QuotationMapper quotationMapper;
     private final CustomerInquiryMapper inquiryMapper;
+    private final InquiryItemMapper inquiryItemMapper;
+    private final SourcingTaskAssigneeMapper taskAssigneeMapper;
     private final com.zhul.erp.modules.delivery.repository.CustomerDocExportMapper customerDocExportMapper;
 
     private final com.zhul.erp.modules.crm.chat.repository.ChatUploadMapper chatUploadMapper;
@@ -110,6 +117,8 @@ public class AttachmentOwnerScope {
             case AttachmentService.QUOTATION -> quotationVisible(quotationMapper.selectById(id));
             case AttachmentService.PI -> piVisible(piMapper.selectById(id));
             case AttachmentService.CUSTOMER_INQUIRY -> inquiryVisible(inquiryMapper.selectById(id));
+            // 型号实物图：能看到询盘的人，或这个型号询价任务的处理人（openspec feedback-1223-flow）
+            case AttachmentService.SOURCING_PHOTO -> itemPhotoVisible(inquiryItemMapper.selectById(id));
             // 聊天截图与导出文件：保存后能看客户的人都能看；没保存或已撤销的只有上传人能看（openspec chat-upload）
             case AttachmentService.CHAT_UPLOAD -> chatVisible(chatUploadMapper.selectById(id));
             case AttachmentService.AFTER_SALES -> afterSalesVisible(afterSalesMapper.selectById(id));
@@ -196,6 +205,19 @@ public class AttachmentOwnerScope {
 
     private boolean inquiryVisible(CustomerInquiryDO i) {
         return i != null && i.getDeletedAt() == null && dataScopeResolver.current().canSee(i.getOwnerId());
+    }
+
+    private boolean itemPhotoVisible(InquiryItemDO i) {
+        if (i == null || i.getDeletedAt() != null) {
+            return false;
+        }
+        Long me = currentUser.resolve();
+        return inquiryVisible(inquiryMapper.selectById(i.getCustomerInquiryId()))
+                || me != null && i.getSourcingTaskId() != null && taskAssigneeMapper.selectCount(new LambdaQueryWrapper<SourcingTaskAssigneeDO>()
+                .eq(SourcingTaskAssigneeDO::getTaskId, i.getSourcingTaskId())
+                .eq(SourcingTaskAssigneeDO::getAssigneeId, me)
+                .eq(SourcingTaskAssigneeDO::getActive, 1)
+                .isNull(SourcingTaskAssigneeDO::getDeletedAt)) > 0;
     }
 
     private boolean orderVisible(SalesOrderDO o) {

@@ -18,8 +18,8 @@ public class RequestRefundableVO {
     private BigDecimal pending;
     /** 最多还能申请 */
     private BigDecimal available;
-    /** 有平台收款：只能原路退回平台 */
-    private Boolean platformOnly;
+    /** 有平台收款：不能用银行汇款退款，可以原路退回或转客户余额 */
+    private Boolean hasPlatformReceipt;
     /** 系统设置打开了审批 */
     private Boolean approvalRequired;
     /** 已有的有效售后退款单（口径同 RefundableVO.refunds） */

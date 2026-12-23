@@ -13,13 +13,16 @@ import { Camera, Check, Info, TriangleAlert } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useDirtyClose } from '@/components/ConfirmDanger';
 import { ErrorState } from '@/components/EmptyState';
+import { HelpTip } from '@/components/ListLayout';
 import { useAppTheme } from '@/theme/AppTheme';
 import {
   ACCEPT_IMAGE,
   AttachmentWall,
   attachmentModels,
+  type DocModel,
   type ModelTagMap,
   ModelTags,
+  receiptPhotoLimit,
   sub,
   trackingText,
 } from '../components';
@@ -226,6 +229,57 @@ const Label: React.FC<{ children: React.ReactNode; extra?: string }> = ({
   );
 };
 
+/** 验收照片与视频（验收、直接收货共用）：标题右侧写「已传 / 上限」，下面标注每个文件的型号 */
+export const ReceiptPhotos: React.FC<{
+  files: Attachment[];
+  onFiles: (list: Attachment[]) => void;
+  /** 这张入库单会有的型号：上限按它算 */
+  models: DocModel[];
+  tags: ModelTagMap;
+  onTags: (v: ModelTagMap) => void;
+}> = ({ files, onFiles, models, tags, onTags }) => {
+  const { palette } = useAppTheme();
+  const max = receiptPhotoLimit(models);
+  const over = files.length > max;
+  return (
+    <>
+      <Label>
+        <Camera size="1em" style={{ color: palette.link }} />
+        <b style={{ color: palette.ink }}>验收照片与视频</b>
+        <span style={{ fontSize: 12, color: palette.mute }}>选填</span>
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            marginLeft: 'auto',
+            color: over ? palette.redInk : palette.sub,
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {files.length} / {max}
+          <HelpTip
+            label="照片和视频上限"
+            title="一张入库单最多传 型号数 × 6 个照片和视频，至少可传 20 个"
+          />
+        </span>
+      </Label>
+      <AttachmentWall
+        ownerType="RECEIPT"
+        value={files}
+        onChange={onFiles}
+        max={max}
+      />
+      {over && (
+        <div style={{ marginTop: 6, fontSize: 12, color: palette.redInk }}>
+          超出上限 {files.length - max} 个，请先移除
+        </div>
+      )}
+      <ModelTags files={files} models={models} value={tags} onChange={onTags} />
+    </>
+  );
+};
+
 const Footer: React.FC<{
   hint: string;
   busy: boolean;
@@ -378,6 +432,7 @@ export const AcceptDrawer: React.FC<{
                 attachmentModels: attachmentModels(
                   [...files, ...defects],
                   tags,
+                  rows,
                 ),
               });
               message.success(`已入库 ${d.receipt.grNo}`);
@@ -443,20 +498,12 @@ export const AcceptDrawer: React.FC<{
             placeholder="如：2 个外壳有裂纹，少了 2 个"
             aria-label="差异说明"
           />
-          <Label extra="选填">
-            <Camera size="1em" style={{ color: palette.link }} />
-            <b style={{ color: palette.ink }}>验收照片与视频</b>
-          </Label>
-          <AttachmentWall
-            ownerType="RECEIPT"
-            value={files}
-            onChange={setFiles}
-          />
-          <ModelTags
+          <ReceiptPhotos
             files={files}
+            onFiles={setFiles}
             models={rows}
-            value={tags}
-            onChange={setTags}
+            tags={tags}
+            onTags={setTags}
           />
           {hasDefect(rows) && (
             <>
@@ -533,6 +580,7 @@ export const DirectReceiveDrawer: React.FC<{
   const pick = (id: number) => {
     const p = options.find((o) => o.poId === id);
     setPo(p);
+    setTags({});
     setRows(
       (p?.lines ?? []).map((l) => ({
         key: l.poItemId,
@@ -570,7 +618,10 @@ export const DirectReceiveDrawer: React.FC<{
           hint="没有发货单的货：系统补一张「仓库补登」的发货单再入库"
           busy={busy}
           disabled={
-            !po || filled.length === 0 || rows.some((r) => lineBad(r.qty))
+            !po ||
+            filled.length === 0 ||
+            files.length > receiptPhotoLimit(filled) ||
+            rows.some((r) => lineBad(r.qty))
           }
           onCancel={requestDirect}
           onOk={async () => {
@@ -589,6 +640,7 @@ export const DirectReceiveDrawer: React.FC<{
                 attachmentModels: attachmentModels(
                   [...files, ...defects],
                   tags,
+                  filled,
                 ),
               });
               message.success(`已入库 ${d.receipt.grNo}`);
@@ -650,20 +702,12 @@ export const DirectReceiveDrawer: React.FC<{
             placeholder="如：供应商没给快递单号"
             aria-label="差异说明"
           />
-          <Label extra="选填">
-            <Camera size="1em" style={{ color: palette.link }} />
-            <b style={{ color: palette.ink }}>验收照片与视频</b>
-          </Label>
-          <AttachmentWall
-            ownerType="RECEIPT"
-            value={files}
-            onChange={setFiles}
-          />
-          <ModelTags
+          <ReceiptPhotos
             files={files}
-            models={rows}
-            value={tags}
-            onChange={setTags}
+            onFiles={setFiles}
+            models={filled}
+            tags={tags}
+            onTags={setTags}
           />
           {hasDefect(rows) && (
             <>
@@ -678,7 +722,7 @@ export const DirectReceiveDrawer: React.FC<{
               />
               <ModelTags
                 files={defects}
-                models={rows}
+                models={filled}
                 value={tags}
                 onChange={setTags}
               />

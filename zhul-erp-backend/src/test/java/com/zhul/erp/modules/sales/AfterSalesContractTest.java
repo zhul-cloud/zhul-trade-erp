@@ -566,6 +566,30 @@ class AfterSalesContractTest extends SalesContractSupport {
         assertLinesLinked("sales_return_item", "return_receipt_item", "purchase_return_item");
     }
 
+    /** openspec feedback-1223：平台收款的退货退款不能银行汇款，可以转客户余额；执行后客户余额增加 */
+    @Test
+    void returnRefund_platformReceipt_noBank_canGoToCredit() throws Exception {
+        long sup = supplier("宁波平台", null);
+        long so = shippedOrder(sup, "500");
+        assertTrue(jdbc.update("update payment_receipt set channel = 2 where pi_id = (select pi_id from sales_order where id = ?)", so) > 0);
+        long asId = ok(create(so, 2, "S2")).path("id").asLong();
+        JsonNode th = ok(call(json(post(TH), write(Map.of("afterSalesId", asId, "handling", 2, "refundFirst", true, "items",
+                List.of(Map.of("soItemId", soItem(so), "quantity", 1))))), admin));
+        String confirm = TH + "/" + th.path("id").asLong() + "/confirm";
+        assertEquals("平台收款的订单不能用银行汇款退款",
+                msg(call(json(post(confirm), write(Map.of("refund", Map.of("method", 2, "payeeInfo", "ACME Bank")))), admin)));
+
+        JsonNode done = ok(call(json(post(confirm), write(Map.of("refund", Map.of("method", 3)))), admin));
+        long rq = done.path("refunds").get(0).path("id").asLong();
+        assertEquals("待财务处理", ok(call(get(RQ + "/" + rq), admin)).path("statusName").asText());
+        JsonNode executed = ok(call(json(post(RQ + "/" + rq + "/execute"),
+                write(Map.of("refundDate", LocalDate.now().toString(), "amount", "50"))), admin));
+        assertEquals("已执行", executed.path("statusName").asText());
+        Map<String, Object> tk = jdbc.queryForMap("select method, amount, status from fin_customer_refund where so_id = ? order by id desc limit 1", so);
+        assertEquals(3, ((Number) tk.get("method")).intValue());
+        assertEquals(0, new java.math.BigDecimal("50").compareTo((java.math.BigDecimal) tk.get("amount")));
+    }
+
     /** 手动订单（没有采购订单）：A-9 × 4 售价 USD 100、采购成本价 ¥300，已到账 400，全部出运；返回订单 ID */
     private long manualShipped(long customer) throws Exception {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -831,9 +855,11 @@ class AfterSalesContractTest extends SalesContractSupport {
         rec.put("items", List.of(Map.of("itemId", two.path("items").get(0).path("id").asLong(), "receivedQty", 1, "qualifiedQty", 1)));
         assertEquals("请填写每个型号的验收数量", msg(call(json(post(RT + "/" + two.path("id").asLong() + "/receive"), write(rec)), admin)));
         ok(call(json(post(TH + "/" + twoTh.path("id").asLong() + "/void"), "{\"reason\":\"重复\"}"), admin));
-        // 平台收款的订单只能原路退回
+        // 平台收款的订单不能申请银行汇款，可以申请转客户余额（openspec feedback-1223）
         jdbc.update("update payment_receipt set channel = 2 where so_id = ?", other);
-        assertEquals("平台收款的订单只能原路退回", msg(apply(other, null, "10", 3)));
+        assertEquals("平台收款的订单不能用银行汇款退款", msg(apply(other, null, "10", 2)));
+        long toCredit = ok(apply(other, null, "10", 3)).path("id").asLong();
+        ok(call(json(post(RQ + "/" + toCredit + "/withdraw"), "{}"), admin));
 
         // 还有处理中的售后单时不能取消订单（audit BUS-044），结案后才能取消
         assertTrue(msg(call(json(post(SO + "/" + other + "/cancel"), "{\"reason\":\"客户不要了\"}"), admin))

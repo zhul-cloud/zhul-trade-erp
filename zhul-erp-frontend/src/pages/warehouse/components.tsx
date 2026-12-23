@@ -1,5 +1,7 @@
-import { App, Checkbox, Input, Modal, Spin, Upload } from 'antd';
+import { App, Button, Checkbox, Input, Modal, Spin, Upload } from 'antd';
 import {
+  ChevronDown,
+  ChevronUp,
   CirclePlay,
   FileText,
   Image,
@@ -8,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import FileName from '@/components/FileName';
+import { HelpTip } from '@/components/ListLayout';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import type { Tone } from '@/pages/inquiry/shared/constants';
 import { poRefTone } from '@/pages/purchase/components';
@@ -372,6 +376,22 @@ export const usePreview = () => {
   return { open, node };
 };
 
+/**
+ * 缩略图地址 1 分钟内共用：签名地址每秒都不同，同一张图同时出现在照片格和「图里有哪些型号」时，
+ * 分别取会把几 MB 的原图下载两遍。取失败的不留，下次重新取。
+ */
+const thumbUrls = new Map<number, Promise<string>>();
+const thumbUrl = (id: number) => {
+  let url = thumbUrls.get(id);
+  if (!url) {
+    url = attachmentApi.blobUrl(id);
+    thumbUrls.set(id, url);
+    const forget = () => thumbUrls.delete(id);
+    url.then(() => window.setTimeout(forget, 60_000), forget);
+  }
+  return url;
+};
+
 /** 一张附件缩略图：图片取缩略图，视频显示播放图标；点击预览 */
 export const MediaTile: React.FC<{
   attachment: {
@@ -396,22 +416,19 @@ export const MediaTile: React.FC<{
     setFailed(false);
     setThumb(undefined);
     if (video || file) return undefined;
-    let url: string | undefined;
     let alive = true;
-    attachmentApi
-      .blobUrl(attachment.id)
+    thumbUrl(attachment.id)
       .then((u) => {
-        url = u;
         if (alive) setThumb(u);
-        else URL.revokeObjectURL(u);
       })
       .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
-      if (url) URL.revokeObjectURL(url);
     };
   }, [attachment.id, video, file]);
   const showThumb = !!thumb && !failed;
+  /** 列表行首的小图：放不下文字，只显示图或图标 */
+  const tiny = size < 48;
   return (
     <div style={{ position: 'relative', width: size, height: size }}>
       <button
@@ -422,7 +439,7 @@ export const MediaTile: React.FC<{
         style={{
           width: '100%',
           height: '100%',
-          borderRadius: 10,
+          borderRadius: tiny ? 6 : 10,
           border: `1px solid ${palette.hairline}`,
           background: palette.inset,
           color: palette.sub,
@@ -449,7 +466,7 @@ export const MediaTile: React.FC<{
             ) : (
               <Image size="1em" style={{ fontSize: 20 }} />
             )}
-            {failed ? (
+            {tiny ? null : failed ? (
               <span style={{ fontSize: 12, color: palette.mute }}>
                 无法预览
               </span>
@@ -460,6 +477,7 @@ export const MediaTile: React.FC<{
         )}
       </button>
       {video &&
+        !tiny &&
         (attachment.processingStatus === 1 ||
           attachment.processingStatus === 3) && (
           <span
@@ -617,7 +635,7 @@ export const UploadTile: React.FC<{
           width: width ?? size,
           height: size,
           borderRadius: 10,
-          border: `1px dashed ${palette.hairline}`,
+          border: `1px dashed ${palette.control}`,
           background: 'transparent',
           color: palette.link,
           cursor: disabled ? 'not-allowed' : 'pointer',
@@ -801,20 +819,41 @@ const distinctModels = (models: DocModel[]) => {
   return [...seen.entries()];
 };
 
-/** 提交给后端的标注：只提交改过的附件，其余由后端沿用已有标注或默认全部型号 */
-export const attachmentModels = (files: Attachment[], tags: ModelTagMap) =>
-  files
-    .filter((f) => tags[f.id])
+/**
+ * 提交给后端的标注：只提交改过的附件，其余由后端沿用已有标注或默认全部型号。
+ * models 是这张单据现在的型号，与 ModelTags 传同一份：标注后又去掉的型号不提交，都去掉了就按全部型号，和界面显示一致
+ */
+export const attachmentModels = (
+  files: Attachment[],
+  tags: ModelTagMap,
+  models: DocModel[],
+) => {
+  const all = new Set(distinctModels(models).map(([k]) => k));
+  return files
     .map((f) => ({
       attachmentId: f.id,
-      models: tags[f.id].map((k) => {
+      keys: (tags[f.id] ?? []).filter((k) => all.has(k)),
+    }))
+    .filter((f) => f.keys.length > 0)
+    .map(({ attachmentId, keys }) => ({
+      attachmentId,
+      models: keys.map((k) => {
         const [brand, ...rest] = k.split('|');
         return { brand, model: rest.join('|') };
       }),
     }));
+};
+
+/** 验收照片与视频的上限：型号数 × 6，不足 20 按 20；与后端 ReceiptService.attachmentLimit 一致（不区分大小写去重） */
+export const receiptPhotoLimit = (models: DocModel[]) =>
+  Math.max(
+    20,
+    new Set(distinctModels(models).map(([k]) => k.toLowerCase())).size * 6,
+  );
 
 /**
- * 每个附件标出涉及的型号（规格「素材相关的附件与型号标注」）：默认单据的全部型号，可以取消；
+ * 每个附件标出涉及的型号（规格「素材相关的附件与型号标注」）：默认单据的全部型号，每个文件一行，
+ * 点「修改」才展开勾选（openspec feedback-1223：几十张照片乘几十个型号时不能全部铺开）；
  * 单据只有一个型号时自动标注，不显示。
  */
 export const ModelTags: React.FC<{
@@ -824,62 +863,119 @@ export const ModelTags: React.FC<{
   onChange: (v: ModelTagMap) => void;
 }> = ({ files, models, value, onChange }) => {
   const { palette } = useAppTheme();
+  const [editing, setEditing] = useState<number>();
+  const preview = usePreview();
   const options = distinctModels(models);
   const media = files.filter((f) => f.kind === 1 || f.kind === 2);
   if (options.length <= 1 || media.length === 0) return null;
   const all = options.map(([k]) => k);
-  const current = (f: Attachment) =>
-    value[f.id] ??
-    (f.models?.length
-      ? f.models.map(modelKey).filter((k) => all.includes(k))
-      : all);
+  const current = (f: Attachment) => {
+    const saved = value[f.id] ?? f.models?.map(modelKey) ?? [];
+    const kept = saved.filter((k) => all.includes(k));
+    return kept.length > 0 ? kept : all;
+  };
   return (
-    <div
-      style={{
-        display: 'grid',
-        gap: 6,
-        marginTop: 10,
-        padding: '10px 12px',
-        borderRadius: 10,
-        background: palette.inset,
-        fontSize: 12,
-      }}
-    >
-      <span style={{ color: palette.sub }}>
-        图里有哪些型号（默认全部，取消后这个文件不会出现在该型号的素材里）
-      </span>
-      {media.map((f) => (
-        <div
-          key={f.id}
-          style={{
-            display: 'flex',
-            gap: 10,
-            alignItems: 'center',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span
-            title={f.fileName}
-            style={{
-              width: 160,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              color: palette.ink,
-            }}
-          >
-            {f.fileName}
-          </span>
-          <Checkbox.Group
-            value={current(f)}
-            options={options.map(([k, m]) => ({ label: m.model, value: k }))}
-            onChange={(v) => {
-              if (v.length === 0) return;
-              onChange({ ...value, [f.id]: v as string[] });
-            }}
-          />
-        </div>
-      ))}
+    <div style={{ marginTop: 10, fontSize: 13 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          marginBottom: 6,
+          color: palette.sub,
+        }}
+      >
+        图里有哪些型号
+        <HelpTip
+          label="图里有哪些型号"
+          title="默认标注全部型号；取消某个型号后，这个文件不会出现在该型号的素材里"
+        />
+      </div>
+      <div
+        style={{
+          padding: '0 12px',
+          borderRadius: 10,
+          background: palette.inset,
+        }}
+      >
+        {media.map((f, i) => {
+          const tags = current(f);
+          const open = editing === f.id;
+          const full = tags.length === all.length;
+          return (
+            <div
+              key={f.id}
+              style={{
+                padding: '4px 0',
+                borderTop: i > 0 ? `1px solid ${palette.hairline}` : undefined,
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    '32px minmax(0, 1fr) minmax(0, 1fr) auto',
+                  gap: 12,
+                  alignItems: 'center',
+                }}
+              >
+                {/* 照片名多是 IMG_xxxx，看不到图就分不清拍的是哪个型号 */}
+                <MediaTile
+                  attachment={f}
+                  size={32}
+                  onOpen={() => preview.open(f)}
+                />
+                <FileName name={f.fileName} />
+                <span
+                  style={{
+                    color: full ? palette.mute : palette.ink,
+                    fontWeight: full ? 400 : 600,
+                  }}
+                >
+                  {full
+                    ? `全部 ${all.length} 个型号`
+                    : `${tags.length} / ${all.length} 个型号`}
+                </span>
+                <Button
+                  type="text"
+                  size="small"
+                  aria-expanded={open}
+                  aria-label={`${open ? '收起' : '修改'} ${f.fileName} 的型号`}
+                  icon={
+                    open ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                  }
+                  iconPlacement="end"
+                  onClick={() => setEditing(open ? undefined : f.id)}
+                >
+                  {open ? '收起' : '修改'}
+                </Button>
+              </div>
+              {open && (
+                <Checkbox.Group
+                  value={tags}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns:
+                      'repeat(auto-fill, minmax(min(180px, 100%), 1fr))',
+                    gap: '6px 12px',
+                    padding: '4px 0 8px',
+                  }}
+                  options={options.map(([k, m]) => ({
+                    label: m.model,
+                    value: k,
+                    // 至少留一个：只剩一个时不能取消
+                    disabled: tags.length === 1 && tags[0] === k,
+                  }))}
+                  onChange={(v) =>
+                    onChange({ ...value, [f.id]: v as string[] })
+                  }
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {preview.node}
     </div>
   );
 };

@@ -13,6 +13,8 @@ public class ReceiptVO {
     private List<Item> items;
     private List<DiscrepancyVO> discrepancies;
     private List<AttachmentVO> attachments;
+    /** 验收照片与视频最多几个（随型号数变化） */
+    private Integer attachmentLimit;
     /** 不良品照片（到货异常） */
     private List<AttachmentVO> defectAttachments;
     private List<AttachmentVO> shipmentAttachments;

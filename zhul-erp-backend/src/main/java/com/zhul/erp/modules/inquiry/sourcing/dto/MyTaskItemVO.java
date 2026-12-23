@@ -42,6 +42,10 @@ public class MyTaskItemVO {
     private java.time.LocalDate historyDate;
     /** 已报给客户（出现在已发送及之后的报价单中），回价只读 */
     private Boolean locked;
+    /** 型号实物图：与回价分开，已报给客户后仍可补传 */
+    private List<com.zhul.erp.modules.attachment.dto.AttachmentVO> photos;
+    /** 能否上传、删除实物图：型号已回价、询盘没有取消 */
+    private Boolean photoEditable;
     /** 兼职回价的审核状态：1-待审核、2-已通过、3-被退回；不需要审核或还没提交时为空 */
     private Integer reviewStatus;
     /** 被退回时的退回原因 */

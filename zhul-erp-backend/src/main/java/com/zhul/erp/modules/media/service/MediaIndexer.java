@@ -220,6 +220,26 @@ public class MediaIndexer {
         sync(tenantId, MediaCategory.BIZ_ATTACHMENT, all.stream().map(BizAttachmentDO::getId).toList(), desired);
     }
 
+    /** 型号实物图：归型号的「询价实物图」；modelsByItem 为询盘型号 ID → 型号，型号改了以后跟着改 */
+    public void indexSourcingPhotos(int tenantId, Map<Long, ModelRef> modelsByItem) {
+        if (modelsByItem.isEmpty()) {
+            return;
+        }
+        List<BizAttachmentDO> all = attachmentMapper.selectList(new LambdaQueryWrapper<BizAttachmentDO>()
+                .eq(BizAttachmentDO::getTenantId, tenantId)
+                .eq(BizAttachmentDO::getOwnerType, AttachmentService.SOURCING_PHOTO)
+                .in(BizAttachmentDO::getOwnerId, modelsByItem.keySet()));
+        List<Desired> desired = new ArrayList<>();
+        for (BizAttachmentDO a : all) {
+            ModelRef m = modelsByItem.get(a.getOwnerId());
+            if (a.getDeletedAt() == null && m.model() != null && !m.model().isBlank()) {
+                desired.add(new Desired(a.getId(), m.assetKey(), m.brand() == null ? "" : m.brand().trim(), m.model().trim(),
+                        MediaCategory.SOURCING_PHOTO, 1));
+            }
+        }
+        sync(tenantId, MediaCategory.BIZ_ATTACHMENT, all.stream().map(BizAttachmentDO::getId).toList(), desired);
+    }
+
     /** 客户询盘：图片附件标注询盘单当前的全部型号，归「客户来图」（Excel、PDF 询价清单不算素材） */
     public void indexInquiry(Long inquiryId, int tenantId, Collection<ModelRef> models) {
         indexInquiry(inquiryId, tenantId, models, Map.of());

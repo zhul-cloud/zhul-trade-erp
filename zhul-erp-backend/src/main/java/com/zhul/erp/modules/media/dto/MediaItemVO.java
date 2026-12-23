@@ -26,7 +26,7 @@ public class MediaItemVO {
     private Boolean forListing;
     /** 这个类别能否标「用于发品」 */
     private Boolean listingAllowed;
-    /** 来源：单据类型（SHIPMENT、RECEIPT、RECEIPT_DEFECT、SHOOT、PACKING、SOURCING_QUOTE、NETWORK、INQUIRY、PRODUCT）、ID、编号 */
+    /** 来源：单据类型（SHIPMENT、RECEIPT、RECEIPT_DEFECT、SHOOT、PACKING、SOURCING_QUOTE、SOURCING_PHOTO、NETWORK、INQUIRY、PRODUCT）、ID、编号 */
     private String sourceType;
     private Long sourceId;
     private String sourceNo;

@@ -51,4 +51,6 @@ public class CustomerVO {
     private String poolReason;
     private Long lastOwnerId;
     private String lastOwnerName;
+    /** 当前账号能不能认领（只在选择框带公海客户时返回）：要有业务员档案，且能进客户管理 */
+    private Boolean claimable;
 }

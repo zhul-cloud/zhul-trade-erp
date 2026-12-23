@@ -9,6 +9,7 @@ import com.zhul.erp.modules.finance.dto.CreditQuery;
 import com.zhul.erp.modules.finance.dto.CreditReconVO;
 import com.zhul.erp.modules.finance.dto.CreditSummaryVO;
 import com.zhul.erp.modules.finance.dto.OverpaidVO;
+import com.zhul.erp.modules.finance.dto.PlatformRefundVO;
 import com.zhul.erp.modules.finance.dto.ProcessOverpaidRequest;
 import com.zhul.erp.modules.finance.dto.RefundVO;
 import com.zhul.erp.modules.finance.dto.WithdrawCreditRequest;
@@ -97,6 +98,14 @@ public class CustomerCreditController {
     @PreAuthorize("@perm.has('finance:credit:adjust')")
     public Result<List<CreditEntryVO>> adjust(@Valid @RequestBody AdjustCreditRequest req) {
         return Result.ok(service.adjust(req));
+    }
+
+    /** 转给客户时的提醒：余额里来自平台收款、还能作废的退款单 */
+    @GetMapping("/platform-refunds")
+    @PreAuthorize("@perm.has('finance:refund:edit')")
+    public Result<List<PlatformRefundVO>> platformRefunds(@RequestParam Long customerId, @RequestParam String currencyCode,
+                                                          @RequestParam(required = false) Integer businessUnitId) {
+        return Result.ok(service.platformRefunds(customerId, currencyCode, businessUnitId));
     }
 
     @PostMapping("/withdraw")

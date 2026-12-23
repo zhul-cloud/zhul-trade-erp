@@ -33,11 +33,15 @@ type Tab = 'todo' | 'all';
  * 询价原用主题色浅底，主题色浅底只表示选中（D42），改用属性色紫（UI-117）
  */
 const nodeStyle = (node: string, p: Palette, mode: ThemeMode) => {
-  if (node.startsWith('SOURCING') || node === 'INQUIRY_QUOTABLE') {
+  if (
+    node.startsWith('SOURCING') ||
+    node === 'INQUIRY_QUOTABLE' ||
+    node === 'INQUIRY_AUTO_CONFIRMED'
+  ) {
     const [color, bg] = ATTR_TONE[mode].purple;
     return { icon: <Search size="1em" />, color, bg };
   }
-  if (node === 'MODEL_DOUBT') {
+  if (node === 'MODEL_DOUBT' || node === 'INQUIRY_UNCONFIRMED') {
     return { icon: <Search size="1em" />, color: p.orange, bg: p.orangeSoft };
   }
   if (node.startsWith('SO_') || node === 'PURCHASER_CHANGED') {

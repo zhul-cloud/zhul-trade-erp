@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import React from 'react';
-import { PlanModal } from './dialogs';
+import { refundRequestApi } from '@/pages/finance/refunds/service';
+import { PlanModal, RefundRequestModal } from './dialogs';
 import { afterSalesApi } from './service';
 
 jest.mock('@umijs/max', () => ({
@@ -16,6 +17,10 @@ jest.mock('@/utils/dict', () => ({
     { code: 'INVESTIGATING', name: '调查中' },
     { code: 'QUALITY', name: '产品质量' },
   ],
+}));
+jest.mock('@/pages/finance/refunds/service', () => ({
+  ...jest.requireActual('@/pages/finance/refunds/service'),
+  refundRequestApi: { refundable: jest.fn() },
 }));
 jest.mock('./service', () => ({
   ...jest.requireActual('./service'),
@@ -83,4 +88,47 @@ it('什么都没改时不提交处理信息里的其他字段', async () => {
   fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(afterSalesApi.plan).toHaveBeenCalledWith(7, {});
+});
+
+/** openspec feedback-1223：平台收款默认原路退回；可退信息没加载出来不能提交 */
+it('申请退款：加载前不能提交，平台收款默认原路退回，银行汇款不能选', async () => {
+  let resolve: (v: unknown) => void = () => undefined;
+  (refundRequestApi.refundable as jest.Mock).mockReturnValue(
+    new Promise((r) => {
+      resolve = r;
+    }),
+  );
+  render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(RefundRequestModal, {
+        open: true,
+        soId: 9,
+        onClose: () => undefined,
+        onDone: () => undefined,
+      }),
+    ),
+  );
+  const ok = screen.getByRole('button', { name: '提交申请' });
+  expect((ok as HTMLButtonElement).disabled).toBe(true);
+  resolve({
+    soId: 9,
+    soNo: 'SO1',
+    currencyCode: 'USD',
+    received: 100,
+    refunded: 0,
+    pending: 0,
+    available: 100,
+    refunds: [],
+    pendingRequests: [],
+    hasPlatformReceipt: true,
+  });
+  await waitFor(() => expect((ok as HTMLButtonElement).disabled).toBe(false));
+  const card = (name: RegExp) =>
+    screen.getByRole('button', { name }) as HTMLButtonElement;
+  expect(card(/原路退回平台/).getAttribute('aria-pressed')).toBe('true');
+  expect(card(/银行汇款/).disabled).toBe(true);
+  fireEvent.click(card(/转客户余额/));
+  expect(screen.getByText(/先确认平台上没有进行中的退款/)).toBeTruthy();
 });

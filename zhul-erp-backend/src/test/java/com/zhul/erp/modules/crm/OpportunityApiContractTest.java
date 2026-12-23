@@ -147,6 +147,17 @@ class OpportunityApiContractTest extends IntegrationTestBase {
         JsonNode dup = call(json(post(BASE), lead("Johnny", 1, today, ",\"whatsapp\":\"0049-151-23456789\"")), admin);
         assertEquals("CUSTOMER_DUPLICATE", dup.path("data").path("errorCode").asText(), dup.toString());
         assertEquals("该客户已存在（John，负责人 IT），老客户的新需求请新建询盘", dup.path("message").asText());
+
+        // 已有客户在公海：提示上一任负责人与原因，可以认领（openspec feedback-1223-flow）
+        long pooled = detail.path("customerId").asLong();
+        Map<String, Object> before = jdbc.queryForMap("select owner_id, in_pool from customer where id = ?", pooled);
+        jdbc.update("update customer set in_pool = 1, last_owner_id = owner_id, owner_id = 0, pool_reason = '长期无回复' where id = ?", pooled);
+        JsonNode inPool = call(json(post(BASE), lead("Johnny", 1, today, ",\"whatsapp\":\"0049-151-23456789\"")), admin);
+        assertEquals("该客户（John）在公海，上一任负责人：IT，放入原因：长期无回复", inPool.path("message").asText(), inPool.toString());
+        assertEquals("whatsapp", inPool.path("data").path("detail").path("matchedBy").asText());
+        assertTrue(inPool.path("data").path("detail").path("inPool").asBoolean());
+        jdbc.update("update customer set in_pool = ?, owner_id = ?, last_owner_id = 0, pool_reason = '' where id = ?",
+                before.get("in_pool"), before.get("owner_id"), pooled);
         assertEquals(1, jdbc.queryForObject("select count(*) from opportunity where tenant_id = 0", Integer.class));
 
         String tomorrow = LocalDate.now().plusDays(1).toString();

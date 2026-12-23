@@ -814,6 +814,8 @@ const ReviewDrawer: React.FC<{
               <div
                 style={{
                   display: 'grid',
+                  // 不写列宽时，单行省略的长引用会把整列撑宽
+                  gridTemplateColumns: 'minmax(0, 1fr)',
                   gap: 12,
                   maxWidth: 760,
                   margin: '0 auto',

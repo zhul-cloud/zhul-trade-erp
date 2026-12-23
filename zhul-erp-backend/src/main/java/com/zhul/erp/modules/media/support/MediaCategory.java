@@ -13,6 +13,8 @@ public enum MediaCategory {
     PRODUCT_DOCUMENT(2, "产品文档", "官方资料", true, false),
     CUSTOMER_IMAGE(3, "客户来图", "客户询盘", false, false),
     SUPPLIER_PHOTO(4, "供方实拍", "采购询价", false, true),
+    /** 采购给已回价型号上传的实物图，准备发给客户的（openspec feedback-1223-flow） */
+    SOURCING_PHOTO(14, "询价实物图", "采购询价", true, true),
     NETWORK_IMAGE(5, "网络图片", "采购询价", true, true),
     SUPPLIER_SHIPMENT(6, "供方发货", "到货验收", false, true),
     INSPECTION(7, "验货记录", "到货验收", true, false),

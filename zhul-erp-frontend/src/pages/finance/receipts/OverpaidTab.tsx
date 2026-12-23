@@ -265,7 +265,7 @@ const ProcessModal: React.FC<{
   const bookOf = (v: number | null) =>
     v ? settleCny(v, Number(r.rate)) : undefined;
   const bookValue = bookOf(amount);
-  // 有平台收款时只能原路退回平台（与售后退款规则一致）
+  // 有平台收款时只能原路退回平台（多收款退出去只有这一条路；售后退款还可以转客户余额，见 customer-refund）
   const platform = r.platformReceipts ?? [];
   const viaPlatform = platform.length > 0;
 

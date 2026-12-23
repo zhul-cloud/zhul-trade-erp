@@ -26,6 +26,10 @@ public interface PiService {
     /** 客户可开 PI 的报价单（已发送 / 部分成交），按发送时间从新到旧 */
     List<PiCandidateQuotationVO> candidateQuotations(Long customerId, String model);
 
+    /** 从报价单添加型号：同一客户、同一币种的可选报价单分页，keyword 匹配型号或报价单号 */
+    PageResult<PiCandidateQuotationVO> candidateQuotationPage(Long customerId, String currencyCode, String keyword,
+                                                              Integer page, Integer pageSize);
+
     /** 单张报价单的型号（报价单详情「开 PI」） */
     PiCandidateQuotationVO candidateQuotation(Long quotationId);
 
