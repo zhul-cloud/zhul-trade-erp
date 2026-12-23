@@ -91,6 +91,7 @@ export const FIELD_LABEL: Record<string, string> = {
   stockAdjustAmount: '台账在库成本调整',
   period: '期间',
   days: '天数',
+  autoConfirmHours: '自动确认时长（小时）',
   country: '国家',
   rule: '规则',
   tiers: '分层档位',

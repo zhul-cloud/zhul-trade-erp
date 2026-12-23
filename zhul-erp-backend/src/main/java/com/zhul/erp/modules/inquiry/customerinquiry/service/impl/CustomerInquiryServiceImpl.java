@@ -1126,7 +1126,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                     .set(CustomerInquiryDO::getAutoConfirmAt, null));
         }
         if (before != hours) {
-            logService.recordOperateLog("询盘单", "设置自动确认", Map.of("hours", before), Map.of("hours", hours));
+            logService.recordOperateLog("询盘单", "设置自动确认", Map.of("autoConfirmHours", before), Map.of("autoConfirmHours", hours));
         }
     }
 
