@@ -13,6 +13,7 @@ import com.zhul.erp.modules.finance.dto.CreditReconVO;
 import com.zhul.erp.modules.finance.dto.CreditReconVO.Pair;
 import com.zhul.erp.modules.finance.dto.CreditSummaryVO;
 import com.zhul.erp.modules.finance.dto.OverpaidVO;
+import com.zhul.erp.modules.finance.dto.PlatformRefundVO;
 import com.zhul.erp.modules.finance.dto.ProcessOverpaidRequest;
 import com.zhul.erp.modules.finance.dto.RefundVO;
 import com.zhul.erp.modules.finance.dto.WithdrawCreditRequest;
@@ -427,7 +428,7 @@ public class CustomerCreditService {
         if (refund && (req.getWithdrawDate() == null || req.getMethod() == null || req.getActualCny() == null)) {
             throw new BizException("请填写转出日期、转出方式与实际转出人民币");
         }
-        // 原路退回规则与售后退款一致：有平台收款只能原路退回，没有平台收款不能选
+        // 多收款退出去：有平台收款只能原路退回，没有平台收款不能选
         List<PaymentReceiptDO> platform = platformReceipts(p);
         boolean viaPlatform = refund && req.getMethod() == FinanceConstants.REFUND_PLATFORM;
         if (refund && !platform.isEmpty() && !viaPlatform) {
@@ -455,6 +456,38 @@ public class CustomerCreditService {
         logService.recordOperateLog("收款管理", viaPlatform ? "多收原路退回平台" : refund ? "多收退回客户" : "多收转客户余额", null,
                 Map.of("no", p.ownerNo(), "amount", p.currencyCode() + " " + amount));
         return overpaid();
+    }
+
+    /**
+     * 余额提现时的提醒：这个账户里由平台收款订单的售后退款转入、且还能作废的退款单
+     * （转入的钱没被用过、退款日期所在月份没结账、不是迁移数据，与作废的条件一致）。只提醒，不限制提现。
+     */
+    public List<PlatformRefundVO> platformRefunds(Long customerId, String currencyCode, Integer businessUnitId) {
+        LambdaQueryWrapper<CustomerCreditEntryDO> w = new LambdaQueryWrapper<CustomerCreditEntryDO>()
+                .eq(CustomerCreditEntryDO::getTenantId, PiStore.tenantId())
+                .eq(CustomerCreditEntryDO::getCustomerId, customerId)
+                .eq(CustomerCreditEntryDO::getCurrencyCode, currencyCode)
+                .eq(CustomerCreditEntryDO::getEntryType, FinanceConstants.CREDIT_REFUND_IN)
+                .isNull(CustomerCreditEntryDO::getDeletedAt)
+                .orderByAsc(CustomerCreditEntryDO::getId);
+        if (businessUnitId == null) {
+            w.isNull(CustomerCreditEntryDO::getBusinessUnitId);
+        } else {
+            w.eq(CustomerCreditEntryDO::getBusinessUnitId, businessUnitId);
+        }
+        List<PlatformRefundVO> out = new ArrayList<>();
+        for (CustomerCreditEntryDO in : entryMapper.selectList(w)) {
+            CustomerRefundDO f = refundMapper.selectById(in.getSourceId());
+            if (f == null || !ledger.unused(in) || !refundService.voidable(f)) {
+                continue;
+            }
+            SalesOrderDO o = orderMapper.selectById(f.getSoId());
+            // 订单已取消的不提醒：退款单作废后不能再登记退款，余额就没了
+            if (o != null && o.getStatus() == SalesConstants.SO_ACTIVE && receiptPosition.ofOrder(o).hasOnline()) {
+                out.add(new PlatformRefundVO(f.getId(), f.getRefundNo(), o.getId(), o.getSoNo(), f.getCurrencyCode(), f.getAmount()));
+            }
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- 内部

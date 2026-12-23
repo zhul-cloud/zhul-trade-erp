@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { poolOfDuplicate, useClaimCustomer } from '@/components/ClaimCustomer';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { FormSections, useFormMissing } from '@/components/FormSections';
 import { HelpTip, PageHeader } from '@/components/ListLayout';
@@ -226,6 +227,7 @@ const CustomerFormPage: React.FC = () => {
   const editing = !!id;
   const { message } = App.useApp();
   const confirmDanger = useConfirmDanger();
+  const claim = useClaimCustomer();
   const access = useAccess() as Record<string, boolean>;
   const { palette } = useAppTheme();
   const [form] = Form.useForm<FormState>();
@@ -471,6 +473,16 @@ const CustomerFormPage: React.FC = () => {
       if (field) {
         form.setFields([{ name: field, errors: [err.message] }]);
         form.scrollToField(field, { focus: true });
+        // 新增时命中公海客户：可以认领后直接用它，不新建
+        const pool =
+          !editing && field === 'name'
+            ? poolOfDuplicate(err.detail)
+            : undefined;
+        if (pool && (await claim(pool, '认领并使用'))) {
+          setTouched(false);
+          setPartiesDirty(false);
+          history.replace(`${LIST_PATH}/${pool.id}`);
+        }
       } else {
         message.error(err.message);
       }

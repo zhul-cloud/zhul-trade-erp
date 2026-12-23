@@ -7,7 +7,10 @@ import com.zhul.erp.modules.inquiry.sourcing.service.SourcingTaskService;
 
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
+import com.zhul.erp.modules.attachment.dto.AttachmentVO;
 import com.zhul.erp.modules.inquiry.sourcing.dto.ActualModelRequest;
+import com.zhul.erp.modules.inquiry.sourcing.dto.ItemPhotosRequest;
+import com.zhul.erp.modules.inquiry.sourcing.service.ItemPhotoService;
 import com.zhul.erp.modules.inquiry.sourcing.dto.ImportConfirmRequest;
 import com.zhul.erp.modules.inquiry.sourcing.dto.ImportFileVO;
 import com.zhul.erp.modules.inquiry.sourcing.dto.MyTaskDetailVO;
@@ -30,6 +33,7 @@ import com.zhul.erp.framework.storage.FileStorageService.FileLink;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.zhul.erp.modules.inquiry.sourcing.dto.WithdrawPreviewVO;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,6 +59,7 @@ public class MyTaskController {
     private final SourcingTaskService sourcingTaskService;
     private final SourcingExcelService excelService;
     private final QuoteAiService quoteAiService;
+    private final ItemPhotoService itemPhotoService;
 
     @GetMapping
     public Result<List<MyTaskVO>> list(@RequestParam(defaultValue = "false") boolean done,
@@ -132,6 +137,18 @@ public class MyTaskController {
     public Result<MyTaskItemVO> saveActualModel(@PathVariable Long id, @PathVariable Long itemId,
                                                @Valid @RequestBody ActualModelRequest req) {
         return Result.ok(myTaskService.saveActualModel(id, itemId, req.getActualModel()));
+    }
+
+    /** 给已回价的型号补传实物图，已报给客户后也可以；返回该型号的全部实物图 */
+    @PostMapping("/{id}/items/{itemId}/photos")
+    public Result<List<AttachmentVO>> addPhotos(@PathVariable Long id, @PathVariable Long itemId,
+                                                @Valid @RequestBody ItemPhotosRequest req) {
+        return Result.ok(itemPhotoService.add(id, itemId, req.getAttachmentIds()));
+    }
+
+    @DeleteMapping("/{id}/items/{itemId}/photos/{attachmentId}")
+    public Result<List<AttachmentVO>> removePhoto(@PathVariable Long id, @PathVariable Long itemId, @PathVariable Long attachmentId) {
+        return Result.ok(itemPhotoService.remove(id, itemId, attachmentId));
     }
 
     @PostMapping("/{id}/return")

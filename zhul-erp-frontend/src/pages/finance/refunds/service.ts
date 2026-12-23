@@ -33,6 +33,7 @@ export const refundMethodTone = (method?: number) => {
 export const REFUND_TYPE_AFTER_SALES = 1;
 export const REFUND_TYPE_WITHDRAW = 2;
 export const REFUND_PLATFORM = 1;
+export const REFUND_BANK = 2;
 export const REFUND_TO_CREDIT = 3;
 
 export interface Refund {
@@ -109,8 +110,8 @@ export interface Refundable {
   averageRate: number;
   /** 转客户余额的折算汇率：现金收款的加权到账汇率 */
   creditRate: number;
-  /** 有平台收款：只能原路退回 */
-  platformOnly: boolean;
+  /** 有平台收款：不能用银行汇款，可以原路退回或转客户余额 */
+  hasPlatformReceipt: boolean;
   /** 原路退回平台时默认的退款账户：最近一笔平台到账的收款账户 */
   defaultBankAccountId?: number;
   /** 已有的有效售后退款单（同一 PI 的订单一起算） */
@@ -281,7 +282,7 @@ export interface RequestRefundable {
   refunded: number;
   pending: number;
   available: number;
-  platformOnly: boolean;
+  hasPlatformReceipt: boolean;
   approvalRequired: boolean;
   refunds?: RefundBrief[];
   /** 这张订单上进行中的退款申请 */

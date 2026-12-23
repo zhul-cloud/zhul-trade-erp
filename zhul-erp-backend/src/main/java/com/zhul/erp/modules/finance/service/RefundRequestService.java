@@ -144,9 +144,7 @@ public class RefundRequestService {
             throw new BizException("退款去向不正确");
         }
         RequestRefundableVO r = refundableOf(o, null);
-        if (Boolean.TRUE.equals(r.getPlatformOnly()) && method != FinanceConstants.REFUND_PLATFORM) {
-            throw new BizException("平台收款的订单只能原路退回");
-        }
+        CustomerRefundService.requireMethodAllowed(r.getHasPlatformReceipt(), method);
         BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
         if (amount.compareTo(r.getAvailable()) > 0) {
             throw new BizException("最多还能申请 " + o.getCurrencyCode() + " " + String.format("%,.2f", r.getAvailable()));
@@ -291,9 +289,7 @@ public class RefundRequestService {
             throw new BizException("请选择退款去向");
         }
         RequestRefundableVO avail = refundableOf(o, null);
-        if (Boolean.TRUE.equals(avail.getPlatformOnly()) && method != FinanceConstants.REFUND_PLATFORM) {
-            throw new BizException("平台收款的订单只能原路退回");
-        }
+        CustomerRefundService.requireMethodAllowed(avail.getHasPlatformReceipt(), method);
         Map<Long, BigDecimal> edited = new HashMap<>();
         if (refund.getLines() != null) {
             for (ConfirmReturnRequest.Line l : refund.getLines()) {
@@ -545,7 +541,7 @@ public class RefundRequestService {
         v.setRefunded(r.getRefunded());
         v.setPending(pending);
         v.setAvailable(r.getRefundable().subtract(pending).max(BigDecimal.ZERO));
-        v.setPlatformOnly(r.getPlatformOnly());
+        v.setHasPlatformReceipt(r.getHasPlatformReceipt());
         v.setApprovalRequired(approvalRequired());
         v.setRefunds(r.getRefunds());
         v.setPendingRequests(pendingRows);

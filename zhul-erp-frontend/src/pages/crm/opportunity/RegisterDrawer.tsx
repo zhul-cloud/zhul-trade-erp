@@ -12,6 +12,11 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, LoaderCircle, TriangleAlert, UploadIcon, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  type PoolCustomer,
+  poolOfDuplicate,
+  useClaimCustomer,
+} from '@/components/ClaimCustomer';
 import { useDirtyClose } from '@/components/ConfirmDanger';
 import { useCountries } from '@/pages/product/components/useCountries';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -49,6 +54,8 @@ interface Duplicate {
   message: string;
   existingId?: number;
   selectable?: boolean;
+  /** 命中的客户在公海时的认领信息 */
+  pool?: PoolCustomer;
 }
 
 /** 查重命中项 → 表单字段 */
@@ -71,6 +78,7 @@ const RegisterDrawer: React.FC<{
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormState>();
+  const claim = useClaimCustomer();
   const [bu] = useBusinessUnits();
   const { options: countryOptions } = useCountries();
   const [files, setFiles] = useState<LocalFile[]>([]);
@@ -194,6 +202,7 @@ const RegisterDrawer: React.FC<{
           message: err.message,
           existingId: err.detail?.existingId as number | undefined,
           selectable: err.detail?.selectable as boolean | undefined,
+          pool: poolOfDuplicate(err.detail),
         });
         const field = MATCHED_FIELD[String(err.detail?.matchedBy)];
         if (field) {
@@ -282,17 +291,25 @@ const RegisterDrawer: React.FC<{
             </div>
             {duplicate.existingId && (
               <div style={{ display: 'flex', gap: 16 }}>
-                <button
-                  type="button"
-                  className="zhul-link"
-                  onClick={() =>
-                    history.push(
-                      `/inquiry/customer-inquiries?newForCustomer=${duplicate.existingId}`,
-                    )
-                  }
-                >
-                  为该客户新建询盘
-                </button>
+                {duplicate.pool && !duplicate.pool.claimable ? (
+                  <span style={{ color: palette.sub }}>
+                    你不能认领客户，请联系业务员认领后再操作
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="zhul-link"
+                    onClick={async () => {
+                      if (duplicate.pool && !(await claim(duplicate.pool)))
+                        return;
+                      history.push(
+                        `/inquiry/customer-inquiries?newForCustomer=${duplicate.existingId}`,
+                      );
+                    }}
+                  >
+                    {duplicate.pool ? '认领并新建询盘' : '为该客户新建询盘'}
+                  </button>
+                )}
                 {duplicate.selectable && (
                   <button
                     type="button"

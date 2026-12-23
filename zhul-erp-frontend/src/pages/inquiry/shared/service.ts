@@ -36,6 +36,9 @@ export interface TaskNameplates {
 
 export interface CustomerInquiry {
   id: number;
+  /** 到时由系统自动确认的，以及确认时间 */
+  autoConfirmed?: boolean;
+  autoConfirmedAt?: string | null;
   inquiryCode: string;
   /** 历史迁移的询盘单（只读） */
   migrated?: boolean;
@@ -148,6 +151,8 @@ export interface InquiryItem {
   noStockNote?: string;
   /** 内部无货原因名称；没有填原因时为空 */
   noStockReasonName?: string;
+  /** 采购上传的实物图，可以发给客户 */
+  photos?: Attachment[];
   /** 已报给客户（出现在已发送及之后的报价单中） */
   quoted?: boolean;
   /** 型号备注（业务员填写，只在系统内显示，openspec item-remark） */
@@ -273,6 +278,10 @@ export interface Draft {
   rows: DraftRow[];
   /** AI 没能解析的部分（大附件分批解析时）；手动录入或没有时为空 */
   unparsed?: UnparsedPart[];
+  /** 到这个时间还没确认就自动确认；没有计划时为空 */
+  autoConfirmAt?: string | null;
+  /** 到时也不会自动确认的原因；可以自动确认时为空 */
+  autoConfirmBlock?: string | null;
 }
 
 /** 未解析的部分：文件名、范围（如「第 15 页」，整个文件时为空）、原因 */
@@ -661,6 +670,9 @@ export interface MyTaskItem {
   searchKeywords: string[];
   quotes: MyQuote[];
   quoteStatus?: number;
+  /** 型号实物图；photoEditable 为能否上传、删除（已回价、询盘没取消） */
+  photos?: Attachment[];
+  photoEditable?: boolean;
   /** 上一轮记录 */
   previous?: PreviousQuote[];
   /** 历史询价摘要：DEAL 最近成交、QUOTE 最近询价，没有时为空 */
@@ -980,6 +992,13 @@ export const inquiryApi = {
       query,
     ),
   detail: (id: number) => get<InquiryDetail>(`${INQ}/${id}`),
+  /** 询盘自动确认的小时数，0 为关闭 */
+  autoConfirm: () => get<{ hours: number }>(`${INQ}/auto-confirm`),
+  setAutoConfirm: (hours: number) =>
+    send<{ hours: number }>('PUT', `${INQ}/auto-confirm`, { hours }),
+  /** 正在修改时顺延自动确认，返回新的时间；没有计划时为空 */
+  deferAutoConfirm: (id: number) =>
+    send<string | null>('POST', `${INQ}/${id}/defer-auto-confirm`),
   models: (id: number) => get<InquiryModelLine[]>(`${INQ}/${id}/models`),
   /** 列表「查看」弹窗分页 */
   modelsPage: (id: number, page: number, pageSize: number) =>
@@ -1291,6 +1310,16 @@ export const myTaskApi = {
       archiveStatus: number;
       archiveStatusName?: string;
     }>('PUT', `${MY}/${id}/items/${itemId}/actual-model`, { actualModel }),
+  /** 给已回价的型号补传实物图，返回该型号的全部实物图 */
+  addPhotos: (id: number, itemId: number, attachmentIds: number[]) =>
+    send<Attachment[]>('POST', `${MY}/${id}/items/${itemId}/photos`, {
+      attachmentIds,
+    }),
+  removePhoto: (id: number, itemId: number, attachmentId: number) =>
+    send<Attachment[]>(
+      'DELETE',
+      `${MY}/${id}/items/${itemId}/photos/${attachmentId}`,
+    ),
   returnTask: (id: number, reason: number, note?: string, itemIds?: number[]) =>
     send<void>('POST', `${MY}/${id}/return`, { reason, note, itemIds }),
   returnPreview: (id: number) =>

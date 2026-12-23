@@ -50,6 +50,10 @@ public class CustomerInquiryDO {
     private Integer needsReview;
     private Long ownerId;
     private Long aiTaskId;
+    /** 自动确认时间：待确认时为计划时间，已自动确认的为实际时间；为空表示不自动确认 */
+    private LocalDateTime autoConfirmAt;
+    /** 是否由系统到时自动确认（0-否、1-是） */
+    private Integer autoConfirmed;
     private String parseError;
     private String remark;
     /** 历史迁移（0-否、1-是）；迁移数据只读，见 MigratedGuard */

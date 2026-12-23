@@ -1,4 +1,5 @@
 import {
+  Alert,
   App,
   AutoComplete,
   DatePicker,
@@ -20,6 +21,7 @@ import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { formatAmount } from '@/utils/format';
+import { liveRequests } from '@/utils/liveRequests';
 import { ACCEPT_PROOF } from '../payables/components';
 import RefundAccountSelect from '../refunds/RefundAccountSelect';
 import {
@@ -27,6 +29,7 @@ import {
   type AdjustDirection,
   type CreditAccount,
   creditApi,
+  type PlatformRefund,
   WITHDRAW_METHODS,
 } from './service';
 
@@ -285,13 +288,26 @@ export const WithdrawModal: React.FC<{
   const [remark, setRemark] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [fromPlatform, setFromPlatform] = useState<PlatformRefund[]>([]);
+
   useEffect(() => {
-    if (open && account) {
-      setAmount(account.available);
-      setPayout(emptyPayout());
-      setRemark('');
-    }
-  }, [open, account]);
+    if (!open || !account) return undefined;
+    setAmount(account.available);
+    setPayout(emptyPayout());
+    setRemark('');
+    setFromPlatform([]);
+    const { live, cancel } = liveRequests();
+    live(
+      creditApi.platformRefunds(
+        account.customerId,
+        account.currencyCode,
+        account.businessUnitId,
+      ),
+    )
+      .then(setFromPlatform)
+      .catch((e) => message.error(readBizError(e).message));
+    return cancel;
+  }, [open, account, message]);
 
   const errs = useFieldErrors(
     {
@@ -370,6 +386,23 @@ export const WithdrawModal: React.FC<{
             {formatAmount(account.availableCny, 'CNY')}
           </div>
         </div>
+        {fromPlatform.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            title="客户要退现金时，建议先作废退款单，再原路退回平台"
+            description={
+              <div style={{ display: 'grid', gap: 2 }}>
+                {fromPlatform.map((r) => (
+                  <div key={r.refundId}>
+                    退款单 <b>{r.refundNo}</b> · 订单 {r.soNo} ·{' '}
+                    {formatAmount(r.amount, r.currencyCode)}
+                  </div>
+                ))}
+              </div>
+            }
+          />
+        )}
         <Section icon={<Send size="1em" />} title="转出信息" />
         <div>
           <FieldLabel required>{`转出金额（${cur}）`}</FieldLabel>

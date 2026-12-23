@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -95,8 +96,15 @@ class InquiryAppendContractTest extends InquiryContractSupport {
         jdbc.update("update customer_inquiry_append set status = 1, ai_task_id = ? where id = ?", task, appendId);
         // 真实回调按任务所属租户处理（AiTaskServiceImpl.handleCallback）
         TenantContext.setTenantId(0);
-        inquiryService.applyParseSuccess(task, output);
+        jdbc.update("update sys_config set config_value = '1' where tenant_id = 0 and config_key = 'inquiry.confirm.auto-hours'");
+        try {
+            inquiryService.applyParseSuccess(task, output);
+        } finally {
+            jdbc.update("update sys_config set config_value = '0' where tenant_id = 0 and config_key = 'inquiry.confirm.auto-hours'");
+        }
         assertEquals(5, status(id), "回调只改追加批次");
+        assertNull(jdbc.queryForObject("select auto_confirm_at from customer_inquiry where id = ?", java.time.LocalDateTime.class, id),
+                "追加型号不自动确认");
 
         JsonNode draft = ok(call(get(INQ + "/" + id + "/appends/" + appendId + "/draft"), admin));
         assertEquals(2, draft.path("rows").size(), "只解析追加的内容");

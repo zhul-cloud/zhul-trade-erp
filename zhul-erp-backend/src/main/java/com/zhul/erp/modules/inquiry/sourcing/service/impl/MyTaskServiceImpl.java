@@ -74,6 +74,7 @@ import java.util.Set;
 
 import java.util.stream.Collectors;
 import com.zhul.erp.modules.media.service.MediaIndexer;
+import com.zhul.erp.modules.inquiry.sourcing.service.ItemPhotoService;
 import com.zhul.erp.modules.inquiry.sourcing.dto.PreviousQuoteVO;
 import com.zhul.erp.modules.inquiry.sourcing.dto.ReturnPreviewVO;
 import com.zhul.erp.modules.inquiry.sourcing.entity.SourcingItemHandoffDO;
@@ -381,6 +382,9 @@ public class MyTaskServiceImpl implements MyTaskService {
         Set<Long> locked = quotationLocks.lockedItemIds(items.stream().map(InquiryItemDO::getId).toList());
         Map<Long, List<AttachmentVO>> files = attachmentService.list(AttachmentService.SOURCING_QUOTE,
                 quotes.values().stream().flatMap(List::stream).map(SourcingQuoteDO::getId).toList());
+        Map<Long, List<AttachmentVO>> photos = attachmentService.list(AttachmentService.SOURCING_PHOTO,
+                items.stream().map(InquiryItemDO::getId).toList());
+        CustomerInquiryDO inquiry = inquiryMapper.selectById(task.getCustomerInquiryId());
         Map<Long, List<PreviousQuoteVO>> previous = previousQuotes(task, items, me);
         List<MyTaskItemVO> rows = new ArrayList<>(items.size());
         // 无货原因字典只在有无货记录时才读
@@ -399,6 +403,8 @@ public class MyTaskServiceImpl implements MyTaskService {
             MyTaskItemVO vo = new MyTaskItemVO();
             vo.setItemRemark(Objects.requireNonNullElse(i.getRemark(), ""));
             vo.setLocked(locked.contains(i.getId()));
+            vo.setPhotos(photos.getOrDefault(i.getId(), List.of()));
+            vo.setPhotoEditable(ItemPhotoService.editable(task, i, inquiry));
             vo.setQuoteStatus(i.getQuoteStatus());
             vo.setPrevious(previous.getOrDefault(i.getId(), List.of()));
             vo.setId(i.getId());

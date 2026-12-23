@@ -18,8 +18,11 @@ import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import DuplicateRefundAlert from '@/pages/finance/refunds/DuplicateRefundAlert';
 import {
+  RefundInfoError,
+  RefundMethodCards,
+} from '@/pages/finance/refunds/RefundMethodCards';
+import {
   DICT_REFUND_REASON,
-  REFUND_METHODS,
   type RequestRefundable,
   refundRequestApi,
 } from '@/pages/finance/refunds/service';
@@ -27,7 +30,6 @@ import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { searchCustomers } from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
-import { choiceCard } from '@/theme/selection';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
@@ -897,22 +899,30 @@ export const RefundRequestModal: React.FC<{
   const [payee, setPayee] = useState('');
   const [remark, setRemark] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!open) return undefined;
-    const { live, cancel } = liveRequests();
+    if (!open) return;
     setAmount(null);
     setReason(undefined);
     setPayee('');
     setRemark('');
+    setMethod(3);
+  }, [open, soId]);
+  // 单独取数：重试时不清掉已经填的内容；retry 只用来触发重新取数
+  useEffect(() => {
+    if (!open) return undefined;
+    const { live, cancel } = liveRequests();
     setInfo(undefined);
+    setLoadError(undefined);
     live(refundRequestApi.refundable(soId))
       .then((r) => {
         setInfo(r);
-        setMethod(r.platformOnly ? 1 : 3);
+        setMethod(r.hasPlatformReceipt ? 1 : 3);
       })
-      .catch((e) => message.error(readBizError(e).message));
+      .catch((e) => setLoadError(readBizError(e).message));
     return cancel;
-  }, [open, soId, message]);
+  }, [open, soId, retry]);
   const cur = info?.currencyCode ?? 'USD';
   const errs = useFieldErrors(
     {
@@ -928,7 +938,7 @@ export const RefundRequestModal: React.FC<{
       width={600}
       title="申请退款"
       okText="提交申请"
-      okButtonProps={{ loading: busy }}
+      okButtonProps={{ loading: busy, disabled: !info }}
       onOk={async () => {
         if (!errs.validate() || !amount || !reason) return;
         setBusy(true);
@@ -939,7 +949,7 @@ export const RefundRequestModal: React.FC<{
             amount,
             reason,
             method,
-            payeeInfo: payee.trim() || undefined,
+            payeeInfo: (method === 2 && payee.trim()) || undefined,
             remark: remark.trim() || undefined,
           });
           message.success(`已提交 ${q.requestNo}（${q.statusName}）`);
@@ -953,6 +963,10 @@ export const RefundRequestModal: React.FC<{
       destroyOnHidden
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+        <RefundInfoError
+          error={loadError}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
         {info && (
           <div
             style={{
@@ -1017,57 +1031,35 @@ export const RefundRequestModal: React.FC<{
         </div>
         <div>
           <FieldLabel>建议去向</FieldLabel>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: 10,
-            }}
-          >
-            {REFUND_METHODS.map((m) => {
-              const disabled = !!info?.platformOnly && m.value !== 1;
-              const on = method === m.value;
-              return (
-                <button
-                  key={m.value}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={disabled}
-                  onClick={() => setMethod(m.value)}
-                  style={{
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    cursor: disabled ? 'not-allowed' : 'pointer',
-                    opacity: disabled ? 0.45 : 1,
-                    ...choiceCard(palette, on, { bg: palette.inset }),
-                    color: palette.ink,
-                    font: 'inherit',
-                  }}
-                >
-                  <div style={{ fontWeight: 600 }}>{m.label}</div>
-                  <div style={{ fontSize: 12, color: palette.mute }}>
-                    {disabled ? '平台收款的订单不可用' : METHOD_HINTS[m.value]}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <RefundMethodCards
+            info={info}
+            value={method}
+            hints={METHOD_HINTS}
+            onChange={setMethod}
+          />
         </div>
-        <Input
-          value={payee}
-          maxLength={300}
-          onChange={(e) => setPayee(e.target.value)}
-          placeholder="客户收款信息（银行汇款时填写）"
-          aria-label="客户收款信息"
-        />
-        <Input
-          value={remark}
-          maxLength={500}
-          onChange={(e) => setRemark(e.target.value)}
-          placeholder="说明（选填），如 客户同意下一单抵扣"
-          aria-label="说明"
-        />
+        {method === 2 && (
+          <div>
+            <FieldLabel>客户收款信息（选填）</FieldLabel>
+            <Input
+              value={payee}
+              maxLength={300}
+              onChange={(e) => setPayee(e.target.value)}
+              placeholder="银行名称、账号、收款人"
+              aria-label="客户收款信息"
+            />
+          </div>
+        )}
+        <div>
+          <FieldLabel>说明（选填）</FieldLabel>
+          <Input
+            value={remark}
+            maxLength={500}
+            onChange={(e) => setRemark(e.target.value)}
+            placeholder="如 客户同意下一单抵扣"
+            aria-label="说明"
+          />
+        </div>
         <div style={{ fontSize: 12, color: palette.mute }}>
           {info?.approvalRequired
             ? '系统设置打开了审批：提交后先由审批人通过，再交财务处理。'

@@ -140,6 +140,46 @@ class PiContractTest extends SalesContractSupport {
         assertEquals("只能选择同一客户的报价单", fail(createPi(List.of(quotationItemIds(a).get(0), quotationItemIds(other).get(0)))).path("message").asText());
     }
 
+    /** 从报价单添加型号（openspec feedback-1223）：型号或报价单号搜索、同币种、分页、没有可开行的不列出 */
+    @Test
+    void candidateQuotationPage_searchCurrencyPaging() throws Exception {
+        long c = customer("Paging Co", "Norway");
+        long a = quotation(c, 2, "USD", null, l("PG_100%A", 1, "300", "60"), l("PG-OTHER", 1, "300", "60"));
+        long b = quotation(c, 2, "USD", null, l("PGX100-B", 1, "300", "60"));
+        quotation(c, 2, "EUR", null, l("PG_100%A", 1, "300", "60"));
+        quotation(c, 1, "USD", null, l("PG_100%A", 1, "300", "60"));
+        long none = quotation(c, 2, "USD", null, l("PG-NOSTOCK", 1, "300", "60"));
+        jdbc.update("update quotation_item set unit_price = 0, no_stock = 1 where quotation_id = ?", none);
+
+        JsonNode all = candidatePage(c, null, 1, 10);
+        assertEquals(2, all.path("total").asInt(), "不含欧元、草稿和没有可开型号的");
+        assertEquals(b, all.path("records").get(0).path("quotationId").asLong(), "按发送时间从新到旧");
+        JsonNode second = candidatePage(c, null, 2, 1);
+        assertEquals(2, second.path("total").asInt());
+        assertEquals(a, second.path("records").get(0).path("quotationId").asLong());
+
+        // 按型号：命中的报价单显示全部型号；% 与 _ 按字面匹配
+        JsonNode hit = candidatePage(c, " pg_100 ", 1, 10);
+        assertEquals(1, hit.path("total").asInt());
+        assertEquals(2, hit.path("records").get(0).path("items").size());
+        assertEquals(1, candidatePage(c, "100%", 1, 10).path("total").asInt());
+        assertEquals(0, candidatePage(c, "PG-NOSTOCK", 1, 10).path("total").asInt());
+        String no = all.path("records").get(0).path("quotationNo").asText();
+        assertEquals(b, candidatePage(c, no, 1, 10).path("records").get(0).path("quotationId").asLong());
+
+        // 数据范围：别人的报价单看不到
+        jdbc.update("update quotation set owner_id = ? where customer_id = ?", BUYER_LIN, c);
+        loginWithResources("it_pi_scope", MENU_PI);
+        assertEquals(0, ok(call(get(PI + "/candidates/quotations/page").param("customerId", String.valueOf(c))
+                .param("currencyCode", "USD"), token("it_pi_scope"))).path("total").asInt());
+    }
+
+    private JsonNode candidatePage(long customerId, String keyword, int page, int pageSize) throws Exception {
+        var req = get(PI + "/candidates/quotations/page").param("customerId", String.valueOf(customerId))
+                .param("currencyCode", "USD").param("page", String.valueOf(page)).param("pageSize", String.valueOf(pageSize));
+        return ok(call(keyword == null ? req : req.param("keyword", keyword), admin));
+    }
+
     @Test
     void quotationWithActivePiCannotRevise_editingRevisionDoesNotChangePiCandidates() throws Exception {
         long c = customer("ACROBOT", "India");

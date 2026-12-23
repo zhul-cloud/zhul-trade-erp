@@ -453,6 +453,9 @@ const FileTile: React.FC<{
   );
 };
 
+/** 一组附件最多几个 */
+const maxOf = (g: { max?: number }) => g.max ?? DOC_FILE_MAX;
+
 /** 「备注与附件」里的一组附件（如采购入库单的验收照片、不良照片） */
 export interface DocFileGroup {
   label: string;
@@ -460,6 +463,8 @@ export interface DocFileGroup {
   files: Attachment[];
   editable: boolean;
   accept?: string;
+  /** 最多几个，默认 20；随单据内容变化的由后端算好传入（如验收照片），传了就在组名后显示「已传 / 上限」 */
+  max?: number;
   onAttach: (ids: number[]) => Promise<unknown>;
   onRemove: (id: number) => Promise<unknown>;
 }
@@ -560,8 +565,8 @@ export const DocFilesCard: React.FC<{
   const bump = (key: string, d: number) =>
     setUploading((m) => ({ ...m, [key]: (m[key] ?? 0) + d }));
   const beforeUpload = (g: DocFileGroup) => (file: File) => {
-    if (g.files.length + (uploading[g.label] ?? 0) >= DOC_FILE_MAX) {
-      message.error(`附件最多 ${DOC_FILE_MAX} 个`);
+    if (g.files.length + (uploading[g.label] ?? 0) >= maxOf(g)) {
+      message.error(`${g.label || '附件'}最多 ${maxOf(g)} 个`);
       return Upload.LIST_IGNORE;
     }
     bump(g.label, 1);
@@ -574,8 +579,8 @@ export const DocFilesCard: React.FC<{
   };
   const uploadHint = (g: DocFileGroup) =>
     g.accept
-      ? `每张单据最多 ${DOC_FILE_MAX} 个`
-      : `可以上传图片、视频、PDF、Excel，每张单据最多 ${DOC_FILE_MAX} 个`;
+      ? `每张单据最多 ${maxOf(g)} 个`
+      : `可以上传图片、视频、PDF、Excel，每张单据最多 ${maxOf(g)} 个`;
   const uploadOf = (g: DocFileGroup, children: React.ReactNode) => (
     <Upload
       multiple
@@ -595,7 +600,7 @@ export const DocFilesCard: React.FC<{
     </>
   );
   const canUpload = (g: DocFileGroup) =>
-    g.editable && g.files.length < DOC_FILE_MAX;
+    g.editable && g.files.length < maxOf(g);
   const remarkEmpty =
     !!remarkRequired && editing !== undefined && !editing.trim();
   const saveRemark = async () => {
@@ -789,7 +794,13 @@ export const DocFilesCard: React.FC<{
                 {g.label}
                 <span style={{ color: palette.mute, marginLeft: 6 }}>
                   {g.files.length}
+                  {g.max && ` / ${g.max}`}
                 </span>
+                {g.max && g.editable && g.files.length >= g.max && (
+                  <span style={{ color: palette.mute, marginLeft: 12 }}>
+                    已传满，删除后才能再传
+                  </span>
+                )}
               </div>
             )}
             <div

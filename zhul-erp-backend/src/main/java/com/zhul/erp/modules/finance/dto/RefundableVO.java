@@ -16,8 +16,8 @@ public class RefundableVO {
     private BigDecimal averageRate;
     /** 转客户余额的折算汇率：现金收款的加权到账汇率 */
     private BigDecimal creditRate;
-    /** 有平台收款：只能原路退回 */
-    private Boolean platformOnly;
+    /** 有平台收款：不能用银行汇款退款，可以原路退回或转客户余额 */
+    private Boolean hasPlatformReceipt;
     /** 原路退回平台时默认的退款账户：最近一笔平台到账的收款账户 */
     private Integer defaultBankAccountId;
     /** 可退口径下已有的有效售后退款单（同一 PI 的订单一起算），按退款日期先后；提出、执行退款前提示可能重复 */

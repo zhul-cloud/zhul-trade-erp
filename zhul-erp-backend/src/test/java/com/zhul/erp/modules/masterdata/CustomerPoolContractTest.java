@@ -242,4 +242,91 @@ class CustomerPoolContractTest extends IntegrationTestBase {
                 com.zhul.erp.common.exception.BizException.class, () -> inquiryService.submit(inquiry));
         assertTrue(e2.getMessage().contains("在公海"), e2.getMessage());
     }
+
+    private void toPool(long id, String reason) {
+        jdbc.update("update customer set in_pool = 1, owner_id = 0, last_owner_id = ?, pool_at = now(), pool_reason = ? where id = ?",
+                OTHER, reason, id);
+    }
+
+    /** 建单的客户选择框：带关键词并传 includePool 才返回公海客户，排在自己的客户后面（openspec feedback-1223-flow） */
+    @Test
+    void picker_includePool_afterOwnCustomers() throws Exception {
+        loginWithResources("it_pool_li", MENU_CUSTOMER);
+        String li = token("it_pool_li");
+        long pooled = customer("Picker Delta GmbH", OTHER);
+        long mine = customer("Picker Mine GmbH", SELF);
+        long others = customer("Picker Others GmbH", OTHER);
+        toPool(pooled, "长期无回复");
+        // 其他租户的公海客户不返回
+        jdbc.update("insert into customer (tenant_id, customer_code, name, name_key, name_cn, country, owner_id, status, in_pool) "
+                + "values (99123, 'ITPX', 'Picker Foreign GmbH', 'pickerforeigngmbh', '', 'Germany', 0, 1, 1)");
+        try {
+            assertEquals(List.of(mine), ids(ok(call(get(BASE + "?keyword=Picker"), li))));
+            assertEquals(List.of(mine), ids(ok(call(get(BASE + "?includePool=true"), li))).stream()
+                    .filter(x -> x == mine || x == pooled || x == others).toList(), "没有关键词时不列公海客户");
+            JsonNode list = ok(call(get(BASE + "?keyword=Picker&includePool=true"), li));
+            assertEquals(List.of(mine, pooled), ids(list));
+            assertFalse(list.get(0).path("inPool").asBoolean());
+            JsonNode p = list.get(1);
+            assertTrue(p.path("inPool").asBoolean() && p.path("claimable").asBoolean(), p.toString());
+            assertEquals("张伟", p.path("lastOwnerName").asText());
+            assertEquals("长期无回复", p.path("poolReason").asText());
+        } finally {
+            jdbc.update("delete from customer where tenant_id = 99123");
+        }
+    }
+
+    /** 看不到客户管理的账号，选择框里也不出现公海客户 */
+    @Test
+    void picker_withoutCustomerMenu_noPool() throws Exception {
+        long pooled = customer("Picker Delta GmbH", OTHER);
+        toPool(pooled, "长期无回复");
+        loginWithResources("it_pool_wh", RES_EDIT);
+        assertEquals(List.of(), ids(ok(call(get(BASE + "?keyword=Picker&includePool=true"), token("it_pool_wh")))));
+    }
+
+    /** 查重命中公海客户：提示在公海并带认领信息；命中别人名下的客户时返回内容不变 */
+    @Test
+    void duplicate_inPool_returnsClaimInfo() throws Exception {
+        loginWithResources("it_pool_li", MENU_CUSTOMER, RES_EDIT);
+        String li = token("it_pool_li");
+        long pooled = customer("Dup Delta GmbH", OTHER);
+        // name_key 去掉公司后缀
+        jdbc.update("update customer set name_key = 'dupdelta', email_key = 'dup@delta.com' where id = ?", pooled);
+        toPool(pooled, "长期无回复");
+
+        JsonNode create = call(json(post(BASE), Map.of("name", "DUP Delta", "country", "Germany")), li);
+        assertEquals("该客户在公海，上一任负责人：张伟，放入原因：长期无回复", create.path("message").asText(), create.toString());
+        JsonNode detail = create.path("data").path("detail");
+        assertEquals(pooled, detail.path("existingId").asLong());
+        assertTrue(detail.path("inPool").asBoolean() && detail.path("claimable").asBoolean(), detail.toString());
+        assertFalse(detail.path("selectable").asBoolean());
+        assertEquals("Dup Delta GmbH", detail.path("displayName").asText());
+
+        // 认领后再新建：命中自己的客户，可以直接选用
+        ok(call(post(BASE + "/" + pooled + "/claim"), li));
+        JsonNode mine = call(json(post(BASE), Map.of("name", "DUP Delta", "country", "Germany")), li);
+        assertEquals("该客户已存在，负责业务员：IT", mine.path("message").asText());
+        assertTrue(mine.path("data").path("detail").path("selectable").asBoolean());
+        assertTrue(mine.path("data").path("detail").path("inPool").isMissingNode(), mine.toString());
+
+        // 别人名下的客户：只返回负责人
+        jdbc.update("update customer set owner_id = ? where id = ?", OTHER, pooled);
+        JsonNode others = call(json(post(BASE), Map.of("name", "DUP Delta", "country", "Germany")), li);
+        assertEquals("该客户已存在，负责业务员：张伟", others.path("message").asText());
+        assertFalse(others.path("data").path("detail").path("selectable").asBoolean());
+    }
+
+    /** 没有客户管理菜单：只提示在公海，不带上一任负责人和放入原因 */
+    @Test
+    void duplicate_inPool_withoutMenu_hidesDetail() throws Exception {
+        long pooled = customer("Dup Delta GmbH", OTHER);
+        jdbc.update("update customer set name_key = 'dupdelta' where id = ?", pooled);
+        toPool(pooled, "长期无回复");
+        loginWithResources("it_pool_wh", RES_EDIT);
+        JsonNode res = call(json(post(BASE), Map.of("name", "DUP Delta", "country", "Germany")), token("it_pool_wh"));
+        assertEquals("该客户已在公海，请联系业务员认领", res.path("message").asText(), res.toString());
+        assertFalse(res.path("data").path("detail").path("claimable").asBoolean());
+        assertTrue(res.path("data").path("detail").path("lastOwnerName").isMissingNode());
+    }
 }

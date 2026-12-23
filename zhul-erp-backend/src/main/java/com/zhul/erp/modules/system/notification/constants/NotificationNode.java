@@ -10,6 +10,9 @@ public enum NotificationNode {
     SOURCING_ASSIGNED("询价任务分配给我", Kind.TODO, null, "你有 {n} 个新的询价任务"),
     INQUIRY_QUOTABLE("询盘可以报价了", Kind.INFO, null, "{no} 已全部回价，可以报价了"),
     MODEL_DOUBT("型号存疑，请核实", Kind.INFO, null, "{no} 有 {n} 个型号被退回：型号存疑"),
+    INQUIRY_AUTO_CONFIRMED("询盘已自动确认", Kind.INFO, null, "{no} 到时没确认，系统已自动确认"),
+    INQUIRY_UNCONFIRMED("询盘到时未确认", Kind.TODO, null, "{no} 到时没确认，请核对后确认"),
+    SOURCING_PHOTO("实物图已上传", Kind.INFO, null, "{no} 有 {n} 个型号上传了实物图"),
     // 商机
     OPPORTUNITY_DUE("商机快到期", Kind.INFO, null, "{no} 首次接触已 17 天，3 天后没有赢单或输单将自动结束"),
     // 线索（openspec lead-intake）

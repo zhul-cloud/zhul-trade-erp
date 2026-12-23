@@ -144,7 +144,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         confirmReceipt(pi1, "1000", null, false, admin);
         long so = convert(pi1);
         JsonNode info = ok(call(get(REFUND + "/refundable/" + so), admin));
-        assertFalse(info.path("platformOnly").asBoolean());
+        assertFalse(info.path("hasPlatformReceipt").asBoolean());
         JsonNode tk = ok(call(json(post(REFUND), write(refund(so, "200", 3))), admin));
         money("1430.00", tk.path("amountCny"));
         assertEquals("转客户余额", tk.path("methodName").asText());
@@ -210,14 +210,60 @@ class CustomerCreditContractTest extends SalesContractSupport {
     }
 
     @Test
-    void platformOrderRefundOnlyBackToPlatform() throws Exception {
+    void platformOrderRefund_noBankTransfer_canGoBackOrToCredit() throws Exception {
         long pi = pi(null, null);
         platform(pi, "1000", "30");
         long so = convert(pi);
-        assertTrue(ok(call(get(REFUND + "/refundable/" + so), admin)).path("platformOnly").asBoolean());
-        assertEquals("平台收款的订单只能原路退回", fail(call(json(post(REFUND), write(refund(so, "50", 3))), admin)).path("message").asText());
-        assertEquals("平台收款的订单只能原路退回", fail(call(json(post(REFUND), write(refund(so, "50", 2))), admin)).path("message").asText());
+        assertTrue(ok(call(get(REFUND + "/refundable/" + so), admin)).path("hasPlatformReceipt").asBoolean());
+        assertEquals("平台收款的订单不能用银行汇款退款", fail(call(json(post(REFUND), write(refund(so, "50", 2))), admin)).path("message").asText());
         ok(call(json(post(REFUND), write(refund(so, "50", 1))), admin));
+
+        // 转客户余额（openspec feedback-1223）：金额边界、人民币按到账汇率 7.15 锁定、不生成资金流水
+        for (String bad : new String[] {"0", "0.004", "-1"}) {
+            assertFalse(call(json(post(REFUND), write(refund(so, bad, 3))), admin).path("code").asInt() == 0, bad);
+        }
+        assertEquals("最多还能退 USD 950.00", fail(call(json(post(REFUND), write(refund(so, "950.01", 3))), admin)).path("message").asText());
+        JsonNode tk = ok(call(json(post(REFUND), write(refund(so, "33.335", 3))), admin));
+        money("33.34", tk.path("amount"));
+        money("238.38", tk.path("amountCny"));
+        money("33.34", balances().get(0).path("available"));
+        long id = tk.path("id").asLong();
+        assertEquals(0, jdbc.queryForObject("select count(*) from fin_fund_txn where source_type = 'TK' and source_id = ?", Integer.class, id));
+
+        // 提现提醒：列出这张退款单；用掉一部分后不能再作废，就不提醒
+        JsonNode remind = platformRefunds();
+        assertEquals(1, remind.size());
+        assertEquals(tk.path("refundNo").asText(), remind.get(0).path("refundNo").asText());
+        assertEquals(so, remind.get(0).path("soId").asLong());
+        money("33.34", remind.get(0).path("amount"));
+        JsonNode out = ok(call(json(post(CREDIT + "/withdraw"), write(withdraw("10", "71"))), admin));
+        assertEquals(0, platformRefunds().size());
+        ok(call(json(post(REFUND + "/" + out.path("id").asLong() + "/void"), "{\"reason\":\"客户改要平台退款\"}"), admin));
+        assertEquals(1, platformRefunds().size(), "提现作废后余额恢复，又可以作废退款单");
+
+        // 作废转余额的退款单，再原路退回
+        ok(call(json(post(REFUND + "/" + id + "/void"), "{\"reason\":\"客户要退现金\"}"), admin));
+        money("0", balances().get(0).path("available"));
+        assertEquals(0, platformRefunds().size());
+        ok(call(json(post(REFUND), write(refund(so, "33.34", 1))), admin));
+    }
+
+    @Test
+    void platformRefundReminder_ignoresOfflineReceipts() throws Exception {
+        long pi = pi(null, null);
+        confirmReceipt(pi, "1000", null, false, admin);
+        ok(call(json(post(REFUND), write(refund(convert(pi), "50", 3))), admin));
+        money("50", balances().get(0).path("available"));
+        assertEquals(0, platformRefunds().size());
+    }
+
+    private JsonNode platformRefunds() throws Exception {
+        JsonNode acc = balances().get(0);
+        var req = get(CREDIT + "/platform-refunds").param("customerId", String.valueOf(customer)).param("currencyCode", "USD");
+        if (acc.path("businessUnitId").isNumber()) {
+            req.param("businessUnitId", acc.path("businessUnitId").asText());
+        }
+        return ok(call(req, admin));
     }
 
     @Test
