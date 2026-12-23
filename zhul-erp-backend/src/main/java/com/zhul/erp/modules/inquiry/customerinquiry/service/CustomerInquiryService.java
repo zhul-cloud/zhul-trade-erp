@@ -60,6 +60,24 @@ public interface CustomerInquiryService {
 
     void confirm(Long id, ConfirmRequest req);
 
+    /** 本公司的自动确认小时数，0 为关闭 */
+    int autoConfirmHours();
+
+    /** 改自动确认小时数；改为 0 时，还在等待的询盘都不再自动确认 */
+    void setAutoConfirmHours(int hours);
+
+    /** 正在修改时把自动确认时间推到至少 15 分钟之后，返回新的时间；没有计划自动确认时返回空 */
+    java.time.LocalDateTime deferAutoConfirm(Long id);
+
+    /** 后台任务用：到时的询盘按确认页的默认内容确认；不满足条件的改为提醒负责人 */
+    void autoConfirm(Long id);
+
+    /** 后台任务用：不再自动确认，给负责人发待办 */
+    void remindUnconfirmed(Long id, String reason);
+
+    /** 后台任务用：出错时推后 10 分钟再试 */
+    void postponeAutoConfirm(Long id);
+
     /** 追加型号：询价中、可报价、已报价的询盘单，AI 解析或手动录入（spec inquiry/inquiry-intake「追加型号」） */
     AppendVO startAppend(Long id, AppendRequest req);
 

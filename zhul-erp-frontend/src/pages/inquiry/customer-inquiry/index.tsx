@@ -63,6 +63,7 @@ import {
   inquiryApi,
   readBizError,
 } from '../shared/service';
+import { useAutoConfirmSetting } from './AutoConfirm';
 import { ModelCell, ModelsModal, TagList } from './ModelCells';
 import NewInquiryModal from './NewInquiryModal';
 
@@ -212,6 +213,7 @@ const CustomerInquiryPage: React.FC = () => {
   const [presetContent, setPresetContent] = useState<string>();
   const [busyId, setBusyId] = useState<number>();
   const [viewing, setViewing] = useState<CustomerInquiry>();
+  const autoConfirm = useAutoConfirmSetting();
   const canQuote = !!(useAccess() as Record<string, boolean>).quotationList;
   /**
    * 可报价的行直接「去报价」，按整张询盘建报价单（UI-139 第 6 批 C9）。只在「可报价」时出现，相当于详情页「型号都已回价」那一支；
@@ -745,6 +747,7 @@ const CustomerInquiryPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        summary={[autoConfirm]}
         extra={
           <>
             <ListScopeSwitch scope={scope} onSwitch={onScopeSwitch} />

@@ -131,6 +131,9 @@ class QuoteReviewContractTest extends InquiryContractSupport {
         JsonNode detail = ok(call(get(MY + "/" + task), wang));
         assertTrue(detail.path("reviewRequired").asBoolean(), "兼职采购的录入页不显示推荐列");
         assertEquals(1, detail.path("items").get(0).path("reviewStatus").asInt(), "兼职看到自己的待审核记录");
+        assertFalse(detail.path("items").get(0).path("photoEditable").asBoolean());
+        assertEquals("型号回价后才能上传实物图", call(json(post(MY + "/" + task + "/items/" + a + "/photos"), "{\"attachmentIds\":[1]}"), wang)
+                .path("message").asText(), "待审核时不能传实物图");
         assertEquals(2, detail.path("items").get(0).path("quotes").size());
 
         // 工作台：从询价中移到待审核

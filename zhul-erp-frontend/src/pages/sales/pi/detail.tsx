@@ -165,11 +165,11 @@ import {
   readBizError,
   type SavePi,
 } from '../service';
+import { AddItemsModal } from './AddItemsModal';
 import BargainDrawer from './BargainDrawer';
 import CreditInfo from './CreditInfo';
 import { calcPiLine, calcPiTotals } from './calc';
 import {
-  AddItemsModal,
   ConfirmReceiptModal,
   ExportModal,
   PartyModal,

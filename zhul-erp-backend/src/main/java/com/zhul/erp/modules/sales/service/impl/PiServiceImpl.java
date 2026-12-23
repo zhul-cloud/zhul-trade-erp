@@ -2,6 +2,7 @@ package com.zhul.erp.modules.sales.service.impl;
 
 import com.zhul.erp.common.result.DocRefVO;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.common.exception.BizException;
@@ -16,6 +17,7 @@ import com.zhul.erp.modules.inquiry.support.DocModels;
 import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.masterdata.repository.CustomerMapper;
 import com.zhul.erp.modules.product.entity.ProductCustomsDO;
+import com.zhul.erp.modules.product.support.LikeUtils;
 import com.zhul.erp.modules.quotation.constants.QuotationConstants;
 import com.zhul.erp.modules.quotation.entity.QuotationDO;
 import com.zhul.erp.modules.quotation.entity.QuotationFeeDO;
@@ -205,6 +207,28 @@ public class PiServiceImpl implements PiService {
             w.in(QuotationDO::getId, ids);
         }
         return toCandidates(quotationMapper.selectList(w));
+    }
+
+    @Override
+    public PageResult<PiCandidateQuotationVO> candidateQuotationPage(Long customerId, String currencyCode, String keyword,
+                                                                     Integer page, Integer pageSize) {
+        int size = pageSize == null || pageSize <= 0 ? 10 : Math.min(pageSize, 50);
+        // 能开 PI 的行：当前版本里有售价的（与 toCandidates 显示的一致）；一行都没有的报价单不列出
+        String lines = "SELECT qi.quotation_id FROM quotation_item qi WHERE qi.tenant_id = {0} AND qi.is_current = 1"
+                + " AND qi.unit_price > 0 AND qi.deleted_at IS NULL";
+        LambdaQueryWrapper<QuotationDO> w = scopedQuotations()
+                .eq(QuotationDO::getCustomerId, customerId)
+                .eq(QuotationDO::getCurrencyCode, currencyCode)
+                .apply("id IN (" + lines + ")", PiStore.tenantId())
+                .orderByDesc(QuotationDO::getSentAt)
+                .orderByDesc(QuotationDO::getId);
+        if (StringUtils.hasText(keyword)) {
+            String kw = LikeUtils.escape(keyword.trim());
+            w.and(x -> x.like(QuotationDO::getQuotationNo, kw)
+                    .or().apply("id IN (" + lines + " AND qi.model LIKE CONCAT('%', {1}, '%'))", PiStore.tenantId(), kw));
+        }
+        Page<QuotationDO> rows = quotationMapper.selectPage(new Page<>(Math.max(1, page == null ? 1 : page), size), w);
+        return PageResult.of(rows.getTotal(), toCandidates(rows.getRecords()));
     }
 
     /** 当前版本里有这个型号（能开 PI 的行）的报价单 ID */

@@ -47,11 +47,29 @@ public class SourcingSettings {
         return "true".equalsIgnoreCase(value(tenantId, InquiryConstants.CONFIG_AUTO_ASSIGN));
     }
 
-    /** 写自动分配开关：平台账号改模板；租户第一次改时复制模板生成租户自己的设置 */
     public void setAutoAssign(int tenantId, boolean enabled) {
-        String value = String.valueOf(enabled);
+        save(tenantId, InquiryConstants.CONFIG_AUTO_ASSIGN, String.valueOf(enabled), "询价任务自动分配", "BOOLEAN", "开启后新任务按分配规则自动分配");
+    }
+
+    /** AI 解析完成后多少小时自动确认询盘；0 为关闭，没有设置或填错时按关闭处理，超过上限按上限 */
+    public int autoConfirmHours(int tenantId) {
+        String v = value(tenantId, InquiryConstants.CONFIG_AUTO_CONFIRM_HOURS);
+        try {
+            return StringUtils.hasText(v) ? Math.min(Math.max(0, Integer.parseInt(v.trim())), InquiryConstants.MAX_AUTO_CONFIRM_HOURS) : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    public void setAutoConfirmHours(int tenantId, int hours) {
+        save(tenantId, InquiryConstants.CONFIG_AUTO_CONFIRM_HOURS, String.valueOf(hours), "询盘自动确认时长（小时）", "INTEGER",
+                "AI 解析完成后多久还没确认就自动确认，0–72 的整数，0 为关闭；有待核实型号或没解析出的内容时只提醒负责人");
+    }
+
+    /** 写设置：平台账号改模板；租户第一次改时生成租户自己的设置 */
+    private void save(int tenantId, String key, String value, String name, String type, String remark) {
         SysConfigDO own = sysConfigMapper.selectOne(new LambdaQueryWrapper<SysConfigDO>()
-                .eq(SysConfigDO::getConfigKey, InquiryConstants.CONFIG_AUTO_ASSIGN)
+                .eq(SysConfigDO::getConfigKey, key)
                 .eq(SysConfigDO::getTenantId, tenantId)
                 .isNull(SysConfigDO::getDeletedAt)
                 .last("LIMIT 1"));
@@ -62,14 +80,14 @@ public class SourcingSettings {
         }
         SysConfigDO row = new SysConfigDO();
         row.setTenantId(tenantId);
-        row.setConfigKey(InquiryConstants.CONFIG_AUTO_ASSIGN);
-        row.setConfigName("询价任务自动分配");
+        row.setConfigKey(key);
+        row.setConfigName(name);
         row.setConfigValue(value);
-        row.setConfigType("BOOLEAN");
+        row.setConfigType(type);
         row.setIsBuiltin(1);
         row.setIsEncrypted(0);
         row.setConfigGroup("inquiry");
-        row.setRemark("开启后新任务按分配规则自动分配");
+        row.setRemark(remark);
         sysConfigMapper.insert(row);
     }
 

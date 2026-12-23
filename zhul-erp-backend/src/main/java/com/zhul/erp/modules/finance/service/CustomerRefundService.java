@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
  * 客户退款单（spec finance/customer-refund），分两类：
  * <ul>
  *   <li>售后退款：关联销售订单，冲减订单收入；去向为原路退回平台、银行汇款或转客户余额（转余额时同一事务内生成余额转入）。
- *       可退金额 = min(已到账, 合计 − 代收款) − 有效售后退款，即不含多收与代收；有平台收款的订单只能原路退回。
+ *       可退金额 = min(已到账, 合计 − 代收款) − 有效售后退款，即不含多收与代收；有平台收款的订单不能银行汇款，可以原路退回或转客户余额。
  *       转客户余额的人民币 = 退款金额 × 现金收款加权到账汇率，HALF_UP 两位并锁定；</li>
  *   <li>余额提现：把客户余额转给客户，不挂订单、不影响利润，由余额管理与多收处理生成（见 CustomerCreditService）。</li>
  * </ul>
@@ -186,6 +186,13 @@ public class CustomerRefundService {
         return PageResult.of(page.getTotal(), out);
     }
 
+    /** 退款去向校验（登记退款、提出申请、退货生成申请共用）：有平台收款时钱不能走银行退出，可以原路退回或转客户余额 */
+    static void requireMethodAllowed(boolean hasPlatformReceipt, int method) {
+        if (hasPlatformReceipt && method == FinanceConstants.REFUND_BANK) {
+            throw new BizException("平台收款的订单不能用银行汇款退款");
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public RefundVO create(SaveRefundRequest req) {
         return create(req, null);
@@ -209,9 +216,7 @@ public class CustomerRefundService {
             throw new BizException("退款去向不正确");
         }
         ReceiptPosition.Position pos = receiptPosition.ofOrder(o);
-        if (pos.hasOnline() && method != FinanceConstants.REFUND_PLATFORM) {
-            throw new BizException("平台收款的订单只能原路退回");
-        }
+        requireMethodAllowed(pos.hasOnline(), method);
         boolean toCredit = method == FinanceConstants.REFUND_TO_CREDIT;
         if (!toCredit && (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty())) {
             throw new BizException("请上传退款凭证");
@@ -296,6 +301,12 @@ public class CustomerRefundService {
     public void bindCreditEntry(CustomerRefundDO f, Long entryId) {
         f.setCreditEntryId(entryId);
         refundMapper.updateById(f);
+    }
+
+    /** 退款单本身能不能作废：有效、不是迁移数据、退款日期所在月份没结账（余额是否已被使用由调用方判断） */
+    public boolean voidable(CustomerRefundDO f) {
+        return f.getDeletedAt() == null && f.getStatus() != FinanceConstants.RECORD_VOID
+                && !Objects.equals(f.getMigrated(), 1) && !periods.closed(com.zhul.erp.modules.inventory.service.InventoryPeriods.month(f.getRefundDate()));
     }
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
@@ -643,7 +654,7 @@ public class CustomerRefundService {
         vo.setRefundable(goodsReceived.subtract(refunded).max(BigDecimal.ZERO));
         vo.setAverageRate(average);
         vo.setCreditRate(pos.cashRate());
-        vo.setPlatformOnly(pos.hasOnline());
+        vo.setHasPlatformReceipt(pos.hasOnline());
         return vo;
     }
 

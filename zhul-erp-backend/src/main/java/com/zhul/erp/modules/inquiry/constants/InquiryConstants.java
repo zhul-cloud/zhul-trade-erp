@@ -173,6 +173,9 @@ public final class InquiryConstants {
     public static final String CONFIG_TIMEOUT_HOURS = "inquiry.sourcing.timeout-hours";
     public static final String CONFIG_URGENT_TIMEOUT_HOURS = "inquiry.sourcing.urgent-timeout-hours";
     public static final String CONFIG_AUTO_ASSIGN = "inquiry.sourcing.auto-assign";
+    /** AI 解析完成后多少小时自动确认询盘，0 为关闭 */
+    public static final String CONFIG_AUTO_CONFIRM_HOURS = "inquiry.confirm.auto-hours";
+    public static final int MAX_AUTO_CONFIRM_HOURS = 72;
     public static final String CONFIG_SALES_WINDOW = "inquiry.sourcing.sales-window-minutes";
     public static final String CONFIG_SALES_WINDOW_URGENT = "inquiry.sourcing.sales-window-urgent-minutes";
 

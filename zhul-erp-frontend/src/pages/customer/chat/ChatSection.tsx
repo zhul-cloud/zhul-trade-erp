@@ -453,6 +453,8 @@ const ChatSection: React.FC<{
             tabIndex={0}
             style={{
               display: 'grid',
+              // 不写列宽时，单行省略的长引用会把整列撑宽
+              gridTemplateColumns: 'minmax(0, 1fr)',
               gap: 12,
               maxHeight: LIST_HEIGHT,
               overflow: 'auto',

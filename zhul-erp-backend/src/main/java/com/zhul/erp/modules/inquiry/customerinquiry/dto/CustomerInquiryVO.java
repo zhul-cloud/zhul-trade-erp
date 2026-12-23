@@ -53,4 +53,7 @@ public class CustomerInquiryVO {
     private String updateBy;
     /** 历史迁移的单据（只读） */
     private Boolean migrated;
+    /** 是否由系统到时自动确认，以及确认时间 */
+    private Boolean autoConfirmed;
+    private java.time.LocalDateTime autoConfirmedAt;
 }

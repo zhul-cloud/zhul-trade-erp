@@ -186,7 +186,7 @@ const ShipmentDrawer: React.FC<{
           quantity: lines[l.poItemId]?.quantity ?? 0,
         })),
         attachmentIds: files.map((f) => f.id),
-        attachmentModels: attachmentModels(files, tags),
+        attachmentModels: attachmentModels(files, tags, picked),
       };
       const d = shipmentId
         ? await shipmentApi.update(shipmentId, body)

@@ -63,6 +63,7 @@ import {
   type PriceMatch,
   readBizError,
 } from '../shared/service';
+import { AutoConfirmNotice, useDeferAutoConfirm } from './AutoConfirm';
 import { UnparsedAlert } from './ParseProgress';
 
 interface Row extends DraftRow {
@@ -106,6 +107,12 @@ const writeSaved = (id: number | string, rows: Row[] | null) => {
   }
 };
 const nextKey = () => `r${++seq}`;
+
+/** 行里由人填写的内容，用来判断有没有修改：不含行号、分组、匹配结果这些页面自己算的 */
+const contentOf = (rows: Row[]) =>
+  JSON.stringify(
+    rows.map(({ key, matching, groupKey, match, ...content }) => content),
+  );
 
 const emptyRow = (): Row => ({
   key: nextKey(),
@@ -185,6 +192,9 @@ const ConfirmPage: React.FC = () => {
   const [groupPages, setGroupPages] = useState<Record<string, number>>({});
   const lastGroupOf = useRef<Map<string, string> | null>(null);
   const lastLookup = useRef<Record<string, string>>({});
+  /** 解析结果原样的行；内容不同就是有没提交的修改（恢复上次改过的也算，只打开、只点进格子不算） */
+  const [origin, setOrigin] = useState('');
+  const box = useRef<HTMLDivElement>(null);
   const toggleExpanded = (key: string) =>
     setExpanded((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
@@ -208,6 +218,7 @@ const ConfirmPage: React.FC = () => {
       // 离开页面前填过的内容（存在本次浏览器会话里）优先恢复
       const saved = readSaved(store);
       const start = saved?.length ? saved : init.length ? init : [emptyRow()];
+      setOrigin(contentOf(init.length ? init : [emptyRow()]));
       setRows(start);
       for (const r of start)
         lastLookup.current[r.key] = `${r.brand}|${r.confirmedModel}`;
@@ -320,6 +331,26 @@ const ConfirmPage: React.FC = () => {
     if (draft && rows.some((r) => r.brand || r.confirmedModel))
       writeSaved(store, rows);
   }, [rows]);
+
+  useDeferAutoConfirm({
+    inquiryId,
+    at: appendId ? null : draft?.autoConfirmAt,
+    dirty: !loading && !!draft?.autoConfirmAt && contentOf(rows) !== origin,
+    rows,
+    box,
+    onDeferred: async (at) => {
+      if (at) {
+        setDraft((d) => (d ? { ...d, autoConfirmAt: at } : d));
+        return;
+      }
+      // 没有计划了：可能刚被自动确认，也可能是关掉了设置
+      const { inquiry } = await inquiryApi.detail(inquiryId);
+      setDraft((d) => (d ? { ...d, inquiry, autoConfirmAt: null } : d));
+      if (!EDITABLE.includes(inquiry.status)) {
+        message.info('这条询盘刚刚已经确认，本页的修改没有保存');
+      }
+    },
+  });
 
   const patch = (key: string, p: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...p } : r)));
@@ -971,7 +1002,7 @@ const ConfirmPage: React.FC = () => {
       },
     });
   return (
-    <div>
+    <div ref={box}>
       <PageHeader
         title={
           appendId
@@ -1028,6 +1059,10 @@ const ConfirmPage: React.FC = () => {
             </Button>
           </>
         }
+      />
+      <AutoConfirmNotice
+        at={appendId ? null : draft.autoConfirmAt}
+        block={draft.autoConfirmBlock}
       />
       {plates.length > 0 && (
         <Card style={{ padding: 16, marginBottom: 16 }}>

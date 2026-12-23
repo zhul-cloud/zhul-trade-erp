@@ -86,6 +86,16 @@ export interface ReconRow {
   closing: Pair;
 }
 
+/** 平台收款订单转入余额、还能作废的售后退款单 */
+export interface PlatformRefund {
+  refundId: number;
+  refundNo: string;
+  soId: number;
+  soNo: string;
+  currencyCode: string;
+  amount: number;
+}
+
 export interface Recon {
   month: string;
   currencyCode: string;
@@ -237,6 +247,17 @@ export const creditApi = {
     reason: string;
     attachmentIds: number[];
   }) => post<CreditEntry[]>(`${BASE}/adjust`, body),
+  /** 余额里来自平台收款、还能作废的退款单 */
+  platformRefunds: (
+    customerId: number,
+    currencyCode: string,
+    businessUnitId?: number,
+  ) =>
+    get<PlatformRefund[]>(`${BASE}/platform-refunds`, {
+      customerId,
+      currencyCode,
+      businessUnitId,
+    }),
   withdraw: (body: WithdrawBody) => post<Refund>(`${BASE}/withdraw`, body),
   overpaid: () => get<Overpaid[]>(`${BASE}/overpaid`),
   processOverpaid: (

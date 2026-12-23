@@ -69,6 +69,8 @@ public class AttachmentService {
     public static final String CREDIT = "CREDIT";
     /** 询价回价的截图、报价单（图片或 PDF），挂在回价上，修改回价时搬到新版本 */
     public static final String SOURCING_QUOTE = "SOURCING_QUOTE";
+    /** 采购给已回价型号补传的实物图，挂在询盘型号上，与回价分开（openspec feedback-1223-flow） */
+    public static final String SOURCING_PHOTO = "SOURCING_PHOTO";
     /** 验收入库的不良品照片（素材库「到货异常」） */
     public static final String RECEIPT_DEFECT = "RECEIPT_DEFECT";
     /** 打包出库的打包照片（素材库「打包发货」） */
@@ -125,7 +127,8 @@ public class AttachmentService {
     public static final Map<String, Integer> MAX_PER_OWNER = Map.ofEntries(Map.entry(SHIPMENT, 20), Map.entry(RECEIPT, 20),
             Map.entry(SHOOT, 30), Map.entry(LOGISTICS, 10), Map.entry(PAYMENT, 10), Map.entry(COURIER_PROOF, 10),
             Map.entry(RETURN_PROOF, 10), Map.entry(EXPENSE, 10), Map.entry(REIMBURSE, 10), Map.entry(PO_INVOICE, 10),
-            Map.entry(REFUND, 10), Map.entry(OTHER_INCOME, 10), Map.entry(CREDIT, 10), Map.entry(SOURCING_QUOTE, 5), Map.entry(RECEIPT_DEFECT, 20),
+            Map.entry(REFUND, 10), Map.entry(OTHER_INCOME, 10), Map.entry(CREDIT, 10), Map.entry(SOURCING_QUOTE, 5), Map.entry(SOURCING_PHOTO, 20),
+            Map.entry(RECEIPT_DEFECT, 20),
             Map.entry(PACKING, 100), Map.entry(NETWORK, 1), Map.entry(CUSTOMER_DOC, 2), Map.entry(SALES_ORDER, 10),
             Map.entry(AFTER_SALES, 20), Map.entry(AFTER_SALES_LOG, 10), Map.entry(SALES_RETURN, 20),
             Map.entry(RETURN_RECEIPT, 20), Map.entry(PURCHASE_RETURN, 20), Map.entry(REFUND_REQUEST, 20),
@@ -134,7 +137,7 @@ public class AttachmentService {
             Map.entry(COST_ADJUST, 20), Map.entry(FUND_TRANSFER, 20), Map.entry(FUND_RECONCILE, 5),
             Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20), Map.entry(CHAT_UPLOAD, 20));
     /** 只收图片的归属类型（不传视频） */
-    private static final Set<String> IMAGE_ONLY_TYPES = Set.of(RECEIPT_DEFECT, PACKING, NETWORK);
+    private static final Set<String> IMAGE_ONLY_TYPES = Set.of(RECEIPT_DEFECT, PACKING, NETWORK, SOURCING_PHOTO);
     public static final int IMAGE = 1;
     public static final int VIDEO = 2;
     public static final int FILE = 3;
@@ -156,7 +159,8 @@ public class AttachmentService {
             Map.entry(RETURN_PROOF, StorageArea.FINANCE), Map.entry(EXPENSE, StorageArea.FINANCE),
             Map.entry(REIMBURSE, StorageArea.FINANCE), Map.entry(REFUND, StorageArea.FINANCE),
             Map.entry(OTHER_INCOME, StorageArea.FINANCE), Map.entry(CREDIT, StorageArea.FINANCE), Map.entry(PO_INVOICE, StorageArea.PURCHASE),
-            Map.entry(SOURCING_QUOTE, StorageArea.SOURCING), Map.entry(RECEIPT_DEFECT, StorageArea.RECEIPT),
+            Map.entry(SOURCING_QUOTE, StorageArea.SOURCING), Map.entry(SOURCING_PHOTO, StorageArea.SOURCING),
+            Map.entry(RECEIPT_DEFECT, StorageArea.RECEIPT),
             Map.entry(PACKING, StorageArea.PACKING), Map.entry(NETWORK, StorageArea.MEDIA),
             Map.entry(SALES_ORDER, StorageArea.SALES), Map.entry(AFTER_SALES, StorageArea.SALES),
             Map.entry(AFTER_SALES_LOG, StorageArea.SALES), Map.entry(SALES_RETURN, StorageArea.SALES),
@@ -341,6 +345,12 @@ public class AttachmentService {
 
     /** 把上传好的附件挂到单据上（还没挂的或已挂在这张单据上的），校验数量上限 */
     public void attach(String ownerType, Long ownerId, Collection<Long> ids) {
+        int max = MAX_PER_OWNER.getOrDefault(ownerType, 20);
+        attach(ownerType, ownerId, ids, max, "每张单据最多 " + max + " 个附件");
+    }
+
+    /** 上限随单据内容变化的（如验收照片按型号数）由调用方算好传入；overMessage 为超出时的提示 */
+    public void attach(String ownerType, Long ownerId, Collection<Long> ids, int max, String overMessage) {
         if (ids == null || ids.isEmpty()) {
             return;
         }
@@ -362,10 +372,8 @@ public class AttachmentService {
                 .set(BizAttachmentDO::getOwnerId, ownerId)
                 .in(BizAttachmentDO::getId, keys)
                 .eq(BizAttachmentDO::getOwnerId, 0L));
-        long count = mapper.selectCount(owned(ownerType, List.of(ownerId)));
-        int max = MAX_PER_OWNER.getOrDefault(ownerType, 20);
-        if (count > max) {
-            throw new BizException("每张单据最多 " + max + " 个附件");
+        if (mapper.selectCount(owned(ownerType, List.of(ownerId))) > max) {
+            throw new BizException(overMessage);
         }
     }
 
@@ -585,8 +593,10 @@ public class AttachmentService {
                         .orderByAsc(BizAttachmentModelDO::getId)).stream()
                 .collect(Collectors.groupingBy(BizAttachmentModelDO::getAttachmentId,
                         Collectors.mapping(t -> new ModelTagVO(t.getBrand(), t.getModel()), Collectors.toList())));
+        Long me = currentUser.resolve();
         return rows.stream().map(a -> {
             AttachmentVO vo = new AttachmentVO();
+            vo.setMine(me != null && Objects.equals(a.getUploadedBy(), me));
             vo.setId(a.getId());
             vo.setKind(a.getKind());
             vo.setFileName(a.getFileName());

@@ -109,7 +109,7 @@ it('确认退货退款：每行默认 数量 × 成交单价，可改小，按�
     soId: 3,
     currencyCode: 'USD',
     available: 500,
-    platformOnly: false,
+    hasPlatformReceipt: false,
   });
   (salesReturnApi.confirm as jest.Mock).mockResolvedValue({
     receipt: { no: 'RR20261111001' },
@@ -145,7 +145,9 @@ it('确认退货退款：每行默认 数量 × 成交单价，可改小，按�
   ).toBe('18.50');
   fireEvent.change(first, { target: { value: '150' } });
   fireEvent.blur(first);
-  fireEvent.click(screen.getByRole('button', { name: '确认退货' }));
+  const ok = screen.getByRole('button', { name: '确认退货' });
+  await waitFor(() => expect((ok as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(ok);
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(salesReturnApi.confirm).toHaveBeenCalledWith(
     21,
@@ -155,5 +157,48 @@ it('确认退货退款：每行默认 数量 × 成交单价，可改小，按�
         { returnItemId: 32, amount: 18.5 },
       ],
     }),
+  );
+});
+
+/** openspec feedback-1223：平台收款默认原路退回；可退信息没加载出来不能确认 */
+it('确认退货退款：加载失败不能提交，重试后平台收款默认原路退回', async () => {
+  (refundRequestApi.refundable as jest.Mock)
+    .mockRejectedValueOnce(new Error('网络超时'))
+    .mockResolvedValueOnce({
+      soId: 3,
+      currencyCode: 'USD',
+      available: 500,
+      hasPlatformReceipt: true,
+    });
+  (salesReturnApi.confirm as jest.Mock).mockResolvedValue({ refunds: [] });
+  const onDone = jest.fn();
+  render(
+    React.createElement(
+      App,
+      null,
+      React.createElement(ConfirmReturnModal, {
+        data: {
+          id: 22,
+          returnNo: 'TH20261111002',
+          handling: 2,
+          soId: 3,
+          currencyCode: 'USD',
+          items: [{ id: 31, model: '6ES7214', quantity: 1, unitPrice: 100 }],
+        } as never,
+        onClose: () => undefined,
+        onDone,
+      }),
+    ),
+  );
+  expect(await screen.findByText(/可退金额没能加载/)).toBeTruthy();
+  const ok = screen.getByRole('button', { name: '确认退货' });
+  expect((ok as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: /重\s?试/ }));
+  await waitFor(() => expect((ok as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(ok);
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(salesReturnApi.confirm).toHaveBeenCalledWith(
+    22,
+    expect.objectContaining({ method: 1 }),
   );
 });

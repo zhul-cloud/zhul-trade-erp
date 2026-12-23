@@ -79,6 +79,7 @@ import {
   searchLinks,
 } from '../shared/constants';
 import ImportModal from '../shared/ImportModal';
+import { ItemPhotos } from '../shared/ItemPhotos';
 import {
   type ItemQuotes,
   type MyQuote,
@@ -1225,18 +1226,20 @@ const MyTasksPage: React.FC = () => {
                 {reviewingView
                   ? `${detail.task.itemCount} 个型号都已提交 · 待审核 ${detail.task.pendingReviewCount ?? 0} · 全部通过后进入已回价`
                   : `已填 ${detail.task.filledCount}/${detail.task.itemCount}`}
-                {reviewingView
+                {reviewingView || !editable
                   ? ''
-                  : !editable
-                    ? ' · 回价只能查看：询盘已取消，或型号都已报给客户'
-                    : review
-                      ? ' · 可以部分提交，提交的型号进入待审核，采购负责人审核通过后业务员才能看到；审核通过后仍可修改，修改后重新审核'
-                      : ' · 可以部分提交，已提交的型号会立刻计入回价；型号报给客户前都可以修改，修改会留痕'}
+                  : review
+                    ? ' · 可以部分提交，提交的型号进入待审核，采购负责人审核通过后业务员才能看到；审核通过后仍可修改，修改后重新审核'
+                    : ' · 可以部分提交，已提交的型号会立刻计入回价；型号报给客户前都可以修改，修改会留痕'}
               </div>
             </Card>
 
             {!editable && (
-              <Callout>回价只能查看：询盘已取消，或型号都已报给客户</Callout>
+              <Callout>
+                回价只能查看：询盘已取消，或型号都已报给客户
+                {detail.items.some((i) => i.photoEditable) &&
+                  '；实物图仍可上传'}
+              </Callout>
             )}
             {detail.task.returnReasonLabel &&
               detail.items.some((i) => i.quoteStatus === 1) && (
@@ -2169,6 +2172,27 @@ const MyTasksPage: React.FC = () => {
                         )}
                     </div>
                   )}
+                  <ItemPhotos
+                    taskId={detail.task.id}
+                    itemId={it.id}
+                    model={it.model}
+                    photos={it.photos ?? []}
+                    editable={it.photoEditable}
+                    onChange={(update) =>
+                      setDetail((d) =>
+                        d
+                          ? {
+                              ...d,
+                              items: d.items.map((x) =>
+                                x.id === it.id
+                                  ? { ...x, photos: update(x.photos ?? []) }
+                                  : x,
+                              ),
+                            }
+                          : d,
+                      )
+                    }
+                  />
                 </Card>
               );
             })}

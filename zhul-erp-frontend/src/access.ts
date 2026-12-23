@@ -49,6 +49,7 @@ export default function access(initialState: {
     'inquiry:supplier:view': can('inquiry:supplier:view'),
     'inquiry:quote:review': can('inquiry:quote:review'),
     'inquiry:customer:delete': can('inquiry:customer:delete'),
+    'inquiry:customer:auto-confirm': can('inquiry:customer:auto-confirm'),
     // 报价中心
     quotationMenu: any('/quotation/quotations', '/quotation/pricing'),
     quotationList: can('/quotation/quotations'),

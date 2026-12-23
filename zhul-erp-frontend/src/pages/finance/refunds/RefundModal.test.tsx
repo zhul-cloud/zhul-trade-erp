@@ -81,7 +81,7 @@ const info = (
   refundable: 100,
   averageRate: rate,
   creditRate: rate,
-  platformOnly: false,
+  hasPlatformReceipt: false,
 });
 
 const request = (id: number, soId: number, currencyCode: string): any => ({
@@ -184,4 +184,72 @@ it('上一张申请的请求迟到失败，不提示错误', async () => {
   expect(await screen.findByText(/SO-B/)).toBeTruthy();
   await act(async () => a.reject(new Error('链接已过期')));
   expect(screen.queryByText('链接已过期')).toBeNull();
+});
+
+/** openspec feedback-1223：平台收款可以转客户余额，只有银行汇款不能选 */
+it('平台收款的订单默认原路退回，只禁用银行汇款，转余额时提醒先核对平台', async () => {
+  refundable.mockResolvedValue({
+    ...info(301, 'SO-P', 'USD', 7.1),
+    hasPlatformReceipt: true,
+  });
+  render(
+    h(
+      App,
+      null,
+      h(RefundModal, {
+        soId: 301,
+        open: true,
+        onClose: () => {},
+        onDone: () => {},
+      }),
+    ),
+  );
+  const bank = await screen.findByRole('button', { name: /银行汇款/ });
+  await waitFor(() => expect((bank as HTMLButtonElement).disabled).toBe(true));
+  expect(bank.textContent).toContain('平台收款的订单不能用');
+  expect(
+    screen
+      .getByRole('button', { name: /原路退回平台/ })
+      .getAttribute('aria-pressed'),
+  ).toBe('true');
+  expect(screen.queryByText(/先确认平台上没有进行中的退款/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /转客户余额/ }));
+  expect(screen.getByText(/先确认平台上没有进行中的退款/)).toBeTruthy();
+});
+
+it('可退金额没加载出来不能提交，重试后保留已填的内容', async () => {
+  refundable
+    .mockRejectedValueOnce(new Error('网络超时'))
+    .mockResolvedValueOnce(info(302, 'SO-R', 'USD', 7.1));
+  render(
+    h(
+      App,
+      null,
+      h(RefundModal, {
+        soId: 302,
+        open: true,
+        onClose: () => {},
+        onDone: () => {},
+      }),
+    ),
+  );
+  expect(await screen.findByText(/可退金额没能加载：网络超时/)).toBeTruthy();
+  const ok = screen.getByRole('button', { name: /^退\s?款$/ });
+  expect((ok as HTMLButtonElement).disabled).toBe(true);
+  const amount = screen.getByRole('spinbutton', { name: '退款金额' });
+  fireEvent.change(amount, { target: { value: '20' } });
+  fireEvent.click(screen.getByRole('button', { name: /重\s?试/ }));
+  await waitFor(() => expect((ok as HTMLButtonElement).disabled).toBe(false));
+  expect((amount as HTMLInputElement).value).toContain('20');
+  expect(screen.queryByText(/没能加载/)).toBeNull();
+});
+
+it('申请银行汇款之后又登记了平台收款：执行时改为原路退回', async () => {
+  refundable.mockResolvedValue({
+    ...info(303, 'SO-Q', 'USD', 7.1),
+    hasPlatformReceipt: true,
+  });
+  render(view(request(3, 303, 'USD'), true));
+  const back = await screen.findByRole('button', { name: /原路退回平台/ });
+  await waitFor(() => expect(back.getAttribute('aria-pressed')).toBe('true'));
 });

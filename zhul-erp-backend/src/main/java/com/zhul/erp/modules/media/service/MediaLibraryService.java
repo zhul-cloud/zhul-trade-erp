@@ -16,6 +16,8 @@ import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryAttach
 import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO;
 import com.zhul.erp.modules.inquiry.customerinquiry.repository.CustomerInquiryAttachmentMapper;
 import com.zhul.erp.modules.inquiry.customerinquiry.repository.CustomerInquiryMapper;
+import com.zhul.erp.modules.inquiry.item.entity.InquiryItemDO;
+import com.zhul.erp.modules.inquiry.item.repository.InquiryItemMapper;
 import com.zhul.erp.modules.inquiry.sourcing.entity.SourcingQuoteDO;
 import com.zhul.erp.modules.inquiry.sourcing.repository.SourcingQuoteMapper;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
@@ -91,6 +93,7 @@ public class MediaLibraryService {
     private final PurchaseReceiptMapper receiptMapper;
     private final OutboundOrderMapper outboundMapper;
     private final SourcingQuoteMapper quoteMapper;
+    private final InquiryItemMapper inquiryItemMapper;
     private final ProductMediaMapper productMediaMapper;
     private final ProductDocumentMapper productDocumentMapper;
     private final MediaProducts products;
@@ -270,11 +273,15 @@ public class MediaLibraryService {
                 .forEach((id, no) -> out.put(AttachmentService.PACKING + "|" + id, no));
         Map<Long, Long> quoteInquiry = load(owners.get(AttachmentService.SOURCING_QUOTE), quoteMapper::selectBatchIds,
                 SourcingQuoteDO::getId, SourcingQuoteDO::getCustomerInquiryId);
+        Map<Long, Long> itemInquiry = load(owners.get(AttachmentService.SOURCING_PHOTO), inquiryItemMapper::selectBatchIds,
+                InquiryItemDO::getId, InquiryItemDO::getCustomerInquiryId);
         List<Long> inquiryIds = new ArrayList<>(quoteInquiry.values());
+        inquiryIds.addAll(itemInquiry.values());
         inq.forEach(a -> inquiryIds.add(a.getCustomerInquiryId()));
         Map<Long, String> codes = load(inquiryIds, inquiryMapper::selectBatchIds, CustomerInquiryDO::getId, CustomerInquiryDO::getInquiryCode);
         codes.forEach((id, code) -> out.put("INQUIRY|" + id, code));
         quoteInquiry.forEach((quoteId, inquiryId) -> out.put(AttachmentService.SOURCING_QUOTE + "|" + quoteId, codes.get(inquiryId)));
+        itemInquiry.forEach((itemId, inquiryId) -> out.put(AttachmentService.SOURCING_PHOTO + "|" + itemId, codes.get(inquiryId)));
         return out;
     }
 
@@ -527,6 +534,7 @@ public class MediaLibraryService {
 
     /** 实拍任务可以引用的类别：官方图片、供方实拍与发货、网络图片、验货、营销实拍、图片素材、打包；客户来图、到货异常、客户反馈不用于营销 */
     private static final Set<Integer> SHOOT_REUSABLE = Set.of(MediaCategory.OFFICIAL_IMAGE.code(), MediaCategory.SUPPLIER_PHOTO.code(),
+            MediaCategory.SOURCING_PHOTO.code(),
             MediaCategory.NETWORK_IMAGE.code(), MediaCategory.SUPPLIER_SHIPMENT.code(), MediaCategory.INSPECTION.code(),
             MediaCategory.MARKETING.code(), MediaCategory.IMAGE_ASSET.code(), MediaCategory.PACKING.code());
 

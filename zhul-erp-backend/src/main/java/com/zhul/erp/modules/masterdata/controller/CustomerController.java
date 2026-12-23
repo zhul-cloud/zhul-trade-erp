@@ -64,10 +64,11 @@ public class CustomerController {
         return Result.ok(customerService.create(req));
     }
 
-    /** 客户选择器（询盘录入等），按数据权限过滤 */
+    /** 客户选择器（询盘录入等），按数据权限过滤；includePool 时把公海客户排在后面，选中后先认领再建单 */
     @GetMapping
-    public Result<List<CustomerVO>> search(@RequestParam(required = false) String keyword) {
-        return Result.ok(customerService.searchInScope(keyword));
+    public Result<List<CustomerVO>> search(@RequestParam(required = false) String keyword,
+                                           @RequestParam(defaultValue = "false") boolean includePool) {
+        return Result.ok(customerService.searchInScope(keyword, includePool));
     }
 
     @GetMapping("/page")

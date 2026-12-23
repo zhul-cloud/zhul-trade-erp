@@ -18,6 +18,11 @@ import dayjs from 'dayjs';
 import { FileText, PencilLine, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import {
+  PoolOptionLabel,
+  poolOf,
+  useClaimCustomer,
+} from '@/components/ClaimCustomer';
 import { MethodCards, RadioDot, WizardSteps } from '@/components/CreateMethod';
 import {
   DICT_SALES_FEE_TYPE,
@@ -39,7 +44,7 @@ import { useCountries } from '@/pages/product/components/useCountries';
 import type { ProductOption } from '@/pages/product/service';
 import { CURRENCIES } from '@/pages/quotation/components';
 import type { Attachment } from '@/pages/warehouse/service';
-import { searchCustomers } from '@/services/zhul/masterdata';
+import { type CustomerItem, searchCustomers } from '@/services/zhul/masterdata';
 import { useDutyUsers, withCurrent } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { choiceCard } from '@/theme/selection';
@@ -483,8 +488,9 @@ export const CreateOrderDrawer: React.FC<{
   const users = useDutyUsers('PURCHASE');
   const [customerId, setCustomerId] = useState<number>();
   const [customerOptions, setCustomerOptions] = useState<
-    { value: number; label: string }[]
+    { value: number; label: string; pool?: CustomerItem }[]
   >([]);
+  const claim = useClaimCustomer();
   const [currency, setCurrency] = useState('USD');
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [due, setDue] = useState<dayjs.Dayjs | null>(null);
@@ -592,20 +598,26 @@ export const CreateOrderDrawer: React.FC<{
     setFees(d.fees.map(toSalesFeeRow));
   }, [open, reorder, edit]);
 
-  const toOptions = (
-    list: {
-      id: number;
-      name: string;
-      displayName?: string;
-      country?: string;
-    }[],
-  ) =>
+  const toOptions = (list: CustomerItem[]) =>
     list.map((c) => ({
+      pool: c.inPool ? c : undefined,
       value: c.id,
       label: [c.displayName || c.name, zhOf(c.country)]
         .filter(Boolean)
         .join(' · '),
     }));
+
+  /** 选了公海客户先认领，没认领成就不改已选的客户 */
+  const chooseCustomer = async (id: number) => {
+    const pool = poolOf(customerOptions.find((o) => o.value === id)?.pool);
+    if (pool) {
+      if (!(await claim(pool))) return;
+      setCustomerOptions((prev) =>
+        prev.map((o) => (o.value === id ? { ...o, pool: undefined } : o)),
+      );
+    }
+    setCustomerId(id);
+  };
 
   const patch = (key: number, v: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...v } : l)));
@@ -743,15 +755,18 @@ export const CreateOrderDrawer: React.FC<{
             showSearch={{
               filterOption: false,
               onSearch: (kw) =>
-                searchCustomers(kw)
+                searchCustomers(kw, true)
                   .then((list) => setCustomerOptions(toOptions(list)))
                   .catch(() => undefined),
             }}
             style={{ width: '100%', marginTop: 6 }}
             placeholder="搜索客户名称"
             value={customerId}
-            onChange={setCustomerId}
+            onChange={chooseCustomer}
             options={customerOptions}
+            optionRender={(o) =>
+              o.data.pool ? <PoolOptionLabel label={o.label} /> : o.label
+            }
             aria-label="客户"
           />
         </div>

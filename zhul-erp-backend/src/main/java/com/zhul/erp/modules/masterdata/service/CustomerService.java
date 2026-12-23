@@ -29,7 +29,7 @@ public interface CustomerService {
     List<CustomerVO> search(String keyword);
 
     /** 客户选择器：按名称 / 中文名 / 简称模糊搜索启用客户，按数据权限过滤 */
-    List<CustomerVO> searchInScope(String keyword);
+    List<CustomerVO> searchInScope(String keyword, boolean includePool);
 
     /** 内部用：未找到（不存在或已软删除）时返回 null，不按数据权限过滤 */
     CustomerVO getById(Long id);
