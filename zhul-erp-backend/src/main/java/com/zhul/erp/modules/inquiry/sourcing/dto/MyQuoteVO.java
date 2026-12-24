@@ -19,6 +19,12 @@ public class MyQuoteVO {
     private Integer leadTime;
     private String note;
     private Boolean recommended;
+    /** 报价后补充的记录 */
+    private Boolean supplement;
+    /** 能否删除：只有本人补充、还没被报价单取用的可以 */
+    private Boolean deletable;
+    /** 已取用这条回价的报价单编号；没有时为空 */
+    private String usedByQuotationNo;
     private Boolean noStock;
     /** 内部无货原因（字典值）；没有填时为空 */
     private Integer noStockReason;

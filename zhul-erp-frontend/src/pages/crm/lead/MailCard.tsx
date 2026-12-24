@@ -377,6 +377,7 @@ const MailCard: React.FC<{
                 >
                   {a.fileName}
                 </span>
+                {a.inline && <Pill tone="gray">正文图片</Pill>}
                 <span
                   className="num"
                   style={{ flex: 1, fontSize: 12, color: palette.mute }}

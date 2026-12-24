@@ -1,5 +1,4 @@
-import { App, Button, Dropdown, type MenuProps } from 'antd';
-import { EllipsisVertical } from 'lucide-react';
+import { App, type MenuProps } from 'antd';
 import React from 'react';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -12,13 +11,15 @@ import {
   inquiryApi,
   readBizError,
 } from '../shared/service';
+import { TileMenu, useAttachmentKind } from './attachmentKind';
 
 const UNMATCHED = '0';
+const TO_ATTACHMENT = 'attachment';
 const DELETE = 'delete';
 
 /**
  * 询盘单详情的「铭牌图片」（spec inquiry/inquiry-intake「铭牌图片」）：按型号分组，没对上的放在「未对应型号」；
- * 能修改询盘时可以改对应的型号或删除（删除走修改询盘，软删除）。
+ * 能修改询盘时可以改对应的型号、转为询盘附件或删除（删除走修改询盘，软删除）。
  */
 const NameplateCard: React.FC<{
   detail: InquiryDetail;
@@ -30,6 +31,7 @@ const NameplateCard: React.FC<{
   const confirmDanger = useConfirmDanger();
   const preview = useFilePreview();
   const inq = detail.inquiry;
+  const { toAttachment } = useAttachmentKind(inq.id, onChanged, preview.open);
   const plates = detail.nameplates ?? [];
   if (plates.length === 0) return null;
 
@@ -98,10 +100,12 @@ const NameplateCard: React.FC<{
         ],
       },
       { type: 'divider' },
+      { key: TO_ATTACHMENT, label: '转为询盘附件' },
       { key: DELETE, label: '删除这张图', danger: true },
     ],
     onClick: ({ key }) => {
       if (key === DELETE) remove(f);
+      else if (key === TO_ATTACHMENT) toAttachment(f);
       else if (Number(key) !== ownerOf(f)) relink(f, Number(key));
     },
   });
@@ -161,9 +165,15 @@ const NameplateCard: React.FC<{
               </div>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                 {g.files.map((f) => (
-                  <div key={f.id} style={{ position: 'relative' }}>
+                  <TileMenu
+                    key={f.id}
+                    menu={editable ? menuOf(f) : undefined}
+                    height={72}
+                    label={`${f.fileName} 的操作`}
+                  >
                     <FileTile
                       file={f}
+                      badge={f.aiNameplate ? 'AI 识别' : undefined}
                       endpoint={endpointOf(f)}
                       onOpen={() =>
                         preview.open(
@@ -175,18 +185,7 @@ const NameplateCard: React.FC<{
                         )
                       }
                     />
-                    {editable && (
-                      <Dropdown menu={menuOf(f)} trigger={['click']}>
-                        <Button
-                          size="small"
-                          shape="circle"
-                          icon={<EllipsisVertical size="1em" />}
-                          aria-label={`改 ${f.fileName} 对应的型号`}
-                          style={{ position: 'absolute', right: 4, top: 46 }}
-                        />
-                      </Dropdown>
-                    )}
-                  </div>
+                  </TileMenu>
                 ))}
               </div>
             </div>

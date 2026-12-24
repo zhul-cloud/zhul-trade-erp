@@ -13,6 +13,7 @@ public enum NotificationNode {
     INQUIRY_AUTO_CONFIRMED("询盘已自动确认", Kind.INFO, null, "{no} 到时没确认，系统已自动确认"),
     INQUIRY_UNCONFIRMED("询盘到时未确认", Kind.TODO, null, "{no} 到时没确认，请核对后确认"),
     SOURCING_PHOTO("实物图已上传", Kind.INFO, null, "{no} 有 {n} 个型号上传了实物图"),
+    SOURCING_COST_CHANGED("型号有新成本价", Kind.INFO, null, "{no} 有 {n} 个型号更新了成本价"),
     // 商机
     OPPORTUNITY_DUE("商机快到期", Kind.INFO, null, "{no} 首次接触已 17 天，3 天后没有赢单或输单将自动结束"),
     // 线索（openspec lead-intake）

@@ -65,6 +65,20 @@ export interface PickInquiry extends QuoteInquiry {
   items: PickItem[];
 }
 
+/** 取用新成本价后这一行会变成什么样 */
+export interface NewCost {
+  costQuoteId: number;
+  costPrice: number;
+  itemCondition: number;
+  conditionName?: string;
+  leadTime: number;
+  leadTimeName?: string;
+  suggestedMargin?: number | null;
+  suggestBasis?: string;
+  floorMargin?: number | null;
+  hints?: string[];
+}
+
 export interface QuotationItem {
   id: number;
   lineNo: number;
@@ -115,6 +129,10 @@ export interface QuotationItem {
   pendingAsNoStock?: boolean;
   /** 发给客户的单据上的品牌（英文名；品牌资料里没有时与原文相同） */
   brandEn?: string;
+  /** 成本取自的回价 */
+  costQuoteId?: number | null;
+  /** 型号有新的采购成本价可以取用；没有时为空 */
+  newCost?: NewCost | null;
   costPrice?: number | null;
   costPriceForeign?: number | null;
   /** 1-按毛利率、2-按加价、3-直接填外币售价 */
@@ -295,6 +313,8 @@ export interface QuotationQuery {
 
 export interface SaveQuotationItem {
   id: number;
+  /** 取用新成本价时传新的回价 ID */
+  costQuoteId?: number;
   description?: string;
   /** 英文描述（文字报价与导出用；为空时退回中文） */
   descriptionEn?: string;

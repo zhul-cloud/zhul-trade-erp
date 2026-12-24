@@ -792,14 +792,56 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 .orderByAsc(CustomerInquiryAttachmentDO::getId));
     }
 
-    /** 某次录入 / 追加的铭牌图片，含已删除的，按上传顺序：AI 解析的铭牌编号就是在这里的位置（从 1 起） */
-    private List<CustomerInquiryAttachmentDO> plateSlots(Long inquiryId, long appendId) {
+    /**
+     * 某次录入 / 追加的铭牌图片，按 AI 解析编号：编号在提交解析时存在附件上，之后删除、新增或改归类都不会错位。
+     * 固定编号上线前提交的解析没有存编号，按当时的规则取：含已删除的铭牌图片按上传顺序，位置就是编号（audit BUS-059）。
+     */
+    private Map<Integer, CustomerInquiryAttachmentDO> platesByNo(Long inquiryId, long appendId) {
+        List<CustomerInquiryAttachmentDO> batch = batchRows(inquiryId, appendId);
+        boolean numbered = batch.stream().anyMatch(a -> a.getParseNo() != null);
+        Map<Integer, CustomerInquiryAttachmentDO> byNo = new HashMap<>();
+        int position = 0;
+        for (CustomerInquiryAttachmentDO a : batch) {
+            if (!Objects.equals(a.getKind(), InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)) {
+                continue;
+            }
+            position++;
+            int no = numbered ? nz(a.getParseNo()) : position;
+            if (no > 0 && a.getDeletedAt() == null) {
+                byNo.put(no, a);
+            }
+        }
+        return byNo;
+    }
+
+    /** 某次录入 / 追加的全部附件，含已删除的，按上传顺序 */
+    private List<CustomerInquiryAttachmentDO> batchRows(Long inquiryId, long appendId) {
         return attachmentMapper.selectList(new LambdaQueryWrapper<CustomerInquiryAttachmentDO>()
                 .eq(CustomerInquiryAttachmentDO::getCustomerInquiryId, inquiryId)
                 .eq(CustomerInquiryAttachmentDO::getAppendId, appendId)
-                .eq(CustomerInquiryAttachmentDO::getKind, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)
                 .orderByAsc(CustomerInquiryAttachmentDO::getSort)
                 .orderByAsc(CustomerInquiryAttachmentDO::getId));
+    }
+
+    private void saveParseNo(CustomerInquiryAttachmentDO a, int no) {
+        a.setParseNo(no);
+        attachmentMapper.update(null, new LambdaUpdateWrapper<CustomerInquiryAttachmentDO>()
+                .eq(CustomerInquiryAttachmentDO::getId, a.getId())
+                .set(CustomerInquiryAttachmentDO::getParseNo, no)
+                .set(CustomerInquiryAttachmentDO::getUpdateTime, LocalDateTime.now()));
+    }
+
+    /** 能不能转为铭牌图片：JPG、PNG 且不超过 10MB */
+    private static boolean plateImage(CustomerInquiryAttachmentDO a) {
+        return InquiryConstants.NAMEPLATE_IMAGE_EXTS.contains(UploadRules.extOf(a.getFileKey()))
+                && a.getFileSize() != null && a.getFileSize() <= InquiryConstants.NAMEPLATE_MAX_BYTES;
+    }
+
+    private long plateRoom(Long inquiryId) {
+        return InquiryConstants.NAMEPLATE_MAX - attachmentMapper.selectCount(new LambdaQueryWrapper<CustomerInquiryAttachmentDO>()
+                .eq(CustomerInquiryAttachmentDO::getCustomerInquiryId, inquiryId)
+                .eq(CustomerInquiryAttachmentDO::getKind, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)
+                .isNull(CustomerInquiryAttachmentDO::getDeletedAt));
     }
 
     private static AttachmentVO toAttachmentVo(CustomerInquiryAttachmentDO a) {
@@ -810,6 +852,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         vo.setFileSize(a.getFileSize());
         vo.setKind(a.getKind());
         vo.setInquiryItemId(a.getInquiryItemId());
+        vo.setAiNameplate(Objects.equals(a.getKind(), InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)
+                && Objects.equals(a.getKindSource(), InquiryConstants.KIND_SOURCE_AI));
         return vo;
     }
 
@@ -857,17 +901,13 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
      * （OpenSpec inquiry-large-attachments D8、D9）。
      */
     private String parseInput(CustomerInquiryDO inquiry, String rawContent, long appendId) {
+        numberImages(inquiry.getId(), appendId);
         List<Map<String, Object>> files = new ArrayList<>();
         for (CustomerInquiryAttachmentDO a : attachmentRows(inquiry.getId(), appendId, InquiryConstants.ATTACHMENT_KIND_FILE)) {
-            files.add(aiFileRef(a, "attachment", null));
+            files.add(aiFileRef(a, "attachment"));
         }
-        // 铭牌图片从 1 编号，AI 按编号返回每个型号对应的图（spec inquiry/inquiry-intake「铭牌图片」）。
-        // 编号按含已删除的全部铭牌排，删掉的不发送、也不占用别的图的编号，确认时按同样的顺序换回附件（audit BUS-059）
-        List<CustomerInquiryAttachmentDO> slots = plateSlots(inquiry.getId(), appendId);
-        for (int k = 0; k < slots.size(); k++) {
-            if (slots.get(k).getDeletedAt() == null) {
-                files.add(aiFileRef(slots.get(k), "nameplate", String.valueOf(k + 1)));
-            }
+        for (CustomerInquiryAttachmentDO a : attachmentRows(inquiry.getId(), appendId, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)) {
+            files.add(aiFileRef(a, "nameplate"));
         }
         Map<String, Object> input = new HashMap<>();
         input.put("customerInquiryId", inquiry.getId());
@@ -877,8 +917,27 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         return writeJson(input);
     }
 
-    /** 发给编排服务的附件：临时链接、扩展名、文件名、字节数（用于判断是否需要分批）、用途；铭牌图片带编号 */
-    private Map<String, Object> aiFileRef(CustomerInquiryAttachmentDO a, String role, String no) {
+    /**
+     * 给这次解析的图片从 1 编号并存下来：先是铭牌图片，AI 按编号返回每个型号对应的图；再是询盘附件里待判断的图片，
+     * AI 按编号返回哪些是铭牌（spec inquiry/inquiry-intake「识别附件中的铭牌图片」）。人工调整过归类的附件不再判断；其余记 0。
+     */
+    private void numberImages(Long inquiryId, long appendId) {
+        List<CustomerInquiryAttachmentDO> batch = batchRows(inquiryId, appendId);
+        int no = 0;
+        for (int kind : new int[]{InquiryConstants.ATTACHMENT_KIND_NAMEPLATE, InquiryConstants.ATTACHMENT_KIND_FILE}) {
+            for (CustomerInquiryAttachmentDO a : batch) {
+                if (!Objects.equals(a.getKind(), kind)) {
+                    continue;
+                }
+                boolean sent = a.getDeletedAt() == null && (kind == InquiryConstants.ATTACHMENT_KIND_NAMEPLATE
+                        || plateImage(a) && !Objects.equals(a.getKindSource(), InquiryConstants.KIND_SOURCE_MANUAL));
+                saveParseNo(a, sent ? ++no : 0);
+            }
+        }
+    }
+
+    /** 发给编排服务的附件：临时链接、扩展名、文件名、字节数（用于判断是否需要分批）、用途；铭牌图片与待判断的图片带编号 */
+    private Map<String, Object> aiFileRef(CustomerInquiryAttachmentDO a, String role) {
         String url = fileStorage.link(a.getStorage(), a.getFileKey(), a.getFileName(), false, AI_LINK_TTL).url();
         Map<String, Object> ref = new LinkedHashMap<>();
         ref.put("url", absolute(url));
@@ -888,8 +947,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             ref.put("size", a.getFileSize());
         }
         ref.put("role", role);
-        if (no != null) {
-            ref.put("no", no);
+        if (nz(a.getParseNo()) > 0) {
+            ref.put("no", String.valueOf(a.getParseNo()));
         }
         return ref;
     }
@@ -926,7 +985,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     public void applyParseSuccess(Long aiTaskId, String outputJson) {
         CustomerInquiryDO inquiry = findByAiTask(aiTaskId);
         if (inquiry == null) {
-            applyAppendParse(aiTaskId, true, null);
+            applyAppendParse(aiTaskId, parseOutput(outputJson), null);
             return;
         }
         if (inquiry.getStatus() != InquiryConstants.STATUS_PARSING) {
@@ -952,9 +1011,36 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         inquiry.setParseMode(InquiryConstants.PARSE_MODE_AI);
         inquiry.setStatus(InquiryConstants.STATUS_PENDING_CONFIRM);
         inquiryMapper.updateById(inquiry);
+        adoptNameplates(inquiry.getId(), 0L, output);
         // 重新解析的重算；没开启时清掉上一次解析留下的时间
         int hours = settings.autoConfirmHours(inquiry.getTenantId());
         scheduleAutoConfirm(inquiry.getId(), hours > 0 ? LocalDateTime.now().plusHours(hours) : null);
+    }
+
+    /**
+     * AI 判断为铭牌的询盘附件移到铭牌图片（openspec feedback-1224 D8），与写入解析结果同一事务。按编号先后移，满 20 个为止；
+     * 解析期间删除或人工调整过的不动（调整后编号已置 0）。
+     */
+    private void adoptNameplates(Long inquiryId, long appendId, AiParseOutputDTO output) {
+        Set<Integer> nos = Set.copyOf(output.getNameplateImages());
+        if (nos.isEmpty()) {
+            return;
+        }
+        progress.lock(inquiryId);
+        List<CustomerInquiryAttachmentDO> picked = attachmentRows(inquiryId, appendId, InquiryConstants.ATTACHMENT_KIND_FILE).stream()
+                .filter(a -> nz(a.getParseNo()) > 0 && nos.contains(a.getParseNo()))
+                .sorted(Comparator.comparing(CustomerInquiryAttachmentDO::getParseNo))
+                .limit(Math.max(0, plateRoom(inquiryId))).toList();
+        for (CustomerInquiryAttachmentDO a : picked) {
+            attachmentMapper.update(null, new LambdaUpdateWrapper<CustomerInquiryAttachmentDO>()
+                    .eq(CustomerInquiryAttachmentDO::getId, a.getId())
+                    .eq(CustomerInquiryAttachmentDO::getKind, InquiryConstants.ATTACHMENT_KIND_FILE)
+                    .eq(CustomerInquiryAttachmentDO::getParseNo, a.getParseNo())
+                    .isNull(CustomerInquiryAttachmentDO::getDeletedAt)
+                    .set(CustomerInquiryAttachmentDO::getKind, InquiryConstants.ATTACHMENT_KIND_NAMEPLATE)
+                    .set(CustomerInquiryAttachmentDO::getKindSource, InquiryConstants.KIND_SOURCE_AI)
+                    .set(CustomerInquiryAttachmentDO::getUpdateTime, LocalDateTime.now()));
+        }
     }
 
     @Override
@@ -962,7 +1048,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     public void applyParseFailure(Long aiTaskId, String errorMessage) {
         CustomerInquiryDO inquiry = findByAiTask(aiTaskId);
         if (inquiry == null) {
-            applyAppendParse(aiTaskId, false, errorMessage);
+            applyAppendParse(aiTaskId, null, errorMessage);
             return;
         }
         if (inquiry.getStatus() != InquiryConstants.STATUS_PARSING) {
@@ -996,7 +1082,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         if (inquiry.getStatus() == InquiryConstants.STATUS_PENDING_CONFIRM
                 && inquiry.getParseMode() == InquiryConstants.PARSE_MODE_AI && inquiry.getAiTaskId() != null) {
             AiParseOutputDTO output = parseOutput(aiTaskService.getById(inquiry.getAiTaskId()).getOutput());
-            rows.addAll(draftRows(output, plateSlots(inquiry.getId(), 0L)));
+            rows.addAll(draftRows(output, platesByNo(inquiry.getId(), 0L)));
             unparsed = output.getUnparsed();
         } else if (inquiry.getSourceInquiryId() != null) {
             rows.addAll(reorderRows(inquiry.getSourceInquiryId()));
@@ -1015,8 +1101,11 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         return vo;
     }
 
-    /** AI 输出转确认页的行；铭牌编号按 {@link #plateSlots} 换成附件 ID，越界或已删除的忽略，一张图被多行引用时只给第一行 */
-    private List<DraftRowVO> draftRows(AiParseOutputDTO output, List<CustomerInquiryAttachmentDO> plates) {
+    /**
+     * AI 输出转确认页的行；铭牌编号按 {@link #platesByNo} 换成附件 ID，越界、已删除或仍是询盘附件的忽略，
+     * 一张图被多行引用时只给第一行
+     */
+    private List<DraftRowVO> draftRows(AiParseOutputDTO output, Map<Integer, CustomerInquiryAttachmentDO> plates) {
         List<ProductCategoryDO> categories = inquiryCategories.categories();
         Set<Long> used = new HashSet<>();
         List<DraftRowVO> rows = new ArrayList<>();
@@ -1025,8 +1114,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
                 DraftRowVO row = toDraftRow(g, it, categories);
                 List<Long> ids = new ArrayList<>();
                 for (Integer no : it.getNameplates() == null ? List.<Integer>of() : it.getNameplates()) {
-                    CustomerInquiryAttachmentDO plate = no == null || no < 1 || no > plates.size() ? null : plates.get(no - 1);
-                    if (plate != null && plate.getDeletedAt() == null && used.add(plate.getId())) {
+                    CustomerInquiryAttachmentDO plate = no == null ? null : plates.get(no);
+                    if (plate != null && used.add(plate.getId())) {
                         ids.add(plate.getId());
                     }
                 }
@@ -1160,7 +1249,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             return;
         }
         AiParseOutputDTO output = parseOutput(aiTaskService.getById(inquiry.getAiTaskId()).getOutput());
-        List<DraftRowVO> rows = draftRows(output, plateSlots(id, 0L));
+        List<DraftRowVO> rows = draftRows(output, platesByNo(id, 0L));
         String block = autoConfirmBlock(rows, output.getUnparsed());
         if (block != null) {
             remindUnconfirmed(id, block);
@@ -1409,7 +1498,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     private static final int APPEND_PARSING = 1;
     private static final int APPEND_PENDING_CONFIRM = 2;
     private static final int APPEND_PARSE_FAILED = 3;
-    private static final int APPEND_CONFIRMED = 4;
+    private static final int APPEND_CONFIRMED = InquiryConstants.APPEND_CONFIRMED;
     private static final int APPEND_DISCARDED = 5;
     private static final Set<Integer> APPEND_OPEN = Set.of(APPEND_PARSING, APPEND_PENDING_CONFIRM, APPEND_PARSE_FAILED);
     private static final Set<Integer> APPENDABLE = Set.of(InquiryConstants.STATUS_SOURCING, InquiryConstants.STATUS_READY_TO_QUOTE,
@@ -1479,8 +1568,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         appendMapper.updateById(a);
     }
 
-    /** 解析回调：AI 任务不属于询盘单时，找追加批次 */
-    private void applyAppendParse(Long aiTaskId, boolean success, String errorMessage) {
+    /** 解析回调：AI 任务不属于询盘单时，找追加批次；output 为空是解析失败 */
+    private void applyAppendParse(Long aiTaskId, AiParseOutputDTO output, String errorMessage) {
         CustomerInquiryAppendDO a = appendMapper.selectOne(new LambdaQueryWrapper<CustomerInquiryAppendDO>()
                 .eq(CustomerInquiryAppendDO::getAiTaskId, aiTaskId)
                 .isNull(CustomerInquiryAppendDO::getDeletedAt)
@@ -1489,7 +1578,8 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
             log.warn("AI 解析回调已无对应的解析中询盘或追加，忽略，aiTaskId={}", aiTaskId);
             return;
         }
-        if (success) {
+        if (output != null) {
+            adoptNameplates(a.getCustomerInquiryId(), a.getId(), output);
             a.setStatus(APPEND_PENDING_CONFIRM);
         } else {
             String msg = StringUtils.hasText(errorMessage) ? errorMessage : "AI 解析失败";
@@ -1510,7 +1600,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         List<AiParseOutputDTO.Unparsed> unparsed = List.of();
         if (a.getStatus() == APPEND_PENDING_CONFIRM && a.getParseMode() == InquiryConstants.PARSE_MODE_AI && a.getAiTaskId() != null) {
             AiParseOutputDTO output = parseOutput(aiTaskService.getById(a.getAiTaskId()).getOutput());
-            rows.addAll(draftRows(output, plateSlots(inquiry.getId(), a.getId())));
+            rows.addAll(draftRows(output, platesByNo(inquiry.getId(), a.getId())));
             unparsed = output.getUnparsed();
         }
         DraftVO vo = new DraftVO();
@@ -1807,6 +1897,51 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
         logService.recordOperateLog("询盘单", "改铭牌图片对应型号",
                 Map.of("inquiryCode", inquiry.getInquiryCode(), "铭牌图片", a.getFileName(), "对应型号", lineLabel(from)),
                 Map.of("inquiryCode", inquiry.getInquiryCode(), "铭牌图片", a.getFileName(), "对应型号", lineLabel(item)));
+        indexMedia(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void moveAttachment(Long id, Long attachmentId, boolean nameplate) {
+        progress.lock(getEditable(id).getId());
+        CustomerInquiryDO inquiry = getEditable(id);
+        if (InquiryConstants.STATUS_CANCELLED == inquiry.getStatus()) {
+            throw new BizException("已取消的询盘不能修改");
+        }
+        CustomerInquiryAttachmentDO a = attachmentId == null ? null : attachmentMapper.selectById(attachmentId);
+        if (a == null || a.getDeletedAt() != null || !Objects.equals(a.getCustomerInquiryId(), id)) {
+            throw new BizException("附件不存在，请刷新后再试");
+        }
+        int kind = nameplate ? InquiryConstants.ATTACHMENT_KIND_NAMEPLATE : InquiryConstants.ATTACHMENT_KIND_FILE;
+        if (Objects.equals(a.getKind(), kind)) {
+            return;
+        }
+        if (nameplate) {
+            if (!plateImage(a)) {
+                throw new BizException("只有不超过 10MB 的 JPG、PNG 图片可以转为铭牌图片");
+            }
+            if (plateRoom(id) <= 0) {
+                throw new BizException("铭牌图片最多 " + InquiryConstants.NAMEPLATE_MAX + " 张");
+            }
+        }
+        // 上线前提交的解析按位置换算编号，改归类会让位置错开，先按当前位置固定下来
+        List<CustomerInquiryAttachmentDO> batch = batchRows(id, a.getAppendId());
+        if (batch.stream().allMatch(x -> x.getParseNo() == null)) {
+            int position = 0;
+            for (CustomerInquiryAttachmentDO x : batch) {
+                saveParseNo(x, Objects.equals(x.getKind(), InquiryConstants.ATTACHMENT_KIND_NAMEPLATE) ? ++position : 0);
+            }
+        }
+        attachmentMapper.update(null, new LambdaUpdateWrapper<CustomerInquiryAttachmentDO>()
+                .eq(CustomerInquiryAttachmentDO::getId, a.getId())
+                .set(CustomerInquiryAttachmentDO::getKind, kind)
+                .set(CustomerInquiryAttachmentDO::getKindSource, InquiryConstants.KIND_SOURCE_MANUAL)
+                .set(CustomerInquiryAttachmentDO::getParseNo, 0)
+                .set(CustomerInquiryAttachmentDO::getInquiryItemId, 0L)
+                .set(CustomerInquiryAttachmentDO::getUpdateTime, LocalDateTime.now()));
+        logService.recordOperateLog("询盘单", nameplate ? "转为铭牌图片" : "转为询盘附件",
+                Map.of("inquiryCode", inquiry.getInquiryCode(), "附件", a.getFileName(), "归类", nameplate ? "询盘附件" : "铭牌图片"),
+                Map.of("inquiryCode", inquiry.getInquiryCode(), "附件", a.getFileName(), "归类", nameplate ? "铭牌图片" : "询盘附件"));
         indexMedia(id);
     }
 

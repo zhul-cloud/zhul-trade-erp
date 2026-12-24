@@ -462,6 +462,30 @@ class OpenAITest(unittest.TestCase):
         self.assertIsNone(self.server._nameplate_no({"url": "u", "role": "attachment"}))
         self.assertIsNone(self.server._nameplate_no({"url": "u"}))
         self.assertIsNone(self.server._nameplate_no({"url": "u", "role": "nameplate", "no": "x"}))
+        self.assertNotIsInstance(self.server._nameplate_no({"url": "u", "role": "nameplate", "no": "3"}), self.server.Candidate)
+        check = self.server._nameplate_no({"url": "u", "role": "attachment", "no": "4"})
+        self.assertEqual(check, 4)
+        self.assertIsInstance(check, self.server.Candidate)
+
+    def test_parse_asks_which_attachment_images_are_nameplates(self):
+        nos = [None, 1, self.server.Candidate(2), self.server.Candidate(3)]
+        FakeOpenAI.response = openai_response(json.dumps(dict(PARSE_RESULT, nameplateImages=[3, 1, 9, 3])))
+        result, call = self.call(self.server.call_parse, self.cfg, "询盘正文", [PDF, IMAGE, IMAGE, IMAGE], [], nos)
+        text = call["params"]["input"][0]["content"][-1]["text"]
+        self.assertIn("第 2 个附件是铭牌图片 #1；第 3 个附件是待判断图片 #2；第 4 个附件是待判断图片 #3", text)
+        self.assertIn("nameplateImages", text)
+        self.assertEqual(result["nameplateImages"], [3], "只认让模型判断过的编号，重复的只留一个")
+        # 只有铭牌图片时不问
+        FakeOpenAI.response = openai_response(json.dumps(PARSE_RESULT))
+        result, call = self.call(self.server.call_parse, self.cfg, "询盘正文", [IMAGE], [], [1])
+        self.assertNotIn("待判断图片", call["params"]["input"][0]["content"][-1]["text"])
+        self.assertNotIn("nameplateImages", result, "模型没有返回时不影响解析")
+
+    def test_picked_candidates_ignores_malformed_values(self):
+        nos = [self.server.Candidate(1), 2]
+        for value in (None, "1", {"1": True}, ["1", None, 1.0, True, [1]]):
+            self.assertEqual(self.server._picked_candidates(value, nos), [], value)
+        self.assertEqual(self.server._picked_candidates([2, 1], nos), [1])
 
     def test_translate_request(self):
         cfg = self.server.parse_ai_config(ai(provider="openai", translate_effort="low"))

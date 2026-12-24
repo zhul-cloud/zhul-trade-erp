@@ -2,7 +2,7 @@ package com.zhul.erp.modules.inquiry.sourcing.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.zhul.erp.modules.quotation.support.QuotationLocks;
+import com.zhul.erp.modules.quotation.support.PostQuoteGate;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.inquiry.constants.InquiryConstants;
@@ -60,7 +60,8 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
     private final InquiryLookups lookups;
     private final CurrentUserResolver currentUser;
     private final LogService logService;
-    private final QuotationLocks quotationLocks;
+    private final PostQuoteGate postQuoteGate;
+    private final com.zhul.erp.modules.inquiry.sourcing.support.CostChanges costChanges;
     private final com.zhul.erp.modules.finance.service.PartTimePieceService partTimePieces;
 
     @Override
@@ -83,6 +84,7 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
                         .thenComparing(SourcingQuoteDO::getQuotedBy).thenComparing(SourcingQuoteDO::getId))
                 .collect(Collectors.groupingBy(q -> q.getInquiryItemId() + "|" + q.getQuotedBy(), LinkedHashMap::new, Collectors.toList()));
         Map<Long, PriceRecordVO> lowest = new HashMap<>(groups.size() * 2);
+        Map<Long, PostQuoteGate.State> quoted = postQuoteGate.of(pending.stream().map(SourcingQuoteDO::getInquiryItemId).distinct().toList());
         List<ReviewItemVO> rows = new ArrayList<>(groups.size());
         for (List<SourcingQuoteDO> g : groups.values()) {
             SourcingQuoteDO first = g.get(0);
@@ -102,6 +104,11 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
             vo.setSubmittedAt(g.stream().map(SourcingQuoteDO::getQuotedAt).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null));
             vo.setQuotes(priceHistoryService.toVos(g));
             vo.setHistoryLowest(lowest.computeIfAbsent(item.getId(), id -> historyLowest(item)));
+            vo.setSupplement(isSupplement(g));
+            if (isSupplement(g)) {
+                vo.setCurrentCost(costChanges.before(List.of(item.getId())).get(item.getId()));
+            }
+            vo.setApproveBlocked(blocked(quoted.get(item.getId()), g));
             rows.add(vo);
         }
         Set<Long> inReview = pending.stream().map(SourcingQuoteDO::getInquiryItemId).collect(Collectors.toSet());
@@ -131,6 +138,7 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
 
     /**
      * 审核通过：未作废的记录转为已提交、写入审核人选的推荐；该兼职此型号上次通过的版本此时才软删除。
+     * 报价后补充的只新增，上次通过的版本保留（已发送的报价单按它算成本），仅把推荐转到新记录。
      * 与提交回价同一事务边界：先锁询盘单，再改回价、重算型号 / 任务 / 询盘单的回价进度。
      */
     @Override
@@ -143,9 +151,20 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
         List<Long> itemIds = new ArrayList<>(req.getItems().size());
         List<Long> approved = new ArrayList<>();
         java.util.Set<Long> quoters = new java.util.LinkedHashSet<>();
+        Map<Long, java.math.BigDecimal> before = costChanges.before(req.getItems().stream().map(ReviewApproveRequest.Item::getItemId)
+                .filter(Objects::nonNull).distinct().toList());
         for (ReviewApproveRequest.Item r : req.getItems()) {
             InquiryItemDO item = item(task, r.getItemId());
             List<SourcingQuoteDO> pending = pending(taskId, r.getItemId(), r.getQuotedBy(), item);
+            String blocked = blocked(postQuoteGate.of(List.of(item.getId())).get(item.getId()), pending);
+            if (!blocked.isEmpty()) {
+                throw new BizException(item.getConfirmedModel() + " " + blocked);
+            }
+            if (r.getQuoteIds() != null
+                    && !Set.copyOf(r.getQuoteIds()).equals(pending.stream().map(SourcingQuoteDO::getId).collect(Collectors.toSet()))) {
+                throw new BizException(item.getConfirmedModel() + " 的回价有变化，请刷新后再审核");
+            }
+            boolean supplement = isSupplement(pending);
             Map<Long, String> voids = new HashMap<>();
             for (ReviewApproveRequest.VoidQuote v : r.getVoids() == null ? List.<ReviewApproveRequest.VoidQuote>of() : r.getVoids()) {
                 if (pending.stream().noneMatch(q -> q.getId().equals(v.getQuoteId()))) {
@@ -171,7 +190,8 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
             if (!previous.isEmpty()) {
                 quoteMapper.update(null, new LambdaUpdateWrapper<SourcingQuoteDO>()
                         .in(SourcingQuoteDO::getId, previous.stream().map(SourcingQuoteDO::getId).toList())
-                        .set(SourcingQuoteDO::getDeletedAt, now)
+                        .set(supplement, SourcingQuoteDO::getRecommended, 0)
+                        .set(!supplement, SourcingQuoteDO::getDeletedAt, now)
                         .set(SourcingQuoteDO::getUpdateTime, now));
             }
             for (Map.Entry<Long, String> v : voids.entrySet()) {
@@ -203,9 +223,23 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
         progress.refreshTask(taskId);
         progress.refreshInquiry(task.getCustomerInquiryId());
         // 兼职计件：这个任务对每个兼职只记一件，同一事务（openspec part-time-sourcing-settlement）
+        // 补充的回价本来就在同一个任务里，已经计过的不会再计
         partTimePieces.record(task.getTenantId(), taskId, task.getCustomerInquiryId(), quoters, me, operator, now);
         events.publishEvent(new com.zhul.erp.modules.inquiry.sourcing.event.SourcingQuoteEvent(
                 task.getTenantId(), taskId, approved, false));
+        costChanges.notifyChanged(task.getCustomerInquiryId(), before);
+    }
+
+    private static boolean isSupplement(List<SourcingQuoteDO> quotes) {
+        return quotes.stream().allMatch(q -> Objects.equals(q.getSupplement(), 1));
+    }
+
+    /** 不能通过的原因，可以通过时为空串：型号已报给客户后只有补充的回价能通过，且要在开 PI 之前 */
+    private static String blocked(PostQuoteGate.State quoted, List<SourcingQuoteDO> pending) {
+        if (quoted == null) {
+            return "";
+        }
+        return isSupplement(pending) ? quoted.reason() : "已报给客户，不能再审核";
     }
 
     /** 退回：待审核的记录回到兼职的草稿并带上退回原因；上次通过的版本不动，继续对业务员有效 */
@@ -258,14 +292,11 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
         return task;
     }
 
-    /** 型号须属于该任务，且还没有报给客户 */
+    /** 型号须属于该任务 */
     private InquiryItemDO item(SourcingTaskDO task, Long itemId) {
         InquiryItemDO item = itemMapper.selectById(itemId);
         if (item == null || item.getDeletedAt() != null || !Objects.equals(item.getSourcingTaskId(), task.getId())) {
             throw new BizException("型号不属于这个询价任务，请刷新后再试");
-        }
-        if (quotationLocks.isLocked(itemId)) {
-            throw new BizException(item.getConfirmedModel() + " 已报给客户，不能再审核");
         }
         return item;
     }

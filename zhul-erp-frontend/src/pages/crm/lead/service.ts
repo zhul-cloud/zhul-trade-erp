@@ -122,7 +122,13 @@ export interface LeadDetail extends LeadItem {
   /** 能按域名加规则时为发件人的域名；公共邮箱、平台域名只能按地址 */
   ruleDomain?: string;
   recipients: string[];
-  attachments: { fileName: string; fileSize: number; viewable: boolean }[];
+  attachments: {
+    fileName: string;
+    fileSize: number;
+    viewable: boolean;
+    /** 贴在邮件正文里的图片 */
+    inline?: boolean;
+  }[];
   facts: Partial<Record<FactKey, Fact | null>>;
   match: LeadMatch;
   /** 自动处理后已有后续业务、不能撤销的原因 */

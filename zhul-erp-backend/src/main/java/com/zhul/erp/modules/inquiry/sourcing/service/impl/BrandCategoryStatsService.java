@@ -178,6 +178,8 @@ public class BrandCategoryStatsService {
                         .eq(SourcingQuoteDO::getTenantId, PiStore.tenantId())
                         .in(SourcingQuoteDO::getCustomerInquiryId, inquiryIds)
                         .eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_SUBMITTED)
+                        // 报价后补充的不算首次回价
+                        .eq(SourcingQuoteDO::getSupplement, 0)
                         .isNotNull(SourcingQuoteDO::getQuotedAt)
                         .isNull(SourcingQuoteDO::getDeletedAt))
                 .forEach(q -> first.merge(q.getInquiryItemId(), q.getQuotedAt(), (a, b) -> a.isBefore(b) ? a : b));

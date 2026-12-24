@@ -34,6 +34,12 @@ public interface MyTaskService {
 
     void saveQuotes(Long taskId, SaveQuotesRequest req);
 
+    /** 型号报给客户后、开 PI 前补充新渠道价：只新增记录，不改原有回价与任务进度 */
+    void supplement(Long taskId, Long itemId, com.zhul.erp.modules.inquiry.sourcing.dto.SupplementQuotesRequest req);
+
+    /** 删除本人补充、还没被报价单取用的记录 */
+    void removeSupplement(Long taskId, Long itemId, Long quoteId);
+
     /** 粘贴报价：按本任务的型号识别店家回复的文字，只返回预览，不落库 */
     PastePreviewVO pastePreview(Long taskId, String text);
 

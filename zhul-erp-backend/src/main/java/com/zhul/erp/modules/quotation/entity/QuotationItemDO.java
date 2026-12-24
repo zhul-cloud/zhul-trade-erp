@@ -57,8 +57,10 @@ public class QuotationItemDO {
     private BigDecimal marginRate;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal markupAmount;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal suggestedMargin;
     private String suggestBasis;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal floorMargin;
     private String hints;
     private BigDecimal unitPrice;

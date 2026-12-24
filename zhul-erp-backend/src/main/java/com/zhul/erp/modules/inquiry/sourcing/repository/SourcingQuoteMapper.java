@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.inquiry.sourcing.repository;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
@@ -20,4 +21,9 @@ public interface SourcingQuoteMapper extends BaseMapper<SourcingQuoteDO> {
             + "MAX(quoted_at) AS lastQuotedAt FROM sourcing_quote ${ew.customSqlSegment} "
             + "GROUP BY brand_key, model_key ORDER BY lastQuotedAt DESC")
     IPage<PriceHistoryGroupVO> selectGroups(IPage<PriceHistoryGroupVO> page, @Param(Constants.WRAPPER) Wrapper<SourcingQuoteDO> ew);
+
+    /** 锁住一条询价记录：删除补充的回价与报价单取用它互斥 */
+    default SourcingQuoteDO lockById(Long id) {
+        return selectOne(new LambdaQueryWrapper<SourcingQuoteDO>().eq(SourcingQuoteDO::getId, id).last("FOR UPDATE"));
+    }
 }

@@ -103,6 +103,16 @@ public class SourcingNotices {
                 .to(inquiry.getOwnerId()));
     }
 
+    /** 已报给客户的型号采购成本价变了：通知询盘负责人，同一询盘合并成一条；本人改的不通知自己 */
+    public void costChanged(CustomerInquiryDO inquiry, List<Long> itemIds, String content) {
+        notifier.send(Notice.of(NotificationNode.SOURCING_COST_CHANGED, inquiry.getInquiryCode(), INQUIRY + inquiry.getId())
+                .merge(inquiry.getId())
+                .ids(itemIds)
+                .content(content)
+                .urgent(isUrgent(inquiry.getUrgent()))
+                .to(inquiry.getOwnerId()));
+    }
+
     private static String taskName(SourcingTaskDO t) {
         return (t.getBrand() == null ? "" : t.getBrand()) + "·" + (t.getCategory() == null ? "" : t.getCategory());
     }

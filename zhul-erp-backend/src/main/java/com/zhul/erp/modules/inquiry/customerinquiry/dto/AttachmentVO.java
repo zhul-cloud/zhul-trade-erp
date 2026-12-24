@@ -13,4 +13,6 @@ public class AttachmentVO {
     private Integer kind;
     /** 铭牌图片对应的型号 ID，0 为未对应 */
     private Long inquiryItemId;
+    /** 是否由 AI 判断为铭牌图片 */
+    private boolean aiNameplate;
 }
