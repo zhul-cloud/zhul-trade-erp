@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import { ChangeStamp } from '@/components/DocFields/ActualModel';
 import { ItemRemarkText } from '@/components/DocFields/ItemRemark';
@@ -131,6 +132,10 @@ const REVIEW_PILL: Record<number, { label: string; tone: 'green' | 'orange' }> =
     2: { label: '已通过', tone: 'green' },
     3: { label: '被退回', tone: 'orange' },
   };
+
+/** 补充的报价被退回，还能改好重新提交 */
+const needsRework = (i: MyTaskItem) =>
+  !!i.supplementAllowed && rejectedSupplements(i).length > 0;
 
 /** 帮助文字：help-texts.md「我的询价」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
@@ -654,7 +659,10 @@ const MyTasksPage: React.FC = () => {
       ? [...detail.items].sort(
           (a, b) => Number(b.quoteStatus === 1) - Number(a.quoteStatus === 1),
         )
-      : detail.items
+      : // 补充被退回、等重新提交的排在前面
+        [...detail.items].sort(
+          (a, b) => Number(needsRework(b)) - Number(needsRework(a)),
+        )
     : [];
   const review = !!detail?.reviewRequired;
   const reviewingView = view === 'reviewing';
@@ -992,6 +1000,11 @@ const MyTasksPage: React.FC = () => {
                   {t.pendingReviewCount
                     ? `待审核 ${t.pendingReviewCount}${t.reviewing ? '' : ` · 待填 ${Math.max(0, t.itemCount - t.filledCount)}`}`
                     : `已填 ${t.filledCount}/${t.itemCount}`}
+                  {!!t.rejectedCount && (
+                    <span style={{ marginLeft: 8 }}>
+                      <CellAlert>被退回 {t.rejectedCount}</CellAlert>
+                    </span>
+                  )}
                   <span
                     style={{
                       marginLeft: 'auto',
@@ -1121,17 +1134,19 @@ const MyTasksPage: React.FC = () => {
                       </Dropdown>
                     </Space.Compact>
                   )}
-                  {(!done || editable) && !reviewingView && (
-                    <Button
-                      size="small"
-                      icon={<Undo2 size="1em" />}
-                      onClick={() => {
-                        openReturn(detail.task);
-                      }}
-                    >
-                      退回
-                    </Button>
-                  )}
+                  {(!done || editable) &&
+                    detail.items.some((i) => !i.locked) &&
+                    !reviewingView && (
+                      <Button
+                        size="small"
+                        icon={<Undo2 size="1em" />}
+                        onClick={() => {
+                          openReturn(detail.task);
+                        }}
+                      >
+                        退回
+                      </Button>
+                    )}
                   {editable && !done && !reviewingView && (
                     <Button
                       size="small"
@@ -1222,7 +1237,6 @@ const MyTasksPage: React.FC = () => {
               if (!s) return null;
               // 型号已报给客户后只读，同一任务里其他型号仍可修改
               const itemEditable = editable && !it.locked;
-              const rejected = it.locked ? rejectedSupplements(it) : [];
               const voided = it.quotes.filter((q) => q.status === 4);
               const rv = it.reviewStatus
                 ? REVIEW_PILL[it.reviewStatus]
@@ -1392,15 +1406,6 @@ const MyTasksPage: React.FC = () => {
                       >
                         无货
                       </Checkbox>
-                    )}
-                    {it.supplementAllowed && rejected.length === 0 && (
-                      <Button
-                        size="small"
-                        icon={<Plus size="1em" />}
-                        onClick={() => setAdding(it)}
-                      >
-                        补充新渠道
-                      </Button>
                     )}
                   </div>
                   {!it.locked && it.reviewStatus === 3 && (
@@ -1580,7 +1585,7 @@ const MyTasksPage: React.FC = () => {
                       item={it}
                       review={review}
                       onRemove={(q) => removeSupplement(it, q)}
-                      onRework={() => setAdding(it)}
+                      onAdd={() => setAdding(it)}
                     />
                   )}
                   {voided.length > 0 && (

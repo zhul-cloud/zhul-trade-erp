@@ -24,12 +24,14 @@ const src = (cost: number | null, now = 460, itemCondition = 2) =>
     costPrice: cost,
     noStock: cost == null,
     itemCondition: 1,
+    conditionName: '全新原装',
     leadTime: 1,
     hints: [],
     newCost: {
       costQuoteId: 20,
       costPrice: now,
       itemCondition,
+      conditionName: ['', '全新原装', '二手'][itemCondition],
       leadTime: 2,
       hints: [],
     },
@@ -64,15 +66,22 @@ it('价格没变时写「成本价不变」，仍可以取用', () => {
   expect(screen.getByRole('button', { name: /取用 M1/ })).toBeTruthy();
 });
 
-it('取用后写原价并可以撤销', () => {
-  const { onUndo } = show(src(520), { costQuoteId: 20 });
-  expect(screen.getByText(/原/).textContent).toContain('CNY 520.00');
+it('取用后写原价、保留货况和货期的变化，可以撤销', () => {
+  const { onUndo } = show(src(520), { costQuoteId: 20, leadTime: 2 });
+  expect(screen.getByText('全新原装 → 二手')).toBeTruthy();
+  expect(screen.getByText('现货 → 1-2周')).toBeTruthy();
+  expect(screen.getByText(/^原 /).textContent).toContain('CNY 520.00');
   fireEvent.click(screen.getByRole('button', { name: /撤销取用/ }));
   expect(onUndo).toHaveBeenCalledTimes(1);
 });
 
 it('已发送版本的提示文字', () => {
-  expect(costChangeText(src(520))).toBe('CNY 520.00 → CNY 460.00');
+  expect(costChangeText(src(520, 460, 1))).toBe('CNY 520.00 → CNY 460.00');
+  expect(costChangeText(src(520))).toBe(
+    'CNY 520.00 → CNY 460.00（全新原装 → 二手）',
+  );
   expect(costChangeText(src(null))).toBe('无货 → CNY 460.00');
-  expect(costChangeText(src(460))).toBe('更新了回价，成本价 CNY 460.00 不变');
+  expect(costChangeText(src(460, 460, 1))).toBe(
+    '更新了回价，成本价 CNY 460.00 不变',
+  );
 });

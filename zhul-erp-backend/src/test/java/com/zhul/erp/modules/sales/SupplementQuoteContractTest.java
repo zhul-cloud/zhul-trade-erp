@@ -421,6 +421,7 @@ class SupplementQuoteContractTest extends SalesContractSupport {
         // 退回 → 重新提交：原来那条被替换，不会越积越多
         ok(review(task, s.item(), "reject", Map.of("reason", "请再压价")));
         assertTrue(myTaskIds(wang, false).contains(String.valueOf(task)), "退回后回到待处理");
+        assertEquals(1, ok(call(get(MY + "/" + task), wang)).path("task").path("rejectedCount").asInt(), "任务卡片写明被退回的型号数");
         ok(supplement(wang, s, entry("供应商乙", "2200", true)));
         assertEquals(1, jdbc.queryForObject("select count(*) from sourcing_quote where inquiry_item_id = ? and supplement = 1 and deleted_at is null",
                 Integer.class, s.item()));
@@ -442,6 +443,7 @@ class SupplementQuoteContractTest extends SalesContractSupport {
         failWith("已开 PI", review(task, s.item(), "approve", Map.of("recommendedQuoteId", late, "voids", List.of())));
         ok(review(task, s.item(), "reject", Map.of("reason", "已开 PI")));
         assertFalse(myTaskIds(wang, false).contains(String.valueOf(task)), "不能再提交的退回不算待处理");
+        assertEquals(0, ok(call(get(MY + "/" + task), wang)).path("task").path("rejectedCount").asInt());
         assertTrue(myTaskIds(wang, true).contains(String.valueOf(task)));
         assertEquals(0, ok(call(get("/api/v1/workbench/widgets/my-inquiry"), wang)).path("returnedItems").asInt());
     }

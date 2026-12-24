@@ -955,6 +955,7 @@ const ConfirmPage: React.FC = () => {
           : { ...d, attachments: [...attachments, moved], nameplates };
       });
     },
+    preview.open,
   );
 
   // 已经不能确认的询盘（别人刚确认过等）回到详情页。跳转放在 effect 里：渲染期间跳转会触发标签页的地址监听，

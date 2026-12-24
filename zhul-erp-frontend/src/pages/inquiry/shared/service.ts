@@ -566,6 +566,8 @@ export interface MyTask {
   returnedByName?: string;
   /** 回价需审核的账号：本人待审核的型号数；没有要做的型号且有待审核时为「审核中」 */
   pendingReviewCount?: number;
+  /** 本人被退回、还要修改重新提交的型号数 */
+  rejectedCount?: number;
   reviewing?: boolean;
 }
 

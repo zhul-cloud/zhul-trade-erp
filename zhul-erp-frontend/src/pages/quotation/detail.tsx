@@ -2117,7 +2117,12 @@ const QuotationDetail: React.FC = () => {
               {untaken.slice(0, 3).map((i, n) => (
                 <React.Fragment key={i.id}>
                   {n > 0 && '；'}
-                  {i.model} <span className="num">{costChangeText(i)}</span>
+                  <span
+                    className="num"
+                    style={{ display: 'inline-block', maxWidth: '100%' }}
+                  >
+                    {i.model} {costChangeText(i)}
+                  </span>
                 </React.Fragment>
               ))}
               {untaken.length > 3 && `，等 ${untaken.length} 个型号`}
@@ -2522,7 +2527,9 @@ const QuotationDetail: React.FC = () => {
         );
       }).length
     : q.items.filter((i) => i.belowFloor).length;
-  const hintCount = q.items.filter((i) => i.hints.length > 0).length;
+  const hintCount = [...itemById.values()].filter(
+    (i) => i.hints.length > 0,
+  ).length;
 
   const totalsCard = (
     <Card style={{ padding: 20, width: side ? '100%' : 400 }}>

@@ -2,6 +2,10 @@ import { App, Button, Modal } from 'antd';
 import { Plus } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
+import { useAppTheme } from '@/theme/AppTheme';
+import { formatAmount } from '@/utils/format';
+import { useQuoteDicts } from '../shared/components';
+import { channelLabel } from '../shared/constants';
 import { type MyTaskItem, myTaskApi, readBizError } from '../shared/service';
 import QuoteEntryCard, {
   type DraftEntry,
@@ -36,6 +40,11 @@ const SupplementModal: React.FC<{
   const [drafts, setDrafts] = useState<DraftEntry[]>([]);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { palette } = useAppTheme();
+  const { conditionLabel, leadTimeLabel } = useQuoteDicts();
+  const current = item?.quotes.find(
+    (q) => q.recommended && q.status === 2 && !q.noStock,
+  );
 
   useEffect(() => {
     if (!item) return;
@@ -86,6 +95,18 @@ const SupplementModal: React.FC<{
       destroyOnHidden
     >
       <div style={{ display: 'grid', gap: 12 }}>
+        {current && (
+          <span style={{ color: palette.sub, fontSize: 13 }}>
+            当前推荐 <b className="num">{formatAmount(current.unitPrice)}</b>
+            {[
+              conditionLabel(current.itemCondition),
+              leadTimeLabel(current.leadTime),
+              `${channelLabel(current.channel)}${current.shopName ? ` ${current.shopName}` : ''}`,
+            ]
+              .filter(Boolean)
+              .map((t) => ` · ${t}`)}
+          </span>
+        )}
         {item?.costManual && (
           <Callout>成本价由采购负责人指定，需要时请负责人改选</Callout>
         )}

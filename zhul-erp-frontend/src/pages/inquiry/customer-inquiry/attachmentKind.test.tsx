@@ -24,7 +24,7 @@ const file = (fileName: string, fileSize = 1000) =>
 const show = (f: InquiryAttachment, count = 0) => {
   const onChanged = jest.fn();
   const Tile = () => {
-    const { plateMenu } = useAttachmentKind(1, onChanged);
+    const { plateMenu } = useAttachmentKind(1, onChanged, jest.fn());
     return React.createElement(TileMenu, {
       menu: plateMenu(f, count),
       height: 72,
@@ -83,9 +83,12 @@ it.each([
 
 it('转为询盘附件直接生效', async () => {
   const onChanged = jest.fn();
-  const { result } = renderHook(() => useAttachmentKind(1, onChanged), {
-    wrapper: ({ children }) => React.createElement(App, null, children),
-  });
+  const { result } = renderHook(
+    () => useAttachmentKind(1, onChanged, jest.fn()),
+    {
+      wrapper: ({ children }) => React.createElement(App, null, children),
+    },
+  );
   await act(async () => {
     await result.current.toAttachment(file('a.jpg'));
   });

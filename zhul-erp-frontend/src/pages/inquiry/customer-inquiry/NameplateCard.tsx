@@ -31,7 +31,7 @@ const NameplateCard: React.FC<{
   const confirmDanger = useConfirmDanger();
   const preview = useFilePreview();
   const inq = detail.inquiry;
-  const { toAttachment } = useAttachmentKind(inq.id, onChanged);
+  const { toAttachment } = useAttachmentKind(inq.id, onChanged, preview.open);
   const plates = detail.nameplates ?? [];
   if (plates.length === 0) return null;
 
@@ -169,7 +169,7 @@ const NameplateCard: React.FC<{
                     key={f.id}
                     menu={editable ? menuOf(f) : undefined}
                     height={72}
-                    label={`改 ${f.fileName} 对应的型号`}
+                    label={`${f.fileName} 的操作`}
                   >
                     <FileTile
                       file={f}

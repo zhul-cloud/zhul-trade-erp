@@ -54,6 +54,8 @@ export const FileTile: React.FC<{
   active?: boolean;
   /** 压在图片左上角的小标记，如「AI 识别」 */
   badge?: string;
+  /** 完整显示图片，不裁边；需要看清整张图时用，如转为铭牌图片前的确认 */
+  whole?: boolean;
   onOpen: () => void;
 }> = ({
   file,
@@ -63,6 +65,7 @@ export const FileTile: React.FC<{
   showName = true,
   active,
   badge,
+  whole,
   onOpen,
 }) => {
   const { palette } = useAppTheme();
@@ -94,7 +97,7 @@ export const FileTile: React.FC<{
           borderRadius: width < 60 ? 6 : 10,
           border: `${active ? 2 : 1}px solid ${active ? palette.link : palette.hairline}`,
           background: thumb
-            ? `center / cover no-repeat url("${thumb}")`
+            ? `${palette.inset} center / ${whole ? 'contain' : 'cover'} no-repeat url("${thumb}")`
             : palette.inset,
           cursor: 'pointer',
           display: 'grid',

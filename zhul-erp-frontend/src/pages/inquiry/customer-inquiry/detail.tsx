@@ -147,7 +147,11 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [returned, setReturned] = useState<ReturnedTask[]>([]);
   const [verifying, setVerifying] = useState<ReturnedTask>();
   const preview = useFilePreview();
-  const { plateMenu } = useAttachmentKind(inquiryId, () => load());
+  const { plateMenu } = useAttachmentKind(
+    inquiryId,
+    () => load(),
+    preview.open,
+  );
   const access = useAccess() as Record<string, boolean>;
   const canQuote = !!access.quotationList;
   const canDelete = !!access['inquiry:customer:delete'];

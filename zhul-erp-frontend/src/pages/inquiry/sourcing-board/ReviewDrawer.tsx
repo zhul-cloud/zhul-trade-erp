@@ -16,6 +16,7 @@ import { CellAlert } from '@/components/CellAlert';
 import { ReasonButton } from '@/components/ReasonButton';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { DeltaText } from '@/theme/delta';
 import { formatAmount } from '@/utils/format';
 import {
   ConditionPill,
@@ -406,8 +407,8 @@ const ReviewDrawer: React.FC<{
                     : '询价记录：没有这个型号的记录'}
                 </span>
                 {it.supplement && it.currentCost != null && (
-                  <span style={{ color: palette.sub, fontSize: 13 }}>
-                    当前成本价 <b>{formatAmount(it.currentCost)}</b>
+                  <span style={{ color: palette.mute, fontSize: 12 }}>
+                    当前成本价：{formatAmount(it.currentCost)}
                   </span>
                 )}
                 {it.approveBlocked && (
@@ -482,6 +483,23 @@ const ReviewDrawer: React.FC<{
                         >
                           {formatAmount(q.unitPriceCny)}
                         </b>
+                        {it.supplement &&
+                          it.currentCost != null &&
+                          q.unitPriceCny != null &&
+                          q.unitPriceCny !== it.currentCost && (
+                            <span style={{ fontSize: 12 }}>
+                              <DeltaText
+                                value={q.unitPriceCny - it.currentCost}
+                              >
+                                {q.unitPriceCny < it.currentCost
+                                  ? '比当前低 '
+                                  : '比当前高 '}
+                                {formatAmount(
+                                  Math.abs(q.unitPriceCny - it.currentCost),
+                                )}
+                              </DeltaText>
+                            </span>
+                          )}
                         <TaxHint
                           taxIncluded={q.taxIncluded}
                           taxRate={q.taxRate}

@@ -365,13 +365,17 @@ public class MyTaskServiceImpl implements MyTaskService {
                 .last("LIMIT 1"));
         LocalDateTime quoted = last == null ? null : last.getUpdateTime();
         vo.setUpdateTime(quoted != null && (t.getUpdateTime() == null || quoted.isAfter(t.getUpdateTime())) ? quoted : t.getUpdateTime());
-        Map<Long, List<Integer>> myStatuses = withoutDeadDrafts(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+        List<SourcingQuoteDO> mineOpen = withoutDeadDrafts(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
                         .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement,
                                 SourcingQuoteDO::getReviewNote)
                         .eq(SourcingQuoteDO::getTaskId, t.getId())
                         .eq(SourcingQuoteDO::getQuotedBy, me)
-                        .isNull(SourcingQuoteDO::getDeletedAt)))
-                .stream().collect(Collectors.groupingBy(SourcingQuoteDO::getInquiryItemId,
+                        .isNull(SourcingQuoteDO::getDeletedAt)));
+        vo.setRejectedCount((int) mineOpen.stream()
+                .filter(q -> q.getStatus() == InquiryConstants.QUOTE_DRAFT && StringUtils.hasText(q.getReviewNote()))
+                .map(SourcingQuoteDO::getInquiryItemId).distinct().count());
+        Map<Long, List<Integer>> myStatuses = mineOpen.stream()
+                .collect(Collectors.groupingBy(SourcingQuoteDO::getInquiryItemId,
                         Collectors.mapping(SourcingQuoteDO::getStatus, Collectors.toList())));
         vo.setFilledCount(myStatuses.size());
         if (needsReview(me)) {

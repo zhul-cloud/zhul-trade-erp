@@ -70,7 +70,7 @@ it('已开 PI 的型号默认不勾选，勾上后不能通过、可以退回', 
   );
   await screen.findByText('MODEL-1');
   expect(screen.getAllByText('报价后补充')).toHaveLength(2);
-  expect(screen.getAllByText('CNY 520.00')).toHaveLength(2);
+  expect(screen.getAllByText('当前成本价：CNY 520.00')).toHaveLength(2);
   expect(screen.getByText('已开 PI PI001，只能退回')).toBeTruthy();
   const approve = () =>
     screen.getByRole('button', { name: /通过所选/ }) as HTMLButtonElement;

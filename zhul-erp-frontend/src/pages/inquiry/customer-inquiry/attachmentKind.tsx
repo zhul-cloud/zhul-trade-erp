@@ -1,8 +1,8 @@
 import { App, Button, Dropdown, type MenuProps } from 'antd';
-import { EllipsisVertical } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
-import { FileTile } from '../shared/FilePreview';
+import { FileTile, type useFilePreview } from '../shared/FilePreview';
 import type { PreviewFile } from '../shared/files';
 import {
   type InquiryAttachment,
@@ -33,6 +33,8 @@ export const plateBlocked = (f: InquiryAttachment, plateCount: number) =>
 export const useAttachmentKind = (
   inquiryId: number,
   onChanged: (file: InquiryAttachment, nameplate: boolean) => void,
+  /** 页面的附件预览，确认框里点图片看大图 */
+  openPreview: ReturnType<typeof useFilePreview>['open'],
 ) => {
   const { message, modal } = App.useApp();
   const { palette } = useAppTheme();
@@ -56,15 +58,19 @@ export const useAttachmentKind = (
   const toPlate = (f: InquiryAttachment) =>
     modal.confirm({
       title: '转为铭牌图片？',
+      width: 560,
+      // 与普通弹窗同层：确认框默认更高，点开的大图会被它挡住
+      zIndex: 1000,
       content: (
         <div style={{ display: 'grid', gap: 12 }}>
           <span>采购能看到铭牌图片，请确认没有客户信息</span>
           <FileTile
             file={f}
             endpoint={endpointOf(f)}
-            width={320}
-            height={220}
-            onOpen={() => undefined}
+            width={470}
+            height={320}
+            whole
+            onOpen={() => openPreview([f], 0, endpointOf)}
           />
         </div>
       ),
@@ -107,7 +113,7 @@ export const useAttachmentKind = (
   };
 };
 
-/** 缩略图右下角的「⋮」菜单；没有菜单时只显示缩略图 */
+/** 缩略图右下角的更多操作菜单；没有菜单时只显示缩略图 */
 export const TileMenu: React.FC<{
   menu?: MenuProps;
   /** 缩略图高度，按钮贴着图片的右下角 */
@@ -122,7 +128,7 @@ export const TileMenu: React.FC<{
         <Button
           size="small"
           shape="circle"
-          icon={<EllipsisVertical size="1em" />}
+          icon={<Ellipsis size="1em" />}
           aria-label={label}
           style={{ position: 'absolute', right: 4, top: height - 26 }}
         />

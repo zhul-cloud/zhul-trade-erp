@@ -43,19 +43,30 @@ export const Callout: React.FC<{
         ...style,
       }}
     >
-      {mark && (
-        <span
-          style={{
-            display: 'inline-flex',
-            flex: 'none',
-            marginTop: '0.3em',
-            color: tone === 'action' ? palette.link : palette.mute,
-          }}
-        >
-          {mark}
-        </span>
-      )}
-      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+      {/* 图标和文字作为一组，单行时与右侧操作居中对齐 */}
+      <div
+        style={{
+          display: 'flex',
+          gap: 10,
+          flex: 1,
+          minWidth: 0,
+          alignSelf: 'center',
+        }}
+      >
+        {mark && (
+          <span
+            style={{
+              display: 'inline-flex',
+              flex: 'none',
+              marginTop: '0.3em',
+              color: tone === 'action' ? palette.link : palette.mute,
+            }}
+          >
+            {mark}
+          </span>
+        )}
+        <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+      </div>
       {extra && (
         <div style={{ flex: 'none', alignSelf: 'center' }}>{extra}</div>
       )}

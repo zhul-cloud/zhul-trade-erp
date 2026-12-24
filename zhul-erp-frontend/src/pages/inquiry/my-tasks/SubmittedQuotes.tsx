@@ -1,6 +1,6 @@
 import { Button } from 'antd';
 import dayjs from 'dayjs';
-import { Trash2, TriangleAlert } from 'lucide-react';
+import { Plus, Trash2, TriangleAlert } from 'lucide-react';
 import React from 'react';
 import { ProofLinks } from '@/pages/finance/payables/components';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -27,8 +27,9 @@ const SubmittedQuotes: React.FC<{
   /** 回价需要审核（兼职采购） */
   review: boolean;
   onRemove: (q: MyQuote) => void;
-  onRework: () => void;
-}> = ({ item, review, onRemove, onRework }) => {
+  /** 补充新渠道，或修改被退回的补充 */
+  onAdd: () => void;
+}> = ({ item, review, onRemove, onAdd }) => {
   const { palette } = useAppTheme();
   const submitted = item.quotes.filter(isSubmitted);
   const rejected = item.locked ? rejectedSupplements(item) : [];
@@ -102,10 +103,27 @@ const SubmittedQuotes: React.FC<{
     submitted.some(
       (q) => q.supplement && q.recommended && !q.usedByQuotationNo,
     );
-  if (submitted.length === 0 && !first && !item.supplementBlocked) return null;
+  // 被退回的先在下面的「修改」里处理，不同时给两个入口
+  const addable = item.supplementAllowed && !first;
+  if (submitted.length === 0 && !first && !addable && !item.supplementBlocked)
+    return null;
   return (
     <div style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
-      {submitted.length > 0 && <span style={small}>已提交</span>}
+      {(submitted.length > 0 || addable) && (
+        <div style={{ display: 'flex', alignItems: 'center', minHeight: 24 }}>
+          {submitted.length > 0 && <span style={small}>已提交</span>}
+          {addable && (
+            <Button
+              size="small"
+              style={{ marginLeft: 'auto' }}
+              icon={<Plus size="1em" />}
+              onClick={onAdd}
+            >
+              补充新渠道
+            </Button>
+          )}
+        </div>
+      )}
       {submitted.map(row)}
       {waitingOwner && (
         <span style={{ color: palette.sub, fontSize: 12 }}>
@@ -143,7 +161,7 @@ const SubmittedQuotes: React.FC<{
               <Button
                 size="small"
                 style={{ marginLeft: 'auto', flex: 'none' }}
-                onClick={onRework}
+                onClick={onAdd}
               >
                 修改
               </Button>
