@@ -51,4 +51,6 @@ public class PeriodVO {
     private Boolean voucherExported;
     /** 结账前的提醒（不阻止结账），只在详情与结账确认里给出 */
     private List<String> reminders;
+    /** 结汇日期在该月、待确认的汇兑差异单张数（有时不能结账），只在详情给出 */
+    private Long pendingFxDifferences;
 }

@@ -2,6 +2,8 @@ package com.zhul.erp.modules.finance.service;
 
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.utils.MoneyText;
+import com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO;
+import com.zhul.erp.modules.finance.entity.FxDifferenceDO;
 import com.zhul.erp.modules.finance.entity.SalesOrderCostSnapshotDO;
 import com.zhul.erp.modules.finance.repository.SalesOrderCostSnapshotMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -104,6 +106,7 @@ public class OrderCostService {
     private final com.zhul.erp.modules.aftersales.repository.AfterSalesMapper afterSalesMapper;
     private final com.zhul.erp.modules.inventory.service.InventoryCogs inventoryCogs;
     private final com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper fxAllocationMapper;
+    private final com.zhul.erp.modules.finance.repository.FxDifferenceMapper fxDifferenceMapper;
     private final OutboundOrderItemMapper outboundItemMapper;
     private final OutboundOrderMapper outboundMapper;
 
@@ -266,6 +269,7 @@ public class OrderCostService {
         // 已出运的数量读出运结转的销售成本（openspec inventory-costing 决策 3）
         Map<Long, com.zhul.erp.modules.inventory.service.InventoryCogs.Cogs> cogs =
                 inventoryCogs.ofSoItems(items.stream().map(SalesOrderItemDO::getId).toList());
+        Set<Long> pendingAdjusts = inventoryCogs.pendingAdjustItems(itemIds);
 
         // 采购：已下单的采购订单行
         List<PurchaseOrderItemDO> poLines = itemIds.isEmpty() ? List.of() : poItemMapper.selectList(new LambdaQueryWrapper<PurchaseOrderItemDO>()
@@ -363,15 +367,7 @@ public class OrderCostService {
                     }
                 });
         List<PaymentReceiptDO> receipts = receiptMapper.selectList(rw);
-        // 结汇手续费（人民币）：有效结汇单分到每笔收款的手续费，计入收款手续费
-        Map<Long, BigDecimal> fxFeeByReceipt = receipts.isEmpty() ? Map.of() : fxAllocationMapper.selectList(
-                        new LambdaQueryWrapper<com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO>()
-                                .in(com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO::getReceiptId,
-                                        receipts.stream().map(PaymentReceiptDO::getId).toList())
-                                .gt(com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO::getFeeAmountCny, BigDecimal.ZERO)
-                                .isNull(com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO::getDeletedAt))
-                .stream().collect(Collectors.toMap(com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO::getReceiptId,
-                        com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO::getFeeAmountCny, BigDecimal::add));
+        Map<Long, BigDecimal> fxFeeByReceipt = oldFxFees(receipts);
         // 代收款（人民币）：订单费用行里类型为代收款的
         Map<Long, BigDecimal> collectionCnyBySo = orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
                         .in(SalesOrderFeeDO::getSoId, soIds)
@@ -462,8 +458,7 @@ public class OrderCostService {
                 }
             }
             List<OrderCostCalc.Receipt> calcReceipts = myReceipts.stream().map(r -> new OrderCostCalc.Receipt(r.getAmountCny(),
-                    r.getNetAmountCny(), r.getFeeDiff(), r.getExchangeRate(), Objects.requireNonNullElse(r.getSettleStatus(), 0),
-                    fxFeeByReceipt.getOrDefault(r.getId(), BigDecimal.ZERO))).toList();
+                    r.getNetAmountCny(), r.getFeeDiff(), r.getExchangeRate(), fxFeeByReceipt.get(r.getId()))).toList();
             List<CustomerRefundDO> refunds = refundsBySo.getOrDefault(refundKey(o.getId(), o.getPiId()), List.of());
             BigDecimal refund = sum(refunds.stream().map(CustomerRefundDO::getAmountCny));
             // 代收与多收不是收入（spec finance/order-cost）：只对有代收款或多收的已到账订单查余额流水
@@ -492,7 +487,7 @@ public class OrderCostService {
                     nz(o.getTotalAmountCny()).subtract(collectionCny), calcItems, calcLines, calcPos, calcReceipts, refund, deduction,
                     feeDeduction, shipped));
             OrderCostVO vo = toVo(o, mine, res, poLinesByItem, pos, qualified, freightByItem, shipments, waybills, expenseByItem, expenses,
-                    returnsByItem, sourceNos, cogs);
+                    returnsByItem, sourceNos, cogs, pendingAdjusts);
             estimateSources(vo, o, freightFees, freightLines);
             // 「已出运」显示实际出运数量；成本仍按库存结转的数量取结转成本（老出运没有结转成本，不能当作已结转）
             vo.getLines().forEach(l -> l.setShippedQty(Math.max(Objects.requireNonNullElse(l.getShippedQty(), 0),
@@ -692,12 +687,36 @@ public class OrderCostService {
                 p.getInvoiceCost(), payable, ap == null ? BigDecimal.ZERO : ap.getPaidAmount(), ap == null ? BigDecimal.ZERO : ap.getPaidCny());
     }
 
+    /**
+     * 收款 → 结汇手续费（人民币）：只算没有有效汇兑差异单的结汇单，即启用前登记、还没切换或已结账不切换的。
+     * 有差异单的手续费计入汇兑损益，不再算订单成本（spec finance/order-cost）
+     */
+    private Map<Long, BigDecimal> oldFxFees(List<PaymentReceiptDO> receipts) {
+        List<FxSettlementAllocationDO> fees = receipts.isEmpty() ? List.of()
+                : fxAllocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
+                        .in(FxSettlementAllocationDO::getReceiptId, receipts.stream().map(PaymentReceiptDO::getId).toList())
+                        .gt(FxSettlementAllocationDO::getFeeAmountCny, BigDecimal.ZERO)
+                        .isNull(FxSettlementAllocationDO::getDeletedAt));
+        if (fees.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> withDifference = fxDifferenceMapper.selectList(new LambdaQueryWrapper<FxDifferenceDO>()
+                        .select(FxDifferenceDO::getSettlementId)
+                        .in(FxDifferenceDO::getSettlementId, fees.stream().map(FxSettlementAllocationDO::getSettlementId).distinct().toList())
+                        .ne(FxDifferenceDO::getStatus, FinanceConstants.DIFF_VOID)
+                        .isNull(FxDifferenceDO::getDeletedAt))
+                .stream().map(FxDifferenceDO::getSettlementId).collect(Collectors.toSet());
+        return fees.stream().filter(a -> !withDifference.contains(a.getSettlementId()))
+                .collect(Collectors.toMap(FxSettlementAllocationDO::getReceiptId, FxSettlementAllocationDO::getFeeAmountCny, BigDecimal::add));
+    }
+
     private OrderCostVO toVo(SalesOrderDO o, List<SalesOrderItemDO> items, OrderCostCalc.Result res,
                              Map<Long, List<PurchaseOrderItemDO>> poLinesByItem, Map<Long, PurchaseOrderDO> pos, Map<Long, Integer> qualified,
                              Map<Long, List<FreightAllocationDO>> freightByItem, Map<Long, LogisticsShipmentDO> shipments,
                              Map<Long, CourierWaybillDO> waybills, Map<Long, List<ExpenseAllocationDO>> expenseByItem, Map<Long, ExpenseDO> expenses,
                              Map<Long, List<com.zhul.erp.modules.aftersales.entity.SalesReturnDispositionDO>> returnsByItem,
-                             Map<String, String> sourceNos, Map<Long, com.zhul.erp.modules.inventory.service.InventoryCogs.Cogs> cogs) {
+                             Map<String, String> sourceNos, Map<Long, com.zhul.erp.modules.inventory.service.InventoryCogs.Cogs> cogs,
+                             Set<Long> pendingAdjusts) {
         OrderCostVO vo = new OrderCostVO();
         vo.setSoId(o.getId());
         vo.setSalesAmountCny(o.getTotalAmountCny());
@@ -743,6 +762,7 @@ public class OrderCostService {
             x.setMissingCostPrice(l.missingCostPrice());
             x.setShippedQty(l.shippedQty());
             x.setSystemQty(l.systemQty());
+            x.setCostAdjustPending(pendingAdjusts.contains(l.soItemId()));
 
             Map<String, List<OrderCostVO.Source>> sources = new LinkedHashMap<>();
             // 采购货款来源：出运结转的出运单、之后的成本调整单，再是采购订单（还没出运的数量照旧推算，原型 O1）

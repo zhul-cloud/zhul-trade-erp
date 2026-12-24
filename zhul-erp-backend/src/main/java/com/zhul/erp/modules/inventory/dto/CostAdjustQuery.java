@@ -12,6 +12,8 @@ public class CostAdjustQuery {
     private LocalDate dateFrom;
     private LocalDate dateTo;
     private Integer reason;
+    /** 状态：1-待确认、2-已生效、3-已取消 */
+    private Integer status;
     private String keyword;
     /** 只看有销售成本调整的 */
     private Boolean cogsOnly;

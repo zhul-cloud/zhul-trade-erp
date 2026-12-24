@@ -93,6 +93,7 @@ public class InventoryPeriodService {
     private final LogService logService;
     private final JdbcTemplate jdbc;
     private final com.zhul.erp.modules.finance.service.VoucherService vouchers;
+    private final com.zhul.erp.modules.finance.service.FxDifferenceService fxDifferences;
 
     // ---------------------------------------------------------------- 列表与详情
 
@@ -120,6 +121,7 @@ public class InventoryPeriodService {
         PeriodVO v = toVo(m, rows.get(m.toString()), rows, latestClosed(rows.values()));
         if (!Objects.equals(v.getStatus(), InvConstants.PERIOD_CLOSED)) {
             v.setReminders(reminders(m));
+            v.setPendingFxDifferences(fxDifferences.pendingIn(m));
         } else {
             v.setVoucherExported(vouchers.exported(m));
         }
@@ -177,6 +179,11 @@ public class InventoryPeriodService {
             if (p == null || !Objects.equals(p.getStatus(), InvConstants.PERIOD_CLOSED)) {
                 return "请先结 " + prev;
             }
+        }
+        // 汇兑差异按结汇日期归月，结账时生成凭证；没确认就结账会出现凭证有、其他收入没有的情况
+        long pending = fxDifferences.pendingIn(m);
+        if (pending > 0) {
+            return "还有 " + pending + " 张汇兑差异单没确认";
         }
         return null;
     }
@@ -553,6 +560,7 @@ public class InventoryPeriodService {
         for (InvCostAdjustDO a : adjustMapper.selectList(new LambdaQueryWrapper<InvCostAdjustDO>()
                 .eq(InvCostAdjustDO::getTenantId, PiStore.tenantId())
                 .eq(InvCostAdjustDO::getPeriodMonth, m.toString())
+                .eq(InvCostAdjustDO::getStatus, InvConstants.ADJUST_EFFECTIVE)
                 .isNull(InvCostAdjustDO::getDeletedAt))) {
             out[0] = out[0].add(a.getStockAmount());
             out[1] = out[1].add(a.getCogsAmount());
@@ -600,6 +608,7 @@ public class InventoryPeriodService {
         Map<Long, InvCostAdjustDO> adjusts = adjustMapper.selectList(new LambdaQueryWrapper<InvCostAdjustDO>()
                         .eq(InvCostAdjustDO::getTenantId, tenant)
                         .eq(InvCostAdjustDO::getPeriodMonth, m.toString())
+                .eq(InvCostAdjustDO::getStatus, InvConstants.ADJUST_EFFECTIVE)
                         .isNull(InvCostAdjustDO::getDeletedAt))
                 .stream().collect(Collectors.toMap(InvCostAdjustDO::getId, Function.identity()));
         if (!adjusts.isEmpty()) {
@@ -688,12 +697,22 @@ public class InventoryPeriodService {
 
     /**
      * 结账前的提醒（不阻止结账）：到该月底还没关联商品的有效采购入库行、退货入库行（不在库存里），
-     * 当月有出运但成本还「未结算」的订单数。
+     * 当月有出运但成本还「未结算」的订单数，当月生成、还没确认的成本调整单。
      */
     List<String> reminders(YearMonth m) {
         int tenant = PiStore.tenantId();
         java.sql.Date end = java.sql.Date.valueOf(m.plusMonths(1).atDay(1));
         List<String> out = new ArrayList<>();
+        List<InvCostAdjustDO> pending = adjustMapper.selectList(new LambdaQueryWrapper<InvCostAdjustDO>()
+                .eq(InvCostAdjustDO::getTenantId, tenant)
+                .eq(InvCostAdjustDO::getPeriodMonth, m.toString())
+                .eq(InvCostAdjustDO::getStatus, InvConstants.ADJUST_PENDING)
+                .isNull(InvCostAdjustDO::getDeletedAt));
+        if (!pending.isEmpty()) {
+            out.add(pending.size() + " 张成本调整单还没确认，合计 " + signedCny(pending.stream()
+                    .map(a -> a.getStockAmount().add(a.getCogsAmount()).add(a.getOtherAmount())).reduce(BigDecimal.ZERO, BigDecimal::add))
+                    + "，确认后记到确认当天的月份");
+        }
         Integer gr = jdbc.queryForObject("SELECT COUNT(*) FROM purchase_receipt_item i JOIN purchase_receipt r ON r.id = i.receipt_id"
                 + " AND r.tenant_id = i.tenant_id WHERE i.tenant_id = ? AND r.status = 1 AND r.deleted_at IS NULL AND i.deleted_at IS NULL"
                 + " AND i.product_id IS NULL AND r.received_date < ?", Integer.class, tenant, end);

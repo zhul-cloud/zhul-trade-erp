@@ -7,14 +7,19 @@ import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.framework.security.SecurityUtils;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
+import com.zhul.erp.modules.finance.dto.FxDifferencePreviewVO;
 import com.zhul.erp.modules.finance.dto.FxPendingVO;
+import com.zhul.erp.modules.finance.dto.FxPreviewQuery;
 import com.zhul.erp.modules.finance.dto.FxSettlementQuery;
 import com.zhul.erp.modules.finance.dto.FxSettlementVO;
 import com.zhul.erp.modules.finance.dto.SaveFxSettlementRequest;
+import com.zhul.erp.modules.finance.entity.FxDifferenceDO;
 import com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO;
 import com.zhul.erp.modules.finance.entity.FxSettlementDO;
 import com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementMapper;
+import com.zhul.erp.modules.finance.support.ConfirmLimits;
+import com.zhul.erp.modules.finance.support.FxDifferenceCalc;
 import com.zhul.erp.modules.finance.support.FxRates;
 import com.zhul.erp.modules.finance.support.FundLedger;
 import com.zhul.erp.modules.finance.constants.FundConstants;
@@ -41,7 +46,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,9 +58,10 @@ import java.util.stream.Collectors;
 
 /**
  * 结汇单（spec finance/fx-settlement）：按到账日期先进先出把结汇金额分摊到同币种未结完的外币到账；
- * 到账人民币 = 已结汇部分按结汇汇率 + 未结汇部分按估算汇率（最近一张有效结汇单的汇率）。
+ * 到账的汇率与人民币在登记时按记账汇率锁定，结汇只改已结汇金额与结汇状态；实际换到的人民币与账面的差额生成汇兑差异单
+ * （spec finance/fx-difference），不影响订单的收入、成本与毛利。
  * 金额 HALF_UP 2 位、汇率 6 位；分摊的人民币尾差放在最后一笔。
- * 事务边界：登记 / 作废结汇单、分摊（或撤回）、该币种未结完到账的人民币重算在同一事务内；
+ * 事务边界：登记 / 作废结汇单、分摊（或撤回）、资金流水、汇兑差异单（及它生成的其他收入）在同一事务内；
  * 并发：对该币种待结汇的到账行加锁（与到账作废互斥），登记带幂等键。
  */
 @Service
@@ -81,6 +86,8 @@ public class FxSettlementService {
     private final com.zhul.erp.modules.attachment.service.AttachmentService attachments;
     private final com.zhul.erp.modules.system.doclog.DocLogs docLogs;
     private final com.zhul.erp.framework.security.PermissionChecker perm;
+    private final FxDifferenceService differences;
+    private final ConfirmLimits limits;
 
     // ---------------------------------------------------------------- 登记
 
@@ -131,10 +138,13 @@ public class FxSettlementService {
         if (fee.compareTo(amount) >= 0) {
             throw new BizException("手续费须小于结汇金额");
         }
-        // 银行先扣手续费，余下的外币按汇率换成人民币：汇率 = 入账人民币 ÷ (结汇金额 − 手续费)；
-        // 手续费折人民币按同一汇率，结汇金额折人民币 = 入账人民币 + 手续费人民币
-        BigDecimal rate = amountCny.divide(amount.subtract(fee), 6, RoundingMode.HALF_UP);
-        BigDecimal feeCny = fee.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+        Plan plan = plan(open, amount, amountCny, fee);
+        BigDecimal rate = plan.rate();
+        BigDecimal feeCny = plan.feeCny();
+        if (plan.difference().over(limits.fxDeviation()) && !Boolean.TRUE.equals(req.getSlipVerified())) {
+            throw BizException.of("FX_DEVIATION", "结汇汇率与账面平均汇率偏离 " + plan.difference().deviation().toPlainString()
+                    + "%，请核对银行水单，确认无误后勾选「已核对银行水单」再保存");
+        }
 
         FxSettlementDO s = new FxSettlementDO();
         s.setTenantId(PiStore.tenantId());
@@ -165,43 +175,19 @@ public class FxSettlementService {
         fundLedger.post(new FundLedger.Entry(bank.getId(), s.getSettleDate(), FxRates.CNY, amountCny, FundConstants.TXN_FX_IN,
                 FundConstants.SRC_FX, s.getId(), s.getSettleNo(), unit, out == null ? "" : BankAccountService.label(out), "结汇入账"));
 
-        // 先进先出：按到账日期、登记先后分摊；人民币按汇率折算，手续费按分摊的结汇金额比例分，尾差都放在最后一笔
-        BigDecimal left = amount;
-        BigDecimal cnyLeft = amountCny.add(feeCny);
-        BigDecimal feeLeft = feeCny;
-        List<PaymentReceiptDO> touched = new ArrayList<>();
-        int sort = 1;
-        for (PaymentReceiptDO r : open) {
-            if (left.signum() == 0) {
-                break;
-            }
-            BigDecimal take = left.min(unsettled(r));
-            if (take.signum() == 0) {
-                continue;
-            }
-            left = left.subtract(take);
-            BigDecimal cny = left.signum() == 0 ? cnyLeft : take.multiply(rate).setScale(2, RoundingMode.HALF_UP);
-            cnyLeft = cnyLeft.subtract(cny);
-            BigDecimal feeShare = left.signum() == 0 ? feeLeft : feeCny.multiply(take).divide(amount, 2, RoundingMode.HALF_UP);
-            feeLeft = feeLeft.subtract(feeShare);
-            FxSettlementAllocationDO a = new FxSettlementAllocationDO();
+        Map<Long, PaymentReceiptDO> byId = open.stream().collect(Collectors.toMap(PaymentReceiptDO::getId, Function.identity()));
+        for (FxSettlementAllocationDO a : plan.allocs()) {
             a.setTenantId(s.getTenantId());
             a.setSettlementId(s.getId());
-            a.setReceiptId(r.getId());
-            a.setAmount(take);
-            a.setAmountCny(cny);
-            a.setFeeAmountCny(feeShare);
-            a.setSortOrder(sort++);
             allocationMapper.insert(a);
-            r.setSettledAmount(r.getSettledAmount().add(take));
-            touched.add(r);
+            settle(byId.get(a.getReceiptId()), a.getAmount());
         }
-        refresh(open, rate);
+        differences.create(s, plan.difference());
         docLogs.add(DocumentType.JH, s.getId(), "登记", MoneyText.of(currency, amount)
                 + (fee.signum() > 0 ? "，手续费 " + MoneyText.of(currency, fee) : "") + "，汇率 " + rate.toPlainString()
-                + "，入账 " + MoneyText.of("CNY", amountCny) + "，分摊 " + touched.size() + " 笔收款单");
+                + "，入账 " + MoneyText.of("CNY", amountCny) + "，分摊 " + plan.allocs().size() + " 笔收款单");
         logService.recordOperateLog(MENU, "登记结汇单", null, Map.of("settleNo", s.getSettleNo(), "amount", currency + " " + amount,
-                "amountCny", amountCny.toPlainString(), "rate", rate.toPlainString(), "receipts", touched.size()));
+                "amountCny", amountCny.toPlainString(), "rate", rate.toPlainString(), "receipts", plan.allocs().size()));
         return detail(s.getId());
     }
 
@@ -235,8 +221,7 @@ public class FxSettlementService {
         Map<Long, PaymentReceiptDO> receipts = lockReceipts(allocs.stream().map(FxSettlementAllocationDO::getReceiptId).toList());
         LocalDateTime now = LocalDateTime.now();
         for (FxSettlementAllocationDO a : allocs) {
-            PaymentReceiptDO r = receipts.get(a.getReceiptId());
-            r.setSettledAmount(r.getSettledAmount().subtract(a.getAmount()));
+            settle(receipts.get(a.getReceiptId()), a.getAmount().negate());
             a.setDeletedAt(now);
             allocationMapper.updateById(a);
         }
@@ -247,48 +232,92 @@ public class FxSettlementService {
         s.setVoidedAt(now);
         settlementMapper.updateById(s);
         fundLedger.reverse(FundConstants.SRC_FX, s.getId(), s.getVoidReason());
-        // 作废后估算汇率回到上一张有效结汇单（或系统汇率）。按主键合并：已扣减的到账以内存里这份为准，
-        // 不能被 lockOpen 查出的数据库旧版本覆盖（实体按全字段比较相等，放进 Set 会两份都留下，audit BUS-008）
-        Map<Long, PaymentReceiptDO> all = new LinkedHashMap<>(receipts);
-        lockOpen(s.getBusinessUnitId(), s.getCurrencyCode()).forEach(r -> all.putIfAbsent(r.getId(), r));
-        refresh(all.values(), fxRates.estimate(s.getBusinessUnitId(), s.getCurrencyCode()));
+        differences.voidBySettlement(s.getId(), "来源结汇单 " + s.getSettleNo() + " 已作废");
         docLogs.add(DocumentType.JH, id, "作废", s.getVoidReason());
         logService.recordOperateLog(MENU, "作废结汇单", Map.of("settleNo", s.getSettleNo(), "status", "有效"),
                 Map.of("settleNo", s.getSettleNo(), "status", "已作废", "reason", s.getVoidReason()));
         return detail(id);
     }
 
-    // ---------------------------------------------------------------- 人民币重算
+    // ---------------------------------------------------------------- 分摊
+
+    /** 一次结汇的分摊方案：汇率、手续费人民币、各笔分摊（还没有结汇单 ID）与汇兑差异 */
+    private record Plan(BigDecimal rate, BigDecimal feeCny, List<FxSettlementAllocationDO> allocs, FxDifferenceCalc.Result difference) {
+    }
 
     /**
-     * 按已结汇分摊与估算汇率重算到账的人民币：
-     * 实收人民币 = 已结汇人民币 + 未结汇部分 × 估算汇率；到账汇率 = 实收人民币 ÷ 实收（6 位）；毛额折人民币按到账汇率。
+     * 银行先扣手续费，余下的外币按汇率换成人民币：汇率 = 入账人民币 ÷ (结汇金额 − 手续费)；手续费折人民币按同一汇率。
+     * 先进先出：按到账日期、登记先后分摊；人民币按汇率折算，手续费按分摊的结汇金额比例分，尾差都放在最后一笔。
      */
-    private void refresh(Collection<PaymentReceiptDO> rows, BigDecimal estimate) {
-        if (rows.isEmpty()) {
-            return;
+    private static Plan plan(List<PaymentReceiptDO> open, BigDecimal amount, BigDecimal amountCny, BigDecimal fee) {
+        BigDecimal rate = amountCny.divide(amount.subtract(fee), 6, RoundingMode.HALF_UP);
+        BigDecimal feeCny = fee.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal left = amount;
+        BigDecimal cnyLeft = amountCny.add(feeCny);
+        BigDecimal feeLeft = feeCny;
+        List<FxSettlementAllocationDO> allocs = new ArrayList<>();
+        for (PaymentReceiptDO r : open) {
+            if (left.signum() == 0) {
+                break;
+            }
+            BigDecimal take = left.min(unsettled(r));
+            if (take.signum() == 0) {
+                continue;
+            }
+            left = left.subtract(take);
+            BigDecimal cny = left.signum() == 0 ? cnyLeft : take.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+            cnyLeft = cnyLeft.subtract(cny);
+            BigDecimal feeShare = left.signum() == 0 ? feeLeft : feeCny.multiply(take).divide(amount, 2, RoundingMode.HALF_UP);
+            feeLeft = feeLeft.subtract(feeShare);
+            FxSettlementAllocationDO a = new FxSettlementAllocationDO();
+            a.setReceiptId(r.getId());
+            a.setAmount(take);
+            a.setAmountCny(cny);
+            a.setFeeAmountCny(feeShare);
+            a.setSortOrder(allocs.size() + 1);
+            allocs.add(a);
         }
-        Map<Long, BigDecimal> settledCny = new HashMap<>();
-        for (FxSettlementAllocationDO a : allocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
-                .in(FxSettlementAllocationDO::getReceiptId, rows.stream().map(PaymentReceiptDO::getId).toList())
-                .isNull(FxSettlementAllocationDO::getDeletedAt))) {
-            settledCny.merge(a.getReceiptId(), a.getAmountCny(), BigDecimal::add);
+        return new Plan(rate, feeCny, allocs, FxDifferenceService.calc(rate, allocs,
+                open.stream().collect(Collectors.toMap(PaymentReceiptDO::getId, Function.identity()))));
+    }
+
+    /** 登记前的汇兑差异预览；金额没填全或超过待结汇余额时为空（保存时另有提示） */
+    public FxDifferencePreviewVO preview(FxPreviewQuery q) {
+        String currency = q.getCurrencyCode() == null ? "" : q.getCurrencyCode().trim().toUpperCase(Locale.ROOT);
+        if (currency.isEmpty() || q.getAmount() == null || q.getAmountCny() == null || q.getAmountCny().signum() <= 0
+                || businessUnitService.enabled() && q.getBusinessUnitId() == null) {
+            return null;
         }
-        for (PaymentReceiptDO r : rows) {
-            BigDecimal net = r.getNetAmount();
-            BigDecimal settled = r.getSettledAmount();
-            BigDecimal cny = settledCny.getOrDefault(r.getId(), BigDecimal.ZERO)
-                    .add(net.subtract(settled).multiply(estimate)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal rate = net.signum() == 0 ? estimate : cny.divide(net, 6, RoundingMode.HALF_UP);
-            boolean done = net.signum() > 0 && settled.compareTo(net) >= 0;
-            r.setSettleStatus(done ? SalesConstants.SETTLE_DONE
-                    : settled.signum() > 0 ? SalesConstants.SETTLE_PARTIAL : SalesConstants.SETTLE_NONE);
-            r.setRateSource(done ? SalesConstants.RATE_SETTLED : SalesConstants.RATE_ESTIMATE);
-            r.setExchangeRate(rate);
-            r.setNetAmountCny(cny);
-            r.setAmountCny(r.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
-            receiptMapper.updateById(r);
+        BigDecimal amount = q.getAmount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal fee = q.getFeeAmount() == null ? BigDecimal.ZERO.setScale(2) : q.getFeeAmount().setScale(2, RoundingMode.HALF_UP);
+        List<PaymentReceiptDO> open = receiptMapper.selectList(openWrapper(
+                businessUnitService.enabled() ? q.getBusinessUnitId() : null, currency, true));
+        BigDecimal balance = open.stream().map(FxSettlementService::unsettled).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (amount.signum() <= 0 || fee.signum() < 0 || fee.compareTo(amount) >= 0 || amount.compareTo(balance) > 0) {
+            return null;
         }
+        Plan plan = plan(open, amount, q.getAmountCny().setScale(2, RoundingMode.HALF_UP), fee);
+        BigDecimal limit = limits.fxDeviation();
+        FxDifferencePreviewVO vo = new FxDifferencePreviewVO();
+        vo.setReceiptCount(plan.allocs().size());
+        vo.setSettleRate(plan.rate());
+        vo.setBookRate(plan.difference().bookRate());
+        vo.setBookCny(plan.difference().bookCny());
+        vo.setGainCny(plan.difference().gainCny());
+        vo.setFeeCny(plan.feeCny());
+        vo.setDeviation(plan.difference().deviation());
+        vo.setOverLimit(plan.difference().over(limit));
+        vo.setLimit(limit);
+        return vo;
+    }
+
+    /** 加（作废时减）已结汇金额并更新结汇状态；汇率与人民币不变 */
+    private void settle(PaymentReceiptDO r, BigDecimal delta) {
+        BigDecimal settled = r.getSettledAmount().add(delta);
+        r.setSettledAmount(settled);
+        r.setSettleStatus(settled.compareTo(r.getNetAmount()) >= 0 ? SalesConstants.SETTLE_DONE
+                : settled.signum() > 0 ? SalesConstants.SETTLE_PARTIAL : SalesConstants.SETTLE_NONE);
+        receiptMapper.updateById(r);
     }
 
     // ---------------------------------------------------------------- 查询
@@ -328,10 +357,28 @@ public class FxSettlementService {
         vo.setFiles(attachments.listOf(com.zhul.erp.modules.attachment.service.AttachmentService.FX_SETTLEMENT, id));
         vo.setLogs(docLogs.list(DocumentType.JH, id));
         vo.setEditable(valid && perm.has(PERM_SETTLE));
-        vo.setRelated(vo.getAllocations().stream().map(FxSettlementVO.Allocation::getReceipt).filter(Objects::nonNull)
+        FxDifferenceDO diff = differences.ofSettlement(id);
+        if (diff != null) {
+            FxSettlementVO.Difference x = new FxSettlementVO.Difference();
+            x.setId(diff.getId());
+            x.setDifferenceNo(diff.getDifferenceNo());
+            x.setBookCny(diff.getBookCny());
+            x.setGainCny(diff.getGainCny());
+            x.setDeviation(diff.getDeviation());
+            x.setOverLimit(Objects.equals(diff.getOverLimit(), 1));
+            x.setStatus(diff.getStatus());
+            x.setStatusName(FinanceConstants.DIFF_STATUS_NAMES.get(diff.getStatus()));
+            vo.setDifference(x);
+        }
+        List<com.zhul.erp.modules.system.doclog.DocRefVO> related = new ArrayList<>(vo.getAllocations().stream().map(FxSettlementVO.Allocation::getReceipt).filter(Objects::nonNull)
                 .map(r -> new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.SK.name(), r.getId(), r.getReceiptNo(),
                         r.getStatus(), Objects.equals(r.getStatus(), 1) ? "有效" : "已作废"))
                 .toList());
+        if (diff != null) {
+            related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.HD.name(), diff.getId(), diff.getDifferenceNo(),
+                    diff.getStatus(), FinanceConstants.DIFF_STATUS_NAMES.get(diff.getStatus())));
+        }
+        vo.setRelated(related);
         if (valid && !Boolean.TRUE.equals(vo.getLatest())) {
             FxSettlementDO latest = fxRates.latest(s.getBusinessUnitId(), s.getCurrencyCode());
             vo.setBlockingNo(latest == null ? null : latest.getSettleNo());
@@ -387,7 +434,12 @@ public class FxSettlementService {
         return s;
     }
 
-    /** 各事业部、各外币的待结汇：余额、估算汇率与按先进先出排序的到账 */
+    /** 记账汇率，与汇兑差异单、结汇凭证同一口径；启用切换前的收款 exchange_rate 可能被旧逻辑按结汇改写过。旧口径收款沿用 exchange_rate */
+    private static BigDecimal bookRate(PaymentReceiptDO r) {
+        return r.getBookRate() == null || Objects.equals(r.getFxLegacy(), 1) ? r.getExchangeRate() : r.getBookRate();
+    }
+
+    /** 各事业部、各外币的待结汇：余额、账面人民币与按先进先出排序的到账 */
     public List<FxPendingVO> pending() {
         List<PaymentReceiptDO> rows = receiptMapper.selectList(openWrapper(null, null, false));
         Map<String, List<PaymentReceiptDO>> byPool = rows.stream()
@@ -398,16 +450,17 @@ public class FxSettlementService {
             List<PaymentReceiptDO> list = byPool.get(key);
             Integer unit = list.get(0).getBusinessUnitId();
             String currency = list.get(0).getCurrencyCode();
-            FxSettlementDO latest = fxRates.latest(unit, currency);
             FxPendingVO vo = new FxPendingVO();
             vo.setBusinessUnitId(unit);
             vo.setCurrencyCode(currency);
             vo.setBalance(list.stream().map(FxSettlementService::unsettled).reduce(BigDecimal.ZERO, BigDecimal::add));
-            vo.setEstimateRate(fxRates.estimate(unit, currency));
-            vo.setLatestSettleNo(latest == null ? null : latest.getSettleNo());
-            vo.setLatestSettleDate(latest == null ? null : latest.getSettleDate());
-            vo.setEstimateCny(vo.getBalance().multiply(vo.getEstimateRate()).setScale(2, RoundingMode.HALF_UP));
-            vo.setReceipts(list.stream().map(r -> views.get(r.getId())).toList());
+            vo.setBookCny(list.stream().map(r -> unsettled(r).multiply(bookRate(r)).setScale(2, RoundingMode.HALF_UP))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+            vo.setReceipts(list.stream().map(r -> {
+                ReceiptRowVO row = views.get(r.getId());
+                row.setExchangeRate(bookRate(r));
+                return row;
+            }).toList());
             out.add(vo);
         });
         return out;

@@ -16,6 +16,9 @@ public class CostAdjustVO {
     private String adjustNo;
     private LocalDate adjustDate;
     private String periodMonth;
+    /** 1-待确认、2-已生效、3-已取消 */
+    private Integer status;
+    private String statusName;
     private Integer reason;
     private String reasonName;
     private String sourceDocType;
@@ -28,6 +31,15 @@ public class CostAdjustVO {
     private BigDecimal cogsAmount;
     private BigDecimal otherAmount;
     private BigDecimal totalAmount;
+    /** 批次单位成本变化比例的最大绝对值（%） */
+    private BigDecimal maxChangePercent;
+    /** 需要确认的原因：达到了哪个上限 */
+    private String confirmReason;
+    private String confirmNote;
+    private String confirmedByName;
+    private LocalDateTime confirmedAt;
+    /** 当前用户能否确认（只在详情返回） */
+    private Boolean confirmable;
     private String remark;
     private LocalDateTime createTime;
     private String createBy;

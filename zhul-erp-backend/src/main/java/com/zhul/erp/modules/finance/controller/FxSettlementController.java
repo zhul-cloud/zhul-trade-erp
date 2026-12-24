@@ -2,7 +2,9 @@ package com.zhul.erp.modules.finance.controller;
 
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
+import com.zhul.erp.modules.finance.dto.FxDifferencePreviewVO;
 import com.zhul.erp.modules.finance.dto.FxPendingVO;
+import com.zhul.erp.modules.finance.dto.FxPreviewQuery;
 import com.zhul.erp.modules.finance.dto.FxSettlementQuery;
 import com.zhul.erp.modules.finance.dto.FxSettlementVO;
 import com.zhul.erp.modules.finance.dto.SaveFxSettlementRequest;
@@ -41,6 +43,13 @@ public class FxSettlementController {
     @PreAuthorize(MENU)
     public Result<List<FxPendingVO>> pending() {
         return Result.ok(service.pending());
+    }
+
+    /** 登记前的汇兑差异预览；金额没填全时为空 */
+    @GetMapping("/preview")
+    @PreAuthorize(SETTLE)
+    public Result<FxDifferencePreviewVO> preview(FxPreviewQuery q) {
+        return Result.ok(service.preview(q));
     }
 
     @GetMapping("/{id}")

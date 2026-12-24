@@ -107,7 +107,7 @@ public class InventoryCogs {
                 .orderByAsc(InvCostAdjustItemDO::getId));
         Map<Long, InvCostAdjustDO> adjusts = items.isEmpty() ? Map.of() : adjustMapper.selectBatchIds(items.stream()
                         .map(InvCostAdjustItemDO::getAdjustId).distinct().toList()).stream()
-                .filter(a -> a.getDeletedAt() == null)
+                .filter(a -> a.getDeletedAt() == null && Objects.equals(a.getStatus(), InvConstants.ADJUST_EFFECTIVE))
                 .collect(Collectors.toMap(InvCostAdjustDO::getId, Function.identity()));
         for (InvCostAdjustItemDO i : items) {
             InvCostAdjustDO h = adjusts.get(i.getAdjustId());
@@ -129,6 +129,25 @@ public class InventoryCogs {
             }
         });
         return out;
+    }
+
+    /** 有待确认成本调整的订单型号行（这些行的销售成本还是调整前的） */
+    public Set<Long> pendingAdjustItems(Collection<Long> soItemIds) {
+        if (soItemIds.isEmpty()) {
+            return Set.of();
+        }
+        List<InvCostAdjustItemDO> items = adjustItemMapper.selectList(new LambdaQueryWrapper<InvCostAdjustItemDO>()
+                .select(InvCostAdjustItemDO::getAdjustId, InvCostAdjustItemDO::getSoItemId)
+                .eq(InvCostAdjustItemDO::getTenantId, PiStore.tenantId())
+                .eq(InvCostAdjustItemDO::getPart, InvConstants.PART_SHIPPED)
+                .in(InvCostAdjustItemDO::getSoItemId, soItemIds)
+                .isNull(InvCostAdjustItemDO::getDeletedAt));
+        Set<Long> pending = items.isEmpty() ? Set.of() : adjustMapper.selectBatchIds(items.stream()
+                        .map(InvCostAdjustItemDO::getAdjustId).distinct().toList()).stream()
+                .filter(a -> a.getDeletedAt() == null && Objects.equals(a.getStatus(), InvConstants.ADJUST_PENDING))
+                .map(InvCostAdjustDO::getId).collect(Collectors.toSet());
+        return items.stream().filter(i -> pending.contains(i.getAdjustId())).map(InvCostAdjustItemDO::getSoItemId)
+                .collect(Collectors.toSet());
     }
 
     private static BigDecimal nz(BigDecimal v) {

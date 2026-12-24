@@ -327,7 +327,7 @@ public class CustomerRefundService {
             if (f.getRefundType() == FinanceConstants.REFUND_CREDIT_WITHDRAW) {
                 // 余额提现作废：按消耗明细原样退回余额，并作废它生成的汇兑损益
                 ledger.release(e, FinanceConstants.CREDIT_REVERSE, "作废余额提现 " + f.getRefundNo() + "：" + w);
-                otherIncomeService.voidBySource(f.getId(), "来源退款单 " + f.getRefundNo() + " 已作废");
+                otherIncomeService.voidBySource(FinanceConstants.SRC_REFUND, f.getId(), "来源退款单 " + f.getRefundNo() + " 已作废");
             } else {
                 ledger.reverse(e, "作废退款单 " + f.getRefundNo() + "：" + w);
             }

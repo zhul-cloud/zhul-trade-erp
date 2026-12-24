@@ -40,8 +40,10 @@ public class PaymentReceiptDO {
     private String platformOrderNo;
     private BigDecimal amount;
     private BigDecimal exchangeRate;
-    /** 记账汇率：登记时的汇率，结汇重算不改它；收款凭证与结汇账面价值按它算 */
+    /** 记账汇率：登记时的汇率，之后不变；收款凭证与结汇账面价值按它算 */
     private BigDecimal bookRate;
+    /** 旧口径（0-否、1-是）：汇率与人民币保持原值，以后结汇不产生汇率差额（spec finance/fx-difference「启用时的切换」） */
+    private Integer fxLegacy;
     private BigDecimal amountCny;
     private BigDecimal feeDiff;
     private BigDecimal platformFee;

@@ -43,12 +43,26 @@ public class FxSettlementVO {
     private List<com.zhul.erp.modules.system.doclog.DocRefVO> related;
     private List<com.zhul.erp.modules.system.doclog.DocLogVO> logs;
     private Boolean editable;
+    /** 汇兑差异单；没有差异为空 */
+    private Difference difference;
     /** 不是最新一张有效结汇单时，要先作废的那一张 */
     private String blockingNo;
     private LocalDateTime createTime;
     private String createBy;
     private LocalDateTime updateTime;
     private String updateBy;
+
+    @Data
+    public static class Difference {
+        private Long id;
+        private String differenceNo;
+        private BigDecimal bookCny;
+        private BigDecimal gainCny;
+        private BigDecimal deviation;
+        private Boolean overLimit;
+        private Integer status;
+        private String statusName;
+    }
 
     @Data
     public static class Allocation {

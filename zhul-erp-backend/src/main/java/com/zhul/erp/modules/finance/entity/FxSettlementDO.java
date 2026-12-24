@@ -37,7 +37,7 @@ public class FxSettlementDO {
     /** 转出账户（外币从哪个平台或账户结汇出去）；NULL 为历史单据 */
     private Integer outAccountId;
     private String remark;
-    /** 迁移生成的不参与先进先出与估算汇率 */
+    /** 迁移生成的不参与先进先出与记账汇率 */
     private Integer migrated;
     /** 1-有效、2-已作废 */
     private Integer status;

@@ -55,6 +55,10 @@ class CashPeriodLockContractTest extends SalesContractSupport {
                 + " (0, 'TK-LOCK', 1, ?, ?, ?, 'QUALITY', 'USD', 10, 7.100000, 71, 2, ?, 1)", so, customer, closed.atDay(15), usd);
         refund = jdbc.queryForObject("select max(id) from fin_customer_refund where tenant_id = 0", Long.class);
 
+        // 结汇差异没确认时不能结账（openspec fx-difference-confirm）
+        assertEquals("还有 1 张汇兑差异单没确认", fail(call(post(P + "/" + closed + "/close"), admin)).path("message").asText());
+        long difference = jdbc.queryForObject("select id from fin_fx_difference where settlement_id = ?", Long.class, settlement);
+        ok(call(json(post("/api/v1/finance/fx-differences/" + difference + "/confirm"), "{}"), admin));
         ok(call(post(P + "/" + closed + "/close"), admin));
     }
 

@@ -21,7 +21,7 @@ public class ReceiptDocVO {
     private List<Settlement> settlements;
     /** 未结汇余额（原币，实收口径）；人民币为空 */
     private BigDecimal unsettledAmount;
-    /** 未结汇部分按估算汇率折算的人民币 */
+    /** 未结汇余额按记账汇率折算的人民币 */
     private BigDecimal unsettledAmountCny;
     private List<DocRefVO> related;
     private List<DocLogVO> logs;
@@ -44,5 +44,10 @@ public class ReceiptDocVO {
         private BigDecimal amount;
         private BigDecimal exchangeRate;
         private BigDecimal amountCny;
+        /** 汇兑差额 = 实际人民币 − 账面人民币；没有汇兑差异单（旧结汇单、没有差额）时为空 */
+        private BigDecimal diffCny;
+        private Long differenceId;
+        private String differenceNo;
+        private Integer differenceStatus;
     }
 }

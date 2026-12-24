@@ -54,9 +54,9 @@ public final class SalesConstants {
     public static final int RATE_SYSTEM = 1;
     /** 旧数据：登记时填的实际入账人民币（迁移后视为已结汇） */
     public static final int RATE_ACTUAL = 2;
-    /** 外币到账还没结完：未结汇部分按估算汇率 */
-    public static final int RATE_ESTIMATE = 3;
-    /** 外币到账已全部结汇 */
+    /** 外币到账：登记时的记账汇率，结汇后不变 */
+    public static final int RATE_BOOK = 3;
+    /** 旧数据：结完后按结汇汇率改写过的外币到账，之后不再产生 */
     public static final int RATE_SETTLED = 4;
     /** 余额抵扣：人民币取余额流水锁定的价值，不参与结汇 */
     public static final int RATE_CREDIT = 5;

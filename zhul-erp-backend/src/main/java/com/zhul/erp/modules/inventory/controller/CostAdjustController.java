@@ -2,6 +2,7 @@ package com.zhul.erp.modules.inventory.controller;
 
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
+import com.zhul.erp.modules.inventory.dto.ConfirmCostAdjustRequest;
 import com.zhul.erp.modules.inventory.dto.CostAdjustQuery;
 import com.zhul.erp.modules.inventory.dto.CostAdjustSummaryVO;
 import com.zhul.erp.modules.inventory.dto.CostAdjustVO;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 成本调整单（spec finance/inventory-cost「成本调整页」）：「财务管理 → 成本调整」；系统生成，只能查看、改备注与附件 */
+/** 成本调整单（spec finance/inventory-cost「成本调整页」）：「财务管理 → 成本调整」；系统生成，可以查看、确认、改备注与附件 */
 @RestController
 @RequestMapping("/api/v1/finance/cost-adjustments")
 @RequiredArgsConstructor
@@ -60,6 +61,13 @@ public class CostAdjustController {
     @PreAuthorize(VIEW)
     public Result<CostAdjustVO> detail(@PathVariable Long id) {
         return Result.ok(service.detail(id));
+    }
+
+    /** 确认待确认的调整单；返回的状态仍为待确认时，说明数字已更新，须再次确认 */
+    @PostMapping("/{id}/confirm")
+    @PreAuthorize(VIEW + " and @perm.has('inventory:cost-adjust:confirm')")
+    public Result<CostAdjustVO> confirm(@PathVariable Long id, @Valid @RequestBody ConfirmCostAdjustRequest req) {
+        return Result.ok(service.confirm(id, req));
     }
 
     @PutMapping("/{id}/remark")

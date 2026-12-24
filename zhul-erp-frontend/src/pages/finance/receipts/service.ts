@@ -132,6 +132,11 @@ export interface ReceiptDoc {
     amount: number;
     exchangeRate: number;
     amountCny: number;
+    /** 实际人民币 − 账面人民币；没有汇兑差异单时为空 */
+    diffCny?: number;
+    differenceId?: number;
+    differenceNo?: string;
+    differenceStatus?: number;
   }[];
   unsettledAmount?: number;
   unsettledAmountCny?: number;

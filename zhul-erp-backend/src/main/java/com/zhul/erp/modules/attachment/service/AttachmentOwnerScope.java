@@ -170,7 +170,8 @@ public class AttachmentOwnerScope {
             case AttachmentService.RETURN_PROOF -> reimbursePayer() || returnProofVisible(purchaseReturnMapper.selectById(id));
             // 以下单据不按负责人限制，详情只校验租户（附件服务已校验租户）；其他收入、应付、结汇只对财务菜单开放
             case AttachmentService.SHOOT, AttachmentService.NETWORK, AttachmentService.SOURCING_QUOTE,
-                 AttachmentService.OTHER_INCOME, AttachmentService.PAYABLE, AttachmentService.FX_SETTLEMENT -> true;
+                 AttachmentService.OTHER_INCOME, AttachmentService.PAYABLE, AttachmentService.FX_SETTLEMENT,
+                 AttachmentService.FX_DIFFERENCE -> true;
             default -> false;
         };
     }

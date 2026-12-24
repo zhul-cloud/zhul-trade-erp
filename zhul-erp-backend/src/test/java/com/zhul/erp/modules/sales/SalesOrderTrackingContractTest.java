@@ -443,8 +443,8 @@ class SalesOrderTrackingContractTest extends SalesContractSupport {
         so = ok(call(json(post(SO + "/" + id + "/claim"), write(Map.of("receiptId", rid))), admin));
         assertEquals("已到账", so.path("receiptStatusName").asText());
         assertEquals(0, ok(call(get(FIN + "/unclaimed"), admin)).path("unclaimed").size(), "认领到订单后不再是未认领");
-        assertTrue(so.path("margin").path("estimated").asBoolean(), "收齐了但还没结汇、没下采购订单，仍未结算");
-        assertTrue(so.path("cost").path("pending").toString().contains("收款还没结汇"));
+        assertTrue(so.path("margin").path("estimated").asBoolean(), "收齐了但没下采购订单，仍未结算");
+        assertFalse(so.path("cost").path("pending").toString().contains("结汇"), "到账已按记账汇率确定，不等结汇");
         // 收入按毛额 = 300 × 7.15 + 700 × 7.15 = 7150.00；成本 = 6500.00 + 手续费 53.62
         money("7150.00", so.path("margin").path("receivedCny"));
         money("596.38", so.path("margin").path("profitCny"));
