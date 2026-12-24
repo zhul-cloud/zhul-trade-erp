@@ -14,8 +14,12 @@ import com.zhul.erp.framework.storage.StorageArea;
 import com.zhul.erp.framework.storage.StorageKeys;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
+import com.zhul.erp.modules.finance.entity.FxDifferenceDO;
+import com.zhul.erp.modules.finance.entity.FxDifferenceItemDO;
 import com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO;
 import com.zhul.erp.modules.finance.entity.FxSettlementDO;
+import com.zhul.erp.modules.finance.repository.FxDifferenceItemMapper;
+import com.zhul.erp.modules.finance.repository.FxDifferenceMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementMapper;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
@@ -61,6 +65,8 @@ public class ReceiptDocService {
     private final SalesOrderMapper orderMapper;
     private final FxSettlementAllocationMapper allocationMapper;
     private final FxSettlementMapper settlementMapper;
+    private final FxDifferenceMapper differenceMapper;
+    private final FxDifferenceItemMapper differenceItemMapper;
     private final ReceiptRows receiptRows;
     private final ReceiptDocs receiptDocs;
     private final AttachmentService attachments;
@@ -87,9 +93,8 @@ public class ReceiptDocService {
         if (!"CNY".equals(r.getCurrencyCode()) && r.getSettleStatus() != null
                 && r.getSettleStatus() != SalesConstants.SETTLE_NA) {
             BigDecimal settled = settlements.stream().map(ReceiptDocVO.Settlement::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal settledCny = settlements.stream().map(ReceiptDocVO.Settlement::getAmountCny).reduce(BigDecimal.ZERO, BigDecimal::add);
             vo.setUnsettledAmount(nz(r.getNetAmount()).subtract(settled));
-            vo.setUnsettledAmountCny(nz(r.getNetAmountCny()).subtract(settledCny));
+            vo.setUnsettledAmountCny(vo.getUnsettledAmount().multiply(r.getExchangeRate()).setScale(2, java.math.RoundingMode.HALF_UP));
         }
         vo.setRelated(related(r, settlements));
         vo.setLogs(docLogs.list(DocumentType.SK, id));
@@ -218,6 +223,13 @@ public class ReceiptDocService {
         }
         Map<Long, FxSettlementDO> heads = settlementMapper.selectBatchIds(allocs.stream().map(FxSettlementAllocationDO::getSettlementId)
                 .distinct().toList()).stream().collect(Collectors.toMap(FxSettlementDO::getId, Function.identity()));
+        Map<Long, FxDifferenceItemDO> items = differenceItemMapper.selectList(new LambdaQueryWrapper<FxDifferenceItemDO>()
+                        .eq(FxDifferenceItemDO::getReceiptId, r.getId())
+                        .isNull(FxDifferenceItemDO::getDeletedAt))
+                .stream().collect(Collectors.toMap(FxDifferenceItemDO::getDifferenceId, Function.identity()));
+        Map<Long, FxDifferenceDO> differences = items.isEmpty() ? Map.of() : differenceMapper.selectBatchIds(items.keySet()).stream()
+                .filter(d -> d.getStatus() != FinanceConstants.DIFF_VOID)
+                .collect(Collectors.toMap(FxDifferenceDO::getSettlementId, Function.identity()));
         List<ReceiptDocVO.Settlement> out = new ArrayList<>(allocs.size());
         for (FxSettlementAllocationDO a : allocs) {
             FxSettlementDO h = heads.get(a.getSettlementId());
@@ -231,6 +243,13 @@ public class ReceiptDocService {
             s.setAmount(a.getAmount());
             s.setExchangeRate(h.getExchangeRate());
             s.setAmountCny(a.getAmountCny());
+            FxDifferenceDO d = differences.get(h.getId());
+            if (d != null) {
+                s.setDiffCny(items.get(d.getId()).getDiffCny());
+                s.setDifferenceId(d.getId());
+                s.setDifferenceNo(d.getDifferenceNo());
+                s.setDifferenceStatus(d.getStatus());
+            }
             out.add(s);
         }
         return out;
@@ -256,6 +275,9 @@ public class ReceiptDocService {
                         java.util.LinkedHashMap::new)).values()
                 .forEach(s -> out.add(new DocRefVO(DocumentType.JH.name(), s.getSettlementId(), s.getSettleNo(),
                         FinanceConstants.FX_VALID, "有效")));
+        settlements.stream().filter(s -> s.getDifferenceId() != null)
+                .forEach(s -> out.add(new DocRefVO(DocumentType.HD.name(), s.getDifferenceId(), s.getDifferenceNo(),
+                        s.getDifferenceStatus(), FinanceConstants.DIFF_STATUS_NAMES.get(s.getDifferenceStatus()))));
         return out;
     }
 

@@ -1,13 +1,15 @@
 import { Link, useParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Skeleton, Table } from 'antd';
+import { Alert, Button, Skeleton, Table } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import DocModelCell, {
   docModelColumn,
 } from '@/components/DocFields/DocModelCell';
 import {
   DocColumns,
   DocLogCard,
+  InfoGrid,
   RelatedDocsCard,
   SectionTitle,
 } from '@/components/DocFields/DocPage';
@@ -25,9 +27,18 @@ import { docHref } from '@/pages/warehouse/inventoryService';
 import { readBizError } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useDeltaColor } from '@/theme/delta';
+import { formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
-import { SignedMoney } from '../costingParts';
 import {
+  AdjustStatusPill,
+  ConfirmAdjustModal,
+  SignedMoney,
+  useAdjustFormula,
+} from '../costingParts';
+import {
+  CA_CANCELLED,
+  CA_EFFECTIVE,
+  CA_PENDING,
   type CostAdjust,
   type CostAdjustBatch,
   type CostAdjustPart,
@@ -40,8 +51,12 @@ const PART_TONE: Record<number, 'accent' | 'green' | 'orange'> = {
   3: 'orange',
 };
 
-// lint-ui-ignore unit-digits: 单位成本的调整差额常不到 0.01，两位会显示成 0.00，这页按 6 位核对（待拍板）
-const unit = (v?: number) => (v == null ? '—' : Number(v).toFixed(6));
+/** 单位成本按 6 位核对：调整差额常不到 0.01，两位会显示成 0.00 */
+const unitFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 6,
+  maximumFractionDigits: 6,
+});
+const unit = (v?: number) => (v == null ? '—' : unitFormat.format(v));
 
 /** 单位成本的变化量：+3.000000 / -1.500000；没变化「—」 */
 const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
@@ -53,8 +68,7 @@ const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
   return (
     <span style={{ color: deltaOf(v) }}>
       {v > 0 ? '+' : '-'}
-      {/* lint-ui-ignore unit-digits: 差额常不到 0.01，两位会显示成 0.00（待拍板） */}
-      {Math.abs(v).toFixed(6)}
+      {unit(Math.abs(v))}
     </span>
   );
 };
@@ -63,7 +77,8 @@ const UnitDiff: React.FC<{ value?: number }> = ({ value }) => {
 const CostAdjustDetail: React.FC = () => {
   const id = Number(useParams<{ id: string }>().id);
   const { palette } = useAppTheme();
-  const { of: deltaOf } = useDeltaColor();
+  const formula = useAdjustFormula();
+  const [confirming, setConfirming] = useState(false);
   const [r, setR] = useState<CostAdjust>();
   const [error, setError] = useState<string>();
   usePageTitle(r ? `成本调整单 ${r.adjustNo}` : undefined, r?.adjustNo);
@@ -216,40 +231,25 @@ const CostAdjustDetail: React.FC = () => {
     },
   ];
 
-  // 带正负号的人民币；分项用正文色，只有合计按个人涨跌色设置着色（用户 2026-12-09 决定，对比图 R57）；0 为次要色 CNY 0.00
-  const signed = (v?: number, result = false) => {
-    const n = Number(v ?? 0);
-    return {
-      value: n,
-      currency: 'CNY',
-      signed: true,
-      color: n === 0 ? palette.mute : result ? deltaOf(n) : undefined,
-    };
-  };
   const main = (
     <>
+      {r.confirmedAt && (
+        <InfoGrid
+          items={[
+            {
+              label: '确认人',
+              value: `${r.confirmedByName ?? ''} ${formatDateTime(r.confirmedAt).slice(0, 16)}`,
+            },
+            { label: '确认原因', value: r.confirmReason },
+            { label: '说明', value: r.confirmNote, hidden: !r.confirmNote },
+          ]}
+        />
+      )}
       {/* 所属月份、调整日期、来源单号已在页头说明行，基本信息只放调整金额（UI-139 C14：原来来源单号字段里又带「来源单号」前缀）。
           三部分按算式排、合计放最后（公共算式组件，UI-139 第 7 批 C1）；合计 = 三部分之和，后端同样相加，不另舍入 */}
       <Card style={{ padding: 20, marginBottom: 16 }}>
         <SectionTitle>调整金额</SectionTitle>
-        <Formula
-          variant="tiles"
-          items={[
-            {
-              label: '在库调整',
-              help: '进库存金额',
-              ...signed(r.stockAmount),
-            },
-            {
-              op: '+',
-              label: '销售成本调整',
-              help: '进订单成本',
-              ...signed(r.cogsAmount),
-            },
-            { op: '+', label: '其他出库调整', ...signed(r.otherAmount) },
-            { op: '=', label: '合计', ...signed(r.totalAmount, true) },
-          ]}
-        />
+        <Formula variant="tiles" items={formula(r)} />
       </Card>
       <Card style={{ padding: 20, marginBottom: 16 }}>
         <SectionTitle>
@@ -318,10 +318,20 @@ const CostAdjustDetail: React.FC = () => {
     <div>
       <PageHeader
         title={r.adjustNo}
+        tags={<AdjustStatusPill status={r.status} />}
+        extra={
+          r.confirmable && (
+            <Button type="primary" onClick={() => setConfirming(true)}>
+              确认
+            </Button>
+          )
+        }
         sub={
           <>
             {/* 触发原因是类别不是状态，写进说明行（原来页头放橙色标签，像待处理） */}
-            {r.reasonName} · 所属 {r.periodMonth} · {r.adjustDate} 系统生成
+            {r.reasonName}
+            {r.status === CA_EFFECTIVE && ` · 所属 ${r.periodMonth}`} ·{' '}
+            {(r.createTime ?? r.adjustDate).slice(0, 10)} 系统生成
             {r.sourceDocNo && (
               <>
                 {' · '}
@@ -334,7 +344,26 @@ const CostAdjustDetail: React.FC = () => {
           </>
         }
       />
+      {r.status === CA_PENDING && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={r.confirmReason || '这张调整单要确认后才生效'}
+          description="确认前，库存金额和销售成本仍按原单位成本计算。数字不对时请改正来源单据，这张单会自动更新或取消。"
+        />
+      )}
+      {r.status === CA_CANCELLED && (
+        <Callout onPage style={{ marginBottom: 16 }}>
+          来源单据后来没有差异了，这张单已自动取消，没有改过任何成本。
+        </Callout>
+      )}
       <DocColumns side={side}>{main}</DocColumns>
+      <ConfirmAdjustModal
+        data={confirming ? r : undefined}
+        onClose={() => setConfirming(false)}
+        onDone={load}
+      />
     </div>
   );
 };

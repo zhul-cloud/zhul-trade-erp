@@ -22,6 +22,8 @@ public class InvCostAdjustDO {
     private LocalDate adjustDate;
     /** 所属月份 YYYY-MM */
     private String periodMonth;
+    /** 1-待确认、2-已生效、3-已取消（InvConstants.ADJUST_*） */
+    private Integer status;
     /** 触发原因（InvConstants.CA_*） */
     private Integer reason;
     private String sourceDocType;
@@ -36,6 +38,14 @@ public class InvCostAdjustDO {
     private BigDecimal cogsAmount;
     /** 其他出库调整合计 */
     private BigDecimal otherAmount;
+    /** 批次单位成本变化比例的最大绝对值（%，2 位），原单位成本为 0 的不算 */
+    private BigDecimal maxChangePercent;
+    /** 需要确认的原因（达到了哪个上限） */
+    private String confirmReason;
+    private String confirmNote;
+    private Long confirmedBy;
+    private String confirmedByName;
+    private LocalDateTime confirmedAt;
     private String remark;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)

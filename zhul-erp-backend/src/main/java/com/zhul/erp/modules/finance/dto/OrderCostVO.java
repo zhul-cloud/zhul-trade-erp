@@ -26,7 +26,7 @@ public class OrderCostVO {
     private BigDecimal profit;
     /** 毛利率（%）= 毛利 ÷（收入 − 退款）；为 0 时为空 */
     private BigDecimal profitRate;
-    /** 已结算：已收齐并结汇、全部入库、外币货款付清、国际运费已对账 */
+    /** 已结算：已收齐、全部入库、外币货款付清、国际运费已对账 */
     private Boolean settled;
     /** 还差的项 */
     private List<String> pending;
@@ -110,6 +110,8 @@ public class OrderCostVO {
         private Integer shippedQty;
         /** 其中来自系统外入库、按采购订单单价计的数量 */
         private Integer systemQty;
+        /** 有待确认的成本调整（已出运部分的成本还是调整前的） */
+        private Boolean costAdjustPending;
         /** 各成本项的来源单据：purchase、domestic、international、expense */
         private Map<String, List<Source>> sources;
     }

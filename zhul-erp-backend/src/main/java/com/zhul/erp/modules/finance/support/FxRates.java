@@ -3,8 +3,10 @@ package com.zhul.erp.modules.finance.support;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
+import com.zhul.erp.modules.finance.entity.FxDifferenceDO;
 import com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO;
 import com.zhul.erp.modules.finance.entity.FxSettlementDO;
+import com.zhul.erp.modules.finance.repository.FxDifferenceMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementMapper;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
@@ -14,10 +16,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
- * 结汇相关的汇率（spec finance/fx-settlement）：外币到账未结汇的部分按估算汇率计，
- * 估算汇率 = 同一事业部该币种最近一张有效结汇单的汇率（迁移生成的除外）；还没有结汇单时用系统汇率。
+ * 结汇相关的汇率（spec finance/fx-settlement）：外币到账登记时按记账汇率锁定，之后不变。
+ * 记账汇率 = 同一事业部该币种最近一张有效结汇单的汇率（迁移生成的、偏离过大还没确认的除外）；没有可用的结汇单时用系统汇率。
  * 各事业部分别取（spec finance/fx-settlement「结汇按事业部分别先进先出」）；公司没有事业部时事业部为空。
  */
 @Component
@@ -28,20 +31,35 @@ public class FxRates {
 
     private final FxSettlementMapper settlementMapper;
     private final FxSettlementAllocationMapper allocationMapper;
+    private final FxDifferenceMapper differenceMapper;
     private final ExchangeRateService exchangeRateService;
 
-    /** 估算汇率（6 位小数）；人民币为 1 */
-    public BigDecimal estimate(Integer businessUnitId, String currency) {
+    /** 现在登记到账用的记账汇率（6 位小数）；人民币为 1 */
+    public BigDecimal bookRate(Integer businessUnitId, String currency) {
         if (CNY.equals(currency)) {
             return BigDecimal.ONE.setScale(6);
         }
-        FxSettlementDO latest = latest(businessUnitId, currency);
-        return latest != null ? latest.getExchangeRate() : exchangeRateService.require(currency).rate();
+        // 偏离过大又没确认的结汇单可能录错了，不拿来给之后的到账记账
+        List<Long> doubtful = differenceMapper.selectList(new LambdaQueryWrapper<FxDifferenceDO>()
+                        .select(FxDifferenceDO::getSettlementId)
+                        .eq(FxDifferenceDO::getTenantId, PiStore.tenantId())
+                        .eq(FxDifferenceDO::getStatus, FinanceConstants.DIFF_PENDING)
+                        .eq(FxDifferenceDO::getOverLimit, 1)
+                        .isNull(FxDifferenceDO::getDeletedAt))
+                .stream().map(FxDifferenceDO::getSettlementId).toList();
+        FxSettlementDO usable = settlementMapper.selectOne(valid(businessUnitId, currency)
+                .notIn(!doubtful.isEmpty(), FxSettlementDO::getId, doubtful)
+                .last("LIMIT 1"));
+        return usable != null ? usable.getExchangeRate() : exchangeRateService.require(currency).rate();
     }
 
     /** 同一事业部该币种最近一张有效结汇单（不含迁移生成的） */
     public FxSettlementDO latest(Integer businessUnitId, String currency) {
-        return settlementMapper.selectOne(new LambdaQueryWrapper<FxSettlementDO>()
+        return settlementMapper.selectOne(valid(businessUnitId, currency).last("LIMIT 1"));
+    }
+
+    private static LambdaQueryWrapper<FxSettlementDO> valid(Integer businessUnitId, String currency) {
+        return new LambdaQueryWrapper<FxSettlementDO>()
                 .eq(FxSettlementDO::getTenantId, PiStore.tenantId())
                 .eq(businessUnitId != null, FxSettlementDO::getBusinessUnitId, businessUnitId)
                 .isNull(businessUnitId == null, FxSettlementDO::getBusinessUnitId)
@@ -49,8 +67,7 @@ public class FxRates {
                 .eq(FxSettlementDO::getStatus, FinanceConstants.FX_VALID)
                 .eq(FxSettlementDO::getMigrated, 0)
                 .isNull(FxSettlementDO::getDeletedAt)
-                .orderByDesc(FxSettlementDO::getId)
-                .last("LIMIT 1"));
+                .orderByDesc(FxSettlementDO::getId);
     }
 
     /** 已有结汇分摊的到账不能作废 */

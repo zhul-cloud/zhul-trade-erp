@@ -79,7 +79,7 @@ export const MethodCell: React.FC<{ r: ReceiptRow }> = ({ r }) => (
 );
 
 export const SETTLE_NAMES: Record<number, string> = {
-  1: '未结汇 · 估算',
+  1: '未结汇',
   2: '部分结汇',
   3: '已结汇',
 };
@@ -93,7 +93,7 @@ export const NetCnyCell: React.FC<{ r: ReceiptRow }> = ({ r }) => {
       <b
         style={{
           ...num,
-          color: settled || !r.settleStatus ? palette.ink : palette.sub,
+          color: palette.ink,
         }}
       >
         {formatAmount(r.netAmountCny, 'CNY')}

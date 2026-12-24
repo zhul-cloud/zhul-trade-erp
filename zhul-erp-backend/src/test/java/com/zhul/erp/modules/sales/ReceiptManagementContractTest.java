@@ -84,7 +84,7 @@ class ReceiptManagementContractTest extends SalesContractSupport {
         JsonNode paid = ok(call(json(post(PI + "/" + id + "/receipts"), write(body)), admin));
         JsonNode r = paid.path("receipts").get(1);
         assertEquals("微信", r.path("paymentMethodName").asText(), "带出水单的付款方式");
-        assertEquals(3, r.path("rateSource").asInt(), "外币到账未结汇，按估算汇率");
+        assertEquals(3, r.path("rateSource").asInt(), "外币到账按记账汇率");
         assertEquals(1, r.path("settleStatus").asInt());
         money("7.150000", r.path("exchangeRate"));
         money("7150.00", r.path("netAmountCny"));

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** spec finance/fx-settlement 与 sales/payment-receipt（到账按估算汇率、已结汇不能作废） */
+/** spec finance/fx-settlement 与 sales/payment-receipt（到账按记账汇率锁定、已结汇不能作废） */
 class FxSettlementContractTest extends SalesContractSupport {
 
     private static final String FX = "/api/v1/finance/fx-settlements";
@@ -55,6 +55,7 @@ class FxSettlementContractTest extends SalesContractSupport {
         b.put("amount", amount);
         b.put("amountCny", cny);
         b.put("bankAccountId", cnyBank);
+        b.put("slipVerified", true);
         b.put("idempotencyKey", UUID.randomUUID().toString());
         return b;
     }
@@ -86,7 +87,7 @@ class FxSettlementContractTest extends SalesContractSupport {
 
         JsonNode pending = ok(call(get(FX + "/pending"), admin)).get(0);
         money("3500.00", pending.path("balance"));
-        money("7.150000", pending.path("estimateRate"));
+        money("25025.00", pending.path("bookCny"));
         assertEquals(3, pending.path("receipts").size());
 
         assertEquals("人民币到账不需要结汇", fail(call(json(post(FX), write(new HashMap<>(settleBody("100", "700")) {{
@@ -103,22 +104,24 @@ class FxSettlementContractTest extends SalesContractSupport {
         money("6.800000", s1.path("exchangeRate"));
         assertEquals(2, s1.path("allocations").size());
         assertEquals(s1.path("id").asLong(), ok(call(json(post(FX), write(first)), admin)).path("id").asLong(), "幂等");
-        eq("6800.00", receipt(a).get("net_amount_cny"));
+        eq("7150.00", receipt(a).get("net_amount_cny"));
+        eq("7150.00", receipt(a).get("amount_cny"));
+        eq("7.150000", receipt(a).get("exchange_rate"));
         assertEquals(3, ((Number) receipt(a).get("settle_status")).intValue());
-        assertEquals(4, ((Number) receipt(a).get("rate_source")).intValue());
-        // B 结了 1,500，剩 500 按最新汇率 6.8 估算
-        eq("13600.00", receipt(b).get("net_amount_cny"));
+        assertEquals(3, ((Number) receipt(a).get("rate_source")).intValue());
+        // B 结了 1,500，剩 500；结汇不改变到账的汇率与人民币
+        eq("14300.00", receipt(b).get("net_amount_cny"));
         eq("1500.00", receipt(b).get("settled_amount"));
         assertEquals(2, ((Number) receipt(b).get("settle_status")).intValue());
-        eq("3400.00", receipt(c).get("net_amount_cny"));
+        eq("3575.00", receipt(c).get("net_amount_cny"));
         assertEquals("结汇金额超过待结汇余额 USD 1,000.00", fail(settle("1200", "8000")).path("message").asText());
 
-        // 第二批：USD 1,000 → ¥6,900，汇率 6.9；B 分两次结完，加权汇率 6.825
+        // 第二批：USD 1,000 → ¥6,900，汇率 6.9；B 分两次结完，汇率不变
         JsonNode s2 = ok(settle("1000", "6900"));
-        eq("13650.00", receipt(b).get("net_amount_cny"));
-        eq("6.825000", receipt(b).get("exchange_rate"));
+        eq("14300.00", receipt(b).get("net_amount_cny"));
+        eq("7.150000", receipt(b).get("exchange_rate"));
         assertEquals(3, ((Number) receipt(b).get("settle_status")).intValue());
-        eq("3450.00", receipt(c).get("net_amount_cny"));
+        eq("3575.00", receipt(c).get("net_amount_cny"));
         assertEquals(0, ok(call(get(FX + "/pending"), admin)).size());
 
         // 已结汇的到账不能作废；只能作废最新的结汇单
@@ -128,9 +131,9 @@ class FxSettlementContractTest extends SalesContractSupport {
                 fail(call(json(post(FX + "/" + s1.path("id").asLong() + "/void"), write(Map.of("reason", "x"))), admin)).path("message").asText());
         JsonNode voided = ok(call(json(post(FX + "/" + s2.path("id").asLong() + "/void"), write(Map.of("reason", "入账金额填错"))), admin));
         assertEquals(2, voided.path("status").asInt());
-        eq("13600.00", receipt(b).get("net_amount_cny"));
+        eq("14300.00", receipt(b).get("net_amount_cny"));
         assertEquals(2, ((Number) receipt(b).get("settle_status")).intValue());
-        eq("3400.00", receipt(c).get("net_amount_cny"));
+        eq("3575.00", receipt(c).get("net_amount_cny"));
         assertEquals(1, ((Number) receipt(c).get("settle_status")).intValue());
         money("1000.00", ok(call(get(FX + "/pending"), admin)).get(0).path("balance"));
 
@@ -138,7 +141,7 @@ class FxSettlementContractTest extends SalesContractSupport {
     }
 
     @Test
-    void platformFeeConvertsAtSameRate_newReceiptUsesLatestRate() throws Exception {
+    void platformFeeConvertsAtBookRate_newReceiptUsesLatestRate() throws Exception {
         long customer = customer("Hoorain HTF", "India");
         long pi = sentPi(quotationItemIds(quotation(customer, 2, "USD", null, l("6ES7214-1AG40-0XB0", 1, "5000", "1000"))), null);
         Map<String, Object> body = new LinkedHashMap<>();
@@ -151,20 +154,20 @@ class FxSettlementContractTest extends SalesContractSupport {
         ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin));
         long id = jdbc.queryForObject("select id from payment_receipt where pi_id = ? and kind = 2", Long.class, pi);
 
-        JsonNode s = ok(settle("975", "6630"));
+        JsonNode s = ok(settle("975", "6922.50"));
         Map<String, Object> r = receipt(id);
-        eq("6630.00", r.get("net_amount_cny"));
-        eq("6800.00", r.get("amount_cny"));
-        eq("6.800000", r.get("exchange_rate"));
+        eq("6971.25", r.get("net_amount_cny"));
+        eq("7150.00", r.get("amount_cny"));
+        eq("7.150000", r.get("exchange_rate"));
         // 收款记录：结汇状态筛选与结汇单编号
         JsonNode done = ok(call(json(post(FIN + "/records"), write(Map.of("settleStatus", 3))), admin));
         assertEquals(1, done.path("total").asInt());
         assertEquals(s.path("settleNo").asText(), done.path("records").get(0).path("settleNos").get(0).asText());
         assertEquals(0, ok(call(json(post(FIN + "/records"), write(Map.of("settleStatus", 1))), admin)).path("total").asInt());
 
-        // 之后新登记的外币到账按最近一次结汇汇率估算
+        // 之后新登记的外币到账按最近一次结汇的汇率记账
         long later = unclaimed("100", 0, "Natty Jantima");
-        eq("680.00", receipt(later).get("net_amount_cny"));
+        eq("710.00", receipt(later).get("net_amount_cny"));
         assertEquals(3, ((Number) receipt(later).get("rate_source")).intValue());
     }
 
@@ -182,9 +185,9 @@ class FxSettlementContractTest extends SalesContractSupport {
         eq("7.200000", s.path("exchangeRate").decimalValue());
         eq("10.00", s.path("feeAmount").decimalValue());
         eq("72.00", s.path("feeAmountCny").decimalValue());
-        // 手续费按分摊的结汇金额比例分到收款；收款人民币含手续费（毛额 × 汇率），手续费另计成本
-        eq("4320.00", receipt(a).get("net_amount_cny"));
-        eq("2880.00", receipt(b).get("net_amount_cny"));
+        // 手续费按分摊的结汇金额比例分到收款；收款人民币不变，手续费进汇兑差异单
+        eq("4290.00", receipt(a).get("net_amount_cny"));
+        eq("2860.00", receipt(b).get("net_amount_cny"));
         eq("43.20", jdbc.queryForObject("select fee_amount_cny from fin_fx_settlement_allocation where receipt_id = ?", java.math.BigDecimal.class, a));
         eq("28.80", jdbc.queryForObject("select fee_amount_cny from fin_fx_settlement_allocation where receipt_id = ?", java.math.BigDecimal.class, b));
         JsonNode detail = ok(call(get(FX + "/" + s.path("id").asLong()), admin));
@@ -221,8 +224,9 @@ class FxSettlementContractTest extends SalesContractSupport {
         long id2 = s2.path("id").asLong();
 
         JsonNode d = ok(call(get(FX + "/" + id2), admin));
-        assertEquals(2, d.path("related").size());
+        assertEquals(3, d.path("related").size());
         assertEquals("SK", d.path("related").get(0).path("type").asText());
+        assertEquals("HD", d.path("related").get(2).path("type").asText());
         assertEquals("登记", d.path("logs").get(0).path("action").asText());
         assertTrue(d.path("editable").asBoolean());
         assertTrue(blank(d.path("blockingNo")));

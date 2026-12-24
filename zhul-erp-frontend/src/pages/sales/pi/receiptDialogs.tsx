@@ -72,9 +72,9 @@ export const PaymentMethodSelect: React.FC<{
 export const fxEstimateText = (currency: string) =>
   currency === 'CNY'
     ? undefined
-    : '人民币先按最近一次结汇的汇率估算，标「未结汇」；结汇后由财务在「结汇管理」登记结汇单，系统按先进先出确定实际人民币。';
+    : '人民币按最近一次结汇的汇率确定，之后结汇不再改变；结汇的差额由财务在「结汇管理」确认，不影响订单收入。';
 
-/** 外币到账的人民币说明：登记时按最近一次结汇的汇率估算，结汇后由财务的结汇单确定 */
+/** 外币到账的人民币说明：登记时按最近一次结汇的汇率确定，结汇差额另记汇兑差异单 */
 export const FxEstimateHint: React.FC<{ currency: string }> = ({
   currency,
 }) => {

@@ -145,6 +145,12 @@ public final class InvConstants {
 
     /** 成本调整明细的部分：在库、已出运、其他出库 */
     public static final int PART_STOCK = 1;
+    /** 成本调整单状态：待确认的不改批次、库存与销售成本，各处合计只算已生效的 */
+    public static final int ADJUST_PENDING = 1;
+    public static final int ADJUST_EFFECTIVE = 2;
+    public static final int ADJUST_CANCELLED = 3;
+    public static final Map<Integer, String> ADJUST_STATUS_NAMES = Map.of(ADJUST_PENDING, "待确认", ADJUST_EFFECTIVE, "已生效",
+            ADJUST_CANCELLED, "已取消");
     public static final int PART_SHIPPED = 2;
     public static final int PART_OTHER = 3;
     public static final Map<Integer, String> PART_NAMES = Map.of(PART_STOCK, "在库", PART_SHIPPED, "已出运", PART_OTHER, "其他出库");

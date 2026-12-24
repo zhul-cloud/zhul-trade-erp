@@ -614,6 +614,12 @@ class PayableContractTest extends SalesContractSupport {
         // 不良折价 100 美元 → 欠款 100 美元
         long diff = jdbc.queryForObject("select id from receiving_discrepancy where po_id = ? and type = 2", Long.class, poId);
         ok(call(json(post(DIFF + "/" + diff + "/handle"), write(Map.of("resolution", 5, "discountAmount", 100, "note", "划伤"))), lin));
+        // 折价的调整达到上限、待确认：先确认，退款才会另生成一张（没确认时更新原来那张）
+        Map<String, Object> pending = jdbc.queryForMap("select id, status, stock_amount, cogs_amount, other_amount from inv_cost_adjust"
+                + " where tenant_id = 0 order by id desc limit 1");
+        assertEquals(1, ((Number) pending.get("status")).intValue());
+        ok(call(json(post("/api/v1/finance/cost-adjustments/" + pending.get("id") + "/confirm"), write(Map.of("stockAmount",
+                pending.get("stock_amount"), "cogsAmount", pending.get("cogs_amount"), "otherAmount", pending.get("other_amount")))), admin));
         long before = adjustCount();
 
         // 供应商退回 100 美元，实收 ¥720（汇率 7.2）：净实付 ¥6,380 / 900 美元，实付汇率变化

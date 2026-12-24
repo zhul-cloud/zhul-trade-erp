@@ -392,6 +392,26 @@ const PreviewIssues: React.FC<{
     sub: React.ReactNode;
     action: React.ReactNode;
   }[] = [
+    ...(d.pendingFxDifferences
+      ? [
+          {
+            key: 'fx-differences',
+            title: `${d.pendingFxDifferences} 张汇兑差异单没确认`,
+            sub: '确认后才能结账',
+            action: access.financeFxSettlements && (
+              <Button
+                type="link"
+                size="small"
+                onClick={() =>
+                  history.push('/finance/fx-settlements?tab=differences')
+                }
+              >
+                去确认
+              </Button>
+            ),
+          },
+        ]
+      : []),
     ...(d.missingAccounts ?? []).map((a) => ({
       key: `bank-${a.bankAccountId}`,
       title: `资金账户「${a.label}」没有设置 T+ 科目`,

@@ -35,6 +35,15 @@ export const CA_REASONS = [
   { value: 8, label: '成本口径升级', tone: 'violet' },
 ] as const;
 
+export const CA_PENDING = 1;
+export const CA_EFFECTIVE = 2;
+export const CA_CANCELLED = 3;
+export const CA_STATUS = [
+  { value: CA_PENDING, label: '待确认', tone: 'orange' },
+  { value: CA_EFFECTIVE, label: '已生效', tone: 'green' },
+  { value: CA_CANCELLED, label: '已取消', tone: 'mute' },
+] as const;
+
 export const caPath = (id: number) => `/finance/cost-adjustments/${id}`;
 
 export interface CostAdjustPart {
@@ -88,6 +97,18 @@ export interface CostAdjust extends Audit {
   cogsAmount: number;
   otherAmount: number;
   totalAmount: number;
+  /** 1-待确认、2-已生效、3-已取消 */
+  status: number;
+  statusName: string;
+  /** 批次单位成本变化的最大比例（%）；原单位成本为 0 时没有 */
+  maxChangePercent?: number;
+  /** 达到了哪个上限，要确认的才有 */
+  confirmReason?: string;
+  confirmNote?: string;
+  confirmedByName?: string;
+  confirmedAt?: string;
+  /** 只在详情返回：当前用户能否确认 */
+  confirmable?: boolean;
   remark?: string;
   batches?: CostAdjustBatch[];
   attachments?: Attachment[];
@@ -100,6 +121,7 @@ export interface CostAdjustQuery {
   dateTo?: string;
   month?: string;
   reason?: number;
+  status?: number;
   keyword?: string;
   cogsOnly?: boolean;
   page?: number;
@@ -111,7 +133,10 @@ export interface CostAdjustSummary {
   stockAmount: number;
   cogsAmount: number;
   otherAmount: number;
+  /** 已生效的张数；上面三项合计也只算已生效的 */
   count: number;
+  pendingCount: number;
+  pendingAmount: number;
   countByReason: Record<string, number>;
 }
 
@@ -129,6 +154,16 @@ export const costAdjustApi = {
       `成本调整${q.month ? `-${q.month}` : ''}.xlsx`,
     ),
   detail: (id: number) => get<CostAdjust>(`${CA}/${id}`),
+  /** 确认时带上看到的三部分金额；返回仍为待确认，说明期间有出入库、数字已更新，要再确认一次 */
+  confirm: (
+    id: number,
+    body: {
+      stockAmount: number;
+      cogsAmount: number;
+      otherAmount: number;
+      note?: string;
+    },
+  ) => send<CostAdjust>('POST', `${CA}/${id}/confirm`, body),
   remark: (id: number, remark: string) =>
     send<CostAdjust>('PUT', `${CA}/${id}/remark`, { remark }),
   attach: (id: number, ids: number[]) =>

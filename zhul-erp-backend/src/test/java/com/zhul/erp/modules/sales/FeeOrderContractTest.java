@@ -82,11 +82,11 @@ class FeeOrderContractTest extends SalesContractSupport {
         JsonNode paid = ok(call(get(SO + "/" + feeId), admin));
         assertEquals("COMPLETED", paid.path("progressCode").asText());
         assertTrue(jdbc.queryForObject("select completed_at is not null from sales_order where id = ?", Boolean.class, feeId));
-        // 收入按到账、成本 0；结算只看收款与结汇
+        // 收入按到账、成本 0；收齐就已结算，不等结汇
         JsonNode cost = paid.path("cost");
         money("0", cost.path("cost"));
         assertEquals(0, cost.path("revenue").decimalValue().compareTo(cost.path("profit").decimalValue()));
-        cost.path("pending").forEach(x -> assertEquals("收款还没结汇", x.asText(), "费用订单只可能差结汇：" + cost.path("pending")));
+        assertTrue(cost.path("settled").asBoolean(), cost.path("pending").toString());
         assertEquals(orig.path("soNo").asText(), cost.path("feeOfNo").asText());
 
         ok(call(json(post(SO + "/" + feeId + "/receipts/" + receiptId + "/void"), "{\"reason\":\"录错\"}"), admin));

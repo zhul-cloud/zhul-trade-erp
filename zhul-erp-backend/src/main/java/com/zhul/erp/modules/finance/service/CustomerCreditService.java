@@ -181,6 +181,8 @@ public class CustomerCreditService {
         s.setMonthFxGain(otherIncomeMapper.selectList(new LambdaQueryWrapper<OtherIncomeDO>()
                         .eq(OtherIncomeDO::getTenantId, PiStore.tenantId())
                         .eq(OtherIncomeDO::getCategory, FinanceConstants.INCOME_FX_GAIN)
+                        // 只算余额提现的汇兑损益，结汇的汇兑差异不在这里
+                        .eq(OtherIncomeDO::getSourceType, FinanceConstants.SRC_REFUND)
                         .eq(OtherIncomeDO::getStatus, FinanceConstants.RECORD_VALID)
                         .ge(OtherIncomeDO::getIncomeDate, first)
                         .isNull(OtherIncomeDO::getDeletedAt))
@@ -521,7 +523,7 @@ public class CustomerCreditService {
                 "转给客户" + (StringUtils.hasText(payeeAccount) ? "：" + payeeAccount.trim() : ""), preferredLotId);
         refundService.bindCreditEntry(f, out.getId());
         BigDecimal value = out.getAmountCny().negate();
-        otherIncomeService.createFxGain(date, value.subtract(actual), a.businessUnitId(), f.getId(),
+        otherIncomeService.createFxGain(date, value.subtract(actual), a.businessUnitId(), FinanceConstants.SRC_REFUND, f.getId(),
                 InquiryLookups.customerName(lookups.customers(List.of(a.customerId())).get(a.customerId())) + " " + a.currencyCode()
                         + " 余额提现 " + f.getRefundNo());
         attachments.attach(AttachmentService.REFUND, f.getId(), attachmentIds);

@@ -69,12 +69,27 @@ export const isImageConfig = (c: ConfigItem): boolean =>
 
 /** 整数的单位：取自名称末尾的括号（「询价任务超时（小时）」）或「小时数」「天数」「次数」结尾（「供应证据有效天数」） */
 export const valueUnit = (c: ConfigItem): string | undefined => {
-  if (c.configType !== 'INTEGER') return undefined;
+  if (c.configType !== 'INTEGER' && !isLimitKey(c.configKey)) return undefined;
   return (
-    c.configName.match(/（(小时|天|分钟|%)）$/)?.[1] ??
+    c.configName.match(/（(小时|天|分钟|元|%)）$/)?.[1] ??
     c.configName.match(/(小时|天|次)数$/)?.[1]
   );
 };
+
+/** 确认上限类设置（openspec fx-difference-confirm）：大于 0、最多两位小数，后端同样校验 */
+const LIMIT_KEYS = [
+  'finance.fx.deviation-limit',
+  'inventory.cost-adjust.amount-limit',
+  'inventory.cost-adjust.percent-limit',
+];
+
+export const isLimitKey = (key: string): boolean => LIMIT_KEYS.includes(key);
+
+/** 上限不合法时返回提示，合法为 undefined */
+export const checkLimit = (value: string): string | undefined =>
+  /^\d+(\.\d{1,2})?$/.test(value.trim()) && Number(value) > 0
+    ? undefined
+    : '请填大于 0 的数，最多两位小数';
 
 /** 改值的方式：是非类直接拨开关；JSON、图片地址开弹窗；其余点「修改」在小浮层里改 */
 export type EditKind = 'switch' | 'dialog' | 'popover';

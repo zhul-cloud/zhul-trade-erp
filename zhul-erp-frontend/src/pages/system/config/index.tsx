@@ -34,11 +34,13 @@ import type { ConfigItem } from './service';
 import { deleteConfig, getConfigs, updateConfigValue } from './service';
 import {
   type ConfigSection,
+  checkLimit,
   displayValue,
   editKind,
   filterConfigs,
   groupConfigs,
   isImageConfig,
+  isLimitKey,
   keyOnlyHit,
   needsRestart,
   userModified,
@@ -99,7 +101,12 @@ const ValueEdit: React.FC<{ item: ConfigItem; onSaved: () => void }> = ({
   const key = item.configKey;
   const grade = isGradeKey(key);
   const encrypted = item.isEncrypted === 1;
-  const error = grade ? checkGrade(key, draft) : undefined;
+  const limit = isLimitKey(key);
+  const error = grade
+    ? checkGrade(key, draft)
+    : limit
+      ? checkLimit(draft)
+      : undefined;
   const hint = error ? (
     <span style={{ color: p.redInk }}>{error}</span>
   ) : grade ? (
@@ -112,7 +119,7 @@ const ValueEdit: React.FC<{ item: ConfigItem; onSaved: () => void }> = ({
     <SettingEdit
       ink
       placement="bottomRight"
-      width={grade ? 440 : item.configType === 'INTEGER' ? 280 : 360}
+      width={grade ? 440 : item.configType === 'INTEGER' || limit ? 280 : 360}
       title={`修改${label}`}
       hint={hint}
       onOpen={() => setDraft(encrypted ? '' : (item.configValue ?? ''))}
@@ -146,6 +153,17 @@ const ValueEdit: React.FC<{ item: ConfigItem; onSaved: () => void }> = ({
               : Number(draft)
           }
           onChange={(v) => setDraft(v == null ? '' : String(v))}
+        />
+      ) : limit ? (
+        <Input
+          aria-label={label}
+          autoFocus
+          inputMode="decimal"
+          maxLength={12}
+          status={error ? 'error' : undefined}
+          suffix={valueUnit(item)}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
         />
       ) : encrypted ? (
         <Input.Password
@@ -202,7 +220,10 @@ const SettingRow: React.FC<{
   const image = isImageConfig(item);
   const value = displayValue(item);
   const on = item.configValue === 'true';
-  const numeric = item.configType === 'INTEGER' || isGradeKey(item.configKey);
+  const numeric =
+    item.configType === 'INTEGER' ||
+    isLimitKey(item.configKey) ||
+    isGradeKey(item.configKey);
   // 图片已设置叫「更换」，还没有叫「设置」
   const dialogVerb = image ? (value ? '更换' : '设置') : '修改';
   const textBtn: React.CSSProperties = {
