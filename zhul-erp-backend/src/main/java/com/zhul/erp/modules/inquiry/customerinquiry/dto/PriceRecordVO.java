@@ -32,6 +32,8 @@ public class PriceRecordVO {
     private Integer leadTime;
     private String note;
     private Boolean recommended;
+    /** 报价后补充的记录 */
+    private Boolean supplement;
     private Long quotedBy;
     private String quotedByName;
     private LocalDateTime quotedAt;

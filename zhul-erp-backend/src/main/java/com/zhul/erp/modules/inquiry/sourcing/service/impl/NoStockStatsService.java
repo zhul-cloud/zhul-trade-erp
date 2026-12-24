@@ -104,6 +104,8 @@ public class NoStockStatsService {
                         SourcingQuoteDO::getNoStockReason, SourcingQuoteDO::getQuotedAt)
                 .eq(SourcingQuoteDO::getTenantId, PiStore.tenantId())
                 .eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_SUBMITTED)
+                // 报价后补充的新渠道价不改变已经统计的回价结果
+                .eq(SourcingQuoteDO::getSupplement, 0)
                 .isNull(SourcingQuoteDO::getDeletedAt)
                 .ge(SourcingQuoteDO::getQuotedAt, periods.get(0).from().atStartOfDay())
                 .lt(SourcingQuoteDO::getQuotedAt, cur.to().plusDays(1).atStartOfDay()));

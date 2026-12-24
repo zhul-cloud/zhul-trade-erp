@@ -237,6 +237,7 @@ public class PriceHistoryServiceImpl implements PriceHistoryService {
             vo.setLeadTime(q.getLeadTime());
             vo.setNote(q.getNote());
             vo.setRecommended(Objects.equals(q.getRecommended(), 1));
+            vo.setSupplement(Objects.equals(q.getSupplement(), 1));
             vo.setQuotedBy(q.getQuotedBy());
             vo.setQuotedByName(users.get(q.getQuotedBy()));
             vo.setQuotedAt(q.getQuotedAt());

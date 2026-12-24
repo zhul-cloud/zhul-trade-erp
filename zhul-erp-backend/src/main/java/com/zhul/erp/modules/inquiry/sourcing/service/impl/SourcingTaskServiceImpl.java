@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zhul.erp.modules.quotation.support.QuotationLocks;
+import com.zhul.erp.modules.quotation.support.PostQuoteGate;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.framework.tenant.TenantContext;
@@ -95,7 +95,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
     private final com.zhul.erp.modules.inquiry.sourcing.service.PriceHistoryService priceHistoryService;
     private final com.zhul.erp.modules.system.service.LogService logService;
     private final com.zhul.erp.modules.system.repository.SysLogMapper sysLogMapper;
-    private final QuotationLocks quotationLocks;
+    private final PostQuoteGate postQuoteGate;
+    private final com.zhul.erp.modules.inquiry.sourcing.support.CostChanges costChanges;
     private final com.zhul.erp.framework.security.PermissionChecker perm;
     private final com.zhul.erp.modules.inquiry.support.TaskNameplates taskNameplates;
     private final TaskKeywordMatcher keywordMatcher;
@@ -515,7 +516,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
                 .isNull(SourcingTaskDO::getDeletedAt)
                 .inSql(SourcingTaskDO::getCustomerInquiryId, "select id from customer_inquiry where status in ("
                         + InquiryConstants.STATUS_SOURCING + "," + InquiryConstants.STATUS_READY_TO_QUOTE + ") and deleted_at is null");
-        List<SourcingTaskDO> doneTasks = taskMapper.selectList(doneQuery);
+        List<SourcingTaskDO> doneTasks = new ArrayList<>(taskMapper.selectList(doneQuery));
+        doneTasks.addAll(supplementedTasks(tenantId));
         long doneCount = doneTasks.size();
         if (status0 == InquiryConstants.TASK_DONE) {
             open = new ArrayList<>(open);
@@ -1533,7 +1535,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
 
     /**
      * 有兼职回价待审核的任务 → 待审核记录（任务询价中或已回价、询盘单还没报价也没取消）。
-     * 报价后回价只读，留在待审核里也审不了，所以不列出。
+     * 报价后原来的回价只读，留在待审核里也审不了，所以不列出；报价后补充的照常列出。
      */
     private Map<Long, List<SourcingQuoteDO>> pendingReviewByTask(int tenantId) {
         List<SourcingQuoteDO> pending = quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
@@ -1544,9 +1546,34 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
                 .isNull(SourcingQuoteDO::getDeletedAt)
                 .inSql(SourcingQuoteDO::getTaskId, "select id from sourcing_task where status in ("
                         + InquiryConstants.TASK_SOURCING + "," + InquiryConstants.TASK_DONE + ") and deleted_at is null")
-                .inSql(SourcingQuoteDO::getCustomerInquiryId, "select id from customer_inquiry where status in ("
-                        + InquiryConstants.STATUS_SOURCING + "," + InquiryConstants.STATUS_READY_TO_QUOTE + ") and deleted_at is null"));
+                .and(w -> w.inSql(SourcingQuoteDO::getCustomerInquiryId, "select id from customer_inquiry where status in ("
+                        + InquiryConstants.STATUS_SOURCING + "," + InquiryConstants.STATUS_READY_TO_QUOTE + ") and deleted_at is null")
+                        .or(x -> x.eq(SourcingQuoteDO::getSupplement, 1)
+                                .inSql(SourcingQuoteDO::getCustomerInquiryId, "select id from customer_inquiry where status <> "
+                                        + InquiryConstants.STATUS_CANCELLED + " and deleted_at is null"))));
         return pending.stream().collect(Collectors.groupingBy(SourcingQuoteDO::getTaskId));
+    }
+
+    /** 询盘已报价、但有报价后补充的回价且还没开 PI 的已回价任务：采购负责人仍可以改选成本价 */
+    private List<SourcingTaskDO> supplementedTasks(int tenantId) {
+        List<SourcingQuoteDO> quotes = quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                .select(SourcingQuoteDO::getTaskId, SourcingQuoteDO::getInquiryItemId)
+                .eq(SourcingQuoteDO::getTenantId, tenantId)
+                .eq(SourcingQuoteDO::getSupplement, 1)
+                .eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_SUBMITTED)
+                .isNull(SourcingQuoteDO::getDeletedAt)
+                .inSql(SourcingQuoteDO::getCustomerInquiryId, "select id from customer_inquiry where status in ("
+                        + InquiryConstants.STATUS_QUOTED + "," + InquiryConstants.STATUS_WON + "," + InquiryConstants.STATUS_LOST
+                        + ") and deleted_at is null"));
+        Map<Long, PostQuoteGate.State> states = postQuoteGate.of(quotes.stream().map(SourcingQuoteDO::getInquiryItemId).distinct().toList());
+        List<Long> ids = quotes.stream().filter(q -> {
+            PostQuoteGate.State s = states.get(q.getInquiryItemId());
+            return s != null && s.allowed();
+        }).map(SourcingQuoteDO::getTaskId).distinct().toList();
+        return ids.isEmpty() ? List.of() : taskMapper.selectList(new LambdaQueryWrapper<SourcingTaskDO>()
+                .in(SourcingTaskDO::getId, ids)
+                .eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_DONE)
+                .isNull(SourcingTaskDO::getDeletedAt));
     }
 
     private void applyReview(BoardTaskVO vo, List<SourcingQuoteDO> pending, LocalDateTime now) {
@@ -1607,11 +1634,13 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
         if (inquiry != null && inquiry.getStatus() == InquiryConstants.STATUS_CANCELLED) {
             throw new BizException("询盘单已取消，采购成本价不能再修改");
         }
-        if (quotationLocks.isLocked(itemId)) {
-            throw new BizException("型号已报给客户，采购成本价不能再修改");
+        PostQuoteGate.State quoted = postQuoteGate.of(List.of(itemId)).get(itemId);
+        if (quoted != null && !quoted.allowed()) {
+            throw new BizException(quoted.reason());
         }
         item = itemMapper.selectById(itemId);
         Long before = item.getSelectedQuoteId();
+        Map<Long, java.math.BigDecimal> costBefore = costChanges.before(List.of(itemId));
         if (quoteId == null) {
             itemMapper.update(null, new LambdaUpdateWrapper<InquiryItemDO>().eq(InquiryItemDO::getId, itemId)
                     .set(InquiryItemDO::getCostManual, 0).set(InquiryItemDO::getUpdateTime, LocalDateTime.now()));
@@ -1626,6 +1655,7 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
                     .set(InquiryItemDO::getUpdateTime, LocalDateTime.now()));
         }
         progress.refreshItems(List.of(itemId));
+        costChanges.notifyChanged(item.getCustomerInquiryId(), costBefore);
         Long after = itemMapper.selectById(itemId).getSelectedQuoteId();
         logService.recordOperateLog("分配工作台", quoteId == null ? COST_RESET : COST_PICK,
                 Map.of("itemId", itemId, "model", item.getConfirmedModel(), "quote", quoteNote(before)),
@@ -1670,7 +1700,8 @@ public class SourcingTaskServiceImpl implements SourcingTaskService {
             e.setType("QUOTE");
             e.setTime(first.getQuotedAt());
             e.setOperatorName(names.get(first.getQuotedBy()));
-            e.setAction(seen.add(first.getQuotedBy()) ? "首次回价" : "修改回价");
+            boolean firstTime = seen.add(first.getQuotedBy());
+            e.setAction(Objects.equals(first.getSupplement(), 1) ? "补充新渠道" : firstTime ? "首次回价" : "修改回价");
             e.setCurrent(v.stream().allMatch(q -> q.getDeletedAt() == null));
             e.setQuotes(priceHistoryService.toVos(v));
             entries.add(e);

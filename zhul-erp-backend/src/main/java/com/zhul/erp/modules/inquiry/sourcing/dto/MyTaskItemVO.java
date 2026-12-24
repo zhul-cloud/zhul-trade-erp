@@ -42,6 +42,12 @@ public class MyTaskItemVO {
     private java.time.LocalDate historyDate;
     /** 已报给客户（出现在已发送及之后的报价单中），回价只读 */
     private Boolean locked;
+    /** 已报给客户后能否补充新渠道价（spec inquiry/sourcing-quote「报价后补充新渠道价」） */
+    private Boolean supplementAllowed;
+    /** 已报给客户但不能补充的原因，如已开 PI；可以补充或没报出时为空 */
+    private String supplementBlocked;
+    /** 采购成本价由采购负责人指定，补充的推荐报价不会自动生效；兼职采购不返回 */
+    private Boolean costManual;
     /** 型号实物图：与回价分开，已报给客户后仍可补传 */
     private List<com.zhul.erp.modules.attachment.dto.AttachmentVO> photos;
     /** 能否上传、删除实物图：型号已回价、询盘没有取消 */

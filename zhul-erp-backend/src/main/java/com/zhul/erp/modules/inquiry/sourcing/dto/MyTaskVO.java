@@ -45,5 +45,7 @@ public class MyTaskVO {
     private String returnedByName;
     /** 回价需审核的账号：本人待审核的型号数，与「审核中」分类（其他账号为空） */
     private Integer pendingReviewCount;
+    /** 本人被退回、还要修改重新提交的型号数 */
+    private Integer rejectedCount;
     private Boolean reviewing;
 }

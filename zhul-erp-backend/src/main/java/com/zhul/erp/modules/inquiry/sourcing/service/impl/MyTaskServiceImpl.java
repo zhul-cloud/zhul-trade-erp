@@ -27,6 +27,7 @@ import com.zhul.erp.modules.inquiry.sourcing.dto.PastePreviewVO;
 import com.zhul.erp.modules.inquiry.sourcing.dto.QuoteEntryRequest;
 import com.zhul.erp.modules.inquiry.sourcing.dto.ReturnTaskRequest;
 import com.zhul.erp.modules.inquiry.sourcing.dto.SaveQuotesRequest;
+import com.zhul.erp.modules.inquiry.sourcing.dto.SupplementQuotesRequest;
 import com.zhul.erp.modules.inquiry.sourcing.entity.SourcingQuoteDO;
 import com.zhul.erp.modules.inquiry.sourcing.entity.SourcingTaskAssigneeDO;
 import com.zhul.erp.modules.inquiry.sourcing.entity.SourcingTaskDO;
@@ -42,6 +43,7 @@ import com.zhul.erp.modules.inquiry.support.QuoteDictSnapshot;
 import com.zhul.erp.modules.inquiry.support.PriceKeys;
 import com.zhul.erp.modules.inquiry.support.QuoteDicts;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
+import com.zhul.erp.modules.quotation.support.PostQuoteGate;
 import com.zhul.erp.modules.quotation.support.QuotationLocks;
 import com.zhul.erp.modules.masterdata.entity.SupplierDO;
 import com.zhul.erp.modules.masterdata.repository.SupplierMapper;
@@ -62,6 +64,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -99,6 +102,9 @@ public class MyTaskServiceImpl implements MyTaskService {
     private final SupplierMapper supplierMapper;
     private final LogService logService;
     private final QuotationLocks quotationLocks;
+    private final PostQuoteGate postQuoteGate;
+    private final com.zhul.erp.modules.quotation.support.CostQuoteUsage costQuoteUsage;
+    private final com.zhul.erp.modules.inquiry.sourcing.support.CostChanges costChanges;
     private final com.zhul.erp.modules.product.candidate.service.ProductArchiver productArchiver;
     private final AttachmentService attachmentService;
     private final MediaIndexer media;
@@ -160,11 +166,53 @@ public class MyTaskServiceImpl implements MyTaskService {
         if (byTask.isEmpty()) {
             return List.of();
         }
+        // 兼职在已回价任务里补充的回价待审核或被退回：任务回到待处理 / 审核中，不留在已回价
+        Set<Long> reopened = supplementOpenTasks(byTask.keySet());
         List<SourcingTaskDO> tasks = taskMapper.selectList(new LambdaQueryWrapper<SourcingTaskDO>()
                 .in(SourcingTaskDO::getId, byTask.keySet())
-                .eq(SourcingTaskDO::getStatus, done ? InquiryConstants.TASK_DONE : InquiryConstants.TASK_SOURCING)
+                .and(!done && !reopened.isEmpty(), w -> w.eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_SOURCING)
+                        .or(x -> x.eq(SourcingTaskDO::getStatus, InquiryConstants.TASK_DONE).in(SourcingTaskDO::getId, reopened)))
+                .eq(!done && reopened.isEmpty(), SourcingTaskDO::getStatus, InquiryConstants.TASK_SOURCING)
+                .eq(done, SourcingTaskDO::getStatus, InquiryConstants.TASK_DONE)
+                .notIn(done && !reopened.isEmpty(), SourcingTaskDO::getId, reopened)
                 .isNull(SourcingTaskDO::getDeletedAt));
         return StringUtils.hasText(keyword) ? keywordMatcher.matching(tasks, keyword) : tasks;
+    }
+
+    /** 本人补充的回价还没了结的任务：有待审核的，或被退回后还能重新提交的（开了 PI 就不能再提交，不算） */
+    private Set<Long> supplementOpenTasks(Collection<Long> taskIds) {
+        Long me = me();
+        if (!needsReview(me)) {
+            return Set.of();
+        }
+        List<SourcingQuoteDO> open = quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                .select(SourcingQuoteDO::getTaskId, SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus,
+                        SourcingQuoteDO::getSupplement)
+                .in(SourcingQuoteDO::getTaskId, taskIds)
+                .eq(SourcingQuoteDO::getQuotedBy, me)
+                .eq(SourcingQuoteDO::getSupplement, 1)
+                .in(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_DRAFT, InquiryConstants.QUOTE_PENDING_REVIEW)
+                .isNull(SourcingQuoteDO::getDeletedAt));
+        return withoutDeadDrafts(open).stream().map(SourcingQuoteDO::getTaskId).collect(Collectors.toSet());
+    }
+
+    /** 去掉已经不能再提交的草稿，不再算待处理：退回的补充在开 PI 后，报给客户前提交、之后才被退回的回价 */
+    private List<SourcingQuoteDO> withoutDeadDrafts(List<SourcingQuoteDO> quotes) {
+        List<Long> drafted = quotes.stream().filter(MyTaskServiceImpl::mayBeDead).map(SourcingQuoteDO::getInquiryItemId)
+                .distinct().toList();
+        if (drafted.isEmpty()) {
+            return quotes;
+        }
+        Map<Long, PostQuoteGate.State> states = postQuoteGate.of(drafted);
+        return quotes.stream().filter(q -> {
+            PostQuoteGate.State s = mayBeDead(q) ? states.get(q.getInquiryItemId()) : null;
+            return s == null || (Objects.equals(q.getSupplement(), 1) && s.allowed());
+        }).toList();
+    }
+
+    private static boolean mayBeDead(SourcingQuoteDO q) {
+        return q.getStatus() == InquiryConstants.QUOTE_DRAFT
+                && (Objects.equals(q.getSupplement(), 1) || StringUtils.hasText(q.getReviewNote()));
     }
 
     /** 列表行：保持 tasks 的顺序 */
@@ -225,15 +273,16 @@ public class MyTaskServiceImpl implements MyTaskService {
         long untilMidnight = Duration.between(LocalDateTime.now(), LocalDate.now().plusDays(1).atStartOfDay()).toMinutes();
         vo.setDueTodayTasks((int) pending.stream().filter(t -> !Boolean.TRUE.equals(t.getTimeout())
                 && t.getRemainingMinutes() != null && t.getRemainingMinutes() <= untilMidnight).count());
-        vo.setReturnedItems(quoteMapper.selectObjs(new QueryWrapper<SourcingQuoteDO>()
-                        .select("COUNT(DISTINCT inquiry_item_id)")
-                        .eq("tenant_id", tenantId())
-                        .eq("quoted_by", me)
-                        .eq("status", InquiryConstants.QUOTE_DRAFT)
-                        .isNotNull("reviewed_at")
-                        .ne("review_note", "")
-                        .isNull("deleted_at"))
-                .stream().findFirst().map(o -> ((Number) o).intValue()).orElse(0));
+        vo.setReturnedItems((int) withoutDeadDrafts(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement,
+                                SourcingQuoteDO::getReviewNote)
+                        .eq(SourcingQuoteDO::getTenantId, tenantId())
+                        .eq(SourcingQuoteDO::getQuotedBy, me)
+                        .eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_DRAFT)
+                        .isNotNull(SourcingQuoteDO::getReviewedAt)
+                        .ne(SourcingQuoteDO::getReviewNote, "")
+                        .isNull(SourcingQuoteDO::getDeletedAt)))
+                .stream().map(SourcingQuoteDO::getInquiryItemId).distinct().count());
 
         LocalDate today = LocalDate.now();
         LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
@@ -316,16 +365,26 @@ public class MyTaskServiceImpl implements MyTaskService {
                 .last("LIMIT 1"));
         LocalDateTime quoted = last == null ? null : last.getUpdateTime();
         vo.setUpdateTime(quoted != null && (t.getUpdateTime() == null || quoted.isAfter(t.getUpdateTime())) ? quoted : t.getUpdateTime());
-        Map<Long, List<Integer>> myStatuses = quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
-                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus)
+        List<SourcingQuoteDO> mineOpen = withoutDeadDrafts(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement,
+                                SourcingQuoteDO::getReviewNote)
                         .eq(SourcingQuoteDO::getTaskId, t.getId())
                         .eq(SourcingQuoteDO::getQuotedBy, me)
-                        .isNull(SourcingQuoteDO::getDeletedAt))
-                .stream().collect(Collectors.groupingBy(SourcingQuoteDO::getInquiryItemId,
+                        .isNull(SourcingQuoteDO::getDeletedAt)));
+        vo.setRejectedCount((int) mineOpen.stream()
+                .filter(q -> q.getStatus() == InquiryConstants.QUOTE_DRAFT && StringUtils.hasText(q.getReviewNote()))
+                .map(SourcingQuoteDO::getInquiryItemId).distinct().count());
+        Map<Long, List<Integer>> myStatuses = mineOpen.stream()
+                .collect(Collectors.groupingBy(SourcingQuoteDO::getInquiryItemId,
                         Collectors.mapping(SourcingQuoteDO::getStatus, Collectors.toList())));
         vo.setFilledCount(myStatuses.size());
         if (needsReview(me)) {
             applyReviewProgress(vo, myStatuses, t.getItemCount());
+            if (t.getStatus() == InquiryConstants.TASK_DONE) {
+                // 任务已回齐，只看本人补充的回价：没有被退回的就是审核中
+                vo.setReviewing(vo.getPendingReviewCount() > 0
+                        && myStatuses.values().stream().noneMatch(s -> s.contains(InquiryConstants.QUOTE_DRAFT)));
+            }
         }
         vo.setStatus(t.getStatus());
         vo.setUrgent(Objects.equals(t.getUrgent(), 1));
@@ -379,7 +438,10 @@ public class MyTaskServiceImpl implements MyTaskService {
         boolean review = needsReview(me);
         Map<Long, String> reviewers = review ? lookups.userNames(quotes.values().stream().flatMap(List::stream)
                 .map(SourcingQuoteDO::getReviewedBy).filter(Objects::nonNull).distinct().toList()) : Map.of();
-        Set<Long> locked = quotationLocks.lockedItemIds(items.stream().map(InquiryItemDO::getId).toList());
+        Map<Long, PostQuoteGate.State> quoted = postQuoteGate.of(items.stream().map(InquiryItemDO::getId).toList());
+        Map<Long, String> usedBy = costQuoteUsage.quotationNos(quotes.values().stream().flatMap(List::stream)
+                .filter(q -> Objects.equals(q.getSupplement(), 1)).map(SourcingQuoteDO::getId).toList());
+        boolean mutable = !MigratedGuard.isMigrated(task.getMigrated());
         Map<Long, List<AttachmentVO>> files = attachmentService.list(AttachmentService.SOURCING_QUOTE,
                 quotes.values().stream().flatMap(List::stream).map(SourcingQuoteDO::getId).toList());
         Map<Long, List<AttachmentVO>> photos = attachmentService.list(AttachmentService.SOURCING_PHOTO,
@@ -402,7 +464,13 @@ public class MyTaskServiceImpl implements MyTaskService {
         for (InquiryItemDO i : items) {
             MyTaskItemVO vo = new MyTaskItemVO();
             vo.setItemRemark(Objects.requireNonNullElse(i.getRemark(), ""));
-            vo.setLocked(locked.contains(i.getId()));
+            PostQuoteGate.State state = quoted.get(i.getId());
+            vo.setLocked(state != null);
+            boolean canSupplement = state != null && state.allowed() && mutable && inquiry != null
+                    && inquiry.getStatus() != InquiryConstants.STATUS_CANCELLED;
+            vo.setSupplementAllowed(canSupplement);
+            vo.setSupplementBlocked(state == null || state.allowed() ? "" : state.reason());
+            vo.setCostManual(review ? null : Objects.equals(i.getCostManual(), 1));
             vo.setPhotos(photos.getOrDefault(i.getId(), List.of()));
             vo.setPhotoEditable(ItemPhotoService.editable(task, i, inquiry));
             vo.setQuoteStatus(i.getQuoteStatus());
@@ -427,11 +495,13 @@ public class MyTaskServiceImpl implements MyTaskService {
             vo.setSearchKeywords(keywords(i));
             List<SourcingQuoteDO> own = quotes.getOrDefault(i.getId(), List.of());
             if (review) {
-                own = applyReviewState(vo, own, reviewers);
+                own = applyReviewState(vo, own, reviewers, state != null);
             }
             vo.setQuotes(own.stream().map(q -> {
                 MyQuoteVO qv = toQuoteVo(q);
                 qv.setAttachments(files.getOrDefault(q.getId(), List.of()));
+                qv.setUsedByQuotationNo(usedBy.get(q.getId()));
+                qv.setDeletable(canSupplement && removable(q) && !usedBy.containsKey(q.getId()));
                 if (Boolean.TRUE.equals(qv.getNoStock())) {
                     qv.setNoStockReasonName(reasons.get().label(q.getNoStockReason()));
                 }
@@ -448,7 +518,7 @@ public class MyTaskServiceImpl implements MyTaskService {
         MyTaskDetailVO vo = new MyTaskDetailVO();
         vo.setTask(toVo(task, mine, me, TaskTimeout.of(settings, tenantId()), LocalDateTime.now()));
         applyBrief(vo.getTask(), lookups.briefs(List.of(task.getCustomerInquiryId()), lookups.isPartTime(me)).get(task.getCustomerInquiryId()));
-        if (!items.isEmpty() && locked.size() == items.size()) {
+        if (!items.isEmpty() && quoted.size() == items.size()) {
             vo.getTask().setEditable(false);
         }
         vo.setItems(rows);
@@ -514,9 +584,10 @@ public class MyTaskServiceImpl implements MyTaskService {
 
     /**
      * 兼职采购的型号审核状态；返回要展示的记录：有草稿或待审核时只展示正在改的这一版，
-     * 否则展示上次审核通过的版本（含作废的记录）。
+     * 否则展示上次审核通过的版本（含作废的记录）。已报给客户的型号，补充的回价是另加的，原有的也要一起展示。
      */
-    private static List<SourcingQuoteDO> applyReviewState(MyTaskItemVO vo, List<SourcingQuoteDO> mine, Map<Long, String> reviewers) {
+    private static List<SourcingQuoteDO> applyReviewState(MyTaskItemVO vo, List<SourcingQuoteDO> mine, Map<Long, String> reviewers,
+                                                          boolean quoted) {
         List<SourcingQuoteDO> working = mine.stream().filter(q -> q.getStatus() == InquiryConstants.QUOTE_DRAFT
                 || q.getStatus() == InquiryConstants.QUOTE_PENDING_REVIEW).toList();
         SourcingQuoteDO rejected = working.stream()
@@ -538,7 +609,7 @@ public class MyTaskServiceImpl implements MyTaskService {
             vo.setReviewedByName(reviewers.get(basis.getReviewedBy()));
             vo.setReviewedAt(basis.getReviewedAt());
         }
-        return working.isEmpty() ? mine : working;
+        return working.isEmpty() || quoted && working.stream().allMatch(q -> Objects.equals(q.getSupplement(), 1)) ? mine : working;
     }
 
     /** 没有 AI 话术时的默认话术，沿用知识库的询价模版 */
@@ -580,6 +651,7 @@ public class MyTaskServiceImpl implements MyTaskService {
         vo.setNoStockReason(q.getNoStockReason());
         vo.setFreeShipping(!Objects.equals(q.getFreeShipping(), 0));
         vo.setRecommended(Objects.equals(q.getRecommended(), 1));
+        vo.setSupplement(Objects.equals(q.getSupplement(), 1));
         vo.setStatus(q.getStatus());
         vo.setReviewNote(q.getReviewNote());
         vo.setQuotedAt(q.getQuotedAt());
@@ -615,10 +687,7 @@ public class MyTaskServiceImpl implements MyTaskService {
                 continue;
             }
             for (QuoteEntryRequest q : item.getQuotes() == null ? List.<QuoteEntryRequest>of() : item.getQuotes()) {
-                drafts.add(new QuoteDraft(item.getItemId(), false, q.getChannel(), q.getShopName(), q.getSupplierId(), q.getUnitPrice(),
-                        Boolean.TRUE.equals(q.getTaxIncluded()), q.getTaxRate(), q.getItemCondition(), q.getLeadTime(), q.getNote(),
-                        Boolean.TRUE.equals(q.getRecommended()), !Boolean.FALSE.equals(q.getFreeShipping()),
-                        q.getAttachmentIds() == null ? List.of() : q.getAttachmentIds()));
+                drafts.add(priced(item.getItemId(), q));
             }
         }
         List<Long> itemIds = req.getItems().stream().map(ItemQuotesRequest::getItemId).distinct().toList();
@@ -657,6 +726,169 @@ public class MyTaskServiceImpl implements MyTaskService {
                                 .isNull(SourcingQuoteDO::getDeletedAt)), dicts)));
             }
         }
+    }
+
+    private static QuoteDraft priced(Long itemId, QuoteEntryRequest q) {
+        return new QuoteDraft(itemId, false, q.getChannel(), q.getShopName(), q.getSupplierId(), q.getUnitPrice(),
+                Boolean.TRUE.equals(q.getTaxIncluded()), q.getTaxRate(), q.getItemCondition(), q.getLeadTime(), q.getNote(),
+                Boolean.TRUE.equals(q.getRecommended()), !Boolean.FALSE.equals(q.getFreeShipping()),
+                q.getAttachmentIds() == null ? List.of() : q.getAttachmentIds());
+    }
+
+    /**
+     * 报价后补充新渠道价。事务边界：先锁询盘单，新记录、推荐标记、型号的回价状态与成本价同一事务；
+     * 不改原有回价的内容，不改询盘、任务、报价单状态，也不改任务的提交时间（影响询价时效）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void supplement(Long taskId, Long itemId, SupplementQuotesRequest req) {
+        Long me = me();
+        SourcingTaskDO task = lockForSupplement(taskId);
+        InquiryItemDO item = supplementItem(task, itemId);
+        List<QuoteDraft> drafts = req.getQuotes().stream().map(q -> priced(itemId, q)).toList();
+        if (drafts.stream().filter(QuoteDraft::recommended).count() > 1) {
+            throw new BizException(item.getConfirmedModel() + " 只能标一条推荐报价");
+        }
+        boolean review = needsReview(me);
+        Map<Long, BigDecimal> before = costChanges.before(List.of(itemId));
+        List<Long> reworked = List.of();
+        if (review) {
+            // 被退回的那份由这次提交替换；报给客户前留下的草稿、待审核回价已经不能再审，一并清掉
+            reworked = quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                            .select(SourcingQuoteDO::getId)
+                            .eq(SourcingQuoteDO::getTaskId, taskId)
+                            .eq(SourcingQuoteDO::getInquiryItemId, itemId)
+                            .eq(SourcingQuoteDO::getQuotedBy, me)
+                            .and(w -> w.eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_DRAFT)
+                                    .or(x -> x.eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_PENDING_REVIEW)
+                                            .eq(SourcingQuoteDO::getSupplement, 0)))
+                            .isNull(SourcingQuoteDO::getDeletedAt))
+                    .stream().map(SourcingQuoteDO::getId).toList();
+            softDelete(reworked);
+        } else if (drafts.stream().anyMatch(QuoteDraft::recommended)) {
+            clearRecommended(taskId, itemId, me);
+        }
+        List<Long> ids = insertQuotes(task, me, drafts, true, InquiryConstants.ENTRY_ONLINE, null, reworked);
+        productArchiver.sync(List.of(itemId));
+        if (!review) {
+            refreshSupplemented(task, item);
+            costChanges.notifyChanged(task.getCustomerInquiryId(), before);
+        }
+        List<String> lines = summaries(quoteMapper.selectBatchIds(ids), quoteDicts.snapshot());
+        logService.recordOperateLog("我的询价任务", "报价后补充", null, Map.of("taskCode", task.getTaskCode(), "quotes", lines));
+        trail.record(task, task.getStatus(), task.getStatus(), "报价后补充", item.getConfirmedModel() + "，" + ids.size() + " 条"
+                + (review ? "，待审核" : ""));
+    }
+
+    /** 删除本人补充的记录；删掉的是推荐报价时，在本人其余有效记录里按自动推荐规则重选 */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void removeSupplement(Long taskId, Long itemId, Long quoteId) {
+        Long me = me();
+        SourcingTaskDO task = lockForSupplement(taskId);
+        InquiryItemDO item = supplementItem(task, itemId);
+        // 锁住这条记录再查引用，避免业务员正在取用
+        SourcingQuoteDO q = quoteMapper.lockById(quoteId);
+        if (q == null || !Objects.equals(q.getTaskId(), taskId) || !Objects.equals(q.getInquiryItemId(), itemId)
+                || !Objects.equals(q.getQuotedBy(), me) || !removable(q)) {
+            throw new BizException("只能删除自己在报价后补充的记录");
+        }
+        String usedBy = costQuoteUsage.quotationNos(List.of(quoteId)).get(quoteId);
+        if (usedBy != null) {
+            throw new BizException("报价单 " + usedBy + " 已取用这条回价，不能删除");
+        }
+        if (itemMapper.exists(new LambdaQueryWrapper<InquiryItemDO>()
+                .eq(InquiryItemDO::getSelectedQuoteId, quoteId)
+                .ne(InquiryItemDO::getId, itemId)
+                .isNull(InquiryItemDO::getDeletedAt))) {
+            throw new BizException("其他询盘已复用这条回价，不能删除");
+        }
+        Map<Long, BigDecimal> before = costChanges.before(List.of(itemId));
+        softDelete(List.of(quoteId));
+        if (Objects.equals(q.getRecommended(), 1)) {
+            SourcingQuoteDO pick = PriceHistoryServiceImpl.pickDefault(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
+                    .eq(SourcingQuoteDO::getTaskId, taskId)
+                    .eq(SourcingQuoteDO::getInquiryItemId, itemId)
+                    .eq(SourcingQuoteDO::getQuotedBy, me)
+                    .eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_SUBMITTED)
+                    .isNull(SourcingQuoteDO::getDeletedAt)));
+            if (pick != null) {
+                quoteMapper.update(null, new LambdaUpdateWrapper<SourcingQuoteDO>()
+                        .eq(SourcingQuoteDO::getId, pick.getId())
+                        .set(SourcingQuoteDO::getRecommended, 1)
+                        .set(SourcingQuoteDO::getUpdateTime, LocalDateTime.now()));
+            }
+        }
+        if (q.getStatus() == InquiryConstants.QUOTE_SUBMITTED) {
+            refreshSupplemented(task, item);
+            costChanges.notifyChanged(task.getCustomerInquiryId(), before);
+        }
+        logService.recordOperateLog("我的询价任务", "删除补充的回价",
+                Map.of("taskCode", task.getTaskCode(), "quotes", summaries(List.of(q), quoteDicts.snapshot())), null);
+        trail.record(task, task.getStatus(), task.getStatus(), "删除补充的回价", item.getConfirmedModel());
+    }
+
+    /** 重算型号的回价状态与成本价；没回价就报出去的型号因此有了价格时，同步询盘的已回价数量 */
+    private void refreshSupplemented(SourcingTaskDO task, InquiryItemDO item) {
+        progress.refreshItems(List.of(item.getId()));
+        if (Objects.equals(item.getQuoteStatus(), InquiryConstants.ITEM_PENDING)) {
+            progress.refreshInquiry(task.getCustomerInquiryId());
+        }
+    }
+
+    /** 审核时作废的留痕，不能删 */
+    private static boolean removable(SourcingQuoteDO q) {
+        return Objects.equals(q.getSupplement(), 1) && q.getDeletedAt() == null && q.getStatus() != InquiryConstants.QUOTE_VOIDED;
+    }
+
+    /** 本人的任务，锁询盘单后确认没有取消、不是历史迁移 */
+    private SourcingTaskDO lockForSupplement(Long taskId) {
+        SourcingTaskDO task = myTask(taskId);
+        MigratedGuard.requireEditable(task.getMigrated());
+        progress.lock(task.getCustomerInquiryId());
+        CustomerInquiryDO inquiry = inquiryMapper.selectById(task.getCustomerInquiryId());
+        if (inquiry == null || inquiry.getStatus() == InquiryConstants.STATUS_CANCELLED) {
+            throw new BizException("询盘单已取消，不能再补充报价");
+        }
+        return task;
+    }
+
+    private InquiryItemDO supplementItem(SourcingTaskDO task, Long itemId) {
+        InquiryItemDO item = itemMapper.selectById(itemId);
+        if (item == null || item.getDeletedAt() != null || !Objects.equals(item.getSourcingTaskId(), task.getId())) {
+            throw new BizException("型号不在这个询价任务里");
+        }
+        PostQuoteGate.State state = postQuoteGate.of(List.of(itemId)).get(itemId);
+        if (state == null) {
+            throw new BizException(item.getConfirmedModel() + " 还没报给客户，请直接修改回价");
+        }
+        if (!state.allowed()) {
+            throw new BizException(item.getConfirmedModel() + " " + state.reason());
+        }
+        return item;
+    }
+
+    private void softDelete(List<Long> quoteIds) {
+        if (quoteIds.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        quoteMapper.update(null, new LambdaUpdateWrapper<SourcingQuoteDO>()
+                .in(SourcingQuoteDO::getId, quoteIds)
+                .set(SourcingQuoteDO::getDeletedAt, now)
+                .set(SourcingQuoteDO::getUpdateTime, now));
+    }
+
+    /** 取消本人在该型号上原有的推荐标记：推荐只能有一条，回价内容不动 */
+    private void clearRecommended(Long taskId, Long itemId, Long quotedBy) {
+        quoteMapper.update(null, new LambdaUpdateWrapper<SourcingQuoteDO>()
+                .eq(SourcingQuoteDO::getTaskId, taskId)
+                .eq(SourcingQuoteDO::getInquiryItemId, itemId)
+                .eq(SourcingQuoteDO::getQuotedBy, quotedBy)
+                .eq(SourcingQuoteDO::getRecommended, 1)
+                .isNull(SourcingQuoteDO::getDeletedAt)
+                .set(SourcingQuoteDO::getRecommended, 0)
+                .set(SourcingQuoteDO::getUpdateTime, LocalDateTime.now()));
     }
 
     private static int taxRateOf(QuoteDraft d) {
@@ -724,16 +956,29 @@ public class MyTaskServiceImpl implements MyTaskService {
         MigratedGuard.requireEditable(task.getMigrated());
         // 在线录入、本人导入、代导入都经过这里：调用方已锁询盘单，在锁内统一检查询盘取消与已报客户只读（BUS-015）
         requireEditable(task, drafts.stream().map(QuoteDraft::itemId).distinct().toList());
+        insertQuotes(task, quotedBy, drafts, submit, entryMode, importId, null);
+    }
+
+    /**
+     * 校验并写入询价记录，返回新记录 ID。
+     *
+     * @param reworked 不为 null 表示报价后补充：不自动推荐，附件只能是新上传的或来自这几条被替换的退回记录，
+     *                 避免把已报给客户的回价上的附件移走
+     */
+    private List<Long> insertQuotes(SourcingTaskDO task, Long quotedBy, List<QuoteDraft> drafts, boolean submit, int entryMode,
+                                    Long importId, List<Long> reworked) {
+        boolean supplement = reworked != null;
         Map<Long, InquiryItemDO> items = taskItems(task.getId()).stream().collect(Collectors.toMap(InquiryItemDO::getId, i -> i));
         QuoteDictSnapshot dicts = quoteDicts.snapshot();
         LocalDateTime now = LocalDateTime.now();
         // 兼职采购不标推荐，推荐由审核人选定
         boolean review = needsReview(quotedBy);
-        java.util.Set<QuoteDraft> recommended = review ? java.util.Set.of() : recommendedDrafts(drafts, items);
+        java.util.Set<QuoteDraft> recommended = review || supplement && drafts.stream().noneMatch(QuoteDraft::recommended)
+                ? java.util.Set.of() : recommendedDrafts(drafts, items);
         String batch = java.util.UUID.randomUUID().toString();
-        List<Long> effective = new java.util.ArrayList<>();
+        List<Long> inserted = new java.util.ArrayList<>();
         // 附件只能是新上传的，或本人在本任务的回价（含刚被新版本替换掉的）上原有的
-        List<Long> ownQuoteIds = drafts.stream().anyMatch(d -> !d.attachmentIds().isEmpty())
+        List<Long> ownQuoteIds = supplement ? reworked : drafts.stream().anyMatch(d -> !d.attachmentIds().isEmpty())
                 ? quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
                         .select(SourcingQuoteDO::getId)
                         .eq(SourcingQuoteDO::getTaskId, task.getId())
@@ -809,10 +1054,9 @@ public class MyTaskServiceImpl implements MyTaskService {
             q.setImportId(importId);
             q.setSubmitBatch(batch);
             q.setQuoteRound(Objects.requireNonNullElse(item.getQuoteRound(), 0));
+            q.setSupplement(supplement ? 1 : 0);
             quoteMapper.insert(q);
-            if (submit && !review) {
-                effective.add(q.getId());
-            }
+            inserted.add(q.getId());
             if (!d.attachmentIds().isEmpty()) {
                 attachmentService.reassign(AttachmentService.SOURCING_QUOTE, d.attachmentIds(), ownQuoteIds, q.getId());
             }
@@ -820,9 +1064,10 @@ public class MyTaskServiceImpl implements MyTaskService {
             media.indexSourcingQuote(q.getId(), q.getTenantId(), q.getBrand(), q.getModel());
             ownQuoteIds.forEach(old -> media.indexSourcingQuote(old, q.getTenantId(), q.getBrand(), q.getModel()));
         }
-        if (!effective.isEmpty()) {
-            events.publishEvent(new SourcingQuoteEvent(task.getTenantId(), task.getId(), effective, false));
+        if (submit && !review && !inserted.isEmpty()) {
+            events.publishEvent(new SourcingQuoteEvent(task.getTenantId(), task.getId(), inserted, false));
         }
+        return inserted;
     }
 
     /**

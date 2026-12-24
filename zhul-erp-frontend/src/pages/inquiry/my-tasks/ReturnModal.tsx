@@ -211,7 +211,7 @@ const ReturnModal: React.FC<{
             <Alert
               type="warning"
               showIcon
-              title={`草稿报价单 ${drafts.map((d) => d.quotationNo).join('、')} 用了其中型号的价格，回价后请重新取价。`}
+              title={`草稿报价单 ${drafts.map((d) => d.quotationNo).join('、')} 用了其中型号的价格，回价后请在报价单里取用新成本价。`}
             />
           )}
           <div style={{ color: palette.sub, fontSize: 13 }}>

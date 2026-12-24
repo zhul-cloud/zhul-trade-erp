@@ -22,4 +22,10 @@ public class ReviewItemVO {
     private List<PriceRecordVO> quotes;
     /** 同品牌同型号询价记录中的最低价，供参考；没有时为空 */
     private PriceRecordVO historyLowest;
+    /** 报价后补充的回价：型号已报给客户 */
+    private Boolean supplement;
+    /** 报价后补充时，型号当前的采购成本价（人民币不含税）；没有时为空 */
+    private java.math.BigDecimal currentCost;
+    /** 不能通过、只能退回的原因，如已开 PI；可以通过时为空 */
+    private String approveBlocked;
 }

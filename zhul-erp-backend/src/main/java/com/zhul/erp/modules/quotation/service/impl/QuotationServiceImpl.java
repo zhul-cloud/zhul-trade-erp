@@ -114,6 +114,7 @@ public class QuotationServiceImpl implements QuotationService {
     private final QuotationSendLogMapper sendLogMapper;
     private final QuotationVersionMapper versionMapper;
     private final QuotationPis quotationPis;
+    private final com.zhul.erp.modules.quotation.support.CostTaker costTaker;
     private final CustomerInquiryMapper inquiryMapper;
     private final InquiryItemMapper inquiryItemMapper;
     private final com.zhul.erp.modules.inquiry.support.DocModelLookup docModelLookup;
@@ -1037,6 +1038,7 @@ public class QuotationServiceImpl implements QuotationService {
         // 编辑行备注时的参考：采购回价备注（只在还能修改的版本上给）
         Map<Long, String> purchaseNotes = q.getStatus() == QuotationConstants.STATUS_DRAFT || viewingEditing
                 ? store.purchaseNotes(items.stream().map(QuotationItemDO::getCostQuoteId).toList()) : Map.of();
+        Map<Long, QuotationItemVO.NewCost> newCosts = newCosts(q, view.versionNo(), viewingEditing, items, labels);
         List<QuotationItemVO> itemVos = new ArrayList<>(items.size());
         for (int k = 0; k < items.size(); k++) {
             QuotationItemDO i = items.get(k);
@@ -1045,6 +1047,8 @@ public class QuotationServiceImpl implements QuotationService {
             if (doc != null && !DocModels.sameModel(doc, i.getModel())) {
                 x.setModelUpdatedTo(doc);
             }
+            x.setCostQuoteId(i.getCostQuoteId());
+            x.setNewCost(newCosts.get(i.getId()));
             x.setSupplyHints(supply.getOrDefault(i.getId(), List.of()));
             var remark = remarks.get(i.getInquiryItemId());
             x.setItemRemark(remark == null ? "" : remark.text());
@@ -1175,6 +1179,41 @@ public class QuotationServiceImpl implements QuotationService {
         vo.setNetProfitCny(i.getNetProfitCny());
         vo.setWon(Objects.equals(i.getWon(), 1));
         return vo;
+    }
+
+    /** 报价行 ID → 可以取用的新成本价：草稿、修改中的版本，以及已发送 / 未成交的当前版本（没有生效中 PI）；历史版本不提示 */
+    private Map<Long, QuotationItemVO.NewCost> newCosts(QuotationDO q, int versionNo, boolean viewingEditing,
+                                                        List<QuotationItemDO> items, QuotationRenderModels.Labels labels) {
+        boolean open = q.getStatus() == QuotationConstants.STATUS_DRAFT || viewingEditing
+                || (q.getStatus() == QuotationConstants.STATUS_SENT || q.getStatus() == QuotationConstants.STATUS_LOST)
+                && Objects.equals(versionNo, q.getCurrentVersionNo()) && quotationPis.activeOf(q.getId()) == null;
+        Map<Long, com.zhul.erp.modules.quotation.support.CostTaker.NewCost> costs = open ? costTaker.changed(items) : Map.of();
+        if (costs.isEmpty()) {
+            return Map.of();
+        }
+        // 在副本上套用，得到取用后的建议毛利率与提示
+        List<QuotationItemDO> copies = items.stream().filter(i -> costs.containsKey(i.getId())).map(i -> {
+            QuotationItemDO c = new QuotationItemDO();
+            org.springframework.beans.BeanUtils.copyProperties(i, c);
+            return c;
+        }).toList();
+        costTaker.take(copies, costs, q.getTenantId());
+        Map<Long, QuotationItemVO.NewCost> out = new java.util.HashMap<>();
+        for (QuotationItemDO c : copies) {
+            QuotationItemVO.NewCost n = new QuotationItemVO.NewCost();
+            n.setCostQuoteId(c.getCostQuoteId());
+            n.setCostPrice(c.getCostPrice());
+            n.setItemCondition(c.getItemCondition());
+            n.setConditionName(labels.conditions().get(c.getItemCondition()));
+            n.setLeadTime(c.getLeadTime());
+            n.setLeadTimeName(labels.leadTimes().get(c.getLeadTime()));
+            n.setSuggestedMargin(c.getSuggestedMargin());
+            n.setSuggestBasis(c.getSuggestBasis());
+            n.setFloorMargin(c.getFloorMargin());
+            n.setHints(hintTexts(c));
+            out.put(c.getId(), n);
+        }
+        return out;
     }
 
     private static List<String> hintTexts(QuotationItemDO i) {

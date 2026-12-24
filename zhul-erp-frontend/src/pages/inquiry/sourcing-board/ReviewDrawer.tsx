@@ -12,8 +12,11 @@ import {
 import dayjs from 'dayjs';
 import { Ban, Check, CircleAlert, History, Undo2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
+import { ReasonButton } from '@/components/ReasonButton';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
+import { DeltaText } from '@/theme/delta';
 import { formatAmount } from '@/utils/format';
 import {
   ConditionPill,
@@ -51,7 +54,7 @@ interface Decision {
 // lint-ui-ignore user-name: quotedBy 是采购员 ID，只用来拼 key，不显示
 const keyOf = (it: ReviewItem) => `${it.itemId}|${it.quotedBy}`;
 
-/** 默认：全部勾选；只有一条有价记录时默认选它为推荐 */
+/** 默认：能通过的全部勾选（已开 PI 的只能退回，不勾）；只有一条有价记录时默认选它为推荐 */
 const initial = (items: ReviewItem[]) =>
   Object.fromEntries(
     items.map((it) => {
@@ -59,7 +62,7 @@ const initial = (items: ReviewItem[]) =>
       return [
         keyOf(it),
         {
-          checked: true,
+          checked: !it.approveBlocked,
           recommended: priced.length === 1 ? priced[0].id : undefined,
           voids: {},
         } as Decision,
@@ -116,6 +119,7 @@ const ReviewDrawer: React.FC<{
 
   const items = data?.items ?? [];
   const chosen = items.filter((it) => state[keyOf(it)]?.checked);
+  const blockedCount = chosen.filter((it) => it.approveBlocked).length;
 
   const afterChange = async (ok: string) => {
     message.success(ok);
@@ -146,6 +150,7 @@ const ReviewDrawer: React.FC<{
           return {
             itemId: it.itemId,
             quotedBy: it.quotedBy,
+            quoteIds: it.quotes.map((quote) => quote.id),
             recommendedQuoteId: s.recommended ?? null,
             voids: Object.entries(s.voids).map(([id, r]) => ({
               quoteId: Number(id),
@@ -313,15 +318,19 @@ const ReviewDrawer: React.FC<{
                   >
                     退回所选
                   </Button>
-                  <Button
+                  <ReasonButton
                     type="primary"
                     icon={<Check size="1em" />}
+                    disabledReason={
+                      blockedCount > 0 &&
+                      `所选有 ${blockedCount} 个型号不能通过，只能退回`
+                    }
                     disabled={chosen.length === 0}
                     loading={busy}
                     onClick={approve}
                   >
                     通过所选（{chosen.length}）
-                  </Button>
+                  </ReasonButton>
                 </span>
               </div>
             )
@@ -369,6 +378,7 @@ const ReviewDrawer: React.FC<{
                   <span style={{ color: palette.sub }}>
                     {it.quantity} {it.unit}
                   </span>
+                  {it.supplement && <Pill tone="gray">报价后补充</Pill>}
                   <span style={{ marginLeft: 'auto' }}>
                     <Pill tone="orange" dot>
                       待审核
@@ -396,6 +406,14 @@ const ReviewDrawer: React.FC<{
                     ? `询价记录最低：${formatAmount(it.historyLowest.unitPriceCny)}${it.historyLowest.quotedAt ? ` · ${dayjs(it.historyLowest.quotedAt).format('MM-DD')}` : ''}${it.historyLowest.quotedByName ? `（${it.historyLowest.quotedByName}）` : ''}`
                     : '询价记录：没有这个型号的记录'}
                 </span>
+                {it.supplement && it.currentCost != null && (
+                  <span style={{ color: palette.mute, fontSize: 12 }}>
+                    当前成本价：{formatAmount(it.currentCost)}
+                  </span>
+                )}
+                {it.approveBlocked && (
+                  <CellAlert>{it.approveBlocked}</CellAlert>
+                )}
                 {noStockOnly && (
                   <span style={{ color: palette.mute, fontSize: 12 }}>
                     只有无货结果，不需要选推荐；通过后业务员看到「无货」
@@ -465,12 +483,30 @@ const ReviewDrawer: React.FC<{
                         >
                           {formatAmount(q.unitPriceCny)}
                         </b>
+                        {it.supplement &&
+                          it.currentCost != null &&
+                          q.unitPriceCny != null &&
+                          q.unitPriceCny !== it.currentCost && (
+                            <span style={{ fontSize: 12 }}>
+                              <DeltaText
+                                value={q.unitPriceCny - it.currentCost}
+                              >
+                                {q.unitPriceCny < it.currentCost
+                                  ? '比当前低 '
+                                  : '比当前高 '}
+                                {formatAmount(
+                                  Math.abs(q.unitPriceCny - it.currentCost),
+                                )}
+                              </DeltaText>
+                            </span>
+                          )}
                         <TaxHint
                           taxIncluded={q.taxIncluded}
                           taxRate={q.taxRate}
                           unitPrice={q.unitPrice}
                         />
-                        <QuoteExtras quote={q} />
+                        {/* 「报价后补充」已标在型号上 */}
+                        <QuoteExtras quote={{ ...q, supplement: false }} />
                         <ConditionPill value={q.itemCondition} />
                         <span style={{ color: palette.sub }}>
                           <LeadTimeText value={q.leadTime} />

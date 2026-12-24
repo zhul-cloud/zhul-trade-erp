@@ -106,7 +106,7 @@ public class LeadVO {
     }
 
     /** viewable 为假时系统里不能打开，要到邮箱里看 */
-    public record Attachment(String fileName, long fileSize, boolean viewable) {
+    public record Attachment(String fileName, long fileSize, boolean viewable, boolean inline) {
     }
 
     /** 匹配结果与候选客户；checked 为实际比对过的项 */
