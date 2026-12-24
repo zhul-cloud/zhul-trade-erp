@@ -37,7 +37,11 @@ import {
   formatRate,
 } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
-import { DiffStatusPill, GainText } from '../fx-differences/parts';
+import {
+  DiffStatusPill,
+  deviationText,
+  GainText,
+} from '../fx-differences/parts';
 import { ReceiptWho, SettlePill } from './components';
 import { type FxSettlement, fxApi } from './service';
 
@@ -229,7 +233,7 @@ const FxSettlementDetail: React.FC = () => {
           {
             label: '汇兑差异',
             full: true,
-            value: s.difference && (
+            value: s.difference ? (
               <span
                 style={{
                   display: 'inline-flex',
@@ -248,9 +252,15 @@ const FxSettlementDetail: React.FC = () => {
                   CNY <GainText value={s.difference.gainCny} bold />
                 </span>
                 <DiffStatusPill status={s.difference.status} />
+                <span style={{ color: palette.sub }}>
+                  账面 {formatAmount(s.difference.bookCny, 'CNY')} · 偏离{' '}
+                  {deviationText(s.difference.deviation)}
+                </span>
               </span>
+            ) : (
+              '没有汇兑差异'
             ),
-            hidden: !s.difference,
+            hidden: !s.difference && !!s.migrated,
           },
           {
             label: '作废原因',

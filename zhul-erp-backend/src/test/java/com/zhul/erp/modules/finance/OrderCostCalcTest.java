@@ -40,7 +40,7 @@ class OrderCostCalcTest {
     }
 
     private static Receipt settled(String gross, String net, String rate) {
-        return new Receipt(d(gross), d(net), BigDecimal.ZERO, d(rate));
+        return new Receipt(d(gross), d(net), BigDecimal.ZERO, d(rate), null);
     }
 
     @Test
@@ -145,13 +145,13 @@ class OrderCostCalcTest {
         assertTrue(r.settled());
 
         Result est = OrderCostCalc.compute(new Input(true, in.salesAmountCny(), in.items(), in.lines(), in.pos(),
-                List.of(new Receipt(d("2066.85"), d("2004.82"), BigDecimal.ZERO, d("6.75")))));
+                List.of(new Receipt(d("2066.85"), d("2004.82"), BigDecimal.ZERO, d("6.75"), null))));
         eq("2066.85", est.revenue());
         assertTrue(est.settled(), "收齐就算收款已定，不要求已结汇");
 
         // 人民币收款（openspec rmb-wallet-receipt）：结汇状态不适用，收入按实收人民币
         Result rmb = OrderCostCalc.compute(new Input(true, in.salesAmountCny(), in.items(), in.lines(), in.pos(),
-                List.of(new Receipt(d("2150.00"), d("2150.00"), BigDecimal.ZERO, d("7.021555")))));
+                List.of(new Receipt(d("2150.00"), d("2150.00"), BigDecimal.ZERO, d("7.021555"), null))));
         eq("2150.00", rmb.revenue());
         assertTrue(rmb.settled());
     }
@@ -160,7 +160,7 @@ class OrderCostCalcTest {
     void bankFeeDiffCountsInRevenueAndCost() {
         // 合计 USD 1,333.65，到账 1,308.65，中转差额 25（汇率 7）
         Input in = new Input(true, d("9335.55"), List.of(item(7, 1, "1333.65", "0", "0", "0", "0")), List.of(), Map.of(),
-                List.of(new Receipt(d("9160.55"), d("9160.55"), d("25"), d("7"))));
+                List.of(new Receipt(d("9160.55"), d("9160.55"), d("25"), d("7"), null)));
         Result r = OrderCostCalc.compute(in);
         eq("9335.55", r.revenue());
         eq("175.00", r.receiptFee());

@@ -2,6 +2,8 @@ package com.zhul.erp.modules.finance.service;
 
 import com.zhul.erp.common.utils.MigratedGuard;
 import com.zhul.erp.common.utils.MoneyText;
+import com.zhul.erp.modules.finance.entity.FxSettlementAllocationDO;
+import com.zhul.erp.modules.finance.entity.FxDifferenceDO;
 import com.zhul.erp.modules.finance.entity.SalesOrderCostSnapshotDO;
 import com.zhul.erp.modules.finance.repository.SalesOrderCostSnapshotMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -103,6 +105,8 @@ public class OrderCostService {
     private final com.zhul.erp.modules.sales.repository.SalesOrderMapper soMapper;
     private final com.zhul.erp.modules.aftersales.repository.AfterSalesMapper afterSalesMapper;
     private final com.zhul.erp.modules.inventory.service.InventoryCogs inventoryCogs;
+    private final com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper fxAllocationMapper;
+    private final com.zhul.erp.modules.finance.repository.FxDifferenceMapper fxDifferenceMapper;
     private final OutboundOrderItemMapper outboundItemMapper;
     private final OutboundOrderMapper outboundMapper;
 
@@ -363,6 +367,7 @@ public class OrderCostService {
                     }
                 });
         List<PaymentReceiptDO> receipts = receiptMapper.selectList(rw);
+        Map<Long, BigDecimal> fxFeeByReceipt = oldFxFees(receipts);
         // 代收款（人民币）：订单费用行里类型为代收款的
         Map<Long, BigDecimal> collectionCnyBySo = orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
                         .in(SalesOrderFeeDO::getSoId, soIds)
@@ -453,7 +458,7 @@ public class OrderCostService {
                 }
             }
             List<OrderCostCalc.Receipt> calcReceipts = myReceipts.stream().map(r -> new OrderCostCalc.Receipt(r.getAmountCny(),
-                    r.getNetAmountCny(), r.getFeeDiff(), r.getExchangeRate())).toList();
+                    r.getNetAmountCny(), r.getFeeDiff(), r.getExchangeRate(), fxFeeByReceipt.get(r.getId()))).toList();
             List<CustomerRefundDO> refunds = refundsBySo.getOrDefault(refundKey(o.getId(), o.getPiId()), List.of());
             BigDecimal refund = sum(refunds.stream().map(CustomerRefundDO::getAmountCny));
             // 代收与多收不是收入（spec finance/order-cost）：只对有代收款或多收的已到账订单查余额流水
@@ -680,6 +685,29 @@ public class OrderCostService {
         BigDecimal payable = ap == null ? p.getTotalAmount() : ap.getAmount();
         return new OrderCostCalc.Po(p.getId(), p.getCurrencyCode(), p.getExchangeRate(), p.getItemAmount(), p.getFeeAmount(),
                 p.getInvoiceCost(), payable, ap == null ? BigDecimal.ZERO : ap.getPaidAmount(), ap == null ? BigDecimal.ZERO : ap.getPaidCny());
+    }
+
+    /**
+     * 收款 → 结汇手续费（人民币）：只算没有有效汇兑差异单的结汇单，即启用前登记、还没切换或已结账不切换的。
+     * 有差异单的手续费计入汇兑损益，不再算订单成本（spec finance/order-cost）
+     */
+    private Map<Long, BigDecimal> oldFxFees(List<PaymentReceiptDO> receipts) {
+        List<FxSettlementAllocationDO> fees = receipts.isEmpty() ? List.of()
+                : fxAllocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
+                        .in(FxSettlementAllocationDO::getReceiptId, receipts.stream().map(PaymentReceiptDO::getId).toList())
+                        .gt(FxSettlementAllocationDO::getFeeAmountCny, BigDecimal.ZERO)
+                        .isNull(FxSettlementAllocationDO::getDeletedAt));
+        if (fees.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> withDifference = fxDifferenceMapper.selectList(new LambdaQueryWrapper<FxDifferenceDO>()
+                        .select(FxDifferenceDO::getSettlementId)
+                        .in(FxDifferenceDO::getSettlementId, fees.stream().map(FxSettlementAllocationDO::getSettlementId).distinct().toList())
+                        .ne(FxDifferenceDO::getStatus, FinanceConstants.DIFF_VOID)
+                        .isNull(FxDifferenceDO::getDeletedAt))
+                .stream().map(FxDifferenceDO::getSettlementId).collect(Collectors.toSet());
+        return fees.stream().filter(a -> !withDifference.contains(a.getSettlementId()))
+                .collect(Collectors.toMap(FxSettlementAllocationDO::getReceiptId, FxSettlementAllocationDO::getFeeAmountCny, BigDecimal::add));
     }
 
     private OrderCostVO toVo(SalesOrderDO o, List<SalesOrderItemDO> items, OrderCostCalc.Result res,

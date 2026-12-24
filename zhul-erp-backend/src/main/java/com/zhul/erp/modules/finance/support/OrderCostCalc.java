@@ -65,8 +65,11 @@ public final class OrderCostCalc {
         }
     }
 
-    /** 收款：毛额与实收的人民币（按记账汇率锁定，结汇不改变）、中转手续费差额（原币）、到账汇率 */
-    public record Receipt(BigDecimal amountCny, BigDecimal netAmountCny, BigDecimal feeDiff, BigDecimal rate) {
+    /**
+     * 收款：毛额与实收的人民币（按记账汇率锁定，结汇不改变）、中转手续费差额（原币）、到账汇率、
+     * 没有汇兑差异单的结汇单分到的手续费（人民币，启用前的旧单；有差异单的计入汇兑损益，不在这里）
+     */
+    public record Receipt(BigDecimal amountCny, BigDecimal netAmountCny, BigDecimal feeDiff, BigDecimal rate, BigDecimal fxFeeCny) {
     }
 
     /**
@@ -189,7 +192,7 @@ public final class OrderCostCalc {
         for (Receipt r : in.receipts()) {
             BigDecimal diffCny = nz(r.feeDiff()).multiply(nz(r.rate()), MC);
             gross = gross.add(nz(r.amountCny())).add(diffCny);
-            fee = fee.add(nz(r.amountCny()).subtract(nz(r.netAmountCny()))).add(diffCny);
+            fee = fee.add(nz(r.amountCny()).subtract(nz(r.netAmountCny()))).add(diffCny).add(nz(r.fxFeeCny()));
         }
         BigDecimal revenue = money(in.paid() ? gross.subtract(nz(in.deduction())) : nz(in.salesAmountCny()));
         BigDecimal receiptFee = money(fee.subtract(in.paid() ? nz(in.feeDeduction()) : BigDecimal.ZERO));

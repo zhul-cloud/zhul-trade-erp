@@ -1,7 +1,7 @@
 import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, DatePicker, Form, Input, Select, Table } from 'antd';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { Search, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useColumnSettings } from '@/components/ColumnSettings';
@@ -264,6 +264,20 @@ const DifferencesTab: React.FC<{
       width: 90,
       render: (v: number) => <DiffStatusPill status={v} />,
     },
+    {
+      title: '确认人 · 时间',
+      dataIndex: 'confirmedByName',
+      width: 150,
+      render: (v: string | undefined, r) =>
+        r.confirmedAt ? (
+          <div>
+            {v || '—'}
+            {sub(dayjs(r.confirmedAt).format('YYYY-MM-DD HH:mm'))}
+          </div>
+        ) : (
+          '—'
+        ),
+    },
     ...auditColumns<FxDifference>(),
     {
       title: '操作',
@@ -286,7 +300,7 @@ const DifferencesTab: React.FC<{
     },
   ];
   const columnsSet = useColumnSettings('finance-fx-differences', columns, {
-    hidden: bu.enabled ? ['所属事业部'] : [],
+    hidden: [...(bu.enabled ? ['所属事业部'] : []), '确认人 · 时间'],
   });
   const filtered = hasFilter(filters);
 

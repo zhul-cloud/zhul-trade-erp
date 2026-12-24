@@ -235,10 +235,13 @@ const RegisterModal: React.FC<{
   const [diff, setDiff] = useState<FxPreview>();
   const [previewing, setPreviewing] = useState(false);
   const [verified, setVerified] = useState(false);
+  /** 保存时后端判定偏离过大的提示；预览没取到时靠它显示核对勾选 */
+  const [deviated, setDeviated] = useState<string>();
   useEffect(() => {
     // 数字变了，之前的核对不再算数
     setVerified(false);
     setDiff(undefined);
+    setDeviated(undefined);
     if (!open || !currency || !amount || !cny) {
       setPreviewing(false);
       return undefined;
@@ -264,7 +267,8 @@ const RegisterModal: React.FC<{
       clearTimeout(timer);
     };
   }, [open, currency, amount, cny, fee, unit, bu.enabled]);
-  const needVerify = !!diff?.overLimit && !verified;
+  const mustVerify = !!diff?.overLimit || !!deviated;
+  const needVerify = mustVerify && !verified;
 
   const errs = useFieldErrors(
     {
@@ -311,7 +315,9 @@ const RegisterModal: React.FC<{
       onDone();
       onClose();
     } catch (e) {
-      message.error(readBizError(e).message);
+      const err = readBizError(e);
+      if (err.errorCode === 'FX_DEVIATION') setDeviated(err.message);
+      else message.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -612,11 +618,13 @@ const RegisterModal: React.FC<{
               ))}
             </div>
           )}
-          {diff?.overLimit && (
+          {mustVerify && (
             <Alert
               type="error"
               showIcon
-              title={deviationTitle(diff.deviation)}
+              title={
+                diff?.overLimit ? deviationTitle(diff.deviation) : deviated
+              }
               description={
                 <>
                   <div>请核对结汇金额和实际入账人民币是否与银行水单一致。</div>

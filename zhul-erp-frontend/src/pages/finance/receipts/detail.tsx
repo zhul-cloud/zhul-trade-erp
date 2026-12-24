@@ -45,7 +45,7 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const RATE_SOURCE: Record<number, string> = {
   1: '系统汇率',
   2: '实际入账反算',
-  3: '最近一次结汇',
+  3: '到账时确定',
   4: '按结汇（旧口径）',
   5: '余额抵扣',
   6: '人民币收款',

@@ -26,6 +26,8 @@ class OrderCostContractTest extends SalesContractSupport {
     private static final String FX = "/api/v1/finance/fx-settlements";
 
     private int cnyBank;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.finance.service.FxCutoverService cutover;
 
     @BeforeEach
     void banks() {
@@ -135,6 +137,56 @@ class OrderCostContractTest extends SalesContractSupport {
         assertEquals(1, line.path("shippedQty").asInt(), "出运单上没有库存流水也算已出运（audit BUS-099）");
         assertEquals(0, before.add(new BigDecimal("300.00")).compareTo(cost.path("cost").decimalValue()));
         assertTrue(cost.path("pending").toString().contains("国际运费还没对账"));
+    }
+
+    /** 结汇手续费：有差异单的计入汇兑损益；启用前没有差异单的仍算订单成本，已结账月份的切换后也不变 */
+    @Test
+    void fxFee_inOrderOnlyWithoutDifference_cutoverMovesOpenMonthOnly() throws Exception {
+        long sup = supplier("宁波伺服", null);
+        long pi = pi(sup, "LXM32AD18N4", "100");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("paymentMethod", "ALIBABA_TA");
+        body.put("platformOrderNo", "317394886001028012");
+        body.put("amount", "100");
+        body.put("platformFee", "0");
+        body.put("receiptDate", LocalDate.now().toString());
+        body.put("bankAccountId", platformAccount("proforma_invoice", pi, "ALIBABA_TA"));
+        ok(call(json(post(PI + "/" + pi + "/platform-receipts"), write(body)), admin));
+        long so = convert(pi);
+        JsonNode before = detail(so).path("cost");
+        Map<String, Object> fx = new HashMap<>();
+        fx.put("settleDate", LocalDate.now().toString());
+        fx.put("currencyCode", "USD");
+        fx.put("amount", "100");
+        fx.put("amountCny", "707.85");
+        fx.put("feeAmount", "1");
+        fx.put("bankAccountId", cnyBank);
+        fx.put("idempotencyKey", UUID.randomUUID().toString());
+        ok(call(json(post(FX), write(fx)), admin));
+        BigDecimal fee = jdbc.queryForObject("select sum(fee_amount_cny) from fin_fx_settlement_allocation where tenant_id = 0"
+                + " and deleted_at is null", BigDecimal.class);
+        assertTrue(fee.signum() > 0);
+        assertEquals(before.path("profit"), detail(so).path("cost").path("profit"), "手续费在差异单里，不算订单成本");
+
+        // 启用前的旧单：没有差异单，手续费仍算订单成本
+        jdbc.update("delete from fin_fx_difference_item where tenant_id = 0");
+        jdbc.update("delete from fin_fx_difference where tenant_id = 0");
+        BigDecimal old = before.path("profit").decimalValue().subtract(fee);
+        money(old.toPlainString(), detail(so).path("cost").path("profit"));
+
+        // 所在月份已结账：切换后不变
+        String month = LocalDate.now().toString().substring(0, 7);
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", month);
+        assertEquals(0, cutover.execute(0).getOrders().size());
+        money(old.toPlainString(), detail(so).path("cost").path("profit"));
+
+        // 未结账：手续费转到差异单，收入不变、毛利变化列入清单
+        jdbc.update("delete from inv_period where tenant_id = 0 and period_month = ?", month);
+        var done = cutover.execute(0);
+        assertEquals(1, done.getOrders().size());
+        assertEquals(0, done.getRevenueChange().signum());
+        assertEquals(0, fee.compareTo(done.getProfitChange()));
+        assertEquals(before.path("profit"), detail(so).path("cost").path("profit"));
     }
 
     @Test

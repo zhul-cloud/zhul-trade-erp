@@ -494,7 +494,11 @@ class CustomerCreditContractTest extends SalesContractSupport {
         inc.put("amount", "1");
         inc.put("remark", "x");
         assertEquals("汇兑损益由系统自动生成，不能手动登记", fail(call(json(post(INCOME), write(inc)), admin)).path("message").asText());
+        // 结汇的汇兑差异不算余额提现的汇兑损益
+        jdbc.update("insert into fin_other_income (tenant_id, income_no, income_date, category, amount, source_type, source_id, status)"
+                + " values (0, ?, curdate(), 'FX_GAIN', -3340.08, 'FX_DIFF', 1, 1)", "OI" + System.nanoTime());
         JsonNode summary = ok(call(get(CREDIT + "/summary"), admin));
+        money("0", summary.path("monthFxGain"));
         money("400", summary.path("currencies").get(0).path("amount"));
         assertEquals(new BigDecimal("400").compareTo(summary.path("currencies").get(0).path("amount").decimalValue()), 0);
     }

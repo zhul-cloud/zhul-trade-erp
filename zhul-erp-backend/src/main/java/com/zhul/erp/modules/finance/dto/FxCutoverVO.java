@@ -24,6 +24,7 @@ public class FxCutoverVO {
     private List<Difference> differences;
     /** 订单收入变化合计与补生成差异单的计入汇兑损益合计 */
     private BigDecimal revenueChange;
+    private BigDecimal profitChange;
     private BigDecimal gainTotal;
 
     @Data
@@ -50,6 +51,9 @@ public class FxCutoverVO {
         private BigDecimal oldRevenue;
         private BigDecimal newRevenue;
         private BigDecimal change;
+        /** 毛利：结汇手续费随差异单转到汇兑损益，收入不变的订单毛利也会变 */
+        private BigDecimal oldProfit;
+        private BigDecimal newProfit;
     }
 
     @Data

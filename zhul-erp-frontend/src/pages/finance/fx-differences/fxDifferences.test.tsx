@@ -54,6 +54,25 @@ jest.mock('../fx-settlements/service', () => ({
   },
 }));
 
+const BANKS = [
+  {
+    id: 1,
+    enabled: true,
+    currencyCodes: ['USD'],
+    currencyCode: 'USD',
+    canReceive: true,
+    bankName: '美元户',
+  },
+  {
+    id: 2,
+    enabled: true,
+    currencyCodes: ['CNY'],
+    currencyCode: 'CNY',
+    canReceive: true,
+    bankName: '人民币户',
+  },
+];
+
 const row = (o: Record<string, unknown>) => ({
   id: 1,
   differenceNo: 'HD20261223001',
@@ -158,28 +177,57 @@ it('详情：偏离过大不填原因不能确认', async () => {
   );
 });
 
+it('登记结汇：预览取不到时，保存被拦后也能勾选核对再保存', async () => {
+  (fxApi.pending as jest.Mock).mockResolvedValue([
+    { currencyCode: 'USD', balance: 5000, bookCny: 33336.5, receipts: [] },
+  ]);
+  (bankOptionsApi.options as jest.Mock).mockResolvedValue(BANKS);
+  (fxApi.preview as jest.Mock).mockRejectedValue(new Error('断网'));
+  (fxApi.create as jest.Mock)
+    .mockRejectedValueOnce({
+      info: { data: { errorCode: 'FX_DEVIATION' } },
+      response: { data: { message: '结汇汇率与账面平均汇率偏离 -22.99%' } },
+    })
+    .mockResolvedValueOnce({ settleNo: 'JH1' });
+  mount(FxSettlementPage as never);
+  await waitFor(() => expect(fxApi.pending).toHaveBeenCalled());
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /登记结汇单/ }));
+  });
+  const dialog = await screen.findByRole('dialog');
+  for (const [name, value] of [
+    ['结汇金额', '2178.79'],
+    ['结汇汇率', '5.134299'],
+  ]) {
+    const input = within(dialog).getByLabelText(name);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+  }
+  const ok = within(dialog).getByRole('button', {
+    name: /结\s?汇$/,
+  }) as HTMLButtonElement;
+  await waitFor(() => expect(fxApi.preview).toHaveBeenCalled());
+  await waitFor(() => expect(ok.disabled).toBe(false));
+  fireEvent.click(ok);
+  const check = await within(dialog).findByRole('checkbox', {
+    name: /已核对银行水单/,
+  });
+  expect(ok.disabled).toBe(true);
+  fireEvent.click(check);
+  await waitFor(() => expect(ok.disabled).toBe(false));
+  fireEvent.click(ok);
+  await waitFor(() =>
+    expect(fxApi.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ slipVerified: true }),
+    ),
+  );
+});
+
 it('登记结汇：偏离过大时不勾选「已核对银行水单」不能保存，改了数字要重新勾选', async () => {
   (fxApi.pending as jest.Mock).mockResolvedValue([
     { currencyCode: 'USD', balance: 5000, bookCny: 33336.5, receipts: [] },
   ]);
-  (bankOptionsApi.options as jest.Mock).mockResolvedValue([
-    {
-      id: 1,
-      enabled: true,
-      currencyCodes: ['USD'],
-      currencyCode: 'USD',
-      canReceive: true,
-      bankName: '美元户',
-    },
-    {
-      id: 2,
-      enabled: true,
-      currencyCodes: ['CNY'],
-      currencyCode: 'CNY',
-      canReceive: true,
-      bankName: '人民币户',
-    },
-  ]);
+  (bankOptionsApi.options as jest.Mock).mockResolvedValue(BANKS);
   (fxApi.preview as jest.Mock).mockResolvedValue({
     receiptCount: 3,
     settleRate: 5.134299,

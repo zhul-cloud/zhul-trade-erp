@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.modules.finance.dto.FxCutoverVO;
 import com.zhul.erp.modules.finance.service.FxCutoverService;
 import com.zhul.erp.modules.sales.SalesContractSupport;
@@ -18,10 +19,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -386,6 +391,68 @@ class FxDifferenceContractTest extends SalesContractSupport {
         eq("0", income());
         assertEquals(0, cutover.revert(0));
         assertEquals(1, cutover.execute(0).getDifferences().size(), "恢复后可以重新切换");
+    }
+
+    @Test
+    void 切换前登记的结汇含旧口径收款_须先作废() throws Exception {
+        YearMonth closed = YearMonth.now().minusMonths(2);
+        long cross = receipt("500", closed.atDay(4));
+        ok(settle(body("200", "1420", "0", closed.atDay(10))));
+        jdbc.update("delete from fin_fx_difference_item where tenant_id = 0");
+        jdbc.update("delete from fin_fx_difference where tenant_id = 0");
+        legacy(cross, "7.120000");
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", closed.toString());
+        JsonNode early = ok(settle(body("300", "2106", "0", LocalDate.now())));
+        BizException e = assertThrows(BizException.class, () -> cutover.preview(0));
+        assertTrue(e.getMessage().contains(early.path("settleNo").asText()), e.getMessage());
+        ok(call(json(post(FX + "/" + early.path("id").asLong() + "/void"), write(Map.of("reason", "切换后重登"))), admin));
+        assertEquals(1, cutover.execute(0).getLegacy().size());
+        JsonNode again = ok(settle(body("300", "2106", "0", LocalDate.now())));
+        assertTrue(again.path("difference").isMissingNode() || again.path("difference").isNull(), "旧口径没有差额，不生成差异单");
+    }
+
+    @Test
+    void 切换后又登记结汇_恢复前须先作废() throws Exception {
+        long now = receipt("300", LocalDate.now());
+        ok(settle(body("100", "702", "0", LocalDate.now())));
+        jdbc.update("delete from fin_fx_difference_item where tenant_id = 0");
+        jdbc.update("delete from fin_fx_difference where tenant_id = 0");
+        legacy(now, "7.020000");
+        assertEquals(1, cutover.execute(0).getRestored().size());
+        JsonNode later = ok(settle(body("200", "1410", "0", LocalDate.now())));
+        BizException e = assertThrows(BizException.class, () -> cutover.revert(0));
+        assertTrue(e.getMessage().contains(later.path("settleNo").asText()), e.getMessage());
+        eq("7.150000", (BigDecimal) row(now).get("exchange_rate"));
+        ok(call(json(post(FX + "/" + later.path("id").asLong() + "/void"), write(Map.of("reason", "恢复切换"))), admin));
+        assertEquals(2, cutover.revert(0));
+        eq("7.020000", (BigDecimal) row(now).get("exchange_rate"));
+        eq("100", jdbc.queryForObject("select settled_amount from payment_receipt where id = ?", BigDecimal.class, now));
+    }
+
+    @Test
+    void 确认与作废结汇单同时发生_不留下有效收入() throws Exception {
+        receipt("1000", LocalDate.now());
+        JsonNode s = ok(settle(body("1000", "7120", "0", LocalDate.now())));
+        long hd = s.path("difference").path("id").asLong();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<JsonNode> c = pool.submit(() -> {
+                start.await();
+                return confirm(hd, "", admin);
+            });
+            Future<JsonNode> v = pool.submit(() -> {
+                start.await();
+                return call(json(post(FX + "/" + s.path("id").asLong() + "/void"), write(Map.of("reason", "录错"))), admin);
+            });
+            start.countDown();
+            c.get();
+            ok(v.get());
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(3, jdbc.queryForObject("select status from fin_fx_difference where id = ?", Integer.class, hd));
+        eq("0", income());
     }
 
     @Test

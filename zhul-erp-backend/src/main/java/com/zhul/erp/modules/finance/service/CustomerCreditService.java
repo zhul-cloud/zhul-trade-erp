@@ -181,6 +181,8 @@ public class CustomerCreditService {
         s.setMonthFxGain(otherIncomeMapper.selectList(new LambdaQueryWrapper<OtherIncomeDO>()
                         .eq(OtherIncomeDO::getTenantId, PiStore.tenantId())
                         .eq(OtherIncomeDO::getCategory, FinanceConstants.INCOME_FX_GAIN)
+                        // 只算余额提现的汇兑损益，结汇的汇兑差异不在这里
+                        .eq(OtherIncomeDO::getSourceType, FinanceConstants.SRC_REFUND)
                         .eq(OtherIncomeDO::getStatus, FinanceConstants.RECORD_VALID)
                         .ge(OtherIncomeDO::getIncomeDate, first)
                         .isNull(OtherIncomeDO::getDeletedAt))

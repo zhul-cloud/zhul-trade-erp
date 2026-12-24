@@ -50,7 +50,7 @@ it('没结汇也写确定的实收人民币，汇率写明来源', async () => {
   expect(await screen.findByText('实收人民币')).toBeTruthy();
   expect(screen.getByText('CNY 3,803.80')).toBeTruthy();
   expect(screen.getByText('记账汇率')).toBeTruthy();
-  expect(screen.getByText(/最近一次结汇/)).toBeTruthy();
+  expect(screen.getByText(/到账时确定/)).toBeTruthy();
   expect(screen.queryByText(/≈|预计/)).toBeNull();
 });
 
