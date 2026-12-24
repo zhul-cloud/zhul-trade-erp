@@ -3,6 +3,7 @@ package com.zhul.erp.modules.inquiry.customerinquiry.controller;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.AppendRequest;
+import com.zhul.erp.modules.inquiry.customerinquiry.dto.AttachmentKindRequest;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.AppendVO;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.AutoConfirmSettingVO;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.ConfirmRequest;
@@ -235,6 +236,14 @@ public class CustomerInquiryController {
     public Result<Void> linkNameplate(@PathVariable Long id, @PathVariable Long attachmentId,
                                       @Valid @RequestBody NameplateLinkRequest req) {
         service.linkNameplate(id, attachmentId, req.getInquiryItemId());
+        return Result.ok();
+    }
+
+    /** 询盘附件与铭牌图片互转（spec inquiry/inquiry-intake「铭牌图片与询盘附件互转」），权限同修改询盘 */
+    @PutMapping("/{id}/attachments/{attachmentId}/kind")
+    public Result<Void> moveAttachment(@PathVariable Long id, @PathVariable Long attachmentId,
+                                       @Valid @RequestBody AttachmentKindRequest req) {
+        service.moveAttachment(id, attachmentId, req.getNameplate());
         return Result.ok();
     }
 

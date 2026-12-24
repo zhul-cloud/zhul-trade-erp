@@ -59,6 +59,10 @@ public class QuotationItemVO {
     private Boolean pendingAsNoStock;
     /** 发给客户的单据上的品牌（英文名；品牌资料里匹配不到时与原文相同） */
     private String brandEn;
+    /** 成本取自的回价；保存时传新的回价 ID 表示取用新成本价 */
+    private Long costQuoteId;
+    /** 型号有新的采购成本价可以取用；没有时为空 */
+    private NewCost newCost;
     private BigDecimal costPrice;
     private BigDecimal costPriceForeign;
     private Integer pricingMode;
@@ -80,4 +84,19 @@ public class QuotationItemVO {
     private BigDecimal netProfitCny;
     /** 已进入有效销售订单 */
     private Boolean won;
+
+    /** 取用后这一行会变成什么样（不含渠道与店铺：业务员没有货源权限） */
+    @Data
+    public static class NewCost {
+        private Long costQuoteId;
+        private BigDecimal costPrice;
+        private Integer itemCondition;
+        private String conditionName;
+        private Integer leadTime;
+        private String leadTimeName;
+        private BigDecimal suggestedMargin;
+        private String suggestBasis;
+        private BigDecimal floorMargin;
+        private List<String> hints;
+    }
 }

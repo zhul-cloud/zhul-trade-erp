@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -327,7 +328,7 @@ class InquiryNameplateContractTest extends InquiryContractSupport {
                 nos.add(f.path("no").asText());
             }
         });
-        assertEquals(List.of("2", "3"), nos, "删掉的图不再发送，其余铭牌沿用原编号");
+        assertEquals(List.of("1", "2"), nos, "删掉的图不再发送，重新解析时其余铭牌重新编号");
     }
 
     @Test
@@ -405,6 +406,249 @@ class InquiryNameplateContractTest extends InquiryContractSupport {
         assertEquals(itemId(id, 2), jdbc.queryForObject("select inquiry_item_id from customer_inquiry_attachment where id = ?", Long.class, extraId));
         assertEquals(0L, jdbc.queryForObject("select inquiry_item_id from customer_inquiry_attachment where id = ?", Long.class, p.get(1)),
                 "不是这次追加的铭牌不能在追加确认时对应");
+    }
+
+    // ---------------------------------------------------------------- 识别附件中的铭牌图片（openspec feedback-1224）
+
+    private static String items(String... rows) {
+        return "\"groups\":[{\"brand\":\"Siemens\",\"category\":\"PLC\",\"items\":[" + String.join(",", rows) + "]}]";
+    }
+
+    private static String item(String model, Integer... plates) {
+        return "{\"originalModel\":\"" + model + "\",\"confirmedModel\":\"" + model + "\",\"confidence\":1,\"quantity\":2,\"unit\":\"个\",\"nameplates\":"
+                + List.of(plates) + "}";
+    }
+
+    /** 真实提交一次解析，返回发给 AI 的附件：文件名 → 「用途#编号」 */
+    private Map<String, String> startParse(long id, String action) throws Exception {
+        clearInvocations(orchestrator);
+        when(orchestrator.submit(any(), anyLong(), any(), any())).thenReturn(new CompletableFuture<>());
+        ok(call(post(INQ + "/" + id + action), admin));
+        ArgumentCaptor<String> input = ArgumentCaptor.forClass(String.class);
+        verify(orchestrator, timeout(5000)).submit(eq("inquiry-parse-and-split"), anyLong(), input.capture(), any());
+        Map<String, String> sent = new LinkedHashMap<>();
+        objectMapper.readTree(input.getValue()).path("attachments")
+                .forEach(f -> sent.put(f.path("name").asText(), f.path("role").asText() + "#" + f.path("no").asText()));
+        return sent;
+    }
+
+    private void reply(String table, long id, String output) {
+        long task = jdbc.queryForObject("select ai_task_id from " + table + " where id = ?", Long.class, id);
+        jdbc.update("update ai_task set status = 3, output = ? where id = ?", output, task);
+        TenantContext.setTenantId(0);
+        inquiryService.applyParseSuccess(task, output);
+    }
+
+    private long attachment(long inquiryId, String name) {
+        return jdbc.queryForObject("select id from customer_inquiry_attachment where customer_inquiry_id = ? and file_name = ?", Long.class,
+                inquiryId, name);
+    }
+
+    private int kind(long inquiryId, String name) {
+        return jdbc.queryForObject("select kind from customer_inquiry_attachment where id = ?", Integer.class, attachment(inquiryId, name));
+    }
+
+    private long inquiryWith(int attachments, int nameplates) throws Exception {
+        List<String> files = new ArrayList<>();
+        List<String> plates = new ArrayList<>();
+        for (int i = 0; i < attachments; i++) {
+            files.add(upload("f" + i + ".png", PNG, "image/png"));
+        }
+        for (int i = 0; i < nameplates; i++) {
+            plates.add(upload("p" + i + ".png", PNG, "image/png"));
+        }
+        return ok(submit(customer("Ahmed Trading", "UAE"), ",\"rawContent\":\"see photos\"" + refs("attachments", files) + refs("nameplates", plates)))
+                .path("id").asLong();
+    }
+
+    private JsonNode move(long id, String name, boolean nameplate, String token) throws Exception {
+        return call(json(put(INQ + "/" + id + "/attachments/" + attachment(id, name) + "/kind"), "{\"nameplate\":" + nameplate + "}"), token);
+    }
+
+    private static final String NOT_PLATE = "只有不超过 10MB 的 JPG、PNG 图片可以转为铭牌图片";
+
+    @Test
+    void parse_movesAttachmentImagesJudgedAsNameplates() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        long id = inquiryWith(4, 1);
+        assertEquals(Map.of("nameplates1.png", "nameplate#1", "attachments1.png", "attachment#2", "attachments2.png", "attachment#3",
+                "attachments3.png", "attachment#4", "attachments4.png", "attachment#5"), startParse(id, "/start-parse"));
+
+        // 2 对应型号，4 是铭牌但对不上型号，3 是清单截图（被型号引用但没判为铭牌），5 是名片
+        reply("customer_inquiry", id, "{" + items(item("6ES7214", 1, 2), item("6AV2123", 3)) + ",\"nameplateImages\":[4,2,9]}");
+        JsonNode draft = ok(call(get(INQ + "/" + id + "/draft"), admin));
+        assertEquals(3, draft.path("nameplates").size());
+        assertEquals(2, draft.path("attachments").size());
+        Map<Long, Boolean> ai = new LinkedHashMap<>();
+        draft.path("nameplates").forEach(n -> ai.put(n.path("id").asLong(), n.path("aiNameplate").asBoolean()));
+        assertEquals(Map.of(attachment(id, "nameplates1.png"), false, attachment(id, "attachments1.png"), true,
+                attachment(id, "attachments3.png"), true), ai);
+        assertEquals(List.of(attachment(id, "nameplates1.png"), attachment(id, "attachments1.png")), ids(draft.path("rows").path(0).path("nameplateIds")));
+        assertEquals(List.of(), ids(draft.path("rows").path(1).path("nameplateIds")), "清单截图留在询盘附件，不对应型号");
+        assertEquals(1, kind(id, "attachments2.png"));
+        assertEquals(1, kind(id, "attachments4.png"));
+
+        // 待确认时又补传、删除，编号不错位
+        jdbc.update("update customer_inquiry_attachment set deleted_at = now() where id = ?", attachment(id, "nameplates1.png"));
+        assertEquals(List.of(attachment(id, "attachments1.png")),
+                ids(ok(call(get(INQ + "/" + id + "/draft"), admin)).path("rows").path(0).path("nameplateIds")));
+
+        // 转回询盘附件后重新解析：不再让 AI 判断，仍在询盘附件
+        ok(move(id, "attachments1.png", false, admin));
+        Map<String, String> sent = startParse(id, "/retry-parse");
+        assertEquals("attachment#", sent.get("attachments1.png"));
+        assertEquals("nameplate#1", sent.get("attachments3.png"));
+        reply("customer_inquiry", id, "{" + items(item("6ES7214", 1)) + ",\"nameplateImages\":[1,2,3,4,5]}");
+        assertEquals(1, kind(id, "attachments1.png"));
+        assertEquals(List.of(attachment(id, "attachments3.png")),
+                ids(ok(call(get(INQ + "/" + id + "/draft"), admin)).path("rows").path(0).path("nameplateIds")), "对应关系按新结果给出");
+    }
+
+    @Test
+    void parse_keepsAttachmentsThatCannotMove() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        long id = inquiryWith(5, 0);
+        jdbc.update("update customer_inquiry_attachment set file_size = ? where id = ?", 10 * 1024 * 1024 + 1, attachment(id, "attachments1.png"));
+        jdbc.update("update customer_inquiry_attachment set file_size = ? where id = ?", 10 * 1024 * 1024, attachment(id, "attachments2.png"));
+        Map<String, String> sent = startParse(id, "/start-parse");
+        assertEquals("attachment#", sent.get("attachments1.png"), "超过 10MB 的不判断");
+        assertEquals("attachment#1", sent.get("attachments2.png"));
+
+        // 解析期间删除、人工调整过的不动；铭牌图片还剩 1 个位置，按编号先后移
+        jdbc.update("update customer_inquiry_attachment set deleted_at = now() where id = ?", attachment(id, "attachments2.png"));
+        ok(move(id, "attachments3.png", true, admin));
+        ok(move(id, "attachments3.png", false, admin));
+        for (int i = 0; i < 19; i++) {
+            jdbc.update("insert into customer_inquiry_attachment (tenant_id, customer_inquiry_id, append_id, kind, file_name, file_key, content_type, file_size, sort) "
+                    + "select tenant_id, customer_inquiry_id, append_id, 2, ?, file_key, content_type, 16, 100 from customer_inquiry_attachment where id = ?",
+                    "old" + i, attachment(id, "attachments1.png"));
+        }
+        reply("customer_inquiry", id, "{" + items(item("6ES7214", 4)) + ",\"nameplateImages\":[1,2,3,4]}");
+        assertEquals(List.of(1, 1, 1, 2, 1), List.of(kind(id, "attachments1.png"), kind(id, "attachments2.png"), kind(id, "attachments3.png"),
+                kind(id, "attachments4.png"), kind(id, "attachments5.png")), "满 20 个后其余留在询盘附件");
+        assertEquals("铭牌图片最多 20 张", move(id, "attachments5.png", true, admin).path("message").asText());
+    }
+
+    @Test
+    void parse_withoutValidJudgement_stillSucceeds() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        for (String judged : new String[] {"", ",\"nameplateImages\":null", ",\"nameplateImages\":\"1\"", ",\"nameplateImages\":[\"1\",1.5,null,{}]"}) {
+            long id = inquiryWith(1, 0);
+            startParse(id, "/start-parse");
+            reply("customer_inquiry", id, "{" + items(item("6ES7214", 1)) + judged + "}");
+            assertEquals(3, jdbc.queryForObject("select status from customer_inquiry where id = ?", Integer.class, id), judged);
+            assertEquals(1, kind(id, "attachments1.png"), judged);
+            assertEquals(List.of(), ids(ok(call(get(INQ + "/" + id + "/draft"), admin)).path("rows").path(0).path("nameplateIds")));
+        }
+    }
+
+    @Test
+    void append_movesOnlyItsOwnImages() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        long id = parsedInquiry(OUTPUT);
+        ok(call(json(post(INQ + "/" + id + "/confirm"), write(Map.of("rows", List.of(row("Siemens", "6ES7214-1AG40-0XB0", List.of()))))), admin));
+        when(orchestrator.submit(any(), anyLong(), any(), any())).thenReturn(new CompletableFuture<>());
+        String photo = upload("x.png", PNG, "image/png");
+        long append = ok(call(json(post(INQ + "/" + id + "/appends"), "{\"attachments\":[{\"fileKey\":\"" + photo + "\",\"fileName\":\"extra.png\"}]}"), admin))
+                .path("id").asLong();
+        verify(orchestrator, timeout(5000)).submit(eq("inquiry-parse-and-split"), anyLong(), any(), any());
+        reply("customer_inquiry_append", append, "{" + items(item("6AV2123", 1)) + ",\"nameplateImages\":[1]}");
+
+        assertEquals(1, kind(id, "attachments1.png"), "录入时的附件不受追加影响");
+        JsonNode draft = ok(call(get(INQ + "/" + id + "/appends/" + append + "/draft"), admin));
+        assertEquals(1, draft.path("nameplates").size());
+        assertTrue(draft.path("nameplates").path(0).path("aiNameplate").asBoolean());
+        assertEquals(0, draft.path("attachments").size());
+        assertEquals(List.of(attachment(id, "extra.png")), ids(draft.path("rows").path(0).path("nameplateIds")));
+    }
+
+    @Test
+    void autoConfirm_linksMovedNameplates() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        TenantContext.setTenantId(0);
+        inquiryService.setAutoConfirmHours(1);
+        try {
+            long id = inquiryWith(2, 0);
+            startParse(id, "/start-parse");
+            reply("customer_inquiry", id, "{" + items(item("6ES7214", 2)) + ",\"nameplateImages\":[2]}");
+            jdbc.update("update customer_inquiry set auto_confirm_at = date_sub(now(), interval 1 minute) where id = ?", id);
+            TenantContext.runAs(0, () -> inquiryService.autoConfirm(id));
+            assertEquals(itemId(id, 1), jdbc.queryForObject("select inquiry_item_id from customer_inquiry_attachment where id = ?", Long.class,
+                    attachment(id, "attachments2.png")));
+        } finally {
+            TenantContext.setTenantId(0);
+            inquiryService.setAutoConfirmHours(0);
+        }
+    }
+
+    /** 固定编号上线前提交的解析：按位置换算，改归类后其余铭牌的对应关系不错位，也不自动移动 */
+    @Test
+    void move_onParseSubmittedBeforeNumbering_keepsMapping() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        long id = parsedInquiry(OUTPUT.replaceFirst("\\{", "{\"nameplateImages\":[1],"));
+        List<Long> p = plateIds(id);
+        assertEquals(3, p.size(), "没有编号的不自动移动");
+
+        ok(move(id, "attachments1.png", true, admin));
+        JsonNode rows = ok(call(get(INQ + "/" + id + "/draft"), admin)).path("rows");
+        assertEquals(List.of(p.get(0)), ids(rows.path(0).path("nameplateIds")));
+        assertEquals(List.of(p.get(1)), ids(rows.path(1).path("nameplateIds")));
+        ok(move(id, "nameplates1.png", false, admin));
+        rows = ok(call(get(INQ + "/" + id + "/draft"), admin)).path("rows");
+        assertEquals(List.of(), ids(rows.path(0).path("nameplateIds")));
+        assertEquals(List.of(p.get(1)), ids(rows.path(1).path("nameplateIds")));
+    }
+
+    @Test
+    void move_afterConfirm_visibilityMediaLogAndLimits() throws Exception {
+        loginAsAdmin("it_np_admin");
+        admin = token("it_np_admin");
+        long id = parsedInquiry(OUTPUT);
+        ok(call(json(post(INQ + "/" + id + "/confirm"), write(Map.of("rows", List.of(
+                row("Siemens", "6ES7214-1AG40-0XB0", List.of(plateIds(id).get(0))), row("Omron", "E3Z-D61", List.of()))))), admin));
+        long task = jdbc.queryForObject("select sourcing_task_id from inquiry_item where id = ?", Long.class, itemId(id, 1));
+        ok(call(json(post(BOARD + "/assign"), "{\"taskIds\":[" + task + "],\"assigneeId\":" + BUYER_LIN + "}"), admin));
+        String lin = token("it_lin");
+        long plate = attachment(id, "nameplates1.png");
+        long chat = attachment(id, "attachments1.png");
+        String plateUrl = MY + "/" + task + "/nameplates/" + plate + "/url";
+        String chatUrl = MY + "/" + task + "/nameplates/" + chat + "/url";
+        ok(call(get(plateUrl), lin));
+        assertEquals("铭牌图片不存在", call(get(chatUrl), lin).path("message").asText());
+
+        int logs = jdbc.queryForObject("select count(*) from sys_log where operation in ('转为铭牌图片', '转为询盘附件')", Integer.class);
+        ok(move(id, "nameplates1.png", false, admin));
+        assertEquals("铭牌图片不存在", call(get(plateUrl), lin).path("message").asText(), "转回询盘附件后采购看不到");
+        assertEquals(0L, jdbc.queryForObject("select inquiry_item_id from customer_inquiry_attachment where id = ?", Long.class, plate), "解除对应");
+        assertEquals(2, media(plate).size(), "素材按未对应标全部型号");
+        ok(move(id, "attachments1.png", true, admin));
+        ok(move(id, "attachments1.png", true, admin));
+        ok(call(get(chatUrl), lin));
+        ok(call(json(put(INQ + "/" + id + "/nameplates/" + chat), "{\"inquiryItemId\":" + itemId(id, 2) + "}"), admin));
+        assertEquals("铭牌图片不存在", call(get(chatUrl), lin).path("message").asText(), "对应了别的任务的型号");
+        assertEquals(logs + 2, jdbc.queryForObject("select count(*) from sys_log where operation in ('转为铭牌图片', '转为询盘附件')", Integer.class),
+                "重复转换不再写日志");
+
+        jdbc.update("update customer_inquiry_attachment set file_size = ? where id = ?", 10 * 1024 * 1024 + 1, plate);
+        assertEquals(NOT_PLATE, move(id, "nameplates1.png", true, admin).path("message").asText());
+        jdbc.update("update customer_inquiry_attachment set file_size = 16, file_key = replace(file_key, '.png', '.pdf') where id = ?", plate);
+        assertEquals(NOT_PLATE, move(id, "nameplates1.png", true, admin).path("message").asText(), "PDF 不能转");
+        assertTrue(move(id, "attachments1.png", false, lin).path("code").asInt() != 0, "采购不能修改询盘");
+        long other = inquiryWith(1, 0);
+        assertEquals("附件不存在，请刷新后再试", call(json(put(INQ + "/" + other + "/attachments/" + chat + "/kind"), "{\"nameplate\":false}"), admin)
+                .path("message").asText());
+
+        jdbc.update("update customer_inquiry set status = 10 where id = ?", id);
+        assertEquals("已取消的询盘不能修改", move(id, "attachments1.png", false, admin).path("message").asText());
+        jdbc.update("update customer_inquiry set migrated = 1 where id = ?", other);
+        assertTrue(move(other, "attachments1.png", true, admin).path("code").asInt() != 0, "历史迁移的询盘不能转换");
+        assertEquals(1, kind(other, "attachments1.png"));
     }
 
     private static List<Long> ids(JsonNode arr) {

@@ -22,6 +22,7 @@ import com.zhul.erp.modules.inquiry.sourcing.dto.PastePreviewRequest;
 import com.zhul.erp.modules.inquiry.sourcing.dto.PastePreviewVO;
 import com.zhul.erp.modules.inquiry.sourcing.dto.ReturnTaskRequest;
 import com.zhul.erp.modules.inquiry.sourcing.dto.SaveQuotesRequest;
+import com.zhul.erp.modules.inquiry.sourcing.dto.SupplementQuotesRequest;
 import com.zhul.erp.modules.inquiry.sourcing.service.impl.ItemPriceHistory;
 import com.zhul.erp.modules.inquiry.sourcing.service.MyTaskService;
 import com.zhul.erp.modules.inquiry.sourcing.service.QuoteAiService;
@@ -101,6 +102,19 @@ public class MyTaskController {
     @PutMapping("/{id}/quotes")
     public Result<Void> saveQuotes(@PathVariable Long id, @Valid @RequestBody SaveQuotesRequest req) {
         myTaskService.saveQuotes(id, req);
+        return Result.ok();
+    }
+
+    /** 型号报给客户后补充新渠道价 */
+    @PostMapping("/{id}/items/{itemId}/supplements")
+    public Result<Void> supplement(@PathVariable Long id, @PathVariable Long itemId, @Valid @RequestBody SupplementQuotesRequest req) {
+        myTaskService.supplement(id, itemId, req);
+        return Result.ok();
+    }
+
+    @DeleteMapping("/{id}/items/{itemId}/supplements/{quoteId}")
+    public Result<Void> removeSupplement(@PathVariable Long id, @PathVariable Long itemId, @PathVariable Long quoteId) {
+        myTaskService.removeSupplement(id, itemId, quoteId);
         return Result.ok();
     }
 

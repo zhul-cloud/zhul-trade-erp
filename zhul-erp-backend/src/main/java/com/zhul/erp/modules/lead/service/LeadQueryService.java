@@ -189,7 +189,7 @@ public class LeadQueryService {
         vo.setBodyText(m.getBodyText());
         vo.setRecipients(recipients(m.getRecipients()));
         vo.setAttachments(actions.attachments(m).stream()
-                .map(a -> new LeadVO.Attachment(a.fileName(), a.fileSize(), a.supported())).toList());
+                .map(a -> new LeadVO.Attachment(a.fileName(), a.fileSize(), a.supported(), a.inline())).toList());
         vo.setFacts(read(lead.getExtracted(), LeadFacts.class, new LeadFacts()));
         vo.setMatch(match(read(lead.getMatchDetail(), MatchResult.class, MatchResult.unknown())));
         vo.setCanAssign(viewer.assigner());

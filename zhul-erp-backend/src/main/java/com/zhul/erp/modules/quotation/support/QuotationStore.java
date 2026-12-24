@@ -51,6 +51,7 @@ public class QuotationStore {
     private final DictItemService dictItemService;
     private final ExchangeRateService exchangeRateService;
     private final FeeTypeResolver feeTypes;
+    private final CostTaker costTaker;
 
     /** 当前用户数据范围内的报价单（按报价单创建人） */
     public QuotationDO visible(Long id) {
@@ -311,6 +312,9 @@ public class QuotationStore {
         Map<Long, QuotationItemDO> byId = existing.stream().collect(Collectors.toMap(QuotationItemDO::getId, Function.identity()));
         Set<Long> seen = new HashSet<>();
         Set<Integer> leadTimes = dictItemService.intLabels(QuotationConstants.DICT_LEAD_TIME).keySet();
+        Set<Long> wasNoStock = existing.stream().filter(i -> Objects.equals(i.getNoStock(), 1)).map(QuotationItemDO::getId)
+                .collect(Collectors.toSet());
+        Set<Long> taken = takeNewCosts(q, byId, req);
         List<QuotationItemDO> items = new ArrayList<>(req.getItems().size());
         int lineNo = 1;
         for (SaveQuotationRequest.Item r : req.getItems()) {
@@ -322,7 +326,7 @@ public class QuotationStore {
             item.setLineNo(lineNo++);
             item.setDescription(trim(r.getDescription()));
             item.setDescriptionEn(trim(r.getDescriptionEn()));
-            int lead = r.getLeadTime() == null ? 0 : r.getLeadTime();
+            int lead = r.getLeadTime() != null ? r.getLeadTime() : taken.contains(item.getId()) ? item.getLeadTime() : 0;
             if (lead != 0 && !leadTimes.contains(lead)) {
                 throw new BizException(label + "：货期不存在");
             }
@@ -349,6 +353,13 @@ public class QuotationStore {
             item.setMarginRate(r.getMarginRate());
             item.setMarkupAmount(r.getMarkupAmount());
             BigDecimal price = r.getUnitPrice();
+            if (taken.contains(item.getId()) && wasNoStock.contains(item.getId()) && mode == QuotationPricing.MODE_PRICE
+                    && (price == null || price.signum() == 0) && item.getSuggestedMargin() != null) {
+                // 原来按无货报、没有填售价：有货后按建议毛利率定价
+                item.setPricingMode(QuotationPricing.MODE_MARGIN);
+                item.setMarginRate(item.getSuggestedMargin());
+                mode = QuotationPricing.MODE_MARGIN;
+            }
             if (mode == QuotationPricing.MODE_PRICE && price == null) {
                 price = BigDecimal.ZERO;
             }
@@ -392,6 +403,30 @@ public class QuotationStore {
         }
         QuotationCalculator.applyTotals(q, items, fees);
         return new Applied(items, removed, fees);
+    }
+
+    /** 取用新成本价：只接受型号当前的采购成本价，返回取用了的行 ID */
+    private Set<Long> takeNewCosts(QuotationDO q, Map<Long, QuotationItemDO> byId, SaveQuotationRequest req) {
+        Map<Long, Long> wanted = new java.util.LinkedHashMap<>();
+        for (SaveQuotationRequest.Item r : req.getItems()) {
+            QuotationItemDO line = byId.get(r.getId());
+            if (line != null && r.getCostQuoteId() != null && !r.getCostQuoteId().equals(line.getCostQuoteId())) {
+                wanted.put(line.getId(), r.getCostQuoteId());
+            }
+        }
+        if (wanted.isEmpty()) {
+            return Set.of();
+        }
+        List<QuotationItemDO> lines = wanted.keySet().stream().map(byId::get).toList();
+        Map<Long, CostTaker.NewCost> costs = costTaker.changed(lines);
+        for (QuotationItemDO line : lines) {
+            CostTaker.NewCost c = costs.get(line.getId());
+            if (c == null || !c.quote().getId().equals(wanted.get(line.getId())) || !costTaker.lock(c.quote().getId())) {
+                throw new BizException(line.getModel() + "：采购成本价又更新了，请按最新的成本价重新取用");
+            }
+        }
+        costTaker.take(lines, costs, q.getTenantId());
+        return wanted.keySet();
     }
 
     /** 无货行：选「停产有替代型号」要填替代型号，选「其他」要填英文说明 */

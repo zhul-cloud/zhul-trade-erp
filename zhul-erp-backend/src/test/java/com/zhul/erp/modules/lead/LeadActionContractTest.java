@@ -311,12 +311,17 @@ class LeadActionContractTest extends TenantContractSupport {
     @Test
     void confirmNewCustomer_buildsAllWithCountryPending() throws Exception {
         FileStorageService.StoredFile f = storage.storeValidated(StorageArea.LEAD, 0, new BytesFile("rfq.pdf", "%PDF-1.4".getBytes()), "pdf");
-        String files = write(List.of(new LeadAttachment("rfq.pdf", 8, f.storage(), f.fileKey()), new LeadAttachment("x.zip", 9, "", "")));
+        String files = write(List.of(new LeadAttachment("rfq.pdf", 8, f.storage(), f.fileKey(), false), new LeadAttachment("x.zip", 9, "", "", false),
+                new LeadAttachment("正文图片1.png", 8, f.storage(), f.fileKey(), true)))
+                // 之前收到的邮件没有 inline 字段
+                .replace(",\"inline\":false", "");
         long id = lead(LeadConstants.MATCH_NEW, null, 1, LINA, LeadConstants.STATUS_PENDING, 0, LeadConstants.TYPE_INQUIRY, files);
         String boss = assigner();
         JsonNode d = ok(call(get(BASE + "/" + id), boss));
         assertTrue(d.path("attachments").get(0).path("viewable").asBoolean());
         assertFalse(d.path("attachments").get(1).path("viewable").asBoolean());
+        assertFalse(d.path("attachments").get(0).path("inline").asBoolean());
+        assertTrue(d.path("attachments").get(2).path("inline").asBoolean(), "标正文图片");
         assertFalse(d.toString().contains(f.fileKey()), "不返回存储路径");
         ok(call(get(BASE + "/" + id + "/attachments/0/link"), boss));
         fail(call(get(BASE + "/" + id + "/attachments/1/link"), boss));
@@ -336,7 +341,7 @@ class LeadActionContractTest extends TenantContractSupport {
         assertEquals(LINA, ((Number) i.get("owner_id")).longValue());
         assertTrue(String.valueOf(i.get("raw_content")).contains("6ES7 972-0BA12-0XA0"));
         assertNotEquals(null, i.get("opportunity_id"));
-        assertEquals(1, count("customer_inquiry_attachment"), "支持的附件带进询盘");
+        assertEquals(2, count("customer_inquiry_attachment"), "支持的附件和正文图片带进询盘");
         Map<String, Object> l = jdbc.queryForMap("select action_changed, customer_changed, owner_changed, handled_by from sales_lead where id = ?", id);
         assertEquals(0, ((Number) l.get("action_changed")).intValue() + ((Number) l.get("customer_changed")).intValue()
                 + ((Number) l.get("owner_changed")).intValue());

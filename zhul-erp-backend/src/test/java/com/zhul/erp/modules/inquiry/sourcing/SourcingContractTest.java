@@ -469,8 +469,10 @@ class SourcingContractTest extends InquiryContractSupport {
         String model = jdbc.queryForObject("select confirmed_model from inquiry_item where id = ?", String.class, item);
         assertEquals(model + " 已报给客户，回价不能再修改", call(json(put(MY + "/" + task + "/quotes"), quotes(true, item, false, null,
                 List.of(rec(entry(2, "b", "1", 1, 1))))), lin).path("message").asText());
-        assertEquals("型号已报给客户，采购成本价不能再修改", call(json(put(BOARD + "/items/" + item + "/cost-quote"),
-                "{\"quoteId\":" + linQuote + "}"), admin).path("message").asText());
+        // 开 PI 之前采购成本价仍可以改选（feedback-1224；开 PI 后拒绝见 SupplementQuoteContractTest）
+        ok(call(json(put(BOARD + "/items/" + item + "/cost-quote"), "{\"quoteId\":" + jdbc.queryForObject(
+                "select max(id) from sourcing_quote where inquiry_item_id = ? and status = 2 and no_stock = 0 and deleted_at is null",
+                Long.class, item) + "}"), admin));
         assertTrue(ok(call(get(MY + "/" + task), lin)).path("items").get(0).path("locked").asBoolean(), "已报出的型号标为只读");
         jdbc.update("delete from quotation_item where quotation_id = ?", sentQuotation);
         jdbc.update("delete from quotation where id = ?", sentQuotation);

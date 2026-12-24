@@ -163,6 +163,12 @@ public final class InquiryConstants {
     /** 铭牌只收 JPG、PNG、PDF（客户有时发 PDF），每次录入或追加最多 20 个 */
     public static final Set<String> NAMEPLATE_EXTS = Set.of("jpg", "png", "pdf");
     public static final int NAMEPLATE_MAX = 20;
+    /** 询盘附件里能转为铭牌图片的：JPG、PNG，不超过 10MB */
+    public static final Set<String> NAMEPLATE_IMAGE_EXTS = Set.of("jpg", "png");
+    public static final long NAMEPLATE_MAX_BYTES = 10L * 1024 * 1024;
+    /** 附件类别来源：1-AI 识别、2-人工调整（0 为上传时选择） */
+    public static final int KIND_SOURCE_AI = 1;
+    public static final int KIND_SOURCE_MANUAL = 2;
     public static final String ATTACHMENT_TYPE_MESSAGE = "文件类型不支持，只支持 JPG、PNG、XLS、XLSX、CSV、PDF";
 
     /** 导入询价结果的文件 */
