@@ -1293,6 +1293,8 @@ export interface ReviewDetail {
 export interface ReviewApproveItem {
   itemId: number;
   quotedBy: number;
+  /** 审核时看到的全部记录，和后端不一致时拒绝 */
+  quoteIds: number[];
   recommendedQuoteId?: number | null;
   voids: { quoteId: number; reason?: string }[];
 }

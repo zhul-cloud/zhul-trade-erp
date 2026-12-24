@@ -1498,7 +1498,7 @@ public class CustomerInquiryServiceImpl implements CustomerInquiryService {
     private static final int APPEND_PARSING = 1;
     private static final int APPEND_PENDING_CONFIRM = 2;
     private static final int APPEND_PARSE_FAILED = 3;
-    private static final int APPEND_CONFIRMED = 4;
+    private static final int APPEND_CONFIRMED = InquiryConstants.APPEND_CONFIRMED;
     private static final int APPEND_DISCARDED = 5;
     private static final Set<Integer> APPEND_OPEN = Set.of(APPEND_PARSING, APPEND_PENDING_CONFIRM, APPEND_PARSE_FAILED);
     private static final Set<Integer> APPENDABLE = Set.of(InquiryConstants.STATUS_SOURCING, InquiryConstants.STATUS_READY_TO_QUOTE,

@@ -73,6 +73,28 @@ export const undoTake = (
   before?: Taken,
 ): SaveQuotationItem => ({ ...d, ...before, costQuoteId: undefined });
 
+/** 取用的成本价已经失效：退回取用前的定价，取用后又改过的定价、货期保留 */
+export const undoStale = (
+  src: QuotationItem,
+  d: SaveQuotationItem,
+  before?: Taken,
+): SaveQuotationItem => {
+  if (!before) return undoTake(d);
+  const after = takeCost(src, { ...d, ...before });
+  const repriced =
+    d.pricingMode !== after.pricingMode ||
+    (d.marginRate ?? null) !== (after.marginRate ?? null) ||
+    (d.markupAmount ?? null) !== (after.markupAmount ?? null) ||
+    (d.pricingMode === MODE_PRICE && d.unitPrice !== after.unitPrice);
+  // 原来没有成本价的行，退回后只有直接填的售价还有意义
+  const keep =
+    repriced && (src.costPrice != null || d.pricingMode === MODE_PRICE);
+  return {
+    ...undoTake(d, keep ? undefined : before),
+    leadTime: d.leadTime !== after.leadTime ? d.leadTime : before.leadTime,
+  };
+};
+
 /** 新旧成本价之差：正为涨价；原来没有成本价（无货）时为空 */
 export const costDelta = (src: QuotationItem) =>
   src.newCost && src.costPrice != null

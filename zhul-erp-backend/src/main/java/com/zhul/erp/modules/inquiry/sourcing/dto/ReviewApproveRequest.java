@@ -21,6 +21,8 @@ public class ReviewApproveRequest {
         private Long itemId;
         @NotNull(message = "回价人不能为空")
         private Long quotedBy;
+        /** 审核人看到的全部待审核记录；和现有的不一致时拒绝，避免通过没看到的回价 */
+        private List<Long> quoteIds;
         /** 推荐报价；只有无货结果时为空 */
         private Long recommendedQuoteId;
         @Valid

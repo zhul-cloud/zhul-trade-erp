@@ -149,6 +149,7 @@ const ReviewDrawer: React.FC<{
           return {
             itemId: it.itemId,
             quotedBy: it.quotedBy,
+            quoteIds: it.quotes.map((quote) => quote.id),
             recommendedQuoteId: s.recommended ?? null,
             voids: Object.entries(s.voids).map(([id, r]) => ({
               quoteId: Number(id),
@@ -321,7 +322,7 @@ const ReviewDrawer: React.FC<{
                     icon={<Check size="1em" />}
                     disabledReason={
                       blockedCount > 0 &&
-                      `所选有 ${blockedCount} 个型号已开 PI，只能退回`
+                      `所选有 ${blockedCount} 个型号不能通过，只能退回`
                     }
                     disabled={chosen.length === 0}
                     loading={busy}

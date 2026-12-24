@@ -82,7 +82,7 @@ it('已开 PI 的型号默认不勾选，勾上后不能通过、可以退回', 
     .filter((b) => !(b as HTMLInputElement).checked);
   await click(boxes[boxes.length - 1]);
   expect(approve().disabled).toBe(true);
-  expect(screen.getByText(/1 个型号已开 PI，只能退回/)).toBeTruthy();
+  expect(screen.getByText(/1 个型号不能通过，只能退回/)).toBeTruthy();
   expect(
     (screen.getByRole('button', { name: /退回所选/ }) as HTMLButtonElement)
       .disabled,

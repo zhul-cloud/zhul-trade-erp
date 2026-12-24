@@ -196,22 +196,23 @@ public class MyTaskServiceImpl implements MyTaskService {
         return withoutDeadDrafts(open).stream().map(SourcingQuoteDO::getTaskId).collect(Collectors.toSet());
     }
 
-    /** 去掉已经不能再提交的补充草稿：型号已开 PI，退回的补充不再算待处理 */
+    /** 去掉已经不能再提交的草稿，不再算待处理：退回的补充在开 PI 后，报给客户前提交、之后才被退回的回价 */
     private List<SourcingQuoteDO> withoutDeadDrafts(List<SourcingQuoteDO> quotes) {
-        List<Long> drafted = quotes.stream().filter(MyTaskServiceImpl::isSupplementDraft).map(SourcingQuoteDO::getInquiryItemId)
+        List<Long> drafted = quotes.stream().filter(MyTaskServiceImpl::mayBeDead).map(SourcingQuoteDO::getInquiryItemId)
                 .distinct().toList();
         if (drafted.isEmpty()) {
             return quotes;
         }
         Map<Long, PostQuoteGate.State> states = postQuoteGate.of(drafted);
         return quotes.stream().filter(q -> {
-            PostQuoteGate.State s = isSupplementDraft(q) ? states.get(q.getInquiryItemId()) : null;
-            return s == null || s.allowed();
+            PostQuoteGate.State s = mayBeDead(q) ? states.get(q.getInquiryItemId()) : null;
+            return s == null || (Objects.equals(q.getSupplement(), 1) && s.allowed());
         }).toList();
     }
 
-    private static boolean isSupplementDraft(SourcingQuoteDO q) {
-        return Objects.equals(q.getSupplement(), 1) && q.getStatus() == InquiryConstants.QUOTE_DRAFT;
+    private static boolean mayBeDead(SourcingQuoteDO q) {
+        return q.getStatus() == InquiryConstants.QUOTE_DRAFT
+                && (Objects.equals(q.getSupplement(), 1) || StringUtils.hasText(q.getReviewNote()));
     }
 
     /** 列表行：保持 tasks 的顺序 */
@@ -273,7 +274,8 @@ public class MyTaskServiceImpl implements MyTaskService {
         vo.setDueTodayTasks((int) pending.stream().filter(t -> !Boolean.TRUE.equals(t.getTimeout())
                 && t.getRemainingMinutes() != null && t.getRemainingMinutes() <= untilMidnight).count());
         vo.setReturnedItems((int) withoutDeadDrafts(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
-                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement)
+                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement,
+                                SourcingQuoteDO::getReviewNote)
                         .eq(SourcingQuoteDO::getTenantId, tenantId())
                         .eq(SourcingQuoteDO::getQuotedBy, me)
                         .eq(SourcingQuoteDO::getStatus, InquiryConstants.QUOTE_DRAFT)
@@ -364,7 +366,8 @@ public class MyTaskServiceImpl implements MyTaskService {
         LocalDateTime quoted = last == null ? null : last.getUpdateTime();
         vo.setUpdateTime(quoted != null && (t.getUpdateTime() == null || quoted.isAfter(t.getUpdateTime())) ? quoted : t.getUpdateTime());
         Map<Long, List<Integer>> myStatuses = withoutDeadDrafts(quoteMapper.selectList(new LambdaQueryWrapper<SourcingQuoteDO>()
-                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement)
+                        .select(SourcingQuoteDO::getInquiryItemId, SourcingQuoteDO::getStatus, SourcingQuoteDO::getSupplement,
+                                SourcingQuoteDO::getReviewNote)
                         .eq(SourcingQuoteDO::getTaskId, t.getId())
                         .eq(SourcingQuoteDO::getQuotedBy, me)
                         .isNull(SourcingQuoteDO::getDeletedAt)))

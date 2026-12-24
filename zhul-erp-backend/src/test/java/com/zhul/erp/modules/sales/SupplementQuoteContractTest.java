@@ -426,7 +426,9 @@ class SupplementQuoteContractTest extends SalesContractSupport {
                 Integer.class, s.item()));
 
         long again = quoteAt(s.item(), "2200");
-        ok(review(task, s.item(), "approve", Map.of("recommendedQuoteId", again, "voids", List.of())));
+        failWith("回价有变化", review(task, s.item(), "approve",
+                Map.of("quoteIds", List.of(fresh), "recommendedQuoteId", again, "voids", List.of())));
+        ok(review(task, s.item(), "approve", Map.of("quoteIds", List.of(again), "recommendedQuoteId", again, "voids", List.of())));
         assertEquals(again, costQuote(s.item()));
         assertNull(jdbc.queryForObject("select deleted_at from sourcing_quote where id = ?", LocalDateTime.class, old), "旧记录保留");
         assertEquals(1, jdbc.queryForObject("select count(*) from fin_part_time_piece where task_id = ?", Integer.class, task), "不重复计件");
@@ -442,6 +444,37 @@ class SupplementQuoteContractTest extends SalesContractSupport {
         assertFalse(myTaskIds(wang, false).contains(String.valueOf(task)), "不能再提交的退回不算待处理");
         assertTrue(myTaskIds(wang, true).contains(String.valueOf(task)));
         assertEquals(0, ok(call(get("/api/v1/workbench/widgets/my-inquiry"), wang)).path("returnedItems").asInt());
+    }
+
+    /** 型号按别人的回价报给客户后，兼职之前提交的才被退回：已经不能再交，不算待处理 */
+    @Test
+    void rejectedAfterQuoted_notCountedAsTodo() throws Exception {
+        String wang = token("it_wang");
+        long task = task(PART_TIMER, "HG-SN202BJ");
+        submit(wang, task, itemOf(task), entry("供应商甲", "2640", false));
+        ok(call(json(post(BOARD + "/tasks/" + task + "/assignees"), "{\"assigneeId\":" + BUYER_LIN + "}"), admin));
+        submit(lin, task, itemOf(task), entry("供应商乙", "2500", true));
+        sent(task);
+        ok(review(task, itemOf(task), "reject", Map.of("reason", "已按别的回价报出")));
+        assertEquals(0, ok(call(get("/api/v1/workbench/widgets/my-inquiry"), wang)).path("returnedItems").asInt());
+        assertFalse(myTaskIds(wang, false).contains(String.valueOf(task)));
+    }
+
+    /** 取用货况待确认的新成本价：建议毛利率和红线一起清空，不留旧值 */
+    @Test
+    void take_unknownCondition_clearsSuggestion() throws Exception {
+        Sent s = sentAt520();
+        ok(call(post(QT + "/" + s.quotation() + "/revise"), admin));
+        JsonNode before = quotation(s.quotation()).path("items").get(0);
+        assertTrue(before.path("suggestedMargin").isNumber(), "取用前有建议毛利率");
+        Map<String, Object> unknown = entry("供应商乙", "460", true);
+        unknown.put("itemCondition", 7);
+        ok(supplement(lin, s, unknown));
+        take(s);
+        JsonNode line = quotation(s.quotation()).path("items").get(0);
+        money("460", line.path("costPrice"));
+        assertFalse(line.path("suggestedMargin").isNumber(), "建议毛利率清空：" + line);
+        assertFalse(line.path("floorMargin").isNumber(), "红线清空");
     }
 
     private static final int REVIEW = 5;

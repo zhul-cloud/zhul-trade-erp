@@ -5,6 +5,7 @@ import {
   isTaken,
   pricingOf,
   takeCost,
+  undoStale,
   undoTake,
   withTaken,
 } from './newCost';
@@ -121,6 +122,31 @@ it('撤销：恢复取用前的货期和定价', () => {
   const changed = { ...takeCost(src(), before), marginRate: 40 };
   expect(undoTake(changed, pricingOf(before))).toEqual({
     ...before,
+    costQuoteId: undefined,
+  });
+});
+
+it('取用的成本价失效时，取用后又改过的售价、货期保留，没改过的退回', () => {
+  const s = src();
+  const before = line({ pricingMode: 3, unitPrice: 85 });
+  const took = takeCost(s, before);
+  const kept = undoStale(
+    s,
+    { ...took, unitPrice: 78, leadTime: 5 },
+    pricingOf(before),
+  );
+  expect(kept).toMatchObject({ unitPrice: 78, leadTime: 5 });
+  expect(kept.costQuoteId).toBeUndefined();
+  expect(undoStale(s, took, pricingOf(before))).toEqual({
+    ...before,
+    costQuoteId: undefined,
+  });
+  // 原来无货的行：按毛利率定价要有成本价，退回后不能留下
+  const none = src({ costPrice: undefined, noStock: true });
+  const blank = line({ pricingMode: 3, unitPrice: undefined });
+  const priced = { ...takeCost(none, blank), marginRate: 40 };
+  expect(undoStale(none, priced, pricingOf(blank))).toEqual({
+    ...blank,
     costQuoteId: undefined,
   });
 });

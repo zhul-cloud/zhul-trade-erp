@@ -161,6 +161,7 @@ import {
   pricingOf,
   type Taken,
   takeCost,
+  undoStale,
   undoTake,
   withTaken,
 } from './newCost';
@@ -708,11 +709,12 @@ const QuotationDetail: React.FC = () => {
     return undefined;
   };
 
-  /** 保存时成本价又变了：只换掉各行的新成本价，取用过的退回原来的定价，其他没保存的内容保留 */
+  /** 保存时成本价又变了：只换掉各行的新成本价，取用过的退回原来的定价，取用后又改过的和其他没保存的内容保留 */
   const refreshCosts = async () => {
     try {
       const fresh = await quotationApi.detail(id, viewVersion);
       const costs = new Map(fresh.items.map((i) => [i.id, i.newCost]));
+      const old = new Map(q?.items.map((i) => [i.id, i]));
       setQ((prev) =>
         prev
           ? {
@@ -728,11 +730,14 @@ const QuotationDetail: React.FC = () => {
         prev
           ? {
               ...prev,
-              items: prev.items.map((d) =>
-                d.costQuoteId && costs.get(d.id)?.costQuoteId !== d.costQuoteId
-                  ? undoTake(d, taken[d.id])
-                  : d,
-              ),
+              items: prev.items.map((d) => {
+                const src = old.get(d.id);
+                return src &&
+                  d.costQuoteId &&
+                  costs.get(d.id)?.costQuoteId !== d.costQuoteId
+                  ? undoStale(src, d, taken[d.id])
+                  : d;
+              }),
             }
           : prev,
       );
@@ -2102,7 +2107,7 @@ const QuotationDetail: React.FC = () => {
           }），按品相给出的建议价仅供参考`}
         />
       )}
-      {!editable && untaken.length > 0 && (
+      {!editable && !historical && untaken.length > 0 && (
         <Alert
           type="info"
           showIcon

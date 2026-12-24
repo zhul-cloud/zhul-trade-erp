@@ -160,6 +160,10 @@ public class QuoteReviewServiceImpl implements QuoteReviewService {
             if (!blocked.isEmpty()) {
                 throw new BizException(item.getConfirmedModel() + " " + blocked);
             }
+            if (r.getQuoteIds() != null
+                    && !Set.copyOf(r.getQuoteIds()).equals(pending.stream().map(SourcingQuoteDO::getId).collect(Collectors.toSet()))) {
+                throw new BizException(item.getConfirmedModel() + " 的回价有变化，请刷新后再审核");
+            }
             boolean supplement = isSupplement(pending);
             Map<Long, String> voids = new HashMap<>();
             for (ReviewApproveRequest.VoidQuote v : r.getVoids() == null ? List.<ReviewApproveRequest.VoidQuote>of() : r.getVoids()) {

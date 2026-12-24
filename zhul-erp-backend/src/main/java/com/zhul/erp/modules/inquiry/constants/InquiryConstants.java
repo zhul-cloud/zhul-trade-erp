@@ -160,6 +160,9 @@ public final class InquiryConstants {
     /** 询盘附件类别：1-询盘附件、2-铭牌图片（spec inquiry/inquiry-intake「铭牌图片」） */
     public static final int ATTACHMENT_KIND_FILE = 1;
     public static final int ATTACHMENT_KIND_NAMEPLATE = 2;
+
+    /** 追加型号的批次状态：已确认 */
+    public static final int APPEND_CONFIRMED = 4;
     /** 铭牌只收 JPG、PNG、PDF（客户有时发 PDF），每次录入或追加最多 20 个 */
     public static final Set<String> NAMEPLATE_EXTS = Set.of("jpg", "png", "pdf");
     public static final int NAMEPLATE_MAX = 20;

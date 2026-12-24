@@ -113,7 +113,7 @@ export const TileMenu: React.FC<{
   /** 缩略图高度，按钮贴着图片的右下角 */
   height: number;
   label: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }> = ({ menu, height, label, children }) => (
   <div style={{ position: 'relative' }}>
     {children}

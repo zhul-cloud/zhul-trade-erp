@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -363,9 +365,9 @@ class InquiryNameplateContractTest extends InquiryContractSupport {
         assertEquals("询价任务不存在", call(get(MY + "/" + omronTask + "/nameplates"), wang).path("message").asText(),
                 "不是自己的任务");
 
-        JsonNode board = ok(call(get(BOARD + "/tasks/" + omronTask + "/nameplates"), admin));
+        JsonNode board = ok(call(get("/api/v1/inquiry/sourcing-board/tasks/" + omronTask + "/nameplates"), admin));
         assertEquals(p.get(1), board.path("items").path(0).path("files").path(0).path("id").asLong());
-        assertEquals(403, perform(get(BOARD + "/tasks/" + omronTask + "/nameplates"), token("it_lin")).getStatus(),
+        assertEquals(403, perform(get("/api/v1/inquiry/sourcing-board/tasks/" + omronTask + "/nameplates"), token("it_lin")).getStatus(),
                 "没有询价分配菜单");
     }
 
@@ -564,6 +566,18 @@ class InquiryNameplateContractTest extends InquiryContractSupport {
         assertTrue(draft.path("nameplates").path(0).path("aiNameplate").asBoolean());
         assertEquals(0, draft.path("attachments").size());
         assertEquals(List.of(attachment(id, "extra.png")), ids(draft.path("rows").path(0).path("nameplateIds")));
+
+        // 追加确认之前，采购看不到也打不开这次追加的铭牌图片
+        long task = jdbc.queryForObject("select min(id) from sourcing_task where customer_inquiry_id = ?", Long.class, id);
+        assertFalse(boardPlates(task).contains("extra.png"));
+        assertNotEquals(0, call(get("/api/v1/inquiry/sourcing-board/tasks/" + task + "/nameplates/" + attachment(id, "extra.png") + "/url"), admin)
+                .path("code").asInt());
+        jdbc.update("update customer_inquiry_append set status = 4 where id = ?", append);
+        assertTrue(boardPlates(task).contains("extra.png"));
+    }
+
+    private String boardPlates(long task) throws Exception {
+        return ok(call(get("/api/v1/inquiry/sourcing-board/tasks/" + task + "/nameplates"), admin)).toString();
     }
 
     @Test
