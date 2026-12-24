@@ -52,6 +52,8 @@ export const FileTile: React.FC<{
   height?: number;
   showName?: boolean;
   active?: boolean;
+  /** 压在图片左上角的小标记，如「AI 识别」 */
+  badge?: string;
   onOpen: () => void;
 }> = ({
   file,
@@ -60,6 +62,7 @@ export const FileTile: React.FC<{
   height = 72,
   showName = true,
   active,
+  badge,
   onOpen,
 }) => {
   const { palette } = useAppTheme();
@@ -84,6 +87,7 @@ export const FileTile: React.FC<{
         title={file.fileName}
         aria-label={`${kind === 'sheet' ? '下载' : '预览'} ${file.fileName}`}
         style={{
+          position: 'relative',
           width,
           height,
           padding: 0,
@@ -99,6 +103,25 @@ export const FileTile: React.FC<{
         }}
       >
         {!thumb && icon}
+        {badge && (
+          <span
+            style={{
+              position: 'absolute',
+              left: 4,
+              top: 4,
+              padding: '0 6px',
+              borderRadius: 6,
+              fontSize: 12,
+              lineHeight: '18px',
+              // lint-ui-ignore hardcoded-color: 压在照片上，明暗主题都用半透明黑底白字才看得清
+              color: '#fff',
+              // lint-ui-ignore hardcoded-color: 同上
+              background: 'rgba(0,0,0,.65)',
+            }}
+          >
+            {badge}
+          </span>
+        )}
       </button>
       {showName && (
         <FileName

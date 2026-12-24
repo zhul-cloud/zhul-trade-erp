@@ -32,6 +32,7 @@ import {
   Lock,
   Pencil,
   Plus,
+  RefreshCw,
   Send,
   Trash2,
   TriangleAlert,
@@ -51,6 +52,7 @@ import {
   needsEnglish,
   useDescriptionTranslation,
 } from '@/components/BilingualDescription';
+import { Callout } from '@/components/Callout';
 import { CellAlert } from '@/components/CellAlert';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import {
@@ -123,6 +125,7 @@ import {
   formatRate,
 } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import { CostCell, costChangeText } from './CostCell';
 import CustomerNote from './CustomerNote';
 import {
   calcLine,
@@ -152,6 +155,15 @@ import {
   supplyRisks,
   TextQuoteModal,
 } from './dialogs';
+import {
+  changeSummary,
+  isTaken,
+  pricingOf,
+  type Taken,
+  takeCost,
+  undoTake,
+  withTaken,
+} from './newCost';
 import {
   nextLayoutWidth,
   quoteEditLayout,
@@ -448,6 +460,8 @@ const QuotationDetail: React.FC = () => {
   const [notes, setNotes] = useState<DocNotes>();
   usePageTitle(q ? `报价单 ${q.quotationNo}` : undefined, q?.quotationNo);
   const [draft, setDraft] = useState<Draft>();
+  /** 取用新成本价之前的定价，撤销时放回；保存后清空 */
+  const [taken, setTaken] = useState<Record<number, Taken>>({});
   const [saved, setSaved] = useState<string>('');
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -512,6 +526,7 @@ const QuotationDetail: React.FC = () => {
       editable: !!res.docEditable,
     });
     const d = toDraft(res);
+    setTaken({});
     setDraft(d);
     setSaved(JSON.stringify(toSave(d)));
   }, []);
@@ -586,10 +601,13 @@ const QuotationDetail: React.FC = () => {
   }, [dirty]);
   useTabDirty(dirty);
 
-  const itemById = useMemo(
-    () => new Map(q?.items.map((i) => [i.id, i]) ?? []),
-    [q],
-  );
+  /** 型号行的来源资料；取用了新成本价的行按新的成本价、货况、建议毛利率 */
+  const itemById = useMemo(() => {
+    const drafts = new Map(draft?.items.map((d) => [d.id, d]) ?? []);
+    return new Map(
+      q?.items.map((i) => [i.id, withTaken(i, drafts.get(i.id))]) ?? [],
+    );
+  }, [q, draft?.items]);
   const rate = q?.exchangeRate ?? 1;
   const currency = draft?.currencyCode ?? q?.currencyCode ?? 'USD';
 
@@ -690,6 +708,39 @@ const QuotationDetail: React.FC = () => {
     return undefined;
   };
 
+  /** 保存时成本价又变了：只换掉各行的新成本价，取用过的退回原来的定价，其他没保存的内容保留 */
+  const refreshCosts = async () => {
+    try {
+      const fresh = await quotationApi.detail(id, viewVersion);
+      const costs = new Map(fresh.items.map((i) => [i.id, i.newCost]));
+      setQ((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((i) => ({
+                ...i,
+                newCost: costs.get(i.id),
+              })),
+            }
+          : prev,
+      );
+      setDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((d) =>
+                d.costQuoteId && costs.get(d.id)?.costQuoteId !== d.costQuoteId
+                  ? undoTake(d, taken[d.id])
+                  : d,
+              ),
+            }
+          : prev,
+      );
+    } catch {
+      // 保存失败的原因已经提示，刷新不成功时用户可以手动刷新
+    }
+  };
+
   const save = async (
     override?: Partial<Draft>,
   ): Promise<Quotation | undefined> => {
@@ -709,6 +760,7 @@ const QuotationDetail: React.FC = () => {
       return res;
     } catch (e) {
       message.error(readBizError(e).message);
+      if (draft.items.some((d) => d.costQuoteId)) await refreshCosts();
       return undefined;
     } finally {
       setSaving(false);
@@ -822,6 +874,36 @@ const QuotationDetail: React.FC = () => {
     }
     setDraft({ ...draft, items: draft.items.filter((i) => i.id !== itemId) });
   };
+
+  // ---------------------------------------------------------------- 取用新成本价
+
+  /** 有新成本价、还没取用的行（用没取用过的原始资料比较） */
+  const srcById = new Map(q.items.map((i) => [i.id, i]));
+  const untaken = draft.items.flatMap((d) => {
+    const src = srcById.get(d.id);
+    return src?.newCost && !isTaken(src, d) ? [src] : [];
+  });
+  const take = (ids: number[]) => {
+    const rows = draft.items.filter((d) => ids.includes(d.id));
+    setTaken((prev) => ({
+      ...prev,
+      ...Object.fromEntries(rows.map((d) => [d.id, pricingOf(d)])),
+    }));
+    setDraft({
+      ...draft,
+      items: draft.items.map((d) => {
+        const src = srcById.get(d.id);
+        return src && ids.includes(d.id) ? takeCost(src, d) : d;
+      }),
+    });
+  };
+  const untake = (itemId: number) =>
+    setDraft({
+      ...draft,
+      items: draft.items.map((d) =>
+        d.id === itemId ? undoTake(d, taken[itemId]) : d,
+      ),
+    });
 
   // ---------------------------------------------------------------- 报价策略
 
@@ -1335,24 +1417,24 @@ const QuotationDetail: React.FC = () => {
     {
       title: '采购成本价',
       key: 'cost',
-      width: compact ? 116 : 130,
+      // 有新成本价时要放下「新价 + 取用」和货况、货期的变化
+      width: q.items.some((i) => i.newCost) ? 168 : compact ? 116 : 130,
       align: 'right',
       render: (_, d) => {
-        const src = itemById.get(d.id) as QuotationItem;
+        const src = srcById.get(d.id) as QuotationItem;
         const r = results.get(d.id) as LineResult;
-        return src.costPrice == null ? (
-          <span style={{ color: palette.mute }}>
-            {src.noStock ? '无货' : '—'}
-          </span>
-        ) : (
-          <div style={num}>
-            {formatAmount(src.costPrice, 'CNY')}
-            {currency !== 'CNY' && (
-              <div style={{ fontSize: 12, color: palette.mute }}>
-                {formatAmount(r.costPriceForeign, currency)}
-              </div>
-            )}
-          </div>
+        return (
+          <CostCell
+            src={src}
+            draft={d}
+            foreign={
+              currency === 'CNY' || r.costPriceForeign == null
+                ? undefined
+                : formatAmount(r.costPriceForeign, currency)
+            }
+            onTake={() => take([d.id])}
+            onUndo={() => untake(d.id)}
+          />
         );
       },
     },
@@ -2020,6 +2102,35 @@ const QuotationDetail: React.FC = () => {
           }），按品相给出的建议价仅供参考`}
         />
       )}
+      {!editable && untaken.length > 0 && (
+        <Alert
+          type="info"
+          showIcon
+          title={
+            <span>
+              采购有新成本价：
+              {untaken.slice(0, 3).map((i, n) => (
+                <React.Fragment key={i.id}>
+                  {n > 0 && '；'}
+                  {i.model} <span className="num">{costChangeText(i)}</span>
+                </React.Fragment>
+              ))}
+              {untaken.length > 3 && `，等 ${untaken.length} 个型号`}
+            </span>
+          }
+          action={
+            q.status === STATUS.SENT ? (
+              <Button size="small" onClick={revise}>
+                出新版本
+              </Button>
+            ) : (
+              <Button size="small" onClick={copyAsNew}>
+                复制为新报价单
+              </Button>
+            )
+          }
+        />
+      )}
       {!editable &&
         !historical &&
         q.status === STATUS.SENT &&
@@ -2136,6 +2247,22 @@ const QuotationDetail: React.FC = () => {
           style={{ marginBottom: 10 }}
           title={`品牌 ${untranslated.join('、')} 在品牌资料里没有英文名，文字报价和导出会保留原文；请在「商品管理 → 品牌」里补充别名`}
         />
+      )}
+      {editable && untaken.length > 0 && (
+        <Callout
+          tone="action"
+          role="status"
+          icon={<RefreshCw size="1em" />}
+          style={{ marginBottom: 10 }}
+          extra={
+            <Button size="small" onClick={() => take(untaken.map((i) => i.id))}>
+              全部取用
+            </Button>
+          }
+        >
+          {untaken.length} 个型号有新成本价
+          {changeSummary(untaken) && `，其中 ${changeSummary(untaken)}`}
+        </Callout>
       )}
       {editable && supplyCount > 0 && (
         <Alert

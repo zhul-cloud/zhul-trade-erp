@@ -5,17 +5,14 @@ import {
   Checkbox,
   Dropdown,
   Input,
-  InputNumber,
   Segmented,
   Select,
   Skeleton,
   Space,
-  Tooltip,
   theme,
 } from 'antd';
 import dayjs from 'dayjs';
 import {
-  Check,
   ChevronDown,
   ClipboardList,
   Copy,
@@ -25,8 +22,6 @@ import {
   Plus,
   Search,
   Send,
-  Star,
-  Trash2,
   Undo2,
   Upload,
 } from 'lucide-react';
@@ -44,7 +39,6 @@ import {
 import { useTabDirty } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
 import { useUndoMessage } from '@/components/UndoMessage';
-import { ProofLinks } from '@/pages/finance/payables/components';
 import { EmptyHint, ErrorHint } from '@/pages/product/components/EmptyHint';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
@@ -54,28 +48,19 @@ import { formatAmount } from '@/utils/format';
 import { fetchFirst, LOAD_STEP, LoadMore } from '../shared/BrandGroups';
 import {
   Card,
-  ConditionPill,
   CustomerBrief,
-  excludeTax,
-  LeadTimeText,
   LevelPill,
   Pill,
-  TaxHint,
   useLifecycles,
-  useQuoteDicts,
-  useTaxRates,
   useWide,
 } from '../shared/components';
 import {
-  CHANNEL_OPTIONS,
   CHANNEL_SUPPLIER,
-  CHANNEL_TAOBAO,
   channelLabel,
   DIFFICULTY_OPTIONS,
   formatMinutes,
   LIFECYCLE_DISCONTINUED,
   LIFECYCLE_UNKNOWN,
-  noStockText,
   searchLinks,
 } from '../shared/constants';
 import ImportModal from '../shared/ImportModal';
@@ -86,7 +71,6 @@ import {
   type MyTask,
   type MyTaskItem,
   myTaskApi,
-  type QuoteEntry,
   readBizError,
   type WithdrawPreview,
 } from '../shared/service';
@@ -95,25 +79,26 @@ import { nextActiveTask } from './activeTask';
 import ItemHistory from './ItemHistory';
 import PasteQuoteModal, { type PasteFill } from './PasteQuoteModal';
 import type { PasteCarry } from './pasteAi';
-import QuoteAttachments, {
-  QUOTE_ATTACH_WIDTH,
-  QUOTE_MAX_FILES,
-} from './QuoteAttachments';
+import QuoteAttachments, { QUOTE_MAX_FILES } from './QuoteAttachments';
+import QuoteEntryCard, {
+  type DraftEntry,
+  entryError,
+  newEntry,
+  nextEntryKey,
+  patchDraft,
+  toDraft,
+  toEntry,
+} from './QuoteEntryCard';
 import ReturnModal from './ReturnModal';
 import SalesPending from './SalesPending';
-import SupplierSelect from './SupplierSelect';
+import SubmittedQuotes, { isSubmitted } from './SubmittedQuotes';
+import SupplementModal, { rejectedSupplements } from './SupplementModal';
 import {
   buildTaskScript,
   type ItemFilter,
   itemFilterOf,
   pendingItems,
 } from './taskScript';
-
-interface DraftEntry extends QuoteEntry {
-  key: string;
-  /** 已上传的附件（保存时转成 attachmentIds） */
-  files: Attachment[];
-}
 
 interface ItemState {
   drafts: DraftEntry[];
@@ -133,36 +118,6 @@ interface ItemState {
   dirty: boolean;
 }
 
-let seq = 0;
-const newEntry = (): DraftEntry => ({
-  key: `q${++seq}`,
-  channel: CHANNEL_TAOBAO,
-  itemCondition: 1,
-  unitPrice: null,
-  freeShipping: true,
-  files: [],
-});
-
-/** 含税报价没选税率时按 13%（字典 inquiry_tax_rate 的默认值） */
-const DEFAULT_TAX_RATE = 13;
-
-const NOTE_PLACEHOLDER =
-  '店家原话、商品链接、需要提醒的情况（价格异常、票种未说明、替代型号等）';
-/** 税率下拉里「不含税」的取值（字典税率都是正整数） */
-const NO_TAX = -1;
-/** 备注框：单行时 44 高（含 1px 边框），与附件缩略图对齐；随内容长高，不限行数 */
-const NOTE_BOX: React.CSSProperties = {
-  padding: '10px 11px',
-  fontSize: 14,
-  lineHeight: '22px',
-  // 文本框与隐藏文字的折行规则必须一致，否则高度对不上
-  whiteSpace: 'pre-wrap',
-  wordBreak: 'break-word',
-};
-
-/** 已提交的回价：已提交，或兼职提交后待审核 */
-const isSubmitted = (q: MyQuote) => q.status === 2 || q.status === 3;
-
 const ITEM_FILTER_LABEL: Record<ItemFilter, string> = {
   all: '全部',
   pending: '未回价',
@@ -176,13 +131,6 @@ const REVIEW_PILL: Record<number, { label: string; tone: 'green' | 'orange' }> =
     2: { label: '已通过', tone: 'green' },
     3: { label: '被退回', tone: 'orange' },
   };
-
-const entryError = (e: DraftEntry) => {
-  if (e.unitPrice == null) return '请填写单价';
-  if (e.channel === CHANNEL_SUPPLIER && !e.supplierId) return '请选择供应商';
-  if (e.unitPrice < 0) return '单价不能为负';
-  return '';
-};
 
 /** 帮助文字：help-texts.md「我的询价」，关键词范围以 search-scope.md 为准 */
 export const HELP = {
@@ -199,9 +147,7 @@ const MyTasksPage: React.FC = () => {
   const undoMessage = useUndoMessage();
   const confirmDanger = useConfirmDanger();
   const { token } = theme.useToken();
-  const { conditionOptions, leadTimeOptions } = useQuoteDicts();
   const noStockReasons = useDictOptions(DICT_NO_STOCK_REASON, '');
-  const { taxRateOptions } = useTaxRates();
   const { lifecycleOptions } = useLifecycles();
   const [done, setDone] = useState(false);
   const [keyword, setKeyword] = useState('');
@@ -222,6 +168,8 @@ const MyTasksPage: React.FC = () => {
   } | null>(null);
   const [state, setState] = useState<Record<number, ItemState>>({});
   const plates = useTaskNameplates(detail?.task.id, 'my');
+  /** 正在补充新渠道的型号 */
+  const [adding, setAdding] = useState<MyTaskItem>();
   // 列表刷新时要知道当前选中哪个任务、明细是否有没保存的改动
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
@@ -319,23 +267,7 @@ const MyTasksPage: React.FC = () => {
             ? it.quotes.filter(isSubmitted)
             : it.quotes.filter((q) => q.status === 1);
         next[it.id] = {
-          drafts: base
-            .filter((q) => !q.noStock)
-            .map((q) => ({
-              key: `q${++seq}`,
-              channel: q.channel,
-              shopName: q.shopName,
-              supplierId: q.supplierId,
-              unitPrice: q.unitPrice ?? null,
-              taxIncluded: q.taxIncluded,
-              taxRate: q.taxIncluded ? Number(q.taxRate) : undefined,
-              itemCondition: q.itemCondition || undefined,
-              leadTime: q.leadTime,
-              note: q.note,
-              recommended: q.recommended,
-              freeShipping: q.freeShipping !== false,
-              files: (q.attachments ?? []) as Attachment[],
-            })),
+          drafts: base.filter((q) => !q.noStock).map(toDraft),
           noStock: base.some((q) => q.noStock),
           noStockReason: base.find((q) => q.noStock)?.noStockReason,
           noStockNote: base.find((q) => q.noStock)?.note ?? '',
@@ -391,18 +323,14 @@ const MyTasksPage: React.FC = () => {
       [id]: {
         ...prev[id],
         dirty: true,
-        drafts: prev[id].drafts.map((d) =>
-          d.key === key ? { ...d, ...p } : d,
-        ),
+        drafts: patchDraft(prev[id].drafts, key, p),
       },
     }));
-  const [hoverDel, setHoverDel] = useState<string>();
   /** 删除一条报价：保存前可以撤销，撤销后放回原来的位置 */
   const removeEntry = (id: number, key: string, index: number) => {
     const removed = state[id]?.drafts.find((x) => x.key === key);
     if (!removed) return;
     patchItem(id, { drafts: state[id].drafts.filter((x) => x.key !== key) });
-    setHoverDel(undefined);
     undoMessage({
       key: `quote-del-${key}`,
       type: 'info',
@@ -465,10 +393,7 @@ const MyTasksPage: React.FC = () => {
       if (bad && !invalid) invalid = `${it.model}：${entryError(bad)}`;
       items.push({
         itemId: it.id,
-        quotes: filled.map(({ key: _k, files, ...q }) => ({
-          ...q,
-          attachmentIds: files.map((f) => f.id),
-        })),
+        quotes: filled.map(toEntry),
         ...lifecycle,
       });
     }
@@ -624,7 +549,7 @@ const MyTasksPage: React.FC = () => {
         const fresh: DraftEntry = {
           freeShipping: true,
           ...entry,
-          key: `q${++seq}`,
+          key: nextEntryKey(),
           files: [],
         };
         drafts =
@@ -742,6 +667,28 @@ const MyTasksPage: React.FC = () => {
       ? sortedItems
       : sortedItems.filter((i) => itemFilterOf(i.quotes) === itemFilter);
 
+  const removeSupplement = (it: MyTaskItem, q: MyQuote) => {
+    if (!detail) return;
+    const taskId = detail.task.id;
+    confirmDanger({
+      title: `删除补充的报价 ${formatAmount(q.unitPrice)}？`,
+      content: `${it.model} · ${channelLabel(q.channel)}${q.shopName ? ` · ${q.shopName}` : ''}${
+        q.recommended && !review && !it.costManual
+          ? '。删除后采购成本价按其余回价重新确定。'
+          : ''
+      }`,
+      onOk: async () => {
+        try {
+          await myTaskApi.removeSupplement(taskId, it.id, q.id);
+          message.success('已删除');
+          await Promise.all([loadDetail(taskId, true), loadList()]);
+        } catch (e) {
+          message.error(readBizError(e).message);
+        }
+      },
+    });
+  };
+
   /** 撤回回价：价格填错、要等供应商重新报价时用，撤回后业务员看不到，任务回到待处理 */
   const withdraw = async () => {
     if (!detail) return;
@@ -788,7 +735,7 @@ const MyTasksPage: React.FC = () => {
               .map((d) => `${d.quotationNo}（${d.models.join('、')}）`)
               .join(
                 '、',
-              )} 用了这些价格，撤回后草稿里的成本价不会自动变；重新提交回价后，请提醒业务员在报价单里重新取价。`}</Callout>
+              )} 用了这些价格，撤回后草稿里的成本价不会自动变；重新提交回价后，请提醒业务员在报价单里取用新成本价。`}</Callout>
           )}
         </div>
       ),
@@ -1236,7 +1183,9 @@ const MyTasksPage: React.FC = () => {
 
             {!editable && (
               <Callout>
-                回价只能查看：询盘已取消，或型号都已报给客户
+                {detail.items.some((i) => i.supplementAllowed)
+                  ? '型号都已报给客户，原来的回价不能改；找到新渠道可以补充'
+                  : '回价只能查看：询盘已取消，或型号都已报给客户'}
                 {detail.items.some((i) => i.photoEditable) &&
                   '；实物图仍可上传'}
               </Callout>
@@ -1273,7 +1222,7 @@ const MyTasksPage: React.FC = () => {
               if (!s) return null;
               // 型号已报给客户后只读，同一任务里其他型号仍可修改
               const itemEditable = editable && !it.locked;
-              const submitted = it.quotes.filter(isSubmitted);
+              const rejected = it.locked ? rejectedSupplements(it) : [];
               const voided = it.quotes.filter((q) => q.status === 4);
               const rv = it.reviewStatus
                 ? REVIEW_PILL[it.reviewStatus]
@@ -1405,7 +1354,7 @@ const MyTasksPage: React.FC = () => {
                         难度 {diff}
                       </span>
                     )}
-                    {rv && (
+                    {rv && !it.locked && (
                       <Pill tone={rv.tone} dot>
                         {rv.label}
                       </Pill>
@@ -1434,16 +1383,27 @@ const MyTasksPage: React.FC = () => {
                     ) : (
                       <span style={{ marginLeft: 'auto' }} />
                     )}
-                    <Checkbox
-                      checked={s.noStock}
-                      onChange={(e) =>
-                        patchItem(it.id, { noStock: e.target.checked })
-                      }
-                    >
-                      无货
-                    </Checkbox>
+                    {itemEditable && (
+                      <Checkbox
+                        checked={s.noStock}
+                        onChange={(e) =>
+                          patchItem(it.id, { noStock: e.target.checked })
+                        }
+                      >
+                        无货
+                      </Checkbox>
+                    )}
+                    {it.supplementAllowed && rejected.length === 0 && (
+                      <Button
+                        size="small"
+                        icon={<Plus size="1em" />}
+                        onClick={() => setAdding(it)}
+                      >
+                        补充新渠道
+                      </Button>
+                    )}
                   </div>
-                  {it.reviewStatus === 3 && (
+                  {!it.locked && it.reviewStatus === 3 && (
                     <div
                       style={{
                         display: 'flex',
@@ -1467,7 +1427,7 @@ const MyTasksPage: React.FC = () => {
                       </span>
                     </div>
                   )}
-                  {it.reviewStatus === 1 && (
+                  {!it.locked && it.reviewStatus === 1 && (
                     <div
                       style={{
                         color: palette.mute,
@@ -1478,7 +1438,7 @@ const MyTasksPage: React.FC = () => {
                       已提交，等待采购负责人审核；审核前业务员看不到。仍可修改，修改后重新提交。
                     </div>
                   )}
-                  {it.reviewStatus === 2 && (
+                  {!it.locked && it.reviewStatus === 2 && (
                     <div
                       style={{
                         color: palette.mute,
@@ -1615,74 +1575,14 @@ const MyTasksPage: React.FC = () => {
                     )}
                   </div>
 
-                  {submitted.length > 0 &&
-                    (!itemEditable || !s.submittedBase) && (
-                      <div
-                        style={{ display: 'grid', gap: 6, marginBottom: 12 }}
-                      >
-                        <span style={{ color: palette.mute, fontSize: 12 }}>
-                          已提交
-                        </span>
-                        {submitted.map((q) => (
-                          <div
-                            key={q.id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 12,
-                              padding: '6px 12px',
-                              borderRadius: 10,
-                              background: palette.inset,
-                              fontSize: 13,
-                            }}
-                          >
-                            {q.noStock ? (
-                              <>
-                                <span style={{ color: palette.mute }}>
-                                  {noStockText(q.noStockReasonName, q.note)}
-                                </span>
-                                {(q.attachments?.length ?? 0) > 0 && (
-                                  <ProofLinks files={q.attachments ?? []} />
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <b style={{ color: palette.ink, width: 90 }}>
-                                  {formatAmount(q.unitPrice)}
-                                </b>
-                                <TaxHint
-                                  taxIncluded={q.taxIncluded}
-                                  taxRate={q.taxRate}
-                                  unitPrice={q.unitPrice}
-                                />
-                                <ConditionPill value={q.itemCondition} />
-                                <span>
-                                  {channelLabel(q.channel)} ·{' '}
-                                  {q.shopName || '—'}
-                                </span>
-                                <span style={{ color: palette.sub }}>
-                                  <LeadTimeText
-                                    value={q.leadTime}
-                                    fallback=""
-                                  />
-                                </span>
-                                {q.recommended && (
-                                  <Pill tone="green">
-                                    {review ? '负责人选为推荐' : '推荐'}
-                                  </Pill>
-                                )}
-                                {q.freeShipping === false && (
-                                  <Pill tone="orange">不包邮</Pill>
-                                )}
-                                {(q.attachments?.length ?? 0) > 0 && (
-                                  <ProofLinks files={q.attachments ?? []} />
-                                )}
-                              </>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                  {(!itemEditable || !s.submittedBase) && (
+                    <SubmittedQuotes
+                      item={it}
+                      review={review}
+                      onRemove={(q) => removeSupplement(it, q)}
+                      onRework={() => setAdding(it)}
+                    />
+                  )}
                   {voided.length > 0 && (
                     <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
                       {voided.map((q) => (
@@ -1744,413 +1644,15 @@ const MyTasksPage: React.FC = () => {
                     </div>
                   ) : (
                     <div style={{ display: 'grid', gap: 12 }}>
-                      {s.drafts.map((d, idx) => {
-                        const err =
-                          d.unitPrice != null || d.shopName
-                            ? entryError(d)
-                            : '';
-                        const files = d.files ?? [];
-                        const label = (
-                          text: string,
-                          extra?: React.ReactNode,
-                        ) => (
-                          <span
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              color: palette.mute,
-                              fontSize: 12,
-                            }}
-                          >
-                            <span>{text}</span>
-                            {extra && <span>{extra}</span>}
-                          </span>
-                        );
-                        const field = (
-                          text: string,
-                          width: number | undefined,
-                          control: React.ReactNode,
-                        ) => (
-                          <div
-                            style={{
-                              display: 'grid',
-                              gap: 6,
-                              alignContent: 'start',
-                              ...(width
-                                ? { width }
-                                : { flex: 1, minWidth: 120 }),
-                            }}
-                          >
-                            {label(text)}
-                            {control}
-                          </div>
-                        );
-                        return (
-                          <div
-                            key={d.key}
-                            style={{
-                              display: 'grid',
-                              gap: 12,
-                              padding: '12px 16px 16px',
-                              borderRadius: 14,
-                              border: d.recommended
-                                ? `1.5px solid ${token.colorPrimary}`
-                                : `1px solid ${palette.hairline}`,
-                            }}
-                          >
-                            {/* 卡片头：推荐、渠道 · 店铺摘要、删除 */}
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 8,
-                              }}
-                            >
-                              <span
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 10,
-                                  minWidth: 0,
-                                }}
-                              >
-                                {!review && (
-                                  <Tooltip title="报给业务员的价格：每个型号标一条；不标时按全新原装里最低价自动推荐">
-                                    <Button
-                                      size="small"
-                                      shape="round"
-                                      type={
-                                        d.recommended ? 'primary' : 'default'
-                                      }
-                                      icon={
-                                        d.recommended ? (
-                                          <Check size="1em" />
-                                        ) : (
-                                          <Star size="1em" />
-                                        )
-                                      }
-                                      aria-pressed={!!d.recommended}
-                                      onClick={() =>
-                                        patchItem(it.id, {
-                                          drafts: s.drafts.map((x) => ({
-                                            ...x,
-                                            recommended:
-                                              x.key === d.key
-                                                ? !d.recommended
-                                                : false,
-                                          })),
-                                        })
-                                      }
-                                    >
-                                      {d.recommended ? '推荐报价' : '设为推荐'}
-                                    </Button>
-                                  </Tooltip>
-                                )}
-                                <span
-                                  style={{
-                                    color: palette.mute,
-                                    fontSize: 13,
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  {channelLabel(d.channel)}
-                                  {d.shopName ? ` · ${d.shopName}` : ''}
-                                </span>
-                              </span>
-                              <Button
-                                size="small"
-                                type="text"
-                                danger={hoverDel === d.key}
-                                aria-label="删除这条报价"
-                                icon={<Trash2 size="1em" />}
-                                onMouseEnter={() => setHoverDel(d.key)}
-                                onMouseLeave={() => setHoverDel(undefined)}
-                                onClick={() => removeEntry(it.id, d.key, idx)}
-                              >
-                                {hoverDel === d.key ? '删除这条报价' : null}
-                              </Button>
-                            </div>
-                            {/* 第 1 行：来源 → 价格 → 交付 */}
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: 12,
-                                alignItems: 'start',
-                              }}
-                            >
-                              {field(
-                                '渠道',
-                                100,
-                                <Select
-                                  value={d.channel}
-                                  options={CHANNEL_OPTIONS}
-                                  onChange={(v) =>
-                                    patchEntry(it.id, d.key, {
-                                      channel: v,
-                                      // 换渠道时清掉供应商，避免把供应商名当店铺名带走
-                                      supplierId: undefined,
-                                      shopName:
-                                        v === CHANNEL_SUPPLIER ||
-                                        d.channel === CHANNEL_SUPPLIER
-                                          ? ''
-                                          : d.shopName,
-                                    })
-                                  }
-                                />,
-                              )}
-                              {field(
-                                '店铺 / 供应商',
-                                undefined,
-                                d.channel === CHANNEL_SUPPLIER ? (
-                                  <SupplierSelect
-                                    value={d.supplierId}
-                                    label={d.shopName}
-                                    status={
-                                      (d.unitPrice != null || d.shopName) &&
-                                      !d.supplierId
-                                        ? 'error'
-                                        : undefined
-                                    }
-                                    onChange={(supplierId, name) =>
-                                      patchEntry(it.id, d.key, {
-                                        supplierId,
-                                        shopName: name,
-                                      })
-                                    }
-                                  />
-                                ) : (
-                                  <Input
-                                    placeholder="店铺名称"
-                                    value={d.shopName}
-                                    maxLength={128}
-                                    onChange={(e) =>
-                                      patchEntry(it.id, d.key, {
-                                        shopName: e.target.value,
-                                      })
-                                    }
-                                  />
-                                ),
-                              )}
-                              <div
-                                style={{ display: 'grid', gap: 6, width: 252 }}
-                              >
-                                {label(
-                                  '单价',
-                                  // 含税时不含税折算放在标签行右侧，不增加控件高度
-                                  d.taxIncluded && d.unitPrice != null && (
-                                    <Tooltip title="比价、推荐与采购成本价都按不含税价">
-                                      <span
-                                        style={{
-                                          color: palette.red,
-                                          fontWeight: 600,
-                                          whiteSpace: 'nowrap',
-                                        }}
-                                      >
-                                        不含税{' '}
-                                        {formatAmount(
-                                          excludeTax(
-                                            d.unitPrice,
-                                            d.taxRate ?? DEFAULT_TAX_RATE,
-                                          ),
-                                        )}
-                                      </span>
-                                    </Tooltip>
-                                  ),
-                                )}
-                                <Space.Compact block>
-                                  <InputNumber
-                                    prefix="CNY"
-                                    precision={2}
-                                    placeholder="如 18.50"
-                                    value={d.unitPrice}
-                                    status={err ? 'error' : undefined}
-                                    style={{ flex: 1 }}
-                                    onChange={(v) =>
-                                      patchEntry(it.id, d.key, { unitPrice: v })
-                                    }
-                                  />
-                                  {/* 是否含税与税率一次选定，切换不会丢失税率 */}
-                                  <Select
-                                    aria-label="税率"
-                                    style={{ width: 110 }}
-                                    value={
-                                      d.taxIncluded
-                                        ? (d.taxRate ?? DEFAULT_TAX_RATE)
-                                        : NO_TAX
-                                    }
-                                    options={[
-                                      { value: NO_TAX, label: '不含税' },
-                                      ...taxRateOptions.map((o) => ({
-                                        value: o.value,
-                                        label: `含税 ${o.label}`,
-                                      })),
-                                    ]}
-                                    onChange={(v) =>
-                                      patchEntry(
-                                        it.id,
-                                        d.key,
-                                        v === NO_TAX
-                                          ? {
-                                              taxIncluded: false,
-                                              taxRate: undefined,
-                                            }
-                                          : { taxIncluded: true, taxRate: v },
-                                      )
-                                    }
-                                  />
-                                </Space.Compact>
-                                {err && (
-                                  <span
-                                    style={{
-                                      color: palette.redInk,
-                                      fontSize: 12,
-                                    }}
-                                  >
-                                    {err}
-                                  </span>
-                                )}
-                              </div>
-                              {field(
-                                '货况',
-                                120,
-                                <Select
-                                  value={d.itemCondition}
-                                  options={conditionOptions}
-                                  onChange={(v) =>
-                                    patchEntry(it.id, d.key, {
-                                      itemCondition: v,
-                                    })
-                                  }
-                                />,
-                              )}
-                              {field(
-                                '货期',
-                                110,
-                                <Select
-                                  allowClear
-                                  placeholder="选择货期"
-                                  value={d.leadTime || undefined}
-                                  options={leadTimeOptions}
-                                  onChange={(v) =>
-                                    patchEntry(it.id, d.key, {
-                                      leadTime: v ?? 0,
-                                    })
-                                  }
-                                />,
-                              )}
-                              {field(
-                                '运费',
-                                96,
-                                <Select
-                                  aria-label="运费"
-                                  value={d.freeShipping !== false ? 1 : 0}
-                                  // 不包邮用橙色提醒运费另计
-                                  status={
-                                    d.freeShipping === false
-                                      ? 'warning'
-                                      : undefined
-                                  }
-                                  options={[
-                                    { value: 1, label: '包邮' },
-                                    {
-                                      value: 0,
-                                      label: (
-                                        <span style={{ color: palette.orange }}>
-                                          不包邮
-                                        </span>
-                                      ),
-                                    },
-                                  ]}
-                                  onChange={(v) =>
-                                    patchEntry(it.id, d.key, {
-                                      freeShipping: v === 1,
-                                    })
-                                  }
-                                />,
-                              )}
-                            </div>
-                            {/* 第 2 行：备注与附件等高，取较高一侧 */}
-                            <div
-                              style={{
-                                display: 'grid',
-                                gridTemplateColumns: `minmax(0, 1fr) ${QUOTE_ATTACH_WIDTH}px`,
-                                gap: 16,
-                              }}
-                            >
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: 6,
-                                }}
-                              >
-                                {label(
-                                  '备注',
-                                  `${(d.note ?? '').length} / 300`,
-                                )}
-                                {/* 隐藏的同内容文字撑开高度，文本框叠在上面；随内容长高，不限行数 */}
-                                <div style={{ display: 'grid', flex: 1 }}>
-                                  <div
-                                    aria-hidden
-                                    style={{
-                                      ...NOTE_BOX,
-                                      // 与文本框的 1px 边框占位一致
-                                      border: '1px solid transparent',
-                                      gridArea: '1 / 1',
-                                      visibility: 'hidden',
-                                    }}
-                                  >
-                                    {/* 为空时按占位文字撑高，窄屏下占位文字折行也不会被裁掉 */}
-                                    {`${d.note || NOTE_PLACEHOLDER} `}
-                                  </div>
-                                  <Input.TextArea
-                                    placeholder={NOTE_PLACEHOLDER}
-                                    value={d.note}
-                                    maxLength={300}
-                                    // 默认 2 行会把行撑高；高度由隐藏文字决定
-                                    rows={1}
-                                    style={{
-                                      ...NOTE_BOX,
-                                      gridArea: '1 / 1',
-                                      height: '100%',
-                                      resize: 'none',
-                                      // 高度随内容，不需要滚动条；滚动条占宽会让折行与隐藏文字不一致
-                                      overflow: 'hidden',
-                                    }}
-                                    onChange={(e) =>
-                                      patchEntry(it.id, d.key, {
-                                        note: e.target.value,
-                                      })
-                                    }
-                                  />
-                                </div>
-                              </div>
-                              <div
-                                style={{
-                                  display: 'grid',
-                                  gap: 6,
-                                  alignContent: 'start',
-                                }}
-                              >
-                                {label(
-                                  '附件',
-                                  `${files.length} / ${QUOTE_MAX_FILES}`,
-                                )}
-                                <QuoteAttachments
-                                  value={files}
-                                  onChange={(list) =>
-                                    patchEntry(it.id, d.key, { files: list })
-                                  }
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
+                      {s.drafts.map((d, idx) => (
+                        <QuoteEntryCard
+                          key={d.key}
+                          value={d}
+                          recommendable={!review}
+                          onChange={(p) => patchEntry(it.id, d.key, p)}
+                          onRemove={() => removeEntry(it.id, d.key, idx)}
+                        />
+                      ))}
                       <Button
                         block
                         type="dashed"
@@ -2213,6 +1715,19 @@ const MyTasksPage: React.FC = () => {
       />
 
       {plates.node}
+      {detail && (
+        <SupplementModal
+          taskId={detail.task.id}
+          item={adding}
+          review={review}
+          onClose={() => setAdding(undefined)}
+          onDone={() => {
+            setAdding(undefined);
+            loadDetail(detail.task.id, true);
+            loadList();
+          }}
+        />
+      )}
       {detail && (
         <PasteQuoteModal
           open={pasteOpen}

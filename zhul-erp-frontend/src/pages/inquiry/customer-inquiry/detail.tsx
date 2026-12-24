@@ -98,6 +98,7 @@ import {
   readBizError,
 } from '../shared/service';
 import AppendModal from './AppendModal';
+import { TileMenu, useAttachmentKind } from './attachmentKind';
 import EditInquiryModal from './EditInquiryModal';
 import GoQuoteModal from './GoQuoteModal';
 import NameplateCard from './NameplateCard';
@@ -146,6 +147,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [returned, setReturned] = useState<ReturnedTask[]>([]);
   const [verifying, setVerifying] = useState<ReturnedTask>();
   const preview = useFilePreview();
+  const { plateMenu } = useAttachmentKind(inquiryId, () => load());
   const access = useAccess() as Record<string, boolean>;
   const canQuote = !!access.quotationList;
   const canDelete = !!access['inquiry:customer:delete'];
@@ -1281,19 +1283,33 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   }}
                 >
                   {detail.attachments.map((a, i) => (
-                    <FileTile
+                    <TileMenu
                       key={a.id}
-                      file={a}
-                      endpoint={inquiryApi.attachmentEndpoint(inquiryId, a.id)}
-                      onOpen={() =>
-                        preview.open(
-                          detail.attachments,
-                          i,
-                          (f) => inquiryApi.attachmentEndpoint(inquiryId, f.id),
-                          () => '询盘附件 · 采购看不到',
-                        )
+                      menu={
+                        inq.status !== STATUS.CANCELLED && !inq.migrated
+                          ? plateMenu(a, detail.nameplates?.length ?? 0)
+                          : undefined
                       }
-                    />
+                      height={72}
+                      label={`${a.fileName} 的操作`}
+                    >
+                      <FileTile
+                        file={a}
+                        endpoint={inquiryApi.attachmentEndpoint(
+                          inquiryId,
+                          a.id,
+                        )}
+                        onOpen={() =>
+                          preview.open(
+                            detail.attachments,
+                            i,
+                            (f) =>
+                              inquiryApi.attachmentEndpoint(inquiryId, f.id),
+                            () => '询盘附件 · 采购看不到',
+                          )
+                        }
+                      />
+                    </TileMenu>
                   ))}
                 </div>
               )}

@@ -64,6 +64,7 @@ import {
   readBizError,
 } from '../shared/service';
 import { AutoConfirmNotice, useDeferAutoConfirm } from './AutoConfirm';
+import { TileMenu, useAttachmentKind } from './attachmentKind';
 import { UnparsedAlert } from './ParseProgress';
 
 interface Row extends DraftRow {
@@ -939,6 +940,22 @@ const ConfirmPage: React.FC = () => {
 
   // 标签与返回条显示页面自己的标题（audit UI-059）
   usePageTitle(appendId ? '追加型号' : '确认询盘型号');
+  // 互转立即生效；页面上没保存的行保留，只改两组图片，转走的铭牌解除和行的对应
+  const { plateMenu, toAttachment } = useAttachmentKind(
+    inquiryId,
+    (f, nameplate) => {
+      const moved = { ...f, aiNameplate: false, inquiryItemId: 0 };
+      if (!nameplate) setRows((prev) => movePlate(prev, f.id));
+      setDraft((d) => {
+        if (!d) return d;
+        const attachments = d.attachments.filter((a) => a.id !== f.id);
+        const nameplates = (d.nameplates ?? []).filter((a) => a.id !== f.id);
+        return nameplate
+          ? { ...d, attachments, nameplates: [...nameplates, moved] }
+          : { ...d, attachments: [...attachments, moved], nameplates };
+      });
+    },
+  );
 
   // 已经不能确认的询盘（别人刚确认过等）回到详情页。跳转放在 effect 里：渲染期间跳转会触发标签页的地址监听，
   // 在本页渲染中更新标签条，React 报「Cannot update a component while rendering a different component」
@@ -1090,15 +1107,25 @@ const ConfirmPage: React.FC = () => {
               const owner = owners.get(f.id);
               return (
                 <div key={f.id} style={{ display: 'grid', gap: 8, width: 180 }}>
-                  <FileTile
-                    file={f}
-                    endpoint={endpointOf(f)}
-                    width={180}
+                  <TileMenu
+                    menu={{
+                      items: [{ key: 'attachment', label: '转为询盘附件' }],
+                      onClick: () => toAttachment(f),
+                    }}
                     height={120}
-                    showName={false}
-                    active={!owner}
-                    onOpen={() => openPlate(plates, f)}
-                  />
+                    label={`${f.fileName} 的操作`}
+                  >
+                    <FileTile
+                      file={f}
+                      endpoint={endpointOf(f)}
+                      width={180}
+                      height={120}
+                      showName={false}
+                      active={!owner}
+                      badge={f.aiNameplate ? 'AI 识别' : undefined}
+                      onOpen={() => openPlate(plates, f)}
+                    />
+                  </TileMenu>
                   <Select
                     size="small"
                     style={{ width: 180 }}
@@ -1387,21 +1414,27 @@ const ConfirmPage: React.FC = () => {
                   }}
                 >
                   {draft.attachments.map((a, i) => (
-                    <FileTile
+                    <TileMenu
                       key={a.id}
-                      file={a}
-                      endpoint={endpointOf(a)}
-                      width={88}
+                      menu={plateMenu(a, plates.length)}
                       height={66}
-                      onOpen={() =>
-                        preview.open(
-                          draft.attachments,
-                          i,
-                          endpointOf,
-                          () => '询盘附件',
-                        )
-                      }
-                    />
+                      label={`${a.fileName} 的操作`}
+                    >
+                      <FileTile
+                        file={a}
+                        endpoint={endpointOf(a)}
+                        width={88}
+                        height={66}
+                        onOpen={() =>
+                          preview.open(
+                            draft.attachments,
+                            i,
+                            endpointOf,
+                            () => '询盘附件',
+                          )
+                        }
+                      />
+                    </TileMenu>
                   ))}
                 </div>
               )}
