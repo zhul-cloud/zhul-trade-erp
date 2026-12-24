@@ -498,6 +498,33 @@ class ParseLargeTest(unittest.TestCase):
         for d in self.work_dirs:
             self.assertFalse(os.path.exists(d), "任务结束后临时目录应删除")
 
+    def test_nameplates_judged_per_batch_and_merged_by_model(self):
+        """同一型号的两张铭牌分在不同批次：判断结果合并，两张都对应到这个型号"""
+        server = self.server
+        photo = lambda n, no: lp.Unit("image", f"《{n}》", image=b"x", nameplate_no=no)  # noqa: E731
+        files = {"a.jpg": ([photo("a.jpg", server.Candidate(1))], []), "b.jpg": ([photo("b.jpg", server.Candidate(2))], []),
+                 "list.png": ([photo("list.png", server.Candidate(3))], [])}
+        asked = []
+
+        def model(cfg, system_prompt, text, attachments, schema, *, role, web_search=False):
+            if web_search:
+                chunk = json.loads(text.split("\n", 1)[1])
+                return {"groups": [dict(GROUP, items=[dict(it, confidence=1) for it in chunk])]}
+            asked.append(text)
+            no = int(re.search(r"待判断图片 #(\d+)", text).group(1))
+            if no == 3:
+                return {"groups": [dict(GROUP, items=[item("6AV2", 1)])], "nameplateImages": "没有"}
+            return {"groups": [dict(GROUP, items=[item("6ES7", 1, nameplates=[no])])], "nameplateImages": [no, 3]}
+
+        with mock.patch.object(lp, "BATCH_MAX_IMAGES", 1):
+            status, output, error = self.run_job(files, model)
+        self.assertEqual(status, "success", error)
+        self.assertEqual(len(asked), 3)
+        self.assertEqual(output["nameplateImages"], [1, 2], "每批只认自己那几张的编号")
+        got = self.models(output)
+        self.assertEqual(sorted(got["6ES7"]["nameplates"]), [1, 2])
+        self.assertEqual(got["6AV2"].get("nameplates") or [], [])
+
     def test_partial_failures_do_not_fail_the_task(self):
         files = {
             "a.pdf": ([text_unit("《a.pdf》第 1 页", ("6ES7", 1)), text_unit("《a.pdf》第 2 页", ("6AV2", 1))],

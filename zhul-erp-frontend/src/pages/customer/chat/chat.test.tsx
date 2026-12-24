@@ -9,6 +9,7 @@ import {
 import { App } from 'antd';
 import React from 'react';
 import PasteToUpload from '@/components/PasteToUpload';
+import { Bubble } from './bubbles';
 import ChatSection from './ChatSection';
 import { MyChatGaps, TeamChatGaps } from './Gaps';
 import { chatApi } from './service';
@@ -734,4 +735,25 @@ describe('待补聊天', () => {
     expect(screen.queryByText('客户6')).toBeNull();
     expect(screen.getByText('客户7')).toBeTruthy();
   });
+});
+
+/** openspec feedback-1223：长引用默认一行省略，点开看全文，不带动气泡翻原图 */
+it('引用可以点开看全文', () => {
+  const onClick = jest.fn();
+  const quote = '很长的引用'.repeat(60);
+  render(
+    React.createElement(Bubble, {
+      direction: 1,
+      type: 1,
+      content: 'OK',
+      quote,
+      onClick,
+    }),
+  );
+  const btn = screen.getByRole('button', { name: new RegExp(quote) });
+  expect(btn.getAttribute('aria-expanded')).toBe('false');
+  expect(btn.getAttribute('title')).toBe(quote);
+  fireEvent.click(btn);
+  expect(btn.getAttribute('aria-expanded')).toBe('true');
+  expect(onClick).not.toHaveBeenCalled();
 });

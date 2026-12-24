@@ -353,10 +353,18 @@ it('附件在弹窗里预览，可左右切换；不支持的类型提示到邮�
         { fileName: 'photo.jpeg', fileSize: 71500, viewable: true },
         { fileName: 'notes.docx', fileSize: 2048, viewable: false },
         { fileName: 'INQ-SQ.pdf', fileSize: 79683, viewable: true },
+        {
+          fileName: '正文图片1.jpg',
+          fileSize: 90000,
+          viewable: false,
+          inline: true,
+        },
       ],
     }),
   );
-  expect(screen.getByText('到邮箱里看')).toBeTruthy();
+  expect(screen.getAllByText('到邮箱里看')).toHaveLength(2);
+  // 贴在邮件正文里的图片标出来（openspec feedback-1224）
+  expect(screen.getAllByText('正文图片')).toHaveLength(1);
   await click(button('查看 INQ-SQ.pdf'));
   expect(api.attachmentUrl).toHaveBeenCalledWith(1, 2, false);
   await waitFor(() =>

@@ -3,7 +3,9 @@ package com.zhul.erp.modules.inquiry.customerinquiry.controller;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.AppendRequest;
+import com.zhul.erp.modules.inquiry.customerinquiry.dto.AttachmentKindRequest;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.AppendVO;
+import com.zhul.erp.modules.inquiry.customerinquiry.dto.AutoConfirmSettingVO;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.ConfirmRequest;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.CustomerInquiryDetailVO;
 import com.zhul.erp.modules.inquiry.customerinquiry.dto.InquiryModelLineVO;
@@ -137,6 +139,31 @@ public class CustomerInquiryController {
         return Result.ok();
     }
 
+    /** 询盘自动确认的小时数，0 为关闭 */
+    @GetMapping("/auto-confirm")
+    public Result<AutoConfirmSettingVO> autoConfirm() {
+        return Result.ok(setting(service.autoConfirmHours()));
+    }
+
+    @PutMapping("/auto-confirm")
+    @PreAuthorize("@perm.canAccessMenu('/inquiry/customer-inquiries') and @perm.has('inquiry:customer:auto-confirm')")
+    public Result<AutoConfirmSettingVO> setAutoConfirm(@Valid @RequestBody AutoConfirmSettingVO req) {
+        service.setAutoConfirmHours(req.getHours());
+        return Result.ok(setting(service.autoConfirmHours()));
+    }
+
+    private static AutoConfirmSettingVO setting(int hours) {
+        AutoConfirmSettingVO vo = new AutoConfirmSettingVO();
+        vo.setHours(hours);
+        return vo;
+    }
+
+    /** 确认页有未保存的修改时调用：自动确认时间推到至少 15 分钟之后 */
+    @PostMapping("/{id}/defer-auto-confirm")
+    public Result<java.time.LocalDateTime> deferAutoConfirm(@PathVariable Long id) {
+        return Result.ok(service.deferAutoConfirm(id));
+    }
+
     @PostMapping("/{id}/appends")
     public Result<AppendVO> startAppend(@PathVariable Long id, @Valid @RequestBody AppendRequest req) {
         return Result.ok(service.startAppend(id, req));
@@ -209,6 +236,14 @@ public class CustomerInquiryController {
     public Result<Void> linkNameplate(@PathVariable Long id, @PathVariable Long attachmentId,
                                       @Valid @RequestBody NameplateLinkRequest req) {
         service.linkNameplate(id, attachmentId, req.getInquiryItemId());
+        return Result.ok();
+    }
+
+    /** 询盘附件与铭牌图片互转（spec inquiry/inquiry-intake「铭牌图片与询盘附件互转」），权限同修改询盘 */
+    @PutMapping("/{id}/attachments/{attachmentId}/kind")
+    public Result<Void> moveAttachment(@PathVariable Long id, @PathVariable Long attachmentId,
+                                       @Valid @RequestBody AttachmentKindRequest req) {
+        service.moveAttachment(id, attachmentId, req.getNameplate());
         return Result.ok();
     }
 

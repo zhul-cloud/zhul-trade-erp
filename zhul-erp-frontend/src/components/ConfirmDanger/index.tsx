@@ -89,6 +89,7 @@ export const useDirtyClose = ({
   form,
   dirty = false,
   what = '内容',
+  picked,
 }: {
   open: boolean;
   onClose: () => void;
@@ -98,6 +99,8 @@ export const useDirtyClose = ({
   dirty?: boolean;
   /** 放弃的对象，用在确认标题「放弃填写的{what}？」 */
   what?: string;
+  /** 弹窗里是勾选不是填写时传，如「2 个型号」：标题改为「放弃已选的{picked}？」 */
+  picked?: string;
 }) => {
   const confirm = useConfirmDanger();
   // 没传表单时用一个空表单占位，useWatch 必须无条件调用；useWatch 渲染时就取了内部钩子，空表单不会报「not connected」
@@ -113,11 +116,13 @@ export const useDirtyClose = ({
       return;
     }
     confirm({
-      title: `放弃填写的${what}？`,
-      content: '关闭后，已填写的内容不会保存。',
+      title: picked ? `放弃已选的 ${picked}？` : `放弃填写的${what}？`,
+      content: picked
+        ? '关闭后，已选的内容不会保留。'
+        : '关闭后，已填写的内容不会保存。',
       okText: '放弃',
-      cancelText: '继续填写',
+      cancelText: picked ? '继续选择' : '继续填写',
       onOk: onClose,
     });
-  }, [confirm, dirty, onClose, target, what]);
+  }, [confirm, dirty, onClose, target, what, picked]);
 };

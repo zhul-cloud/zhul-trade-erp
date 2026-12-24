@@ -306,10 +306,36 @@ public class CustomerServiceImpl implements CustomerService {
             detail.put("ownerName", ownerName);
             detail.put("displayName", displayName);
             detail.put("matchedBy", check[0]);
+            if (CustomerPool.inPool(dup)) {
+                throw BizException.of(CustomerConstants.ERROR_DUPLICATE,
+                        poolMessage(dup, displayName, detail, scope), detail);
+            }
             String owner = ownerName != null ? "负责人 " + ownerName : "尚未分配负责人";
             throw BizException.of(CustomerConstants.ERROR_DUPLICATE,
                     "该客户已存在（" + displayName + "，" + owner + "），老客户的新需求请新建询盘", detail);
         }
+    }
+
+    /**
+     * 查重命中公海客户：提示在公海，明细带上认领要用的信息。能进客户管理的人本来就看得到公海列表，
+     * 其他人只提示在公海，不带上一任负责人和放入原因。
+     */
+    private String poolMessage(CustomerDO dup, String displayName, Map<String, Object> detail, DataScope scope) {
+        detail.put("selectable", false);
+        detail.put("inPool", true);
+        String subject = displayName == null ? "该客户" : "该客户（" + displayName + "）";
+        if (!perm.canAccessMenu(CUSTOMER_MENU)) {
+            detail.put("claimable", false);
+            return subject + "已在公海，请联系业务员认领";
+        }
+        String lastOwner = ownerNames(List.of(dup)).get(dup.getLastOwnerId());
+        detail.put("displayName", displayName(dup));
+        detail.put("claimable", scope.selfId() != null);
+        detail.put("lastOwnerName", lastOwner);
+        detail.put("poolAt", dup.getPoolAt());
+        detail.put("poolReason", dup.getPoolReason());
+        return subject + "在公海" + (lastOwner == null ? "" : "，上一任负责人：" + lastOwner)
+                + (StringUtils.hasText(dup.getPoolReason()) ? "，放入原因：" + dup.getPoolReason() : "");
     }
 
     private static void applyContactKeys(CustomerDO c) {
@@ -480,6 +506,9 @@ public class CustomerServiceImpl implements CustomerService {
         detail.put("existingId", dup.getId());
         detail.put("selectable", scope.canSee(dup.getOwnerId()));
         detail.put("ownerName", ownerName);
+        if (CustomerPool.inPool(dup)) {
+            throw BizException.of(CustomerConstants.ERROR_DUPLICATE, poolMessage(dup, null, detail, scope), detail);
+        }
         String message = ownerName != null
                 ? "该客户已存在，负责业务员：" + ownerName
                 : "该客户已存在（尚未分配负责业务员）";
@@ -514,20 +543,34 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public List<CustomerVO> searchInScope(String keyword) {
+    public List<CustomerVO> searchInScope(String keyword, boolean includePool) {
+        DataScope scope = dataScopeResolver.current();
+        LambdaQueryWrapper<CustomerDO> own = pickerConditions(keyword, 0);
+        scope.apply(own, CustomerDO::getOwnerId);
+        List<CustomerVO> result = new ArrayList<>(toVos(customerMapper.selectList(own)));
+        // 公海客户对能进客户管理的人可见，与公海列表一致；没有关键词时不列，免得占满下拉
+        if (includePool && StringUtils.hasText(keyword) && perm.canAccessMenu(CUSTOMER_MENU)) {
+            List<CustomerVO> pool = toVos(customerMapper.selectList(pickerConditions(keyword, 1)));
+            pool.forEach(v -> v.setClaimable(scope.selfId() != null));
+            result.addAll(pool);
+        }
+        return result;
+    }
+
+    /** 客户选择器的条件：启用、未删除，按名称、中文名、简称、联系人匹配，最近更新的在前 */
+    private LambdaQueryWrapper<CustomerDO> pickerConditions(String keyword, int inPool) {
         LambdaQueryWrapper<CustomerDO> wrapper = new LambdaQueryWrapper<CustomerDO>()
                 .eq(CustomerDO::getTenantId, currentTenantId())
                 .isNull(CustomerDO::getDeletedAt)
                 .eq(CustomerDO::getStatus, 1)
-                .eq(CustomerDO::getInPool, 0);
-        dataScopeResolver.current().apply(wrapper, CustomerDO::getOwnerId);
+                .eq(CustomerDO::getInPool, inPool);
         if (StringUtils.hasText(keyword)) {
             String kw = keyword.trim();
             wrapper.and(w -> w.like(CustomerDO::getName, kw).or().like(CustomerDO::getNameCn, kw)
                     .or().like(CustomerDO::getShortName, kw).or().like(CustomerDO::getContactName, kw));
         }
         wrapper.orderByDesc(CustomerDO::getUpdateTime).last("LIMIT " + SEARCH_LIMIT);
-        return toVos(customerMapper.selectList(wrapper));
+        return wrapper;
     }
 
     @Override

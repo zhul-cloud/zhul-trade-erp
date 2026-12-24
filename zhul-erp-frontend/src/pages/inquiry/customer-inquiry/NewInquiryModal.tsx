@@ -22,11 +22,20 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import ChunkUploadList, { useChunkUploads } from '@/components/ChunkUploadList';
+import {
+  PoolOptionLabel,
+  poolOf,
+  useClaimCustomer,
+} from '@/components/ClaimCustomer';
 import CustomerQuickCreateModal from '@/components/CustomerQuickCreateModal';
 import { Dropzone } from '@/components/Dropzone';
 import { formatSize, Pill } from '@/pages/crm/opportunity/components';
 import { useCountries } from '@/pages/product/components/useCountries';
-import { getCustomer, searchCustomers } from '@/services/zhul/masterdata';
+import {
+  type CustomerItem,
+  getCustomer,
+  searchCustomers,
+} from '@/services/zhul/masterdata';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
 import { useLevels } from '../shared/components';
@@ -110,9 +119,12 @@ const NewInquiryModal: React.FC<{
   const { palette } = useAppTheme();
   const { message, modal } = App.useApp();
   const [form] = Form.useForm<Values>();
+  const claim = useClaimCustomer();
   const [customers, setCustomers] = useState<
-    { value: number; label: string }[]
+    { value: number; label: string; pool?: CustomerItem }[]
   >([]);
+  /** 当前选中的客户：选公海客户没认领成时恢复成它 */
+  const picked = useRef<number | undefined>(undefined);
   const [typeHint, setTypeHint] = useState<{
     type: number;
     wonCount: number;
@@ -198,16 +210,34 @@ const NewInquiryModal: React.FC<{
   };
 
   const search = async (keyword?: string) => {
-    const list = await searchCustomers(keyword);
+    const list = await searchCustomers(keyword, true);
     setCustomers(
       list.map((c) => ({
         label: `${c.displayName || c.name}${c.country ? ` · ${findCountry(c.country)?.nameZh ?? c.country}` : ''}`,
         value: c.id,
+        pool: c.inPool ? c : undefined,
       })),
     );
   };
 
+  /** 选了公海客户：先认领，没认领成就恢复原来选的客户 */
+  const chooseCustomer = async (id?: number) => {
+    const pool = poolOf(customers.find((c) => c.value === id)?.pool);
+    if (pool) {
+      form.setFieldValue('customerId', picked.current);
+      setPickerOpen(false);
+      if (!(await claim(pool))) return;
+      setCustomers((prev) =>
+        prev.map((c) => (c.value === id ? { ...c, pool: undefined } : c)),
+      );
+      form.setFieldValue('customerId', id);
+      form.validateFields(['customerId']).catch(() => undefined);
+    }
+    pickCustomer(id);
+  };
+
   const pickCustomer = async (id?: number) => {
+    picked.current = id;
     setTypeHint(null);
     setOpps(undefined);
     linkOpportunity(undefined);
@@ -235,6 +265,7 @@ const NewInquiryModal: React.FC<{
   useEffect(() => {
     if (!open) return;
     form.resetFields();
+    picked.current = undefined;
     setFiles([]);
     uploads.reset();
     setPlates([]);
@@ -466,7 +497,10 @@ const NewInquiryModal: React.FC<{
                 }}
                 placeholder="搜索客户名称或联系人"
                 options={customers}
-                onChange={(id) => pickCustomer(id)}
+                optionRender={(o) =>
+                  o.data.pool ? <PoolOptionLabel label={o.label} /> : o.label
+                }
+                onChange={(id) => chooseCustomer(id)}
                 open={pickerOpen}
                 onOpenChange={setPickerOpen}
                 popupRender={(menu) => (

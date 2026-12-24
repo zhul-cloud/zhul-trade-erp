@@ -670,6 +670,54 @@ class ReceivingContractTest extends SalesContractSupport {
         assertEquals(List.of(), items(att));
     }
 
+    /** 验收照片上限（openspec feedback-1223）：型号数 × 6，至少 20；验收、补传同一口径，不良品照片仍为 20 */
+    @Test
+    void receiptPhotoLimit_followsModelCount() throws Exception {
+        long sup = supplier("华控自动化", null);
+        // 5 行 4 个型号：同品牌同型号的两行只算一个
+        JsonNode po = orderedPo(sup, l("L-1", 2, "1000", "200"), l("L-2", 2, "1000", "200"), l("L-3", 2, "1000", "200"),
+                l("L-4", 2, "1000", "200"), l("L-1", 2, "1000", "200"));
+        Map<Long, Integer> qty = new LinkedHashMap<>();
+        for (int i = 0; i < 5; i++) {
+            qty.put(item(po, i), 2);
+        }
+        long sid = ok(ship(po.path("id").asLong(), qty, lin)).path("shipment").path("id").asLong();
+        JsonNode items = ok(call(get(GR + "/shipments/" + sid), keeper)).path("shipment").path("items");
+        Map<String, Object> acc = new LinkedHashMap<>();
+        acc.put("shipmentId", sid);
+        acc.put("receivedDate", LocalDate.now().toString());
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        items.forEach(x -> rows.add(Map.of("shipmentItemId", x.path("id").asLong(), "receivedQty", 2, "qualifiedQty", 1)));
+        acc.put("items", rows);
+        acc.put("attachmentIds", photos("RECEIPT", 25));
+        assertEquals("这张入库单最多 24 个照片和视频（型号数 × 6，至少 20）",
+                fail(call(json(post(GR), write(acc)), keeper)).path("message").asText());
+        acc.put("attachmentIds", photos("RECEIPT", 23));
+        JsonNode gr = ok(call(json(post(GR), write(acc)), keeper));
+        assertEquals(24, gr.path("attachmentLimit").asInt());
+        long id = gr.path("receipt").path("id").asLong();
+        assertEquals("这张入库单最多 24 个照片和视频（型号数 × 6，至少 20）",
+                fail(call(json(post(GR + "/" + id + "/attachments"), write(Map.of("ids", photos("RECEIPT", 2)))), keeper))
+                        .path("message").asText());
+        assertEquals(24, ok(call(json(post(GR + "/" + id + "/attachments"), write(Map.of("ids", photos("RECEIPT", 1)))), keeper))
+                .path("attachments").size());
+        assertEquals("每张单据最多 20 个附件", fail(call(json(post(GR + "/" + id + "/attachments").param("defect", "true"),
+                write(Map.of("ids", photos("RECEIPT_DEFECT", 21)))), keeper)).path("message").asText());
+    }
+
+    /** 直接写未挂靠的附件行，不逐个走上传 */
+    private List<Long> photos(String ownerType, int n) throws Exception {
+        long first = upload(ownerType, "照片.png", PNG, keeper);
+        List<Long> ids = new java.util.ArrayList<>(List.of(first));
+        for (int i = 1; i < n; i++) {
+            jdbc.update("insert into biz_attachment (tenant_id, owner_type, owner_id, kind, storage, file_key, url, file_name, file_size,"
+                    + " content_type, processing_status, uploaded_by) select tenant_id, owner_type, 0, kind, storage, file_key, url, file_name,"
+                    + " file_size, content_type, processing_status, uploaded_by from biz_attachment where id = ?", first);
+            ids.add(jdbc.queryForObject("select max(id) from biz_attachment", Long.class));
+        }
+        return ids;
+    }
+
     /** 12-04 反馈第 1 条：实拍任务引用验货照片作营销图，共用文件、已加入的标出、不能重复加，删掉不影响原图 */
     @Test
     void shoot_reuseExistingPhotos() throws Exception {

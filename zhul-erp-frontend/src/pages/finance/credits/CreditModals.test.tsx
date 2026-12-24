@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { request } from '@umijs/max';
 import { App } from 'antd';
 import React from 'react';
-import { AdjustModal } from './CreditModals';
+import { AdjustModal, WithdrawModal } from './CreditModals';
 
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
@@ -136,4 +136,49 @@ it('选减少时提交方向 2 和正数金额，人民币价值不填', async (
       amountCny: undefined,
     }),
   ]);
+});
+
+/** openspec feedback-1223：余额来自平台收款的退款时，转给客户前提醒先作废再原路退回 */
+it.each([
+  [1, true],
+  [0, false],
+])('平台退款转入 %i 张时，转给客户的提醒显示为 %s', async (n, shown) => {
+  (request as jest.Mock).mockImplementation((url: string) =>
+    Promise.resolve({
+      data: url.endsWith('/platform-refunds')
+        ? Array.from({ length: n }, () => ({
+            refundId: 1,
+            refundNo: 'TK20261223001',
+            soId: 2,
+            soNo: 'SO1',
+            currencyCode: 'USD',
+            amount: 200,
+          }))
+        : [],
+    }),
+  );
+  await act(async () => {
+    render(
+      React.createElement(
+        App,
+        null,
+        React.createElement(WithdrawModal, {
+          open: true,
+          account: {
+            customerId: 1,
+            customerName: 'ACME',
+            currencyCode: 'USD',
+            available: 300,
+            availableCny: 2100,
+            occupied: 0,
+            occupiers: [],
+          } as never,
+          onClose: () => undefined,
+          onDone: () => undefined,
+        }),
+      ),
+    );
+  });
+  expect(!!screen.queryByText('TK20261223001')).toBe(shown);
+  expect(!!screen.queryByText(/建议先作废退款单/)).toBe(shown);
 });

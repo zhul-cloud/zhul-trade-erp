@@ -1078,6 +1078,18 @@ export const piApi = {
       customerId,
       model,
     }),
+  /** 从报价单添加型号：同客户同币种分页，keyword 匹配型号或报价单号 */
+  candidateQuotationPage: (params: {
+    customerId: number;
+    currencyCode: string;
+    keyword?: string;
+    page: number;
+    pageSize: number;
+  }) =>
+    get<{ total: number; records: CandidateQuotation[] }>(
+      `${PI}/candidates/quotations/page`,
+      params,
+    ),
   candidateQuotation: (quotationId: number) =>
     get<CandidateQuotation>(`${PI}/candidates/quotations/${quotationId}`),
   create: (items: { quotationItemId: number; quantity?: number }[]) =>

@@ -126,11 +126,13 @@ public class LeadInbox {
             byte[] content = a.content();
             String ext = content.length == 0 ? null : UploadRules.detect(Arrays.copyOf(content, Math.min(content.length, 512)), a.fileName());
             if (ext == null || !InquiryConstants.ATTACHMENT_EXTS.contains(ext) || content.length > InquiryConstants.ATTACHMENT_MAX_BYTES) {
-                out.add(new LeadAttachment(a.fileName(), content.length, "", ""));
+                out.add(new LeadAttachment(a.fileName(), content.length, "", "", a.inline()));
                 continue;
             }
-            StoredFile f = storage.storeValidated(StorageArea.LEAD, tenantId, new BytesFile(a.fileName(), content), ext);
-            out.add(new LeadAttachment(f.fileName(), f.fileSize(), f.storage(), f.fileKey()));
+            // 正文图片可能没有文件名，按「正文图片1」命名时补上扩展名
+            String name = a.inline() && !a.fileName().contains(".") ? UploadRules.withExt(a.fileName(), ext) : a.fileName();
+            StoredFile f = storage.storeValidated(StorageArea.LEAD, tenantId, new BytesFile(name, content), ext);
+            out.add(new LeadAttachment(f.fileName(), f.fileSize(), f.storage(), f.fileKey(), a.inline()));
         }
         return out;
     }

@@ -23,6 +23,10 @@ public class CustomerInquiryAttachmentDO {
     private Integer kind;
     /** 铭牌图片对应的型号，关联 inquiry_item.id；0 为未对应 */
     private Long inquiryItemId;
+    /** AI 解析编号：每次提交解析时从 1 统一编号，AI 按它指回图片；0 为没有编号或之后改过归类，NULL 为没有参加解析或上线前提交 */
+    private Integer parseNo;
+    /** 类别来源（0-上传时选择、1-AI 识别、2-人工调整） */
+    private Integer kindSource;
     private String fileName;
     private String fileKey;
     /** 存储方式（LOCAL-服务器目录、OSS-对象存储） */

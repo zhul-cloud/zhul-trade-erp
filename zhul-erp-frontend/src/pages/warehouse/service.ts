@@ -33,6 +33,8 @@ export interface Attachment {
   /** 标注的型号（供方发货、验收入库、不良品、打包发货的附件） */
   models?: { brand?: string; model: string }[];
   uploadedByName?: string;
+  /** 当前用户自己上传的 */
+  mine?: boolean;
   createTime?: string;
 }
 
@@ -61,6 +63,7 @@ export type OwnerType =
   | 'OTHER_INCOME'
   | 'CREDIT'
   | 'SOURCING_QUOTE'
+  | 'SOURCING_PHOTO'
   | 'SALES_ORDER'
   | 'AFTER_SALES'
   | 'AFTER_SALES_LOG'
@@ -303,6 +306,8 @@ export interface ReceiptDetail {
   }[];
   discrepancies: Discrepancy[];
   attachments: Attachment[];
+  /** 验收照片与视频最多几个（型号数 × 6，至少 20） */
+  attachmentLimit: number;
   defectAttachments?: Attachment[];
   shipmentAttachments: Attachment[];
   reversible: boolean;

@@ -17,6 +17,7 @@ public record InboundMail(long uid, String messageId, String senderName, String 
                           List<String> recipients, String subject, String text, LocalDateTime receivedAt,
                           byte[] raw, List<Attachment> attachments) {
 
-    public record Attachment(String fileName, byte[] content) {
+    /** @param inline 正文里内嵌的图片 */
+    public record Attachment(String fileName, byte[] content, boolean inline) {
     }
 }

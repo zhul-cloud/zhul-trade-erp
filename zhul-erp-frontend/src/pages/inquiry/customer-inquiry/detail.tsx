@@ -85,6 +85,7 @@ import {
   STATUS,
 } from '../shared/constants';
 import { FileTile, useFilePreview } from '../shared/FilePreview';
+import { ItemPhotosLink } from '../shared/ItemPhotos';
 import QuoteExtras from '../shared/QuoteExtras';
 import {
   type InquiryAppend,
@@ -97,6 +98,7 @@ import {
   readBizError,
 } from '../shared/service';
 import AppendModal from './AppendModal';
+import { TileMenu, useAttachmentKind } from './attachmentKind';
 import EditInquiryModal from './EditInquiryModal';
 import GoQuoteModal from './GoQuoteModal';
 import NameplateCard from './NameplateCard';
@@ -145,6 +147,11 @@ const CustomerInquiryDetailPage: React.FC = () => {
   const [returned, setReturned] = useState<ReturnedTask[]>([]);
   const [verifying, setVerifying] = useState<ReturnedTask>();
   const preview = useFilePreview();
+  const { plateMenu } = useAttachmentKind(
+    inquiryId,
+    () => load(),
+    preview.open,
+  );
   const access = useAccess() as Record<string, boolean>;
   const canQuote = !!access.quotationList;
   const canDelete = !!access['inquiry:customer:delete'];
@@ -489,6 +496,7 @@ const CustomerInquiryDetailPage: React.FC = () => {
               }}
             />
           </span>
+          <ItemPhotosLink model={r.confirmedModel} photos={r.photos} />
         </DocModelCell>
       ),
     }),
@@ -784,6 +792,15 @@ const CustomerInquiryDetailPage: React.FC = () => {
           <>
             <StatusPill status={inq.status} />
             {inq.urgent && <Pill tone="red">紧急</Pill>}
+            {inq.autoConfirmed && (
+              <Tooltip
+                title={`${formatDateTime(inq.autoConfirmedAt).slice(0, 16)} 到时没人确认，由系统确认型号并生成询价任务`}
+              >
+                <span>
+                  <Pill tone="gray">已自动确认</Pill>
+                </span>
+              </Tooltip>
+            )}
             <MigratedPill migrated={inq.migrated} />
           </>
         }
@@ -1270,19 +1287,33 @@ const CustomerInquiryDetailPage: React.FC = () => {
                   }}
                 >
                   {detail.attachments.map((a, i) => (
-                    <FileTile
+                    <TileMenu
                       key={a.id}
-                      file={a}
-                      endpoint={inquiryApi.attachmentEndpoint(inquiryId, a.id)}
-                      onOpen={() =>
-                        preview.open(
-                          detail.attachments,
-                          i,
-                          (f) => inquiryApi.attachmentEndpoint(inquiryId, f.id),
-                          () => '询盘附件 · 采购看不到',
-                        )
+                      menu={
+                        inq.status !== STATUS.CANCELLED && !inq.migrated
+                          ? plateMenu(a, detail.nameplates?.length ?? 0)
+                          : undefined
                       }
-                    />
+                      height={72}
+                      label={`${a.fileName} 的操作`}
+                    >
+                      <FileTile
+                        file={a}
+                        endpoint={inquiryApi.attachmentEndpoint(
+                          inquiryId,
+                          a.id,
+                        )}
+                        onOpen={() =>
+                          preview.open(
+                            detail.attachments,
+                            i,
+                            (f) =>
+                              inquiryApi.attachmentEndpoint(inquiryId, f.id),
+                            () => '询盘附件 · 采购看不到',
+                          )
+                        }
+                      />
+                    </TileMenu>
                   ))}
                 </div>
               )}

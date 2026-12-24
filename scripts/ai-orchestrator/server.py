@@ -147,7 +147,8 @@ OUTPUT_SCHEMA = {
                 },
                 "required": ["brand", "category", "items"],
             },
-        }
+        },
+        "nameplateImages": {"type": "array", "items": {"type": "integer"}},
     },
     "required": ["groups"],
 }
@@ -714,21 +715,42 @@ def _call_openai(cfg, system_prompt, text, attachments, schema, model, effort, w
     return _drop_nulls(json.loads(response.output_text))
 
 
+class Candidate(int):
+    """待判断图片的编号：客户放在询盘附件里的图片，是不是铭牌由模型判断；铭牌图片的编号是普通 int"""
+
+
 def _nameplate_hint(nos: list) -> str:
-    """说明哪几个附件是铭牌图片，让模型在每个型号的 nameplates 里填对应的编号"""
-    marks = [f"第 {i + 1} 个附件是铭牌图片 #{n}" for i, n in enumerate(nos) if n]
+    """说明哪几个附件是铭牌图片、哪几张图片要判断是不是铭牌，让模型在每个型号的 nameplates 里填对应的编号"""
+    marks = [f"第 {i + 1} 个附件是{'待判断图片' if isinstance(n, Candidate) else '铭牌图片'} #{n}"
+             for i, n in enumerate(nos) if n]
     if not marks:
         return ""
-    return ("\n\n附件按上面出现的顺序计数，" + "；".join(marks) + "。"
+    hint = ("\n\n附件按上面出现的顺序计数，" + "；".join(marks) + "。"
             "铭牌图片是客户拍的型号铭牌，请从图上识别型号，并在对应型号的 nameplates 里填写它的编号（#n 的 n）。"
             "一张铭牌图片只填给一个型号；看不清或对不上任何型号的不填；不是铭牌图片的附件不要填。")
+    if any(isinstance(n, Candidate) for n in nos):
+        hint += ("待判断图片是客户放在询盘附件里的图片，请逐张判断是不是铭牌图片："
+                 "画面主体是产品铭牌、标签或机身型号标识的照片才是；型号清单或表格截图、聊天截图、名片、订单、产品外观图，"
+                 "以及带客户公司或联系人信息的图片都不是，拿不准的按不是处理。"
+                 "判断为铭牌的，把编号写进顶层的 nameplateImages，并和铭牌图片一样填写到对应型号的 nameplates，"
+                 "对不上型号的只写进 nameplateImages；判断为不是的，编号哪里都不写。"
+                 "无论是不是铭牌，图上的型号都照常识别。")
+    return hint
+
+
+def _picked_candidates(value, nos: list) -> list:
+    """模型返回的 nameplateImages 里确实让它判断过的编号；字段缺失或格式不对时为空，不影响解析结果"""
+    asked = {int(n) for n in nos if isinstance(n, Candidate)}
+    if not isinstance(value, list):
+        return []
+    return sorted({n for n in value if type(n) is int and n in asked})
 
 
 def call_parse(cfg: AiConfig, raw_content: str, file_paths=None, categories=None, nameplate_nos=None,
                web_search: bool = True) -> dict:
     """raw_content 为正文（Excel/CSV 附件已由后端抽成文本拼在里面）；file_paths 为图片、PDF 附件（已读好的 (内容, 扩展名)，或临时链接、本地路径）；
     categories 为后端带来的品类清单（没有时沿用 skill 里的品类枚举）；nameplate_nos 与 file_paths 一一对应，
-    铭牌图片为编号（从 1 开始），其他附件为 None。"""
+    铭牌图片为编号（从 1 开始），待判断的图片为 Candidate 编号，其他附件为 None。"""
     file_paths = file_paths or []
     if file_paths:
         text = (
@@ -742,6 +764,9 @@ def call_parse(cfg: AiConfig, raw_content: str, file_paths=None, categories=None
                           role="parse", web_search=web_search)
     if "groups" not in structured:
         raise RuntimeError("AI 未返回符合 schema 的结构化输出")
+    picked = _picked_candidates(structured.pop("nameplateImages", None), nameplate_nos or [])
+    if picked:
+        structured["nameplateImages"] = picked
     return structured
 
 
@@ -2053,13 +2078,12 @@ def send_progress(callback_url: str, done: int, total: int, stage: str):
 
 
 def _nameplate_no(ref: dict):
-    """后端给铭牌图片标了 role=nameplate 与编号 no；旧版后端没有这两个字段"""
-    if ref.get("role") != "nameplate":
-        return None
+    """后端给铭牌图片标了 role=nameplate 与编号 no；询盘附件里带编号的是待判断的图片；旧版后端没有这些字段"""
     try:
-        return int(ref.get("no"))
+        no = int(ref.get("no"))
     except (TypeError, ValueError):
         return None
+    return no if ref.get("role") == "nameplate" else Candidate(no)
 
 
 EXTRACT_SCHEMA = copy.deepcopy(OUTPUT_SCHEMA)
@@ -2189,6 +2213,7 @@ def _parse_large(cfg, raw_content, refs, categories, work, progress, usages) -> 
             with usage_lock:
                 usages.append(u)
 
+    picked = []  # 各批判断为铭牌的图片编号；一张图只在一批里出现
     print(f"[ai-orchestrator] 大附件分批解析：{len(units)} 个单元，{len(batches)} 批")
     progress.set_stage(lp.STAGE_EXTRACT, len(batches))
 
@@ -2197,10 +2222,11 @@ def _parse_large(cfg, raw_content, refs, categories, work, progress, usages) -> 
         labels = [u.label for u in batch]
         texts = [u.text for u in batch if u.kind == "text"]
         images = [u for u in batch if u.kind == "image"]
+        nos = [u.nameplate_no for u in images]
         text = (EXTRACT_PROMPT.format(no=no, total=len(batches), labels="、".join(labels)) + "\n\n"
                 + "\n\n".join(texts)
                 + ("\n\n附件图片依次为：" + "、".join(u.label for u in images) if images else "")
-                + _nameplate_hint([u.nameplate_no for u in images]))
+                + _nameplate_hint(nos))
         for attempt in range(lp.EXTRACT_RETRIES + 1):
             propagate()  # 每次调用（含重试）重新计算单次期限
             try:
@@ -2208,6 +2234,8 @@ def _parse_large(cfg, raw_content, refs, categories, work, progress, usages) -> 
                                   role="parse", web_search=False)
                 collect_usage()
                 progress.step()
+                with usage_lock:
+                    picked.extend(_picked_candidates(result.get("nameplateImages"), nos))
                 return result.get("groups", []), labels
             except Exception as e:  # noqa: BLE001 - 失败的批重试，仍失败只影响这一批
                 if isinstance(e, JobTimeout) and job_expired():
@@ -2282,6 +2310,8 @@ def _parse_large(cfg, raw_content, refs, categories, work, progress, usages) -> 
 
     lp.run_parallel(verify, chunks, lp.EXTRACT_WORKERS, propagate)
     output = {"groups": lp.regroup(items, group_meta)}
+    if picked:
+        output["nameplateImages"] = sorted(picked)
     if unparsed:
         output["unparsed"] = unparsed
     searches = sum(int(u.get("webSearches") or 0) for u in usages)

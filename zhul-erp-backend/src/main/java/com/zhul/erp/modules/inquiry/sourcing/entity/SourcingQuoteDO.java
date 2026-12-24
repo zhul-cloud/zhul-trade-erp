@@ -54,6 +54,8 @@ public class SourcingQuoteDO {
     private String submitBatch;
     /** 写入时型号所在的询价轮次 */
     private Integer quoteRound;
+    /** 是否为报价后补充（0-否、1-是）：型号已报给客户、开 PI 前新增的记录 */
+    private Integer supplement;
     /** 审核说明：退回原因或作废原因 */
     private String reviewNote;
     private Long reviewedBy;

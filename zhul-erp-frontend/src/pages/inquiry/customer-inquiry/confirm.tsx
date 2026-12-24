@@ -63,6 +63,8 @@ import {
   type PriceMatch,
   readBizError,
 } from '../shared/service';
+import { AutoConfirmNotice, useDeferAutoConfirm } from './AutoConfirm';
+import { TileMenu, useAttachmentKind } from './attachmentKind';
 import { UnparsedAlert } from './ParseProgress';
 
 interface Row extends DraftRow {
@@ -106,6 +108,12 @@ const writeSaved = (id: number | string, rows: Row[] | null) => {
   }
 };
 const nextKey = () => `r${++seq}`;
+
+/** 行里由人填写的内容，用来判断有没有修改：不含行号、分组、匹配结果这些页面自己算的 */
+const contentOf = (rows: Row[]) =>
+  JSON.stringify(
+    rows.map(({ key, matching, groupKey, match, ...content }) => content),
+  );
 
 const emptyRow = (): Row => ({
   key: nextKey(),
@@ -185,6 +193,9 @@ const ConfirmPage: React.FC = () => {
   const [groupPages, setGroupPages] = useState<Record<string, number>>({});
   const lastGroupOf = useRef<Map<string, string> | null>(null);
   const lastLookup = useRef<Record<string, string>>({});
+  /** 解析结果原样的行；内容不同就是有没提交的修改（恢复上次改过的也算，只打开、只点进格子不算） */
+  const [origin, setOrigin] = useState('');
+  const box = useRef<HTMLDivElement>(null);
   const toggleExpanded = (key: string) =>
     setExpanded((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
@@ -208,6 +219,7 @@ const ConfirmPage: React.FC = () => {
       // 离开页面前填过的内容（存在本次浏览器会话里）优先恢复
       const saved = readSaved(store);
       const start = saved?.length ? saved : init.length ? init : [emptyRow()];
+      setOrigin(contentOf(init.length ? init : [emptyRow()]));
       setRows(start);
       for (const r of start)
         lastLookup.current[r.key] = `${r.brand}|${r.confirmedModel}`;
@@ -320,6 +332,26 @@ const ConfirmPage: React.FC = () => {
     if (draft && rows.some((r) => r.brand || r.confirmedModel))
       writeSaved(store, rows);
   }, [rows]);
+
+  useDeferAutoConfirm({
+    inquiryId,
+    at: appendId ? null : draft?.autoConfirmAt,
+    dirty: !loading && !!draft?.autoConfirmAt && contentOf(rows) !== origin,
+    rows,
+    box,
+    onDeferred: async (at) => {
+      if (at) {
+        setDraft((d) => (d ? { ...d, autoConfirmAt: at } : d));
+        return;
+      }
+      // 没有计划了：可能刚被自动确认，也可能是关掉了设置
+      const { inquiry } = await inquiryApi.detail(inquiryId);
+      setDraft((d) => (d ? { ...d, inquiry, autoConfirmAt: null } : d));
+      if (!EDITABLE.includes(inquiry.status)) {
+        message.info('这条询盘刚刚已经确认，本页的修改没有保存');
+      }
+    },
+  });
 
   const patch = (key: string, p: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...p } : r)));
@@ -908,6 +940,23 @@ const ConfirmPage: React.FC = () => {
 
   // 标签与返回条显示页面自己的标题（audit UI-059）
   usePageTitle(appendId ? '追加型号' : '确认询盘型号');
+  // 互转立即生效；页面上没保存的行保留，只改两组图片，转走的铭牌解除和行的对应
+  const { plateMenu, toAttachment } = useAttachmentKind(
+    inquiryId,
+    (f, nameplate) => {
+      const moved = { ...f, aiNameplate: false, inquiryItemId: 0 };
+      if (!nameplate) setRows((prev) => movePlate(prev, f.id));
+      setDraft((d) => {
+        if (!d) return d;
+        const attachments = d.attachments.filter((a) => a.id !== f.id);
+        const nameplates = (d.nameplates ?? []).filter((a) => a.id !== f.id);
+        return nameplate
+          ? { ...d, attachments, nameplates: [...nameplates, moved] }
+          : { ...d, attachments: [...attachments, moved], nameplates };
+      });
+    },
+    preview.open,
+  );
 
   // 已经不能确认的询盘（别人刚确认过等）回到详情页。跳转放在 effect 里：渲染期间跳转会触发标签页的地址监听，
   // 在本页渲染中更新标签条，React 报「Cannot update a component while rendering a different component」
@@ -971,7 +1020,7 @@ const ConfirmPage: React.FC = () => {
       },
     });
   return (
-    <div>
+    <div ref={box}>
       <PageHeader
         title={
           appendId
@@ -1029,6 +1078,10 @@ const ConfirmPage: React.FC = () => {
           </>
         }
       />
+      <AutoConfirmNotice
+        at={appendId ? null : draft.autoConfirmAt}
+        block={draft.autoConfirmBlock}
+      />
       {plates.length > 0 && (
         <Card style={{ padding: 16, marginBottom: 16 }}>
           <div
@@ -1055,15 +1108,25 @@ const ConfirmPage: React.FC = () => {
               const owner = owners.get(f.id);
               return (
                 <div key={f.id} style={{ display: 'grid', gap: 8, width: 180 }}>
-                  <FileTile
-                    file={f}
-                    endpoint={endpointOf(f)}
-                    width={180}
+                  <TileMenu
+                    menu={{
+                      items: [{ key: 'attachment', label: '转为询盘附件' }],
+                      onClick: () => toAttachment(f),
+                    }}
                     height={120}
-                    showName={false}
-                    active={!owner}
-                    onOpen={() => openPlate(plates, f)}
-                  />
+                    label={`${f.fileName} 的操作`}
+                  >
+                    <FileTile
+                      file={f}
+                      endpoint={endpointOf(f)}
+                      width={180}
+                      height={120}
+                      showName={false}
+                      active={!owner}
+                      badge={f.aiNameplate ? 'AI 识别' : undefined}
+                      onOpen={() => openPlate(plates, f)}
+                    />
+                  </TileMenu>
                   <Select
                     size="small"
                     style={{ width: 180 }}
@@ -1352,21 +1415,27 @@ const ConfirmPage: React.FC = () => {
                   }}
                 >
                   {draft.attachments.map((a, i) => (
-                    <FileTile
+                    <TileMenu
                       key={a.id}
-                      file={a}
-                      endpoint={endpointOf(a)}
-                      width={88}
+                      menu={plateMenu(a, plates.length)}
                       height={66}
-                      onOpen={() =>
-                        preview.open(
-                          draft.attachments,
-                          i,
-                          endpointOf,
-                          () => '询盘附件',
-                        )
-                      }
-                    />
+                      label={`${a.fileName} 的操作`}
+                    >
+                      <FileTile
+                        file={a}
+                        endpoint={endpointOf(a)}
+                        width={88}
+                        height={66}
+                        onOpen={() =>
+                          preview.open(
+                            draft.attachments,
+                            i,
+                            endpointOf,
+                            () => '询盘附件',
+                          )
+                        }
+                      />
+                    </TileMenu>
                   ))}
                 </div>
               )}

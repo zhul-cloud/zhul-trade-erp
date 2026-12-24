@@ -74,6 +74,45 @@ public class SourcingNotices {
                 .to(inquiry.getOwnerId()));
     }
 
+    /** 询盘到时由系统自动确认：通知询盘负责人 */
+    public void autoConfirmed(CustomerInquiryDO inquiry) {
+        notifier.send(Notice.of(NotificationNode.INQUIRY_AUTO_CONFIRMED, inquiry.getInquiryCode(), INQUIRY + inquiry.getId())
+                .merge(inquiry.getId())
+                .content("共 " + inquiry.getTotalItemCount() + " 个型号，生成 " + inquiry.getTotalOrderCount() + " 个询价任务")
+                .urgent(isUrgent(inquiry.getUrgent()))
+                .to(inquiry.getOwnerId()));
+    }
+
+    /** 到时没确认、又不满足自动确认的条件：给询盘负责人发待办，写明原因 */
+    public void unconfirmed(CustomerInquiryDO inquiry, String reason) {
+        notifier.send(Notice.of(NotificationNode.INQUIRY_UNCONFIRMED, inquiry.getInquiryCode(), INQUIRY + inquiry.getId() + "/confirm")
+                .merge(inquiry.getId())
+                .ids(List.of(inquiry.getId()))
+                .content(reason)
+                .urgent(isUrgent(inquiry.getUrgent()))
+                .to(inquiry.getOwnerId()));
+    }
+
+    /** 采购给型号上传了实物图：通知询盘负责人，同一询盘合并成一条，数量为型号数；自己上传的不通知自己 */
+    public void photosUploaded(CustomerInquiryDO inquiry, InquiryItemDO item) {
+        notifier.send(Notice.of(NotificationNode.SOURCING_PHOTO, inquiry.getInquiryCode(), INQUIRY + inquiry.getId())
+                .merge(inquiry.getId())
+                .ids(List.of(item.getId()))
+                .content(item.getConfirmedModel())
+                .urgent(isUrgent(inquiry.getUrgent()))
+                .to(inquiry.getOwnerId()));
+    }
+
+    /** 已报给客户的型号采购成本价变了：通知询盘负责人，同一询盘合并成一条；本人改的不通知自己 */
+    public void costChanged(CustomerInquiryDO inquiry, List<Long> itemIds, String content) {
+        notifier.send(Notice.of(NotificationNode.SOURCING_COST_CHANGED, inquiry.getInquiryCode(), INQUIRY + inquiry.getId())
+                .merge(inquiry.getId())
+                .ids(itemIds)
+                .content(content)
+                .urgent(isUrgent(inquiry.getUrgent()))
+                .to(inquiry.getOwnerId()));
+    }
+
     private static String taskName(SourcingTaskDO t) {
         return (t.getBrand() == null ? "" : t.getBrand()) + "·" + (t.getCategory() == null ? "" : t.getCategory());
     }

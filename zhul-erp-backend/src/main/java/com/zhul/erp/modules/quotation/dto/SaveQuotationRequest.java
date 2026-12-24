@@ -36,6 +36,8 @@ public class SaveQuotationRequest {
     public static class Item {
         @NotNull(message = "型号行缺少 ID")
         private Long id;
+        /** 取用新成本价：型号当前采购成本价对应的回价 ID；为空或与原来相同表示不变 */
+        private Long costQuoteId;
         @Size(max = 300, message = "描述不能超过 300 字")
         private String description;
         @Size(max = 300, message = "英文描述不能超过 300 字")

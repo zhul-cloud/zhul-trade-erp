@@ -1,5 +1,5 @@
 import { File as FileIcon, Image, Mic, Reply, Shapes } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
 import { dayText, FROM_US, TYPE_NAMES, TYPE_TEXT } from './service';
 
@@ -8,6 +8,60 @@ const TYPE_ICONS: Record<number, React.ReactNode> = {
   3: <FileIcon size={16} />,
   4: <Mic size={16} />,
   5: <Shapes size={16} />,
+};
+
+/** 引用的上一条消息：默认一行，太长时省略；悬停或点开看全文 */
+const Quote: React.FC<{ text: string }> = ({ text }) => {
+  const { palette } = useAppTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      title={open ? undefined : text}
+      aria-expanded={open}
+      onClick={(e) => {
+        // 不带动气泡的「翻到这张原图」
+        e.stopPropagation();
+        setOpen((v) => !v);
+      }}
+      style={{
+        display: 'flex',
+        alignItems: open ? 'flex-start' : 'center',
+        gap: 6,
+        width: '100%',
+        marginBottom: 6,
+        padding: '4px 10px',
+        border: 0,
+        borderRadius: 6,
+        background: palette.card,
+        font: 'inherit',
+        fontSize: 12,
+        textAlign: 'left',
+        color: palette.sub,
+        cursor: 'pointer',
+      }}
+    >
+      <Reply
+        size={12}
+        style={{ flex: 'none', marginTop: open ? 4 : undefined }}
+        aria-label="引用"
+      />
+      <span
+        style={
+          open
+            ? { minWidth: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
+            : {
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }
+        }
+      >
+        {text}
+      </span>
+    </button>
+  );
 };
 
 /** 一条聊天：客户在左、我们在右；内容一律按纯文字显示 */
@@ -60,33 +114,7 @@ export const Bubble: React.FC<{
         }}
       >
         <span className="zhul-sr-only">{ours ? '我们：' : '客户：'}</span>
-        {quote && (
-          <div
-            title={quote}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              marginBottom: 6,
-              padding: '4px 10px',
-              borderRadius: 6,
-              background: palette.card,
-              fontSize: 12,
-              color: palette.sub,
-            }}
-          >
-            <Reply size={12} style={{ flex: 'none' }} aria-label="引用" />
-            <span
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {quote}
-            </span>
-          </div>
-        )}
+        {quote && <Quote text={quote} />}
         {type !== TYPE_TEXT && (
           <div
             style={{

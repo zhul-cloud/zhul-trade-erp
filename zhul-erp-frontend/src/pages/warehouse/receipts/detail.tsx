@@ -278,6 +278,7 @@ const ReceiptDetailPage: React.FC = () => {
               label: '验收照片',
               ownerType: 'RECEIPT',
               files: d.attachments,
+              max: d.attachmentLimit,
               editable,
               onAttach: (ids) => receiptApi.attach(r.id, ids),
               onRemove: (fid) => receiptApi.removeAttachment(r.id, fid),

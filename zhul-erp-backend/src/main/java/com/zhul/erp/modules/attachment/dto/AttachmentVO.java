@@ -19,5 +19,7 @@ public class AttachmentVO {
     /** 标注的型号（供方发货、验收入库、不良品、打包发货的附件有） */
     private List<ModelTagVO> models;
     private String uploadedByName;
+    /** 当前用户自己上传的 */
+    private Boolean mine;
     private LocalDateTime createTime;
 }

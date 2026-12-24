@@ -283,7 +283,7 @@ def normalize_model(model: str) -> str:
 
 
 def merge(batch_results):
-    """batch_results 为 [(groups, labels)]：按确认型号合并去重，数量相加并注明位置（spec「同一型号出现在多处」）"""
+    """batch_results 为 [(groups, labels)]：按确认型号合并去重，数量相加并注明位置，铭牌图片编号并在一起（spec「同一型号出现在多处」）"""
     merged, order, group_meta = {}, [], {}
     for groups, labels in batch_results:
         for g in groups:
@@ -304,6 +304,9 @@ def merge(batch_results):
                     continue
                 entry = merged[key]
                 entry["_where"].append(where)
+                plates = [n for n in item.get("nameplates") or [] if n not in (entry.get("nameplates") or [])]
+                if plates:
+                    entry["nameplates"] = (entry.get("nameplates") or []) + plates
                 if (entry.get("unit") or "").strip().lower() == (item.get("unit") or "").strip().lower():
                     entry["quantity"] = int(entry.get("quantity") or 0) + int(item.get("quantity") or 0)
                     entry["_qty"].append(item.get("quantity", 0))

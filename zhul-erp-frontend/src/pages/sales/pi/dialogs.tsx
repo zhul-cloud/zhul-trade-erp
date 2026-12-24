@@ -32,7 +32,6 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BankAccountLabel from '@/components/BankAccountLabel';
 import { Dropzone, limitFiles } from '@/components/Dropzone';
-import { EmptyState, ErrorState } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { HelpTip } from '@/components/ListLayout';
@@ -54,7 +53,6 @@ import { CHANNEL, KIND, PartyAddress, Pill } from '../components';
 import {
   type BankOption,
   bankOptionsApi,
-  type CandidateQuotation,
   type Party,
   type PartyOption,
   type Pi,
@@ -1764,150 +1762,6 @@ export const ReasonModal: React.FC<{
         onChange={(e) => setReason(e.target.value)}
         aria-label="原因"
       />
-    </Modal>
-  );
-};
-
-// ---------------------------------------------------------------- 追加型号
-
-export const AddItemsModal: React.FC<{
-  pi?: Pi;
-  open: boolean;
-  onClose: () => void;
-  onAdded: (pi: Pi) => void;
-}> = ({ pi, open, onClose, onAdded }) => {
-  const { message } = App.useApp();
-  const { palette } = useAppTheme();
-  const [quotations, setQuotations] = useState<CandidateQuotation[]>();
-  /** 取失败就地说明加重试，不当作「没有可添加的报价单」（UI-139 第 6 批复审 C6） */
-  const [error, setError] = useState<string>();
-  const [retry, setRetry] = useState(0);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
-  const [busy, setBusy] = useState(false);
-
-  // retry 只用来触发重新取数
-  useEffect(() => {
-    if (!open || !pi) return undefined;
-    const { live, cancel } = liveRequests();
-    setPicked(new Set());
-    setQuotations(undefined);
-    setError(undefined);
-    live(piApi.candidateQuotations(pi.customerId))
-      .then((list) =>
-        setQuotations(list.filter((q) => q.currencyCode === pi.currencyCode)),
-      )
-      .catch((e) => setError(readBizError(e).message));
-    return cancel;
-  }, [open, pi, retry]);
-
-  const present = new Set(pi?.version.items.map((i) => i.quotationItemId));
-
-  const add = async () => {
-    if (!pi) return;
-    setBusy(true);
-    try {
-      onAdded(await piApi.addItems(pi.id, [...picked]));
-      message.success(`已添加 ${picked.size} 个型号`);
-    } catch (e) {
-      message.error(readBizError(e).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      open={open}
-      onCancel={onClose}
-      width={760}
-      title="从报价单添加型号"
-      footer={[
-        <Button key="cancel" onClick={onClose}>
-          取消
-        </Button>,
-        <Button
-          key="ok"
-          type="primary"
-          loading={busy}
-          disabled={picked.size === 0}
-          onClick={add}
-        >
-          添加 {picked.size || ''} 个型号
-        </Button>,
-      ]}
-    >
-      <div style={{ fontSize: 13, color: palette.sub, marginBottom: 12 }}>
-        只列出同一客户、币种为 {pi?.currencyCode}{' '}
-        的已发送、部分成交和已成交报价单。
-      </div>
-      {error ? (
-        <ErrorState
-          compact
-          message={`报价单没能加载：${error}`}
-          onRetry={() => setRetry((n) => n + 1)}
-        />
-      ) : !quotations ? (
-        <Skeleton active paragraph={{ rows: 6 }} />
-      ) : quotations.length === 0 ? (
-        <EmptyState compact title="没有可添加的报价单" />
-      ) : (
-        <div
-          style={{ display: 'grid', gap: 12, maxHeight: 480, overflow: 'auto' }}
-        >
-          {quotations.map((q) => (
-            <div key={q.quotationId}>
-              <b style={{ color: palette.ink }}>{q.quotationNo}</b>
-              <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
-                {q.items.map((i) => {
-                  const inThis = present.has(i.quotationItemId);
-                  return (
-                    <Checkbox
-                      key={i.quotationItemId}
-                      disabled={inThis}
-                      checked={inThis || picked.has(i.quotationItemId)}
-                      onChange={(e) => {
-                        const next = new Set(picked);
-                        if (e.target.checked) next.add(i.quotationItemId);
-                        else next.delete(i.quotationItemId);
-                        setPicked(next);
-                      }}
-                    >
-                      <span style={{ fontWeight: 600 }}>{i.model}</span>
-                      <span
-                        style={{ color: palette.mute, marginLeft: 8, ...num }}
-                      >
-                        {i.quantity} ×{' '}
-                        {formatAmount(i.unitPrice, q.currencyCode)}
-                      </span>
-                      {inThis && (
-                        <span
-                          style={{
-                            marginLeft: 8,
-                            fontSize: 12,
-                            color: palette.mute,
-                          }}
-                        >
-                          已在这张 PI 中
-                        </span>
-                      )}
-                      {!inThis && i.won && (
-                        <span style={{ marginLeft: 8 }}>
-                          <Pill tone="green">已成交</Pill>
-                        </span>
-                      )}
-                      {!inThis && i.inPiNo && (
-                        <span style={{ marginLeft: 8 }}>
-                          <Pill tone="orange">已在 {i.inPiNo} 中</Pill>
-                        </span>
-                      )}
-                    </Checkbox>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </Modal>
   );
 };

@@ -51,6 +51,8 @@ public class InquiryItemVO {
     private String noStockNote;
     /** 内部无货原因名称；没有填原因时为空串 */
     private String noStockReasonName;
+    /** 采购上传的型号实物图；不需要「查看货源信息」权限 */
+    private java.util.List<com.zhul.erp.modules.attachment.dto.AttachmentVO> photos;
     /** 已报给客户：出现在已发送（及之后成交 / 未成交）的报价单中 */
     private Boolean quoted;
 }

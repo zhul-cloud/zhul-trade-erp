@@ -8,7 +8,6 @@ import {
   Space,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Info } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
@@ -17,16 +16,19 @@ import { readBizError } from '@/pages/sales/service';
 import { AttachmentWall } from '@/pages/warehouse/components';
 import type { Attachment } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
-import { choiceCard } from '@/theme/selection';
 import { useDictTexts } from '@/utils/dict';
 import { formatAmount, formatRate } from '@/utils/format';
 import { ACCEPT_PROOF } from '../payables/components';
 import DuplicateRefundAlert from './DuplicateRefundAlert';
 import RefundAccountSelect from './RefundAccountSelect';
 import {
+  RefundInfoError,
+  RefundMethodCards,
+  refundMethodDisabled,
+} from './RefundMethodCards';
+import {
   afterSalesOptions,
   DICT_REFUND_REASON,
-  REFUND_METHODS,
   REFUND_PLATFORM,
   REFUND_TO_CREDIT,
   type Refundable,
@@ -66,6 +68,8 @@ const RefundModal: React.FC<{
   const [remark, setRemark] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const [afterSalesId, setAfterSalesId] = useState<number>();
   const [asOptions, setAsOptions] = useState<
     { value: number; label: string }[]
@@ -83,7 +87,6 @@ const RefundModal: React.FC<{
     setMethod(1);
     setRemark('');
     setFiles([]);
-    setInfo(undefined);
     setAfterSalesId(request?.afterSalesId ?? undefined);
     setAsOptions([]);
     if (request) {
@@ -91,20 +94,6 @@ const RefundModal: React.FC<{
       setAmount(Number(request.amount));
     }
     setBankAccountId(undefined);
-    refundApi
-      .refundable(soId)
-      .then((r) => {
-        if (stale) return;
-        setInfo(r);
-        const m = request ? request.method : r.platformOnly ? 1 : 2;
-        setMethod(m);
-        setBankAccountId(
-          m === REFUND_PLATFORM ? r.defaultBankAccountId : undefined,
-        );
-      })
-      .catch((e) => {
-        if (!stale) message.error(readBizError(e).message);
-      });
     if (!request) {
       afterSalesOptions(soId)
         .then((rows) => {
@@ -123,7 +112,38 @@ const RefundModal: React.FC<{
     return () => {
       stale = true;
     };
-  }, [open, soId, message, request]);
+  }, [open, soId, request]);
+
+  // 单独取数：重试时不清掉已经填的内容；retry 只用来触发重新取数
+  useEffect(() => {
+    if (!open || !soId) return undefined;
+    let stale = false;
+    setInfo(undefined);
+    setLoadError(undefined);
+    refundApi
+      .refundable(soId)
+      .then((r) => {
+        if (stale) return;
+        setInfo(r);
+        // 申请之后又登记了平台收款：申请的银行汇款已经不能用，改为原路退回
+        const m =
+          request && !refundMethodDisabled(r, request.method)
+            ? request.method
+            : r.hasPlatformReceipt
+              ? 1
+              : 2;
+        setMethod(m);
+        setBankAccountId(
+          m === REFUND_PLATFORM ? r.defaultBankAccountId : undefined,
+        );
+      })
+      .catch((e) => {
+        if (!stale) setLoadError(readBizError(e).message);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [open, soId, request, retry]);
 
   // 实际退出人民币默认按平均到账汇率折算，手动改过后不再跟着变
   useEffect(() => {
@@ -188,11 +208,16 @@ const RefundModal: React.FC<{
       okText={request ? '执行并生成退款单' : '退款'}
       cancelText="取消"
       confirmLoading={saving}
+      okButtonProps={{ disabled: !info }}
       onOk={submit}
       onCancel={onClose}
       destroyOnHidden
     >
       <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+        <RefundInfoError
+          error={loadError}
+          onRetry={() => setRetry((n) => n + 1)}
+        />
         {request && (
           <Callout icon={null}>
             <b style={{ color: palette.ink }}>
@@ -296,70 +321,21 @@ const RefundModal: React.FC<{
         </div>
         <div>
           {label('去向')}
-          {info?.platformOnly && (
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                alignItems: 'center',
-                padding: '8px 12px',
-                borderRadius: 10,
-                marginBottom: 10,
-                background: palette.orangeSoft,
-                color: palette.orange,
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              <Info size="1em" />
-              这张订单有平台收款，售后退款只能原路退回平台
-            </div>
-          )}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-              gap: 10,
-            }}
-          >
-            {REFUND_METHODS.map((m) => {
-              const disabled = !!info?.platformOnly && m.value !== 1;
-              const on = method === m.value;
-              return (
-                <button
-                  key={m.value}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={disabled}
-                  onClick={() => {
-                    setMethod(m.value);
-                    setBankAccountId(
-                      m.value === REFUND_PLATFORM
-                        ? info?.defaultBankAccountId
-                        : m.value === REFUND_TO_CREDIT
-                          ? undefined
-                          : bankAccountId,
-                    );
-                  }}
-                  style={{
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    cursor: disabled ? 'not-allowed' : 'pointer',
-                    opacity: disabled ? 0.45 : 1,
-                    ...choiceCard(palette, on, { bg: palette.inset }),
-                    color: palette.ink,
-                    font: 'inherit',
-                  }}
-                >
-                  <div style={{ fontWeight: 600 }}>{m.label}</div>
-                  <div style={{ fontSize: 12, color: palette.mute }}>
-                    {disabled ? '平台收款的订单不可用' : METHOD_HINTS[m.value]}
-                  </div>
-                </button>
+          <RefundMethodCards
+            info={info}
+            value={method}
+            hints={METHOD_HINTS}
+            onChange={(m) => {
+              setMethod(m);
+              setBankAccountId(
+                m === REFUND_PLATFORM
+                  ? info?.defaultBankAccountId
+                  : m === REFUND_TO_CREDIT
+                    ? undefined
+                    : bankAccountId,
               );
-            })}
-          </div>
+            }}
+          />
         </div>
         {!toCredit && (
           <RefundAccountSelect
@@ -410,22 +386,28 @@ const RefundModal: React.FC<{
           {errs.error('files')}
         </div>
         {!request && asOptions.length > 0 && (
-          <Select
-            allowClear
-            style={{ width: '100%' }}
-            placeholder="关联售后单（选填）"
-            value={afterSalesId}
-            onChange={setAfterSalesId}
-            options={asOptions}
-            aria-label="关联售后单"
-          />
+          <div>
+            <FieldLabel>关联售后单（选填）</FieldLabel>
+            <Select
+              allowClear
+              style={{ width: '100%' }}
+              placeholder="请选择"
+              value={afterSalesId}
+              onChange={setAfterSalesId}
+              options={asOptions}
+              aria-label="关联售后单"
+            />
+          </div>
         )}
-        <Input
-          placeholder="说明（选填）"
-          maxLength={500}
-          value={remark}
-          onChange={(e) => setRemark(e.target.value)}
-        />
+        <div>
+          <FieldLabel>说明（选填）</FieldLabel>
+          <Input
+            aria-label="说明"
+            maxLength={500}
+            value={remark}
+            onChange={(e) => setRemark(e.target.value)}
+          />
+        </div>
       </Space>
     </Modal>
   );

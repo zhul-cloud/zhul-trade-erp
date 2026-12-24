@@ -63,6 +63,16 @@ public class PiController {
         return Result.ok(service.candidateQuotations(customerId, model));
     }
 
+    @GetMapping("/candidates/quotations/page")
+    @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
+    public Result<PageResult<PiCandidateQuotationVO>> candidateQuotationPage(@RequestParam Long customerId,
+                                                                             @RequestParam String currencyCode,
+                                                                             @RequestParam(required = false) String keyword,
+                                                                             @RequestParam(required = false) Integer page,
+                                                                             @RequestParam(required = false) Integer pageSize) {
+        return Result.ok(service.candidateQuotationPage(customerId, currencyCode, keyword, page, pageSize));
+    }
+
     @GetMapping("/candidates/quotations/{quotationId}")
     @PreAuthorize("@perm.canAccessMenu('/sales/pi')")
     public Result<PiCandidateQuotationVO> candidateQuotation(@PathVariable Long quotationId) {

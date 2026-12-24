@@ -26,6 +26,8 @@ export interface InquiryAttachment {
   kind?: number;
   /** 铭牌图片对应的型号 ID，0 为未对应 */
   inquiryItemId?: number;
+  /** AI 从询盘附件里识别出来、没有人工调整过的铭牌图片 */
+  aiNameplate?: boolean;
 }
 
 /** 询价任务能看到的铭牌图片：任务内型号对应的，以及同一询盘单未对应型号的 */
@@ -36,6 +38,9 @@ export interface TaskNameplates {
 
 export interface CustomerInquiry {
   id: number;
+  /** 到时由系统自动确认的，以及确认时间 */
+  autoConfirmed?: boolean;
+  autoConfirmedAt?: string | null;
   inquiryCode: string;
   /** 历史迁移的询盘单（只读） */
   migrated?: boolean;
@@ -104,6 +109,8 @@ export interface PriceRecord {
   note: string;
   /** 该采购对该型号的推荐报价 */
   recommended?: boolean;
+  /** 报价后补充的记录 */
+  supplement?: boolean;
   /** 是否包邮 */
   freeShipping?: boolean;
   /** 回价附件，有「查看货源信息」权限时才有 */
@@ -148,6 +155,8 @@ export interface InquiryItem {
   noStockNote?: string;
   /** 内部无货原因名称；没有填原因时为空 */
   noStockReasonName?: string;
+  /** 采购上传的实物图，可以发给客户 */
+  photos?: Attachment[];
   /** 已报给客户（出现在已发送及之后的报价单中） */
   quoted?: boolean;
   /** 型号备注（业务员填写，只在系统内显示，openspec item-remark） */
@@ -273,6 +282,10 @@ export interface Draft {
   rows: DraftRow[];
   /** AI 没能解析的部分（大附件分批解析时）；手动录入或没有时为空 */
   unparsed?: UnparsedPart[];
+  /** 到这个时间还没确认就自动确认；没有计划时为空 */
+  autoConfirmAt?: string | null;
+  /** 到时也不会自动确认的原因；可以自动确认时为空 */
+  autoConfirmBlock?: string | null;
 }
 
 /** 未解析的部分：文件名、范围（如「第 15 页」，整个文件时为空）、原因 */
@@ -553,6 +566,8 @@ export interface MyTask {
   returnedByName?: string;
   /** 回价需审核的账号：本人待审核的型号数；没有要做的型号且有待审核时为「审核中」 */
   pendingReviewCount?: number;
+  /** 本人被退回、还要修改重新提交的型号数 */
+  rejectedCount?: number;
   reviewing?: boolean;
 }
 
@@ -627,6 +642,12 @@ export interface MyQuote {
   leadTime: number;
   note: string;
   recommended?: boolean;
+  /** 报价后补充的记录 */
+  supplement?: boolean;
+  /** 能否删除：只有本人补充、还没被报价单取用的可以 */
+  deletable?: boolean;
+  /** 已取用这条回价的报价单编号 */
+  usedByQuotationNo?: string | null;
   noStock: boolean;
   /** 内部无货原因（字典值） */
   noStockReason?: number;
@@ -661,15 +682,24 @@ export interface MyTaskItem {
   searchKeywords: string[];
   quotes: MyQuote[];
   quoteStatus?: number;
+  /** 型号实物图；photoEditable 为能否上传、删除（已回价、询盘没取消） */
+  photos?: Attachment[];
+  photoEditable?: boolean;
   /** 上一轮记录 */
   previous?: PreviousQuote[];
   /** 历史询价摘要：DEAL 最近成交、QUOTE 最近询价，没有时为空 */
   historyKind?: 'DEAL' | 'QUOTE';
   historyPrice?: number;
   historyDate?: string;
-  /** 兼职回价的审核状态：1-待审核、2-已通过、3-被退回 */
   /** 已报给客户（出现在已发送及之后的报价单中），回价只读 */
   locked?: boolean;
+  /** 能否补充新渠道价：已报给客户、还没开 PI */
+  supplementAllowed?: boolean;
+  /** 不能补充的原因，如已开 PI */
+  supplementBlocked?: string;
+  /** 采购成本价由采购负责人手动指定；回价需审核的账号为空 */
+  costManual?: boolean | null;
+  /** 兼职回价的审核状态：1-待审核、2-已通过、3-被退回 */
   reviewStatus?: number;
   reviewNote?: string;
   reviewedByName?: string;
@@ -980,6 +1010,13 @@ export const inquiryApi = {
       query,
     ),
   detail: (id: number) => get<InquiryDetail>(`${INQ}/${id}`),
+  /** 询盘自动确认的小时数，0 为关闭 */
+  autoConfirm: () => get<{ hours: number }>(`${INQ}/auto-confirm`),
+  setAutoConfirm: (hours: number) =>
+    send<{ hours: number }>('PUT', `${INQ}/auto-confirm`, { hours }),
+  /** 正在修改时顺延自动确认，返回新的时间；没有计划时为空 */
+  deferAutoConfirm: (id: number) =>
+    send<string | null>('POST', `${INQ}/${id}/defer-auto-confirm`),
   models: (id: number) => get<InquiryModelLine[]>(`${INQ}/${id}/models`),
   /** 列表「查看」弹窗分页 */
   modelsPage: (id: number, page: number, pageSize: number) =>
@@ -1016,6 +1053,11 @@ export const inquiryApi = {
   linkNameplate: (id: number, attachmentId: number, inquiryItemId: number) =>
     send<void>('PUT', `${INQ}/${id}/nameplates/${attachmentId}`, {
       inquiryItemId,
+    }),
+  /** 询盘附件与铭牌图片互转 */
+  changeKind: (id: number, attachmentId: number, nameplate: boolean) =>
+    send<void>('PUT', `${INQ}/${id}/attachments/${attachmentId}/kind`, {
+      nameplate,
     }),
   startParse: (id: number) =>
     send<CustomerInquiry>('POST', `${INQ}/${id}/start-parse`),
@@ -1235,6 +1277,12 @@ export interface ReviewItem {
   quotes: PriceRecord[];
   /** 同品牌同型号询价记录最低价 */
   historyLowest?: PriceRecord;
+  /** 报价后补充的回价：型号已报给客户 */
+  supplement?: boolean;
+  /** 报价后补充时，型号当前的采购成本价 */
+  currentCost?: number | null;
+  /** 不能通过、只能退回的原因，如已开 PI */
+  approveBlocked?: string | null;
 }
 
 export interface ReviewDetail {
@@ -1247,6 +1295,8 @@ export interface ReviewDetail {
 export interface ReviewApproveItem {
   itemId: number;
   quotedBy: number;
+  /** 审核时看到的全部记录，和后端不一致时拒绝 */
+  quoteIds: number[];
   recommendedQuoteId?: number | null;
   voids: { quoteId: number; reason?: string }[];
 }
@@ -1291,6 +1341,21 @@ export const myTaskApi = {
       archiveStatus: number;
       archiveStatusName?: string;
     }>('PUT', `${MY}/${id}/items/${itemId}/actual-model`, { actualModel }),
+  /** 报价后补充新渠道价：只新增记录，不改原来的回价 */
+  supplement: (id: number, itemId: number, quotes: QuoteEntry[]) =>
+    send<void>('POST', `${MY}/${id}/items/${itemId}/supplements`, { quotes }),
+  removeSupplement: (id: number, itemId: number, quoteId: number) =>
+    send<void>('DELETE', `${MY}/${id}/items/${itemId}/supplements/${quoteId}`),
+  /** 给已回价的型号补传实物图，返回该型号的全部实物图 */
+  addPhotos: (id: number, itemId: number, attachmentIds: number[]) =>
+    send<Attachment[]>('POST', `${MY}/${id}/items/${itemId}/photos`, {
+      attachmentIds,
+    }),
+  removePhoto: (id: number, itemId: number, attachmentId: number) =>
+    send<Attachment[]>(
+      'DELETE',
+      `${MY}/${id}/items/${itemId}/photos/${attachmentId}`,
+    ),
   returnTask: (id: number, reason: number, note?: string, itemIds?: number[]) =>
     send<void>('POST', `${MY}/${id}/return`, { reason, note, itemIds }),
   returnPreview: (id: number) =>

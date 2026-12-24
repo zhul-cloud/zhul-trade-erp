@@ -159,7 +159,11 @@ export const PackDrawer: React.FC<{
     const files = {
       attachmentIds: photos.map((p) => p.id),
       knownAttachmentIds: knownPhotoIds,
-      attachmentModels: attachmentModels(photos, tags),
+      attachmentModels: attachmentModels(
+        photos,
+        tags,
+        obs.flatMap((o) => o.items),
+      ),
     };
     setBusy(true);
     try {

@@ -74,6 +74,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReceiptService {
 
+    /** 验收照片与视频：每个型号 6 个，一张入库单至少可传 20 个（openspec feedback-1223） */
+    private static final int PHOTOS_PER_MODEL = 6;
+    private static final int MIN_PHOTOS = 20;
+
     private final PurchaseReceiptMapper receiptMapper;
     private final com.zhul.erp.modules.warehouse.support.WarehouseNotices notices;
     private final PayableSyncService payables;
@@ -230,6 +234,7 @@ public class ReceiptService {
         vo.setItems(vo.getReceipt().getItems());
         vo.setDiscrepancies(discrepancies.ofReceipt(id));
         vo.setAttachments(attachments.listOf(AttachmentService.RECEIPT, id));
+        vo.setAttachmentLimit(attachmentLimit(itemsOf(List.of(id)).getOrDefault(id, List.of())));
         vo.setDefectAttachments(attachments.listOf(AttachmentService.RECEIPT_DEFECT, id));
         vo.setShipmentAttachments(attachments.listOf(AttachmentService.SHIPMENT, r.getShipmentId()));
         vo.setReversible(r.getStatus() == WarehouseConstants.GR_VALID && reversible(id));
@@ -295,7 +300,11 @@ public class ReceiptService {
             throw new BizException("没有不良品，不能上传不良品照片");
         }
         String type = defect ? AttachmentService.RECEIPT_DEFECT : AttachmentService.RECEIPT;
-        attachments.attach(type, id, ids);
+        if (defect) {
+            attachments.attach(type, id, ids);
+        } else {
+            attachPhotos(id, items, ids);
+        }
         reindex(r, type, items);
         docLogs.add(DocumentType.GR, id, defect ? "上传不良照片" : "上传验收照片", ids.size() + " 个");
         return detail(id);
@@ -392,6 +401,18 @@ public class ReceiptService {
                 new Files(req.getAttachmentIds(), req.getDefectAttachmentIds(), req.getAttachmentModels()), true);
         followupHooks.purchaseChanged(r.getPoId());
         return detail(r.getId());
+    }
+
+    /** 验收照片与视频的上限：型号数 × 6，不足 20 个按 20 个；型号按品牌 + 型号去重，与型号标注一致 */
+    static int attachmentLimit(List<PurchaseReceiptItemDO> items) {
+        long models = items.stream().map(x -> MediaIndexer.key(x.getBrand(), x.getModel())).distinct().count();
+        return (int) Math.max(MIN_PHOTOS, models * PHOTOS_PER_MODEL);
+    }
+
+    private void attachPhotos(Long id, List<PurchaseReceiptItemDO> items, List<Long> ids) {
+        int max = attachmentLimit(items);
+        attachments.attach(AttachmentService.RECEIPT, id, ids, max, "这张入库单最多 " + max + " 个照片和视频（型号数 × "
+                + PHOTOS_PER_MODEL + "，至少 " + MIN_PHOTOS + "）");
     }
 
     /** 验收的照片与视频（验货记录）、不良品照片（到货异常）及每个附件标注的型号 */
@@ -562,7 +583,7 @@ public class ReceiptService {
         if (shoot) {
             shoots.createForReceipt(r, items, soIds);
         }
-        attachments.attach(AttachmentService.RECEIPT, r.getId(), files.attachmentIds());
+        attachPhotos(r.getId(), items, files.attachmentIds());
         List<Long> defectIds = files.defectIds() == null ? List.of() : files.defectIds();
         if (!defectIds.isEmpty() && items.stream().noneMatch(x -> x.getDefectiveQty() > 0)) {
             throw new BizException("没有不良品，不能上传不良品照片");
