@@ -789,7 +789,7 @@ export default [
         component: './finance/fx-settlements/detail',
       },
       {
-        path: '/finance/fx-differences/:id',
+        path: '/finance/fx-settlements/differences/:id',
         hideInMenu: true,
         access: 'financeFxSettlements',
         component: './finance/fx-differences/detail',

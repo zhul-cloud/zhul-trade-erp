@@ -432,21 +432,36 @@ const CostAdjustmentsPage: React.FC = () => {
           setFilters({ range: defaultRange() });
           setPage(1);
         }}
-        moreCount={filters.month ? 1 : 0}
+        moreCount={(filters.month ? 1 : 0) + (filters.reason != null ? 1 : 0)}
         more={
-          <FilterField label="所属月份" htmlFor="ca-month">
-            <Form.Item name="month" noStyle>
-              <DatePicker
-                id="ca-month"
-                picker="month"
-                placeholder="全部月份"
-                style={{ width: '100%' }}
-                onChange={(m: Dayjs | null) => {
-                  if (m) form.setFieldsValue({ range: monthRange(m) });
-                }}
-              />
-            </Form.Item>
-          </FilterField>
+          <>
+            <FilterField label="触发原因">
+              <Form.Item name="reason" noStyle>
+                <Select
+                  allowClear
+                  placeholder="全部"
+                  aria-label="触发原因"
+                  options={CA_REASONS.map((r) => ({
+                    value: r.value,
+                    label: r.label,
+                  }))}
+                />
+              </Form.Item>
+            </FilterField>
+            <FilterField label="所属月份" htmlFor="ca-month">
+              <Form.Item name="month" noStyle>
+                <DatePicker
+                  id="ca-month"
+                  picker="month"
+                  placeholder="全部月份"
+                  style={{ width: '100%' }}
+                  onChange={(m: Dayjs | null) => {
+                    if (m) form.setFieldsValue({ range: monthRange(m) });
+                  }}
+                />
+              </Form.Item>
+            </FilterField>
+          </>
         }
       >
         <FilterField label="关键词" span={2} help={HELP.keyword}>
@@ -479,19 +494,6 @@ const CostAdjustmentsPage: React.FC = () => {
               presets={RANGE_PRESETS}
               // 改了日期范围就不再按所属月份查（两者互斥）
               onChange={() => form.setFieldsValue({ month: undefined })}
-            />
-          </Form.Item>
-        </FilterField>
-        <FilterField label="触发原因">
-          <Form.Item name="reason" noStyle>
-            <Select
-              allowClear
-              placeholder="全部"
-              aria-label="触发原因"
-              options={CA_REASONS.map((r) => ({
-                value: r.value,
-                label: r.label,
-              }))}
             />
           </Form.Item>
         </FilterField>
