@@ -7,6 +7,7 @@ import com.zhul.erp.common.result.ResultCode;
 import com.zhul.erp.common.utils.AesUtils;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.framework.tenant.TenantScope;
+import com.zhul.erp.modules.finance.support.ConfirmLimits;
 import com.zhul.erp.modules.masterdata.customerprofile.support.CustomerGradeSettings;
 import com.zhul.erp.modules.system.dto.AppearanceVO;
 import com.zhul.erp.modules.system.dto.ConfigVO;
@@ -112,6 +113,7 @@ public class ConfigServiceImpl implements ConfigService {
             throw new BizException("配置键已存在");
         }
         validateValueByType(req.getConfigType(), req.getConfigValue());
+        requireLimit(req.getConfigKey(), req.getConfigValue());
         // 新建同名的经营等级参数会被优先读取（租户行优先），同样要校验
         String gradeError = CustomerGradeSettings.check(req.getConfigKey(), req.getConfigValue());
         if (gradeError != null) {
@@ -153,6 +155,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (!(appearance && !StringUtils.hasText(value))) {
             validateValueByType(config.getConfigType(), value);
         }
+        requireLimit(config.getConfigKey(), value);
         // 客户经营等级的分界、权重：格式和顺序不对时拒绝保存，免得把客户分级算错
         String gradeError = CustomerGradeSettings.check(config.getConfigKey(), value);
         if (gradeError != null) {
@@ -188,6 +191,14 @@ public class ConfigServiceImpl implements ConfigService {
 
         config.setConfigValue(storedValue);
         sysConfigMapper.updateById(config);
+    }
+
+    /** 汇率偏离与成本调整的确认上限须大于 0 */
+    private static void requireLimit(String key, String value) {
+        String error = ConfirmLimits.check(key, value);
+        if (error != null) {
+            throw new BizException(error);
+        }
     }
 
     private void validateValueByType(String type, String value) {

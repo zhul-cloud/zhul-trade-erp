@@ -789,6 +789,12 @@ export default [
         component: './finance/fx-settlements/detail',
       },
       {
+        path: '/finance/fx-differences/:id',
+        hideInMenu: true,
+        access: 'financeFxSettlements',
+        component: './finance/fx-differences/detail',
+      },
+      {
         path: '/finance/fund-balances',
         name: 'fundBalances',
         icon: 'wallet',

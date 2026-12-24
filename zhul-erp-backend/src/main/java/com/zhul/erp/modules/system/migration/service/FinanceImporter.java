@@ -107,6 +107,8 @@ public class FinanceImporter {
         d.setNetAmount(money(rc, "netAmount"));
         d.setNetAmountCny(money(rc, "netAmountCny"));
         d.setRateSource(settled ? 2 : 1);
+        // 迁移的外币收款单按旧口径：汇率保持原值（spec finance/fx-difference「启用时的切换」）
+        d.setFxLegacy("CNY".equals(d.getCurrencyCode()) ? 0 : 1);
         // 切换日之前的到账一律视为已结汇（旧系统没记的结汇已在线下完成），不参与之后结汇的先进先出
         d.setSettledAmount(d.getNetAmount());
         d.setSettleStatus(SalesConstants.SETTLE_DONE);

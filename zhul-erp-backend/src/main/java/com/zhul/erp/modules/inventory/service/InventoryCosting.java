@@ -1,11 +1,14 @@
 package com.zhul.erp.modules.inventory.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.entity.PayableDO;
 import com.zhul.erp.modules.finance.repository.PayableMapper;
 import com.zhul.erp.modules.finance.service.OrderCostService;
+import com.zhul.erp.modules.finance.support.ConfirmLimits;
 import com.zhul.erp.modules.finance.support.FxRates;
 import com.zhul.erp.modules.finance.support.OrderCostCalc;
 import com.zhul.erp.modules.inventory.constants.InvConstants;
@@ -47,6 +50,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -55,6 +59,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -65,7 +70,10 @@ import java.util.stream.Collectors;
  *       各项 HALF_UP 6 位。</li>
  *   <li>重算后单位成本有变化的批次，按在库、已出运、其他出库拆分，数量 × 单位成本差（各项 HALF_UP 2 位）记一张成本调整单；
  *       在库部分同时记「成本调整」流水（数量 0）。同样的单据状态再算一次不会再生成调整（只比较数值）。</li>
+ *   <li>达到金额或比例上限的调整单为「待确认」（openspec fx-difference-confirm D8）：只写单据与明细，不改批次、不记流水，
+ *       批次用 pending_adjust_id 指向它；之后再重算时更新这张单，没有差异时取消；确认时按当时的单据与库存重算后生效。</li>
  * </ul>
+ * 加锁顺序：批次（ID 升序）→ 调整单，重算与确认一致。
  * 只处理采购入库批次（含期初生成的采购批次）；退货入库、系统外入库批次入库后不随采购订单调整。
  */
 @Slf4j
@@ -94,6 +102,7 @@ public class InventoryCosting {
     private final InventoryPosting posting;
     private final DocumentNumberService numbers;
     private final DocLogs docLogs;
+    private final ConfirmLimits limits;
 
     /** 单位成本四项（人民币，6 位） */
     public record Cost(BigDecimal goods, BigDecimal invoice, BigDecimal fee, BigDecimal claim) {
@@ -285,7 +294,7 @@ public class InventoryCosting {
         return recost(poIds, trigger);
     }
 
-    /** 重算采购订单下的批次；有变化时生成一张成本调整单并返回，没有变化返回 null */
+    /** 重算采购订单下的批次；有变化时生成一张成本调整单并返回（可能是待确认的），没有新生成的返回 null */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public InvCostAdjustDO recost(Collection<Long> poIds, Trigger trigger) {
         return recostBatches(batchesOfOrders(poIds), trigger);
@@ -293,34 +302,19 @@ public class InventoryCosting {
 
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public InvCostAdjustDO recostBatches(List<InvBatchDO> batches, Trigger trigger) {
-        Map<Long, Cost> fresh = compute(batches);
-        List<InvCostAdjustItemDO> items = new ArrayList<>();
-        List<CostMove> stockMoves = new ArrayList<>();
-        List<InvBatchDO> changed = new ArrayList<>();
-        for (InvBatchDO b : batches) {
-            Cost now = fresh.get(b.getId());
-            Cost old = Cost.of(b);
-            if (now == null || now.sameAs(old)) {
-                continue;
-            }
-            Cost diff = now.minus(old);
-            List<InvCostAdjustItemDO> mine = new ArrayList<>();
-            for (Part p : parts(b.getId())) {
-                InvCostAdjustItemDO i = item(b, p, old, now, diff);
-                mine.add(i);
-            }
-            set(b, now);
-            batchMapper.updateById(b);
-            if (mine.isEmpty()) {
-                // 批次已没有任何数量（如入库已冲销）：只更新单位成本，不影响金额
-                continue;
-            }
-            changed.add(b);
-            items.addAll(mine);
-        }
-        if (items.isEmpty()) {
+        if (batches.isEmpty()) {
             return null;
         }
+        List<InvBatchDO> locked = lockWithPending(batches.stream().map(InvBatchDO::getId).toList());
+        // 已在待确认单里的批次：更新那张单，不另生成
+        pendingIds(locked).forEach(id -> refresh(lockAdjust(id), of(locked, id)));
+        Set<Long> wanted = batches.stream().map(InvBatchDO::getId).collect(Collectors.toSet());
+        List<Change> changes = changes(locked.stream()
+                .filter(b -> b.getPendingAdjustId() == null && wanted.contains(b.getId())).toList());
+        if (changes.isEmpty()) {
+            return null;
+        }
+        List<InvCostAdjustItemDO> items = items(changes);
         LocalDate today = LocalDate.now();
         InvCostAdjustDO a = new InvCostAdjustDO();
         a.setTenantId(PiStore.tenantId());
@@ -331,34 +325,278 @@ public class InventoryCosting {
         a.setSourceDocType(Objects.requireNonNullElse(trigger.docType(), ""));
         a.setSourceDocId(trigger.docId());
         a.setSourceDocNo(Objects.requireNonNullElse(trigger.docNo(), ""));
-        a.setBatchCount(changed.size());
-        a.setFirstModel(model(changed.get(0).getProductId()));
         a.setCurrencyCode("CNY");
-        a.setStockAmount(sum(items, InvConstants.PART_STOCK));
-        a.setCogsAmount(sum(items, InvConstants.PART_SHIPPED));
-        a.setOtherAmount(sum(items, InvConstants.PART_OTHER));
         a.setRemark("");
+        a.setConfirmNote("");
+        a.setConfirmedByName("");
+        amounts(a, changes, items);
+        a.setConfirmReason(trigger.reason() == InvConstants.CA_UPGRADE ? "" : confirmReason(a));
+        boolean pending = !a.getConfirmReason().isEmpty();
+        a.setStatus(pending ? InvConstants.ADJUST_PENDING : InvConstants.ADJUST_EFFECTIVE);
         adjustMapper.insert(a);
+        insertItems(a, items);
+        if (pending) {
+            link(changes.stream().map(c -> c.batch().getId()).toList(), a.getId());
+        } else {
+            effect(a, changes);
+        }
+        String reason = InvConstants.CA_REASON_NAMES.getOrDefault(trigger.reason(), "");
+        docLogs.addBySystem(DocumentType.CA, a.getId(), "生成", reason
+                + (a.getSourceDocNo().isEmpty() ? "" : " " + a.getSourceDocNo()) + "，" + changes.size() + " 个批次，" + amountText(a)
+                + (pending ? "；" + a.getConfirmReason() + "，确认后才生效" : ""));
+        log.info("生成成本调整单，adjustNo={}, reason={}, batches={}, pending={}", a.getAdjustNo(), reason, changes.size(), pending);
+        return a;
+    }
+
+    /**
+     * 确认待确认的调整单：先按当时的单据与库存重算，和页面显示的（shown 为三部分金额：在库、销售成本、其他出库）相同才生效；
+     * 不同时只更新单据，返回 false，由用户看过最新数字再确认。重算后没有差异的自动取消，同样返回 false。
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public boolean confirm(Long id, List<BigDecimal> shown, Long operator, String operatorName, String note) {
+        List<InvBatchDO> batches = of(lockWithPending(batchMapper.selectList(new LambdaQueryWrapper<InvBatchDO>()
+                .select(InvBatchDO::getId)
+                .eq(InvBatchDO::getTenantId, PiStore.tenantId())
+                .eq(InvBatchDO::getPendingAdjustId, id)).stream().map(InvBatchDO::getId).toList()), id);
+        InvCostAdjustDO a = lockAdjust(id);
+        if (a.getStatus() == InvConstants.ADJUST_EFFECTIVE) {
+            throw new BizException("这张成本调整单已生效");
+        }
+        if (a.getStatus() == InvConstants.ADJUST_CANCELLED) {
+            throw new BizException("这张成本调整单已取消");
+        }
+        List<Change> changes = refresh(a, batches);
+        if (changes == null || shown.get(0).compareTo(a.getStockAmount()) != 0 || shown.get(1).compareTo(a.getCogsAmount()) != 0
+                || shown.get(2).compareTo(a.getOtherAmount()) != 0) {
+            return false;
+        }
+        LocalDate today = LocalDate.now();
+        a.setAdjustDate(today);
+        a.setPeriodMonth(InventoryPeriods.month(today));
+        a.setStatus(InvConstants.ADJUST_EFFECTIVE);
+        a.setConfirmNote(note);
+        a.setConfirmedBy(operator);
+        a.setConfirmedByName(operatorName);
+        a.setConfirmedAt(LocalDateTime.now());
+        adjustMapper.updateById(a);
+        link(batches.stream().map(InvBatchDO::getId).toList(), null);
+        effect(a, changes);
+        docLogs.add(DocumentType.CA, id, "确认", amountText(a) + (note.isEmpty() ? "" : "，" + note));
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 计算、待确认单的更新与生效
+
+    /** 一个批次的变化：新单位成本与按去向拆分的明细（还没有调整单 ID） */
+    private record Change(InvBatchDO batch, Cost now, List<InvCostAdjustItemDO> items) {
+    }
+
+    /** 单位成本有变化的批次；已没有任何数量的批次（如入库已冲销）直接更新单位成本，不影响金额，不在结果里 */
+    private List<Change> changes(List<InvBatchDO> batches) {
+        Map<Long, Cost> fresh = compute(batches);
+        List<Change> out = new ArrayList<>();
+        for (InvBatchDO b : batches) {
+            Cost now = fresh.get(b.getId());
+            Cost old = Cost.of(b);
+            if (now == null || now.sameAs(old)) {
+                continue;
+            }
+            Cost diff = now.minus(old);
+            List<InvCostAdjustItemDO> mine = parts(b.getId()).stream().map(p -> item(b, p, old, now, diff)).toList();
+            if (mine.isEmpty()) {
+                set(b, now);
+                batchMapper.updateById(b);
+            } else {
+                out.add(new Change(b, now, mine));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 按现在的单据与库存更新待确认单：没有差异时取消；数字有变化时换掉明细并记日志。
+     * 返回这次的变化；更新过内容或取消时返回 null（确认时须让用户先看最新数字）。
+     */
+    private List<Change> refresh(InvCostAdjustDO a, List<InvBatchDO> batches) {
+        List<Change> changes = changes(batches);
+        if (changes.isEmpty()) {
+            a.setStatus(InvConstants.ADJUST_CANCELLED);
+            adjustMapper.updateById(a);
+            link(batches.stream().map(InvBatchDO::getId).toList(), null);
+            docLogs.addBySystem(DocumentType.CA, a.getId(), "取消", "来源单据变化后批次成本没有差异，自动取消");
+            return null;
+        }
+        List<InvCostAdjustItemDO> items = items(changes);
+        List<InvCostAdjustItemDO> before = adjustItemMapper.selectList(new LambdaQueryWrapper<InvCostAdjustItemDO>()
+                .eq(InvCostAdjustItemDO::getTenantId, PiStore.tenantId())
+                .eq(InvCostAdjustItemDO::getAdjustId, a.getId())
+                .isNull(InvCostAdjustItemDO::getDeletedAt));
+        if (keys(before).equals(keys(items))) {
+            // 生效时按已存的明细记流水
+            Map<String, Long> ids = before.stream().collect(Collectors.toMap(InventoryCosting::key, InvCostAdjustItemDO::getId, (x, y) -> x));
+            items.forEach(i -> i.setId(ids.get(key(i))));
+            return changes;
+        }
+        adjustItemMapper.update(null, new LambdaUpdateWrapper<InvCostAdjustItemDO>()
+                .eq(InvCostAdjustItemDO::getTenantId, PiStore.tenantId())
+                .eq(InvCostAdjustItemDO::getAdjustId, a.getId())
+                .isNull(InvCostAdjustItemDO::getDeletedAt)
+                .set(InvCostAdjustItemDO::getDeletedAt, LocalDateTime.now()));
+        insertItems(a, items);
+        String old = amountText(a);
+        amounts(a, changes, items);
+        String reason = confirmReason(a);
+        if (!reason.isEmpty()) {
+            a.setConfirmReason(reason);
+        }
+        adjustMapper.updateById(a);
+        Set<Long> still = changes.stream().map(c -> c.batch().getId()).collect(Collectors.toSet());
+        link(batches.stream().map(InvBatchDO::getId).filter(x -> !still.contains(x)).toList(), null);
+        docLogs.addBySystem(DocumentType.CA, a.getId(), "更新", "来源单据或库存变化，" + old + " → " + amountText(a));
+        return null;
+    }
+
+    /** 生效：更新批次单位成本，在库部分记「成本调整」流水 */
+    private void effect(InvCostAdjustDO a, List<Change> changes) {
         Doc doc = Doc.of(InvConstants.BIZ_COST_ADJUST, "CA", a.getId(), a.getAdjustNo())
-                .label(InvConstants.CA_REASON_NAMES.getOrDefault(trigger.reason(), ""));
-        Map<Long, InvBatchDO> byId = changed.stream().collect(Collectors.toMap(InvBatchDO::getId, Function.identity()));
+                .label(InvConstants.CA_REASON_NAMES.getOrDefault(a.getReason(), ""));
+        List<CostMove> moves = new ArrayList<>();
+        for (Change c : changes) {
+            set(c.batch(), c.now());
+            batchMapper.updateById(c.batch());
+            for (InvCostAdjustItemDO i : c.items()) {
+                if (i.getPart() == InvConstants.PART_STOCK) {
+                    moves.add(new CostMove(new Loc(i.getWarehouseId(), i.getProductId(), i.getBatchId(), stockStatusOf(i)),
+                            c.batch().getUnitPriceCny(), i.getAmountGoods(), i.getAmountInvoice(), i.getAmountFee(),
+                            i.getAmountClaim(), doc.item(i.getId())));
+                }
+            }
+        }
+        posting.postCostAdjust(moves);
+    }
+
+    private void insertItems(InvCostAdjustDO a, List<InvCostAdjustItemDO> items) {
         for (InvCostAdjustItemDO i : items) {
             i.setAdjustId(a.getId());
             adjustItemMapper.insert(i);
-            if (i.getPart() == InvConstants.PART_STOCK) {
-                stockMoves.add(new CostMove(new Loc(i.getWarehouseId(), i.getProductId(), i.getBatchId(), stockStatusOf(i)),
-                        byId.get(i.getBatchId()).getUnitPriceCny(), i.getAmountGoods(), i.getAmountInvoice(), i.getAmountFee(),
-                        i.getAmountClaim(), doc.item(i.getId())));
-            }
         }
-        posting.postCostAdjust(stockMoves);
-        String reason = InvConstants.CA_REASON_NAMES.getOrDefault(trigger.reason(), "");
-        docLogs.addBySystem(DocumentType.CA, a.getId(), "生成", reason
-                + (a.getSourceDocNo().isEmpty() ? "" : " " + a.getSourceDocNo()) + "，" + changed.size() + " 个批次，在库 "
-                + MoneyText.of(FxRates.CNY, a.getStockAmount()) + "，销售成本 " + MoneyText.of(FxRates.CNY, a.getCogsAmount())
-                + "，其他出库 " + MoneyText.of(FxRates.CNY, a.getOtherAmount()));
-        log.info("生成成本调整单，adjustNo={}, reason={}, batches={}", a.getAdjustNo(), reason, changed.size());
+    }
+
+    private static List<InvCostAdjustItemDO> items(List<Change> changes) {
+        return changes.stream().flatMap(c -> c.items().stream()).toList();
+    }
+
+    /** 表头的批次数、首个型号、三部分合计与最大变化比例 */
+    private void amounts(InvCostAdjustDO a, List<Change> changes, List<InvCostAdjustItemDO> items) {
+        a.setBatchCount(changes.size());
+        a.setFirstModel(model(changes.get(0).batch().getProductId()));
+        a.setStockAmount(sum(items, InvConstants.PART_STOCK));
+        a.setCogsAmount(sum(items, InvConstants.PART_SHIPPED));
+        a.setOtherAmount(sum(items, InvConstants.PART_OTHER));
+        a.setMaxChangePercent(changes.stream().map(c -> changePercent(Cost.of(c.batch()).total(), c.now().total()))
+                .filter(Objects::nonNull).max(BigDecimal::compareTo).orElse(null));
+    }
+
+    /** 单位成本变化比例的绝对值（%，HALF_UP 2 位）；原单位成本为 0 时没有比例 */
+    public static BigDecimal changePercent(BigDecimal old, BigDecimal now) {
+        return old.signum() == 0 ? null
+                : now.subtract(old).abs().multiply(BigDecimal.valueOf(100)).divide(old.abs(), 2, RoundingMode.HALF_UP);
+    }
+
+    private String confirmReason(InvCostAdjustDO a) {
+        return confirmReason(a.getStockAmount().add(a.getCogsAmount()).add(a.getOtherAmount()), a.getMaxChangePercent(),
+                limits.costAmount(), limits.costPercent());
+    }
+
+    /** 达到了哪个上限；空表示不用确认。比例上限只在合计不少于 100 元时适用 */
+    public static String confirmReason(BigDecimal total, BigDecimal percent, BigDecimal amountLimit, BigDecimal percentLimit) {
+        List<String> out = new ArrayList<>(2);
+        if (total.abs().compareTo(amountLimit) >= 0) {
+            out.add("合计 " + MoneyText.of(FxRates.CNY, total) + "，达到金额上限 " + MoneyText.of(FxRates.CNY, amountLimit));
+        }
+        if (percent != null && percent.compareTo(percentLimit) >= 0 && total.abs().compareTo(ConfirmLimits.COST_PERCENT_FLOOR) >= 0) {
+            out.add("单位成本变化 " + percent.toPlainString() + "%，达到比例上限 " + percentLimit.stripTrailingZeros().toPlainString() + "%");
+        }
+        return String.join("；", out);
+    }
+
+    private static String amountText(InvCostAdjustDO a) {
+        return "在库 " + MoneyText.of(FxRates.CNY, a.getStockAmount()) + "，销售成本 " + MoneyText.of(FxRates.CNY, a.getCogsAmount())
+                + "，其他出库 " + MoneyText.of(FxRates.CNY, a.getOtherAmount());
+    }
+
+    /** 明细的内容（不含 ID）：去向、数量、新旧单位成本与四项金额都相同才算没变 */
+    private static String key(InvCostAdjustItemDO i) {
+        return i.getBatchId() + "|" + i.getProductId() + "|" + i.getPart() + "|" + i.getWarehouseId() + "|" + i.getDocType() + "|" + i.getDocId()
+                + "|" + i.getSoItemId() + "|" + i.getQuantity() + "|" + s6(i.getOldUnitCost()) + "|" + s6(i.getNewUnitCost()) + "|"
+                + money(i.getAmountGoods()) + "|" + money(i.getAmountInvoice()) + "|" + money(i.getAmountFee()) + "|" + money(i.getAmountClaim());
+    }
+
+    private static List<String> keys(List<InvCostAdjustItemDO> items) {
+        return items.stream().map(InventoryCosting::key).sorted().toList();
+    }
+
+    /** 按 ID 升序锁批次，连同它们所在待确认单里的其他批次；返回锁定后的最新行 */
+    private List<InvBatchDO> lockWithPending(Collection<Long> ids) {
+        Set<Long> all = new TreeSet<>(ids);
+        if (all.isEmpty()) {
+            return List.of();
+        }
+        // 先不加锁找出同一张待确认单的其他批次，一次锁全
+        Set<Long> seen = pendingIds(batchMapper.selectBatchIds(all));
+        all.addAll(siblings(seen, false));
+        List<InvBatchDO> locked = lockBatches(all);
+        // 等锁期间刚生成的待确认单：再补锁它的批次（加锁读，不受事务快照影响）
+        Set<Long> fresh = pendingIds(locked);
+        fresh.removeAll(seen);
+        return !fresh.isEmpty() && all.addAll(siblings(fresh, true)) ? lockBatches(all) : locked;
+    }
+
+    private List<InvBatchDO> lockBatches(Set<Long> ids) {
+        return batchMapper.selectList(new LambdaQueryWrapper<InvBatchDO>()
+                .eq(InvBatchDO::getTenantId, PiStore.tenantId())
+                .in(InvBatchDO::getId, ids)
+                .orderByAsc(InvBatchDO::getId)
+                .last("FOR UPDATE"));
+    }
+
+    private static Set<Long> pendingIds(List<InvBatchDO> batches) {
+        return batches.stream().map(InvBatchDO::getPendingAdjustId).filter(Objects::nonNull).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    private List<Long> siblings(Set<Long> adjustIds, boolean lock) {
+        return adjustIds.isEmpty() ? List.of() : batchMapper.selectList(new LambdaQueryWrapper<InvBatchDO>()
+                        .select(InvBatchDO::getId)
+                        .eq(InvBatchDO::getTenantId, PiStore.tenantId())
+                        .in(InvBatchDO::getPendingAdjustId, adjustIds)
+                        .last(lock, "FOR UPDATE"))
+                .stream().map(InvBatchDO::getId).toList();
+    }
+
+    private static List<InvBatchDO> of(List<InvBatchDO> batches, Long adjustId) {
+        return batches.stream().filter(b -> adjustId.equals(b.getPendingAdjustId())).toList();
+    }
+
+    private InvCostAdjustDO lockAdjust(Long id) {
+        InvCostAdjustDO a = adjustMapper.selectOne(new LambdaQueryWrapper<InvCostAdjustDO>()
+                .eq(InvCostAdjustDO::getId, id)
+                .eq(InvCostAdjustDO::getTenantId, PiStore.tenantId())
+                .isNull(InvCostAdjustDO::getDeletedAt)
+                .last("FOR UPDATE"));
+        if (a == null) {
+            throw new BizException("成本调整单不存在");
+        }
         return a;
+    }
+
+    /** 批次指向待确认单；adjustId 为空时解除 */
+    private void link(List<Long> batchIds, Long adjustId) {
+        if (!batchIds.isEmpty()) {
+            batchMapper.update(null, new LambdaUpdateWrapper<InvBatchDO>()
+                    .in(InvBatchDO::getId, batchIds)
+                    .eq(InvBatchDO::getTenantId, PiStore.tenantId())
+                    .set(InvBatchDO::getPendingAdjustId, adjustId));
+        }
     }
 
     /** 在库部分的状态记在 docType 上（在库行没有出库单据），见 {@link #item} */

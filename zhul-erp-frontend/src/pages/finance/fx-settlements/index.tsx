@@ -1,6 +1,7 @@
-import { history, useAccess } from '@umijs/max';
+import { history, useAccess, useSearchParams } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
+  Alert,
   App,
   Button,
   Checkbox,
@@ -61,9 +62,17 @@ import {
 import { liveRequests, useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
+import DifferencesTab from '../fx-differences/DifferencesTab';
+import { deviationTitle, GainText } from '../fx-differences/parts';
 import { settleCny, settleRate } from './calc';
 import { ReceiptWho, SettlePill } from './components';
-import { type FxPending, type FxSettlement, fxApi } from './service';
+import {
+  differenceApi,
+  type FxPending,
+  type FxPreview,
+  type FxSettlement,
+  fxApi,
+} from './service';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -222,6 +231,41 @@ const RegisterModal: React.FC<{
     });
   }, [pool, amount]);
 
+  /** 汇兑差异预览（原型 H4）：金额、入账人民币填好后取；偏离过大时要勾选「已核对银行水单」 */
+  const [diff, setDiff] = useState<FxPreview>();
+  const [previewing, setPreviewing] = useState(false);
+  const [verified, setVerified] = useState(false);
+  useEffect(() => {
+    // 数字变了，之前的核对不再算数
+    setVerified(false);
+    setDiff(undefined);
+    if (!open || !currency || !amount || !cny) {
+      setPreviewing(false);
+      return undefined;
+    }
+    let stale = false;
+    setPreviewing(true);
+    const timer = setTimeout(() => {
+      fxApi
+        .preview({
+          businessUnitId: bu.enabled ? unit : undefined,
+          currencyCode: currency,
+          amount,
+          amountCny: cny,
+          feeAmount: fee ?? undefined,
+        })
+        .then((p) => !stale && setDiff(p ?? undefined))
+        // 预览取不到不挡住登记：保存时后端同样检查偏离
+        .catch(() => undefined)
+        .finally(() => !stale && setPreviewing(false));
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [open, currency, amount, cny, fee, unit, bu.enabled]);
+  const needVerify = !!diff?.overLimit && !verified;
+
   const errs = useFieldErrors(
     {
       currency: !currency && '请选择币种',
@@ -257,8 +301,13 @@ const RegisterModal: React.FC<{
         remark: remark.trim() || undefined,
         idempotencyKey: key,
         businessUnitId: bu.enabled ? unit : undefined,
+        slipVerified: verified || undefined,
       });
-      message.success(`已登记结汇单 ${s.settleNo}`);
+      message.success(
+        s.difference
+          ? `已登记结汇单 ${s.settleNo}，汇兑差异单 ${s.difference.differenceNo} 待确认`
+          : `已登记结汇单 ${s.settleNo}`,
+      );
       onDone();
       onClose();
     } catch (e) {
@@ -286,6 +335,7 @@ const RegisterModal: React.FC<{
       cancelText="取消"
       footer={pending.length === 0 ? null : undefined}
       confirmLoading={saving}
+      okButtonProps={{ disabled: needVerify || previewing }}
       onOk={submit}
       onCancel={requestClose}
       destroyOnHidden
@@ -530,6 +580,57 @@ const RegisterModal: React.FC<{
               </div>
             </div>
           ) : null}
+          {diff && (
+            <div
+              data-testid="fx-preview"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px 32px',
+                padding: '12px 16px',
+                borderRadius: 10,
+                background: palette.neutralSoft,
+              }}
+            >
+              {(
+                [
+                  ['分摊到', `${diff.receiptCount} 笔收款`],
+                  ['账面平均汇率', formatRate(diff.bookRate)],
+                  ['账面人民币', formatAmount(diff.bookCny, 'CNY')],
+                  [
+                    '预计汇兑损益',
+                    <>
+                      CNY <GainText value={diff.gainCny} bold />
+                    </>,
+                  ],
+                ] as [string, React.ReactNode][]
+              ).map(([k, v]) => (
+                <div key={k}>
+                  <div style={{ fontSize: 12, color: palette.sub }}>{k}</div>
+                  <b className="num">{v}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          {diff?.overLimit && (
+            <Alert
+              type="error"
+              showIcon
+              title={deviationTitle(diff.deviation)}
+              description={
+                <>
+                  <div>请核对结汇金额和实际入账人民币是否与银行水单一致。</div>
+                  <Checkbox
+                    checked={verified}
+                    onChange={(e) => setVerified(e.target.checked)}
+                    style={{ marginTop: 8 }}
+                  >
+                    已核对银行水单，金额和汇率无误
+                  </Checkbox>
+                </>
+              }
+            />
+          )}
           <div style={{ color: palette.sub }}>
             <span>
               {bu.enabled
@@ -543,7 +644,7 @@ const RegisterModal: React.FC<{
             </span>
           </div>
           <div style={{ fontSize: 12, color: palette.mute }}>
-            按到账日期先进先出分摊，一笔到账可以分次结完；还没结完的按这次的汇率估算。
+            按到账日期先进先出分摊，一笔到账可以分次结完。与账面的差额进汇兑差异单，不改订单收入。
           </div>
           <Table
             rowKey={(x) => x.r.id}
@@ -600,7 +701,7 @@ const RegisterModal: React.FC<{
 
 /** 帮助文字：help-texts.md「结汇管理」 */
 export const HELP = {
-  page: '外币到账攒一批结汇；按到账日期先进先出分摊到每笔到账，还没结汇的按最近一次结汇汇率估算人民币',
+  page: '外币到账攒一批结汇，按到账日期先进先出分摊。到账时按记账汇率确定人民币，结汇的差额生成汇兑差异单，确认后计入汇兑损益，不影响订单',
   pending: '按先进先出顺序，下一次结汇从最上面开始',
 } as const;
 
@@ -609,7 +710,19 @@ const FxSettlementPage: React.FC = () => {
   const { palette } = useAppTheme();
   const access = useAccess() as Record<string, boolean>;
   const canSettle = !!access['finance:fx:settle'];
-  const [tab, setTab] = useState('list');
+  const [params] = useSearchParams();
+  const urlTab = params.get('tab');
+  const [tab, setTab] = useState(
+    urlTab && ['pending', 'differences'].includes(urlTab) ? urlTab : 'list',
+  );
+  /** 待确认的汇兑差异单数量；没取到时页签只写名称 */
+  const [diffCount, setDiffCount] = useState<number>();
+  const loadDiffCount = useCallback(() => {
+    differenceApi
+      .pendingCount()
+      .then(setDiffCount)
+      .catch(() => undefined);
+  }, []);
   const [pending, setPending] = useState<FxPending[]>([]);
   const [rows, setRows] = useState<FxSettlement[]>([]);
   const [total, setTotal] = useState(0);
@@ -633,6 +746,7 @@ const FxSettlementPage: React.FC = () => {
   const [error, setError] = useState<string>();
   /** 登记结汇单弹窗：页头打开不带参数；从待结汇某一组打开带入事业部与币种 */
   const [registering, setRegistering] = useState<{ preset?: FxPreset }>();
+  const [diffKey, setDiffKey] = useState(0);
 
   const latest = useLatestRequest();
   const load = useCallback(async () => {
@@ -670,10 +784,16 @@ const FxSettlementPage: React.FC = () => {
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    loadDiffCount();
+  }, [loadDiffCount]);
 
   // 从其他页面返回时重新取数（audit UI-055）
 
-  useOnReactivate(load);
+  useOnReactivate(() => {
+    load();
+    loadDiffCount();
+  });
 
   const open = (id: number) => history.push(`/finance/fx-settlements/${id}`);
 
@@ -832,12 +952,15 @@ const FxSettlementPage: React.FC = () => {
       ),
     },
     {
-      title: '估算人民币',
-      dataIndex: 'netAmountCny',
+      // 待结汇部分 × 记账汇率，与上面的合计同一口径（后端逐笔 HALF_UP 两位）
+      title: '账面人民币',
+      key: 'bookCny',
       width: 130,
       align: 'right',
-      render: (v: number) => (
-        <span style={{ color: palette.sub }}>≈ {formatAmount(v, 'CNY')}</span>
+      render: (_, r) => (
+        <span style={num}>
+          {formatAmount(settleCny(unsettled(r), Number(r.exchangeRate)), 'CNY')}
+        </span>
       ),
     },
   ];
@@ -1042,17 +1165,10 @@ const FxSettlementPage: React.FC = () => {
                             sub: `${p.receipts.length} 笔`,
                           },
                           {
-                            key: 'rate',
-                            label: '估算汇率',
-                            value: formatRate(p.estimateRate),
-                            sub: p.latestSettleNo
-                              ? `最近一次结汇 ${p.latestSettleDate} ${p.latestSettleNo}`
-                              : '还没有结汇单，按系统汇率',
-                          },
-                          {
                             key: 'cny',
-                            label: '估算人民币',
-                            value: `≈ ${formatAmount(p.estimateCny, 'CNY')}`,
+                            label: '账面人民币',
+                            help: '还没结汇的部分按各笔到账的记账汇率折算；结汇时与实际入账的差额进汇兑差异单',
+                            value: formatAmount(p.bookCny, 'CNY'),
                           },
                         ]}
                       />
@@ -1096,6 +1212,15 @@ const FxSettlementPage: React.FC = () => {
                 </Space>
               ),
           },
+          {
+            key: 'differences',
+            label: '汇兑差异',
+            count: diffCount,
+            children: (
+              // 登记结汇单后重新取数
+              <DifferencesTab key={diffKey} onChanged={loadDiffCount} />
+            ),
+          },
         ]}
       />
       <RegisterModal
@@ -1103,7 +1228,11 @@ const FxSettlementPage: React.FC = () => {
         pending={pending}
         preset={registering?.preset}
         onClose={() => setRegistering(undefined)}
-        onDone={load}
+        onDone={() => {
+          load();
+          loadDiffCount();
+          setDiffKey((k) => k + 1);
+        }}
       />
     </div>
   );

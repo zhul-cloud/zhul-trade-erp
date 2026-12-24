@@ -1,4 +1,4 @@
-import { Link } from '@umijs/max';
+import { Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { App, Button, DatePicker, Form, Input, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -8,6 +8,7 @@ import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import SourceNos from '@/components/DocFields/SourceNos';
 import { hasFilter, listEmpty } from '@/components/EmptyState';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
 import {
   FilterField,
   MainCard,
@@ -15,6 +16,11 @@ import {
   QuickFilters,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import {
+  actionsColumnHidden,
+  RowActions,
+  rowActionsWidth,
+} from '@/components/RowActions';
 import { RANGE_PRESETS, recentDays } from '@/components/StatsRangeFilter';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { auditColumns } from '@/pages/purchase/components';
@@ -25,9 +31,17 @@ import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
-import { ReasonPill, SignedMoney } from '../costingParts';
 import {
+  AdjustStatusPill,
+  ConfirmAdjustModal,
+  ReasonPill,
+  SignedMoney,
+} from '../costingParts';
+import {
+  CA_CANCELLED,
+  CA_PENDING,
   CA_REASONS,
+  CA_STATUS,
   type CostAdjust,
   type CostAdjustSummary,
   caPath,
@@ -59,6 +73,7 @@ interface Filters {
   range: [Dayjs, Dayjs] | null;
   month?: string;
   reason?: number;
+  status?: number;
   cogsOnly?: boolean;
 }
 
@@ -81,7 +96,7 @@ const isDefaultRange = (range?: [Dayjs, Dayjs] | null) => {
 
 /** 帮助文字：help-texts.md「成本调整」 */
 export const HELP = {
-  page: '批次成本变化时系统自动生成，不能手工新建或修改',
+  page: '批次成本变化时系统自动生成，不能手工新建或修改。合计达到金额上限，或单位成本变化达到比例上限的，确认后才生效；上限在「系统设置」里改',
   keyword: '可搜：调整单号、来源单号、型号、批次号',
   stock: '进库存金额',
 } as const;
@@ -101,6 +116,10 @@ const CostAdjustmentsPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<CostAdjustSummary>();
   const [loading, setLoading] = useState(true);
+  const [counts, setCounts] = useState<StatusCounts>();
+  const [confirming, setConfirming] = useState<CostAdjust>();
+  const access = useAccess() as Record<string, boolean>;
+  const canConfirm = !!access['inventory:cost-adjust:confirm'];
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -110,6 +129,7 @@ const CostAdjustmentsPage: React.FC = () => {
     dateTo: filters.range?.[1].format('YYYY-MM-DD'),
     month: filters.month,
     reason: filters.reason,
+    status: filters.status,
     cogsOnly: filters.cogsOnly || undefined,
   });
   const summaryMonth = filters.month ?? thisMonth();
@@ -123,6 +143,7 @@ const CostAdjustmentsPage: React.FC = () => {
       ]);
       setRows(res.records);
       setTotal(res.total);
+      setCounts(res.statusCounts);
       setSummary(sum);
     } catch (e) {
       setError(readBizError(e).message);
@@ -156,7 +177,26 @@ const CostAdjustmentsPage: React.FC = () => {
         </div>
       ),
     },
-    { title: '所属月份', dataIndex: 'periodMonth', width: 90 },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 90,
+      render: (v: number) => <AdjustStatusPill status={v} />,
+    },
+    {
+      title: '所属月份',
+      dataIndex: 'periodMonth',
+      width: 90,
+      // 待确认的按确认当天归月，还没定；已取消的不进任何月份
+      render: (v: string, r) =>
+        r.status === CA_PENDING ? (
+          <span style={{ color: palette.mute }}>确认后定</span>
+        ) : r.status === CA_CANCELLED ? (
+          <span style={{ color: palette.mute }}>—</span>
+        ) : (
+          v
+        ),
+    },
     {
       title: '触发原因',
       dataIndex: 'reasonName',
@@ -199,6 +239,18 @@ const CostAdjustmentsPage: React.FC = () => {
       ),
     },
     {
+      title: '单位成本变化',
+      align: 'right' as const,
+      dataIndex: 'maxChangePercent',
+      width: 120,
+      render: (v?: number) =>
+        v == null ? (
+          <span style={{ color: palette.mute }}>—</span>
+        ) : (
+          <span className="num">{Number(v).toFixed(2)}%</span>
+        ),
+    },
+    {
       title: '在库调整',
       align: 'right' as const,
       dataIndex: 'stockAmount',
@@ -227,7 +279,7 @@ const CostAdjustmentsPage: React.FC = () => {
       title: '调整合计',
       align: 'right' as const,
       dataIndex: 'totalAmount',
-      width: 180,
+      width: 210,
       fixed: 'right' as const,
       render: (v: number, r) => {
         const split = splitText(r);
@@ -241,10 +293,35 @@ const CostAdjustmentsPage: React.FC = () => {
         );
       },
     },
+    {
+      title: '操作',
+      key: 'actions',
+      width: rowActionsWidth(0, '确认'),
+      fixed: 'right' as const,
+      ...actionsColumnHidden(canConfirm),
+      render: (_, r) => (
+        <RowActions
+          primarySlot="确认"
+          primary={
+            r.status === CA_PENDING && {
+              key: 'confirm',
+              label: '确认',
+              onClick: () => setConfirming(r),
+            }
+          }
+        />
+      ),
+    },
   ];
-  // 默认列约 930：拆分三列收进「列」，需要逐列对比时再打开
+  // 拆分三列、所属月份、单位成本变化收进「列」，1366 宽默认不横向滚动；屏幕更宽时自动补上
   const columnsSet = useColumnSettings('finance-cost-adjustments', columns, {
-    hidden: ['在库调整', '销售成本调整', '其他出库调整'],
+    hidden: [
+      '所属月份',
+      '单位成本变化',
+      '在库调整',
+      '销售成本调整',
+      '其他出库调整',
+    ],
   });
 
   const parsed = JSON.parse(queryKey);
@@ -297,6 +374,34 @@ const CostAdjustmentsPage: React.FC = () => {
             value: summary ? `${summary.count} 张` : undefined,
             sub: reasonText || '没有调整',
           },
+          ...(summary?.pendingCount
+            ? [
+                {
+                  key: 'pending',
+                  label: '待确认，未计入',
+                  value: (
+                    <Button
+                      type="link"
+                      style={{ padding: 0, height: 'auto' }}
+                      onClick={() => {
+                        // 以前月份留下的也要列出来，不限日期
+                        form.resetFields();
+                        form.setFieldsValue({ range: null, status: 1 });
+                        setFilters({ range: null, status: 1 });
+                        setPage(1);
+                      }}
+                    >
+                      {summary.pendingCount} 张
+                    </Button>
+                  ),
+                  sub: (
+                    <>
+                      合计 <SignedMoney value={summary.pendingAmount} yuan />
+                    </>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       <FilterCard
@@ -315,6 +420,7 @@ const CostAdjustmentsPage: React.FC = () => {
             keyword: v.keyword as string | undefined,
             range: range?.[0] && range[1] ? range : null,
             reason: v.reason as number | undefined,
+            status: v.status as number | undefined,
             month: month ? month.format('YYYY-MM') : undefined,
             cogsOnly: f.cogsOnly,
           }));
@@ -351,6 +457,17 @@ const CostAdjustmentsPage: React.FC = () => {
               placeholder="调整单号、来源单号、型号"
               aria-label="关键词"
               onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+        </FilterField>
+        <FilterField label="状态">
+          <Form.Item name="status" noStyle>
+            <StatusSelect<number>
+              options={CA_STATUS.map((s) => ({
+                value: s.value,
+                label: s.label,
+                count: counts?.[s.value],
+              }))}
             />
           </Form.Item>
         </FilterField>
@@ -455,6 +572,11 @@ const CostAdjustmentsPage: React.FC = () => {
           />
         </MainCard>
       )}
+      <ConfirmAdjustModal
+        data={confirming}
+        onClose={() => setConfirming(undefined)}
+        onDone={load}
+      />
     </div>
   );
 };

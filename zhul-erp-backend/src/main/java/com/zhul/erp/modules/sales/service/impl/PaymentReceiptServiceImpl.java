@@ -423,7 +423,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         if (rmb) {
             ReceiptMoney.applyRmb(r, amount, req.getReceivedAmount());
         } else {
-            ReceiptMoney.apply(r, amount, BigDecimal.ZERO, fxRates.estimate(o.unitId(), o.currency()));
+            ReceiptMoney.apply(r, amount, BigDecimal.ZERO, fxRates.bookRate(o.unitId(), o.currency()));
         }
         r.setPayer("");
         r.setFeeDiff(feeDiff);
@@ -597,7 +597,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         setMethod(r, method);
         r.setBankAccountId(account == null ? null : account.getId());
         r.setPlatformOrderNo(orderNo);
-        ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.estimate(o.unitId(), o.currency()));
+        ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.bookRate(o.unitId(), o.currency()));
         r.setFeeDiff(BigDecimal.ZERO);
         r.setPayer("");
         r.setReceiptDate(req.getReceiptDate());

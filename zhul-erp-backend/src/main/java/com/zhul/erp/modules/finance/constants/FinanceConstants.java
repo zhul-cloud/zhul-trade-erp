@@ -92,6 +92,13 @@ public final class FinanceConstants {
     public static final String PERM_FX_SETTLE = "finance:fx:settle";
     public static final int FX_VALID = 1;
     public static final int FX_VOID = 2;
+    /** 汇兑差异单（spec finance/fx-difference） */
+    public static final String PERM_FX_CONFIRM = "finance:fx:confirm";
+    public static final int DIFF_PENDING = 1;
+    public static final int DIFF_CONFIRMED = 2;
+    public static final int DIFF_VOID = 3;
+    public static final java.util.Map<Integer, String> DIFF_STATUS_NAMES = java.util.Map.of(DIFF_PENDING, "待确认", DIFF_CONFIRMED, "已确认",
+            DIFF_VOID, "已作废");
 
     /** 退款单与其他收入（spec finance/customer-refund、finance/other-income） */
     public static final String MENU_REFUND = "/finance/refunds";
@@ -148,6 +155,8 @@ public final class FinanceConstants {
     public static final String PERM_REFUND_REQUEST_APPROVE = "finance:refund-request:approve";
 
     public static final String SRC_REFUND = "REFUND";
+    /** 其他收入来源：汇兑差异单 */
+    public static final String SRC_FX_DIFF = "FX_DIFF";
     public static final String SRC_PI = "PI";
     public static final String SRC_SO = "SO";
     public static final String SRC_MANUAL = "MANUAL";

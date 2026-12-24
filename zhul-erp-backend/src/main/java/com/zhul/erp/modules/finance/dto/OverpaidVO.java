@@ -27,7 +27,7 @@ public class OverpaidVO {
     private BigDecimal received;
     private BigDecimal overpaid;
     private BigDecimal pending;
-    /** 现金收款的加权到账汇率与待处理多收的估算人民币 */
+    /** 现金收款的加权记账汇率与待处理多收折合的人民币 */
     private BigDecimal rate;
     private BigDecimal pendingCny;
     /** 业务员（PI 或订单的负责人） */

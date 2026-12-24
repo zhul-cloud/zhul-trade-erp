@@ -40,7 +40,7 @@ class OrderCostCalcTest {
     }
 
     private static Receipt settled(String gross, String net, String rate) {
-        return new Receipt(d(gross), d(net), BigDecimal.ZERO, d(rate), 3, BigDecimal.ZERO);
+        return new Receipt(d(gross), d(net), BigDecimal.ZERO, d(rate));
     }
 
     @Test
@@ -145,36 +145,25 @@ class OrderCostCalcTest {
         assertTrue(r.settled());
 
         Result est = OrderCostCalc.compute(new Input(true, in.salesAmountCny(), in.items(), in.lines(), in.pos(),
-                List.of(new Receipt(d("2066.85"), d("2004.82"), BigDecimal.ZERO, d("6.75"), 1, BigDecimal.ZERO))));
+                List.of(new Receipt(d("2066.85"), d("2004.82"), BigDecimal.ZERO, d("6.75")))));
         eq("2066.85", est.revenue());
-        assertEquals(List.of("收款还没结汇"), est.pending());
+        assertTrue(est.settled(), "收齐就算收款已定，不要求已结汇");
 
-        // 人民币收款（openspec rmb-wallet-receipt）：结汇状态不适用，收入按实收人民币，不提示还没结汇
+        // 人民币收款（openspec rmb-wallet-receipt）：结汇状态不适用，收入按实收人民币
         Result rmb = OrderCostCalc.compute(new Input(true, in.salesAmountCny(), in.items(), in.lines(), in.pos(),
-                List.of(new Receipt(d("2150.00"), d("2150.00"), BigDecimal.ZERO, d("7.021555"), 0, BigDecimal.ZERO))));
+                List.of(new Receipt(d("2150.00"), d("2150.00"), BigDecimal.ZERO, d("7.021555")))));
         eq("2150.00", rmb.revenue());
-        assertFalse(rmb.pending().contains("收款还没结汇"));
+        assertTrue(rmb.settled());
     }
 
     @Test
     void bankFeeDiffCountsInRevenueAndCost() {
         // 合计 USD 1,333.65，到账 1,308.65，中转差额 25（汇率 7）
         Input in = new Input(true, d("9335.55"), List.of(item(7, 1, "1333.65", "0", "0", "0", "0")), List.of(), Map.of(),
-                List.of(new Receipt(d("9160.55"), d("9160.55"), d("25"), d("7"), 3, BigDecimal.ZERO)));
+                List.of(new Receipt(d("9160.55"), d("9160.55"), d("25"), d("7"))));
         Result r = OrderCostCalc.compute(in);
         eq("9335.55", r.revenue());
         eq("175.00", r.receiptFee());
-    }
-
-    @Test
-    void fxSettlementFeeCountsInReceiptFee() {
-        // 收款 USD 1,000 全额结汇，银行扣手续费 USD 10、入账 CNY 7,128：汇率 7.2，毛额 7,200，手续费 72
-        Input in = new Input(true, d("7200"), List.of(item(7, 1, "1000", "0", "0", "0", "0")), List.of(), Map.of(),
-                List.of(new Receipt(d("7200"), d("7200"), BigDecimal.ZERO, d("7.2"), 3, d("72"))));
-        Result r = OrderCostCalc.compute(in);
-        eq("7200.00", r.revenue());
-        eq("72.00", r.receiptFee());
-        eq("7128.00", r.profit());
     }
 
     @Test

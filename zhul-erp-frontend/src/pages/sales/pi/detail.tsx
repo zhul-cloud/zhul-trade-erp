@@ -2416,7 +2416,7 @@ const PiDetail: React.FC = () => {
                   实收人民币{' '}
                   <HelpTip
                     heading="实收人民币"
-                    title="按每笔到账的汇率折算（已结汇的按结汇汇率，未结汇的按最近一次结汇汇率估算）"
+                    title="按每笔到账时的记账汇率折算，之后结汇不再改变"
                   />
                 </>
               }
@@ -2558,7 +2558,7 @@ const PiDetail: React.FC = () => {
                     !slip && r.rateSource === 6
                       ? `人民币收款 · 实收 ${formatAmount(r.netAmountCny ?? 0, 'CNY')}（折合 ${formatRate(r.exchangeRate)}）`
                       : !slip
-                        ? `实收 ${formatAmount(r.netAmountCny ?? r.amountCny, 'CNY')}${r.settleStatus === 1 || r.settleStatus === 2 ? '（未结汇 · 估算）' : r.settleStatus === 3 ? '（已结汇）' : ''}`
+                        ? `实收 ${formatAmount(r.netAmountCny ?? r.amountCny, 'CNY')}${r.settleStatus === 1 || r.settleStatus === 2 ? '（未结汇）' : r.settleStatus === 3 ? '（已结汇）' : ''}`
                         : '',
                     r.note,
                     voided && r.voidReason ? `作废原因：${r.voidReason}` : '',

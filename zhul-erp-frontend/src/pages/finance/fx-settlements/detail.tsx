@@ -23,7 +23,11 @@ import { UserName } from '@/components/UserName';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
-import { ReasonModal, relatedRows } from '@/pages/warehouse/components';
+import {
+  DOC_PATHS,
+  ReasonModal,
+  relatedRows,
+} from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { unitName, useBusinessUnits } from '@/utils/businessUnit';
 import {
@@ -33,6 +37,7 @@ import {
   formatRate,
 } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import { DiffStatusPill, GainText } from '../fx-differences/parts';
 import { ReceiptWho, SettlePill } from './components';
 import { type FxSettlement, fxApi } from './service';
 
@@ -222,6 +227,32 @@ const FxSettlementDetail: React.FC = () => {
             ),
           },
           {
+            label: '汇兑差异',
+            full: true,
+            value: s.difference && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  alignItems: 'center',
+                }}
+              >
+                <Link
+                  className="zhul-link zhul-link-doc"
+                  to={DOC_PATHS.fxDifference(s.difference.id)}
+                >
+                  {s.difference.differenceNo}
+                </Link>
+                <span>
+                  CNY <GainText value={s.difference.gainCny} bold />
+                </span>
+                <DiffStatusPill status={s.difference.status} />
+              </span>
+            ),
+            hidden: !s.difference,
+          },
+          {
             label: '作废原因',
             value: (
               <>
@@ -338,7 +369,7 @@ const FxSettlementDetail: React.FC = () => {
       <ReasonModal
         open={voiding}
         title={`作废 ${s.settleNo}`}
-        description="撤回它的全部分摊，相关到账回到未结汇或部分结汇，未结完的到账按上一张结汇单的汇率重新估算。金额录错请作废后重新登记。"
+        description="撤回它的全部分摊，相关到账回到未结汇或部分结汇，订单收入不变；汇兑差异单和它计入的汇兑损益一起作废。金额录错请作废后重新登记。"
         placeholder="如：入账金额填错"
         okText="作废"
         danger

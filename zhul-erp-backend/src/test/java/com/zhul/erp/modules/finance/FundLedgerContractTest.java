@@ -139,6 +139,7 @@ class FundLedgerContractTest extends SalesContractSupport {
         b.put("currencyCode", "USD");
         b.put("amount", "1000");
         b.put("amountCny", "7000");
+        b.put("slipVerified", true);
         b.put("bankAccountId", cny);
         b.put("idempotencyKey", UUID.randomUUID().toString());
         assertTrue(fail(call(json(post(FX), write(b)), admin)).path("message").asText().contains("须选择我方账户"),

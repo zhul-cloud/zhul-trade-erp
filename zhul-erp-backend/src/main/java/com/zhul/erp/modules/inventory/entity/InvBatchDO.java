@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.inventory.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -37,6 +38,9 @@ public class InvBatchDO {
     private BigDecimal costInvoice;
     private BigDecimal costFee;
     private BigDecimal costClaim;
+    /** 所在的待确认成本调整单；只由 InventoryCosting 单独更新，其他地方整行保存批次时不写这一列 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long pendingAdjustId;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

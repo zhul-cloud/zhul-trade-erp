@@ -13,10 +13,13 @@ import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.dto.OtherIncomeQuery;
 import com.zhul.erp.modules.finance.dto.OtherIncomeVO;
 import com.zhul.erp.modules.finance.dto.SaveOtherIncomeRequest;
+import com.zhul.erp.modules.finance.entity.CustomerRefundDO;
+import com.zhul.erp.modules.finance.entity.FxDifferenceDO;
 import com.zhul.erp.modules.finance.entity.OtherIncomeDO;
 import com.zhul.erp.modules.finance.repository.OtherIncomeMapper;
 import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.system.constants.DocumentType;
+import com.zhul.erp.modules.system.doclog.DocRefVO;
 import com.zhul.erp.modules.system.service.DictItemService;
 import com.zhul.erp.modules.system.service.DocumentNumberService;
 import com.zhul.erp.modules.system.service.LogService;
@@ -51,6 +54,7 @@ public class OtherIncomeService {
     private final com.zhul.erp.modules.system.doclog.DocLogs docLogs;
     private final com.zhul.erp.framework.security.PermissionChecker perm;
     private final com.zhul.erp.modules.finance.repository.CustomerRefundMapper refundMapper;
+    private final com.zhul.erp.modules.finance.repository.FxDifferenceMapper differenceMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public OtherIncomeVO create(SaveOtherIncomeRequest req) {
@@ -144,13 +148,15 @@ public class OtherIncomeService {
 
     public OtherIncomeVO detail(Long id) {
         OtherIncomeVO vo = toVos(List.of(require(id))).get(0);
-        List<com.zhul.erp.modules.system.doclog.DocRefVO> related = new ArrayList<>();
-        if (FinanceConstants.SRC_REFUND.equals(vo.getSourceType()) && vo.getSourceId() != null) {
-            com.zhul.erp.modules.finance.entity.CustomerRefundDO r = refundMapper.selectById(vo.getSourceId());
-            if (r != null && Objects.equals(r.getTenantId(), PiStore.tenantId())) {
-                related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.TK.name(), r.getId(),
-                        r.getRefundNo(), r.getStatus(), null));
+        List<DocRefVO> related = new ArrayList<>();
+        DocRefVO source = source(vo.getSourceType(), vo.getSourceId());
+        if (source != null) {
+            if (FinanceConstants.SRC_FX_DIFF.equals(vo.getSourceType())) {
+                FxDifferenceDO d = differenceMapper.selectById(vo.getSourceId());
+                related.add(new DocRefVO(DocumentType.HD.name(), d.getId(), d.getDifferenceNo(), d.getStatus(),
+                        FinanceConstants.DIFF_STATUS_NAMES.get(d.getStatus())));
             }
+            related.add(source);
         }
         vo.setRelated(related);
         vo.setFiles(attachments.listOf(AttachmentService.OTHER_INCOME, id));
@@ -217,7 +223,7 @@ public class OtherIncomeService {
             throw new BizException("类别不存在");
         }
         if (FinanceConstants.INCOME_FX_GAIN.equals(req.getCategory())) {
-            throw new BizException("汇兑损益由余额提现自动生成，不能手动登记");
+            throw new BizException("汇兑损益由系统自动生成，不能手动登记");
         }
         x.setIncomeDate(req.getIncomeDate());
         x.setCategory(req.getCategory());
@@ -226,11 +232,12 @@ public class OtherIncomeService {
     }
 
     /**
-     * 余额提现的汇兑损益（spec finance/other-income「系统生成的汇兑损益」）：金额 = 余额人民币价值 − 实际转出人民币，可为负数，
-     * 为 0 时不生成；与来源退款单在同一事务内生成，随它作废。
+     * 系统生成的汇兑损益（spec finance/other-income「系统生成的汇兑损益」），可为负数，为 0 时不生成；
+     * 来源为退款单（余额的人民币价值 − 实际转出人民币）或汇兑差异单，与来源单据在同一事务内生成，随它作废。
      */
     @Transactional(rollbackFor = Exception.class)
-    public OtherIncomeDO createFxGain(java.time.LocalDate date, BigDecimal amount, Integer businessUnitId, Long refundId, String remark) {
+    public OtherIncomeDO createFxGain(java.time.LocalDate date, BigDecimal amount, Integer businessUnitId, String sourceType, Long sourceId,
+                                      String remark) {
         BigDecimal v = amount.setScale(2, RoundingMode.HALF_UP);
         if (v.signum() == 0) {
             return null;
@@ -245,27 +252,53 @@ public class OtherIncomeService {
         x.setAmount(v);
         x.setRemark(remark);
         x.setBusinessUnitId(businessUnitId);
-        x.setSourceType(FinanceConstants.SRC_REFUND);
-        x.setSourceId(refundId);
+        x.setSourceType(sourceType);
+        x.setSourceId(sourceId);
         mapper.insert(x);
         return x;
     }
 
-    /** 来源退款单作废时一起作废它生成的汇兑损益 */
+    /** 来源单据作废时一起作废它生成的汇兑损益 */
     @Transactional(rollbackFor = Exception.class)
-    public void voidBySource(Long refundId, String reason) {
+    public void voidBySource(String sourceType, Long sourceId, String reason) {
         mapper.update(null, new LambdaUpdateWrapper<OtherIncomeDO>()
-                .eq(OtherIncomeDO::getSourceType, FinanceConstants.SRC_REFUND)
-                .eq(OtherIncomeDO::getSourceId, refundId)
+                .eq(OtherIncomeDO::getSourceType, sourceType)
+                .eq(OtherIncomeDO::getSourceId, sourceId)
                 .eq(OtherIncomeDO::getStatus, FinanceConstants.RECORD_VALID)
                 .set(OtherIncomeDO::getStatus, FinanceConstants.RECORD_VOID)
                 .set(OtherIncomeDO::getVoidReason, reason));
     }
 
-    private static void requireManual(OtherIncomeDO x) {
-        if (x.getSourceType() != null && !x.getSourceType().isEmpty()) {
-            throw new BizException("汇兑损益由余额提现自动生成，请作废来源退款单");
+    private void requireManual(OtherIncomeDO x) {
+        if (x.getSourceType() == null || x.getSourceType().isEmpty()) {
+            return;
         }
+        DocRefVO source = source(x.getSourceType(), x.getSourceId());
+        throw new BizException("汇兑损益由系统自动生成，请作废来源单据" + (source == null ? "" : " " + source.getNo()));
+    }
+
+    /** 来源单据：退款单；汇兑差异单随结汇单作废，给出结汇单 */
+    private DocRefVO source(String type, Long id) {
+        if (id == null) {
+            return null;
+        }
+        if (FinanceConstants.SRC_REFUND.equals(type)) {
+            CustomerRefundDO r = refundMapper.selectById(id);
+            return r == null || !Objects.equals(r.getTenantId(), PiStore.tenantId()) ? null
+                    : new DocRefVO(DocumentType.TK.name(), r.getId(), r.getRefundNo(), r.getStatus(), null);
+        }
+        if (FinanceConstants.SRC_FX_DIFF.equals(type)) {
+            FxDifferenceDO d = differenceMapper.selectById(id);
+            return d == null || !Objects.equals(d.getTenantId(), PiStore.tenantId()) ? null
+                    : new DocRefVO(DocumentType.JH.name(), d.getSettlementId(), d.getSettleNo(), null, null);
+        }
+        return null;
+    }
+
+    /** 按编号取（不含已删除的）；不存在时为空 */
+    public OtherIncomeDO find(Long id) {
+        OtherIncomeDO x = mapper.selectById(id);
+        return x == null || x.getDeletedAt() != null || !Objects.equals(x.getTenantId(), PiStore.tenantId()) ? null : x;
     }
 
     /** 修改与作废先锁行再判断状态：两个请求交错时，后到的读到最新状态，旧的编辑不会把已作废记录写回有效（audit BUS-012） */

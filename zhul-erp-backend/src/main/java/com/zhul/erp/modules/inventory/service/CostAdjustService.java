@@ -3,8 +3,13 @@ package com.zhul.erp.modules.inventory.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
+import com.zhul.erp.common.result.StatusCounts;
+import com.zhul.erp.framework.security.PermissionChecker;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
+import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
+import com.zhul.erp.modules.inquiry.support.InquiryLookups;
 import com.zhul.erp.modules.inventory.constants.InvConstants;
+import com.zhul.erp.modules.inventory.dto.ConfirmCostAdjustRequest;
 import com.zhul.erp.modules.inventory.dto.CostAdjustQuery;
 import com.zhul.erp.modules.inventory.dto.CostAdjustSummaryVO;
 import com.zhul.erp.modules.inventory.dto.CostAdjustVO;
@@ -25,6 +30,7 @@ import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
 import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.system.constants.DocumentType;
 import com.zhul.erp.modules.system.doclog.DocLogs;
+import com.zhul.erp.modules.system.service.LogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -40,15 +46,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
  * 成本调整单的查询、备注与附件（spec finance/inventory-cost「成本调整页」）。调整单由系统生成（{@link InventoryCosting}），
- * 没有新建、修改金额、作废的入口。
+ * 没有新建、修改金额、作废的入口；达到上限的要确认才生效。
  */
 @Service
 @RequiredArgsConstructor
 public class CostAdjustService {
+
+    private static final String PERM_CONFIRM = "inventory:cost-adjust:confirm";
 
     private final InvCostAdjustMapper mapper;
     private final InvCostAdjustItemMapper itemMapper;
@@ -60,22 +69,26 @@ public class CostAdjustService {
     private final InventoryProducts products;
     private final AttachmentService attachments;
     private final DocLogs docLogs;
+    private final InventoryCosting costing;
+    private final CurrentUserResolver currentUser;
+    private final InquiryLookups lookups;
+    private final LogService logService;
+    private final PermissionChecker perm;
 
     // ---------------------------------------------------------------- 查询
 
     public PageResult<CostAdjustVO> page(CostAdjustQuery q) {
-        LambdaQueryWrapper<InvCostAdjustDO> w = filtered(q);
+        Supplier<LambdaQueryWrapper<InvCostAdjustDO>> conditions = conditions(q);
+        LambdaQueryWrapper<InvCostAdjustDO> w = conditions.get().eq(q.getStatus() != null, InvCostAdjustDO::getStatus, q.getStatus());
         int size = q.getPageSize() == null || q.getPageSize() <= 0 ? 20 : Math.min(q.getPageSize(), 100);
         int page = Math.max(1, q.getPage() == null ? 1 : q.getPage());
         long total = mapper.selectCount(w);
-        if (total == 0) {
-            return PageResult.of(0L, List.of());
-        }
-        w.last("ORDER BY update_time DESC, id DESC LIMIT " + (long) (page - 1) * size + ", " + size);
-        return PageResult.of(total, mapper.selectList(w).stream().map(CostAdjustService::head).toList());
+        List<CostAdjustVO> rows = total == 0 ? List.of() : mapper.selectList(w.last("ORDER BY update_time DESC, id DESC LIMIT "
+                + (long) (page - 1) * size + ", " + size)).stream().map(CostAdjustService::head).toList();
+        return PageResult.of(total, rows).withStatusCounts(StatusCounts.of(mapper, conditions.get(), InvCostAdjustDO::getStatus));
     }
 
-    /** 某月份的合计：在库、销售成本、其他出库调整金额与按原因的张数（列表顶部卡片） */
+    /** 某月份的合计：在库、销售成本、其他出库调整金额与按原因的张数（列表顶部卡片）；待确认的单列，不分月份 */
     public CostAdjustSummaryVO summary(String month) {
         CostAdjustQuery q = new CostAdjustQuery();
         q.setMonth(month);
@@ -84,8 +97,18 @@ public class CostAdjustService {
         BigDecimal cogs = BigDecimal.ZERO;
         BigDecimal other = BigDecimal.ZERO;
         Map<String, Integer> byReason = new LinkedHashMap<>();
-        List<InvCostAdjustDO> rows = mapper.selectList(filtered(q).orderByAsc(InvCostAdjustDO::getReason));
-        for (InvCostAdjustDO a : rows) {
+        BigDecimal pending = BigDecimal.ZERO;
+        int pendingCount = 0;
+        int count = 0;
+        // 待确认的不分月份：确认后计入确认当天的月份，以前月份留下的也要提醒
+        for (InvCostAdjustDO a : mapper.selectList(conditions(new CostAdjustQuery()).get()
+                .eq(InvCostAdjustDO::getStatus, InvConstants.ADJUST_PENDING))) {
+            pending = pending.add(a.getStockAmount()).add(a.getCogsAmount()).add(a.getOtherAmount());
+            pendingCount++;
+        }
+        for (InvCostAdjustDO a : mapper.selectList(conditions(q).get().eq(InvCostAdjustDO::getStatus, InvConstants.ADJUST_EFFECTIVE)
+                .orderByAsc(InvCostAdjustDO::getReason))) {
+            count++;
             stock = stock.add(a.getStockAmount());
             cogs = cogs.add(a.getCogsAmount());
             other = other.add(a.getOtherAmount());
@@ -95,15 +118,19 @@ public class CostAdjustService {
         v.setStockAmount(stock);
         v.setCogsAmount(cogs);
         v.setOtherAmount(other);
-        v.setCount(rows.size());
+        v.setCount(count);
+        v.setPendingCount(pendingCount);
+        v.setPendingAmount(pending);
         v.setCountByReason(byReason);
         return v;
     }
 
     /** 导出当前筛选（最多 5000 张） */
     public byte[] export(CostAdjustQuery q) {
-        List<InvCostAdjustDO> rows = mapper.selectList(filtered(q).last("ORDER BY update_time DESC, id DESC LIMIT 5000"));
-        String[] head = {"调整单号", "调整日期", "所属月份", "触发原因", "来源单号", "型号", "批次数", "在库调整", "销售成本调整",
+        List<InvCostAdjustDO> rows = mapper.selectList(conditions(q).get()
+                .eq(q.getStatus() != null, InvCostAdjustDO::getStatus, q.getStatus())
+                .last("ORDER BY update_time DESC, id DESC LIMIT 5000"));
+        String[] head = {"调整单号", "调整日期", "所属月份", "状态", "触发原因", "来源单号", "型号", "批次数", "在库调整", "销售成本调整",
                 "其他出库调整", "合计", "创建时间", "创建人", "更新时间", "更新人"};
         try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
              java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
@@ -119,18 +146,19 @@ public class CostAdjustService {
                 row.createCell(0).setCellValue(v.getAdjustNo());
                 row.createCell(1).setCellValue(String.valueOf(v.getAdjustDate()));
                 row.createCell(2).setCellValue(v.getPeriodMonth());
-                row.createCell(3).setCellValue(v.getReasonName());
-                row.createCell(4).setCellValue(Objects.requireNonNullElse(v.getSourceDocNo(), ""));
-                row.createCell(5).setCellValue(Objects.requireNonNullElse(v.getFirstModel(), ""));
-                row.createCell(6).setCellValue(v.getBatchCount() == null ? 0 : v.getBatchCount());
-                row.createCell(7).setCellValue(v.getStockAmount().doubleValue());
-                row.createCell(8).setCellValue(v.getCogsAmount().doubleValue());
-                row.createCell(9).setCellValue(v.getOtherAmount().doubleValue());
-                row.createCell(10).setCellValue(v.getTotalAmount().doubleValue());
-                row.createCell(11).setCellValue(String.valueOf(v.getCreateTime()).replace('T', ' '));
-                row.createCell(12).setCellValue(Objects.requireNonNullElse(v.getCreateBy(), ""));
-                row.createCell(13).setCellValue(String.valueOf(v.getUpdateTime()).replace('T', ' '));
-                row.createCell(14).setCellValue(Objects.requireNonNullElse(v.getUpdateBy(), ""));
+                row.createCell(3).setCellValue(v.getStatusName());
+                row.createCell(4).setCellValue(v.getReasonName());
+                row.createCell(5).setCellValue(Objects.requireNonNullElse(v.getSourceDocNo(), ""));
+                row.createCell(6).setCellValue(Objects.requireNonNullElse(v.getFirstModel(), ""));
+                row.createCell(7).setCellValue(v.getBatchCount() == null ? 0 : v.getBatchCount());
+                row.createCell(8).setCellValue(v.getStockAmount().doubleValue());
+                row.createCell(9).setCellValue(v.getCogsAmount().doubleValue());
+                row.createCell(10).setCellValue(v.getOtherAmount().doubleValue());
+                row.createCell(11).setCellValue(v.getTotalAmount().doubleValue());
+                row.createCell(12).setCellValue(String.valueOf(v.getCreateTime()).replace('T', ' '));
+                row.createCell(13).setCellValue(Objects.requireNonNullElse(v.getCreateBy(), ""));
+                row.createCell(14).setCellValue(String.valueOf(v.getUpdateTime()).replace('T', ' '));
+                row.createCell(15).setCellValue(Objects.requireNonNullElse(v.getUpdateBy(), ""));
             }
             wb.write(bos);
             return bos.toByteArray();
@@ -139,7 +167,13 @@ public class CostAdjustService {
         }
     }
 
-    private LambdaQueryWrapper<InvCostAdjustDO> filtered(CostAdjustQuery q) {
+    /** 除状态外的条件；关键词命中的型号、批次先查好，列表与计数各取一个新条件 */
+    private Supplier<LambdaQueryWrapper<InvCostAdjustDO>> conditions(CostAdjustQuery q) {
+        Set<Long> byItem = StringUtils.hasText(q.getKeyword()) ? idsByModelOrBatch(q.getKeyword().trim()) : Set.of();
+        return () -> filtered(q, byItem);
+    }
+
+    private LambdaQueryWrapper<InvCostAdjustDO> filtered(CostAdjustQuery q, Set<Long> byItem) {
         LambdaQueryWrapper<InvCostAdjustDO> w = scoped();
         if (Boolean.TRUE.equals(q.getCogsOnly())) {
             w.ne(InvCostAdjustDO::getCogsAmount, BigDecimal.ZERO);
@@ -158,7 +192,6 @@ public class CostAdjustService {
         }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
-            Set<Long> byItem = idsByModelOrBatch(kw);
             w.and(x -> {
                 x.like(InvCostAdjustDO::getAdjustNo, kw).or().like(InvCostAdjustDO::getSourceDocNo, kw);
                 if (!byItem.isEmpty()) {
@@ -205,6 +238,7 @@ public class CostAdjustService {
         v.setBatches(batches(items));
         v.setAttachments(attachments.listOf(AttachmentService.COST_ADJUST, id));
         v.setLogs(docLogs.list(DocumentType.CA, id));
+        v.setConfirmable(a.getStatus() == InvConstants.ADJUST_PENDING && perm.has(PERM_CONFIRM));
         return v;
     }
 
@@ -298,6 +332,13 @@ public class CostAdjustService {
         v.setAdjustNo(a.getAdjustNo());
         v.setAdjustDate(a.getAdjustDate());
         v.setPeriodMonth(a.getPeriodMonth());
+        v.setStatus(a.getStatus());
+        v.setStatusName(InvConstants.ADJUST_STATUS_NAMES.get(a.getStatus()));
+        v.setMaxChangePercent(a.getMaxChangePercent());
+        v.setConfirmReason(a.getConfirmReason());
+        v.setConfirmNote(a.getConfirmNote());
+        v.setConfirmedByName(a.getConfirmedByName());
+        v.setConfirmedAt(a.getConfirmedAt());
         v.setReason(a.getReason());
         v.setReasonName(InvConstants.CA_REASON_NAMES.get(a.getReason()));
         v.setSourceDocType(a.getSourceDocType());
@@ -316,6 +357,27 @@ public class CostAdjustService {
         v.setUpdateTime(a.getUpdateTime());
         v.setUpdateBy(a.getUpdateBy());
         return v;
+    }
+
+    // ---------------------------------------------------------------- 确认
+
+    /**
+     * 确认（spec finance/inventory-cost「确认成本调整」）：数字与页面显示的不同时不生效，返回最新的单据（状态仍为待确认，
+     * 没有差异时为已取消），由页面提示用户看过再确认。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public CostAdjustVO confirm(Long id, ConfirmCostAdjustRequest req) {
+        InvCostAdjustDO a = require(id);
+        String note = req.getNote() == null ? "" : req.getNote().trim();
+        Long operator = currentUser.resolve();
+        String name = operator == null ? "" : Objects.requireNonNullElse(lookups.userNames(List.of(operator)).get(operator), "");
+        if (costing.confirm(id, List.of(req.getStockAmount(), req.getCogsAmount(), req.getOtherAmount()), operator, name, note)) {
+            logService.recordOperateLog("成本调整", "确认成本调整", Map.of("adjustNo", a.getAdjustNo(), "status", "待确认"),
+                    Map.of("adjustNo", a.getAdjustNo(), "status", "已生效", "stockAmount", req.getStockAmount().toPlainString(),
+                            "cogsAmount", req.getCogsAmount().toPlainString(), "otherAmount", req.getOtherAmount().toPlainString(),
+                            "note", note));
+        }
+        return detail(id);
     }
 
     // ---------------------------------------------------------------- 备注与附件

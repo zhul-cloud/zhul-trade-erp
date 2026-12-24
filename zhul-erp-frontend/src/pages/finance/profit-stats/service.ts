@@ -45,6 +45,8 @@ export interface CostLine {
   /** 已出运数量（读出运结转的销售成本）；其中来自系统外入库、按采购订单单价计的数量 */
   shippedQty?: number;
   systemQty?: number;
+  /** 有待确认的成本调整：已出运部分还是调整前的成本 */
+  costAdjustPending?: boolean;
   missingCostPrice: boolean;
   sources: Record<string, CostSource[]>;
 }

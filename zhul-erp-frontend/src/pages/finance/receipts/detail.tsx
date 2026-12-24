@@ -15,7 +15,6 @@ import {
 import SourceNos from '@/components/DocFields/SourceNos';
 import { DocFilesCard } from '@/components/DocFiles';
 import { tableEmpty } from '@/components/EmptyState';
-import Formula from '@/components/Formula';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
@@ -37,23 +36,17 @@ import {
   formatRate,
 } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import { GainText } from '../fx-differences/parts';
 import { ledgerApi, type ReceiptDoc, receiptDocApi } from './service';
 import { MethodCell } from './UnclaimedTab';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
-/** 折出来的人民币还不是确定数的汇率来源：系统汇率、估算（按结汇、实际入账反算等为确定数） */
-const ESTIMATED_RATE = new Set([1, 3]);
-
-/** 未结汇部分的估算口径（后端 FxRates.estimate：同事业部、同币种最近一张有效结汇单的汇率，没有时取系统汇率） */
-const ESTIMATE_HELP =
-  '未结汇部分按同事业部、同币种最近一张结汇单的汇率估算，没有结汇单时按系统汇率；结汇后以结汇单为准';
-
 const RATE_SOURCE: Record<number, string> = {
   1: '系统汇率',
   2: '实际入账反算',
-  3: '估算',
-  4: '按结汇',
+  3: '最近一次结汇',
+  4: '按结汇（旧口径）',
   5: '余额抵扣',
   6: '人民币收款',
 };
@@ -112,11 +105,6 @@ const ReceiptDocDetail: React.FC = () => {
 
   // 人民币收款：钱是人民币、按抵扣金额计入单据，登记时已确定人民币，不结汇（openspec rmb-wallet-receipt）
   const rmb = r.rateSource === 6;
-  // 已结汇的人民币按分合计（只显示，不入库）
-  const settledCny =
-    d.settlements.reduce((a, s) => a + Math.round(s.amountCny * 100), 0) / 100;
-  const partlySettled =
-    d.settlements.length > 0 && Number(d.unsettledAmount ?? 0) > 0;
   const amountRows: { label: string; value: React.ReactNode }[] = rmb
     ? [
         {
@@ -166,99 +154,77 @@ const ReceiptDocDetail: React.FC = () => {
         ...(cur === 'CNY'
           ? []
           : [
+              // 到账时按记账汇率确定人民币，之后结汇不再改变（openspec fx-difference-confirm）
               {
-                label: '汇率',
+                label: '记账汇率',
                 value: `${formatRate(r.exchangeRate)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,
               },
-              // 部分结汇：拆成「已结汇 CNY x + 未结汇 USD y（≈ CNY w）≈ 预计人民币 CNY z」，已结汇是确定数、未结汇仍是估算（UI-139 第 6 批 C1）。
-              // 用公共算式组件（第 7 批）：z 取后端实收人民币，w 取后端未结汇人民币（= z − 已结汇人民币），所以 x + w = z 精确成立；
-              // 结论是估算，用「≈」、次要色不加粗。估算口径取自后端 FxRates.estimate
-              partlySettled
-                ? {
-                    label: '人民币',
-                    value: (
-                      <Formula
-                        items={[
-                          {
-                            label: '已结汇',
-                            value: settledCny,
-                            currency: 'CNY',
-                          },
-                          {
-                            op: '+',
-                            label: '未结汇',
-                            value: d.unsettledAmount,
-                            currency: cur,
-                            sub:
-                              d.unsettledAmountCny != null
-                                ? `≈ ${formatAmount(d.unsettledAmountCny, 'CNY')}`
-                                : undefined,
-                          },
-                          {
-                            op: '≈',
-                            label: '预计人民币',
-                            value: r.netAmountCny,
-                            currency: 'CNY',
-                            estimate: true,
-                            help: ESTIMATE_HELP,
-                          },
-                        ]}
-                      />
-                    ),
-                  }
-                : // 按系统汇率、估算汇率折的还不是确定数：叫「预计人民币」、前加 ≈、不加粗，结汇后以结汇单为准（UI-139 第 6 批 C1）
-                  ESTIMATED_RATE.has(r.rateSource)
-                  ? {
-                      label: '预计人民币',
-                      value: (
-                        <span
-                          title="按估算汇率折算，结汇后以结汇单为准"
-                          style={{ color: palette.sub }}
-                        >
-                          ≈ {formatAmount(r.netAmountCny, 'CNY')}
-                        </span>
-                      ),
-                    }
-                  : {
-                      label: '实收人民币',
-                      value: <b>{formatAmount(r.netAmountCny, 'CNY')}</b>,
-                    },
+              {
+                label: '实收人民币',
+                value: <b>{formatAmount(r.netAmountCny, 'CNY')}</b>,
+              },
             ]),
       ];
 
   // 卡片里表格可用约 624（主栏 664 减内边距），各列合计 620，不横向滚动（UI-139 C10）
   const settleColumns: TableColumnsType<Settlement> = [
     {
-      title: '结汇单号',
+      title: '结汇单号 · 日期',
       dataIndex: 'settleNo',
-      width: 150,
+      width: 160,
       render: (v: string, s) => (
-        <CopyText text={v}>
-          <Link to={DOC_PATHS.fxSettlement(s.settlementId)}>{v}</Link>
-        </CopyText>
+        <div>
+          <CopyText text={v}>
+            <Link to={DOC_PATHS.fxSettlement(s.settlementId)}>{v}</Link>
+          </CopyText>
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {s.settleDate}
+          </div>
+        </div>
       ),
     },
-    { title: '结汇日期', dataIndex: 'settleDate', width: 110 },
     {
       title: `分摊金额（${cur}）`,
       dataIndex: 'amount',
-      width: 130,
+      width: 120,
       align: 'right',
       render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
     },
     {
       title: '结汇汇率',
       dataIndex: 'exchangeRate',
-      width: 100,
+      width: 90,
       align: 'right',
       render: (v: number) => <span style={num}>{formatRate(v)}</span>,
     },
     {
       title: '人民币',
       dataIndex: 'amountCny',
-      width: 130,
+      width: 110,
       align: 'right',
       render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
+    },
+    {
+      title: '汇兑差额',
+      dataIndex: 'diffCny',
+      width: 140,
+      align: 'right',
+      render: (v: number | undefined, s) =>
+        v == null || !s.differenceId ? (
+          <span style={{ color: palette.mute }}>—</span>
+        ) : (
+          <div>
+            <GainText value={v} />
+            <div style={{ fontSize: 12 }}>
+              <Link
+                className="zhul-link zhul-link-doc"
+                to={DOC_PATHS.fxDifference(s.differenceId)}
+              >
+                {s.differenceNo}
+              </Link>
+            </div>
+          </div>
+        ),
     },
   ];
 
@@ -342,7 +308,7 @@ const ReceiptDocDetail: React.FC = () => {
                   <span style={{ color: palette.sub, fontSize: 13 }}>
                     未结汇 {formatAmount(d.unsettledAmount, cur)}
                     {d.unsettledAmountCny != null &&
-                      ` ≈ ${formatAmount(d.unsettledAmountCny, 'CNY')}`}
+                      `，账面 ${formatAmount(d.unsettledAmountCny, 'CNY')}`}
                   </span>
                 )
               }

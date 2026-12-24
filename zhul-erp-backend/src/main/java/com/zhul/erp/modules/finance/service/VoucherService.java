@@ -99,6 +99,7 @@ public class VoucherService {
     private final VoucherAccountMapper accountMapper;
     private final InvMoveMapper moveMapper;
     private final InvCostAdjustMapper adjustMapper;
+    private final FxDifferenceService fxDifferences;
     private final InvCostAdjustItemMapper adjustItemMapper;
     private final InvPeriodMapper periodMapper;
     private final InventoryQueryService inventoryQueries;
@@ -301,6 +302,7 @@ public class VoucherService {
         List<InvCostAdjustDO> adjusts = adjustMapper.selectList(new LambdaQueryWrapper<InvCostAdjustDO>()
                 .eq(InvCostAdjustDO::getTenantId, tenant)
                 .eq(InvCostAdjustDO::getPeriodMonth, m.toString())
+                .eq(InvCostAdjustDO::getStatus, InvConstants.ADJUST_EFFECTIVE)
                 .isNull(InvCostAdjustDO::getDeletedAt));
         List<InvCostAdjustItemDO> adjustItems = adjusts.isEmpty() ? List.of()
                 : adjustItemMapper.selectList(new LambdaQueryWrapper<InvCostAdjustItemDO>()
@@ -664,7 +666,9 @@ public class VoucherService {
             v.setCashRecon(cashRecon(m, cashVoucher, cash));
         }
         fill(v, vouchers, entries);
-        v.setIssueCount(v.getMissingItems().size() + v.getMissingAccounts().size() + issueDocs(cash.skipped()).size());
+        v.setPendingFxDifferences((int) fxDifferences.pendingIn(m));
+        v.setIssueCount(v.getMissingItems().size() + v.getMissingAccounts().size() + issueDocs(cash.skipped()).size()
+                + v.getPendingFxDifferences());
         return v;
     }
 

@@ -131,6 +131,11 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
               {l.unreceivedQty} 个没入库
             </div>
           )}
+          {l.costAdjustPending && (
+            <div style={{ fontSize: 12, color: palette.orange }}>
+              有成本调整待确认
+            </div>
+          )}
           {(l.systemQty ?? 0) > 0 && (
             <div style={{ fontSize: 12, color: palette.orange }}>
               {l.systemQty} 个系统外入库，按采购单价计

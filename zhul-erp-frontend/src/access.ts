@@ -187,6 +187,7 @@ export default function access(initialState: {
     financeOperatingReport: can('/finance/operating-report'),
     // 库存成本（openspec inventory-costing）
     financeCostAdjustments: can('/finance/cost-adjustments'),
+    'inventory:cost-adjust:confirm': can('inventory:cost-adjust:confirm'),
     financePeriods: can('/finance/periods'),
     'inventory:period:close': can('inventory:period:close'),
     'inventory:period:reopen': can('inventory:period:reopen'),
@@ -212,6 +213,7 @@ export default function access(initialState: {
     payableDetail: any('/finance/payables', '/finance/payments'),
     financeFxSettlements: can('/finance/fx-settlements'),
     'finance:fx:settle': can('finance:fx:settle'),
+    'finance:fx:confirm': can('finance:fx:confirm'),
     // 资金账户（openspec fund-accounts）
     financeFundBalances: can('/finance/fund-balances'),
     financeFundTransfers: can('/finance/fund-transfers'),

@@ -181,6 +181,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         fx.put("currencyCode", "USD");
         fx.put("amount", "1000");
         fx.put("amountCny", "7000");
+        fx.put("slipVerified", true);
         fx.put("bankAccountId", jdbc.queryForObject("select max(id) from tenant_bank_account where tenant_id = 0", Integer.class));
         fx.put("idempotencyKey", java.util.UUID.randomUUID().toString());
         ok(call(json(post("/api/v1/finance/fx-settlements"), write(fx)), admin));
@@ -298,7 +299,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         JsonNode income = ok(call(get(INCOME).param("category", "FX_GAIN"), admin)).path("records").get(0);
         money("30.65", income.path("amount"));
         assertEquals("REFUND", income.path("sourceType").asText());
-        assertEquals("汇兑损益由余额提现自动生成，请作废来源退款单",
+        assertEquals("汇兑损益由系统自动生成，请作废来源单据 " + tk.path("refundNo").asText(),
                 fail(call(json(post(INCOME + "/" + income.path("id").asLong() + "/void"), "{\"reason\":\"x\"}"), admin)).path("message").asText());
         JsonNode totals = ok(call(get(REFUND + "/totals"), admin));
         money("0", totals.path("afterSales"));
@@ -492,7 +493,7 @@ class CustomerCreditContractTest extends SalesContractSupport {
         inc.put("category", "FX_GAIN");
         inc.put("amount", "1");
         inc.put("remark", "x");
-        assertEquals("汇兑损益由余额提现自动生成，不能手动登记", fail(call(json(post(INCOME), write(inc)), admin)).path("message").asText());
+        assertEquals("汇兑损益由系统自动生成，不能手动登记", fail(call(json(post(INCOME), write(inc)), admin)).path("message").asText());
         JsonNode summary = ok(call(get(CREDIT + "/summary"), admin));
         money("400", summary.path("currencies").get(0).path("amount"));
         assertEquals(new BigDecimal("400").compareTo(summary.path("currencies").get(0).path("amount").decimalValue()), 0);

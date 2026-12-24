@@ -140,7 +140,7 @@ class OrderCostContractTest extends SalesContractSupport {
     @Test
     void actualCost_settled_pending_listProfitSort_profitStats_bargainStats() throws Exception {
         long sup = supplier("智能工业产品服务", null);
-        // 订单一：信保收款 USD 309.19（手续费 9.19），按 6.69 结汇；采购 ¥800（目标 ¥1,000），开票 3%；国际运费 ¥395
+        // 订单一：信保收款 USD 309.19（手续费 9.19），记账汇率 7.15，之后按 6.69 结汇、收入与毛利不变；采购 ¥800（目标 ¥1,000），开票 3%；国际运费 ¥395
         long pi = pi(sup, "6AV2123-2JB03-0AX0", "309.19");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("paymentMethod", "ALIBABA_TA");
@@ -157,8 +157,9 @@ class OrderCostContractTest extends SalesContractSupport {
         long sh = intlFreight(soItem, "395", 1);
 
         JsonNode cost = detail(so).path("cost");
-        assertFalse(cost.path("settled").asBoolean(), "还没结汇");
-        assertEquals("收款还没结汇", cost.path("pending").get(0).asText());
+        assertTrue(cost.path("settled").asBoolean(), "收齐就算已定，不要求已结汇");
+        money("2210.71", cost.path("revenue"));
+        money("926.00", cost.path("profit"));
 
         Map<String, Object> fx = new HashMap<>();
         fx.put("settleDate", LocalDate.now().toString());
@@ -166,24 +167,25 @@ class OrderCostContractTest extends SalesContractSupport {
         fx.put("amount", "300");
         fx.put("amountCny", "2007");
         fx.put("bankAccountId", cnyBank);
+        fx.put("slipVerified", true);
         fx.put("idempotencyKey", UUID.randomUUID().toString());
         ok(call(json(post(FX), write(fx)), admin));
 
         JsonNode d = detail(so);
         cost = d.path("cost");
-        money("2068.48", cost.path("revenue"));
-        money("61.48", cost.path("receiptFee"));
+        money("2210.71", cost.path("revenue"));
+        money("65.71", cost.path("receiptFee"));
         JsonNode line = cost.path("lines").get(0);
         money("800.00", line.path("purchase"));
         money("24.00", line.path("invoice"));
         money("395.00", line.path("international"));
-        money("1280.48", cost.path("cost"));
-        money("788.00", cost.path("profit"));
-        money("38.10", cost.path("profitRate"));
+        money("1284.71", cost.path("cost"));
+        money("926.00", cost.path("profit"));
+        money("41.89", cost.path("profitRate"));
         assertTrue(cost.path("settled").asBoolean(), cost.path("pending").toString());
         assertEquals("SH", line.path("sources").path("international").get(0).path("no").asText().substring(0, 2));
         assertEquals(poId, line.path("sources").path("purchase").get(0).path("id").asLong());
-        money("788.00", d.path("margin").path("profitCny"));
+        money("926.00", d.path("margin").path("profitCny"));
         assertFalse(d.path("margin").path("estimated").asBoolean());
 
         // 运费账单还没确认时为未结算
@@ -208,18 +210,18 @@ class OrderCostContractTest extends SalesContractSupport {
         assertEquals(so2, asc.path("records").get(0).path("id").asLong());
         JsonNode desc = ok(call(json(post(SO + "/page"), write(Map.of("sortField", "profit", "sortOrder", "descend"))), admin));
         assertEquals(so, desc.path("records").get(0).path("id").asLong());
-        money("788.00", desc.path("records").get(0).path("profit"));
+        money("926.00", desc.path("records").get(0).path("profit"));
         assertTrue(desc.path("records").get(0).path("profitSettled").asBoolean());
 
         // 利润统计
         JsonNode stats = ok(call(get("/api/v1/finance/profit-stats").param("groupBy", "MONTH"), admin));
         assertEquals(2, stats.path("summary").path("orderCount").asInt());
         assertEquals(1, stats.path("summary").path("unsettledCount").asInt());
-        money("2068.48", stats.path("summary").path("onlineRevenue"));
+        money("2210.71", stats.path("summary").path("onlineRevenue"));
         JsonNode settledOnly = ok(call(get("/api/v1/finance/profit-stats").param("settledOnly", "true"), admin));
         assertEquals(1, settledOnly.path("summary").path("orderCount").asInt());
-        money("788.00", settledOnly.path("summary").path("profit"));
-        money("38.10", settledOnly.path("summary").path("profitRate"));
+        money("926.00", settledOnly.path("summary").path("profit"));
+        money("41.89", settledOnly.path("summary").path("profitRate"));
         // openspec feedback-1119：按客户分组带客户三行信息（名称、新老、国家与主要联系人），按收入从高到低
         JsonNode byCustomer = ok(call(get("/api/v1/finance/profit-stats").param("groupBy", "CUSTOMER"), admin)).path("groups");
         for (int i = 1; i < byCustomer.size(); i++) {

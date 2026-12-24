@@ -65,10 +65,8 @@ public final class OrderCostCalc {
         }
     }
 
-    /** 到账：毛额折人民币、实收折人民币、中转差额（原币）、到账汇率、结汇状态（0 不适用、1 未结汇、2 部分、3 已结汇） */
-    /** 收款：毛额与实收的人民币、手续费差额、到账汇率、结汇状态、结汇手续费（人民币，结汇时银行扣的） */
-    public record Receipt(BigDecimal amountCny, BigDecimal netAmountCny, BigDecimal feeDiff, BigDecimal rate, int settleStatus,
-                          BigDecimal fxFeeCny) {
+    /** 收款：毛额与实收的人民币（按记账汇率锁定，结汇不改变）、中转手续费差额（原币）、到账汇率 */
+    public record Receipt(BigDecimal amountCny, BigDecimal netAmountCny, BigDecimal feeDiff, BigDecimal rate) {
     }
 
     /**
@@ -188,12 +186,10 @@ public final class OrderCostCalc {
         // 收入与收款手续费（订单级）
         BigDecimal gross = BigDecimal.ZERO;
         BigDecimal fee = BigDecimal.ZERO;
-        boolean unsettledFx = false;
         for (Receipt r : in.receipts()) {
             BigDecimal diffCny = nz(r.feeDiff()).multiply(nz(r.rate()), MC);
             gross = gross.add(nz(r.amountCny())).add(diffCny);
-            fee = fee.add(nz(r.amountCny()).subtract(nz(r.netAmountCny()))).add(diffCny).add(nz(r.fxFeeCny()));
-            unsettledFx |= r.settleStatus() == 1 || r.settleStatus() == 2;
+            fee = fee.add(nz(r.amountCny()).subtract(nz(r.netAmountCny()))).add(diffCny);
         }
         BigDecimal revenue = money(in.paid() ? gross.subtract(nz(in.deduction())) : nz(in.salesAmountCny()));
         BigDecimal receiptFee = money(fee.subtract(in.paid() ? nz(in.feeDeduction()) : BigDecimal.ZERO));
@@ -317,8 +313,6 @@ public final class OrderCostCalc {
         List<String> pending = new ArrayList<>();
         if (!in.paid()) {
             pending.add("货款没收齐");
-        } else if (unsettledFx) {
-            pending.add("收款还没结汇");
         }
         if (unorderedItems > 0) {
             pending.add(unorderedItems + " 个型号没下采购订单");

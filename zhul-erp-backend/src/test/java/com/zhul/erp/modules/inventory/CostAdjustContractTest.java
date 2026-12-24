@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -106,5 +108,35 @@ class CostAdjustContractTest extends SalesContractSupport {
         String lin = token("it_lin");
         assertEquals(403, perform(json(post(CA + "/page"), "{}"), lin).getStatus());
         assertEquals(403, perform(get(CA + "/" + first), lin).getStatus());
+    }
+
+    @Test
+    void 状态筛选与数量_合计只算已生效_确认权限() throws Exception {
+        long pending = adjust("CA20261206001", "2026-12", 1, "PY20261206001", "600.00", "20.00");
+        jdbc.update("update inv_cost_adjust set status = 1, confirm_reason = '合计 CNY 620.00，达到金额上限 CNY 500.00' where id = ?", pending);
+        long cancelled = adjust("CA20261207001", "2026-12", 2, "", "900.00", "0.00");
+        jdbc.update("update inv_cost_adjust set status = 3 where id = ?", cancelled);
+
+        JsonNode p = page("{\"month\":\"2026-12\",\"status\":1}");
+        assertEquals(1, p.path("total").asInt());
+        assertEquals("待确认", p.path("records").get(0).path("statusName").asText());
+        for (String k : new String[]{"1", "2", "3"}) {
+            assertEquals(1, p.path("statusCounts").path(k).asInt(), "状态 " + k);
+        }
+        assertEquals(0, page("{\"month\":\"2026-10\"}").path("records").size());
+
+        JsonNode sum = ok(call(get(CA + "/summary").param("month", "2026-12"), admin));
+        money("12.00", sum.path("stockAmount"));
+        assertEquals(1, sum.path("count").asInt());
+        assertEquals(1, sum.path("pendingCount").asInt());
+        money("620.00", sum.path("pendingAmount"));
+        assertEquals(1, ok(call(get(CA + "/summary").param("month", "2027-01"), admin)).path("pendingCount").asInt(), "以前月份留下的也算");
+
+        assertTrue(ok(call(get(CA + "/" + pending), admin)).path("confirmable").asBoolean());
+        assertFalse(ok(call(get(CA + "/" + first), admin)).path("confirmable").asBoolean());
+        String body = "{\"stockAmount\":600,\"cogsAmount\":20,\"otherAmount\":0}";
+        assertEquals(403, perform(json(post(CA + "/" + pending + "/confirm"), body), token("it_lin")).getStatus());
+        // 没有批次指向它：来源已没有差异，确认时自动取消，不生效
+        assertEquals(3, ok(call(json(post(CA + "/" + pending + "/confirm"), body), admin)).path("status").asInt());
     }
 }

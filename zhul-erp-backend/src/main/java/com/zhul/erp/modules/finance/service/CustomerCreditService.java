@@ -521,7 +521,7 @@ public class CustomerCreditService {
                 "转给客户" + (StringUtils.hasText(payeeAccount) ? "：" + payeeAccount.trim() : ""), preferredLotId);
         refundService.bindCreditEntry(f, out.getId());
         BigDecimal value = out.getAmountCny().negate();
-        otherIncomeService.createFxGain(date, value.subtract(actual), a.businessUnitId(), f.getId(),
+        otherIncomeService.createFxGain(date, value.subtract(actual), a.businessUnitId(), FinanceConstants.SRC_REFUND, f.getId(),
                 InquiryLookups.customerName(lookups.customers(List.of(a.customerId())).get(a.customerId())) + " " + a.currencyCode()
                         + " 余额提现 " + f.getRefundNo());
         attachments.attach(AttachmentService.REFUND, f.getId(), attachmentIds);

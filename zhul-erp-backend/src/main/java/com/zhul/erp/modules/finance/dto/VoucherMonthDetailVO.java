@@ -18,8 +18,10 @@ public class VoucherMonthDetailVO {
     private Boolean preview;
     /** 预览的计算时间 */
     private LocalDateTime previewAt;
-    /** 预览：结账前要处理的问题数（缺科目的业务项 + 缺科目的公司账户 + 缺账户的单据） */
+    /** 预览：结账前要处理的问题数（缺科目的业务项 + 缺科目的公司账户 + 缺账户的单据 + 待确认的汇兑差异单） */
     private Integer issueCount;
+    /** 预览：该月待确认的汇兑差异单张数，结账前要确认 */
+    private Integer pendingFxDifferences;
     /** 收付款类凭证是否已生成；false 为上线前结账的月份，可「生成收付款凭证」 */
     private Boolean cashGenerated;
     private LocalDateTime cashGeneratedAt;

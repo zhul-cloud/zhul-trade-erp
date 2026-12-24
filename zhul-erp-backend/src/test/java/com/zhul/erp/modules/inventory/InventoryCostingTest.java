@@ -50,6 +50,7 @@ class InventoryCostingTest extends IntegrationTestBase {
     @Autowired private InventoryPosting posting;
     @Autowired private InventoryWarehouses warehouses;
     @Autowired private TransactionTemplate tx;
+    @Autowired private com.zhul.erp.modules.inventory.repository.InvCostAdjustMapper adjustMapper;
     @Autowired private com.zhul.erp.modules.inventory.service.InventoryCostingJob job;
     @Autowired private com.zhul.erp.modules.inventory.service.InventoryCogs cogs;
 
@@ -99,7 +100,7 @@ class InventoryCostingTest extends IntegrationTestBase {
     /** 采购批次（按新口径定成本）并入库 qty 个，返回批次 */
     private InvBatchDO receive(long poItemId, long receiptItemId, int qty) {
         return tx.execute(s -> {
-            InvBatchDO b = warehouses.newBatch("GR-COST-" + poItemId, PRODUCT, "", InvConstants.BATCH_PURCHASE, 1L, receiptItemId, poItemId,
+            InvBatchDO b = warehouses.newBatch("GR-COST-" + receiptItemId, PRODUCT, "", InvConstants.BATCH_PURCHASE, 1L, receiptItemId, poItemId,
                     SO_ITEM, LocalDate.now(), Price.ZERO);
             // 入库时预占给型号行，出运时按预占出库
             posting.post(List.of(Line.of(stock(b), InvConstants.OP_IN, qty, Target.soItem(SO_ITEM),
@@ -281,6 +282,164 @@ class InventoryCostingTest extends IntegrationTestBase {
         money("10.00", adj.getStockAmount()); // 采购费用 1.00/个 × 10
         money("11", cost(a)[4]);
         assertNull(job.upgradeTenant(TENANT), "每个租户只执行一次");
+    }
+
+    // ---------------------------------------------------------------- 达到上限要确认（openspec fx-difference-confirm）
+
+    private boolean confirm(InvCostAdjustDO shown) {
+        return Boolean.TRUE.equals(tx.execute(s -> costing.confirm(shown.getId(),
+                List.of(shown.getStockAmount(), shown.getCogsAmount(), shown.getOtherAmount()), 1L, "张三", "已核对付款")));
+    }
+
+    private InvCostAdjustDO load(Long id) {
+        return tx.execute(s -> adjustMapper.selectById(id));
+    }
+
+    private int moves() {
+        return jdbc.queryForObject("select count(*) from inv_move where tenant_id = ? and biz_type = 'COST_ADJUST'", Integer.class, TENANT);
+    }
+
+    /** USD 订单 15 个、下单汇率 7（单位成本 700），付款后实际汇率 7.4：单位成本 +40（5.71%） */
+    private InvBatchDO pendingCase(int shipped) {
+        po("USD", "7.000000", "1500.00", "0.00", "0.00");
+        poItem(PO_ITEM_A, "100.00", 15);
+        InvBatchDO a = receive(PO_ITEM_A, GR_ITEM, 15);
+        if (shipped > 0) {
+            ship(a, shipped);
+        }
+        paid("1500.00", "11100.00");
+        return a;
+    }
+
+    @Test
+    void 上限边界_金额_比例_比例的合计下限() {
+        BigDecimal limit = new BigDecimal("500");
+        BigDecimal pct = new BigDecimal("5");
+        for (String[] c : new String[][]{{"499.99", "4.99", "0"}, {"500.00", "0.10", "1"}, {"-500.00", null, "1"}, {"99.99", "15.38", "0"},
+                {"100.00", "5.00", "1"}, {"-100.00", "5.00", "1"}, {"296.05", "4.52", "0"}, {"300.00", null, "0"}, {"0.00", "80.00", "0"}}) {
+            String r = InventoryCosting.confirmReason(new BigDecimal(c[0]), c[1] == null ? null : new BigDecimal(c[1]), limit, pct);
+            assertEquals("1".equals(c[2]), !r.isEmpty(), c[0] + " / " + c[1] + " → " + r);
+        }
+        assertEquals("合计 CNY 600.00，达到金额上限 CNY 500.00；单位成本变化 6.00%，达到比例上限 5%",
+                InventoryCosting.confirmReason(new BigDecimal("600"), new BigDecimal("6.00"), limit, new BigDecimal("5.00")));
+        assertNull(InventoryCosting.changePercent(BigDecimal.ZERO, BigDecimal.TEN), "原单位成本为 0 不按比例");
+        money("4.17", InventoryCosting.changePercent(new BigDecimal("72"), new BigDecimal("69")));
+    }
+
+    @Test
+    void 达到上限_待确认期间批次_流水_销售成本都不变_确认后同时变化() {
+        InvBatchDO a = pendingCase(9);
+        InvCostAdjustDO adj = recost(InvConstants.CA_PAYMENT);
+        assertEquals(InvConstants.ADJUST_PENDING, adj.getStatus());
+        money("240.00", adj.getStockAmount());
+        money("360.00", adj.getCogsAmount());
+        money("5.71", adj.getMaxChangePercent());
+        money("700", cost(a)[4]);
+        assertEquals(0, moves());
+        money("6300.00", cogs.ofSoItems(List.of(SO_ITEM)).get(SO_ITEM).total());
+        assertEquals(java.util.Set.of(SO_ITEM), cogs.pendingAdjustItems(List.of(SO_ITEM)));
+
+        assertEquals(true, confirm(adj));
+        InvCostAdjustDO done = load(adj.getId());
+        assertEquals(InvConstants.ADJUST_EFFECTIVE, done.getStatus());
+        assertEquals("张三", done.getConfirmedByName());
+        assertEquals("已核对付款", done.getConfirmNote());
+        money("740", cost(a)[4]);
+        assertEquals(1, moves());
+        money("240.00", jdbc.queryForObject("select amount_cny from inv_move where tenant_id = ? and biz_type = 'COST_ADJUST'",
+                BigDecimal.class, TENANT));
+        money("6660.00", cogs.ofSoItems(List.of(SO_ITEM)).get(SO_ITEM).total());
+        assertEquals(java.util.Set.of(), cogs.pendingAdjustItems(List.of(SO_ITEM)));
+        assertEquals("这张成本调整单已生效", assertThrows(BizException.class, () -> confirm(adj)).getMessage());
+        assertEquals(1, moves(), "重复确认不再记流水");
+        assertNull(recost(InvConstants.CA_DAILY));
+        InventoryConsistency.check(jdbc, TENANT);
+    }
+
+    @Test
+    void 每日核对不重复生成_待确认期间出运后确认先更新再生效() {
+        InvBatchDO a = pendingCase(0);
+        InvCostAdjustDO adj = recost(InvConstants.CA_PAYMENT);
+        money("600.00", adj.getStockAmount());
+        assertNull(recost(InvConstants.CA_DAILY));
+        assertEquals(1, jdbc.queryForObject("select count(*) from inv_cost_adjust where tenant_id = ?", Integer.class, TENANT));
+
+        ship(a, 4);
+        assertEquals(false, confirm(adj), "数字变了，先给最新数字");
+        InvCostAdjustDO fresh = load(adj.getId());
+        assertEquals(InvConstants.ADJUST_PENDING, fresh.getStatus());
+        money("440.00", fresh.getStockAmount());
+        money("160.00", fresh.getCogsAmount());
+        assertEquals(0, moves());
+        assertEquals(false, confirm(adj), "仍按旧数字确认，不生效");
+        assertEquals(true, confirm(fresh));
+        money("740", cost(a)[4]);
+        money("440.00", jdbc.queryForObject("select amount_cny from inv_move where tenant_id = ? and biz_type = 'COST_ADJUST'",
+                BigDecimal.class, TENANT));
+        money("2960.00", cogs.ofSoItems(List.of(SO_ITEM)).get(SO_ITEM).total());
+    }
+
+    @Test
+    void 作废付款后待确认单自动取消_之后可以再生成() {
+        InvBatchDO a = pendingCase(0);
+        InvCostAdjustDO adj = recost(InvConstants.CA_PAYMENT);
+        paid("0", "0");
+        assertNull(recost(InvConstants.CA_PAYMENT_VOID));
+        assertEquals(InvConstants.ADJUST_CANCELLED, load(adj.getId()).getStatus());
+        assertNull(jdbc.queryForObject("select pending_adjust_id from inv_batch where id = ?", Long.class, a.getId()));
+        money("700", cost(a)[4]);
+        assertEquals(0, moves());
+        assertEquals("这张成本调整单已取消", assertThrows(BizException.class, () -> confirm(adj)).getMessage());
+
+        paid("1500.00", "11100.00");
+        InvCostAdjustDO again = recost(InvConstants.CA_PAYMENT);
+        assertEquals(InvConstants.ADJUST_PENDING, again.getStatus());
+    }
+
+    @Test
+    void 待确认期间金额变小_仍要确认_其他批次照常生效() {
+        InvBatchDO a = pendingCase(0);
+        InvCostAdjustDO adj = recost(InvConstants.CA_PAYMENT);
+        paid("1500.00", "10530.00"); // 实际汇率 7.02：单位成本 +2，合计 30
+        assertNull(recost(InvConstants.CA_PAYMENT), "更新原来的单，不另生成");
+        InvCostAdjustDO fresh = load(adj.getId());
+        assertEquals(InvConstants.ADJUST_PENDING, fresh.getStatus());
+        money("30.00", fresh.getStockAmount());
+        assertEquals(adj.getConfirmReason(), fresh.getConfirmReason(), "保留当初要确认的原因");
+        // 同一订单新入库的批次按最新单据定成本，不受待确认单影响
+        InvBatchDO b = receive(PO_ITEM_A, GR_ITEM + 9, 5);
+        money("702", cost(b)[4]);
+        assertEquals(true, confirm(fresh));
+        money("702", cost(a)[4]);
+    }
+
+    @Test
+    void 两人同时确认只生效一次() throws Exception {
+        pendingCase(0);
+        InvCostAdjustDO adj = recost(InvConstants.CA_PAYMENT);
+        java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        List<Thread> ts = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            Thread t = new Thread(() -> TenantContext.runAs(TENANT, () -> {
+                try {
+                    go.await();
+                    if (confirm(adj)) {
+                        ok.incrementAndGet();
+                    }
+                } catch (BizException | InterruptedException e) {
+                    // 后到的提示已生效
+                }
+            }));
+            ts.add(t);
+            t.start();
+        }
+        go.countDown();
+        for (Thread t : ts) {
+            t.join();
+        }
+        assertEquals(1, ok.get());
+        assertEquals(1, moves());
     }
 
     // ---------------------------------------------------------------- 结账锁定

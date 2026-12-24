@@ -1,5 +1,6 @@
 import type { ConfigItem } from './service';
 import {
+  checkLimit,
   displayValue,
   editKind,
   filterConfigs,
@@ -132,4 +133,19 @@ describe('系统配置设置页的规则（UI-139 第 8 批 R56）', () => {
     expect(editKind(cfg({ configType: 'INTEGER' }))).toBe('popover');
     expect(editKind(cfg({ configType: 'STRING' }))).toBe('popover');
   });
+});
+
+/** openspec fx-difference-confirm：三项确认上限要大于 0、最多两位小数 */
+it('确认上限：0、负数、空、文字都不合法，值带单位', () => {
+  for (const bad of ['', '0', '0.00', '-1', 'abc', '1.234', '1e2'])
+    expect(checkLimit(bad)).toBeTruthy();
+  for (const good of ['2', '0.5', '500', '5.25'])
+    expect(checkLimit(good)).toBeUndefined();
+  const limit = {
+    configKey: 'finance.fx.deviation-limit',
+    configName: '结汇汇率偏离上限（%）',
+    configValue: '2',
+    configType: 'STRING',
+  } as ConfigItem;
+  expect(displayValue(limit)).toBe('2%');
 });

@@ -137,6 +137,8 @@ export interface VoucherMonthDetail {
   previewAt?: string;
   /** 预览：结账前要处理的问题数 */
   issueCount?: number;
+  /** 预览：该月待确认的汇兑差异单张数，有时不能结账 */
+  pendingFxDifferences?: number;
   generatedByName?: string;
   generatedAt?: string;
   cashGenerated?: boolean;
