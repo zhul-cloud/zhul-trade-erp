@@ -183,7 +183,7 @@ export interface Receipt {
   channel?: number;
   platformOrderNo?: string;
   platformFee?: number;
-  /** 实收（原币）、实收人民币与到账时的记账汇率（之后结汇不改变），仅到账 */
+  /** 实收（原币）、实收人民币与记账汇率（即下单汇率，结汇不改变），仅到账 */
   netAmount?: number;
   netAmountCny?: number;
   exchangeRate?: number;

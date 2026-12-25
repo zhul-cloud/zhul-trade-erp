@@ -175,7 +175,7 @@ class FxDifferenceContractTest extends SalesContractSupport {
     }
 
     @Test
-    void 偏离过大_预览_拦下保存_须填原因_不作记账依据() throws Exception {
+    void 偏离过大_预览_拦下保存_须填原因_不影响之后的到账() throws Exception {
         receipt("1000", LocalDate.now());
         ok(settle(body("100", "712", "0", LocalDate.now())));
         JsonNode p = ok(call(get(FX + "/preview").param("currencyCode", "USD").param("amount", "500").param("amountCny", "2567.15"), admin));
@@ -192,17 +192,17 @@ class FxDifferenceContractTest extends SalesContractSupport {
         assertTrue(d.path("overLimit").asBoolean());
         long id = d.path("id").asLong();
 
-        // 还没确认：之后的到账按再往前一张 7.12 记账；确认后按它
-        eq("7.120000", rate(receipt("10", LocalDate.now())));
+        // 未认领到账用系统汇率，与结汇单无关
+        eq("7.150000", rate(receipt("10", LocalDate.now())));
         assertEquals("汇率偏离过大，请填写原因", fail(confirm(id, " ", admin)).path("message").asText());
         assertEquals("差异单 " + d.path("differenceNo").asText() + " 汇率偏离过大，请单独确认并填写原因",
                 fail(call(json(post(HD + "/confirm"), write(Map.of("ids", List.of(id)))), admin)).path("message").asText());
         ok(confirm(id, "银行水单确认无误", admin));
-        eq("5.134300", rate(receipt("10", LocalDate.now())));
+        eq("7.150000", rate(receipt("10", LocalDate.now())));
     }
 
     @Test
-    void 只有一张偏离过大时用系统汇率_上限可设置() throws Exception {
+    void 偏离上限可设置() throws Exception {
         receipt("1000", LocalDate.now());
         jdbc.update("insert into sys_config (tenant_id, config_key, config_name, config_value, config_type, config_group, create_by)"
                 + " select 0, 'finance.fx.deviation-limit', 'x', '0.5', 'STRING', 'finance', 'it' from dual"
@@ -215,7 +215,6 @@ class FxDifferenceContractTest extends SalesContractSupport {
             fail(settle(b));
             b.put("slipVerified", true);
             ok(settle(b));
-            eq("7.150000", rate(receipt("10", LocalDate.now())));
         } finally {
             jdbc.update("update sys_config set config_value = ? where tenant_id = 0 and config_key = 'finance.fx.deviation-limit'", before);
         }
@@ -286,14 +285,15 @@ class FxDifferenceContractTest extends SalesContractSupport {
         assertEquals(1, jdbc.queryForObject("select count(*) from fin_other_income where tenant_id = 0 and category = 'FX_GAIN'", Integer.class));
     }
 
-    /** 差异单与业务凭证里的结汇凭证逐张相等：汇率差额 = 汇兑损益、手续费 = 财务费用（design D9） */
+    /** 差异单与业务凭证的口径（openspec fx-order-rate 决策 3）：同月到账同月结汇，凭证没有汇兑损益；跨月结汇两边相等 */
     @Test
-    void 与结汇凭证逐张相等_待确认时拦住结账并列入凭证预览() throws Exception {
+    void 同月结汇凭证没有汇兑损益_跨月与差异单相等_待确认时拦住结账() throws Exception {
         YearMonth month = YearMonth.now().minusMonths(1);
         // 金额取会产生舍入尾差的数
-        receipt("333.33", month.atDay(2));
+        receipt("333.33", month.minusMonths(1).atDay(2));
+        receipt("66.68", month.minusMonths(1).atDay(3));
         receipt("111.11", month.atDay(3));
-        receipt("77.77", month.atDay(4));
+        receipt("11.09", month.atDay(4));
         List<JsonNode> settlements = List.of(ok(settle(body("400.01", "2863.33", "1.23", month.atDay(10)))),
                 ok(settle(body("122.20", "870.07", "0", month.atDay(11)))));
 
@@ -321,7 +321,8 @@ class FxDifferenceContractTest extends SalesContractSupport {
                 }
             }
             assertEquals(1, found);
-            eq(d.path("rateDiffCny").asText(), gain);
+            // 第一张分摊到上月的到账，第二张分摊到当月的
+            eq(s == settlements.get(0) ? d.path("rateDiffCny").asText() : "0", gain);
             eq(d.path("feeCny").asText(), fee);
         }
 
@@ -341,7 +342,7 @@ class FxDifferenceContractTest extends SalesContractSupport {
     }
 
     private Map<String, Object> row(long id) {
-        return jdbc.queryForMap("select exchange_rate, amount_cny, net_amount_cny, rate_source, fx_legacy from payment_receipt where id = ?", id);
+        return jdbc.queryForMap("select exchange_rate, book_rate, amount_cny, net_amount_cny, rate_source, fx_legacy from payment_receipt where id = ?", id);
     }
 
     @Test
@@ -427,6 +428,204 @@ class FxDifferenceContractTest extends SalesContractSupport {
         assertEquals(2, cutover.revert(0));
         eq("7.020000", (BigDecimal) row(now).get("exchange_rate"));
         eq("100", jdbc.queryForObject("select settled_amount from payment_receipt where id = ?", BigDecimal.class, now));
+    }
+
+    // ---------------------------------------------------------------- 改用下单汇率（openspec fx-order-rate）
+
+    private static final String SO = "/api/v1/sales/orders";
+
+    /** 手动订单，下单汇率改成 6.55 */
+    private long order(String total) throws Exception {
+        Map<String, Object> line = Map.of("productId", manualProduct("6ES7214-1AG40-0XB0"), "model", "6ES7214-1AG40-0XB0",
+                "quantity", 1, "unitPrice", total);
+        Map<String, Object> b = Map.of("customerId", customer("ACME " + UUID.randomUUID(), "US"), "currencyCode", "USD",
+                "items", List.of(line));
+        long id = ok(call(json(post(SO), write(b)), admin)).path("id").asLong();
+        jdbc.update("update sales_order set exchange_rate = 6.55 where id = ?", id);
+        return id;
+    }
+
+    private void claim(long so, long receiptId) throws Exception {
+        ok(call(json(post(SO + "/" + so + "/claim"), write(Map.of("receiptId", receiptId))), admin));
+    }
+
+    @Test
+    void 认领改用下单汇率_已结汇与已结账月份不改() throws Exception {
+        long so = order("5000");
+        long open = receipt("1000", LocalDate.now().minusDays(1));
+        claim(so, open);
+        eq("6.55", rate(open));
+        eq("6.55", (BigDecimal) row(open).get("book_rate"));
+        eq("6550.00", (BigDecimal) row(open).get("net_amount_cny"));
+
+        long settled = receipt("500", LocalDate.now().minusDays(3));
+        ok(settle(body("100", "716", "0", LocalDate.now())));
+        claim(so, settled);
+        eq("7.15", rate(settled));
+
+        YearMonth closed = YearMonth.now().minusMonths(2);
+        long locked = receipt("300", closed.atDay(4));
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", closed.toString());
+        claim(so, locked);
+        eq("7.15", rate(locked));
+    }
+
+    @Test
+    void 登记到账用订单汇率_不看系统汇率与结汇单() throws Exception {
+        receipt("100", LocalDate.now());
+        ok(settle(body("100", "716", "0", LocalDate.now())));
+        long so = order("1000");
+        ok(call(json(post(SO + "/" + so + "/receipts"), write(Map.of("amount", "1000", "receiptDate", LocalDate.now().toString(),
+                "bankAccountId", usd))), admin));
+        long id = jdbc.queryForObject("select id from payment_receipt where so_id = ? and kind = 2", Long.class, so);
+        eq("6.55", rate(id));
+        eq("6550.00", (BigDecimal) row(id).get("net_amount_cny"));
+    }
+
+    @Test
+    void 切换到下单汇率_差异单原单重算_可重复_可恢复_已确认时拒绝() throws Exception {
+        long so = order("1000");
+        long id = receipt("1000", LocalDate.now());
+        claim(so, id);
+        // 上一版登记的样子：记账汇率取最近结汇汇率
+        jdbc.update("update payment_receipt set exchange_rate = 6.6673, book_rate = 6.6673, amount_cny = 6667.30, net_amount_cny = 6667.30"
+                + " where id = ?", id);
+        Map<String, Object> before = row(id);
+        JsonNode s = ok(settle(body("400", "2681.44", "0", LocalDate.now())));
+        JsonNode old = difference(s);
+        money("14.52", old.path("gainCny"));
+        assertFalse(old.path("overLimit").asBoolean());
+
+        FxCutoverVO preview = cutover.preview(0);
+        assertEquals(before, row(id), "预览不改数据");
+        money("14.52", difference(s).path("gainCny"));
+        FxCutoverVO done = cutover.execute(0);
+        assertEquals(1, done.getRestored().size());
+        assertEquals(0, done.getDifferences().size());
+        assertEquals(old.path("differenceNo").asText(), done.getRecalculated().get(0).getDifferenceNo());
+        eq("14.52", done.getRecalculated().get(0).getOldGainCny());
+        eq("46.92", done.getGainChange());
+        eq(preview.getGainChange().toPlainString(), done.getGainChange());
+        eq("-117.30", done.getRevenueChange());
+        eq("6550.00", (BigDecimal) row(id).get("net_amount_cny"));
+        JsonNode d = difference(s);
+        assertEquals(old.path("differenceNo").asText(), d.path("differenceNo").asText());
+        money("2620.00", d.path("bookCny"));
+        money("61.44", d.path("gainCny"));
+        money("61.44", d.path("items").get(0).path("diffCny"));
+        assertTrue(d.path("overLimit").asBoolean(), "偏离 2.35%");
+        assertEquals(0, cutover.execute(0).getRecalculated().size(), "重复执行没有变化");
+
+        assertEquals(2, cutover.revert(0));
+        assertEquals(before, row(id));
+        JsonNode back = difference(s);
+        money("14.52", back.path("gainCny"));
+        assertFalse(back.path("overLimit").asBoolean());
+
+        ok(confirm(back.path("id").asLong(), "", admin));
+        BizException e = assertThrows(BizException.class, () -> cutover.preview(0));
+        assertTrue(e.getMessage().contains(old.path("differenceNo").asText()), e.getMessage());
+        assertEquals(before, row(id));
+    }
+
+    @Test
+    void 切换后确认了差异单_不能恢复_上一批次不能恢复() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        claim(order("1000"), id);
+        jdbc.update("update payment_receipt set exchange_rate = 6.6673, book_rate = 6.6673 where id = ?", id);
+        JsonNode s = ok(settle(body("400", "2681.44", "0", LocalDate.now())));
+        cutover.execute(0);
+        ok(confirm(s.path("difference").path("id").asLong(), "已核对水单", admin));
+        assertTrue(assertThrows(BizException.class, () -> cutover.revert(0)).getMessage().contains("已确认"));
+        eq("6.55", rate(id));
+
+        jdbc.update("update fin_fx_cutover_item set batch = 1 where tenant_id = 0");
+        assertTrue(assertThrows(BizException.class, () -> cutover.revert(0)).getMessage().contains("已不能恢复"));
+    }
+
+    /** 把收款单改成上一版登记的样子：按 rate 记账并锁定 */
+    private void booked(long id, String rate) {
+        BigDecimal r = new BigDecimal(rate);
+        jdbc.update("update payment_receipt set exchange_rate = ?, book_rate = ?, amount_cny = round(amount * ?, 2),"
+                + " net_amount_cny = round(net_amount * ?, 2) where id = ?", r, r, r, r, id);
+    }
+
+    @Test
+    void 切换两次后恢复_补生成的差异单保持作废() throws Exception {
+        long a = receipt("1000", LocalDate.now().minusDays(1));
+        long b = receipt("500", LocalDate.now());
+        Map<String, Object> before = row(a);
+        long settlement = ok(settle(body("1500", "10725", "0", LocalDate.now()))).path("id").asLong();
+        claim(order("5000"), a);
+        assertEquals(1, cutover.execute(0).getDifferences().size());
+        claim(order("5000"), b);
+        FxCutoverVO two = cutover.execute(0);
+        eq("600.00", two.getRecalculated().get(0).getOldGainCny());
+        eq("900.00", two.getRecalculated().get(0).getGainCny());
+        cutover.revert(0);
+        assertEquals(List.of(3), jdbc.queryForList("select status from fin_fx_difference where tenant_id = 0 and settlement_id = ?",
+                Integer.class, settlement));
+        assertEquals(before, row(a));
+    }
+
+    @Test
+    void 切换两次后恢复_收款回到最早的汇率() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        ok(settle(body("400", "2860", "0", LocalDate.now())));
+        claim(order("5000"), id);
+        cutover.execute(0);
+        eq("6.55", rate(id));
+        ok(call(json(post(FIN + "/" + id + "/unclaim"), write(Map.of("reason", "认错"))), admin));
+        long other = order("5000");
+        jdbc.update("update sales_order set exchange_rate = 6.60 where id = ?", other);
+        claim(other, id);
+        cutover.execute(0);
+        eq("6.60", rate(id));
+        cutover.revert(0);
+        eq("7.15", rate(id));
+    }
+
+    @Test
+    void 已结账月份结过汇_没有差异单_切换时金额不变() throws Exception {
+        YearMonth closed = YearMonth.now().minusMonths(2);
+        long id = receipt("1000", closed.atDay(3));
+        claim(order("1000"), id);
+        booked(id, "6.70");
+        ok(settle(body("1000", "6700", "0", closed.atDay(10))));
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", closed.toString());
+        FxCutoverVO v = cutover.execute(0);
+        eq("0", v.getRevenueChange());
+        eq("0", v.getGainChange());
+        assertEquals(1, v.getLegacy().size());
+        eq("6700.00", (BigDecimal) row(id).get("net_amount_cny"));
+    }
+
+    @Test
+    void 切换后按下单汇率结汇_没有差异单也要先作废才能恢复() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        claim(order("5000"), id);
+        booked(id, "6.70");
+        cutover.execute(0);
+        jdbc.update("update fin_fx_cutover_item set create_time = create_time - interval 1 minute where tenant_id = 0");
+        JsonNode s = ok(settle(body("1000", "6550", "0", LocalDate.now())));
+        BizException e = assertThrows(BizException.class, () -> cutover.revert(0));
+        assertTrue(e.getMessage().contains(s.path("settleNo").asText()), e.getMessage());
+        ok(call(json(post(FX + "/" + s.path("id").asLong() + "/void"), write(Map.of("reason", "恢复切换"))), admin));
+        cutover.revert(0);
+        eq("6.70", rate(id));
+    }
+
+    @Test
+    void 取消认领后再认领_改用新单据的下单汇率() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        claim(order("5000"), id);
+        eq("6.55", rate(id));
+        ok(call(json(post(FIN + "/" + id + "/unclaim"), write(Map.of("reason", "认错"))), admin));
+        long other = order("5000");
+        jdbc.update("update sales_order set exchange_rate = 6.60 where id = ?", other);
+        claim(other, id);
+        eq("6.60", rate(id));
+        eq("6600.00", (BigDecimal) row(id).get("net_amount_cny"));
     }
 
     @Test

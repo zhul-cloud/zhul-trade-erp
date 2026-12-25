@@ -349,7 +349,7 @@ const RegisterModal: React.FC<{
           />
         </div>
       </div>
-      <FxEstimateHint currency={currency} />
+      <FxEstimateHint currency={currency} unclaimed />
       <div style={{ marginTop: 12 }}>
         <FieldLabel>说明（选填）</FieldLabel>
         <Input

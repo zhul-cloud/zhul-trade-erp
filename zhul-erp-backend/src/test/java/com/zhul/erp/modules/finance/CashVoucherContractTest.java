@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 
@@ -40,7 +41,7 @@ class CashVoucherContractTest extends SalesContractSupport {
     /**
      * m1 的单据（汇率 7.10）：
      * SK-1 到账 USD 10,000，实收 9,980、手续费 20；SK-2 历史迁移；SK-3 没有收款账户；SK-4 3 日登记、20 日作废。
-     * JH-1 结汇 SK-1 的 9,980，入账 71,808（账面 70,858，汇兑收益 950）；JH-2 分摊了没有收款账户的 SK-3。
+     * JH-1 当月结汇 SK-1 的 9,980，入账 71,808（收款凭证同样按结汇汇率入账，没有汇兑损益）；JH-2 分摊了没有收款账户的 SK-3。
      * PY-1 美元付款 1,000（人民币 7,100）；PY-2 员工垫付 500；PY-3 没有付款账户。
      * TK-1 银行退款 USD 47.11（人民币 334.50），退款账户没设 T+ 科目。
      */
@@ -101,7 +102,7 @@ class CashVoucherContractTest extends SalesContractSupport {
 
     private void settlement(String no, int day, int account, String amount, String cnyIn, String receiptNo) {
         jdbc.update("insert into fin_fx_settlement (tenant_id, settle_no, settle_date, currency_code, amount, amount_cny, exchange_rate,"
-                + " bank_account_id, status) values (0, ?, ?, 'USD', ?, ?, 7.195000, ?, 1)", no, m1.atDay(day), amount, cnyIn, account);
+                + " bank_account_id, status) values (0, ?, ?, 'USD', ?, ?, 7.195000, ?, 1)", no, m1.atDay(1).plusDays(day - 1), amount, cnyIn, account);
         long id = jdbc.queryForObject("select max(id) from fin_fx_settlement where tenant_id = 0", Long.class);
         jdbc.update("insert into fin_fx_settlement_allocation (tenant_id, settlement_id, receipt_id, amount, amount_cny, sort_order)"
                 + " values (0, ?, ?, ?, ?, 1)", id, receiptId(receiptNo), amount, cnyIn);
@@ -146,18 +147,18 @@ class CashVoucherContractTest extends SalesContractSupport {
         assertTrue(d.path("cashGenerated").asBoolean(), d.toString());
         JsonNode vs = d.path("vouchers");
 
-        // 收款：借 公司账户 9,980 × 7.10 = 70,858，借 手续费 20 × 7.10 = 142，贷 应收 71,000
+        // 收款：当月已结汇，借 公司账户 71,808，凭证汇率 71,808 ÷ 9,980 = 7.195190，借 手续费 143.90，贷 应收 71,951.90
         JsonNode sk = find(vs, "收款 SK-1");
         assertEquals("收款 SK-1 凭证客户甲", sk.path("summary").asText());
         JsonNode bank = line(sk, "BANK", "debit");
-        money("70858.00", bank.path("debit"));
+        money("71808.00", bank.path("debit"));
         assertEquals("100201", bank.path("accountCode").asText());
         assertEquals("USD", bank.path("currencyCode").asText());
         money("9980.00", bank.path("origAmount"));
-        assertEquals(0, bank.path("exchangeRate").decimalValue().compareTo(new java.math.BigDecimal("7.1")));
-        money("142.00", line(sk, "FIN_FEE", "debit").path("debit"));
+        assertEquals(0, bank.path("exchangeRate").decimalValue().compareTo(new java.math.BigDecimal("7.19519")));
+        money("143.90", line(sk, "FIN_FEE", "debit").path("debit"));
         JsonNode ar = line(sk, "AR", "credit");
-        money("71000.00", ar.path("credit"));
+        money("71951.90", ar.path("credit"));
         assertEquals("1122", ar.path("accountCode").asText());
         assertEquals("凭证客户甲", ar.path("partnerName").asText());
 
@@ -167,14 +168,14 @@ class CashVoucherContractTest extends SalesContractSupport {
         assertEquals(m1.atDay(20).toString(), red.path("voucherDate").asText());
         money("-1420.00", line(red, "BANK", "debit").path("debit"));
 
-        // 结汇：入账 71,808，账面 70,858，汇兑收益记借方负数 −950
+        // 结汇：入账 71,808，账面 71,808，没有汇兑损益
         JsonNode jh = find(vs, "结汇 JH-1");
         assertEquals("结汇 JH-1 USD 9,980.00", jh.path("summary").asText());
         money("71808.00", line(jh, "BANK", "debit").path("debit"));
         JsonNode out = line(jh, "BANK", "credit");
-        money("70858.00", out.path("credit"));
+        money("71808.00", out.path("credit"));
         money("9980.00", out.path("origAmount"));
-        money("-950.00", line(jh, "FX_GAIN", "debit").path("debit"));
+        assertThrows(AssertionError.class, () -> line(jh, "FX_GAIN", "debit"));
 
         // 付款：美元账户付 1,000（7,100）；员工垫付贷其他应付款 · 员工
         JsonNode py = find(vs, "付款 PY-1");
@@ -211,7 +212,7 @@ class CashVoucherContractTest extends SalesContractSupport {
         assertEquals(1, missing.size(), missing.toString());
         assertEquals(noCode, missing.get(0).path("bankAccountId").asInt());
 
-        // 汇总查询：应收按客户汇总，71,000 + 1,420 − 1,420 − 334.50 的贷方净额
+        // 汇总查询：应收按客户汇总，71,951.90 + 1,420 − 1,420 − 334.50 的贷方净额
         JsonNode rows = ok(call(get(V + "/analysis").param("from", m1.atDay(1).toString()).param("to", m1.atEndOfMonth().toString())
                 .param("groupBy", "item", "partner"), admin));
         JsonNode arRow = null;
@@ -221,7 +222,47 @@ class CashVoucherContractTest extends SalesContractSupport {
             }
         }
         assertTrue(arRow != null, rows.toString());
-        money("-70665.50", arRow.path("net"));
+        money("-71617.40", arRow.path("net"));
+    }
+
+    private BigDecimal voucherRate(String no) {
+        return jdbc.queryForObject("select voucher_rate from payment_receipt where tenant_id = 0 and receipt_no = ?", BigDecimal.class, no);
+    }
+
+    /** 到账分三次结完：当月一次、下月两次；改了记账汇率也不影响已生成凭证的账面，外币账户最后原币与人民币都为 0 */
+    @Test
+    void 跨月结汇按收款凭证的账面转出_外币账户结平_反结账清空凭证汇率() throws Exception {
+        receipt("SK-5", 6, usd, "1000", "1000", "0", 0, null);
+        settlement("JH-3", 12, cny, "333.33", "2399.98", "SK-5");
+        close();
+        assertEquals(0, new BigDecimal("7.1").compareTo(voucherRate("SK-5")));
+        JsonNode in = line(find(detail().path("vouchers"), "收款 SK-5"), "BANK", "debit");
+        // 333.33 按结汇 2,399.98，余下 666.67 × 7.10 = 4,733.36
+        money("7133.34", in.path("debit"));
+
+        jdbc.update("update payment_receipt set book_rate = 6.55, exchange_rate = 6.55 where receipt_no = 'SK-5' and tenant_id = 0");
+        settlement("JH-4", 32, cny, "333.33", "2400.00", "SK-5");
+        settlement("JH-5", 33, cny, "333.34", "2300.00", "SK-5");
+        money("0", detail().path("cashRecon").path("diff"));
+        JsonNode next = ok(call(get(V + "/months/" + m1.plusMonths(1)), admin)).path("vouchers");
+        JsonNode a = find(next, "结汇 JH-4");
+        JsonNode b = find(next, "结汇 JH-5");
+        money("2366.64", line(a, "BANK", "credit").path("credit"));
+        money("-33.36", line(a, "FX_GAIN", "debit").path("debit"));
+        // 最后一笔取剩余账面 4,733.36 − 2,366.64
+        money("2366.72", line(b, "BANK", "credit").path("credit"));
+        money("66.72", line(b, "FX_GAIN", "debit").path("debit"));
+
+        ok(call(json(post(P + "/" + m1 + "/reopen"), "{\"reason\":\"核对\"}"), admin));
+        assertEquals(null, voucherRate("SK-5"));
+    }
+
+    @Test
+    void 上一版生成的凭证_核对沿用当时的口径() throws Exception {
+        close();
+        jdbc.update("update fin_voucher_month set fx_rule = 1 where tenant_id = 0");
+        // 旧口径整笔按记账汇率：SK-1 为 70,858，与按新口径生成的 71,808 相差 950
+        assertEquals(0, new BigDecimal("950").compareTo(detail().path("cashRecon").path("diff").decimalValue().abs()));
     }
 
     private static String reason(JsonNode docs, String no) {
@@ -253,12 +294,17 @@ class CashVoucherContractTest extends SalesContractSupport {
     void 上线前结账的月份_补生成收付款凭证_只能一次() throws Exception {
         close();
         jdbc.update("update fin_voucher set status = 2, deleted_at = now() where tenant_id = 0 and category >= 5");
-        jdbc.update("update fin_voucher_month set cash_generated_at = null where tenant_id = 0");
+        jdbc.update("update fin_voucher_month set cash_generated_at = null, fx_rule = 1 where tenant_id = 0");
+        jdbc.update("update payment_receipt set voucher_rate = null where tenant_id = 0");
         assertFalse(detail().path("cashGenerated").asBoolean());
 
         JsonNode d = ok(call(post(V + "/months/" + m1 + "/generate-cash"), admin));
         assertTrue(d.path("cashGenerated").asBoolean());
         find(d.path("vouchers"), "收款 SK-1");
+        assertEquals(2, jdbc.queryForObject("select fx_rule from fin_voucher_month where tenant_id = 0 and deleted_at is null", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select book_rate from payment_receipt where tenant_id = 0 and receipt_no = 'SK-1'",
+                BigDecimal.class).compareTo(voucherRate("SK-1")));
+        money("0", d.path("cashRecon").path("diff"));
         assertFalse(fail(call(post(V + "/months/" + m1 + "/generate-cash"), admin)).path("message").asText().isEmpty());
     }
 

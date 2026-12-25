@@ -434,7 +434,7 @@ public class FxSettlementService {
         return s;
     }
 
-    /** 记账汇率，与汇兑差异单、结汇凭证同一口径；启用切换前的收款 exchange_rate 可能被旧逻辑按结汇改写过。旧口径收款沿用 exchange_rate */
+    /** 记账汇率，与汇兑差异单同一口径；启用切换前的收款 exchange_rate 可能被旧逻辑按结汇改写过。旧口径收款沿用 exchange_rate */
     private static BigDecimal bookRate(PaymentReceiptDO r) {
         return r.getBookRate() == null || Objects.equals(r.getFxLegacy(), 1) ? r.getExchangeRate() : r.getBookRate();
     }

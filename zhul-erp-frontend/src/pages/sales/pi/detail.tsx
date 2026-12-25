@@ -2416,7 +2416,7 @@ const PiDetail: React.FC = () => {
                   实收人民币{' '}
                   <HelpTip
                     heading="实收人民币"
-                    title="按每笔到账时的记账汇率折算，之后结汇不再改变"
+                    title="按下单汇率折算，之后结汇不再改变"
                   />
                 </>
               }
