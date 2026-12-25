@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import {
   Bell,
   Box,
+  CalendarCheck,
   FileText,
   MessagesSquare,
   Search,
@@ -68,6 +69,13 @@ const nodeStyle = (node: string, p: Palette, mode: ThemeMode) => {
     node === 'ORDER_READY'
   ) {
     return { icon: <Box size="1em" />, color: p.green, bg: p.greenSoft };
+  }
+  if (node === 'REVIEW_READY' || node === 'REVIEW_PLAN') {
+    return {
+      icon: <CalendarCheck size="1em" />,
+      color: p.info,
+      bg: p.infoSoft,
+    };
   }
   if (node === 'CHAT_READY' || node === 'CHAT_FAILED') {
     const icon = <MessagesSquare size="1em" />;

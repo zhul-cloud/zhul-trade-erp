@@ -29,6 +29,9 @@ jest.mock('@/pages/customer/chat/useChatUpload', () => ({
 jest.mock('@/pages/customer/chat/Gaps', () => ({
   MyChatGaps: () => require('react').createElement('div', null, '待补聊天名单'),
 }));
+jest.mock('@/pages/crm/review/ReviewPlans', () => ({
+  ReviewPlans: () => null,
+}));
 jest.mock('@/pages/product/components/useCountries', () => ({
   useCountries: () => ({ options: [] }),
 }));

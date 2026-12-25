@@ -82,8 +82,6 @@ public final class ReviewConstants {
     public static final int PLAN_UNDONE = 4;
     public static final int PLAN_POSTPONED = 5;
     public static final int PLAN_CANCELLED = 6;
-    /** 占明日计划名额的状态 */
-    public static final List<Integer> PLAN_COUNTED = List.of(PLAN_DRAFT, PLAN_ACTIVE, PLAN_DONE, PLAN_UNDONE);
     /** 已生效、还没结束 */
     public static final List<Integer> PLAN_OPEN = List.of(PLAN_ACTIVE, PLAN_UNDONE);
 

@@ -217,13 +217,21 @@ public class ReviewGenerator {
         itemMapper.insert(i);
     }
 
-    /** 生成时按条目的默认建议拟前 3 件草稿；完成复盘前业务员看不到 */
+    /**
+     * 生成时按条目的默认建议拟草稿，完成复盘前业务员看不到。上次没做和待确认的要先给顺延留位置：
+     * 草稿与它们合计最多 3 件，同一位客户不再另拟一件
+     */
     private void drafts(DailyReviewDO r, ReviewParams params) {
         LocalDate day = params.nextReviewDay(r.getReviewDate());
-        items(r.getId()).stream().filter(i -> i.getSuggestType() > 0)
+        List<ReviewItemDO> items = items(r.getId());
+        List<ItemEvidence.Commitment> open = items.stream().filter(i -> i.getStep() == ReviewConstants.STEP_COMMITMENT)
+                .map(i -> json.evidence(i.getEvidence()).getCommitment())
+                .filter(c -> !ReviewConstants.RESULT_DONE.equals(c.getResult())).toList();
+        Set<Long> promised = open.stream().flatMap(c -> c.getCustomerIds().stream()).collect(Collectors.toSet());
+        items.stream().filter(i -> i.getSuggestType() > 0 && customersOf(i).stream().noneMatch(promised::contains))
                 .sorted(Comparator.comparing((ReviewItemDO i) -> ReviewConstants.DRAFT_ORDER.indexOf(i.getReasonCode()))
                         .thenComparing(ReviewItemDO::getSortNo))
-                .limit(ReviewConstants.PLAN_MAX)
+                .limit(Math.max(0, ReviewConstants.PLAN_MAX - open.size()))
                 .forEach(i -> planMapper.insert(draftOf(r, i, day, 0)));
     }
 

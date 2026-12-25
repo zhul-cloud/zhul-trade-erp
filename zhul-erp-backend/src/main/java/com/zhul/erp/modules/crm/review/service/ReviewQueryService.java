@@ -150,7 +150,7 @@ public class ReviewQueryService {
         Map<Long, List<ReviewItemDO>> items = itemsOf(ids).stream().collect(Collectors.groupingBy(ReviewItemDO::getReviewId));
         Map<Long, Long> plans = planMapper.selectList(new LambdaQueryWrapper<ReviewPlanDO>().in(ReviewPlanDO::getReviewId, ids)
                         .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_PLAN)
-                        .in(ReviewPlanDO::getStatus, ReviewConstants.PLAN_COUNTED).isNull(ReviewPlanDO::getDeletedAt))
+                        .isNull(ReviewPlanDO::getDeletedAt))
                 .stream().collect(Collectors.groupingBy(ReviewPlanDO::getReviewId, Collectors.counting()));
         List<ReviewDayVO.Summary> out = new ArrayList<>();
         for (DailyReviewDO r : reviews) {
@@ -176,6 +176,7 @@ public class ReviewQueryService {
         List<ReviewItemDO> items = generator.items(id);
         List<ReviewPlanDO> plans = hidden ? List.of() : plans(id);
         Set<Long> planned = plans.stream().map(ReviewPlanDO::getItemId).collect(Collectors.toSet());
+        Set<Long> plannedCustomers = plans.stream().flatMap(p -> json.readIds(p.getCustomerIds()).stream()).collect(Collectors.toSet());
         Map<Long, ReviewPlanDO> checked = checkedPlans(items);
         List<Long> people = new ArrayList<>(items.stream().map(ReviewItemDO::getDecidedBy).toList());
         people.add(r.getOwnerId());
@@ -203,7 +204,7 @@ public class ReviewQueryService {
         vo.setDefaultPlanDate(defaultPlanDate(r, settings.params()));
         Set<Long> invalidatable = editable && permissions.has("crm:opportunity:edit") ? invalidatable(items) : Set.of();
         boolean transfer = editable && permissions.has("partner:customer:transfer");
-        vo.setItems(items.stream().map(i -> item(i, checked, names, planned, hidden, invalidatable, transfer)).toList());
+        vo.setItems(items.stream().map(i -> item(i, checked, names, planned, plannedCustomers, hidden, invalidatable, transfer)).toList());
         vo.setPlans(plans.stream().map(this::plan).toList());
         Set<Long> ids = new HashSet<>();
         vo.getItems().forEach(i -> {
@@ -237,7 +238,6 @@ public class ReviewQueryService {
     public List<ReviewPlanDO> plans(Long reviewId) {
         return planMapper.selectList(new LambdaQueryWrapper<ReviewPlanDO>().eq(ReviewPlanDO::getReviewId, reviewId)
                 .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_PLAN)
-                .in(ReviewPlanDO::getStatus, ReviewConstants.PLAN_COUNTED)
                 .isNull(ReviewPlanDO::getDeletedAt).orderByAsc(ReviewPlanDO::getId));
     }
 
@@ -256,7 +256,7 @@ public class ReviewQueryService {
     }
 
     private DailyReviewVO.Item item(ReviewItemDO i, Map<Long, ReviewPlanDO> checked, Map<Long, String> names, Set<Long> planned,
-                                    boolean hidden, Set<Long> invalidatable, boolean transfer) {
+                                    Set<Long> plannedCustomers, boolean hidden, Set<Long> invalidatable, boolean transfer) {
         ItemEvidence e = json.evidence(i.getEvidence());
         DailyReviewVO.Item vo = new DailyReviewVO.Item();
         vo.setId(i.getId());
@@ -277,7 +277,8 @@ public class ReviewQueryService {
                 && (e.getCommitment() == null || !ReviewConstants.RESULT_DONE.equals(e.getCommitment().getResult()))
                 : ReviewNeeds.need(i, e, checked.get(i.getPlanId())));
         if (!hidden) {
-            vo.setPlanned(planned.contains(i.getId()));
+            vo.setPlanned(planned.contains(i.getId()) || i.getStep() != ReviewConstants.STEP_COMMITMENT
+                    && i.getCustomerId() > 0 && plannedCustomers.contains(i.getCustomerId()));
             vo.setDecision(i.getDecision());
             vo.setDecisionNote(i.getDecisionNote());
             vo.setDecidedByName(names.get(i.getDecidedBy()));

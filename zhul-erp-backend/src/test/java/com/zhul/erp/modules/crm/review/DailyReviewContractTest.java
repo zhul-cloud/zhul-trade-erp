@@ -800,4 +800,37 @@ class DailyReviewContractTest extends IntegrationTestBase {
     private JsonNode save(String body) throws Exception {
         return call(json(put(BASE + "/setting"), body));
     }
+
+    /** 上次没做的先留位置：草稿不占满 3 件，同一位客户不另拟，顺延一定放得下 */
+    @Test
+    void draftsLeaveRoomForPostponing() throws Exception {
+        pi(9941, C1, "1000.00", 6);
+        pi(9942, C2, "2000.00", 6);
+        pi(9943, C3, "3000.00", 6);
+        generate();
+        assertEquals(3, detail(review(A)).path("plans").size());
+        ok(call(post(BASE + "/" + review(A) + "/complete")));
+        yesterday();
+        follow(C1, A);
+        generate();
+        long next = review(A);
+        assertEquals(0, detail(next).path("plans").size(), "没做的两位已在检查承诺，做了的不再提醒");
+        for (JsonNode i : detail(next).path("items")) {
+            if ("UNDONE".equals(i.path("evidence").path("commitment").path("result").asText())) {
+                ok(decide(i, "POSTPONE", ""));
+            }
+        }
+        JsonNode d = detail(next);
+        assertEquals(2, d.path("plans").size());
+        for (JsonNode i : d.path("items")) {
+            if (i.path("step").asInt() == 3 && i.path("customerId").asLong() == C2) {
+                assertTrue(i.path("planned").asBoolean(), "顺延后同一位客户不再提示加到明天");
+            }
+        }
+        assertEquals(3, detail(reviewOn(TODAY.minusDays(1), A)).path("plans").size(), "前一天的计划件数不因顺延变少");
+    }
+
+    private long reviewOn(LocalDate date, long owner) {
+        return count("select id from daily_review where owner_id = ? and review_date = ?", owner, date);
+    }
 }
