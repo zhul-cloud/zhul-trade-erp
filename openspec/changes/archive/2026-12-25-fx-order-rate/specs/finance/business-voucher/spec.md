@@ -1,4 +1,4 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: 收款凭证
 每笔有效到账（对公、对私账户都算）SHALL 生成一张收款凭证；作废的到账生成红字凭证。

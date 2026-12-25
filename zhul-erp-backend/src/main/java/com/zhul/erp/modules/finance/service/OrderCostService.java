@@ -440,10 +440,7 @@ public class OrderCostService {
                 List<FreightAllocationDO> fs = freightByItem.getOrDefault(i.getId(), List.of());
                 BigDecimal dom = sum(fs.stream().filter(f -> f.getSourceType() == LogisticsConstants.FREIGHT_DOMESTIC).map(FreightAllocationDO::getAmount));
                 List<FreightAllocationDO> intl = fs.stream().filter(f -> f.getSourceType() == LogisticsConstants.FREIGHT_INTERNATIONAL).toList();
-                boolean reconciled = !intl.isEmpty() && intl.stream().allMatch(f -> {
-                    LogisticsShipmentDO s = shipments.get(f.getSourceId());
-                    return s != null && Objects.equals(s.getReconciled(), 1);
-                });
+                boolean reconciled = !intl.isEmpty() && intl.stream().allMatch(f -> freightFinal(shipments.get(f.getSourceId())));
                 BigDecimal expense = sum(expenseByItem.getOrDefault(i.getId(), List.of()).stream().map(ExpenseAllocationDO::getAmountCny));
                 List<com.zhul.erp.modules.aftersales.entity.SalesReturnDispositionDO> rets = returnsByItem.getOrDefault(i.getId(), List.of());
                 calcItems.add(new OrderCostCalc.Item(i.getId(), Objects.requireNonNullElse(i.getQuantity(), 0), i.getAmount(), i.getCostPrice(),
@@ -500,6 +497,25 @@ public class OrderCostService {
             out.put(o.getId(), vo);
         }
         return out;
+    }
+
+    /**
+     * 出运单的运费是否已确定（spec finance/order-cost「收入、毛利与结算状态」）：运费账单已确认；
+     * 客户指定货代与运费为 0 的出运没有账单可对，登记的运费就是最终运费
+     */
+    private static boolean freightFinal(LogisticsShipmentDO s) {
+        return s != null && (Objects.equals(s.getReconciled(), 1) || noFreightBill(s));
+    }
+
+    private static boolean noFreightBill(LogisticsShipmentDO s) {
+        return Objects.equals(s.getCustomerForwarder(), 1) || (s.getFreight() != null && s.getFreight().signum() == 0);
+    }
+
+    private static String freightNote(LogisticsShipmentDO s) {
+        if (s != null && Objects.equals(s.getReconciled(), 1)) {
+            return "运费账单已确认";
+        }
+        return s != null && noFreightBill(s) ? "不用对账" : "运费账单未确认";
     }
 
     /** 运费行：按费用类型（BUS-114）；没有类型的老数据按名称判断 */
@@ -748,8 +764,8 @@ public class OrderCostService {
             x.setEstimatedInternational(l.estimatedFreight());
             List<FreightAllocationDO> fs = freightByItem.getOrDefault(l.soItemId(), List.of());
             List<FreightAllocationDO> intl = fs.stream().filter(f -> f.getSourceType() == LogisticsConstants.FREIGHT_INTERNATIONAL).toList();
-            x.setInternationalSettled(!intl.isEmpty() && intl.stream()
-                    .allMatch(f -> shipments.get(f.getSourceId()) != null && Objects.equals(shipments.get(f.getSourceId()).getReconciled(), 1)));
+            x.setInternationalSettled(intl.isEmpty() ? Objects.requireNonNullElse(i.getQuantity(), 0) <= 0
+                    : intl.stream().allMatch(f -> freightFinal(shipments.get(f.getSourceId()))));
             x.setExpense(l.expense());
             x.setReceiptFee(l.receiptFee());
             x.setCost(l.cost());
@@ -791,7 +807,7 @@ public class OrderCostService {
                         LogisticsShipmentDO s = shipments.get(e.getKey());
                         return source("SHIPMENT", e.getKey(), s == null ? null : s.getShNo(),
                                 sum(e.getValue().stream().map(FreightAllocationDO::getAmount)),
-                                s != null && Objects.equals(s.getReconciled(), 1) ? "运费账单已确认" : "运费账单未确认");
+                                freightNote(s));
                     }).toList());
             sources.put("expense", expenseByItem.getOrDefault(l.soItemId(), List.of()).stream().map(a -> {
                 ExpenseDO e = expenses.get(a.getExpenseId());

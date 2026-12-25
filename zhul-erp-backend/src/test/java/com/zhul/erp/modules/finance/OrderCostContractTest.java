@@ -245,7 +245,17 @@ class OrderCostContractTest extends SalesContractSupport {
         cost = detail(so).path("cost");
         assertFalse(cost.path("settled").asBoolean());
         assertTrue(cost.path("pending").toString().contains("国际运费还没对账"));
-        jdbc.update("update logistics_shipment set reconciled = 1 where id = ?", sh);
+
+        // 客户指定货代（送货运费照算）、运费为 0 的出运没有账单可对，不等对账（BUS-134）
+        jdbc.update("update logistics_shipment set customer_forwarder = 1 where id = ?", sh);
+        cost = detail(so).path("cost");
+        assertTrue(cost.path("settled").asBoolean(), cost.path("pending").toString());
+        money("395.00", cost.path("lines").get(0).path("international"));
+        assertTrue(cost.path("lines").get(0).path("internationalSettled").asBoolean());
+        assertEquals("不用对账", cost.path("lines").get(0).path("sources").path("international").get(0).path("note").asText());
+        jdbc.update("update logistics_shipment set customer_forwarder = 0, freight = 0 where id = ?", sh);
+        assertTrue(detail(so).path("cost").path("settled").asBoolean());
+        jdbc.update("update logistics_shipment set freight = 395, reconciled = 1 where id = ?", sh);
 
         // 订单二：只上传了水单、没到账，收入按销售额折人民币，未结算
         long sup2 = supplier("宁波伺服", null);
