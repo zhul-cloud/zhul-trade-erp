@@ -17,3 +17,7 @@
 
 - [x] 3.1 后端单元与契约测试、前端 tsc、biome、相关 jest 通过
 - [ ] 3.2 本机浏览器实测
+
+## Workflow follow-up
+
+- 归档时以下要求以主规格为准，不要用本变更的旧文字覆盖（`fx-difference-confirm` 已在此基础上改写并于 2026-12-25 先归档）：finance/order-cost「订单型号行实际成本」。
