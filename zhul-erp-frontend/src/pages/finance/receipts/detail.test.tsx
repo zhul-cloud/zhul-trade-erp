@@ -43,14 +43,14 @@ const doc = (rateSource: number) => ({
   editable: false,
 });
 
-/** 到账时按记账汇率确定人民币，结汇前后都写「实收人民币」（openspec fx-difference-confirm） */
+/** 按记账汇率确定人民币，结汇前后都写「实收人民币」（openspec fx-difference-confirm） */
 it('没结汇也写确定的实收人民币，汇率写明来源', async () => {
   (receiptDocApi.detail as jest.Mock).mockResolvedValue(doc(3));
   render(React.createElement(App, null, React.createElement(ReceiptDocDetail)));
   expect(await screen.findByText('实收人民币')).toBeTruthy();
   expect(screen.getByText('CNY 3,803.80')).toBeTruthy();
   expect(screen.getByText('记账汇率')).toBeTruthy();
-  expect(screen.getByText(/到账时确定/)).toBeTruthy();
+  expect(screen.getByText(/登记或认领时确定/)).toBeTruthy();
   expect(screen.queryByText(/≈|预计/)).toBeNull();
 });
 

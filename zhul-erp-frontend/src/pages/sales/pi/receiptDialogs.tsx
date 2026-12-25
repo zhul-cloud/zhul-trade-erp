@@ -72,14 +72,18 @@ export const PaymentMethodSelect: React.FC<{
 export const fxEstimateText = (currency: string) =>
   currency === 'CNY'
     ? undefined
-    : '人民币按最近一次结汇的汇率确定，之后结汇不再改变；结汇的差额由财务在「结汇管理」确认，不影响订单收入。';
+    : '人民币按下单汇率（这张单据保存的汇率）确定，之后结汇不再改变；结汇的差额由财务在「结汇管理」确认，不影响订单收入。';
 
-/** 外币到账的人民币说明：登记时按最近一次结汇的汇率确定，结汇差额另记汇兑差异单 */
-export const FxEstimateHint: React.FC<{ currency: string }> = ({
-  currency,
-}) => {
+/** 外币到账的人民币说明：按下单汇率确定，结汇差额另记汇兑差异单 */
+export const FxEstimateHint: React.FC<{
+  currency: string;
+  unclaimed?: boolean;
+}> = ({ currency, unclaimed }) => {
   const { palette } = useAppTheme();
-  const text = fxEstimateText(currency);
+  const text =
+    unclaimed && currency !== 'CNY'
+      ? '人民币先按系统汇率折算，认领后改为单据的下单汇率。'
+      : fxEstimateText(currency);
   if (!text) return null;
   return (
     <div style={{ marginTop: 12, fontSize: 12, color: palette.mute }}>

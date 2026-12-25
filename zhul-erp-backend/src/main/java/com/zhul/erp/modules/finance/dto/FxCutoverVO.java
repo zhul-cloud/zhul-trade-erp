@@ -14,7 +14,7 @@ public class FxCutoverVO {
     private Boolean preview;
     /** 已结账的月份 */
     private List<String> closedMonths;
-    /** 恢复记账汇率的收款单 */
+    /** 改为下单汇率的收款单（未认领的恢复为记账汇率） */
     private List<Receipt> restored;
     /** 标为旧口径、金额不变的收款单 */
     private List<Receipt> legacy;
@@ -22,10 +22,14 @@ public class FxCutoverVO {
     private List<Order> orders;
     /** 补生成的待确认差异单 */
     private List<Difference> differences;
+    /** 在原单上重算的待确认差异单 */
+    private List<Difference> recalculated;
     /** 订单收入变化合计与补生成差异单的计入汇兑损益合计 */
     private BigDecimal revenueChange;
     private BigDecimal profitChange;
     private BigDecimal gainTotal;
+    /** 计入汇兑损益的变化 = 补生成的合计 + 重算的（改后 − 改前） */
+    private BigDecimal gainChange;
 
     @Data
     public static class Receipt {
@@ -68,5 +72,8 @@ public class FxCutoverVO {
         private BigDecimal feeCny;
         private BigDecimal deviation;
         private Boolean overLimit;
+        /** 重算前的计入汇兑损益与偏离，补生成的为空 */
+        private BigDecimal oldGainCny;
+        private BigDecimal oldDeviation;
     }
 }

@@ -110,7 +110,7 @@ public class ReceiptLedgerServiceImpl implements ReceiptLedgerService {
         PaymentMethods.Method method = paymentMethods.offline(req.getPaymentMethod());
         // 未认领到账先按收款账户的事业部归属（账户适用多个事业部时须选），认领后改为订单的
         Integer unit = unclaimedUnit(bank, req.getBusinessUnitId());
-        BigDecimal rate = fxRates.bookRate(unit, currency);
+        BigDecimal rate = fxRates.systemRate(currency);
         PaymentReceiptDO r = new PaymentReceiptDO();
         r.setTenantId(PiStore.tenantId());
         r.setPiId(null);

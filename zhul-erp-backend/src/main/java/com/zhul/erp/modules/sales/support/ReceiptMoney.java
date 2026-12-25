@@ -9,7 +9,7 @@ import java.math.RoundingMode;
 
 /**
  * 到账的实收与人民币：实收 = 到账金额 − 平台手续费。人民币到账汇率为 1；外币到账登记时为「未结汇」，
- * 人民币按记账汇率（取法见 FxRates.bookRate）折算并锁定，之后结汇不改变它，差额进汇兑差异单（spec finance/fx-settlement）。
+ * 人民币按记账汇率（所属单据的下单汇率，见 FxRates）折算并锁定，之后结汇不改变它，差额进汇兑差异单（spec finance/fx-settlement）。
  * 毛额折算 amount_cny 按同一汇率，HALF_UP 2 位。
  */
 public final class ReceiptMoney {
@@ -27,17 +27,21 @@ public final class ReceiptMoney {
         }
         BigDecimal net = amount.subtract(fee);
         boolean cny = "CNY".equals(r.getCurrencyCode());
-        BigDecimal rate = cny ? BigDecimal.ONE.setScale(6) : bookRate;
         r.setRateSource(cny ? SalesConstants.RATE_SYSTEM : SalesConstants.RATE_BOOK);
         r.setSettledAmount(BigDecimal.ZERO);
         r.setSettleStatus(cny ? SalesConstants.SETTLE_NA : SalesConstants.SETTLE_NONE);
         r.setAmount(amount);
         r.setPlatformFee(fee);
         r.setNetAmount(net);
+        book(r, cny ? BigDecimal.ONE.setScale(6) : bookRate);
+    }
+
+    /** 定下记账汇率，毛额与实收人民币按它折算（各自 HALF_UP 2 位） */
+    public static void book(PaymentReceiptDO r, BigDecimal rate) {
         r.setExchangeRate(rate);
         r.setBookRate(rate);
-        r.setNetAmountCny(net.multiply(rate).setScale(2, RoundingMode.HALF_UP));
-        r.setAmountCny(amount.multiply(rate).setScale(2, RoundingMode.HALF_UP));
+        r.setAmountCny(r.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
+        r.setNetAmountCny(r.getNetAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
     }
 
     /**
