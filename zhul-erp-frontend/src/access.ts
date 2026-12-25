@@ -32,11 +32,18 @@ export default function access(initialState: {
       '/inquiry/price-history',
       '/inquiry/sourcing-stats',
     ),
-    // 线索、商机：crmMenu 是子菜单任一为真，供 /crm 父路由的 access 用
+    // 线索、商机、每日复盘：crmMenu 是子菜单任一为真，供 /crm 父路由的 access 用
     crmLead: can('/crm/leads'),
     crmOpportunity: can('/crm/opportunities'),
     crmOpportunityStats: can('/crm/opportunity-stats'),
-    crmMenu: any('/crm/leads', '/crm/opportunities', '/crm/opportunity-stats'),
+    crmMenu: any(
+      '/crm/leads',
+      '/crm/opportunities',
+      '/crm/opportunity-stats',
+      '/crm/daily-review',
+    ),
+    crmDailyReview: can('/crm/daily-review'),
+    'crm:daily-review:setting': can('crm:daily-review:setting'),
     inquiryCustomerInquiry: can('/inquiry/customer-inquiries'),
     inquirySourcingBoard: can('/inquiry/sourcing-board'),
     inquiryMyTasks: can('/inquiry/my-tasks'),

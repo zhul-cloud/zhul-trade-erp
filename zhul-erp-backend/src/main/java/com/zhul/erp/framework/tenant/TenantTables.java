@@ -88,6 +88,12 @@ public final class TenantTables {
             Map.entry("customer_followup_item", Policy.PRIVATE),
             Map.entry("customer_chat_upload", Policy.PRIVATE),
             Map.entry("customer_chat_message", Policy.PRIVATE),
+            // 每日复盘：设置、参加人员、复盘、条目、计划
+            Map.entry("daily_review_setting", Policy.PRIVATE),
+            Map.entry("daily_review_member", Policy.PRIVATE),
+            Map.entry("daily_review", Policy.PRIVATE),
+            Map.entry("daily_review_item", Policy.PRIVATE),
+            Map.entry("daily_review_plan", Policy.PRIVATE),
             Map.entry("customer_annual_plan", Policy.PRIVATE),
             Map.entry("sop_stage", Policy.SHARED_READ),
             Map.entry("sop_blocker", Policy.SHARED_READ),

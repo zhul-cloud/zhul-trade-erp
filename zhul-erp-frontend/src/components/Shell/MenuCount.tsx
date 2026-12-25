@@ -12,6 +12,15 @@ const SOURCES: Record<string, () => Promise<number>> = {
       method: 'GET',
       skipErrorHandler: true,
     }).then((r) => r.data.total),
+  // 每日复盘：主持人还没完成的份数，业务员为 0
+  '/crm/daily-review': () =>
+    request<{ data: { total: number } }>(
+      '/api/v1/daily-reviews/pending-count',
+      {
+        method: 'GET',
+        skipErrorHandler: true,
+      },
+    ).then((r) => r.data.total),
 };
 const POLL_MS = 60_000;
 

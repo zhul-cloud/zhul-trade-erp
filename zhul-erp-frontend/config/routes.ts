@@ -280,6 +280,13 @@ export default [
     routes: [
       { path: '/crm', redirect: '/crm/opportunities' },
       {
+        path: '/crm/daily-review',
+        name: 'dailyReview',
+        icon: 'carryOut',
+        access: 'crmDailyReview',
+        component: './crm/review',
+      },
+      {
         path: '/crm/leads',
         name: 'lead',
         icon: 'unorderedList',
