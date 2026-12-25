@@ -287,7 +287,8 @@ public final class OrderCostCalc {
                 unorderedItems++;
             }
             unpaid |= !unpaidPos.isEmpty();
-            freightPending |= !item.shipped() || !item.freightReconciled();
+            // 已全部取消、没有出运过的行没有运费要等
+            freightPending |= item.shipped() ? !item.freightReconciled() : item.quantity() > 0;
             shippedUnreconciled |= item.shipped() && !item.freightReconciled();
 
             BigDecimal rev = revenueByItem.getOrDefault(item.id(), BigDecimal.ZERO.setScale(2));
