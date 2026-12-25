@@ -45,3 +45,4 @@
 - 归档顺序：先归档 `rmb-wallet-receipt`、`receipt-slip-preview-bu-accounts`，再归档本变更（「财务登记到账」以 rmb-wallet-receipt 的版本为底稿）。
 - PR 说明写明迁移 V1.5.87 及可回退；不涉及 `.env`。
 - 归档时以下要求以主规格为准，不要用本变更的旧文字覆盖（`fx-difference-confirm` 已在此基础上改写并于 2026-12-25 先归档）：sales/payment-receipt「财务登记到账」。
+- 「财务登记到账」又由 `fx-order-rate`（2026-12-25 归档）改写，仍以主规格为准。

@@ -37,3 +37,4 @@
 ## Workflow follow-up
 
 - 归档时以下要求以主规格为准，不要用本变更的旧文字覆盖（`fx-difference-confirm` 已在此基础上改写并于 2026-12-25 先归档）：finance/fx-settlement「先进先出分摊与到账人民币」、sales/payment-receipt「财务登记到账」。
+- `fx-order-rate`（2026-12-25 归档）又改写了以上两条，并把 finance/fx-settlement「先进先出分摊与到账人民币」改名为「先进先出分摊与到账记账汇率」：归档时从本变更删去这条旧要求。「未认领到账与认领」已把新的汇率规则并入本变更，可以照常归档。
