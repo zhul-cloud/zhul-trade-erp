@@ -165,7 +165,7 @@ class FxSettlementContractTest extends SalesContractSupport {
         assertEquals(s.path("settleNo").asText(), done.path("records").get(0).path("settleNos").get(0).asText());
         assertEquals(0, ok(call(json(post(FIN + "/records"), write(Map.of("settleStatus", 1))), admin)).path("total").asInt());
 
-        // 之后新登记的外币到账按最近一次结汇的汇率记账
+        // 之后新登记的未认领到账仍按系统汇率记账，与结汇单无关
         long later = unclaimed("100", 0, "Natty Jantima");
         eq("715.00", receipt(later).get("net_amount_cny"));
         assertEquals(3, ((Number) receipt(later).get("rate_source")).intValue());

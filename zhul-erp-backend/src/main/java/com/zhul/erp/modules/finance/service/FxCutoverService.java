@@ -54,7 +54,7 @@ import java.util.stream.Collectors;
  * 汇兑差异启用切换与改用下单汇率的切换（spec finance/fx-difference「启用时的切换」「改用下单汇率的切换」，openspec fx-order-rate）：
  * 平台账号按公司执行，先预览影响清单，再执行；可以重复执行，也可以恢复。只影响还没结账的月份。
  * <ul>
- *   <li>被已结账月份的结汇单改过汇率的收款单：标为旧口径，金额不变；</li>
+ *   <li>在已结账月份结过汇的收款单：标为旧口径，金额不变；</li>
  *   <li>其余汇率不等于下单汇率的外币收款单：改为所属 PI 或手动订单的汇率快照，人民币按它重算（HALF_UP 2 位），未认领的恢复为记账汇率；</li>
  *   <li>结汇日期在未结账月份、还没有差异单的有效结汇单：补生成待确认的差异单；</li>
  *   <li>已有的待确认差异单：在原单上重算；已确认或在已结账月份的，拒绝执行。</li>
@@ -182,9 +182,8 @@ public class FxCutoverService {
         settlements.stream().filter(s -> closed.contains(InventoryPeriods.month(s.getSettleDate())))
                 .forEach(s -> allocs.getOrDefault(s.getId(), List.of()).forEach(a -> closedReceipts.add(a.getReceiptId())));
 
-        // 旧口径只指被已结账月份的结汇改过汇率的；按记账汇率锁定的照常改用下单汇率
-        Set<Long> toLegacy = touched.stream().filter(r -> r.getExchangeRate().compareTo(r.getBookRate()) != 0)
-                .map(PaymentReceiptDO::getId).filter(closedReceipts::contains).collect(Collectors.toSet());
+        // 已结账月份结过汇的，汇兑损益不能再补，改收入会让利润对不上，所以金额不变
+        Set<Long> toLegacy = touched.stream().map(PaymentReceiptDO::getId).filter(closedReceipts::contains).collect(Collectors.toSet());
         requireNoEarlyDifference(tenant, toLegacy);
         // 要补差异单的结汇单：未结账月份、还没有差异单
         List<FxSettlementDO> missing = settlements.stream().filter(s -> !closed.contains(InventoryPeriods.month(s.getSettleDate()))
@@ -290,7 +289,8 @@ public class FxCutoverService {
                     .eq(FxCutoverItemDO::getBatch, BATCH)
                     .isNull(FxCutoverItemDO::getRevertedAt)
                     .isNull(FxCutoverItemDO::getDeletedAt)
-                    .orderByAsc(FxCutoverItemDO::getId)
+                    // 倒序恢复：同一笔收款切换过两次时，最后写回的是最早的原值
+                    .orderByDesc(FxCutoverItemDO::getId)
                     .last("FOR UPDATE"));
             if (items.isEmpty() && itemMapper.selectCount(new LambdaQueryWrapper<FxCutoverItemDO>()
                     .eq(FxCutoverItemDO::getTenantId, tenantId)
@@ -413,10 +413,11 @@ public class FxCutoverService {
         return list;
     }
 
-    /** 恢复时要重算的差异单：还有效的必须仍是待确认 */
+    /** 恢复时要重算的差异单：还有效的必须仍是待确认；切换时补生成的会作废，不重算 */
     private List<FxDifferenceDO> lockPending(int tenant, List<FxCutoverItemDO> items) {
+        Set<Long> created = items.stream().filter(i -> i.getKind() == DIFFERENCE).map(FxCutoverItemDO::getRefId).collect(Collectors.toSet());
         List<FxDifferenceDO> list = lockDifferences(tenant, items.stream().filter(i -> i.getKind() == RECALCULATED)
-                .map(FxCutoverItemDO::getRefId).toList()).stream().filter(d -> d.getStatus() != FinanceConstants.DIFF_VOID).toList();
+                .map(FxCutoverItemDO::getRefId).filter(id -> !created.contains(id)).toList()).stream().filter(d -> d.getStatus() != FinanceConstants.DIFF_VOID).toList();
         String confirmed = differenceNos(list, d -> d.getStatus() == FinanceConstants.DIFF_CONFIRMED);
         if (!confirmed.isEmpty()) {
             throw new BizException("汇兑差异单 " + confirmed + " 已确认，请先作废对应的结汇单再恢复");
@@ -469,6 +470,26 @@ public class FxCutoverService {
         List<FxDifferenceDO> later = differencesOf(tenant, receipts, own);
         if (!later.isEmpty()) {
             throw new BizException("结汇单 " + settleNos(later) + " 是切换后登记的，请先作废再恢复");
+        }
+        // 正好按下单汇率结汇的没有差异单，按登记时间判断
+        List<Long> settlementIds = receipts.isEmpty() ? List.of() : allocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
+                        .eq(FxSettlementAllocationDO::getTenantId, tenant)
+                        .in(FxSettlementAllocationDO::getReceiptId, receipts)
+                        .isNull(FxSettlementAllocationDO::getDeletedAt))
+                .stream().map(FxSettlementAllocationDO::getSettlementId).distinct().toList();
+        if (settlementIds.isEmpty()) {
+            return;
+        }
+        LocalDateTime cutoverAt = items.stream().map(FxCutoverItemDO::getCreateTime).min(LocalDateTime::compareTo).orElseThrow();
+        String even = settlementMapper.selectList(new LambdaQueryWrapper<FxSettlementDO>()
+                        .eq(FxSettlementDO::getTenantId, tenant)
+                        .in(FxSettlementDO::getId, settlementIds)
+                        .eq(FxSettlementDO::getStatus, FinanceConstants.FX_VALID)
+                        .gt(FxSettlementDO::getCreateTime, cutoverAt)
+                        .isNull(FxSettlementDO::getDeletedAt))
+                .stream().filter(s -> !hasDifference(tenant, s.getId())).map(FxSettlementDO::getSettleNo).collect(Collectors.joining("、"));
+        if (!even.isEmpty()) {
+            throw new BizException("结汇单 " + even + " 是切换后登记的，请先作废再恢复");
         }
     }
 

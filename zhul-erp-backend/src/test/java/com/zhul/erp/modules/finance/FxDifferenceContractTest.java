@@ -543,6 +543,91 @@ class FxDifferenceContractTest extends SalesContractSupport {
         assertTrue(assertThrows(BizException.class, () -> cutover.revert(0)).getMessage().contains("已不能恢复"));
     }
 
+    /** 把收款单改成上一版登记的样子：按 rate 记账并锁定 */
+    private void booked(long id, String rate) {
+        BigDecimal r = new BigDecimal(rate);
+        jdbc.update("update payment_receipt set exchange_rate = ?, book_rate = ?, amount_cny = round(amount * ?, 2),"
+                + " net_amount_cny = round(net_amount * ?, 2) where id = ?", r, r, r, r, id);
+    }
+
+    @Test
+    void 切换两次后恢复_补生成的差异单保持作废() throws Exception {
+        long a = receipt("1000", LocalDate.now().minusDays(1));
+        long b = receipt("500", LocalDate.now());
+        Map<String, Object> before = row(a);
+        long settlement = ok(settle(body("1500", "10725", "0", LocalDate.now()))).path("id").asLong();
+        claim(order("5000"), a);
+        assertEquals(1, cutover.execute(0).getDifferences().size());
+        claim(order("5000"), b);
+        FxCutoverVO two = cutover.execute(0);
+        eq("600.00", two.getRecalculated().get(0).getOldGainCny());
+        eq("900.00", two.getRecalculated().get(0).getGainCny());
+        cutover.revert(0);
+        assertEquals(List.of(3), jdbc.queryForList("select status from fin_fx_difference where tenant_id = 0 and settlement_id = ?",
+                Integer.class, settlement));
+        assertEquals(before, row(a));
+    }
+
+    @Test
+    void 切换两次后恢复_收款回到最早的汇率() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        ok(settle(body("400", "2860", "0", LocalDate.now())));
+        claim(order("5000"), id);
+        cutover.execute(0);
+        eq("6.55", rate(id));
+        ok(call(json(post(FIN + "/" + id + "/unclaim"), write(Map.of("reason", "认错"))), admin));
+        long other = order("5000");
+        jdbc.update("update sales_order set exchange_rate = 6.60 where id = ?", other);
+        claim(other, id);
+        cutover.execute(0);
+        eq("6.60", rate(id));
+        cutover.revert(0);
+        eq("7.15", rate(id));
+    }
+
+    @Test
+    void 已结账月份结过汇_没有差异单_切换时金额不变() throws Exception {
+        YearMonth closed = YearMonth.now().minusMonths(2);
+        long id = receipt("1000", closed.atDay(3));
+        claim(order("1000"), id);
+        booked(id, "6.70");
+        ok(settle(body("1000", "6700", "0", closed.atDay(10))));
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", closed.toString());
+        FxCutoverVO v = cutover.execute(0);
+        eq("0", v.getRevenueChange());
+        eq("0", v.getGainChange());
+        assertEquals(1, v.getLegacy().size());
+        eq("6700.00", (BigDecimal) row(id).get("net_amount_cny"));
+    }
+
+    @Test
+    void 切换后按下单汇率结汇_没有差异单也要先作废才能恢复() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        claim(order("5000"), id);
+        booked(id, "6.70");
+        cutover.execute(0);
+        jdbc.update("update fin_fx_cutover_item set create_time = create_time - interval 1 minute where tenant_id = 0");
+        JsonNode s = ok(settle(body("1000", "6550", "0", LocalDate.now())));
+        BizException e = assertThrows(BizException.class, () -> cutover.revert(0));
+        assertTrue(e.getMessage().contains(s.path("settleNo").asText()), e.getMessage());
+        ok(call(json(post(FX + "/" + s.path("id").asLong() + "/void"), write(Map.of("reason", "恢复切换"))), admin));
+        cutover.revert(0);
+        eq("6.70", rate(id));
+    }
+
+    @Test
+    void 取消认领后再认领_改用新单据的下单汇率() throws Exception {
+        long id = receipt("1000", LocalDate.now());
+        claim(order("5000"), id);
+        eq("6.55", rate(id));
+        ok(call(json(post(FIN + "/" + id + "/unclaim"), write(Map.of("reason", "认错"))), admin));
+        long other = order("5000");
+        jdbc.update("update sales_order set exchange_rate = 6.60 where id = ?", other);
+        claim(other, id);
+        eq("6.60", rate(id));
+        eq("6600.00", (BigDecimal) row(id).get("net_amount_cny"));
+    }
+
     @Test
     void 确认与作废结汇单同时发生_不留下有效收入() throws Exception {
         receipt("1000", LocalDate.now());

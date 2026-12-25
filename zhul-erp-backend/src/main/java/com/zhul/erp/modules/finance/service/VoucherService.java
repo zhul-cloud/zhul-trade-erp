@@ -92,6 +92,8 @@ public class VoucherService {
     /** 不生成凭证的原因里，缺少公司账户的前缀（缺少收款 / 付款 / 入账 / 退款账户） */
     private static final String MISSING_ACCOUNT = "缺少";
     private static final int VOIDED = 2;
+    /** 收付款凭证的外币口径：到账月末前已结汇的按结汇汇率，其余按下单汇率 */
+    private static final int FX_RULE_SETTLE = 2;
 
     private final VoucherMapper voucherMapper;
     private final VoucherEntryMapper entryMapper;
@@ -119,6 +121,7 @@ public class VoucherService {
     @Transactional(rollbackFor = Exception.class)
     public int generate(YearMonth m, Long periodId) {
         int tenant = PiStore.tenantId();
+        fixVoucherRate(m, true);
         List<VoucherDraft> drafts = new ArrayList<>(build(m));
         drafts.addAll(cashBuilder.build(m).drafts());
         drafts.sort(ORDER);
@@ -132,15 +135,18 @@ public class VoucherService {
         month.setGeneratedByName(userName(operator));
         month.setGeneratedAt(now);
         month.setCashGeneratedAt(now);
+        month.setFxRule(FX_RULE_SETTLE);
         month.setExportCount(0);
         monthMapper.insert(month);
         persist(drafts, periodId, m);
-        fixVoucherRate(m, true);
         log.info("业务凭证已生成，month={}, count={}", m, drafts.size());
         return drafts.size();
     }
 
-    /** 该月外币到账记下收款凭证用的汇率（作废凭证时清空）；只供凭证使用，不算修改收款单，不更新 update_time */
+    /**
+     * 该月外币到账记下收款凭证用的汇率（作废凭证时清空）；只供凭证使用，不算修改收款单，不更新 update_time。
+     * 在生成凭证之前写：凭证取的就是这个值，生成期间收款单被认领改了汇率也不会两边不一致。
+     */
     private void fixVoucherRate(YearMonth m, boolean generated) {
         jdbc.update("UPDATE payment_receipt SET voucher_rate = " + (generated ? "COALESCE(book_rate, exchange_rate)" : "NULL")
                         + " WHERE tenant_id = ? AND kind = 2 AND currency_code <> 'CNY' AND deleted_at IS NULL"
@@ -282,9 +288,14 @@ public class VoucherService {
         if (row.getCashGeneratedAt() != null) {
             throw new BizException(m + " 已经有收付款凭证了");
         }
+        monthMapper.update(null, new LambdaUpdateWrapper<VoucherMonthDO>()
+                .eq(VoucherMonthDO::getTenantId, PiStore.tenantId())
+                .eq(VoucherMonthDO::getId, row.getId())
+                .set(VoucherMonthDO::getFxRule, FX_RULE_SETTLE)
+                .set(VoucherMonthDO::getUpdateTime, LocalDateTime.now()));
+        fixVoucherRate(m, true);
         List<VoucherDraft> drafts = cashBuilder.build(m).drafts();
         persist(drafts, p.getId(), m);
-        fixVoucherRate(m, true);
         monthMapper.update(null, new LambdaUpdateWrapper<VoucherMonthDO>()
                 .eq(VoucherMonthDO::getTenantId, PiStore.tenantId())
                 .eq(VoucherMonthDO::getId, row.getId())

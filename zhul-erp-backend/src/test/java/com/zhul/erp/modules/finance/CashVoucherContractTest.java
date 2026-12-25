@@ -294,12 +294,17 @@ class CashVoucherContractTest extends SalesContractSupport {
     void 上线前结账的月份_补生成收付款凭证_只能一次() throws Exception {
         close();
         jdbc.update("update fin_voucher set status = 2, deleted_at = now() where tenant_id = 0 and category >= 5");
-        jdbc.update("update fin_voucher_month set cash_generated_at = null where tenant_id = 0");
+        jdbc.update("update fin_voucher_month set cash_generated_at = null, fx_rule = 1 where tenant_id = 0");
+        jdbc.update("update payment_receipt set voucher_rate = null where tenant_id = 0");
         assertFalse(detail().path("cashGenerated").asBoolean());
 
         JsonNode d = ok(call(post(V + "/months/" + m1 + "/generate-cash"), admin));
         assertTrue(d.path("cashGenerated").asBoolean());
         find(d.path("vouchers"), "收款 SK-1");
+        assertEquals(2, jdbc.queryForObject("select fx_rule from fin_voucher_month where tenant_id = 0 and deleted_at is null", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select book_rate from payment_receipt where tenant_id = 0 and receipt_no = 'SK-1'",
+                BigDecimal.class).compareTo(voucherRate("SK-1")));
+        money("0", d.path("cashRecon").path("diff"));
         assertFalse(fail(call(post(V + "/months/" + m1 + "/generate-cash"), admin)).path("message").asText().isEmpty());
     }
 

@@ -14,6 +14,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /** spec sales/payment-receipt：水单、到账、手续费差额、作废、收款状态 */
 class PaymentReceiptContractTest extends SalesContractSupport {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.zhul.erp.modules.finance.service.FxCutoverService cutover;
+
     private static final L[] FOUR = {l("6ES7214-1AG40-0XB0", 1, "4500", "740.44"), l("6ES7231-4HD32-0XB0", 2, "1230", "180.00"),
             l("6AV2123-2GB03-0AX0", 2, "420", "65.73"), l("6SL3210-1KE21-3UF1", 2, "350", "54.39")};
 
@@ -66,6 +69,20 @@ class PaymentReceiptContractTest extends SalesContractSupport {
         money("500", voided.path("receivedAmount"));
         assertEquals(2, voided.path("receipts").get(1).path("status").asInt());
         assertEquals("金额录错", voided.path("receipts").get(1).path("voidReason").asText());
+    }
+
+    @Test
+    void PI到账用PI的汇率快照_切换也按它更正() throws Exception {
+        long c = customer("Pacific Controls", "Australia");
+        long id = sentPi(quotationItemIds(quotation(c, 2, "USD", null, l("6ES7214", 1, "5000", "1000"))), null);
+        jdbc.update("update proforma_invoice set exchange_rate = 6.55 where id = ?", id);
+        JsonNode r = ok(confirmReceipt(id, "1000", null, false, admin)).path("receipts").get(0);
+        money("6550.00", r.path("amountCny"));
+        long rid = r.path("id").asLong();
+        jdbc.update("update payment_receipt set exchange_rate = 6.7, book_rate = 6.7, amount_cny = 6700, net_amount_cny = 6700 where id = ?", rid);
+        assertEquals(1, cutover.execute(0).getRestored().size());
+        assertEquals(0, new java.math.BigDecimal("6550").compareTo(jdbc.queryForObject(
+                "select net_amount_cny from payment_receipt where id = ?", java.math.BigDecimal.class, rid)));
     }
 
     @Test
