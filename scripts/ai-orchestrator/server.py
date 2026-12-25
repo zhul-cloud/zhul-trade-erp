@@ -1623,6 +1623,70 @@ def process_lead_translate(payload: dict, callback_url: str):
         print(f"[ai-orchestrator] lead-translate failed: {message}")
         send_callback(callback_url, "failed", error=message[:500])
 
+
+DAILY_REVIEW_SKILL = "daily-review"
+DAILY_REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "conclusion": {"type": "string"},
+        "chats": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "customer": {"type": "string"},
+                "checks": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "key": {"type": "string", "enum": ["NEED", "VALUE", "PRICE", "NEXT"]},
+                        "result": {"type": "string", "enum": ["YES", "NO", "NA"]},
+                        "quotes": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["key", "result", "quotes"],
+                }},
+                "advice": {"type": "string"},
+                "reply": {"type": "string"},
+            },
+            "required": ["customer", "checks", "advice", "reply"],
+        }},
+        "drafts": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"itemId": {"type": "integer"}, "text": {"type": "string"}},
+            "required": ["itemId", "text"],
+        }},
+    },
+    "required": ["conclusion", "chats", "drafts"],
+}
+
+
+def call_daily_review(cfg: AiConfig, input_data: dict) -> dict:
+    """每日复盘的结论、聊天点评与草稿文字（openspec daily-review）：不联网、不带工具，聊天只作为数据"""
+    structured = call_api(cfg, _read_skill(DAILY_REVIEW_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
+                          DAILY_REVIEW_SCHEMA, role="parse")
+    if not str(structured.get("conclusion") or "").strip():
+        raise RuntimeError("AI 未返回复盘结论")
+    return {"conclusion": structured["conclusion"].strip(), "chats": structured.get("chats") or [],
+            "drafts": structured.get("drafts") or []}
+
+
+def process_daily_review(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        input_data = payload.get("input") or {}
+        if not input_data.get("stats"):
+            send_callback(callback_url, "failed", error="没有复盘内容")
+            return
+        send_callback(callback_url, "success", output=call_daily_review(cfg, input_data))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] daily-review failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
+
 PRODUCT_CONTENT_SKILL = "product-content"
 # 一个商品的资料与营销内容要核实多个网页，联网次数至少这么多（公司设置更高时按公司设置）
 PRODUCT_CONTENT_MIN_WEB_CALLS = int(os.environ.get("AI_PRODUCT_CONTENT_MIN_WEB_CALLS") or "40")
@@ -2635,6 +2699,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == LEAD_TRANSLATE_SKILL:
             if callback_url:
                 threading.Thread(target=process_lead_translate, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == DAILY_REVIEW_SKILL:
+            if callback_url:
+                threading.Thread(target=process_daily_review, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == BACKGROUND_SKILL:

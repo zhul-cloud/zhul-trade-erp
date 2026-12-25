@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/EmptyState';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { useSidePanel } from '@/components/SidePanel';
+import { ReviewPlans } from '@/pages/crm/review/ReviewPlans';
 import { MyChatGaps } from '@/pages/customer/chat/Gaps';
 import { useChatUpload } from '@/pages/customer/chat/useChatUpload';
 import { useCountries } from '@/pages/product/components/useCountries';
@@ -436,6 +437,14 @@ const FollowupPage: React.FC = () => {
             </Card>
           ) : boardNo === VIEW_TODAY ? (
             <>
+              {ownerScope === 'me' && (
+                <ReviewPlans
+                  reloadKey={gapKey}
+                  canRecord={canRecord}
+                  onRecord={openTarget}
+                  onUploadChat={chats.start}
+                />
+              )}
               <TodayList
                 today={today}
                 canRecord={canRecord}

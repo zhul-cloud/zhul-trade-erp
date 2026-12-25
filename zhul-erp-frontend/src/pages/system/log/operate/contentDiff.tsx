@@ -40,6 +40,9 @@ export const DOC_FIELD_LABEL: Record<string, string> = {
 };
 
 export const FIELD_LABEL: Record<string, string> = {
+  reviewId: '复盘编号',
+  reviewDate: '复盘日期',
+  plans: '明日计划件数',
   blockCompanyMail: '本公司的邮件不收',
   ...DOC_FIELD_LABEL,
   reportNo: '报告编号',

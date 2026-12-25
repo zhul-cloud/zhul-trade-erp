@@ -24,6 +24,7 @@ export default {
   'menu.tenant.package': '套餐',
   'menu.tenant.historyMigration': '历史迁移',
   'menu.crm': '商机',
+  'menu.crm.dailyReview': '每日复盘',
   'menu.crm.lead': '线索管理',
   'menu.crm.opportunity': '商机',
   'menu.crm.opportunityStats': '商机统计',

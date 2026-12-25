@@ -46,7 +46,10 @@ public enum NotificationNode {
     CUSTOMER_DOC_FAILED("客户清单", Kind.INFO, null, "{no} 生成失败"),
     // 聊天截图识别（发给上传人，openspec chat-upload）
     CHAT_READY("聊天识别", Kind.INFO, null, "{no} 的聊天识别好了"),
-    CHAT_FAILED("聊天识别", Kind.INFO, null, "{no} 的聊天没有识别出来");
+    CHAT_FAILED("聊天识别", Kind.INFO, null, "{no} 的聊天没有识别出来"),
+    // 每日复盘（openspec daily-review）：生成后发给主持人；完成后把明日计划告诉业务员
+    REVIEW_READY("每日复盘", Kind.TODO, null, "{n} 人待复盘"),
+    REVIEW_PLAN("明日计划", Kind.INFO, null, "收到 {n} 件明日计划");
 
     public enum Kind {
         TODO(1), INFO(2);
