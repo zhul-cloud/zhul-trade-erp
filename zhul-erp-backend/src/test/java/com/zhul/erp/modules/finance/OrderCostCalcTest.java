@@ -195,6 +195,22 @@ class OrderCostCalcTest {
     }
 
     @Test
+    void cancelledLineDoesNotWaitForFreight() {
+        // 第 2 行已全部取消、没有出运过：不等运费，订单已结算（BUS-134）
+        Item cancelled = new Item(8, 0, d("0"), d("10"), d("0"), d("0"), d("0"), false, false);
+        Item shipped = item(7, 1, "100", null, "0", "20", "0");
+        List<PoLine> lines = List.of(new PoLine(71, 700, 7, 1, 1, d("50"), null, null));
+        Map<Long, Po> pos = Map.of(700L, cnyPo(700, "50", "0", "0"));
+        List<Receipt> receipts = List.of(settled("100", "100", "1"));
+        Result r = OrderCostCalc.compute(new Input(true, d("100"), List.of(shipped, cancelled), lines, pos, receipts));
+        assertTrue(r.settled(), r.pending().toString());
+        // 取消前出运过、运费还没对账的照旧要等
+        Item shippedThenCancelled = new Item(8, 0, d("0"), d("10"), d("0"), d("5"), d("0"), true, false);
+        assertEquals(List.of("国际运费还没对账"),
+                OrderCostCalc.compute(new Input(true, d("100"), List.of(shipped, shippedThenCancelled), lines, pos, receipts)).pending());
+    }
+
+    @Test
     void refundCutsProfitAndRateBase() {
         // 收入 2,048.48、成本 1,456.48，退款 334.50 → 毛利 257.50，毛利率 257.50 ÷ 1,713.98 = 15.02%
         Input in = new Input(true, d("2066.85"), List.of(item(6, 1, "306.20", null, "0", "395", "0")),
