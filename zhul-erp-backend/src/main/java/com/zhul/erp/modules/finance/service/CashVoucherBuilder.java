@@ -11,6 +11,7 @@ import com.zhul.erp.modules.finance.repository.FxSettlementAllocationMapper;
 import com.zhul.erp.modules.finance.repository.FxSettlementMapper;
 import com.zhul.erp.modules.finance.repository.PaymentMapper;
 import com.zhul.erp.modules.finance.support.VoucherDraft;
+import com.zhul.erp.modules.finance.support.VoucherFxBook;
 import com.zhul.erp.modules.finance.support.VoucherRules;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
@@ -204,8 +205,8 @@ public class CashVoucherBuilder {
     // ---------------------------------------------------------------- 收款
 
     /**
-     * 借 公司账户（实收原币 × 记账汇率）、借 财务费用 · 手续费（银行中转手续费 + 平台手续费，× 记账汇率），
-     * 贷 应收账款 · 客户（两者合计）。人民币收款（外币单据用人民币账户收）按实收人民币记，汇率登记时已定。
+     * 借 公司账户（到账月末前已结汇的部分用结汇汇率，其余用下单汇率，见 VoucherFxBook）、
+     * 借 财务费用 · 手续费（银行中转手续费 + 平台手续费，× 凭证汇率），贷 应收账款 · 客户（两者合计）。人民币收款（外币单据用人民币账户收）按实收人民币记，汇率登记时已定。
      * 余额抵扣不出凭证。
      */
     private void receipts(Ctx c) {
@@ -220,8 +221,9 @@ public class CashVoucherBuilder {
                                 .ge(PaymentReceiptDO::getVoidedAt, c.startAt).lt(PaymentReceiptDO::getVoidedAt, c.endAt))));
         Map<Long, Order> orders = orders(rows.stream().map(PaymentReceiptDO::getSoId).toList());
         Map<Long, Order> pis = pis(rows.stream().filter(r -> r.getSoId() == null).map(PaymentReceiptDO::getPiId).toList());
+        Map<Long, VoucherFxBook.Book> books = books(c, rows);
         for (PaymentReceiptDO r : rows) {
-            VoucherDraft d = receiptDraft(c, r, r.getSoId() != null ? orders.get(r.getSoId())
+            VoucherDraft d = receiptDraft(c, r, books.get(r.getId()), r.getSoId() != null ? orders.get(r.getSoId())
                     : r.getPiId() != null ? pis.get(r.getPiId()) : null);
             String reason = Objects.equals(r.getMigrated(), 1) ? "历史迁移" : r.getBankAccountId() == null ? "缺少收款账户" : null;
             if (c.inMonth(r.getReceiptDate())) {
@@ -233,7 +235,7 @@ public class CashVoucherBuilder {
         }
     }
 
-    private VoucherDraft receiptDraft(Ctx c, PaymentReceiptDO r, Order o) {
+    private VoucherDraft receiptDraft(Ctx c, PaymentReceiptDO r, VoucherFxBook.Book book, Order o) {
         VoucherDraft d = new VoucherDraft(VoucherRules.CAT_RECEIPT, "SK", r.getId(), r.getReceiptNo(), "RECEIPT", r.getReceiptDate(), "收款");
         String currency = r.getCurrencyCode();
         BigDecimal fee = nz(r.getFeeDiff()).add(nz(r.getPlatformFee()));
@@ -243,9 +245,8 @@ public class CashVoucherBuilder {
             bankCny = nz(r.getReceivedAmount());
             feeCny = cny(fee, r.getExchangeRate());
         } else {
-            BigDecimal rate = CNY.equals(currency) ? BigDecimal.ONE : r.getBookRate() != null ? r.getBookRate() : r.getExchangeRate();
-            bankCny = cny(r.getNetAmount(), rate);
-            feeCny = cny(fee, rate);
+            bankCny = book.bankCny();
+            feeCny = cny(fee, book.rate());
         }
         c.bankLine(d, r.getBankAccountId(), DR, currency, nz(r.getNetAmount()), bankCny);
         d.add(VoucherRules.FIN_FEE, DR, feeCny);
@@ -261,6 +262,41 @@ public class CashVoucherBuilder {
         d.soId = r.getSoId();
         d.salespersonId = o == null ? null : o.ownerId;
         return d;
+    }
+
+    /** 每笔到账在凭证里的人民币：收款凭证与以后的结汇凭证都从这里取，两边一定对得上 */
+    private Map<Long, VoucherFxBook.Book> books(Ctx c, Collection<PaymentReceiptDO> receipts) {
+        List<Long> ids = receipts.stream().map(PaymentReceiptDO::getId).toList();
+        List<FxSettlementAllocationDO> allocs = ids.isEmpty() ? List.of()
+                : allocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
+                        .eq(FxSettlementAllocationDO::getTenantId, c.tenant)
+                        .in(FxSettlementAllocationDO::getReceiptId, ids)
+                        .isNull(FxSettlementAllocationDO::getDeletedAt)
+                        .orderByAsc(FxSettlementAllocationDO::getId));
+        Map<Long, FxSettlementDO> settlements = allocs.isEmpty() ? Map.of()
+                : settlementMapper.selectList(new LambdaQueryWrapper<FxSettlementDO>()
+                        .eq(FxSettlementDO::getTenantId, c.tenant)
+                        .in(FxSettlementDO::getId, allocs.stream().map(FxSettlementAllocationDO::getSettlementId).distinct().toList()))
+                .stream().collect(Collectors.toMap(FxSettlementDO::getId, Function.identity()));
+        Map<Long, List<VoucherFxBook.Part>> parts = allocs.stream().collect(Collectors.groupingBy(FxSettlementAllocationDO::getReceiptId,
+                Collectors.mapping(a -> new VoucherFxBook.Part(a.getId(), YearMonth.from(settlements.get(a.getSettlementId()).getSettleDate()),
+                        nz(a.getAmount()), nz(a.getAmountCny())), Collectors.toList())));
+        // v1.102.0 及以前生成的凭证整笔按记账汇率，核对与以后的结转沿用当时的口径
+        Set<String> oldRule = Set.copyOf(jdbc.queryForList("SELECT period_month FROM fin_voucher_month WHERE tenant_id = ? AND fx_rule = 1"
+                + " AND deleted_at IS NULL", String.class, c.tenant));
+        return receipts.stream().collect(Collectors.toMap(PaymentReceiptDO::getId, r -> {
+            YearMonth month = YearMonth.from(r.getReceiptDate());
+            return VoucherFxBook.of(nz(r.getNetAmount()), voucherRate(r), month, !oldRule.contains(month.toString()),
+                    parts.getOrDefault(r.getId(), List.of()));
+        }));
+    }
+
+    /** 未结汇部分的汇率：已生成收款凭证的取凭证当时用的，没有的取记账汇率（下单汇率） */
+    private static BigDecimal voucherRate(PaymentReceiptDO r) {
+        if (CNY.equals(r.getCurrencyCode())) {
+            return BigDecimal.ONE;
+        }
+        return r.getVoucherRate() != null ? r.getVoucherRate() : r.getBookRate() != null ? r.getBookRate() : r.getExchangeRate();
     }
 
     // ---------------------------------------------------------------- 付款
@@ -318,7 +354,7 @@ public class CashVoucherBuilder {
 
     /**
      * 借 人民币入账账户（实际入账人民币）、借 财务费用 · 手续费（手续费人民币），贷 外币账户（按被分摊到账的收款账户分行，
-     * 人民币 = Σ 分摊外币 × 该到账记账汇率，逐笔 HALF_UP 两位，即账面价值），差额借记 财务费用 · 汇兑损益（损失为正、收益为负）。
+     * 人民币 = 收款凭证入账的人民币按分摊转出，即账面价值，见 VoucherFxBook；到账当月结汇的没有汇兑损益），差额借记 财务费用 · 汇兑损益（损失为正、收益为负）。
      * 作废的结汇单分摊已删除（删除时间与作废时间相同），按作废时间取回。
      */
     private void settlements(Ctx c) {
@@ -350,6 +386,7 @@ public class CashVoucherBuilder {
                         .eq(PaymentReceiptDO::getTenantId, c.tenant)
                         .in(PaymentReceiptDO::getId, receiptIds))
                 .stream().collect(Collectors.toMap(PaymentReceiptDO::getId, Function.identity()));
+        Map<Long, VoucherFxBook.Book> books = books(c, receipts.values());
         for (FxSettlementDO s : rows) {
             VoucherDraft d = new VoucherDraft(VoucherRules.CAT_FX, "JH", s.getId(), s.getSettleNo(), "FX_SETTLE", s.getSettleDate(), "结汇");
             d.partnerText = s.getCurrencyCode() + " " + String.format("%,.2f", s.getAmount());
@@ -362,8 +399,9 @@ public class CashVoucherBuilder {
             boolean receiptSkipped = false;
             for (FxSettlementAllocationDO a : allocs.getOrDefault(s.getId(), List.of())) {
                 PaymentReceiptDO r = receipts.get(a.getReceiptId());
-                BigDecimal rate = r == null ? s.getExchangeRate() : r.getBookRate() != null ? r.getBookRate() : r.getExchangeRate();
-                BigDecimal value = cny(a.getAmount(), rate);
+                // 已作废的结汇单不影响收款凭证，原凭证与红字都按未结汇部分的汇率
+                BigDecimal value = r == null ? cny(a.getAmount(), s.getExchangeRate())
+                        : books.get(r.getId()).values().getOrDefault(a.getId(), cny(a.getAmount(), voucherRate(r)));
                 book = book.add(value);
                 c.bankLine(d, r == null ? null : r.getBankAccountId(), CR, s.getCurrencyCode(), nz(a.getAmount()), value);
                 receiptSkipped |= r == null || Objects.equals(r.getMigrated(), 1) || r.getBankAccountId() == null;

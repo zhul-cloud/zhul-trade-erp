@@ -23,6 +23,8 @@ public class VoucherMonthDO {
     private LocalDateTime generatedAt;
     /** 收付款类凭证生成时间，为空表示还没生成（上线前结账的月份） */
     private LocalDateTime cashGeneratedAt;
+    /** 收付款凭证的外币口径：1-按记账汇率（v1.102.0 及以前生成）、2-到账月末前已结汇的按结汇汇率 */
+    private Integer fxRule;
     private Integer exportCount;
     private Long exportedBy;
     private String exportedByName;

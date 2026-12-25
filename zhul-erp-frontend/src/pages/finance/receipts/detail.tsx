@@ -45,7 +45,7 @@ const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const RATE_SOURCE: Record<number, string> = {
   1: '系统汇率',
   2: '实际入账反算',
-  3: '到账时确定',
+  3: '登记或认领时确定',
   4: '按结汇（旧口径）',
   5: '余额抵扣',
   6: '人民币收款',
@@ -154,7 +154,7 @@ const ReceiptDocDetail: React.FC = () => {
         ...(cur === 'CNY'
           ? []
           : [
-              // 到账时按记账汇率确定人民币，之后结汇不再改变（openspec fx-difference-confirm）
+              // 记账汇率即下单汇率，之后结汇不再改变（openspec fx-order-rate）
               {
                 label: '记账汇率',
                 value: `${formatRate(r.exchangeRate)} · ${RATE_SOURCE[r.rateSource] ?? ''}`,

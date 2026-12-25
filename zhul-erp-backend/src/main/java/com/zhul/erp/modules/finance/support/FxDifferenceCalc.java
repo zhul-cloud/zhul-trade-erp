@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * 汇兑差异的纯计算（spec finance/fx-difference），不读库。
- * 精度：账面逐笔 HALF_UP 2 位后相加（与结汇凭证相同，见 CashVoucherBuilder），汇率 6 位，偏离 2 位，中间过程保持完整精度。
+ * 精度：账面逐笔 HALF_UP 2 位后相加，汇率 6 位，偏离 2 位，中间过程保持完整精度。
  */
 public final class FxDifferenceCalc {
 

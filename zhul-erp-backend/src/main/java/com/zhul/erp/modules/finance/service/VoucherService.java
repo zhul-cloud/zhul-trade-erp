@@ -135,8 +135,17 @@ public class VoucherService {
         month.setExportCount(0);
         monthMapper.insert(month);
         persist(drafts, periodId, m);
+        fixVoucherRate(m, true);
         log.info("业务凭证已生成，month={}, count={}", m, drafts.size());
         return drafts.size();
+    }
+
+    /** 该月外币到账记下收款凭证用的汇率（作废凭证时清空）；只供凭证使用，不算修改收款单，不更新 update_time */
+    private void fixVoucherRate(YearMonth m, boolean generated) {
+        jdbc.update("UPDATE payment_receipt SET voucher_rate = " + (generated ? "COALESCE(book_rate, exchange_rate)" : "NULL")
+                        + " WHERE tenant_id = ? AND kind = 2 AND currency_code <> 'CNY' AND deleted_at IS NULL"
+                        + " AND receipt_date >= ? AND receipt_date < ?",
+                PiStore.tenantId(), m.atDay(1), m.plusMonths(1).atDay(1));
     }
 
     /** 写入凭证与分录：金额为人民币，公司账户一侧带原币与汇率；分析维度写到每条分录 */
@@ -225,6 +234,7 @@ public class VoucherService {
                 .eq(VoucherMonthDO::getId, month.getId())
                 .set(VoucherMonthDO::getDeletedAt, now)
                 .set(VoucherMonthDO::getUpdateTime, now));
+        fixVoucherRate(m, false);
         boolean exported = nz(month.getExportCount()) > 0;
         log.info("业务凭证已作废，month={}, count={}, exported={}", m, ids.size(), exported);
         return exported;
@@ -274,6 +284,7 @@ public class VoucherService {
         }
         List<VoucherDraft> drafts = cashBuilder.build(m).drafts();
         persist(drafts, p.getId(), m);
+        fixVoucherRate(m, true);
         monthMapper.update(null, new LambdaUpdateWrapper<VoucherMonthDO>()
                 .eq(VoucherMonthDO::getTenantId, PiStore.tenantId())
                 .eq(VoucherMonthDO::getId, row.getId())

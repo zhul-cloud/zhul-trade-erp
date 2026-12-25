@@ -423,7 +423,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         if (rmb) {
             ReceiptMoney.applyRmb(r, amount, req.getReceivedAmount());
         } else {
-            ReceiptMoney.apply(r, amount, BigDecimal.ZERO, fxRates.bookRate(o.unitId(), o.currency()));
+            ReceiptMoney.apply(r, amount, BigDecimal.ZERO, o.rate());
         }
         r.setPayer("");
         r.setFeeDiff(feeDiff);
@@ -597,7 +597,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         setMethod(r, method);
         r.setBankAccountId(account == null ? null : account.getId());
         r.setPlatformOrderNo(orderNo);
-        ReceiptMoney.apply(r, amount, req.getPlatformFee(), fxRates.bookRate(o.unitId(), o.currency()));
+        ReceiptMoney.apply(r, amount, req.getPlatformFee(), o.rate());
         r.setFeeDiff(BigDecimal.ZERO);
         r.setPayer("");
         r.setReceiptDate(req.getReceiptDate());
@@ -702,13 +702,22 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             r.setCurrencyCode(o.currency());
             ReceiptMoney.applyRmb(r, req.getOffsetAmount(), cny);
         }
+        BigDecimal oldRate = r.getBookRate();
+        boolean rebooked = !rmb && !CNY.equals(r.getCurrencyCode()) && (r.getSettledAmount() == null || r.getSettledAmount().signum() == 0)
+                && !Objects.equals(r.getFxLegacy(), 1) && oldRate != null && oldRate.compareTo(o.rate()) != 0
+                && !periods.closed(java.time.YearMonth.from(r.getReceiptDate()).toString());
+        if (rebooked) {
+            // 未认领时先用的系统汇率，认领后改为下单汇率；已结汇的不改，免得动已生成的汇兑差异单（openspec fx-order-rate）
+            ReceiptMoney.book(r, o.rate());
+        }
         r.setSlipId(req.getSlipId());
         r.setClaimedBy(currentUserId());
         r.setClaimedAt(LocalDateTime.now());
         receiptMapper.updateById(r);
         fundPosting.retagReceipt(r);
         receiptDocs.log(r, "认领", "认领到 " + o.no() + (rmb ? "，" + before + " 按人民币收款抵扣 "
-                + MoneyText.of(o.currency(), r.getAmount()) + "，折合汇率 " + r.getExchangeRate().toPlainString() : ""));
+                + MoneyText.of(o.currency(), r.getAmount()) + "，折合汇率 " + r.getExchangeRate().toPlainString() : "")
+                + (rebooked ? "，记账汇率 " + oldRate.toPlainString() + " 改为下单汇率 " + r.getBookRate().toPlainString() : ""));
         refresh(o);
         notifyReceived(o, r);
         logService.recordOperateLog(o.menu(), "认领到账", null, Map.of(o.noKey(), o.no(),

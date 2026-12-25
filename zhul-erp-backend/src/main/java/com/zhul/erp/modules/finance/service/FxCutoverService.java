@@ -23,9 +23,12 @@ import com.zhul.erp.modules.inventory.repository.InvPeriodMapper;
 import com.zhul.erp.modules.inventory.service.InventoryPeriods;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.entity.PaymentReceiptDO;
+import com.zhul.erp.modules.sales.entity.ProformaInvoiceDO;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.repository.PaymentReceiptMapper;
+import com.zhul.erp.modules.sales.repository.ProformaInvoiceMapper;
 import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
+import com.zhul.erp.modules.sales.support.ReceiptMoney;
 import com.zhul.erp.modules.system.constants.DocumentType;
 import com.zhul.erp.modules.system.service.DocumentNumberService;
 import com.zhul.erp.modules.system.service.LogService;
@@ -35,7 +38,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -45,15 +47,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * 汇兑差异启用切换（spec finance/fx-difference「启用时的切换」，openspec fx-difference-confirm Migration Plan）：
+ * 汇兑差异启用切换与改用下单汇率的切换（spec finance/fx-difference「启用时的切换」「改用下单汇率的切换」，openspec fx-order-rate）：
  * 平台账号按公司执行，先预览影响清单，再执行；可以重复执行，也可以恢复。只影响还没结账的月份。
  * <ul>
  *   <li>被已结账月份的结汇单改过汇率的收款单：标为旧口径，金额不变；</li>
- *   <li>其余被结汇或估算改过汇率的外币收款单：汇率恢复为记账汇率，人民币按它重算（HALF_UP 2 位）；</li>
- *   <li>结汇日期在未结账月份、还没有差异单的有效结汇单：补生成待确认的差异单。</li>
+ *   <li>其余汇率不等于下单汇率的外币收款单：改为所属 PI 或手动订单的汇率快照，人民币按它重算（HALF_UP 2 位），未认领的恢复为记账汇率；</li>
+ *   <li>结汇日期在未结账月份、还没有差异单的有效结汇单：补生成待确认的差异单；</li>
+ *   <li>已有的待确认差异单：在原单上重算；已确认或在已结账月份的，拒绝执行。</li>
  * </ul>
  * 事务边界：一家公司一个事务。预览与执行走同一段代码，预览在事务末尾回滚，两边的数字一定相同。
  */
@@ -63,6 +67,9 @@ public class FxCutoverService {
     private static final int RESTORED = 1;
     private static final int LEGACY = 2;
     private static final int DIFFERENCE = 3;
+    private static final int RECALCULATED = 4;
+    /** 改用下单汇率的批次；批次 1（记账汇率启用切换）不能再恢复，否则两种口径混在一起 */
+    private static final int BATCH = 2;
 
     private final PaymentReceiptMapper receiptMapper;
     private final FxSettlementMapper settlementMapper;
@@ -72,6 +79,7 @@ public class FxCutoverService {
     private final FxCutoverItemMapper itemMapper;
     private final InvPeriodMapper periodMapper;
     private final SalesOrderMapper orderMapper;
+    private final ProformaInvoiceMapper piMapper;
     private final OrderCostService orderCost;
     private final FxDifferenceService differences;
     private final InventoryPeriods periods;
@@ -87,6 +95,7 @@ public class FxCutoverService {
                             FxCutoverItemMapper itemMapper,
                             InvPeriodMapper periodMapper,
                             SalesOrderMapper orderMapper,
+                            ProformaInvoiceMapper piMapper,
                             OrderCostService orderCost,
                             FxDifferenceService differences,
                             InventoryPeriods periods,
@@ -101,6 +110,7 @@ public class FxCutoverService {
         this.itemMapper = itemMapper;
         this.periodMapper = periodMapper;
         this.orderMapper = orderMapper;
+        this.piMapper = piMapper;
         this.orderCost = orderCost;
         this.differences = differences;
         this.periods = periods;
@@ -144,8 +154,8 @@ public class FxCutoverService {
                 .isNull(FxSettlementDO::getDeletedAt)
                 .orderByAsc(FxSettlementDO::getId)
                 .last("FOR UPDATE"));
-        // 改过汇率的有效外币收款单（人民币收款、余额抵扣不参与结汇，结汇状态为不适用）
-        List<PaymentReceiptDO> touched = receiptMapper.selectList(new LambdaQueryWrapper<PaymentReceiptDO>()
+        // 有效外币收款单（人民币收款、余额抵扣不参与结汇，结汇状态为不适用），只留汇率要改的
+        List<PaymentReceiptDO> all = receiptMapper.selectList(new LambdaQueryWrapper<PaymentReceiptDO>()
                 .eq(PaymentReceiptDO::getTenantId, tenant)
                 .eq(PaymentReceiptDO::getKind, SalesConstants.KIND_RECEIPT)
                 .eq(PaymentReceiptDO::getStatus, SalesConstants.RECORD_VALID)
@@ -154,10 +164,12 @@ public class FxCutoverService {
                 .eq(PaymentReceiptDO::getFxLegacy, 0)
                 .eq(PaymentReceiptDO::getMigrated, 0)
                 .isNotNull(PaymentReceiptDO::getBookRate)
-                .apply("exchange_rate <> book_rate")
                 .isNull(PaymentReceiptDO::getDeletedAt)
                 .orderByAsc(PaymentReceiptDO::getId)
                 .last("FOR UPDATE"));
+        Map<Long, BigDecimal> target = orderRates(tenant, all);
+        List<PaymentReceiptDO> touched = all.stream().filter(r -> r.getExchangeRate().compareTo(r.getBookRate()) != 0
+                || r.getBookRate().compareTo(target.get(r.getId())) != 0).toList();
         Map<Long, List<FxSettlementAllocationDO>> allocs = settlements.isEmpty() ? Map.of()
                 : allocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
                         .eq(FxSettlementAllocationDO::getTenantId, tenant)
@@ -170,12 +182,16 @@ public class FxCutoverService {
         settlements.stream().filter(s -> closed.contains(InventoryPeriods.month(s.getSettleDate())))
                 .forEach(s -> allocs.getOrDefault(s.getId(), List.of()).forEach(a -> closedReceipts.add(a.getReceiptId())));
 
-        Set<Long> toLegacy = touched.stream().map(PaymentReceiptDO::getId).filter(closedReceipts::contains).collect(Collectors.toSet());
+        // 旧口径只指被已结账月份的结汇改过汇率的；按记账汇率锁定的照常改用下单汇率
+        Set<Long> toLegacy = touched.stream().filter(r -> r.getExchangeRate().compareTo(r.getBookRate()) != 0)
+                .map(PaymentReceiptDO::getId).filter(closedReceipts::contains).collect(Collectors.toSet());
         requireNoEarlyDifference(tenant, toLegacy);
         // 要补差异单的结汇单：未结账月份、还没有差异单
         List<FxSettlementDO> missing = settlements.stream().filter(s -> !closed.contains(InventoryPeriods.month(s.getSettleDate()))
                 && !allocs.getOrDefault(s.getId(), List.of()).isEmpty() && !hasDifference(tenant, s.getId())).toList();
-        // 可能变化的订单：汇率恢复的收款，和手续费转到差异单的收款
+        List<FxDifferenceDO> pending = pendingOf(tenant, touched.stream().map(PaymentReceiptDO::getId)
+                .filter(id -> !toLegacy.contains(id)).collect(Collectors.toSet()), closed);
+        // 可能变化的订单：改了汇率的收款，和手续费转到差异单的收款
         Map<Long, PaymentReceiptDO> affected = touched.stream().filter(r -> !toLegacy.contains(r.getId()))
                 .collect(Collectors.toMap(PaymentReceiptDO::getId, Function.identity()));
         List<Long> others = missing.stream().flatMap(s -> allocs.get(s.getId()).stream()).map(FxSettlementAllocationDO::getReceiptId)
@@ -194,14 +210,12 @@ public class FxCutoverService {
         vo.setRestored(new ArrayList<>());
         for (PaymentReceiptDO r : touched) {
             FxCutoverVO.Receipt x = receipt(r, closed);
-            record(tenant, closedReceipts.contains(r.getId()) ? LEGACY : RESTORED, r.getId(), r);
-            if (closedReceipts.contains(r.getId())) {
+            record(tenant, toLegacy.contains(r.getId()) ? LEGACY : RESTORED, r.getId(), r);
+            if (toLegacy.contains(r.getId())) {
                 r.setFxLegacy(1);
                 vo.getLegacy().add(x);
             } else {
-                r.setExchangeRate(r.getBookRate());
-                r.setAmountCny(r.getAmount().multiply(r.getBookRate()).setScale(2, RoundingMode.HALF_UP));
-                r.setNetAmountCny(r.getNetAmount().multiply(r.getBookRate()).setScale(2, RoundingMode.HALF_UP));
+                ReceiptMoney.book(r, target.get(r.getId()));
                 r.setRateSource(SalesConstants.RATE_BOOK);
                 vo.getRestored().add(x);
             }
@@ -212,27 +226,28 @@ public class FxCutoverService {
 
         vo.setDifferences(new ArrayList<>());
         for (FxSettlementDO s : missing) {
-            List<FxSettlementAllocationDO> mine = allocs.get(s.getId());
-            FxDifferenceCalc.Result r = FxDifferenceService.calc(s.getExchangeRate(), mine,
-                    receiptMapper.selectBatchIds(mine.stream().map(FxSettlementAllocationDO::getReceiptId).distinct().toList())
-                            .stream().collect(Collectors.toMap(PaymentReceiptDO::getId, Function.identity())));
+            FxDifferenceCalc.Result r = calc(s, allocs.get(s.getId()));
             if (r.none()) {
                 continue;
             }
             // 取号在独立事务里，预览不取，免得浪费流水号
             FxDifferenceDO d = differences.create(s, r, preview ? "PREVIEW" + s.getId() : numbers.next(DocumentType.HD));
             record(tenant, DIFFERENCE, d.getId(), null);
-            FxCutoverVO.Difference x = new FxCutoverVO.Difference();
+            FxCutoverVO.Difference x = difference(d);
             x.setDifferenceNo(preview ? null : d.getDifferenceNo());
-            x.setSettleNo(s.getSettleNo());
-            x.setSettleDate(s.getSettleDate());
-            x.setBookCny(d.getBookCny());
-            x.setActualCny(d.getActualCny());
-            x.setGainCny(d.getGainCny());
-            x.setFeeCny(d.getFeeCny());
-            x.setDeviation(d.getDeviation());
-            x.setOverLimit(Objects.equals(d.getOverLimit(), 1));
             vo.getDifferences().add(x);
+        }
+        vo.setRecalculated(new ArrayList<>());
+        Map<Long, FxSettlementDO> byId = settlements.stream().collect(Collectors.toMap(FxSettlementDO::getId, Function.identity()));
+        for (FxDifferenceDO d : pending) {
+            BigDecimal oldGain = d.getGainCny();
+            BigDecimal oldDeviation = d.getDeviation();
+            differences.recalc(d, calc(byId.get(d.getSettlementId()), allocs.get(d.getSettlementId())), "收款单改用下单汇率");
+            record(tenant, RECALCULATED, d.getId(), null);
+            FxCutoverVO.Difference x = difference(d);
+            x.setOldGainCny(oldGain);
+            x.setOldDeviation(oldDeviation);
+            vo.getRecalculated().add(x);
         }
 
         Map<Long, Money> after = money(orders);
@@ -252,9 +267,12 @@ public class FxCutoverService {
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add));
         vo.setGainTotal(vo.getDifferences().stream().map(FxCutoverVO.Difference::getGainCny)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add));
+        vo.setGainChange(vo.getRecalculated().stream().map(x -> x.getGainCny().subtract(x.getOldGainCny()))
+                .reduce(vo.getGainTotal(), BigDecimal::add));
         if (!preview) {
-            logService.recordOperateLog("汇兑差异", "启用切换", null, Map.of("tenantId", tenant, "restored", vo.getRestored().size(),
-                    "legacy", vo.getLegacy().size(), "differences", vo.getDifferences().size()));
+            logService.recordOperateLog("汇兑差异", "改用下单汇率", null, Map.of("tenantId", tenant, "restored", vo.getRestored().size(),
+                    "legacy", vo.getLegacy().size(), "differences", vo.getDifferences().size(),
+                    "recalculated", vo.getRecalculated().size()));
         }
         return vo;
     }
@@ -269,12 +287,21 @@ public class FxCutoverService {
         TenantContext.runAs(tenantId, () -> out[0] = Objects.requireNonNull(tx.execute(status -> {
             List<FxCutoverItemDO> items = itemMapper.selectList(new LambdaQueryWrapper<FxCutoverItemDO>()
                     .eq(FxCutoverItemDO::getTenantId, tenantId)
+                    .eq(FxCutoverItemDO::getBatch, BATCH)
                     .isNull(FxCutoverItemDO::getRevertedAt)
                     .isNull(FxCutoverItemDO::getDeletedAt)
                     .orderByAsc(FxCutoverItemDO::getId)
                     .last("FOR UPDATE"));
+            if (items.isEmpty() && itemMapper.selectCount(new LambdaQueryWrapper<FxCutoverItemDO>()
+                    .eq(FxCutoverItemDO::getTenantId, tenantId)
+                    .lt(FxCutoverItemDO::getBatch, BATCH)
+                    .isNull(FxCutoverItemDO::getRevertedAt)
+                    .isNull(FxCutoverItemDO::getDeletedAt)) > 0) {
+                throw new BizException("上一次启用切换已不能恢复：之后的收款都按下单汇率记账，恢复会混用两种口径");
+            }
             requireNoLaterDifference(tenantId, items);
-            List<Long> receiptIds = items.stream().filter(i -> i.getKind() != DIFFERENCE).map(FxCutoverItemDO::getRefId).toList();
+            List<FxDifferenceDO> recalculated = lockPending(tenantId, items);
+            List<Long> receiptIds = items.stream().filter(i -> !isDifference(i)).map(FxCutoverItemDO::getRefId).toList();
             Map<Long, PaymentReceiptDO> receipts = receiptIds.isEmpty() ? Map.of()
                     : receiptMapper.selectList(new LambdaQueryWrapper<PaymentReceiptDO>()
                             .eq(PaymentReceiptDO::getTenantId, tenantId)
@@ -287,12 +314,13 @@ public class FxCutoverService {
                     FxDifferenceDO d = differenceMapper.selectById(i.getRefId());
                     if (d.getStatus() != FinanceConstants.DIFF_VOID) {
                         periods.requireMoneyOpen(d.getDifferenceDate(), "作废");
-                        differences.voidBySettlement(d.getSettlementId(), "恢复汇兑差异启用切换");
+                        differences.voidBySettlement(d.getSettlementId(), "恢复下单汇率切换");
                     }
-                } else {
+                } else if (i.getKind() != RECALCULATED) {
                     PaymentReceiptDO r = receipts.get(i.getRefId());
                     r.setFxLegacy(0);
                     r.setExchangeRate(i.getOldExchangeRate());
+                    r.setBookRate(i.getOldBookRate());
                     r.setAmountCny(i.getOldAmountCny());
                     r.setNetAmountCny(i.getOldNetAmountCny());
                     r.setRateSource(i.getOldRateSource());
@@ -301,7 +329,16 @@ public class FxCutoverService {
                 i.setRevertedAt(LocalDateTime.now());
                 itemMapper.updateById(i);
             }
-            logService.recordOperateLog("汇兑差异", "恢复启用切换", Map.of("tenantId", tenantId, "items", items.size()), null);
+            // 收款单写回原汇率后重算，就是切换前的数值
+            for (FxDifferenceDO d : recalculated) {
+                differences.recalc(d, calc(settlementMapper.selectById(d.getSettlementId()),
+                        allocationMapper.selectList(new LambdaQueryWrapper<FxSettlementAllocationDO>()
+                                .eq(FxSettlementAllocationDO::getTenantId, tenantId)
+                                .eq(FxSettlementAllocationDO::getSettlementId, d.getSettlementId())
+                                .isNull(FxSettlementAllocationDO::getDeletedAt)
+                                .orderByAsc(FxSettlementAllocationDO::getSortOrder))), "恢复切换");
+            }
+            logService.recordOperateLog("汇兑差异", "恢复下单汇率切换", Map.of("tenantId", tenantId, "items", items.size()), null);
             return items.size();
         })));
         return out[0];
@@ -310,15 +347,98 @@ public class FxCutoverService {
     private void record(int tenant, int kind, Long refId, PaymentReceiptDO r) {
         FxCutoverItemDO i = new FxCutoverItemDO();
         i.setTenantId(tenant);
+        i.setBatch(BATCH);
         i.setKind(kind);
         i.setRefId(refId);
         if (r != null) {
             i.setOldExchangeRate(r.getExchangeRate());
+            i.setOldBookRate(r.getBookRate());
             i.setOldAmountCny(r.getAmountCny());
             i.setOldNetAmountCny(r.getNetAmountCny());
             i.setOldRateSource(r.getRateSource());
         }
         itemMapper.insert(i);
+    }
+
+    /** 收款单 → 下单汇率：PI 或手动订单的汇率快照；未认领的没有，用原来的记账汇率 */
+    private Map<Long, BigDecimal> orderRates(int tenant, List<PaymentReceiptDO> receipts) {
+        List<Long> piIds = receipts.stream().map(PaymentReceiptDO::getPiId).filter(Objects::nonNull).distinct().toList();
+        List<Long> soIds = receipts.stream().map(PaymentReceiptDO::getSoId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, BigDecimal> pis = piIds.isEmpty() ? Map.of() : piMapper.selectList(new LambdaQueryWrapper<ProformaInvoiceDO>()
+                        .select(ProformaInvoiceDO::getId, ProformaInvoiceDO::getExchangeRate)
+                        .eq(ProformaInvoiceDO::getTenantId, tenant)
+                        .in(ProformaInvoiceDO::getId, piIds))
+                .stream().collect(Collectors.toMap(ProformaInvoiceDO::getId, ProformaInvoiceDO::getExchangeRate));
+        Map<Long, BigDecimal> orders = soIds.isEmpty() ? Map.of() : orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+                        .select(SalesOrderDO::getId, SalesOrderDO::getExchangeRate)
+                        .eq(SalesOrderDO::getTenantId, tenant)
+                        .in(SalesOrderDO::getId, soIds))
+                .stream().collect(Collectors.toMap(SalesOrderDO::getId, SalesOrderDO::getExchangeRate));
+        return receipts.stream().collect(Collectors.toMap(PaymentReceiptDO::getId, r -> r.getPiId() != null ? pis.get(r.getPiId())
+                : r.getSoId() != null ? orders.get(r.getSoId()) : r.getBookRate()));
+    }
+
+    private FxDifferenceCalc.Result calc(FxSettlementDO s, List<FxSettlementAllocationDO> allocs) {
+        return FxDifferenceService.calc(s.getExchangeRate(), allocs,
+                receiptMapper.selectBatchIds(allocs.stream().map(FxSettlementAllocationDO::getReceiptId).distinct().toList())
+                        .stream().collect(Collectors.toMap(PaymentReceiptDO::getId, Function.identity())));
+    }
+
+    private static FxCutoverVO.Difference difference(FxDifferenceDO d) {
+        FxCutoverVO.Difference x = new FxCutoverVO.Difference();
+        x.setDifferenceNo(d.getDifferenceNo());
+        x.setSettleNo(d.getSettleNo());
+        x.setSettleDate(d.getDifferenceDate());
+        x.setBookCny(d.getBookCny());
+        x.setActualCny(d.getActualCny());
+        x.setGainCny(d.getGainCny());
+        x.setFeeCny(d.getFeeCny());
+        x.setDeviation(d.getDeviation());
+        x.setOverLimit(Objects.equals(d.getOverLimit(), 1));
+        return x;
+    }
+
+    /** 要在原单上重算的差异单；已确认或差异日期在已结账月份的不能改，列出单号并拒绝 */
+    private List<FxDifferenceDO> pendingOf(int tenant, Set<Long> receipts, Set<String> closed) {
+        List<Long> ids = differencesOf(tenant, receipts, Set.of()).stream().map(FxDifferenceDO::getId).toList();
+        List<FxDifferenceDO> list = lockDifferences(tenant, ids);
+        String confirmed = differenceNos(list, d -> d.getStatus() != FinanceConstants.DIFF_PENDING);
+        if (!confirmed.isEmpty()) {
+            throw new BizException("汇兑差异单 " + confirmed + " 已确认，请先作废对应的结汇单，切换后再登记");
+        }
+        String locked = differenceNos(list, d -> closed.contains(InventoryPeriods.month(d.getDifferenceDate())));
+        if (!locked.isEmpty()) {
+            throw new BizException("汇兑差异单 " + locked + " 在已结账月份，不能重算");
+        }
+        return list;
+    }
+
+    /** 恢复时要重算的差异单：还有效的必须仍是待确认 */
+    private List<FxDifferenceDO> lockPending(int tenant, List<FxCutoverItemDO> items) {
+        List<FxDifferenceDO> list = lockDifferences(tenant, items.stream().filter(i -> i.getKind() == RECALCULATED)
+                .map(FxCutoverItemDO::getRefId).toList()).stream().filter(d -> d.getStatus() != FinanceConstants.DIFF_VOID).toList();
+        String confirmed = differenceNos(list, d -> d.getStatus() == FinanceConstants.DIFF_CONFIRMED);
+        if (!confirmed.isEmpty()) {
+            throw new BizException("汇兑差异单 " + confirmed + " 已确认，请先作废对应的结汇单再恢复");
+        }
+        return list;
+    }
+
+    private List<FxDifferenceDO> lockDifferences(int tenant, List<Long> ids) {
+        return ids.isEmpty() ? List.of() : differenceMapper.selectList(new LambdaQueryWrapper<FxDifferenceDO>()
+                .eq(FxDifferenceDO::getTenantId, tenant)
+                .in(FxDifferenceDO::getId, ids)
+                .isNull(FxDifferenceDO::getDeletedAt)
+                .orderByAsc(FxDifferenceDO::getId)
+                .last("FOR UPDATE"));
+    }
+
+    private static String differenceNos(List<FxDifferenceDO> list, Predicate<FxDifferenceDO> when) {
+        return list.stream().filter(when).map(FxDifferenceDO::getDifferenceNo).collect(Collectors.joining("、"));
+    }
+
+    private static boolean isDifference(FxCutoverItemDO i) {
+        return i.getKind() == DIFFERENCE || i.getKind() == RECALCULATED;
     }
 
     private static FxCutoverVO.Receipt receipt(PaymentReceiptDO r, Set<String> closed) {
@@ -344,11 +464,11 @@ public class FxCutoverService {
     }
 
     private void requireNoLaterDifference(int tenant, List<FxCutoverItemDO> items) {
-        Set<Long> receipts = items.stream().filter(i -> i.getKind() != DIFFERENCE).map(FxCutoverItemDO::getRefId).collect(Collectors.toSet());
-        Set<Long> own = items.stream().filter(i -> i.getKind() == DIFFERENCE).map(FxCutoverItemDO::getRefId).collect(Collectors.toSet());
+        Set<Long> receipts = items.stream().filter(i -> !isDifference(i)).map(FxCutoverItemDO::getRefId).collect(Collectors.toSet());
+        Set<Long> own = items.stream().filter(FxCutoverService::isDifference).map(FxCutoverItemDO::getRefId).collect(Collectors.toSet());
         List<FxDifferenceDO> later = differencesOf(tenant, receipts, own);
         if (!later.isEmpty()) {
-            throw new BizException("结汇单 " + settleNos(later) + " 不是切换时补的差异单，请先作废再恢复");
+            throw new BizException("结汇单 " + settleNos(later) + " 是切换后登记的，请先作废再恢复");
         }
     }
 

@@ -141,7 +141,7 @@ class FxSettlementContractTest extends SalesContractSupport {
     }
 
     @Test
-    void platformFeeConvertsAtBookRate_newReceiptUsesLatestRate() throws Exception {
+    void platformFeeConvertsAtBookRate_newReceiptIgnoresSettlementRate() throws Exception {
         long customer = customer("Hoorain HTF", "India");
         long pi = sentPi(quotationItemIds(quotation(customer, 2, "USD", null, l("6ES7214-1AG40-0XB0", 1, "5000", "1000"))), null);
         Map<String, Object> body = new LinkedHashMap<>();
@@ -167,7 +167,7 @@ class FxSettlementContractTest extends SalesContractSupport {
 
         // 之后新登记的外币到账按最近一次结汇的汇率记账
         long later = unclaimed("100", 0, "Natty Jantima");
-        eq("710.00", receipt(later).get("net_amount_cny"));
+        eq("715.00", receipt(later).get("net_amount_cny"));
         assertEquals(3, ((Number) receipt(later).get("rate_source")).intValue());
     }
 

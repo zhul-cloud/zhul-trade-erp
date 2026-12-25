@@ -113,15 +113,7 @@ public class FxDifferenceService {
         d.setDifferenceDate(s.getSettleDate());
         d.setBusinessUnitId(s.getBusinessUnitId());
         d.setCurrencyCode(s.getCurrencyCode());
-        d.setAmount(r.amount());
-        d.setBookRate(r.bookRate());
-        d.setSettleRate(r.settleRate());
-        d.setBookCny(r.bookCny());
-        d.setActualCny(r.actualCny());
-        d.setFeeCny(r.feeCny());
-        d.setGainCny(r.gainCny());
-        d.setDeviation(r.deviation());
-        d.setOverLimit(r.over(limits.fxDeviation()) ? 1 : 0);
+        fill(d, r);
         d.setStatus(FinanceConstants.DIFF_PENDING);
         d.setConfirmNote("");
         d.setConfirmedByName("");
@@ -147,6 +139,47 @@ public class FxDifferenceService {
         docLogs.addBySystem(DocumentType.HD, d.getId(), "生成", "来自结汇单 " + s.getSettleNo() + "，计入汇兑损益 "
                 + MoneyText.of("CNY", d.getGainCny()) + "，偏离 " + d.getDeviation().toPlainString() + "%");
         return d;
+    }
+
+    private void fill(FxDifferenceDO d, FxDifferenceCalc.Result r) {
+        d.setAmount(r.amount());
+        d.setBookRate(r.bookRate());
+        d.setSettleRate(r.settleRate());
+        d.setBookCny(r.bookCny());
+        d.setActualCny(r.actualCny());
+        d.setFeeCny(r.feeCny());
+        d.setGainCny(r.gainCny());
+        d.setDeviation(r.deviation());
+        d.setOverLimit(r.over(limits.fxDeviation()) ? 1 : 0);
+    }
+
+    /** 收款单的记账汇率更正后，在待确认的原单上重算，单号不变（openspec fx-order-rate）；上限按当时的设置判断 */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void recalc(FxDifferenceDO d, FxDifferenceCalc.Result r, String reason) {
+        String before = MoneyText.of("CNY", d.getGainCny());
+        fill(d, r);
+        mapper.updateById(d);
+        List<FxDifferenceItemDO> items = itemMapper.selectList(new LambdaQueryWrapper<FxDifferenceItemDO>()
+                .eq(FxDifferenceItemDO::getTenantId, d.getTenantId())
+                .eq(FxDifferenceItemDO::getDifferenceId, d.getId())
+                .isNull(FxDifferenceItemDO::getDeletedAt)
+                .orderByAsc(FxDifferenceItemDO::getSortOrder));
+        if (items.size() != r.lines().size()) {
+            throw new IllegalStateException("汇兑差异单 " + d.getDifferenceNo() + " 的明细与结汇分摊笔数不一致");
+        }
+        for (int n = 0; n < items.size(); n++) {
+            FxDifferenceItemDO i = items.get(n);
+            FxDifferenceCalc.Line l = r.lines().get(n);
+            if (i.getReceiptId() != l.receiptId()) {
+                throw new IllegalStateException("汇兑差异单 " + d.getDifferenceNo() + " 的明细与结汇分摊顺序不一致");
+            }
+            i.setBookRate(l.bookRate());
+            i.setBookCny(l.bookCny());
+            i.setDiffCny(l.diffCny());
+            itemMapper.updateById(i);
+        }
+        docLogs.addBySystem(DocumentType.HD, d.getId(), "重算", reason + "，计入汇兑损益由 " + before + " 改为 "
+                + MoneyText.of("CNY", d.getGainCny()) + "，偏离 " + d.getDeviation().toPlainString() + "%");
     }
 
     /** 结汇单作废时一起作废；已确认的把生成的汇兑损益也作废 */
