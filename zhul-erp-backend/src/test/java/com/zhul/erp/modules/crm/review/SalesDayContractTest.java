@@ -587,6 +587,8 @@ class SalesDayContractTest extends IntegrationTestBase {
                         + "{\"kind\":\"date\",\"text\":\"今天\"}," + String.join(",", items) + "]}]}}");
         JsonNode r = ok(call(sales, json(post(CHATS + "/" + id + "/save"), "{\"edits\":[]}")));
         assertTrue(r.path("coach").asBoolean(), r.toString());
+        assertEquals(0, count("select count(*) from customer_chat_upload where id = ? and saved_at > ?", id, LocalDateTime.now()),
+                "保存时间不能进位到下一秒，否则马上生成的复盘读不到这次聊天");
         return id;
     }
 
