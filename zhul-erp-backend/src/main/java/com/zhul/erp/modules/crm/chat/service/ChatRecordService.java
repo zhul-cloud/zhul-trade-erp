@@ -160,7 +160,8 @@ public class ChatRecordService {
         fillSortTime(fresh);
         fresh.forEach(messageMapper::insert);
         u.setStatus(ChatConstants.STATUS_SAVED);
-        u.setSavedAt(LocalDateTime.now());
+        // 去掉毫秒：入库会四舍五入到下一秒，马上生成的复盘就读不到这次聊天
+        u.setSavedAt(LocalDateTime.now().withNano(0));
         u.setMessageCount(fresh.size());
         u.setEditedCount((int) fresh.stream().filter(r -> r.getEdited() == 1).count());
         u.setDeletedCount(new HashSet<>(req.getDeleted()).size());
