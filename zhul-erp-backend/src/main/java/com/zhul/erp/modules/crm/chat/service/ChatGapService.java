@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.crm.chat.service;
 
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.crm.chat.constants.ChatConstants;
 import com.zhul.erp.modules.crm.chat.dto.ChatGapVO;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -31,6 +33,7 @@ public class ChatGapService {
     private final UserBasicMapper userBasicMapper;
     private final FollowupTeamService teamService;
     private final CurrentUserResolver currentUser;
+    private final SalesDay salesDay;
 
     /** 自己名下的 */
     public List<ChatGapVO> mine() {
@@ -47,7 +50,10 @@ public class ChatGapService {
         if (owners != null && owners.isEmpty()) {
             return List.of();
         }
-        List<Map<String, Object>> rows = uploadMapper.gaps(owners, LocalDate.now().minusDays(ChatConstants.GAP_DAYS).atStartOfDay());
+        // 打开「今天重点」的人要补的客户只通过今天重点安排，不再另外催
+        Set<Long> focus = salesDay.users().keySet();
+        List<Map<String, Object>> rows = uploadMapper.gaps(owners, LocalDate.now().minusDays(ChatConstants.GAP_DAYS).atStartOfDay())
+                .stream().filter(r -> !focus.contains(num(r, "ownerId"))).toList();
         if (rows.isEmpty()) {
             return List.of();
         }

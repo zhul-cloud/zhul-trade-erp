@@ -1,14 +1,18 @@
 package com.zhul.erp.modules.crm.followup.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.common.exception.BizException;
+import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.aitask.constants.AiTaskStatus;
 import com.zhul.erp.modules.aitask.dto.AiTaskVO;
 import com.zhul.erp.modules.aitask.exception.AiNotConfiguredException;
 import com.zhul.erp.modules.aitask.exception.AiUnavailableException;
 import com.zhul.erp.modules.aitask.service.AiTaskService;
+import com.zhul.erp.modules.crm.chat.entity.ChatMessageDO;
+import com.zhul.erp.modules.crm.chat.repository.ChatMessageMapper;
 import com.zhul.erp.modules.crm.followup.constants.FollowupConstants;
 import com.zhul.erp.modules.crm.followup.dto.AccountCardVO;
 import com.zhul.erp.modules.crm.followup.dto.DevelopCardVO;
@@ -24,6 +28,7 @@ import com.zhul.erp.modules.crm.followup.support.AccountStageRecorder;
 import com.zhul.erp.modules.crm.followup.support.DevelopStageRecorder;
 import com.zhul.erp.modules.crm.followup.support.OrderFollowupSync;
 import com.zhul.erp.modules.crm.followup.support.OrderStageRecorder;
+import com.zhul.erp.modules.crm.review.support.ChatQuotes;
 import com.zhul.erp.modules.crm.support.OpportunityStageRules;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.masterdata.customerprofile.service.CustomerProfileService;
@@ -31,12 +36,15 @@ import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.masterdata.service.CustomerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -69,6 +77,8 @@ public class FollowupAiService {
     private final OrderFollowupSync orderSync;
     private final CurrentUserResolver currentUser;
     private final ObjectMapper objectMapper;
+    private final ChatMessageMapper messageMapper;
+    private final StringRedisTemplate redis;
 
     // ---------------------------------------------------------------- AI 整理
 
@@ -177,10 +187,45 @@ public class FollowupAiService {
         if (!intent.isEmpty() && !FollowupConstants.REPLY_INTENTS.contains(intent)) {
             throw new BizException("回复意图不正确");
         }
-        Map<String, Object> input = context(c, item);
+        Map<String, Object> input = replyInput(c, item, req.getBlockerCode());
         input.put("intent", intent);
-        String code = StringUtils.hasText(req.getBlockerCode()) ? req.getBlockerCode()
-                : item == null ? "" : item.getBlockerCode();
+        input.put("note", req.getNote() == null ? "" : req.getNote().trim());
+        // 重新生成：带上这次聊天和已经给过的英文，换一种说法
+        input.put("previous", req.getPrevious() == null ? List.of() : req.getPrevious());
+        input.put("messages", recentChat(c.getId(), req.getUploadId()));
+        // 同一客户一次只写一条；到时自动释放
+        String lock = "zhul:erp:lock:followup-reply:" + TenantContext.getTenantId() + ":" + c.getId();
+        if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(lock, "1",
+                Duration.ofSeconds(FollowupConstants.REPLY_TIMEOUT_SECONDS + 5L)))) {
+            throw new BizException("这位客户的英文正在写，请稍等");
+        }
+        try {
+            return awaitReply(submit(FollowupConstants.SKILL_REPLY, input));
+        } finally {
+            redis.delete(lock);
+        }
+    }
+
+    /** 聊完的点评用：与写英文回复同一份客户上下文 */
+    public Map<String, Object> replyContext(Long customerId) {
+        CustomerDO c = customerService.requireInScope(customerId);
+        return replyInput(c, followupService.resolveItem(customerId, null), null);
+    }
+
+    /** 这次上传的最近消息；没有指定上传时为空 */
+    private List<ChatQuotes.Message> recentChat(Long customerId, Long uploadId) {
+        if (uploadId == null) {
+            return List.of();
+        }
+        return ChatQuotes.recent(messageMapper.selectList(new LambdaQueryWrapper<ChatMessageDO>()
+                .eq(ChatMessageDO::getUploadId, uploadId).eq(ChatMessageDO::getCustomerId, customerId)
+                .isNull(ChatMessageDO::getDeletedAt).orderByAsc(ChatMessageDO::getChatDate).orderByAsc(ChatMessageDO::getSortTime)
+                .orderByAsc(ChatMessageDO::getSeq)), FollowupConstants.REPLY_CHAT_CHARS);
+    }
+
+    private Map<String, Object> replyInput(CustomerDO c, FollowupItemDO item, String blockerCode) {
+        Map<String, Object> input = context(c, item);
+        String code = StringUtils.hasText(blockerCode) ? blockerCode : item == null ? "" : item.getBlockerCode();
         followupService.blockerVos(null).stream().filter(b -> b.getCode().equals(code)).findFirst()
                 .ifPresent(b -> input.put("blocker", Map.of("name", b.getName(), "playbook", b.getPlaybook())));
         if (item != null && item.getLastFollowupId() != null && item.getLastFollowupId() > 0) {
@@ -189,8 +234,10 @@ public class FollowupAiService {
                 input.put("lastFollowup", Map.of("summary", nz(last.getAiSummary()), "nextAction", nz(last.getNextAction())));
             }
         }
-        input.put("note", req.getNote() == null ? "" : req.getNote().trim());
-        AiTaskVO task = submit(FollowupConstants.SKILL_REPLY, input);
+        return input;
+    }
+
+    private ReplyDraftVO awaitReply(AiTaskVO task) {
         long deadline = System.currentTimeMillis() + FollowupConstants.REPLY_TIMEOUT_SECONDS * 1000L;
         while (true) {
             AiTaskVO cur = aiTaskService.getById(task.getId());

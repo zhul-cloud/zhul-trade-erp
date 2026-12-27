@@ -28,6 +28,10 @@ public class FollowupRecordVO {
     private Boolean nextDone;
     private Integer channel;
     private String channelName;
+    /** 电话、当面沟通时的客户原话 */
+    private String customerWords;
+    /** 只有口头记录：打开「今天重点」的人记的、没有聊天也没有客户原话 */
+    private Boolean oral;
     private String summary;
     private String rawContent;
     /** 关联的聊天与条数；没有关联或聊天已撤销时为空 */

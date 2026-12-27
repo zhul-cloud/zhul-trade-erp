@@ -7,6 +7,7 @@ import com.zhul.erp.framework.security.PermissionChecker;
 import com.zhul.erp.modules.crm.constants.OpportunityConstants;
 import com.zhul.erp.modules.crm.dto.CloseOpportunityRequest;
 import com.zhul.erp.modules.crm.review.constants.ReviewConstants;
+import com.zhul.erp.modules.crm.review.dto.DailyReviewVO;
 import com.zhul.erp.modules.crm.review.dto.ItemEvidence;
 import com.zhul.erp.modules.crm.review.dto.ReviewRequests;
 import com.zhul.erp.modules.crm.review.entity.DailyReviewDO;
@@ -17,6 +18,7 @@ import com.zhul.erp.modules.crm.review.repository.ReviewItemMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewPlanMapper;
 import com.zhul.erp.modules.crm.review.support.ReviewJson;
 import com.zhul.erp.modules.crm.review.support.ReviewParams;
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import com.zhul.erp.modules.crm.service.OpportunityService;
 import com.zhul.erp.modules.masterdata.dto.CustomerTransferRequest;
 import com.zhul.erp.modules.masterdata.entity.CustomerDO;
@@ -62,6 +64,8 @@ public class ReviewService {
     private final CustomerMapper customerMapper;
     private final PermissionChecker permissions;
     private final LogService logService;
+    private final SalesDay salesDay;
+    private final FocusService focus;
 
     // ---------------------------------------------------------------- 更新、完成、重新打开
 
@@ -105,6 +109,13 @@ public class ReviewService {
                 }
             }
         }
+        if (fresh > 0) {
+            focus.giveWay(r.getOwnerId());
+        }
+        // 没有加入计划的「明天想跟」到此为止
+        planMapper.update(null, plan(new LambdaUpdateWrapper<ReviewPlanDO>().eq(ReviewPlanDO::getReviewId, id)
+                .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_WISH).eq(ReviewPlanDO::getStatus, ReviewConstants.PLAN_DRAFT))
+                .set(ReviewPlanDO::getStatus, ReviewConstants.PLAN_CANCELLED));
         r.setStatus(ReviewConstants.STATUS_DONE);
         r.setCompletedBy(me);
         r.setCompletedAt(now);
@@ -245,7 +256,8 @@ public class ReviewService {
                 .set(ReviewPlanDO::getJudgedBy, p.getJudgedBy()).set(ReviewPlanDO::getBasis, "")
                 .set(ReviewPlanDO::getDoneAt, done ? now : null));
         ItemEvidence e = json.evidence(i.getEvidence());
-        e.setCommitment(generator.commitment(p, json.readIds(p.getCustomerIds()), r.getPeriodEnd()));
+        e.setCommitment(generator.commitment(p, json.readIds(p.getCustomerIds()), r.getPeriodEnd(),
+                salesDay.on(r.getOwnerId())));
         i.setEvidence(json.write(e));
         itemMapper.updateById(i);
     }
@@ -254,6 +266,7 @@ public class ReviewService {
     private void settle(DailyReviewDO r, ReviewItemDO i, boolean postpone) {
         ReviewPlanDO p = openCommitment(i);
         ItemEvidence.Commitment c = json.evidence(i.getEvidence()).getCommitment();
+        require(!c.isDaily());
         if (ReviewConstants.RESULT_DONE.equals(c.getResult())) {
             throw new BizException("这件已经做了，不用顺延或取消");
         }
@@ -411,6 +424,9 @@ public class ReviewService {
         if (ids.size() > 1 && req.type() != ReviewConstants.TYPE_CHAT) {
             throw new BizException("只有「补聊天」可以选多位客户");
         }
+        if (ids.size() > 1 && salesDay.on(r.getOwnerId())) {
+            throw new BizException("每件只能选 1 位客户");
+        }
         if (!ids.isEmpty()) {
             ReviewAccess.Viewer viewer = access.viewer();
             List<CustomerDO> found = customerMapper.selectList(new LambdaQueryWrapper<CustomerDO>()
@@ -428,6 +444,53 @@ public class ReviewService {
         p.setContent(req.content().trim());
         p.setCustomerIds(json.ids(ids));
         p.setPlanDate(date);
+    }
+
+    // ---------------------------------------------------------------- 明天想跟（业务员本人）
+
+    /** 整份替换：最多 3 位，负责人完成前可以改、可以撤回（spec crm/sales-day「明天想跟」） */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void saveWishes(Long reviewId, List<ReviewRequests.Wish> wishes) {
+        DailyReviewDO r = locked(reviewId);
+        if (!Objects.equals(r.getOwnerId(), me()) || !salesDay.on(r.getOwnerId())) {
+            throw new BizException("只能在自己的复盘里提出明天想跟的客户");
+        }
+        if (r.getStatus() == ReviewConstants.STATUS_DONE) {
+            throw new BizException("复盘已完成");
+        }
+        if (queries.hasLater(r) || LocalDate.now().isAfter(settings.params().nextReviewDay(r.getReviewDate()))) {
+            throw new BizException("这份复盘已经过期，请在最近一份里提出");
+        }
+        List<Long> ids = wishes.stream().map(ReviewRequests.Wish::customerId).distinct().toList();
+        if (ids.size() != wishes.size()) {
+            throw new BizException("同一位客户只能提一次");
+        }
+        if (ids.size() > ReviewConstants.PLAN_MAX) {
+            throw new BizException("最多 3 位");
+        }
+        if (!ids.isEmpty() && customerMapper.selectCount(new LambdaQueryWrapper<CustomerDO>().in(CustomerDO::getId, ids)
+                .eq(CustomerDO::getOwnerId, r.getOwnerId()).isNull(CustomerDO::getDeletedAt)) != ids.size()) {
+            throw new BizException("只能选自己负责的客户");
+        }
+        planMapper.update(null, plan(new LambdaUpdateWrapper<ReviewPlanDO>().eq(ReviewPlanDO::getReviewId, reviewId)
+                .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_WISH)).set(ReviewPlanDO::getDeletedAt, LocalDateTime.now()));
+        Map<Long, DailyReviewVO.Customer> names = queries.customers(ids);
+        for (ReviewRequests.Wish w : wishes) {
+            String text = w.content() == null ? "" : w.content().trim();
+            ReviewPlanDO p = new ReviewPlanDO();
+            p.setTenantId(r.getTenantId());
+            p.setReviewId(reviewId);
+            p.setKind(ReviewConstants.KIND_WISH);
+            p.setSource(ReviewConstants.SOURCE_SELF);
+            p.setExecutorId(r.getOwnerId());
+            p.setType(ReviewConstants.TYPE_FOLLOW);
+            p.setContent(text.isEmpty() ? "跟进 " + names.get(w.customerId()).name() : text);
+            p.setCustomerIds(json.ids(List.of(w.customerId())));
+            p.setPlanDate(settings.params().nextReviewDay(r.getReviewDate()));
+            p.setStatus(ReviewConstants.PLAN_DRAFT);
+            p.setDayNo(1);
+            planMapper.insert(p);
+        }
     }
 
     private void checkRoom(Long reviewId) {

@@ -3,6 +3,7 @@ import { App, Button, Modal } from 'antd';
 import { CircleX, CloudOff, LoaderCircle } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { RecordTarget } from '@/pages/sales/followup/RecordFollowupModal';
+import { CoachModal } from './CoachModal';
 import ReviewDrawer from './ReviewDrawer';
 import StateBlock from './StateBlock';
 import {
@@ -122,17 +123,22 @@ const StatusModal: React.FC<{
 };
 
 /**
- * 上传聊天的整个过程：选截图或文件 → 识别 → 核对 → 保存后带去「记一次跟进」。
+ * 上传聊天的整个过程：选截图或文件 → 识别 → 核对 → 保存后带去「记一次跟进」；
+ * 打开了「今天重点」的人保存后看点评和回复，在结果页确认跟进（openCoach 可以再打开）。
  * 页面里放 node，用 start(客户) 开始，resume(上传 ID) 接着处理没做完的。
  * 识别时关掉窗口照样等结果，好了在右上角提醒；页面关掉后还有站内通知。
  */
 export const useChatUpload = ({
   onRecord,
   onChanged,
+  onConfirmed = onChanged,
 }: {
-  onRecord: (t: RecordTarget) => void;
+  /** 没有「记一次跟进」弹窗的页面不传 */
+  onRecord?: (t: RecordTarget) => void;
   /** 保存、放弃、重新识别后：刷新聊天记录、待补聊天 */
   onChanged: () => void;
+  /** 在结果页确认了跟进：待办、下一步都变了 */
+  onConfirmed?: () => void;
 }) => {
   const { message, notification } = App.useApp();
   const [customer, setCustomer] = useState<{ id: number; name?: string }>();
@@ -140,6 +146,7 @@ export const useChatUpload = ({
   const [open, setOpen] = useState(false);
   /** 等识别结果的上传 */
   const [waiting, setWaiting] = useState<number[]>([]);
+  const [coachId, setCoachId] = useState<number>();
   const latest = useRef({ open, upload, onChanged });
   latest.current = { open, upload, onChanged };
 
@@ -247,7 +254,11 @@ export const useChatUpload = ({
       message.info('这些聊天都已经上传过，没有新内容');
       return;
     }
-    onRecord({
+    if (r.coach) {
+      setCoachId(r.uploadId);
+      return;
+    }
+    onRecord?.({
       customerId: r.customerId,
       customerName: upload?.customerName,
       chat: {
@@ -290,7 +301,7 @@ export const useChatUpload = ({
           onAbandoned={abandoned}
           onRecord={() => {
             close();
-            onRecord({
+            onRecord?.({
               customerId: upload.customerId,
               customerName: upload.customerName,
             });
@@ -306,7 +317,31 @@ export const useChatUpload = ({
         onAbandoned={abandoned}
         onViewChats={(id) => history.push(chatPath(id))}
       />
+      <CoachModal
+        uploadId={coachId}
+        onClose={() => {
+          setCoachId(undefined);
+          onChanged();
+        }}
+        onDone={() => {
+          setCoachId(undefined);
+          onConfirmed();
+        }}
+        onFull={
+          onRecord &&
+          ((t) => {
+            setCoachId(undefined);
+            onRecord(t);
+          })
+        }
+      />
     </>
   );
-  return { start, resume, open, node };
+  return {
+    start,
+    resume,
+    openCoach: setCoachId,
+    open: open || !!coachId,
+    node,
+  };
 };

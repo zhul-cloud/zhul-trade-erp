@@ -10,14 +10,16 @@ import {
   CircleCheck,
   History,
   Pencil,
+  Upload,
 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useFieldErrors } from '@/components/FieldErrors';
 import { useAppTheme } from '@/theme/AppTheme';
 import { POPUP_SHADOW } from '@/theme/palette';
 import { choiceCard } from '@/theme/selection';
 import type { Picked } from './Batch';
 import { fmtDate, iso } from './components';
+import { FocusCustomers } from './focusCustomers';
 import { quickDate, suggestOf } from './nextDate';
 import {
   ADJUST_REASONS,
@@ -101,13 +103,24 @@ export const QuickButton: React.FC<{
   const { mode, palette } = useAppTheme();
   const { message } = App.useApp();
   const map = useQuickResults();
+  const focus = useContext(FocusCustomers);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState<string>();
+  /** 今天的重点客户：先提醒只算口头记录 */
+  const [warn, setWarn] = useState<QuickResult>();
   const any = items.some((i) => (map[i.stageCode] ?? []).length > 0);
   if (!any) return null;
   const results = commonResults(items, map);
   const today = dayjs().startOf('day');
   const stages = [...new Set(items.map((i) => `${i.stageName}`))];
+  const choose = (r: QuickResult) => {
+    if (!focus.ids.includes(customerId)) {
+      save(r);
+      return;
+    }
+    setOpen(false);
+    setWarn(r);
+  };
   const save = async (r: QuickResult) => {
     setSaving(r.code);
     try {
@@ -121,6 +134,7 @@ export const QuickButton: React.FC<{
         r.advanceTo ? `已记录，推进到「${advanceName(r)}」` : '已记录这次跟进',
       );
       setOpen(false);
+      setWarn(undefined);
       onDone();
     } catch (e) {
       message.error(readBizError(e).message);
@@ -133,7 +147,7 @@ export const QuickButton: React.FC<{
       type="button"
       key={r.code}
       disabled={!!saving}
-      onClick={() => save(r)}
+      onClick={() => choose(r)}
       style={{
         all: 'unset',
         cursor: saving ? 'wait' : 'pointer',
@@ -158,7 +172,7 @@ export const QuickButton: React.FC<{
       </span>
     </button>
   );
-  return (
+  const button = (
     <Dropdown
       open={open}
       onOpenChange={setOpen}
@@ -218,6 +232,38 @@ export const QuickButton: React.FC<{
         已跟进 <ChevronDown size="1em" />
       </Button>
     </Dropdown>
+  );
+  return (
+    <>
+      {button}
+      <Modal
+        open={!!warn}
+        title="这位是今天的重点客户"
+        width={520}
+        onCancel={() => setWarn(undefined)}
+        footer={
+          <>
+            <Button loading={!!saving} onClick={() => warn && save(warn)}>
+              仍然保存
+            </Button>
+            {focus.onUploadChat && (
+              <Button
+                type="primary"
+                icon={<Upload size={16} />}
+                onClick={() => {
+                  setWarn(undefined);
+                  focus.onUploadChat?.(customerId, items[0]?.customerName);
+                }}
+              >
+                上传聊天
+              </Button>
+            )}
+          </>
+        }
+      >
+        可以保存，但只算口头记录。有聊天或客户原话，才算做了。
+      </Modal>
+    </>
   );
 };
 

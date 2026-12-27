@@ -2,10 +2,12 @@ package com.zhul.erp.modules.crm.review.controller;
 
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.crm.review.dto.DailyReviewVO;
+import com.zhul.erp.modules.crm.review.dto.MyDayVO;
 import com.zhul.erp.modules.crm.review.dto.MyPlanVO;
 import com.zhul.erp.modules.crm.review.dto.ReviewDayVO;
 import com.zhul.erp.modules.crm.review.dto.ReviewRequests;
 import com.zhul.erp.modules.crm.review.dto.ReviewSettingVO;
+import com.zhul.erp.modules.crm.review.service.FocusService;
 import com.zhul.erp.modules.crm.review.service.MyPlanService;
 import com.zhul.erp.modules.crm.review.service.ReviewAiService;
 import com.zhul.erp.modules.crm.review.service.ReviewQueryService;
@@ -45,6 +47,7 @@ public class DailyReviewController {
     private final ReviewAiService ai;
     private final ReviewSettingService settings;
     private final MyPlanService myPlans;
+    private final FocusService focus;
 
     @GetMapping
     @PreAuthorize(VIEW)
@@ -152,6 +155,36 @@ public class DailyReviewController {
     @PreAuthorize(MINE)
     public Result<Void> finish(@PathVariable Long planId) {
         myPlans.finish(planId);
+        return Result.ok();
+    }
+
+    /** 打开「今天重点」的人的今日待办；没打开时 on 为 false，plans 与 my-plans 相同 */
+    @GetMapping("/my-day")
+    @PreAuthorize(MINE)
+    public Result<MyDayVO> myDay() {
+        myPlans.prepare();
+        return Result.ok(myPlans.day());
+    }
+
+    @PutMapping("/my-plans/{planId}/skip")
+    @PreAuthorize(MINE)
+    public Result<Void> skip(@PathVariable Long planId, @Valid @RequestBody ReviewRequests.Skip req) {
+        focus.skip(planId, req);
+        return Result.ok();
+    }
+
+    @DeleteMapping("/my-plans/{planId}/skip")
+    @PreAuthorize(MINE)
+    public Result<Void> cancelSkip(@PathVariable Long planId) {
+        focus.skip(planId, null);
+        return Result.ok();
+    }
+
+    /** 明天想跟：整份替换，只能改自己的复盘 */
+    @PutMapping("/{id}/wishes")
+    @PreAuthorize(VIEW)
+    public Result<Void> wishes(@PathVariable Long id, @Valid @RequestBody ReviewRequests.Wishes req) {
+        reviews.saveWishes(id, req.items());
         return Result.ok();
     }
 

@@ -41,6 +41,21 @@ export const UNDONE_TEXT: Record<number, string> = {
   [TYPE_OTHER]: '没有做',
 };
 
+export const SOURCE_SYSTEM = 2;
+export const EVIDENCE_CHAT = 1;
+export const EVIDENCE_DOC = 2;
+export const EVIDENCE_PHONE = 3;
+
+/** 今天不联系的原因 */
+export const SKIP_APPOINTED = 1;
+export const SKIP_OTHER = 4;
+export const SKIP_REASONS = [
+  { value: SKIP_APPOINTED, label: '客户约了别的时间' },
+  { value: 2, label: '客户已回绝' },
+  { value: 3, label: '今天来不及' },
+  { value: SKIP_OTHER, label: '其他' },
+];
+
 export const PLAN_MAX = 3;
 export const TEXT_MAX = 200;
 /** 每一步先显示几条 */

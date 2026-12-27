@@ -1,7 +1,7 @@
 import { history } from '@umijs/max';
 import { App, Button, Dropdown } from 'antd';
 import { ChevronDown, ChevronUp, CircleCheck, Upload } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { ErrorState } from '@/components/EmptyState';
 import { Pill } from '@/components/Pill';
 import { readBizError } from '@/pages/crm/opportunity/service';
@@ -41,32 +41,17 @@ const CustomerAction: React.FC<{
 
 /** 今日待办里的「复盘安排」（原型 F10）：没有安排时不显示 */
 export const ReviewPlans: React.FC<{
-  reloadKey: unknown;
+  plans: MyPlan[];
+  error?: string;
+  onReload: () => void;
   canRecord: boolean;
   onRecord: (t: { customerId: number; customerName: string }) => void;
   onUploadChat: (customerId: number, name: string) => void;
-}> = ({ reloadKey, canRecord, onRecord, onUploadChat }) => {
+}> = ({ plans, error, onReload, canRecord, onRecord, onUploadChat }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
-  const [plans, setPlans] = useState<MyPlan[]>([]);
-  const [error, setError] = useState<string>();
-  const [retry, setRetry] = useState(0);
   const [showDone, setShowDone] = useState(false);
   const [busy, setBusy] = useState(false);
-  const seq = useRef(0);
-
-  // reloadKey、retry 变化表示要重新取
-  useEffect(() => {
-    const n = ++seq.current;
-    reviewApi
-      .myPlans()
-      .then((r) => {
-        if (n !== seq.current) return;
-        setPlans(r);
-        setError(undefined);
-      })
-      .catch((e) => n === seq.current && setError(readBizError(e).message));
-  }, [reloadKey, retry]);
 
   if (error)
     return (
@@ -74,7 +59,7 @@ export const ReviewPlans: React.FC<{
         <ErrorState
           compact
           message={`复盘安排没能加载：${error}`}
-          onRetry={() => setRetry((n) => n + 1)}
+          onRetry={onReload}
         />
       </div>
     );
@@ -92,7 +77,7 @@ export const ReviewPlans: React.FC<{
       message.error(readBizError(e).message);
     } finally {
       setBusy(false);
-      setRetry((n) => n + 1);
+      onReload();
     }
   };
   const action = (p: MyPlan) => {

@@ -29,6 +29,16 @@ public class DailyReviewVO {
     private List<Item> items;
     private List<Plan> plans;
     private boolean plansHidden;
+    /** 按「今天重点」的规则生成 */
+    private boolean focus;
+    /** 最该谈，最多 2 件；没有打开今天重点的为空 */
+    private List<Talk> talks;
+    /** 点评只给负责人：业务员看到的复盘不带点评 */
+    private boolean chatsToHost;
+    /** 业务员提的明天想跟；完成后为空 */
+    private List<Plan> wishes;
+    /** 当前用户能提明天想跟 */
+    private boolean canWish;
     /** 当前用户能处理（主持人且还没完成） */
     private boolean editable;
     /** 已完成、下一份还没生成，主持人可以重新打开 */
@@ -39,6 +49,13 @@ public class DailyReviewVO {
     private Map<Long, Customer> customers;
 
     public record Customer(Long id, String name, String country) {
+    }
+
+    /** kind：PLAN 连续没做、CHECK 反复没做到、ORAL 只有口头记录、PI 没跟进最久；quotes 为反复没做到的原话 */
+    public record Talk(String kind, String text, List<Long> customerIds, List<TalkQuote> quotes) {
+    }
+
+    public record TalkQuote(Long customerId, List<ItemEvidence.Quote> quotes) {
     }
 
     @Data

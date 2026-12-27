@@ -34,6 +34,8 @@ public class CustomerFollowupDO {
     private String nextAction;
     private LocalDate nextActionDate;
     private Integer channel;
+    /** 客户原话，电话或当面沟通时填写 */
+    private String customerWords;
     private String rawContent;
     private String aiSummary;
     private Long aiTaskId;

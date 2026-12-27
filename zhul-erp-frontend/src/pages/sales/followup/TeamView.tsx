@@ -1,5 +1,13 @@
 import type { TableColumnsType } from 'antd';
-import { Button, Segmented, Skeleton, Table, TreeSelect } from 'antd';
+import {
+  Button,
+  Progress,
+  Segmented,
+  Skeleton,
+  Table,
+  Tooltip,
+  TreeSelect,
+} from 'antd';
 import dayjs from 'dayjs';
 import {
   ArrowRightLeft,
@@ -379,7 +387,8 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
       render: (_, o) => (
         <NumButton
           value={o.overdue}
-          color={o.overdue >= ALERT_AT ? palette.red : undefined}
+          // 打开了「今天重点」的只看重点客户，普通客户逾期不标红
+          color={!o.focus && o.overdue >= ALERT_AT ? palette.red : undefined}
           onClick={() => owner(o, { today: true })}
         />
       ),
@@ -400,40 +409,61 @@ const TeamView: React.FC<{ onJump: (j: TeamJump) => void }> = ({ onJump }) => {
         </span>
       ),
     },
+    ...(data.owners.some((o) => o.focus)
+      ? [
+          {
+            title: '重点做了',
+            key: 'focus',
+            width: 80,
+            align: 'right' as const,
+            render: (_: unknown, o: TeamOwner) =>
+              o.focus && o.focusTotal
+                ? `${o.focusDone} / ${o.focusTotal}`
+                : '—',
+          },
+        ]
+      : []),
     {
-      title: '本期记跟进',
-      key: 'records',
-      width: 104,
+      title: '跟进客户',
+      key: 'customers',
+      width: 80,
+      align: 'right' as const,
       render: (_, o) => {
         const diff = o.records - o.prevRecords;
         return (
-          <div style={{ display: 'grid', gap: 2 }}>
-            <span>
-              <b style={{ color: palette.ink }}>{o.records}</b>
-              {!!o.quickRecords && (
-                <span
-                  style={{
-                    fontSize: 12,
-                    marginLeft: 6,
-                    // 快速记录超过一半时提醒主管留意
-                    color:
-                      o.quickRecords * 2 > o.records
-                        ? palette.orange
-                        : palette.mute,
-                  }}
-                >
-                  （快速 {o.quickRecords}）
-                </span>
-              )}
-            </span>
-            <span style={{ fontSize: 12, color: palette.mute }}>
-              {diff === 0
+          <Tooltip
+            title={`跟进 ${o.records} 次（快速 ${o.quickRecords ?? 0}），${
+              diff === 0
                 ? `与${prevLabel}持平`
-                : `比${prevLabel}${diff > 0 ? '多' : '少'} ${Math.abs(diff)}`}
-            </span>
-          </div>
+                : `比${prevLabel}${diff > 0 ? '多' : '少'} ${Math.abs(diff)} 次`
+            }`}
+          >
+            <b style={{ color: palette.ink }}>{o.customers}</b>
+          </Tooltip>
         );
       },
+    },
+    {
+      title: '有凭据',
+      key: 'proven',
+      width: 140,
+      render: (_, o) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span
+            className="num"
+            style={{ width: 28, textAlign: 'right', color: palette.ink }}
+          >
+            {o.proven}
+          </span>
+          <Progress
+            aria-label={`跟进 ${o.customers} 位，有凭据 ${o.proven} 位`}
+            style={{ flex: 1, margin: 0 }}
+            size="small"
+            showInfo={false}
+            percent={o.customers ? (o.proven / o.customers) * 100 : 0}
+          />
+        </div>
+      ),
     },
   ];
 

@@ -60,6 +60,10 @@ public class ItemEvidence {
         private String advice;
         /** 给客户的英文话术 */
         private String reply;
+        /** 点评来自哪次上传；打开「今天重点」的人才有 */
+        private Long uploadId;
+        /** 业务员认为说得不对的原因，显示时取 */
+        private String objection;
     }
 
     /** key 见 ReviewConstants.CHECKS；result 为 YES / NO，不适用的不存 */
@@ -82,5 +86,16 @@ public class ItemEvidence {
         private String basis;
         /** 负责人改过判断 */
         private boolean judgedByUser;
+        /** 谁定的（1-负责人、2-系统、3-业务员本人） */
+        private int source = 1;
+        /** 只属于当天的重点，没做不用选顺延或取消 */
+        private boolean daily;
+        /** 做了的凭据，见 FollowupEvidence；0 为没有 */
+        private int evidenceType;
+        private Long evidenceId;
+        /** 只有口头记录 */
+        private boolean oral;
+        /** 业务员选的「今天不联系」的原因 */
+        private String skipText;
     }
 }

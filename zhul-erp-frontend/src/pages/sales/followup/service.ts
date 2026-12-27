@@ -188,13 +188,19 @@ export const SITUATION_OPTIONS = [
   { value: SITUATION.NO_REPLY, label: '没回复' },
 ];
 
+export const CHANNEL_PHONE = 3;
+export const CHANNEL_MEET = 6;
 export const CHANNEL_OPTIONS = [
   { value: 1, label: 'WhatsApp' },
   { value: 2, label: '邮件' },
   { value: 3, label: '电话' },
   { value: 4, label: '其他' },
   { value: 5, label: 'LinkedIn' },
+  { value: CHANNEL_MEET, label: '当面' },
 ];
+/** 这两种方式可以写客户原话 */
+export const WORDS_CHANNELS = [CHANNEL_PHONE, CHANNEL_MEET];
+export const WORDS_MAX = 500;
 
 /** AI 任务状态 */
 export const AI_STATUS = { PENDING: 1, RUNNING: 2, DONE: 3, FAILED: 4 };
@@ -594,6 +600,10 @@ export interface FollowupRecord {
   /** 这次跟进带着的聊天上传和条数（chat-upload） */
   chatUploadId?: number;
   chatCount?: number;
+  /** 电话、当面沟通的客户原话 */
+  customerWords?: string;
+  /** 只有口头记录，没有聊天、单据或原话 */
+  oral?: boolean;
   createTime: string;
 }
 
@@ -630,6 +640,8 @@ export interface RecordRequest {
   aiTaskId?: number;
   /** 由上传聊天带出时，关联那次上传 */
   chatUploadId?: number;
+  /** 电话、当面沟通的客户原话 */
+  customerWords?: string;
   expectedPayDate?: string;
   profile?: Record<string, string>;
   idempotencyKey: string;
@@ -748,6 +760,14 @@ export interface TeamOwner {
   /** 本期跟进中的快速记录次数 */
   quickRecords?: number;
   prevRecords: number;
+  /** 本期跟进的客户数，和其中有凭据的 */
+  customers: number;
+  proven: number;
+  /** 打开了「今天重点」 */
+  focus?: boolean;
+  /** 本期重点做了几位、一共几位 */
+  focusDone?: number;
+  focusTotal?: number;
   attention: boolean;
 }
 export interface TeamStage {
@@ -1003,6 +1023,10 @@ export const followupApi = {
     blockerCode?: string;
     note?: string;
     intent?: string;
+    /** 参考这次上传的聊天 */
+    uploadId?: number;
+    /** 已经给过的版本，换一种说法 */
+    previous?: string[];
   }) =>
     request<Resp<{ reply: string; intent?: string }>>(`${BASE}/reply-draft`, {
       method: 'POST',

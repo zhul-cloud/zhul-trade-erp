@@ -15,9 +15,11 @@ public class ReviewSettingVO {
     private Integer quoteIdleDays;
     private Integer piIdleDays;
     private Integer observeDays;
-    /** 本公司启用的账号，mode：0-不参加、1-参加复盘、2-单独看 */
+    /** 点评给谁看（1-只给负责人、2-也给业务员） */
+    private Integer chatReviewTo;
+    /** 本公司启用的账号，focusOn 为「今天重点」；mode：0-不参加、1-参加复盘、2-单独看 */
     private List<User> users;
 
-    public record User(Long id, String name, String deptName, int mode) {
+    public record User(Long id, String name, String deptName, int mode, boolean focusOn) {
     }
 }

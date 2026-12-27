@@ -19,6 +19,10 @@ public final class ReviewNeeds {
         if (i.getStep() != ReviewConstants.STEP_COMMITMENT) {
             return true;
         }
+        // 系统挑选和业务员自己提的没做，不要求选顺延或取消
+        if (e.getCommitment().isDaily()) {
+            return false;
+        }
         // 在另一份复盘里已经顺延或取消的，不用再处理
         return !ReviewConstants.RESULT_DONE.equals(e.getCommitment().getResult())
                 && (plan == null || (plan.getStatus() != ReviewConstants.PLAN_POSTPONED && plan.getStatus() != ReviewConstants.PLAN_CANCELLED));

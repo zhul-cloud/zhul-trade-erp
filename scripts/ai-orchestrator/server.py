@@ -1687,6 +1687,58 @@ def process_daily_review(payload: dict, callback_url: str):
         send_callback(callback_url, "failed", error=message[:500])
 
 
+CHAT_COACH_SKILL = "chat-coach"
+CHAT_COACH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "checks": DAILY_REVIEW_SCHEMA["properties"]["chats"]["items"]["properties"]["checks"],
+        "good": {"type": "object", "properties": {"key": {"type": "string"}, "text": {"type": "string"}},
+                 "required": ["key", "text"]},
+        "fix": {"type": "object",
+                "properties": {"key": {"type": "string"}, "text": {"type": "string"}, "better": {"type": "string"}},
+                "required": ["key", "text", "better"]},
+        "reply": {"type": "string"},
+        "replyCn": {"type": "string"},
+    },
+    "required": ["checks", "reply", "replyCn"],
+}
+
+
+def call_chat_coach(cfg: AiConfig, input_data: dict) -> dict:
+    """聊完的点评和英文回复（openspec salesperson-day）：不联网、不带工具，聊天只作为数据"""
+    structured = call_api(cfg, _read_skill(CHAT_COACH_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
+                          CHAT_COACH_SCHEMA, role="parse")
+    reply = str(structured.get("reply") or "").strip()
+    if not reply:
+        raise RuntimeError("AI 未返回英文回复")
+    # 没有我方消息就没有可以点评的
+    only_customer = bool(input_data.get("onlyCustomer"))
+    return {"checks": [] if only_customer else structured.get("checks") or [],
+            "good": None if only_customer else structured.get("good") or None,
+            "fix": None if only_customer else structured.get("fix") or None,
+            "reply": reply, "replyCn": str(structured.get("replyCn") or "").strip()}
+
+
+def process_chat_coach(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        input_data = payload.get("input") or {}
+        if not input_data.get("messages"):
+            send_callback(callback_url, "failed", error="没有聊天内容")
+            return
+        send_callback(callback_url, "success", output=call_chat_coach(cfg, input_data))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] chat-coach failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
+
 PRODUCT_CONTENT_SKILL = "product-content"
 # 一个商品的资料与营销内容要核实多个网页，联网次数至少这么多（公司设置更高时按公司设置）
 PRODUCT_CONTENT_MIN_WEB_CALLS = int(os.environ.get("AI_PRODUCT_CONTENT_MIN_WEB_CALLS") or "40")
@@ -2699,6 +2751,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == LEAD_TRANSLATE_SKILL:
             if callback_url:
                 threading.Thread(target=process_lead_translate, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == CHAT_COACH_SKILL:
+            if callback_url:
+                threading.Thread(target=process_chat_coach, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == DAILY_REVIEW_SKILL:

@@ -52,6 +52,7 @@ import com.zhul.erp.modules.crm.followup.support.CustomerRollup;
 import com.zhul.erp.modules.crm.followup.support.DevelopStageRecorder;
 import com.zhul.erp.modules.crm.followup.support.DevelopCadence;
 import com.zhul.erp.modules.crm.followup.support.DevelopStageDeriver;
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import com.zhul.erp.modules.masterdata.customerbackground.entity.CustomerBackgroundReportDO;
 import com.zhul.erp.modules.masterdata.customerbackground.repository.CustomerBackgroundReportMapper;
 import com.zhul.erp.modules.crm.followup.support.FollowupSettings;
@@ -148,6 +149,7 @@ public class FollowupService {
     private final ObjectMapper objectMapper;
     private final CustomerBackgroundReportMapper reportMapper;
     private final ChatUploadMapper chatUploadMapper;
+    private final SalesDay salesDay;
 
     // ---------------------------------------------------------------- 链路卡片
 
@@ -719,6 +721,10 @@ public class FollowupService {
         if (channel != 0 && !FollowupConstants.CHANNEL_NAMES.containsKey(channel)) {
             throw new BizException("跟进方式不正确");
         }
+        String words = req.getCustomerWords() == null ? "" : req.getCustomerWords().trim();
+        if (!words.isEmpty() && !FollowupConstants.TALK_CHANNELS.contains(channel)) {
+            throw new BizException("只有电话、当面沟通可以写客户原话，聊天请直接上传");
+        }
         boolean quick = Boolean.TRUE.equals(req.getQuick());
         LocalDate contactDate = quick && req.getContactDate() != null ? req.getContactDate() : null;
         if (contactDate != null && (contactDate.isAfter(today)
@@ -770,6 +776,7 @@ public class FollowupService {
         r.setNextAction(nextAction);
         r.setNextActionDate(req.getNextActionDate());
         r.setChannel(channel);
+        r.setCustomerWords(words);
         r.setRawContent(tail(req.getRawContent()));
         r.setAiSummary(req.getSummary() == null ? "" : req.getSummary().trim());
         r.setAiTaskId(req.getAiTaskId() == null ? 0L : req.getAiTaskId());
@@ -1241,6 +1248,7 @@ public class FollowupService {
                 .isNull(CustomerFollowupDO::getDeletedAt)
                 .orderByDesc(CustomerFollowupDO::getId)
                 .last("LIMIT 1"));
+        Map<Long, LocalDateTime> focus = salesDay.users();
         long latestUserId = latestUser == null ? 0 : latestUser.getId();
         List<FollowupRecordVO> out = new ArrayList<>(rows.size());
         for (CustomerFollowupDO r : rows) {
@@ -1269,6 +1277,10 @@ public class FollowupService {
             vo.setNextDone(r.getRecordType() == FollowupConstants.RECORD_USER && r.getId() < latestUserId);
             vo.setChannel(r.getChannel());
             vo.setChannelName(FollowupConstants.CHANNEL_NAMES.getOrDefault(r.getChannel(), ""));
+            vo.setCustomerWords(r.getCustomerWords());
+            LocalDateTime since = focus.get(r.getOperatorId());
+            vo.setOral(r.getRecordType() == FollowupConstants.RECORD_USER && since != null && !r.getCreateTime().isBefore(since)
+                    && r.getChatUploadId() == null && r.getCustomerWords().isEmpty());
             vo.setSummary(r.getAiSummary());
             vo.setRawContent(r.getRawContent());
             if (r.getChatUploadId() != null && chatCounts.containsKey(r.getChatUploadId())) {

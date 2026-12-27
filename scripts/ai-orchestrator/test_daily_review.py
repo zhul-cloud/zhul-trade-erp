@@ -15,6 +15,29 @@ RESULT = {"conclusion": " 今天没有成交，先管 {C1}。 ",
                      "advice": "先问目标价", "reply": "What is your target price?"}], "drafts": []}
 
 
+def dispatch(server, skill, data):
+    """发一次请求，返回启动了哪个处理函数"""
+    started = []
+
+    class FakeThread:
+        def __init__(self, target, args, daemon):
+            started.append(target)
+
+        def start(self):
+            pass
+
+    handler = server.Handler.__new__(server.Handler)
+    body = json.dumps({"ai": ai(), "callback_url": "http://cb", "input": data}).encode()
+    handler.rfile, handler.wfile = io.BytesIO(body), io.BytesIO()
+    handler.headers = {"Content-Length": str(len(body)), "X-AI-Callback-Token": TOKEN}
+    handler.path, handler.command = f"/skills/{skill}/run", "POST"
+    handler.request_version, handler.requestline = "HTTP/1.1", f"POST /skills/{skill}/run HTTP/1.1"
+    handler.close_connection = False
+    with mock.patch.object(server.Handler, "log_message"), mock.patch.object(server.threading, "Thread", FakeThread):
+        handler.do_POST()
+    return started
+
+
 class DailyReviewTest(unittest.TestCase):
 
     def setUp(self):
@@ -55,26 +78,7 @@ class DailyReviewTest(unittest.TestCase):
         self.assertEqual(sent, [("failed", "没有复盘内容")])
 
     def test_dispatch(self):
-        started = []
-
-        class FakeThread:
-            def __init__(self, target, args, daemon):
-                started.append(target)
-
-            def start(self):
-                pass
-
-        server = self.server
-        handler = server.Handler.__new__(server.Handler)
-        body = json.dumps({"ai": ai(), "callback_url": "http://cb", "input": INPUT}).encode()
-        handler.rfile, handler.wfile = io.BytesIO(body), io.BytesIO()
-        handler.headers = {"Content-Length": str(len(body)), "X-AI-Callback-Token": TOKEN}
-        handler.path, handler.command = "/skills/daily-review/run", "POST"
-        handler.request_version, handler.requestline = "HTTP/1.1", "POST /skills/daily-review/run HTTP/1.1"
-        handler.close_connection = False
-        with mock.patch.object(server.Handler, "log_message"), mock.patch.object(server.threading, "Thread", FakeThread):
-            handler.do_POST()
-        self.assertEqual(started, [server.process_daily_review])
+        self.assertEqual(dispatch(self.server, "daily-review", INPUT), [self.server.process_daily_review])
 
 
 if __name__ == "__main__":

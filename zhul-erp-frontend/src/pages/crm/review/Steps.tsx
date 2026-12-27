@@ -1,3 +1,4 @@
+import { history } from '@umijs/max';
 import { Button, Dropdown } from 'antd';
 import {
   Ban,
@@ -9,6 +10,7 @@ import {
   Ellipsis,
   EyeOff,
   LoaderCircle,
+  MessageSquareX,
   RefreshCw,
   Upload,
   UserRound,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { Pill } from '@/components/Pill';
+import { chatPath } from '@/pages/customer/chat/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
 import {
@@ -23,6 +26,9 @@ import {
   AI_RUNNING,
   CHAT_MISSING,
   CHAT_REVIEW,
+  docPath,
+  EVIDENCE_CHAT,
+  EVIDENCE_DOC,
   FOLD,
   STEP_CHAT,
   STEP_COMMITMENT,
@@ -36,12 +42,20 @@ import {
   CustomerName,
   DocNo,
   Dots,
+  EvidenceMark,
   Result,
   Row,
   Stat,
   StepHead,
+  sourceText,
 } from './parts';
-import type { DailyReview, MoneyGroup, ReviewDay, ReviewItem } from './service';
+import type {
+  Commitment,
+  DailyReview,
+  MoneyGroup,
+  ReviewDay,
+  ReviewItem,
+} from './service';
 
 export interface StepActions {
   decide: (item: ReviewItem, decision: string) => void;
@@ -54,14 +68,21 @@ export interface StepActions {
   retryAi: () => void;
 }
 
-const Section: React.FC<{ first?: boolean; children: React.ReactNode }> = ({
-  first,
-  children,
-}) => {
+/** 每一步的锚点：「最该谈」的看依据跳到这里 */
+export const stepAnchor = (step: number) => `review-step-${step}`;
+
+const Section: React.FC<{
+  first?: boolean;
+  step: number;
+  children: React.ReactNode;
+}> = ({ first, step, children }) => {
   const { palette } = useAppTheme();
   return (
     <section
+      id={stepAnchor(step)}
       style={{
+        // 跳过来时不被顶栏挡住
+        scrollMarginTop: 96,
         padding: '18px 20px',
         borderTop: first ? undefined : `1px solid ${palette.hairline}`,
       }}
@@ -186,15 +207,145 @@ const ItemActions: React.FC<{
   );
 };
 
+/** 凭据点开：聊天原文，或报价单、PI（到账没有详情页） */
+const evidenceLink = (c: Commitment) => {
+  if (!c.evidenceId) return undefined;
+  if (c.evidenceType === EVIDENCE_CHAT && c.customerIds[0])
+    return {
+      text: '看聊天',
+      path: chatPath(c.customerIds[0], c.evidenceId),
+    };
+  if (c.evidenceType !== EVIDENCE_DOC) return undefined;
+  // 依据里带单号，按单号前缀认单据类型
+  const type = /\bQT\d/.test(c.basis)
+    ? 'QUOTATION'
+    : /\bPI\d/.test(c.basis)
+      ? 'PI'
+      : '';
+  const path = docPath(type, c.evidenceId);
+  return path ? { text: '看单据', path } : undefined;
+};
+
+/** 打开了「今天重点」的一件承诺：谁定的、做没做、凭据（原型 S7、S8） */
+const FocusCommitment: React.FC<{
+  item: ReviewItem;
+  c: Commitment;
+  editable: boolean;
+  actions: StepActions;
+}> = ({ item: i, c, editable, actions }) => {
+  const { palette } = useAppTheme();
+  const pending = c.result === 'PENDING';
+  const done = c.result === 'DONE';
+  const link = evidenceLink(c);
+  return (
+    <Row
+      title={c.content}
+      tag={
+        <>
+          <Pill tone="gray">{sourceText(c.source)}</Pill>
+          {c.dayNo > 1 && (
+            <span style={{ fontSize: 12, color: palette.orange }}>
+              第 {c.dayNo} 天
+            </span>
+          )}
+        </>
+      }
+      desc={
+        <Dots
+          parts={[
+            pending ? (
+              '待确认'
+            ) : done ? (
+              '做了'
+            ) : (
+              <span key="r" style={{ color: palette.redInk }}>
+                没做{c.skipText && `：${c.skipText}`}
+              </span>
+            ),
+            c.judgedByUser && '负责人确认的',
+            c.basis,
+          ]}
+        />
+      }
+    >
+      <EvidenceMark type={done ? c.evidenceType : 0} oral={c.oral} />
+      {link && (
+        <Button
+          type="text"
+          size="small"
+          onClick={() => history.push(link.path)}
+        >
+          {link.text}
+        </Button>
+      )}
+      {i.decision ? (
+        <ItemActions item={i} editable={editable} actions={actions} />
+      ) : editable && pending ? (
+        <>
+          <Button size="small" onClick={() => actions.judge(i, true)}>
+            做了
+          </Button>
+          <Button size="small" onClick={() => actions.judge(i, false)}>
+            没做
+          </Button>
+        </>
+      ) : (
+        editable && (
+          <>
+            {!done && !c.daily && (
+              <Button
+                size="small"
+                onClick={() => actions.decide(i, 'POSTPONE')}
+              >
+                顺延
+              </Button>
+            )}
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              menu={{
+                items: [
+                  done
+                    ? { key: 'NO', label: '其实没做' }
+                    : { key: 'YES', label: '其实做了' },
+                  ...(!done && !c.daily
+                    ? [{ key: 'CANCEL', label: '取消这件' }]
+                    : []),
+                ],
+                onClick: ({ key }) =>
+                  key === 'CANCEL'
+                    ? actions.decide(i, 'CANCEL')
+                    : actions.judge(i, key === 'YES'),
+              }}
+            >
+              <Button
+                type="text"
+                size="small"
+                icon={<Ellipsis size={16} />}
+                aria-label="更多操作"
+              />
+            </Dropdown>
+          </>
+        )
+      )}
+    </Row>
+  );
+};
+
 /** 检查承诺的一件 */
 const CommitmentRow: React.FC<{
   item: ReviewItem;
+  focus?: boolean;
   editable: boolean;
   actions: StepActions;
-}> = ({ item: i, editable, actions }) => {
+}> = ({ item: i, focus, editable, actions }) => {
   const { palette } = useAppTheme();
   const c = i.evidence.commitment;
   if (!c) return null;
+  if (focus)
+    return (
+      <FocusCommitment item={i} c={c} editable={editable} actions={actions} />
+    );
   const pending = c.result === 'PENDING';
   const done = c.result === 'DONE';
   const undone = c.basis || UNDONE_TEXT[c.type];
@@ -344,10 +495,10 @@ const ChatRow: React.FC<{
   const chat = i.evidence.chat;
   if (!chat) return null;
   const quotes = new Map(
-    // 先放没做到的原文；同一句只显示一次
-    [...chat.checks]
-      .sort((a, b) => a.result.localeCompare(b.result))
+    // 按聊天先后排，读起来连贯；同一句只显示一次
+    chat.checks
       .flatMap((c) => c.quotes)
+      .sort((a, b) => a.at.localeCompare(b.at))
       .map((q) => [`${q.at}${q.text}`, q]),
   );
   const cell = { color: palette.mute, flex: 'none', width: 40 } as const;
@@ -489,6 +640,25 @@ const ChatRow: React.FC<{
           </div>
         )}
       </div>
+      {chat.objection && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            marginTop: 10,
+            fontSize: 13,
+            color: palette.ink,
+          }}
+        >
+          <MessageSquareX
+            size={16}
+            style={{ flex: 'none', marginTop: 2, color: palette.orange }}
+          />
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            {review.ownerName}说得不对：{chat.objection}
+          </span>
+        </div>
+      )}
     </div>
   );
 };
@@ -530,16 +700,17 @@ export const Steps: React.FC<{
   const byResult = (x: string) =>
     commitments.filter((i) => i.evidence.commitment?.result === x).length;
   const [done, undone, pending] = ['DONE', 'UNDONE', 'PENDING'].map(byResult);
+  const unit = r.focus ? '位' : '件';
   const commitmentText =
     commitments.length === 0
       ? '没有要检查的'
       : done === commitments.length
-        ? `${done} 件都做了`
+        ? `${done} ${unit}都做了`
         : [
-            `${commitments.length} 件`,
-            done > 0 && `做了 ${done} 件`,
-            undone > 0 && `${undone} 件没做`,
-            pending > 0 && `${pending} 件待确认`,
+            `${commitments.length} ${unit}`,
+            done > 0 && `做了 ${done} ${unit}`,
+            undone > 0 && `${undone} ${unit}没做`,
+            pending > 0 && `${pending} ${unit}待确认`,
           ]
             .filter(Boolean)
             .join('，');
@@ -570,6 +741,8 @@ export const Steps: React.FC<{
     i.evidence.chat?.checks.some((c) => c.result === 'NO'),
   ).length;
   const running = r.aiStatus === AI_RUNNING;
+  /** 业务员看自己的、点评只给负责人 */
+  const toHost = !!r.chatsToHost;
   const failed =
     r.aiStatus === AI_FAILED && r.stats.chats.customerIds.length > 0;
   const missingNow = missing && !missing.resolved ? missingIds.length : 0;
@@ -592,22 +765,23 @@ export const Steps: React.FC<{
 
   return (
     <div className="zhul-card" style={{ overflow: 'hidden' }}>
-      <Section first>
+      <Section first step={1}>
         <StepHead
           no={1}
           title="检查承诺"
-          ok={left(commitments) === 0}
+          ok={left(commitments) === 0 && !(r.focus && undone > 0)}
           text={commitmentText}
         />
         {commitments.length > 0 && (
           <Body>
             <Folded
               items={commitments}
-              unit="件"
+              unit={unit}
               render={(i) => (
                 <CommitmentRow
                   key={i.id}
                   item={i}
+                  focus={r.focus}
                   editable={r.editable}
                   actions={actions}
                 />
@@ -617,7 +791,7 @@ export const Steps: React.FC<{
         )}
       </Section>
 
-      <Section>
+      <Section step={2}>
         <StepHead
           no={2}
           title="查看成果"
@@ -642,7 +816,7 @@ export const Steps: React.FC<{
         </Body>
       </Section>
 
-      <Section>
+      <Section step={3}>
         <StepHead
           no={3}
           title="推进大单"
@@ -674,7 +848,7 @@ export const Steps: React.FC<{
         )}
       </Section>
 
-      <Section>
+      <Section step={4}>
         <StepHead
           no={4}
           title="跟进新客"
@@ -716,13 +890,19 @@ export const Steps: React.FC<{
         </Body>
       </Section>
 
-      <Section>
+      <Section step={5}>
         <StepHead
           no={5}
           title="点评聊天"
-          ok={!running && !failed && bad === 0 && missingNow === 0}
-          text={chatText}
-          note="AI 判断，仅供参考"
+          ok={!toHost && !running && !failed && bad === 0 && missingNow === 0}
+          text={
+            toHost
+              ? ['由负责人查看', missingNow > 0 && `${missingNow} 位缺聊天`]
+                  .filter(Boolean)
+                  .join('，')
+              : chatText
+          }
+          note={toHost ? undefined : 'AI 判断，仅供参考'}
         />
         {(running || failed || chats.length > 0 || missing) && (
           <Body>
