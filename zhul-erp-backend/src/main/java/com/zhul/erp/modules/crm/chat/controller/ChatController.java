@@ -12,12 +12,16 @@ import com.zhul.erp.modules.crm.chat.dto.SaveChatRequest;
 import com.zhul.erp.modules.crm.chat.service.ChatGapService;
 import com.zhul.erp.modules.crm.chat.service.ChatRecordService;
 import com.zhul.erp.modules.crm.chat.service.ChatUploadService;
+import com.zhul.erp.modules.crm.review.dto.ChatCoachVO;
+import com.zhul.erp.modules.crm.review.dto.ReviewRequests;
+import com.zhul.erp.modules.crm.review.service.ChatCoachService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,6 +46,7 @@ public class ChatController {
     private final ChatUploadService uploads;
     private final ChatRecordService records;
     private final ChatGapService gaps;
+    private final ChatCoachService coach;
 
     /** 提交截图识别 */
     @PostMapping
@@ -94,7 +99,31 @@ public class ChatController {
     @PostMapping("/{id}/save")
     @PreAuthorize(RECORD)
     public Result<ChatSaveResultVO> save(@PathVariable Long id, @Valid @RequestBody SaveChatRequest req) {
-        return Result.ok(records.save(id, req));
+        ChatSaveResultVO vo = records.save(id, req);
+        // 聊天已提交；点评和跟进整理失败不影响保存
+        vo.setCoach(!vo.isAllDuplicate() && coach.start(vo.getUploadId(), vo.getTranscript()));
+        return Result.ok(vo);
+    }
+
+    /** 聊完的结果页：点评、英文回复和跟进整理的任务，只有上传人能看 */
+    @GetMapping("/{id}/coach")
+    @PreAuthorize(RECORD)
+    public Result<ChatCoachVO> coach(@PathVariable Long id) {
+        return Result.ok(coach.get(id));
+    }
+
+    @PostMapping("/{id}/coach/retry")
+    @PreAuthorize(RECORD)
+    public Result<ChatCoachVO> retryCoach(@PathVariable Long id) {
+        coach.retry(id);
+        return Result.ok(coach.get(id));
+    }
+
+    @PutMapping("/{id}/coach/objection")
+    @PreAuthorize(RECORD)
+    public Result<Void> objectCoach(@PathVariable Long id, @Valid @RequestBody ReviewRequests.Objection req) {
+        coach.object(id, req.note());
+        return Result.ok();
     }
 
     @PostMapping("/{id}/revoke")

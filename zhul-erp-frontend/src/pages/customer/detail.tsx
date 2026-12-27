@@ -385,6 +385,10 @@ const CustomerDetailPage: React.FC = () => {
       setRecording(true);
     },
     onChanged: () => setChatKey((n) => n + 1),
+    onConfirmed: () => {
+      followup.reload();
+      setChatKey((n) => n + 1);
+    },
   });
   /** 跳到某次上传的聊天：时间线的「看聊天」，或别的页面带 ?chat= 进来 */
   const [chatFocus, setChatFocus] = useState<{

@@ -41,6 +41,7 @@ public class ReviewJob {
     private final ReviewGenerator generator;
     private final ReviewAiService ai;
     private final ReviewNotices notices;
+    private final FocusService focus;
 
     @Scheduled(fixedDelay = 60_000L, initialDelay = 60_000L)
     public void tick() {
@@ -53,15 +54,46 @@ public class ReviewJob {
         for (ReviewSettingDO s : rows) {
             ReviewParams params = ReviewParams.of(s);
             LocalDate today = now.toLocalDate();
-            if (!params.isReviewDay(today) || now.isBefore(params.cutoffAt(today))) {
+            boolean focusDue = FocusService.due(params, now, false);
+            if (!focusDue && (!params.isReviewDay(today) || now.isBefore(params.cutoffAt(today)))) {
                 continue;
             }
             try {
-                TenantContext.runAs(s.getTenantId(), () -> tenant(today, params));
+                TenantContext.runAs(s.getTenantId(), () -> {
+                    if (focusDue) {
+                        focuses(now, params);
+                    } else {
+                        tenant(today, params);
+                    }
+                });
             } catch (RuntimeException e) {
                 log.error("每日复盘生成失败，tenantId={}", s.getTenantId(), e);
             }
         }
+    }
+
+    /** 今天重点：逐人生成，已经生成过的跳过 */
+    private void focuses(LocalDateTime now, ReviewParams params) {
+        List<ReviewMemberDO> todo = settings.members().stream().filter(m -> m.getFocusOn() == 1)
+                .filter(m -> m.getFocusDate() == null || m.getFocusDate().isBefore(now.toLocalDate())).toList();
+        Set<Long> active = active(todo);
+        for (ReviewMemberDO m : todo) {
+            if (!active.contains(m.getUserId())) {
+                continue;
+            }
+            try {
+                focus.generate(m, now, params);
+            } catch (RuntimeException e) {
+                log.error("今天重点生成失败，下一分钟重试，userId={}", m.getUserId(), e);
+            }
+        }
+    }
+
+    /** 其中账号仍启用的 */
+    private Set<Long> active(List<ReviewMemberDO> members) {
+        return members.isEmpty() ? Set.of() : userMapper.selectList(new LambdaQueryWrapper<UserBasicDO>().select(UserBasicDO::getId)
+                        .in(UserBasicDO::getId, members.stream().map(m -> m.getUserId().intValue()).toList())
+                        .eq(UserBasicDO::getStatus, 1)).stream().map(u -> u.getId().longValue()).collect(Collectors.toSet());
     }
 
     private void tenant(LocalDate today, ReviewParams params) {
@@ -73,9 +105,7 @@ public class ReviewJob {
         if (todo.isEmpty()) {
             return;
         }
-        Set<Long> active = userMapper.selectList(new LambdaQueryWrapper<UserBasicDO>().select(UserBasicDO::getId)
-                        .in(UserBasicDO::getId, todo.stream().map(m -> m.getUserId().intValue()).toList())
-                        .eq(UserBasicDO::getStatus, 1)).stream().map(u -> u.getId().longValue()).collect(Collectors.toSet());
+        Set<Long> active = active(todo);
         List<DailyReviewDO> generated = new ArrayList<>();
         for (ReviewMemberDO m : todo) {
             if (!active.contains(m.getUserId())) {

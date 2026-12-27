@@ -3,6 +3,7 @@ package com.zhul.erp.modules.crm.review.support;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhul.erp.modules.crm.review.dto.CoachPoint;
 import com.zhul.erp.modules.crm.review.dto.ItemEvidence;
 import com.zhul.erp.modules.crm.review.dto.ReviewStats;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,14 @@ public class ReviewJson {
 
     public List<Long> readIds(String json) {
         return json == null ? List.of() : read(json, new TypeReference<>() { });
+    }
+
+    public List<ItemEvidence.Check> checks(String json) {
+        return json == null ? List.of() : read(json, new TypeReference<>() { });
+    }
+
+    public CoachPoint point(String json) {
+        return json == null ? null : read(json, new TypeReference<>() { });
     }
 
     private <T> T read(String json, TypeReference<T> type) {

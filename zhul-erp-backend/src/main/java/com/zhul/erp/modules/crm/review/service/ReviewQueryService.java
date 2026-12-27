@@ -9,15 +9,18 @@ import com.zhul.erp.modules.crm.review.dto.DailyReviewVO;
 import com.zhul.erp.modules.crm.review.dto.ItemEvidence;
 import com.zhul.erp.modules.crm.review.dto.ReviewDayVO;
 import com.zhul.erp.modules.crm.review.dto.ReviewStats;
+import com.zhul.erp.modules.crm.review.entity.ChatReviewDO;
 import com.zhul.erp.modules.crm.review.entity.DailyReviewDO;
 import com.zhul.erp.modules.crm.review.entity.ReviewItemDO;
 import com.zhul.erp.modules.crm.review.entity.ReviewPlanDO;
+import com.zhul.erp.modules.crm.review.repository.ChatReviewMapper;
 import com.zhul.erp.modules.crm.review.repository.DailyReviewMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewItemMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewPlanMapper;
 import com.zhul.erp.modules.crm.review.support.ReviewJson;
 import com.zhul.erp.modules.crm.review.support.ReviewNeeds;
 import com.zhul.erp.modules.crm.review.support.ReviewParams;
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import com.zhul.erp.modules.crm.support.OpportunityStageRules;
 import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.masterdata.repository.CustomerMapper;
@@ -54,6 +57,9 @@ public class ReviewQueryService {
     private final OpportunityMapper opportunityMapper;
     private final OpportunityStageRules stageRules;
     private final PermissionChecker permissions;
+    private final SalesDay salesDay;
+    private final ChatReviewMapper chatReviewMapper;
+    private final ReviewTalks talks;
 
     // ---------------------------------------------------------------- 某一天
 
@@ -174,6 +180,16 @@ public class ReviewQueryService {
         boolean pending = r.getStatus() == ReviewConstants.STATUS_PENDING;
         boolean hidden = !viewer.host() && pending;
         List<ReviewItemDO> items = generator.items(id);
+        ReviewStats stats = json.stats(r.getStats());
+        Map<Long, ChatReviewDO> coached = coached(items);
+        Set<Long> all = Set.copyOf(coached.keySet());
+        if (!viewer.host()) {
+            // 点评只给负责人的，接口也不返回；能不能看在保存聊天时定下，之后改设置不影响
+            coached.values().removeIf(c -> c.getVisible() != 1);
+            items = items.stream().filter(i -> !all.contains(i.getId()) || coached.containsKey(i.getId())).toList();
+        }
+        boolean chatsToHost = !viewer.host() && stats.isFocus() && coached.isEmpty()
+                && (!all.isEmpty() || !salesDay.reviewToSales());
         List<ReviewPlanDO> plans = hidden ? List.of() : plans(id);
         Set<Long> planned = plans.stream().map(ReviewPlanDO::getItemId).collect(Collectors.toSet());
         Set<Long> plannedCustomers = plans.stream().flatMap(p -> json.readIds(p.getCustomerIds()).stream()).collect(Collectors.toSet());
@@ -197,7 +213,12 @@ public class ReviewQueryService {
         vo.setCompletedAt(r.getCompletedAt());
         vo.setConclusion(r.getConclusion().isEmpty() ? r.getRuleConclusion() : r.getConclusion());
         vo.setAiStatus(r.getAiStatus());
-        vo.setStats(json.stats(r.getStats()));
+        vo.setStats(stats);
+        vo.setFocus(stats.isFocus());
+        vo.setChatsToHost(chatsToHost);
+        vo.setTalks(stats.isFocus() ? talks.of(r, items, viewer.host()) : List.of());
+        vo.setWishes(pending ? wishes(id).stream().map(this::plan).toList() : List.of());
+        vo.setCanWish(pending && r.getOwnerId().equals(viewer.selfId()) && salesDay.on(r.getOwnerId()) && !hasLater(r));
         vo.setPlansHidden(hidden);
         vo.setEditable(editable);
         vo.setCanReopen(viewer.host() && !pending && !hasLater(r));
@@ -214,7 +235,15 @@ public class ReviewQueryService {
                 ids.addAll(i.getEvidence().getCommitment().getCustomerIds());
             }
         });
+        vo.getItems().forEach(i -> {
+            ChatReviewDO c = coached.get(i.getId());
+            if (c != null) {
+                i.getEvidence().getChat().setObjection(c.getObjection().isEmpty() ? null : c.getObjection());
+            }
+        });
         vo.getPlans().forEach(p -> ids.addAll(p.getCustomerIds()));
+        vo.getWishes().forEach(p -> ids.addAll(p.getCustomerIds()));
+        vo.getTalks().forEach(t -> ids.addAll(t.customerIds()));
         ReviewStats.Results res = vo.getStats().getResults();
         for (ReviewStats.Group g : List.of(res.getOrders(), res.getReceipts(), res.getPis())) {
             g.getDocs().forEach(d -> ids.add(d.customerId()));
@@ -239,6 +268,31 @@ public class ReviewQueryService {
         return planMapper.selectList(new LambdaQueryWrapper<ReviewPlanDO>().eq(ReviewPlanDO::getReviewId, reviewId)
                 .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_PLAN)
                 .isNull(ReviewPlanDO::getDeletedAt).orderByAsc(ReviewPlanDO::getId));
+    }
+
+    private List<ReviewPlanDO> wishes(Long reviewId) {
+        return planMapper.selectList(new LambdaQueryWrapper<ReviewPlanDO>().eq(ReviewPlanDO::getReviewId, reviewId)
+                .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_WISH).eq(ReviewPlanDO::getStatus, ReviewConstants.PLAN_DRAFT)
+                .isNull(ReviewPlanDO::getDeletedAt).orderByAsc(ReviewPlanDO::getId));
+    }
+
+    /** 来自聊完时点评的条目 → 那次点评 */
+    private Map<Long, ChatReviewDO> coached(List<ReviewItemDO> items) {
+        Map<Long, Long> uploads = new HashMap<>();
+        items.stream().filter(i -> ReviewConstants.REASON_CHAT_REVIEW.equals(i.getReasonCode())).forEach(i -> {
+            Long upload = json.evidence(i.getEvidence()).getChat().getUploadId();
+            if (upload != null) {
+                uploads.put(i.getId(), upload);
+            }
+        });
+        if (uploads.isEmpty()) {
+            return Map.of();
+        }
+        // 上传撤销后点评已软删除，条目仍按当时定下的可见范围
+        Map<Long, ChatReviewDO> byUpload = chatReviewMapper.selectList(new LambdaQueryWrapper<ChatReviewDO>()
+                .in(ChatReviewDO::getUploadId, uploads.values())).stream()
+                .collect(Collectors.toMap(ChatReviewDO::getUploadId, Function.identity()));
+        return uploads.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> byUpload.get(e.getValue())));
     }
 
     /** 还在 S1、S2 的商机才能判无效，与商机管理同一规则 */
@@ -274,7 +328,7 @@ public class ReviewQueryService {
         vo.setDecision("");
         // 业务员在完成前看到的是没有决定的原始条目
         vo.setNeed(hidden ? i.getResolved() == 0 && !ReviewConstants.REASON_CHAT_REVIEW.equals(i.getReasonCode())
-                && (e.getCommitment() == null || !ReviewConstants.RESULT_DONE.equals(e.getCommitment().getResult()))
+                && (e.getCommitment() == null || !e.getCommitment().isDaily() && !ReviewConstants.RESULT_DONE.equals(e.getCommitment().getResult()))
                 : ReviewNeeds.need(i, e, checked.get(i.getPlanId())));
         if (!hidden) {
             vo.setPlanned(planned.contains(i.getId()) || i.getStep() != ReviewConstants.STEP_COMMITMENT

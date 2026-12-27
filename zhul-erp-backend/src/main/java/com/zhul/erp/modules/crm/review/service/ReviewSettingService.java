@@ -55,8 +55,9 @@ public class ReviewSettingService {
 
     public ReviewSettingVO get() {
         ReviewParams p = params();
-        Map<Long, Integer> modes = members().stream()
-                .collect(Collectors.toMap(ReviewMemberDO::getUserId, ReviewMemberDO::getMode, (a, b) -> a));
+        ReviewSettingDO row = row();
+        Map<Long, ReviewMemberDO> members = members().stream()
+                .collect(Collectors.toMap(ReviewMemberDO::getUserId, m -> m, (a, b) -> a));
         Map<Integer, String> depts = departmentMapper.selectList(new LambdaQueryWrapper<DepartmentDO>()
                         .select(DepartmentDO::getId, DepartmentDO::getName).isNull(DepartmentDO::getDeletedAt)
                         .eq(DepartmentDO::getTenantId, tenantId()))
@@ -69,8 +70,12 @@ public class ReviewSettingService {
         vo.setQuoteIdleDays(p.quoteIdleDays());
         vo.setPiIdleDays(p.piIdleDays());
         vo.setObserveDays(p.observeDays());
-        vo.setUsers(activeUsers().stream().map(u -> new ReviewSettingVO.User(u.getId().longValue(), u.getName(),
-                depts.getOrDefault(u.getDeptId(), ""), modes.getOrDefault(u.getId().longValue(), 0))).toList());
+        vo.setChatReviewTo(row == null ? ReviewConstants.REVIEW_TO_HOST : row.getChatReviewTo());
+        vo.setUsers(activeUsers().stream().map(u -> {
+            ReviewMemberDO m = members.get(u.getId().longValue());
+            return new ReviewSettingVO.User(u.getId().longValue(), u.getName(), depts.getOrDefault(u.getDeptId(), ""),
+                    m == null ? 0 : m.getMode(), m != null && m.getFocusOn() == 1);
+        }).toList());
         return vo;
     }
 
@@ -82,12 +87,12 @@ public class ReviewSettingService {
     @Transactional(rollbackFor = Exception.class)
     public void save(ReviewRequests.Setting req) {
         Map<Long, String> users = activeUsers().stream().collect(Collectors.toMap(u -> u.getId().longValue(), UserBasicDO::getName));
-        Map<Long, Integer> wanted = new LinkedHashMap<>();
+        Map<Long, ReviewRequests.Member> wanted = new LinkedHashMap<>();
         for (ReviewRequests.Member m : req.members()) {
             if (!users.containsKey(m.userId())) {
                 throw new BizException("参加人员里有已停用或不存在的账号，请刷新后再选");
             }
-            if (wanted.put(m.userId(), m.mode()) != null) {
+            if (wanted.put(m.userId(), m) != null) {
                 throw new BizException("同一个人只能选一种参加方式");
             }
         }
@@ -111,6 +116,9 @@ public class ReviewSettingService {
         s.setQuoteIdleDays(req.quoteIdleDays());
         s.setPiIdleDays(req.piIdleDays());
         s.setObserveDays(req.observeDays());
+        // 旧页面不带这一项时保持原来的设置
+        s.setChatReviewTo(req.chatReviewTo() != null ? req.chatReviewTo()
+                : fresh ? ReviewConstants.REVIEW_TO_HOST : s.getChatReviewTo());
         if (fresh) {
             settingMapper.insert(s);
         } else {
@@ -118,28 +126,39 @@ public class ReviewSettingService {
         }
     }
 
-    /** 移出的软删除；再加入的新写一行，加入时间从现在算 */
-    private void saveMembers(Map<Long, Integer> wanted) {
-        LocalDateTime now = LocalDateTime.now();
+    /** 移出的软删除；再加入的新写一行，加入时间从现在算。「今天重点」每次打开都重新记时间 */
+    private void saveMembers(Map<Long, ReviewRequests.Member> wanted) {
+        LocalDateTime now = LocalDateTime.now().withNano(0);
         Map<Long, ReviewMemberDO> current = members().stream()
                 .collect(Collectors.toMap(ReviewMemberDO::getUserId, m -> m, (a, b) -> a, LinkedHashMap::new));
         current.forEach((user, m) -> {
-            Integer mode = wanted.get(user);
-            if (mode == null) {
+            ReviewRequests.Member w = wanted.get(user);
+            if (w == null) {
                 memberMapper.update(null, new LambdaUpdateWrapper<ReviewMemberDO>().eq(ReviewMemberDO::getId, m.getId())
                         .set(ReviewMemberDO::getDeletedAt, now).set(ReviewMemberDO::getUpdateTime, now));
-            } else if (!Objects.equals(mode, m.getMode())) {
-                m.setMode(mode);
+                return;
+            }
+            boolean on = m.getFocusOn() == 1;
+            boolean wantOn = w.focusOn() == null ? on : w.focusOn();
+            if (!Objects.equals(w.mode(), m.getMode()) || wantOn != on) {
+                m.setMode(w.mode());
+                m.setFocusOn(wantOn ? 1 : 0);
+                if (wantOn && !on) {
+                    m.setFocusSince(now);
+                }
                 memberMapper.updateById(m);
             }
         });
-        wanted.forEach((user, mode) -> {
+        wanted.forEach((user, w) -> {
             if (!current.containsKey(user)) {
+                boolean on = Boolean.TRUE.equals(w.focusOn());
                 ReviewMemberDO m = new ReviewMemberDO();
                 m.setTenantId(tenantId());
                 m.setUserId(user);
-                m.setMode(mode);
+                m.setMode(w.mode());
                 m.setJoinedAt(now);
+                m.setFocusOn(on ? 1 : 0);
+                m.setFocusSince(on ? now : null);
                 memberMapper.insert(m);
             }
         });
@@ -158,6 +177,10 @@ public class ReviewSettingService {
         m.put("新商机观察天数", p.observeDays());
         m.put("参加复盘", join(members, names, ReviewConstants.MODE_JOIN));
         m.put("单独看", join(members, names, ReviewConstants.MODE_SEPARATE));
+        m.put("今天重点", members.stream().filter(x -> x.getFocusOn() == 1).map(x -> names.getOrDefault(x.getUserId(), "—"))
+                .collect(Collectors.joining("、")));
+        ReviewSettingDO row = row();
+        m.put("点评给谁看", row != null && row.getChatReviewTo() == ReviewConstants.REVIEW_TO_SALES ? "也给业务员" : "只给负责人");
         return m;
     }
 

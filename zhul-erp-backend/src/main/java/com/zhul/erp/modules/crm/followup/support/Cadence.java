@@ -30,20 +30,12 @@ public final class Cadence {
     public static Reminder of(int group, String stage, LocalDate from, LocalDate expectedPay, LocalDate today,
                               FollowupSettings.Params p, Map<String, Map<String, String>> actions) {
         LocalDate start = from == null ? today : from;
-        Map<String, String> a = actions == null ? Map.of() : actions.getOrDefault(stage, Map.of());
+        String text = action(group, stage, start, today, p, actions);
         if (group == FollowupConstants.GROUP_AFTER_QUOTE) {
-            List<Integer> days = p.quoteDays();
-            int pick = days.get(0);
-            for (int d : days) {
-                if (!start.plusDays(d).isAfter(today)) {
-                    pick = d;
-                }
-            }
-            String text = a.getOrDefault("d" + pick, a.getOrDefault("default", "跟进报价，问清客户的反馈"));
+            int pick = quoteDay(start, today, p);
             return new Reminder(start.plusDays(pick), "第 " + pick + " 天：" + text);
         }
         if (group == FollowupConstants.GROUP_AFTER_PI) {
-            String text = a.getOrDefault("pi", a.getOrDefault("default", "确认付款进度"));
             if (expectedPay != null) {
                 return new Reminder(expectedPay, "客户说 " + expectedPay.format(MD) + " 付款：" + text);
             }
@@ -52,7 +44,31 @@ public final class Cadence {
             long n = Math.max(1, passed / k);
             return new Reminder(start.plusDays(n * k), "PI 发出第 " + (n * k) + " 天：" + text);
         }
-        return new Reminder(start, a.getOrDefault("default", "首次回复客户"));
+        return new Reminder(start, text);
+    }
+
+    /** 这个阶段现在该做什么：SOP 默认动作，不带「第 n 天」 */
+    public static String action(int group, String stage, LocalDate start, LocalDate today, FollowupSettings.Params p,
+                                Map<String, Map<String, String>> actions) {
+        Map<String, String> a = actions == null ? Map.of() : actions.getOrDefault(stage, Map.of());
+        if (group == FollowupConstants.GROUP_AFTER_QUOTE) {
+            return a.getOrDefault("d" + quoteDay(start, today, p), a.getOrDefault("default", "跟进报价，问清客户的反馈"));
+        }
+        if (group == FollowupConstants.GROUP_AFTER_PI) {
+            return a.getOrDefault("pi", a.getOrDefault("default", "确认付款进度"));
+        }
+        return a.getOrDefault("default", "首次回复客户");
+    }
+
+    private static int quoteDay(LocalDate start, LocalDate today, FollowupSettings.Params p) {
+        List<Integer> days = p.quoteDays();
+        int pick = days.get(0);
+        for (int d : days) {
+            if (!start.plusDays(d).isAfter(today)) {
+                pick = d;
+            }
+        }
+        return pick;
     }
 
     /**

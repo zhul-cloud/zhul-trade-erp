@@ -420,6 +420,8 @@ export const TodayList: React.FC<{
   onBrowse: () => void;
   /** 工具栏右侧：搜索、负责人（页面传入） */
   tools?: React.ReactNode;
+  /** 打开了「今天重点」：这里只是其他到期的，默认收起，不含重点客户 */
+  others?: boolean;
 }> = ({
   today,
   canRecord,
@@ -432,11 +434,13 @@ export const TodayList: React.FC<{
   onChanged,
   onBrowse,
   tools,
+  others,
 }) => {
   const { palette } = useAppTheme();
   const [only, setOnly] = useState<Section>();
   const [limit, setLimit] = useState(TODAY_PAGE);
   const [showHandled, setShowHandled] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
   if (!today)
     return (
       <Card style={{ padding: 20 }}>
@@ -516,6 +520,37 @@ export const TodayList: React.FC<{
       )}
     </div>
   );
+  const due = today.overdue.length + today.today.length;
+  const head = others && (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <h2
+        style={{ margin: 0, fontSize: 14, fontWeight: 600, color: palette.ink }}
+      >
+        其他到期
+      </h2>
+      <span style={{ flex: 1, fontSize: 13, color: palette.sub }}>
+        {due > 0 ? `${due} 位，有空再处理` : '没有了'}
+      </span>
+      {(due > 0 || handled.length > 0) && (
+        <Button
+          type="text"
+          size="small"
+          aria-expanded={unfolded}
+          onClick={() => setUnfolded((v) => !v)}
+        >
+          {unfolded ? '收起' : '展开'}{' '}
+          {unfolded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </Button>
+      )}
+    </div>
+  );
+  if (head && (!unfolded || empty))
+    return (
+      <Card style={{ padding: '16px 20px' }}>
+        {head}
+        {unfolded && handledBlock}
+      </Card>
+    );
   if (empty)
     return (
       <Card style={{ padding: '32px 20px', textAlign: 'center' }}>
@@ -549,6 +584,7 @@ export const TodayList: React.FC<{
     );
   return (
     <Card style={{ padding: '16px 20px' }}>
+      {head && <div style={{ marginBottom: 12 }}>{head}</div>}
       <div
         className="zhul-toolbar"
         style={{

@@ -39,9 +39,11 @@ import {
   type PlanDraft,
   PlanModal,
   TransferModal,
+  type WishDraft,
+  WishModal,
   WrongModal,
 } from './dialogs';
-import { PlanPanel } from './PlanPanel';
+import { PlanPanel, WishPanel } from './PlanPanel';
 import SettingDrawer from './SettingDrawer';
 import { Steps } from './Steps';
 import {
@@ -49,9 +51,11 @@ import {
   type ReviewDay,
   type ReviewItem,
   type ReviewPerson,
+  type ReviewPlan,
   type ReviewSummaryRow,
   reviewApi,
 } from './service';
+import { Talks } from './Talks';
 
 const POLL_MS = 5000;
 /** AI 最多等这么多次，之后手动刷新再看 */
@@ -189,6 +193,7 @@ const DailyReviewPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [setting, setSetting] = useState(false);
   const [plan, setPlan] = useState<PlanDraft>();
+  const [wish, setWish] = useState<WishDraft>();
   const [dialog, setDialog] = useState<{
     kind: 'invalid' | 'transfer' | 'wrong';
     item: ReviewItem;
@@ -273,7 +278,7 @@ const DailyReviewPage: React.FC = () => {
     }
   };
 
-  const chats = useChatUpload({ onRecord: () => undefined, onChanged: reload });
+  const chats = useChatUpload({ onChanged: reload });
 
   if (error && !day)
     return (
@@ -332,8 +337,34 @@ const DailyReviewPage: React.FC = () => {
     }
     setPlan({ planDate: review.defaultPlanDate, ...draft });
   };
+  const saveWishes = (r: DailyReview, list: ReviewPlan[]) =>
+    run(() =>
+      reviewApi.saveWishes(
+        r.id,
+        list.map((w) => ({ customerId: w.customerIds[0], content: w.content })),
+      ),
+    );
+  const adopt = (r: DailyReview, w: ReviewPlan) => {
+    if (r.plans.length >= PLAN_MAX) {
+      message.warning('最多 3 件，请先删掉一件');
+      return;
+    }
+    run(
+      () =>
+        reviewApi.addPlan(r.id, {
+          type: w.type,
+          content:
+            w.content ||
+            `跟进 ${r.customers[w.customerIds[0]]?.name ?? '客户'}`,
+          customerIds: w.customerIds,
+          planDate: r.defaultPlanDate,
+        }),
+      '已加到明日计划',
+    );
+  };
   const closeDialogs = () => {
     setPlan(undefined);
+    setWish(undefined);
     setDialog(undefined);
   };
   const dialogDone = () => {
@@ -561,6 +592,7 @@ const DailyReviewPage: React.FC = () => {
                   }}
                 >
                   {review.conclusion}
+                  {review.focus && <Talks key={review.id} review={review} />}
                 </div>
                 <Steps
                   key={review.id}
@@ -597,8 +629,22 @@ const DailyReviewPage: React.FC = () => {
                   maxWidth: 296,
                   position: 'sticky',
                   top: TOP_BAR_BOTTOM + 8,
+                  display: 'grid',
+                  gap: 16,
                 }}
               >
+                <WishPanel
+                  review={review}
+                  busy={busy}
+                  onEdit={setWish}
+                  onRemove={(index) =>
+                    saveWishes(
+                      review,
+                      (review.wishes ?? []).filter((_, i) => i !== index),
+                    )
+                  }
+                  onAdopt={(w) => adopt(review, w)}
+                />
                 <PlanPanel
                   review={review}
                   left={left}
@@ -625,6 +671,12 @@ const DailyReviewPage: React.FC = () => {
                   }
                 />
               </div>
+              <WishModal
+                review={review}
+                draft={wish}
+                onClose={closeDialogs}
+                onDone={dialogDone}
+              />
               <PlanModal
                 review={review}
                 draft={plan}

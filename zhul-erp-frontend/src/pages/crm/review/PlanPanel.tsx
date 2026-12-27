@@ -3,6 +3,7 @@ import { Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
 import { dayText, PLAN_MAX, STATUS_DONE, timeText } from './constants';
+import type { WishDraft } from './dialogs';
 import type { DailyReview, ReviewPlan } from './service';
 
 /** 右侧固定的明日计划（原型 F1、F4、F5） */
@@ -183,6 +184,138 @@ export const PlanPanel: React.FC<{
             </Button>
           )}
         </div>
+      )}
+    </aside>
+  );
+};
+
+/**
+ * 明天想跟（原型 S7、S8）：业务员提，最多 3 位；负责人看到后一键加入明日计划。
+ * 完成复盘后不再显示。
+ */
+export const WishPanel: React.FC<{
+  review: DailyReview;
+  busy: boolean;
+  onEdit: (d: WishDraft) => void;
+  onRemove: (index: number) => void;
+  onAdopt: (w: ReviewPlan) => void;
+}> = ({ review: r, busy, onEdit, onRemove, onAdopt }) => {
+  const { palette } = useAppTheme();
+  const wishes = r.wishes ?? [];
+  if (!r.canWish && wishes.length === 0) return null;
+  const planned = new Set(r.plans.flatMap((p) => p.customerIds));
+  const small = { fontSize: 12, color: palette.mute } as const;
+  const title = r.canWish ? '明天想跟谁' : `${r.ownerName}想跟`;
+  return (
+    <aside
+      className="zhul-card"
+      aria-label={title}
+      style={{ display: 'grid', gap: 12, padding: 18 }}
+    >
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+        <h2
+          style={{
+            margin: 0,
+            flex: 1,
+            fontSize: 16,
+            fontWeight: 600,
+            color: palette.ink,
+          }}
+        >
+          {title}
+        </h2>
+        <span className="num" style={small}>
+          {wishes.length} / {PLAN_MAX}
+        </span>
+      </div>
+      {wishes.map((w, i) => {
+        const id = w.customerIds[0];
+        const name = r.customers[id]?.name ?? '客户';
+        return (
+          <div
+            key={w.id}
+            style={{
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: palette.inset,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <b
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  color: palette.ink,
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {name}
+              </b>
+              {r.canWish && (
+                <>
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<Pencil size={14} />}
+                    aria-label={`修改：${name}`}
+                    onClick={() =>
+                      onEdit({
+                        index: i,
+                        customerId: id,
+                        customerName: name,
+                        content: w.content,
+                      })
+                    }
+                  />
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<X size={14} />}
+                    aria-label={`删除：${name}`}
+                    disabled={busy}
+                    onClick={() => onRemove(i)}
+                  />
+                </>
+              )}
+            </div>
+            {w.content && (
+              <div
+                style={{
+                  marginTop: 2,
+                  fontSize: 13,
+                  color: palette.ink,
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {w.content}
+              </div>
+            )}
+            {r.editable &&
+              (planned.has(id) ? (
+                <div style={{ ...small, marginTop: 6 }}>已在明日计划</div>
+              ) : (
+                <Button
+                  size="small"
+                  icon={<Plus size={14} />}
+                  style={{ marginTop: 8 }}
+                  disabled={busy}
+                  onClick={() => onAdopt(w)}
+                >
+                  加入计划
+                </Button>
+              ))}
+          </div>
+        );
+      })}
+      {r.canWish && (
+        <>
+          {wishes.length < PLAN_MAX && (
+            <Button icon={<Plus size={16} />} onClick={() => onEdit({})}>
+              加一位
+            </Button>
+          )}
+          <div style={small}>最后由负责人定。没定的话，明天先按这里来。</div>
+        </>
       )}
     </aside>
   );

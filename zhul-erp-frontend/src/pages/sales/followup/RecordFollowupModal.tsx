@@ -62,6 +62,8 @@ import {
   SITUATION_OPTIONS,
   TARGET,
   TOUCH,
+  WORDS_CHANNELS,
+  WORDS_MAX,
 } from './service';
 import {
   applyAiAnswers,
@@ -234,6 +236,15 @@ export interface RecordTarget {
     dateFrom?: string;
     dateTo?: string;
     transcript: string;
+    /** 已经交给 AI 整理过：直接取结果，不再整理一遍 */
+    aiTaskId?: number;
+  };
+  /** 从结果页、电话沟通带来的已填内容 */
+  draft?: {
+    channel?: number;
+    words?: string;
+    nextAction?: string;
+    nextDate?: string;
   };
 }
 
@@ -305,6 +316,8 @@ const RecordFollowupModal: React.FC<{
     setDateTouched(true);
   };
   const [channel, setChannel] = useState(1);
+  const [words, setWords] = useState('');
+  const canWords = WORDS_CHANNELS.includes(channel);
   const [payDate, setPayDate] = useState<Dayjs | null>(null);
 
   const [aiState, setAiState] = useState<
@@ -346,10 +359,15 @@ const RecordFollowupModal: React.FC<{
     setDocsReady(!!target?.item);
     setSituation(0);
     setBlocker(undefined);
-    setNextAction('');
-    setNextDate(null);
-    setDateTouched(false);
-    setChannel(target?.chat ? followupChannel(target.chat.channel) : 1);
+    const draft = target?.draft;
+    setNextAction(draft?.nextAction ?? '');
+    setNextDate(draft?.nextDate ? dayjs(draft.nextDate) : null);
+    setDateTouched(!!draft?.nextDate);
+    setChannel(
+      draft?.channel ??
+        (target?.chat ? followupChannel(target.chat.channel) : 1),
+    );
+    setWords(draft?.words ?? '');
     setPayDate(null);
     setAiState('idle');
     setAiHint(undefined);
@@ -435,7 +453,7 @@ const RecordFollowupModal: React.FC<{
     }
   };
 
-  const runAi = async (text: string) => {
+  const runAi = async (text: string, doneTaskId?: number) => {
     if (!customerId || !text.trim()) return;
     stopPoll();
     const run = pollRef.current.run;
@@ -447,13 +465,15 @@ const RecordFollowupModal: React.FC<{
       setAiState('failed');
       setAiHint(hint);
     };
-    let task: ExtractResult;
+    let task: Pick<ExtractResult, 'taskId'>;
     try {
-      task = await followupApi.extract({
-        customerId,
-        itemId: item?.id,
-        rawContent: text,
-      });
+      task = doneTaskId
+        ? { taskId: doneTaskId }
+        : await followupApi.extract({
+            customerId,
+            itemId: item?.id,
+            rawContent: text,
+          });
     } catch (e) {
       const err = readBizError(e);
       fail(
@@ -488,7 +508,7 @@ const RecordFollowupModal: React.FC<{
       }
       pollRef.current.timer = window.setTimeout(poll, POLL_MS);
     };
-    pollRef.current.timer = window.setTimeout(poll, POLL_MS);
+    pollRef.current.timer = window.setTimeout(poll, doneTaskId ? 0 : POLL_MS);
   };
 
   /** 上传聊天带出的：打开后自动整理一次 */
@@ -503,7 +523,7 @@ const RecordFollowupModal: React.FC<{
     // 客户还没带入（刚打开的那一次渲染）时等下一次
     if (customerId !== target?.customerId) return;
     autoRun.current = target;
-    runAi(chat.transcript);
+    runAi(chat.transcript, chat.aiTaskId);
   }, [open, target, docsReady, customerId]);
 
   // ------------------------------------------------------------ 快捷项
@@ -618,6 +638,7 @@ const RecordFollowupModal: React.FC<{
         summary: summary || undefined,
         aiTaskId,
         chatUploadId: chat?.uploadId,
+        customerWords: (canWords && words.trim()) || undefined,
         expectedPayDate: isPi && payDate ? iso(payDate) : undefined,
         profile: Object.keys(profile).length ? profile : undefined,
         idempotencyKey: keyRef.current,
@@ -1134,6 +1155,19 @@ const RecordFollowupModal: React.FC<{
           options={CHANNEL_OPTIONS}
           onChange={(v) => setChannel(v as number)}
         />
+        {canWords && (
+          <>
+            <SectionLabel>客户原话怎么说（选填）</SectionLabel>
+            <Input.TextArea
+              aria-label="客户原话怎么说"
+              value={words}
+              autoSize={{ minRows: 2, maxRows: 6 }}
+              maxLength={WORDS_MAX}
+              showCount
+              onChange={(e) => setWords(e.target.value)}
+            />
+          </>
+        )}
 
         {isPi && (
           <>

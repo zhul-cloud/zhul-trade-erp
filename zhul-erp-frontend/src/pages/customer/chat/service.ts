@@ -143,6 +143,42 @@ export interface ChatSaveResult {
   dateFrom?: string;
   dateTo?: string;
   transcript?: string;
+  /** 打开了「今天重点」：保存后看点评和回复，不直接记跟进 */
+  coach?: boolean;
+}
+
+/** 点评的状态 */
+export const COACH = { RUNNING: 1, DONE: 2, FAILED: 3 } as const;
+
+export interface CoachPoint {
+  name: string;
+  text: string;
+  /** 可以照用的英文改法 */
+  better?: string;
+  quotes: { mine: boolean; at: string; text: string }[];
+}
+
+/** 聊完的结果页（spec crm/sales-day） */
+export interface ChatCoach {
+  uploadId: number;
+  customerId: number;
+  customerName: string;
+  channel: number;
+  savedCount: number;
+  lastMineDate?: string;
+  status: number;
+  /** 点评只给负责人时为 false，good、fix 不返回 */
+  visible: boolean;
+  good?: CoachPoint;
+  fix?: CoachPoint;
+  reply?: string;
+  replyCn?: string;
+  /** 跟进整理的任务，0 为没有提交成功 */
+  extractTaskId: number;
+  confirmed: boolean;
+  objection?: string;
+  verdict?: 'RIGHT' | 'WRONG';
+  transcript?: string;
 }
 
 export interface ChatMessage {
@@ -243,6 +279,14 @@ export const chatApi = {
     data: { edits: ChatEdit[]; deleted: number[]; contactConfirmed: boolean },
   ) => post<ChatSaveResult>(`${BASE}/${id}/save`, data),
   revoke: (id: number) => post<void>(`${BASE}/${id}/revoke`),
+  coach: (id: number) => get<ChatCoach>(`${BASE}/${id}/coach`),
+  retryCoach: (id: number) => post<ChatCoach>(`${BASE}/${id}/coach/retry`),
+  objectCoach: (id: number, note: string) =>
+    request<Resp<unknown>>(`${BASE}/${id}/coach/objection`, {
+      method: 'PUT',
+      data: { note },
+      ...quiet,
+    }),
   records: (
     customerId: number,
     params: { channel?: number; offset?: number; uploadId?: number },

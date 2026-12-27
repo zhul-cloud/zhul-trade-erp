@@ -182,6 +182,7 @@ const RecordRow: React.FC<{
             {title || '跟进'}
           </span>
           {quick && <Pill tone="orange">快速记录</Pill>}
+          {user && r.oral && <Pill tone="gray">只有口头记录</Pill>}
           {adjust && reason && <Pill tone="gray">{reason}</Pill>}
           {moved && (
             <Pill tone="green">
@@ -205,6 +206,12 @@ const RecordRow: React.FC<{
         {summary && (
           <div style={{ marginTop: 4, color: palette.sub, fontSize: 13 }}>
             {summary}
+          </div>
+        )}
+        {r.customerWords && (
+          <div style={{ marginTop: 4, color: palette.ink, fontSize: 13 }}>
+            <span style={{ color: palette.mute }}>客户说：</span>
+            {r.customerWords}
           </div>
         )}
         {user && (r.blockerName || r.nextAction) && (

@@ -13,7 +13,9 @@ export const FlowChain: React.FC<{
   /** VIEW_TODAY 或板块编号 */
   active: number;
   onSelect: (view: number) => void;
-}> = ({ overview, active, onSelect }) => {
+  /** 打开了「今天重点」：没做的重点数、其他到期数 */
+  focus?: { left: number; others: number };
+}> = ({ overview, active, onSelect, focus }) => {
   if (!overview)
     return (
       <Card style={{ padding: 20, marginBottom: 16 }}>
@@ -30,9 +32,11 @@ export const FlowChain: React.FC<{
         key: String(VIEW_TODAY),
         name: '今日待办',
         icon: <CalendarCheck size="1em" />,
-        value: overview.todayOverdue + overview.todayDue,
+        value: focus ? focus.left : overview.todayOverdue + overview.todayDue,
         unit: '位客户',
-        sub: `逾期 ${overview.todayOverdue} · 今天 ${overview.todayDue}`,
+        sub: focus
+          ? `其他到期 ${focus.others}`
+          : `逾期 ${overview.todayOverdue} · 今天 ${overview.todayDue}`,
       }}
       steps={overview.boards.map((b) => {
         const open = b.available && OPEN_BOARDS.includes(b.board);

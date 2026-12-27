@@ -137,7 +137,7 @@ public final class ReviewRules {
                 suggest(d, ReviewConstants.TYPE_FOLLOW, "跟 " + name + " 确认有没有真实需求，给出结论");
             }
             case ReviewConstants.REASON_OPP_NO_RECORD -> {
-                d.getEvidence().setText("登记后还没有处理记录");
+                d.getEvidence().setText("登记后还没有处理记录" + oralText(o.getCustomerId(), o.getCreateTime().minusSeconds(1)));
                 suggest(d, ReviewConstants.TYPE_FOLLOW, "联系 " + name + "，问清要什么型号和数量");
             }
             case ReviewConstants.REASON_OPP_NO_QUOTE -> {
@@ -146,7 +146,7 @@ public final class ReviewRules {
             }
             default -> {
                 int idle = params.idleDays(lastAction(o).toLocalDate(), facts.date());
-                d.getEvidence().setText(idle + " 天没有新动作，仍在 " + o.getStageCode());
+                d.getEvidence().setText(idle + " 天没有新动作，仍在 " + o.getStageCode() + oralText(o.getCustomerId(), lastAction(o)));
                 suggest(d, ReviewConstants.TYPE_FOLLOW, "继续跟进 " + name + "，问清需求");
             }
         }
@@ -202,7 +202,7 @@ public final class ReviewRules {
                 if (isNew) {
                     fillOpportunity(d, observing.get(customer));
                 }
-                d.getEvidence().setText(text(top));
+                d.getEvidence().setText(text(top) + oralText(customer, from(top.doc())));
                 suggest(d, ReviewConstants.REASON_QUOTE_IDLE.equals(top.reason()) ? ReviewConstants.TYPE_FOLLOW
                         : ReviewConstants.TYPE_PAYMENT, (ReviewConstants.REASON_QUOTE_IDLE.equals(top.reason()) ? "跟进 " : "催 ")
                         + name(customer) + (ReviewConstants.REASON_QUOTE_IDLE.equals(top.reason()) ? " 的报价 " : " 付款 ")
@@ -229,9 +229,18 @@ public final class ReviewRules {
 
     /** 从最近一次跟进该客户算起；没有跟进、或跟进早于发送的，从发送日算 */
     private int idle(ReviewRows.Doc d) {
+        return params.idleDays(from(d).toLocalDate(), facts.date());
+    }
+
+    private LocalDateTime from(ReviewRows.Doc d) {
         LocalDateTime follow = facts.followups().get(d.getCustomerId());
-        LocalDateTime from = follow != null && follow.isAfter(d.getAt()) ? follow : d.getAt();
-        return params.idleDays(from.toLocalDate(), facts.date());
+        return follow != null && follow.isAfter(d.getAt()) ? follow : d.getAt();
+    }
+
+    /** 打开「今天重点」的人：这段时间里只有口头记录的次数 */
+    private String oralText(Long customer, LocalDateTime after) {
+        long n = facts.orals().getOrDefault(customer, List.of()).stream().filter(t -> t.isAfter(after)).count();
+        return n == 0 ? "" : "，有 " + n + " 次口头记录";
     }
 
     // ---------------------------------------------------------------- 采购已回价、没报价
@@ -290,7 +299,7 @@ public final class ReviewRules {
         return d.getEvidence().getDocs().stream().anyMatch(x -> "PI".equals(x.getType()));
     }
 
-    private static BigDecimal cny(ReviewRows.Doc d) {
+    public static BigDecimal cny(ReviewRows.Doc d) {
         return d == null || d.getAmountCny() == null ? BigDecimal.ZERO : d.getAmountCny();
     }
 

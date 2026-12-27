@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.crm.review.constants;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
@@ -15,6 +16,7 @@ public final class ReviewConstants {
     public static final String PERM_HOST = "crm:daily-review:host";
     public static final String PERM_SETTING = "crm:daily-review:setting";
     public static final String SKILL = "daily-review";
+    public static final String SKILL_COACH = "chat-coach";
 
     /** 参加方式 */
     public static final int MODE_JOIN = 1;
@@ -65,6 +67,38 @@ public final class ReviewConstants {
     /** 计划类别 */
     public static final int KIND_PLAN = 1;
     public static final int KIND_JOIN = 2;
+    public static final int KIND_PICK = 3;
+    public static final int KIND_WISH = 4;
+    /** 要在复盘里检查做了没有的类别 */
+    public static final List<Integer> KINDS_CHECKED = List.of(KIND_PLAN, KIND_PICK, KIND_WISH);
+    /** 只属于当天的类别：没做也不顺延 */
+    public static final List<Integer> KINDS_DAILY = List.of(KIND_PICK, KIND_WISH);
+
+    /** 谁定的 */
+    public static final int SOURCE_HOST = 1;
+    public static final int SOURCE_SYSTEM = 2;
+    public static final int SOURCE_SELF = 3;
+
+    /** 点评给谁看 */
+    public static final int REVIEW_TO_HOST = 1;
+    public static final int REVIEW_TO_SALES = 2;
+
+    /** 今天重点：没做完的合计不超过几位、几点生成 */
+    public static final int FOCUS_MAX = 3;
+    public static final LocalTime FOCUS_AT = LocalTime.of(8, 0);
+
+    /** 今天不联系的原因 */
+    public static final int SKIP_LATER = 1;
+    public static final int SKIP_REFUSED = 2;
+    public static final int SKIP_BUSY = 3;
+    public static final int SKIP_OTHER = 4;
+    public static final Map<Integer, String> SKIP_NAMES = Map.of(SKIP_LATER, "客户约了别的时间", SKIP_REFUSED, "客户已回绝",
+            SKIP_BUSY, "今天来不及", SKIP_OTHER, "其他");
+
+    /** 最该谈：最多几件；同一检查项在最近多少个复盘日里有几位客户没做到 */
+    public static final int TALK_MAX = 2;
+    public static final int TALK_DAYS = 10;
+    public static final int TALK_CUSTOMERS = 2;
 
     /** 计划类型 */
     public static final int TYPE_QUOTE = 1;
