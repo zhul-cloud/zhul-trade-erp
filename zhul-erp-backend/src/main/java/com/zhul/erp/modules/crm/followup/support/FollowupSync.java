@@ -17,6 +17,7 @@ import com.zhul.erp.modules.crm.followup.repository.SopBlockerMapper;
 import com.zhul.erp.modules.crm.followup.repository.SopStageMapper;
 import com.zhul.erp.modules.crm.constants.OpportunityConstants;
 import com.zhul.erp.modules.crm.repository.OpportunityMapper;
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import com.zhul.erp.modules.crm.support.OpportunityStageRules;
 import com.zhul.erp.modules.inquiry.constants.InquiryConstants;
 import com.zhul.erp.modules.inquiry.customerinquiry.entity.CustomerInquiryDO;
@@ -85,6 +86,7 @@ public class FollowupSync {
     private final OrderFollowupSync orderSync;
     private final AccountFollowupSync accountSync;
     private final DevelopFollowupSync developSync;
+    private final SalesDay salesDay;
 
     // ---------------------------------------------------------------- 单据事件入口（不影响原单据）
 
@@ -118,11 +120,53 @@ public class FollowupSync {
             return;
         }
         try {
-            resync(customerId, LocalDate.now(), false);
-            writeSystemRecord(customerId, targetType, targetId, title);
+            LocalDate today = LocalDate.now();
+            resync(customerId, today, false);
+            writeSystemRecord(customerId, targetType, targetId, title, renew(targetType, targetId, today));
         } catch (RuntimeException e) {
             log.warn("跟进对象同步失败，customerId={}, event={}", customerId, title, e);
         }
+    }
+
+    /**
+     * 单据自动记录（spec crm/sales-day，design D7）：打开「今天重点」的人发出报价单、PI 或有新到账后，这张单据已到期的提醒
+     * 改为该阶段的默认动作，不用再记跟进；没到期的是业务员定好的，不动。
+     *
+     * @return 业务员原来写的下一步，写进系统事件；没有改动时为 null
+     */
+    private String renew(int targetType, Long targetId, LocalDate today) {
+        if (targetId == null || (targetType != FollowupConstants.TARGET_QUOTATION && targetType != FollowupConstants.TARGET_PI)) {
+            return null;
+        }
+        FollowupItemDO row = itemMapper.selectOne(new LambdaQueryWrapper<FollowupItemDO>()
+                .eq(FollowupItemDO::getBoard, FollowupConstants.BOARD_SALES)
+                .eq(FollowupItemDO::getTargetType, targetType).eq(FollowupItemDO::getTargetId, targetId)
+                .isNull(FollowupItemDO::getClosedAt).isNull(FollowupItemDO::getDeletedAt).last("LIMIT 1"));
+        if (row == null || row.getNextActionDate() == null || row.getNextActionDate().isAfter(today)
+                || !salesDay.on(row.getOwnerId())) {
+            return null;
+        }
+        String old = Objects.equals(row.getNextActionSource(), FollowupConstants.NEXT_USER)
+                ? "原来的下一步：" + row.getNextAction() + "（" + row.getNextActionDate() + "）" : null;
+        row.setNextActionSource(FollowupConstants.NEXT_SYSTEM);
+        FollowupSettings.Params params = paramsOf(row, settings.params(TenantContext.getTenantId()));
+        refreshCadence(row, today, params, defaultActions());
+        if (!row.getNextActionDate().isAfter(today)) {
+            // 发出较久的单据按节奏算出来仍是今天或更早：按推荐日期固定一次
+            row.setNextActionDate(NextDateSuggest.of(row, today, params.quoteDays(), params.piIntervalDays(), null, null, null).date());
+            row.setNextActionSource(FollowupConstants.NEXT_SYSTEM_ONCE);
+        }
+        row.setSnoozeCount(0);
+        itemMapper.updateById(row);
+        return old;
+    }
+
+    /** 打开「今天重点」的人，小额报价单用自己的提醒天数 */
+    private FollowupSettings.Params paramsOf(FollowupItemDO row, FollowupSettings.Params p) {
+        return Objects.equals(row.getStageGroup(), FollowupConstants.GROUP_AFTER_QUOTE)
+                && Objects.equals(row.getNextActionSource(), FollowupConstants.NEXT_SYSTEM) && salesDay.on(row.getOwnerId())
+                && salesDay.smallQuote(row.getCurrencyCode(), row.getAmount(), row.getAmountCny())
+                ? p.withQuoteDays(settings.smallQuoteDays(row.getTenantId())) : p;
     }
 
     /** 写一条系统事件（创建询盘、发送报价、发送 PI、收款到账、自动赢单） */
@@ -295,7 +339,7 @@ public class FollowupSync {
                 row.setStageSince(LocalDateTime.now());
             }
             row.setStageCode(stage);
-            refreshCadence(row, today, params, actions);
+            refreshCadence(row, today, paramsOf(row, params), actions);
             if (fresh) {
                 itemMapper.insert(row);
             } else {
@@ -304,7 +348,7 @@ public class FollowupSync {
         }
         for (FollowupItemDO row : existing.values()) {
             if (row.getClosedAt() == null && keepNurturingLost(row)) {
-                refreshCadence(row, today, params, actions);
+                refreshCadence(row, today, paramsOf(row, params), actions);
                 itemMapper.updateById(row);
                 continue;
             }

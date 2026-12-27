@@ -13,6 +13,8 @@ import DailyReviewPage from './index';
 import { ReviewPlans } from './ReviewPlans';
 import { reviewApi } from './service';
 
+type MyPlan = import('./service').MyPlan;
+
 let mockAccess: Record<string, boolean> = {};
 const mockUpload = jest.fn();
 jest.mock('@umijs/max', () => ({
@@ -39,7 +41,10 @@ jest.mock('./service', () => ({
       'removePlan',
       'setting',
       'saveSetting',
-      'myPlans',
+      'myDay',
+      'skip',
+      'unskip',
+      'saveWishes',
       'finish',
     ].map((k) => [k, jest.fn()]),
   ),
@@ -322,12 +327,23 @@ describe('每日复盘', () => {
       quoteIdleDays: 2,
       piIdleDays: 2,
       observeDays: 7,
-      users: [{ id: 11, name: '王一', deptName: '销售部', mode: 0 }],
+      chatReviewTo: 1,
+      users: [
+        {
+          id: 11,
+          name: '王一',
+          deptName: '销售部',
+          mode: 0,
+          focusOn: false,
+        },
+      ],
     });
     await show(day({ hasMembers: false, people: [] }));
     await click(await screen.findByRole('button', { name: '去设置' }));
     await click(await screen.findByText('参加'));
     expect(screen.getByText('1 人参加')).toBeTruthy();
+    await click(screen.getByRole('switch', { name: '王一的今天重点' }));
+    await click(screen.getByText('也给业务员'));
     await click(screen.getByRole('button', { name: '保 存' }));
     await waitFor(() =>
       expect(api.saveSetting).toHaveBeenCalledWith({
@@ -337,7 +353,8 @@ describe('每日复盘', () => {
         quoteIdleDays: 2,
         piIdleDays: 2,
         observeDays: 7,
-        members: [{ userId: 11, mode: 1 }],
+        chatReviewTo: 2,
+        members: [{ userId: 11, mode: 1, focusOn: true }],
       }),
     );
   });
@@ -345,14 +362,14 @@ describe('每日复盘', () => {
 
 describe('复盘安排', () => {
   const onRecord = jest.fn();
-  const mount = async (plans: object[]) => {
-    api.myPlans.mockResolvedValue(plans);
+  const mount = async (plans: MyPlan[]) => {
     const r = render(
       React.createElement(
         App,
         null,
         React.createElement(ReviewPlans, {
-          reloadKey: 0,
+          plans,
+          onReload: jest.fn(),
           canRecord: true,
           onRecord,
           onUploadChat: mockUpload,
@@ -395,5 +412,129 @@ describe('复盘安排', () => {
     expect(screen.queryByText('已经报价')).toBeNull();
     await click(screen.getByRole('button', { name: /已完成 1 件/ }));
     expect(screen.getByText('已经报价')).toBeTruthy();
+  });
+});
+
+describe('打开了今天重点的复盘', () => {
+  const commitment = (over: object) => ({
+    type: 3,
+    content: '跟进 Demo Pump',
+    customerIds: [5],
+    planDate: '2026-12-25',
+    dayNo: 1,
+    result: 'UNDONE' as const,
+    basis: '',
+    judgedByUser: false,
+    ...over,
+  });
+  const wish = {
+    id: 70,
+    type: 3,
+    typeName: '跟进客户',
+    content: '客户答应明天给目标价',
+    customerIds: [5],
+    planDate: '2026-12-28',
+    dayNo: 1,
+    itemId: 0,
+    draft: false,
+  };
+
+  it('检查承诺：标谁定的和凭据，系统挑的没做不用选顺延', async () => {
+    const one = (id: number, over: object) =>
+      item({
+        id,
+        step: 1,
+        customerId: 0,
+        reason: 'COMMITMENT',
+        evidence: { commitment: commitment(over) },
+      });
+    await show(
+      day(),
+      review({
+        focus: true,
+        talks: [],
+        items: [
+          one(1, { source: 1, oral: true, basis: '16:58 快速跟进' }),
+          one(2, { source: 2, daily: true, skipText: '今天来不及' }),
+          one(3, {
+            result: 'DONE',
+            source: 3,
+            evidenceType: 1,
+            evidenceId: 31,
+            basis: '14 条聊天',
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByText('3 位，做了 1 位，2 位没做')).toBeTruthy();
+    expect(screen.getByText('没有特别要谈的')).toBeTruthy();
+    expect(screen.getByText('负责人定的')).toBeTruthy();
+    expect(screen.getByText('系统挑的')).toBeTruthy();
+    expect(screen.getByText('自己提的')).toBeTruthy();
+    expect(screen.getByText('只有口头记录')).toBeTruthy();
+    expect(screen.getByText('没做：今天来不及')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /顺\s*延/ })).toHaveLength(1);
+    await click(screen.getByRole('button', { name: '看聊天' }));
+    expect(jest.requireMock('@umijs/max').history.push).toHaveBeenCalledWith(
+      '/customer/list/5?chat=31',
+    );
+  });
+
+  it('最该谈：反复没做到的点开看原话', async () => {
+    await show(
+      day(),
+      review({
+        focus: true,
+        items: [],
+        talks: [
+          {
+            kind: 'CHECK',
+            text: '守住价格：2 位客户没做到',
+            customerIds: [5],
+            quotes: [
+              {
+                customerId: 5,
+                quotes: [
+                  { mine: true, at: '2026-12-25 10:55', text: 'OK, 106.' },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(screen.queryByText('OK, 106.')).toBeNull();
+    await click(screen.getByRole('button', { name: '看依据' }));
+    expect(screen.getByText('OK, 106.')).toBeTruthy();
+  });
+
+  it('负责人把业务员想跟的一键加入计划', async () => {
+    await show(day(), review({ focus: true, items: [], wishes: [wish] }));
+    const panel = screen.getByRole('complementary', { name: '王一想跟' });
+    await click(within(panel).getByRole('button', { name: /加入计划/ }));
+    expect(api.addPlan).toHaveBeenCalledWith(1, {
+      type: 3,
+      content: '客户答应明天给目标价',
+      customerIds: [5],
+      planDate: '2026-12-28',
+    });
+  });
+
+  it('业务员：点评写由负责人查看，能撤回想跟的客户', async () => {
+    await show(
+      day({ host: false }),
+      review({
+        focus: true,
+        editable: false,
+        plansHidden: true,
+        chatsToHost: true,
+        canWish: true,
+        items: [],
+        wishes: [wish],
+      }),
+    );
+    expect(screen.getByText('由负责人查看')).toBeTruthy();
+    await click(screen.getByRole('button', { name: '删除：Demo Pump' }));
+    expect(api.saveWishes).toHaveBeenCalledWith(1, []);
   });
 });

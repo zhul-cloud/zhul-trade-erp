@@ -1,9 +1,22 @@
 import { history } from '@umijs/max';
 import { Button } from 'antd';
-import { Check, Minus } from 'lucide-react';
+import {
+  Check,
+  CircleAlert,
+  FileCheck,
+  MessageSquareText,
+  Minus,
+  Phone,
+} from 'lucide-react';
 import React from 'react';
 import { useAppTheme } from '@/theme/AppTheme';
-import { docPath } from './constants';
+import {
+  docPath,
+  EVIDENCE_CHAT,
+  EVIDENCE_DOC,
+  EVIDENCE_PHONE,
+  SOURCE_SYSTEM,
+} from './constants';
 
 /** 一步的标题行：序号（没有要处理的打勾）、名称、一句结论、右侧说明 */
 export const StepHead: React.FC<{
@@ -263,3 +276,45 @@ export const Stat: React.FC<{
     </div>
   );
 };
+
+/** 凭据标记：有聊天、有单据、电话、只有口头记录 */
+export const EvidenceMark: React.FC<{ type?: number; oral?: boolean }> = ({
+  type,
+  oral,
+}) => {
+  const { palette } = useAppTheme();
+  const found = {
+    [EVIDENCE_CHAT]: { Icon: MessageSquareText, text: '有聊天' },
+    [EVIDENCE_DOC]: { Icon: FileCheck, text: '有单据' },
+    [EVIDENCE_PHONE]: { Icon: Phone, text: '电话' },
+  }[type ?? 0];
+  const mark =
+    found ?? (oral ? { Icon: CircleAlert, text: '只有口头记录' } : undefined);
+  if (!mark) return null;
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        fontSize: 13,
+        whiteSpace: 'nowrap',
+        color: palette.ink,
+      }}
+    >
+      <mark.Icon
+        size={16}
+        style={{ color: found ? palette.green : palette.orange }}
+      />
+      {mark.text}
+    </span>
+  );
+};
+
+/** 谁定的 */
+export const sourceText = (source: number | undefined, host?: string) =>
+  source === SOURCE_SYSTEM
+    ? '系统挑的'
+    : source === 3
+      ? '自己提的'
+      : `${host ?? '负责人'}定的`;

@@ -1,12 +1,20 @@
 import { useAccess, useSearchParams } from '@umijs/max';
 import { Button, Input, type InputRef, Select } from 'antd';
 import { Pencil, Plus, Search } from 'lucide-react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ErrorState } from '@/components/EmptyState';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { useSidePanel } from '@/components/SidePanel';
+import { FocusToday, focusLeft } from '@/pages/crm/review/FocusToday';
 import { ReviewPlans } from '@/pages/crm/review/ReviewPlans';
+import { useMyDay } from '@/pages/crm/review/useMyDay';
 import { MyChatGaps } from '@/pages/customer/chat/Gaps';
 import { useChatUpload } from '@/pages/customer/chat/useChatUpload';
 import { useCountries } from '@/pages/product/components/useCountries';
@@ -35,6 +43,7 @@ import {
   type StageFilter,
   stageItem,
 } from './FollowupTable';
+import { FocusCustomers } from './focusCustomers';
 import { QuickBatchModal } from './QuickActions';
 import RecordFollowupModal, { type RecordTarget } from './RecordFollowupModal';
 import {
@@ -242,12 +251,14 @@ const FollowupPage: React.FC = () => {
 
   // 上传聊天（chat-upload）：保存后带出记跟进；站内通知带 ?chatUpload= 进来接着核对
   const [gapKey, setGapKey] = useState(0);
+  const refreshRef = useRef<() => void>(() => undefined);
   const chats = useChatUpload({
     onRecord: (t) => {
       setRecordTarget(t);
       setRecordOpen(true);
     },
     onChanged: () => setGapKey((n) => n + 1),
+    onConfirmed: () => refreshRef.current(),
   });
   const [search, setSearch] = useSearchParams();
   const chatParam = Number(search.get('chatUpload')) || undefined;
@@ -260,12 +271,53 @@ const FollowupPage: React.FC = () => {
     setSearch(search, { replace: true });
   }, [chatParam]);
 
+  // 今天重点（spec crm/sales-day）：没有打开的人照旧显示复盘安排和全部到期
+  const mine = view === 'mine' && ownerScope === 'me';
+  const {
+    day: myDay,
+    error: dayError,
+    reload: reloadDay,
+  } = useMyDay(mine, gapKey);
+  const focusOn = !!myDay?.on;
+  const dayReady = !mine || !!myDay || !!dayError;
+  const focusIds = useMemo(
+    () =>
+      myDay?.on
+        ? myDay.plans
+            .filter((p) => !p.done)
+            .flatMap((p) => p.customers.map((c) => c.id))
+        : [],
+    [myDay],
+  );
+  const others = useMemo(() => {
+    if (!today || !focusOn) return today;
+    const shown = new Set(
+      myDay?.plans.flatMap((p) => p.customers.map((c) => c.id)),
+    );
+    const rest = (l: Today['today']) =>
+      l.filter((c) => !shown.has(c.customerId));
+    return { ...today, overdue: rest(today.overdue), today: rest(today.today) };
+  }, [today, focusOn, myDay]);
+  const otherCount = others ? others.overdue.length + others.today.length : 0;
+  const left = focusOn ? focusLeft(myDay?.plans ?? []).length : 0;
+  const { start: startChat } = chats;
+  const focusValue = useMemo(
+    () => ({
+      ids: focusIds,
+      onUploadChat: canRecord ? startChat : undefined,
+    }),
+    // startChat 每次渲染都是新的，内容不变
+    [focusIds, canRecord],
+  );
+
   const refresh = () => {
     setGapKey((n) => n + 1);
     picks.clear();
     loadTop();
     if (boardNo !== VIEW_TODAY) loadList(1);
   };
+
+  refreshRef.current = refresh;
 
   // 从售后单、订单等页面返回时重新取数（audit UI-055）；弹窗开着时不刷新，以免冲掉正在填的跟进
   const dialogOpen =
@@ -382,14 +434,15 @@ const FollowupPage: React.FC = () => {
   );
 
   return (
-    <div>
+    <FocusCustomers.Provider value={focusValue}>
       <PageHeader
         help={view === 'team' ? HELP.team : HELP.mine}
         extra={
           view === 'mine' &&
           canRecord && (
             <Button
-              type="primary"
+              // 还有重点客户没做时，主按钮让给第一位的「上传聊天」
+              type={left > 0 && boardNo === VIEW_TODAY ? 'default' : 'primary'}
               icon={<Pencil size="1em" />}
               onClick={() => openRecord()}
             >
@@ -426,6 +479,7 @@ const FollowupPage: React.FC = () => {
               overview={overview}
               active={boardNo}
               onSelect={(b) => b !== boardNo && switchBoard(b)}
+              focus={focusOn ? { left, others: otherCount } : undefined}
             />
           )}
           {boardNo === VIEW_TODAY && todayError ? (
@@ -437,16 +491,32 @@ const FollowupPage: React.FC = () => {
             </Card>
           ) : boardNo === VIEW_TODAY ? (
             <>
-              {ownerScope === 'me' && (
-                <ReviewPlans
-                  reloadKey={gapKey}
+              {focusOn && myDay ? (
+                <FocusToday
+                  plans={myDay.plans}
+                  error={dayError}
+                  others={otherCount}
                   canRecord={canRecord}
+                  onReload={refresh}
                   onRecord={openTarget}
                   onUploadChat={chats.start}
+                  onOpenCoach={chats.openCoach}
                 />
+              ) : (
+                mine && (
+                  <ReviewPlans
+                    plans={myDay?.plans ?? []}
+                    error={dayError}
+                    onReload={reloadDay}
+                    canRecord={canRecord}
+                    onRecord={openTarget}
+                    onUploadChat={chats.start}
+                  />
+                )
               )}
               <TodayList
-                today={today}
+                today={dayReady ? others : undefined}
+                others={focusOn}
                 canRecord={canRecord}
                 picked={picks.picked}
                 onPick={picks.toggle}
@@ -632,7 +702,7 @@ const FollowupPage: React.FC = () => {
           refresh();
         }}
       />
-    </div>
+    </FocusCustomers.Provider>
   );
 };
 

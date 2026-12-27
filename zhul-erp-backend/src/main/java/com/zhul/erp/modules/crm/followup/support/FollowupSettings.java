@@ -26,6 +26,10 @@ public class FollowupSettings {
     public record Params(List<Integer> quoteDays, int piIntervalDays, int nurtureDefaultDays, int nurtureQuoteDays,
                          int nurtureNoReplyTimes, List<BigDecimal> amountTiers) {
 
+        Params withQuoteDays(List<Integer> days) {
+            return new Params(days, piIntervalDays, nurtureDefaultDays, nurtureQuoteDays, nurtureNoReplyTimes, amountTiers);
+        }
+
         public static Params defaults() {
             return new Params(List.of(1, 3, 7, 14), 2, 60, 14, 3,
                     List.of(new BigDecimal("200000"), new BigDecimal("50000"), new BigDecimal("10000")));
@@ -110,6 +114,13 @@ public class FollowupSettings {
                 .map(x -> x.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT))
                 .filter(StringUtils::hasText).toList();
         return out.isEmpty() ? fallback : out;
+    }
+
+    /** 小额报价发出后第几天提醒（openspec salesperson-day），只对打开「今天重点」的人 */
+    public static final List<Integer> DEFAULT_SMALL_QUOTE_DAYS = List.of(3, 14);
+
+    public List<Integer> smallQuoteDays(int tenantId) {
+        return ascending(values(tenantId).get(FollowupConstants.CFG_SMALL_QUOTE_DAYS), DEFAULT_SMALL_QUOTE_DAYS);
     }
 
     public Params params(int tenantId) {

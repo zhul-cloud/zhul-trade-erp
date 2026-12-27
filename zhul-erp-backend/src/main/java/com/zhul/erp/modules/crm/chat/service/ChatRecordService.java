@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.common.exception.BizException;
+import com.zhul.erp.modules.crm.review.service.ChatCoachService;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
@@ -71,6 +72,7 @@ public class ChatRecordService {
     private final UserBasicMapper userBasicMapper;
     private final CurrentUserResolver currentUser;
     private final ObjectMapper objectMapper;
+    private final ChatCoachService coach;
 
     // ---------------------------------------------------------------- 核对
 
@@ -310,7 +312,7 @@ public class ChatRecordService {
     }
 
     /** 带去记跟进的原文；超过上限取最近的，从整条开始 */
-    private static String transcript(List<ChatMessageDO> rows) {
+    public static String transcript(List<ChatMessageDO> rows) {
         StringBuilder sb = new StringBuilder();
         for (int i = rows.size() - 1; i >= 0; i--) {
             ChatMessageDO r = rows.get(i);
@@ -344,6 +346,7 @@ public class ChatRecordService {
         u.setRevokedAt(now);
         u.setRevokedBy(u.getUploaderId());
         uploadMapper.updateById(u);
+        coach.drop(id);
         log.info("撤销聊天上传，uploadId={}", id);
     }
 

@@ -4,28 +4,35 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhul.erp.framework.tenant.TenantContext;
 import com.zhul.erp.modules.crm.review.constants.ReviewConstants;
+import com.zhul.erp.modules.crm.review.dto.CoachPoint;
 import com.zhul.erp.modules.crm.review.dto.ItemEvidence;
 import com.zhul.erp.modules.crm.review.dto.ReviewRows;
 import com.zhul.erp.modules.crm.review.dto.ReviewStats;
+import com.zhul.erp.modules.crm.review.entity.ChatReviewDO;
 import com.zhul.erp.modules.crm.review.entity.DailyReviewDO;
 import com.zhul.erp.modules.crm.review.entity.ReviewItemDO;
 import com.zhul.erp.modules.crm.review.entity.ReviewMemberDO;
 import com.zhul.erp.modules.crm.review.entity.ReviewPlanDO;
+import com.zhul.erp.modules.crm.review.repository.ChatReviewMapper;
 import com.zhul.erp.modules.crm.review.repository.DailyReviewMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewItemMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewPlanMapper;
 import com.zhul.erp.modules.crm.review.support.ReviewDraft;
 import com.zhul.erp.modules.crm.review.support.ReviewJson;
 import com.zhul.erp.modules.crm.review.support.ReviewParams;
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -42,6 +49,10 @@ public class ReviewGenerator {
     private final ReviewContentBuilder builder;
     private final PlanJudge judge;
     private final ReviewJson json;
+    private final SalesDay salesDay;
+    private final ChatReviewMapper chatReviewMapper;
+
+    private static final DateTimeFormatter SKIP_DAY = DateTimeFormatter.ofPattern("MM-dd E", Locale.CHINA);
 
     /** 生成一份；当天已有时由唯一索引拦下，抛 DuplicateKeyException */
     @Transactional(rollbackFor = Exception.class)
@@ -89,12 +100,16 @@ public class ReviewGenerator {
     }
 
     private void fill(DailyReviewDO r, ReviewParams params) {
-        ReviewContentBuilder.Content content = builder.build(r, params, chatFrom(r));
-        ReviewStats stats = content.stats();
+        LocalDateTime since = salesDay.since(r.getOwnerId());
         Map<String, ReviewItemDO> existing = items(r.getId()).stream()
                 .collect(Collectors.toMap(ReviewItemDO::getItemKey, Function.identity(), (a, b) -> a));
         Set<String> seen = new HashSet<>();
-        List<ItemEvidence.Commitment> commitments = commitments(r, existing, seen);
+        List<ItemEvidence.Commitment> commitments = commitments(r, existing, seen, since);
+        // 当天重点里只有口头记录的，列为缺聊天
+        List<Long> oral = commitments.stream().filter(c -> c.isOral() && !ReviewConstants.RESULT_DONE.equals(c.getResult()))
+                .flatMap(c -> c.getCustomerIds().stream()).distinct().toList();
+        ReviewContentBuilder.Content content = builder.build(r, params, chatFrom(r), since, oral);
+        ReviewStats stats = content.stats();
         stats.getCommitment().setTotal(commitments.size());
         int sort = 0;
         for (ReviewDraft d : content.items()) {
@@ -108,10 +123,13 @@ public class ReviewGenerator {
                 itemMapper.updateById(item);
             }
         });
+        if (since != null) {
+            coached(r, List.copyOf(existing.values()));
+        }
         r.setStats(json.write(stats));
         r.setRuleConclusion(ReviewContentBuilder.conclusion(stats, content.items(),
                 commitments.stream().filter(c -> ReviewConstants.RESULT_UNDONE.equals(c.getResult())).count(),
-                commitments.stream().filter(c -> ReviewConstants.RESULT_PENDING.equals(c.getResult())).count()));
+                commitments.stream().filter(c -> ReviewConstants.RESULT_PENDING.equals(c.getResult())).count(), commitments.size()));
         r.setVersion(r.getVersion() + 1);
         reviewMapper.updateById(r);
     }
@@ -125,12 +143,16 @@ public class ReviewGenerator {
     // ---------------------------------------------------------------- 检查承诺
 
     /** 已生效、到了日期、还没检查完的计划；没处理的下一份继续出现 */
-    private List<ItemEvidence.Commitment> commitments(DailyReviewDO r, Map<String, ReviewItemDO> existing, Set<String> seen) {
+    private List<ItemEvidence.Commitment> commitments(DailyReviewDO r, Map<String, ReviewItemDO> existing, Set<String> seen,
+                                                      LocalDateTime since) {
         List<ReviewPlanDO> plans = planMapper.selectList(new LambdaQueryWrapper<ReviewPlanDO>()
                 .eq(ReviewPlanDO::getExecutorId, r.getOwnerId())
-                .eq(ReviewPlanDO::getKind, ReviewConstants.KIND_PLAN)
                 .ne(ReviewPlanDO::getReviewId, r.getId())
-                .le(ReviewPlanDO::getPlanDate, r.getReviewDate())
+                // 系统挑选和自己提的只看当天，没做也不留到下一份
+                .and(w -> w.nested(a -> a.eq(ReviewPlanDO::getKind, ReviewConstants.KIND_PLAN)
+                                .le(ReviewPlanDO::getPlanDate, r.getReviewDate()))
+                        .or(since != null, b -> b.in(ReviewPlanDO::getKind, ReviewConstants.KINDS_DAILY)
+                                .eq(ReviewPlanDO::getPlanDate, r.getReviewDate())))
                 .isNull(ReviewPlanDO::getDeletedAt)
                 .and(w -> w.in(ReviewPlanDO::getStatus, ReviewConstants.PLAN_OPEN)
                         .or(x -> x.eq(ReviewPlanDO::getStatus, ReviewConstants.PLAN_DONE)
@@ -143,7 +165,7 @@ public class ReviewGenerator {
             if (old != null && !old.getDecision().isEmpty()) {
                 continue;
             }
-            judge.refresh(p, r.getPeriodEnd());
+            judge.refresh(p, r.getPeriodEnd(), r.getChatUntil(), since);
             planMapper.update(null, new LambdaUpdateWrapper<ReviewPlanDO>().eq(ReviewPlanDO::getId, p.getId())
                     .set(ReviewPlanDO::getCheckedReviewId, r.getId()).set(ReviewPlanDO::getUpdateTime, LocalDateTime.now()));
             ReviewDraft d = new ReviewDraft();
@@ -153,7 +175,7 @@ public class ReviewGenerator {
             d.setPlanId(p.getId());
             List<Long> customers = json.readIds(p.getCustomerIds());
             d.setCustomerId(customers.size() == 1 ? customers.get(0) : 0L);
-            d.getEvidence().setCommitment(commitment(p, customers, r.getPeriodEnd()));
+            d.getEvidence().setCommitment(commitment(p, customers, r.getPeriodEnd(), since != null));
             save(r, d, old, p.getId().intValue());
         }
         // 顺延、取消过的不在上面的查询里，仍属于这份复盘
@@ -162,13 +184,15 @@ public class ReviewGenerator {
                 .map(i -> json.evidence(i.getEvidence()).getCommitment()).toList();
     }
 
-    public ItemEvidence.Commitment commitment(ReviewPlanDO p, List<Long> customers, LocalDateTime until) {
+    public ItemEvidence.Commitment commitment(ReviewPlanDO p, List<Long> customers, LocalDateTime until, boolean focus) {
         ItemEvidence.Commitment c = new ItemEvidence.Commitment();
         c.setType(p.getType());
         c.setContent(p.getContent());
         c.setCustomerIds(customers);
         c.setPlanDate(p.getPlanDate());
         c.setDayNo(p.getDayNo());
+        c.setSource(p.getSource());
+        c.setDaily(ReviewConstants.KINDS_DAILY.contains(p.getKind()));
         boolean byUser = p.getJudgedBy() == ReviewConstants.JUDGED_USER;
         c.setJudgedByUser(byUser);
         boolean done = p.getStatus() == ReviewConstants.PLAN_DONE;
@@ -180,7 +204,24 @@ public class ReviewGenerator {
             c.setResult(done ? ReviewConstants.RESULT_DONE : ReviewConstants.RESULT_UNDONE);
             c.setBasis(done ? p.getBasis() : byUser ? "" : judge.undoneHint(p, until));
         }
+        if (done) {
+            c.setEvidenceType(p.getEvidenceType());
+            c.setEvidenceId(p.getEvidenceId());
+        } else {
+            c.setSkipText(skipText(p));
+            c.setOral(focus && judge.oral(p, until));
+        }
         return c;
+    }
+
+    /** 「今天不联系」的说法，如「客户约了 12-31」；没选时为 null */
+    public static String skipText(ReviewPlanDO p) {
+        return switch (p.getSkipReason()) {
+            case 0 -> null;
+            case ReviewConstants.SKIP_LATER -> "客户约了 " + SKIP_DAY.format(p.getSkipUntil());
+            case ReviewConstants.SKIP_OTHER -> p.getSkipNote();
+            default -> ReviewConstants.SKIP_NAMES.get(p.getSkipReason());
+        };
     }
 
     // ---------------------------------------------------------------- 条目与草稿
@@ -217,6 +258,67 @@ public class ReviewGenerator {
         itemMapper.insert(i);
     }
 
+    /** 一位客户的聊天点评；problem 为有没做到的 */
+    record Reviewed(Long customerId, ItemEvidence.Chat chat, boolean problem) {
+    }
+
+    /** 负责人标过「判断对 / 不对」的点评保留，其余换成这次的结果 */
+    void saveChats(DailyReviewDO r, List<ReviewItemDO> items, List<Reviewed> reviews) {
+        Map<String, ReviewItemDO> old = items.stream().filter(i -> ReviewConstants.REASON_CHAT_REVIEW.equals(i.getReasonCode()))
+                .collect(Collectors.toMap(ReviewItemDO::getItemKey, Function.identity(), (a, b) -> a));
+        int left = ReviewConstants.CHAT_REVIEW_MAX;
+        for (ReviewItemDO i : old.values()) {
+            if (i.getDecision().isEmpty()) {
+                itemMapper.update(null, new LambdaUpdateWrapper<ReviewItemDO>().eq(ReviewItemDO::getId, i.getId())
+                        .set(ReviewItemDO::getDeletedAt, LocalDateTime.now()).set(ReviewItemDO::getUpdateTime, LocalDateTime.now()));
+            } else {
+                left--;
+            }
+        }
+        int sort = 0;
+        for (Reviewed x : reviews) {
+            String key = "T" + x.customerId();
+            if (left <= 0 || (old.containsKey(key) && !old.get(key).getDecision().isEmpty())) {
+                continue;
+            }
+            ItemEvidence e = new ItemEvidence();
+            e.setChat(x.chat());
+            ReviewItemDO i = new ReviewItemDO();
+            i.setTenantId(r.getTenantId());
+            i.setReviewId(r.getId());
+            i.setStep(ReviewConstants.STEP_CHAT);
+            i.setReasonCode(ReviewConstants.REASON_CHAT_REVIEW);
+            i.setItemKey(key);
+            i.setCustomerId(x.customerId());
+            i.setEvidence(json.write(e));
+            i.setSortNo(sort++);
+            itemMapper.insert(i);
+            left--;
+        }
+    }
+
+    /** 打开「今天重点」的人直接用聊完时的点评：每位客户取最近一次，先选有问题的，再选做得好的（design D5） */
+    private void coached(DailyReviewDO r, List<ReviewItemDO> items) {
+        Map<Long, Reviewed> byCustomer = new LinkedHashMap<>();
+        for (ChatReviewDO c : chatReviewMapper.saved(r.getOwnerId(), chatFrom(r), r.getChatUntil())) {
+            List<ItemEvidence.Check> checks = json.checks(c.getChecks());
+            if (checks.isEmpty()) {
+                continue;
+            }
+            CoachPoint fix = json.point(c.getFix());
+            CoachPoint good = json.point(c.getGood());
+            ItemEvidence.Chat chat = new ItemEvidence.Chat();
+            chat.setChecks(checks);
+            chat.setUploadId(c.getUploadId());
+            chat.setAdvice(fix != null ? fix.text() : good != null ? good.text() : null);
+            chat.setReply(fix != null ? fix.better() : null);
+            byCustomer.put(c.getCustomerId(), new Reviewed(c.getCustomerId(), chat,
+                    checks.stream().anyMatch(x -> ReviewConstants.CHECK_NO.equals(x.result()))));
+        }
+        saveChats(r, items, byCustomer.values().stream().sorted(Comparator.comparing((Reviewed x) -> x.problem() ? 0 : 1))
+                .limit(ReviewConstants.CHAT_REVIEW_MAX).toList());
+    }
+
     /**
      * 生成时按条目的默认建议拟草稿，完成复盘前业务员看不到。上次没做和待确认的要先给顺延留位置：
      * 草稿与它们合计最多 3 件，同一位客户不再另拟一件
@@ -226,11 +328,13 @@ public class ReviewGenerator {
         List<ReviewItemDO> items = items(r.getId());
         List<ItemEvidence.Commitment> open = items.stream().filter(i -> i.getStep() == ReviewConstants.STEP_COMMITMENT)
                 .map(i -> json.evidence(i.getEvidence()).getCommitment())
-                .filter(c -> !ReviewConstants.RESULT_DONE.equals(c.getResult())).toList();
+                .filter(c -> !c.isDaily() && !ReviewConstants.RESULT_DONE.equals(c.getResult())).toList();
+        Set<Long> drafted = new HashSet<>();
         Set<Long> promised = open.stream().flatMap(c -> c.getCustomerIds().stream()).collect(Collectors.toSet());
         items.stream().filter(i -> i.getSuggestType() > 0 && customersOf(i).stream().noneMatch(promised::contains))
                 .sorted(Comparator.comparing((ReviewItemDO i) -> ReviewConstants.DRAFT_ORDER.indexOf(i.getReasonCode()))
                         .thenComparing(ReviewItemDO::getSortNo))
+                .filter(i -> i.getCustomerId() == 0 || drafted.add(i.getCustomerId()))
                 .limit(Math.max(0, ReviewConstants.PLAN_MAX - open.size()))
                 .forEach(i -> planMapper.insert(draftOf(r, i, day, 0)));
     }

@@ -6,6 +6,7 @@ import {
   InputNumber,
   Segmented,
   Skeleton,
+  Switch,
   TimePicker,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -35,7 +36,13 @@ interface SettingForm {
   quoteIdleDays: number;
   piIdleDays: number;
   observeDays: number;
+  chatReviewTo: number;
 }
+
+const REVIEW_TO = [
+  { value: 1, label: '只给负责人' },
+  { value: 2, label: '也给业务员' },
+];
 
 const Title: React.FC<{ children: React.ReactNode; note?: string }> = ({
   children,
@@ -79,6 +86,8 @@ const SettingDrawer: React.FC<{
   const [form] = Form.useForm<SettingForm>();
   const [data, setData] = useState<ReviewSetting>();
   const [modes, setModes] = useState<Record<number, number>>({});
+  /** 今天重点打开的人 */
+  const [focus, setFocus] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
@@ -90,6 +99,7 @@ const SettingDrawer: React.FC<{
       .then((s) => {
         setData(s);
         setModes(Object.fromEntries(s.users.map((u) => [u.id, u.mode])));
+        setFocus(Object.fromEntries(s.users.map((u) => [u.id, u.focusOn])));
       })
       .catch((e) => setError(readBizError(e).message));
   }, []);
@@ -101,7 +111,9 @@ const SettingDrawer: React.FC<{
     open,
     onClose,
     form,
-    dirty: !!data?.users.some((u) => modes[u.id] !== u.mode),
+    dirty: !!data?.users.some(
+      (u) => modes[u.id] !== u.mode || focus[u.id] !== u.focusOn,
+    ),
     what: '设置',
   });
   const countOf = (m: number) =>
@@ -119,9 +131,14 @@ const SettingDrawer: React.FC<{
         quoteIdleDays: v.quoteIdleDays,
         piIdleDays: v.piIdleDays,
         observeDays: v.observeDays,
+        chatReviewTo: v.chatReviewTo,
         members: Object.entries(modes)
           .filter(([, mode]) => mode > 0)
-          .map(([id, mode]) => ({ userId: Number(id), mode })),
+          .map(([id, mode]) => ({
+            userId: Number(id),
+            mode,
+            focusOn: !!focus[Number(id)],
+          })),
       });
       message.success('已保存');
       onSaved();
@@ -199,12 +216,17 @@ const SettingDrawer: React.FC<{
             reviewDays: data.reviewDays.map(String),
           }}
         >
-          <Title
-            note={`${countOf(MODE_JOIN)} 人参加${separate > 0 ? `，${separate} 人单独看` : ''}`}
-          >
-            谁参加
-          </Title>
-          <div style={{ marginBottom: 28 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline' }}>
+            <span style={{ flex: 1 }}>
+              <Title
+                note={`${countOf(MODE_JOIN)} 人参加${separate > 0 ? `，${separate} 人单独看` : ''}`}
+              >
+                谁参加
+              </Title>
+            </span>
+            <span style={{ fontSize: 13, color: palette.sub }}>今天重点</span>
+          </div>
+          <div>
             {data.users.map((u) => (
               <div
                 key={u.id}
@@ -233,9 +255,31 @@ const SettingDrawer: React.FC<{
                   value={modes[u.id]}
                   onChange={(m) => setModes((x) => ({ ...x, [u.id]: m }))}
                 />
+                <span
+                  style={{ width: 64, textAlign: 'right', color: palette.mute }}
+                >
+                  {modes[u.id] ? (
+                    <Switch
+                      aria-label={`${u.name}的今天重点`}
+                      checked={!!focus[u.id]}
+                      onChange={(on) => setFocus((x) => ({ ...x, [u.id]: on }))}
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </span>
               </div>
             ))}
           </div>
+          <div
+            style={{ margin: '12px 0 28px', fontSize: 13, color: palette.sub }}
+          >
+            打开后，每个复盘日 8:00 给他排最多 3
+            位重点客户，只有聊天、单据或客户原话才算跟进过。
+          </div>
+          <Form.Item name="chatReviewTo" label="聊天点评给谁看">
+            <Segmented aria-label="聊天点评给谁看" options={REVIEW_TO} />
+          </Form.Item>
           <Title>什么时候</Title>
           <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 16 }}>
             <Form.Item

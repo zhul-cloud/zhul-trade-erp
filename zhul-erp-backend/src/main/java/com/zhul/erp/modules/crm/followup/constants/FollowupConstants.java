@@ -114,7 +114,12 @@ public final class FollowupConstants {
     public static final int SITUATION_REFUSED = 256;
 
     /** 方式 */
-    public static final Map<Integer, String> CHANNEL_NAMES = Map.of(1, "WhatsApp", 2, "邮件", 3, "电话", 4, "其他", 5, "LinkedIn");
+    public static final Map<Integer, String> CHANNEL_NAMES = Map.of(1, "WhatsApp", 2, "邮件", 3, "电话", 4, "其他", 5, "LinkedIn", 6, "当面");
+    public static final int CHANNEL_PHONE = 3;
+    public static final int CHANNEL_MEET = 6;
+    /** 可以写客户原话的方式：写了原话才算有凭据的沟通 */
+    public static final Set<Integer> TALK_CHANNELS = Set.of(CHANNEL_PHONE, CHANNEL_MEET);
+    public static final int WORDS_MAX = 500;
     public static final int CHANNEL_OTHER = 4;
 
     /** 商机成交板块的阶段编码 */
@@ -242,6 +247,7 @@ public final class FollowupConstants {
 
     /** 系统参数键（design D6、D7） */
     public static final String CFG_QUOTE_DAYS = "sales.followup.quote.days";
+    public static final String CFG_SMALL_QUOTE_DAYS = "sales.followup.quote.small-days";
     public static final String CFG_PI_INTERVAL = "sales.followup.pi.interval-days";
     public static final String CFG_NURTURE_DEFAULT = "sales.followup.nurture.default-days";
     public static final String CFG_NURTURE_QUOTE_DAYS = "sales.followup.nurture.quote-days";
@@ -294,6 +300,8 @@ public final class FollowupConstants {
     public static final Set<String> REPLY_INTENTS = Set.of(INTENT_LOGISTICS, INTENT_REVIEW, INTENT_ACCOUNT, INTENT_COLD);
     /** 英文回复同步等待的上限 */
     public static final int REPLY_TIMEOUT_SECONDS = 30;
+    /** 重新生成英文时带上这次聊天最近的字数 */
+    public static final int REPLY_CHAT_CHARS = 6000;
     public static final String ERROR_AI_NOT_CONFIGURED = "AI_NOT_CONFIGURED";
     public static final String ERROR_AI_FAILED = "AI_FAILED";
     public static final String ERROR_AI_TIMEOUT = "AI_TIMEOUT";

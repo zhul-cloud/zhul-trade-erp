@@ -20,8 +20,10 @@ public class ReviewPlanDO {
     private Long id;
     private Integer tenantId;
     private Long reviewId;
-    /** 类别（1-业务员的明日计划、2-负责人介入） */
+    /** 类别（1-业务员的明日计划、2-负责人介入、3-系统挑选、4-业务员提的明天想跟） */
     private Integer kind;
+    /** 谁定的（1-负责人、2-系统、3-业务员本人） */
+    private Integer source;
     private Long executorId;
     private Long assignedBy;
     /** 类型（1-报价、2-催付款、3-跟进客户、4-补聊天、5-其他） */
@@ -41,6 +43,17 @@ public class ReviewPlanDO {
     /** 判断方式（0-未判断、1-系统、2-人工） */
     private Integer judgedBy;
     private String basis;
+    /** 做了的凭据（0-没有、1-有聊天、2-有单据、3-电话） */
+    private Integer evidenceType;
+    /** 聊天为上传ID，电话为跟进记录ID，单据为单据ID */
+    private Long evidenceId;
+    /** 系统挑选时的依据，ItemEvidence 的 JSON */
+    private String detail;
+    /** 今天不联系（0-没选、1-客户约了别的时间、2-客户已回绝、3-今天来不及、4-其他） */
+    private Integer skipReason;
+    private String skipNote;
+    /** 客户约的日期，之前系统不再挑这位客户 */
+    private LocalDate skipUntil;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime doneAt;
     private Long checkedReviewId;

@@ -3,10 +3,12 @@ package com.zhul.erp.modules.crm.review.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.modules.crm.constants.OpportunityConstants;
 import com.zhul.erp.modules.crm.followup.constants.FollowupConstants;
+import com.zhul.erp.modules.crm.followup.dto.EvidenceRow;
 import com.zhul.erp.modules.crm.followup.entity.CustomerFollowupDO;
 import com.zhul.erp.modules.crm.followup.entity.SopBlockerDO;
 import com.zhul.erp.modules.crm.followup.repository.CustomerFollowupMapper;
 import com.zhul.erp.modules.crm.followup.repository.SopBlockerMapper;
+import com.zhul.erp.modules.crm.followup.support.FollowupEvidence;
 import com.zhul.erp.modules.crm.review.constants.ReviewConstants;
 import com.zhul.erp.modules.crm.review.dto.ItemEvidence;
 import com.zhul.erp.modules.crm.review.dto.ReviewRows;
@@ -52,57 +54,124 @@ public class ReviewContentBuilder {
     private final SopBlockerMapper blockerMapper;
     private final OpportunityStageRules stageRules;
     private final ExchangeRateService rates;
+    private final FollowupEvidence evidence;
 
     public record Content(ReviewStats stats, List<ReviewDraft> items) {
     }
 
-    /** @param chatFrom 这之后保存的聊天算新聊天 */
-    public Content build(DailyReviewDO r, ReviewParams params, LocalDateTime chatFrom) {
+    /** 查好的事实与规则；stages、follows 用来补充显示内容 */
+    private record Loaded(ReviewFacts facts, ReviewRules rules, OpportunityStageRules.Stages stages, Map<Long, ReviewRows.Last> follows,
+                          List<ReviewRows.Opportunity> registered) {
+    }
+
+    /**
+     * @param chatFrom 这之后保存的聊天算新聊天
+     * @param since    打开「今天重点」的时间：之后只算有凭据的跟进，之前按原规则；没有打开时为 null
+     * @param oralToday 打开「今天重点」的人，当天重点里只有口头记录的客户
+     */
+    public Content build(DailyReviewDO r, ReviewParams params, LocalDateTime chatFrom, LocalDateTime since, List<Long> oralToday) {
         Long owner = r.getOwnerId();
         LocalDateTime end = r.getPeriodEnd();
-        LocalDate date = r.getReviewDate();
+        List<ReviewRows.Opportunity> registered = mapper.registeredOpportunities(owner, r.getPeriodStart(), end);
+        Loaded x = load(owner, r.getReviewDate(), end, r.getChatUntil(), params, since, registered);
+        ReviewFacts facts = x.facts();
+        List<ReviewDraft> items = items(x);
+
+        List<Long> observing = facts.opportunities().stream().filter(x.rules()::observing).map(ReviewRows.Opportunity::getCustomerId)
+                .distinct().toList();
+        List<Long> withChat;
+        if (since == null) {
+            Map<Long, LocalDateTime> chats = facts.chats();
+            withChat = observing.stream().filter(c -> chats.containsKey(c) && chats.get(c).isAfter(chatFrom)).toList();
+            ReviewDraft missing = missingChat(observing, withChat, chats, end);
+            if (missing != null) {
+                items.add(missing);
+            }
+        } else {
+            withChat = mapper.savedChatCustomers(owner, chatFrom, r.getChatUntil());
+            oralToday.forEach(c -> items.add(oralChat(c)));
+        }
+
+        ReviewStats s = new ReviewStats();
+        s.setFocus(since != null);
+        s.getResults().setOrders(group(mapper.orders(owner, r.getPeriodStart(), end)));
+        s.getResults().setReceipts(group(mapper.receipts(owner, r.getPeriodStart(), end)));
+        s.getResults().setPis(group(mapper.firstSentPis(owner, r.getPeriodStart(), end)));
+        s.getDeals().setPis(facts.pis().size());
+        s.getDeals().setQuotes((int) facts.quotes().stream().filter(x.rules()::bigQuote).count());
+        s.getChats().setCustomerIds(withChat);
+        s.getNewcomers().setObserving(observing.size());
+        newcomers(s.getNewcomers(), r, params, registered, facts, x.stages());
+        return new Content(s, items);
+    }
+
+    /** 按现在的数据算出需要处理的客户，给「今天重点」挑选用；与复盘同一套规则（design D3） */
+    public List<ReviewDraft> candidates(Long owner, LocalDateTime now, ReviewParams params, LocalDateTime since) {
+        return items(load(owner, now.toLocalDate(), now, now, params, since, List.of()));
+    }
+
+    private List<ReviewDraft> items(Loaded x) {
+        List<ReviewDraft> items = new ArrayList<>(x.rules().run());
+        fillFollowups(items, x.follows());
+        fillNames(items, x.stages());
+        return items;
+    }
+
+    private Loaded load(Long owner, LocalDate date, LocalDateTime end, LocalDateTime chatUntil, ReviewParams params, LocalDateTime since,
+                        List<ReviewRows.Opportunity> registered) {
         OpportunityStageRules.Stages stages = stageRules.load();
         List<ReviewRows.Doc> pis = mapper.openPis(owner, end);
         List<ReviewRows.Doc> quotes = mapper.openQuotes(owner, ReviewRules.since(date).atStartOfDay(), end);
         List<ReviewRows.Doc> priced = mapper.pricedInquiries(owner, end.minusHours(ReviewConstants.PRICED_HOURS));
         List<ReviewRows.Opportunity> opps = mapper.openOpportunities(owner, end);
-        List<ReviewRows.Opportunity> registered = mapper.registeredOpportunities(owner, r.getPeriodStart(), end);
 
         Set<Long> ids = new LinkedHashSet<>();
         Stream.of(pis, quotes, priced).flatMap(List::stream).forEach(d -> ids.add(d.getCustomerId()));
         opps.forEach(o -> ids.add(o.getCustomerId()));
         registered.forEach(o -> ids.add(o.getCustomerId()));
-        Map<Long, ReviewRows.Last> follows = last(ids, x -> mapper.lastFollowups(x, end));
-        Map<Long, LocalDateTime> chats = times(last(ids, x -> mapper.lastChats(x, r.getChatUntil())));
-        Map<Long, LocalDateTime> inquiries = times(last(ids, x -> mapper.lastInquiries(x, end)));
-        Map<Long, LocalDateTime> quoteTimes = times(last(ids, x -> mapper.lastQuotes(x, end)));
-        ExchangeRateService.Snapshot usd = rates.find(ReviewConstants.THRESHOLD_CURRENCY);
-
-        ReviewFacts facts = new ReviewFacts(date, end, usd == null ? null : usd.rate(), pis, quotes, priced, opps, times(follows),
-                chats, inquiries, quoteTimes, stages.first(),
-                stages.byCode().keySet().stream().filter(stages::countsAsValid).collect(Collectors.toSet()), names(ids));
-        ReviewRules rules = new ReviewRules(params, facts);
-        List<ReviewDraft> items = new ArrayList<>(rules.run());
-        fillFollowups(items, follows);
-        fillNames(items, stages);
-
-        List<Long> observing = opps.stream().filter(rules::observing).map(ReviewRows.Opportunity::getCustomerId).distinct().toList();
-        List<Long> withChat = observing.stream().filter(c -> chats.containsKey(c) && chats.get(c).isAfter(chatFrom)).toList();
-        ReviewDraft missing = missingChat(observing, withChat, chats, end);
-        if (missing != null) {
-            items.add(missing);
+        Map<Long, ReviewRows.Last> follows = last(ids, q -> mapper.lastFollowups(q, end));
+        Map<Long, LocalDateTime> followTimes;
+        Map<Long, LocalDateTime> chats;
+        Map<Long, List<LocalDateTime>> orals = Map.of();
+        if (since == null) {
+            followTimes = times(follows);
+            chats = times(last(ids, q -> mapper.lastChats(q, chatUntil)));
+        } else {
+            LocalDateTime before = since.minusSeconds(1);
+            followTimes = times(last(ids, q -> mapper.lastFollowups(q, before)));
+            chats = new HashMap<>();
+            for (EvidenceRow e : evidence.find(ids, null, null, end, chatUntil)) {
+                // 沟通日期可能早于登记时间：按沟通那天算
+                LocalDateTime dayEnd = e.getDay().atTime(23, 59, 59);
+                LocalDateTime at = dayEnd.isBefore(e.getAt()) ? dayEnd : e.getAt();
+                followTimes.merge(e.getCustomerId(), at, ReviewContentBuilder::later);
+                if (e.getType() == FollowupEvidence.CHAT) {
+                    chats.merge(e.getCustomerId(), at, ReviewContentBuilder::later);
+                }
+            }
+            orals = evidence.orals(ids, since, end).stream().collect(Collectors.groupingBy(EvidenceRow::getCustomerId,
+                    Collectors.mapping(EvidenceRow::getAt, Collectors.toList())));
         }
+        Map<Long, LocalDateTime> inquiries = times(last(ids, q -> mapper.lastInquiries(q, end)));
+        Map<Long, LocalDateTime> quoteTimes = times(last(ids, q -> mapper.lastQuotes(q, end)));
+        ExchangeRateService.Snapshot usd = rates.find(ReviewConstants.THRESHOLD_CURRENCY);
+        ReviewFacts facts = new ReviewFacts(date, end, usd == null ? null : usd.rate(), pis, quotes, priced, opps, followTimes,
+                chats, inquiries, quoteTimes, stages.first(),
+                stages.byCode().keySet().stream().filter(stages::countsAsValid).collect(Collectors.toSet()), names(ids), orals);
+        return new Loaded(facts, new ReviewRules(params, facts), stages, follows, registered);
+    }
 
-        ReviewStats s = new ReviewStats();
-        s.getResults().setOrders(group(mapper.orders(owner, r.getPeriodStart(), end)));
-        s.getResults().setReceipts(group(mapper.receipts(owner, r.getPeriodStart(), end)));
-        s.getResults().setPis(group(mapper.firstSentPis(owner, r.getPeriodStart(), end)));
-        s.getDeals().setPis(pis.size());
-        s.getDeals().setQuotes((int) quotes.stream().filter(rules::bigQuote).count());
-        s.getChats().setCustomerIds(withChat);
-        s.getNewcomers().setObserving(observing.size());
-        newcomers(s.getNewcomers(), r, params, registered, facts, stages);
-        return new Content(s, items);
+    /** 当天重点里只有口头记录的客户，一位一条：要补的每件只选一位 */
+    private static ReviewDraft oralChat(Long customer) {
+        ReviewDraft d = new ReviewDraft();
+        d.setStep(ReviewConstants.STEP_CHAT);
+        d.setReason(ReviewConstants.REASON_CHAT_MISSING);
+        d.setKey("M" + customer);
+        d.setCustomerId(customer);
+        d.getEvidence().setText("只有口头记录，没有聊天，无法判断");
+        d.setSuggestType(ReviewConstants.TYPE_CHAT);
+        d.setSuggestText("补上这位客户的聊天");
+        return d;
     }
 
     // ---------------------------------------------------------------- 统计
@@ -204,6 +273,10 @@ public class ReviewContentBuilder {
         }
     }
 
+    private static LocalDateTime later(LocalDateTime a, LocalDateTime b) {
+        return a.isAfter(b) ? a : b;
+    }
+
     private static String first(String... texts) {
         for (String t : texts) {
             if (t != null && !t.isBlank()) {
@@ -246,7 +319,8 @@ public class ReviewContentBuilder {
     }
 
     /** 按规则拼的一句话结论，AI 没完成时使用 */
-    public static String conclusion(ReviewStats s, List<ReviewDraft> items, long undone, long unconfirmed) {
+    public static String conclusion(ReviewStats s, List<ReviewDraft> items, long undone, long unconfirmed,
+                                    int total) {
         ReviewStats.Results res = s.getResults();
         List<String> parts = new ArrayList<>();
         List<String> good = new ArrayList<>();
@@ -260,7 +334,9 @@ public class ReviewContentBuilder {
             good.add(res.getPis().getCount() + " 张新 PI");
         }
         parts.add(good.isEmpty() ? "今天没有新订单、到账和 PI" : "今天有 " + String.join("、", good));
-        if (undone > 0) {
+        if (s.isFocus() && total > 0) {
+            parts.add("重点 " + total + " 位，做了 " + (total - undone - unconfirmed) + " 位");
+        } else if (undone > 0) {
             parts.add("上次的计划有 " + undone + " 件没做");
         }
         if (unconfirmed > 0) {

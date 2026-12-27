@@ -94,6 +94,7 @@ public final class TenantTables {
             Map.entry("daily_review", Policy.PRIVATE),
             Map.entry("daily_review_item", Policy.PRIVATE),
             Map.entry("daily_review_plan", Policy.PRIVATE),
+            Map.entry("chat_review", Policy.PRIVATE),
             Map.entry("customer_annual_plan", Policy.PRIVATE),
             Map.entry("sop_stage", Policy.SHARED_READ),
             Map.entry("sop_blocker", Policy.SHARED_READ),

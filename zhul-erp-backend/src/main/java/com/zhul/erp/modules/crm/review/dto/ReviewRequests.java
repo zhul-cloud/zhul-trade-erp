@@ -22,7 +22,8 @@ public final class ReviewRequests {
     }
 
     public record Member(@NotNull(message = "请选择人员") Long userId,
-                         @NotNull @Min(value = 1, message = "参加方式不正确") @Max(value = 2, message = "参加方式不正确") Integer mode) {
+                         @NotNull @Min(value = 1, message = "参加方式不正确") @Max(value = 2, message = "参加方式不正确") Integer mode,
+                         Boolean focusOn) {
     }
 
     public record Setting(
@@ -38,6 +39,7 @@ public final class ReviewRequests {
             @Max(value = 30, message = "PI 没跟进天数为 1–30") Integer piIdleDays,
             @NotNull(message = "请填写新商机观察天数") @Min(value = 3, message = "新商机观察天数为 3–30")
             @Max(value = 30, message = "新商机观察天数为 3–30") Integer observeDays,
+            @Min(value = 1, message = "点评给谁看不正确") @Max(value = 2, message = "点评给谁看不正确") Integer chatReviewTo,
             @NotNull @Valid List<Member> members) {
     }
 
@@ -57,6 +59,22 @@ public final class ReviewRequests {
     public record Decision(@NotBlank(message = "请选择决定") String decision,
                            @Size(max = 200, message = "说明不超过 200 字") String note,
                            Integer invalidReason, Long ownerId) {
+    }
+
+    /** 今天不联系；reason 见 ReviewConstants.SKIP_* */
+    public record Skip(@NotNull(message = "请选择原因") @Min(value = 1, message = "原因不正确") @Max(value = 4, message = "原因不正确")
+                       Integer reason, LocalDate until, @Size(max = 200, message = "说明不超过 200 字") String note) {
+    }
+
+    /** 明天想跟的一位客户 */
+    public record Wish(@NotNull(message = "请选择客户") Long customerId, @Size(max = 200, message = "内容不超过 200 字") String content) {
+    }
+
+    /** 业务员认为点评说得不对；为空是撤回 */
+    public record Objection(@Size(max = 200, message = "原因不超过 200 字") String note) {
+    }
+
+    public record Wishes(@NotNull @Valid List<Wish> items) {
     }
 
     public record Judge(@NotNull(message = "请选择做了还是没做") Boolean done) {

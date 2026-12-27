@@ -121,6 +121,11 @@ public interface ReviewFactsMapper {
             + " AND q.customer_id IN " + IN_IDS + " GROUP BY q.customer_id</script>")
     List<ReviewRows.Last> lastQuotes(@Param("ids") Collection<Long> ids, @Param("to") LocalDateTime to);
 
+    /** 本人这段时间新保存过聊天的客户 */
+    @Select("SELECT DISTINCT u.customer_id FROM customer_chat_upload u WHERE u.uploader_id = #{owner} AND u.deleted_at IS NULL"
+            + " AND u.status = 3 AND u.saved_at > #{from} AND u.saved_at <= #{to}")
+    List<Long> savedChatCustomers(@Param("owner") Long owner, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
     // ---------------------------------------------------------------- 检查承诺
 
     /** 计划确定后向客户首次发送的报价单 */

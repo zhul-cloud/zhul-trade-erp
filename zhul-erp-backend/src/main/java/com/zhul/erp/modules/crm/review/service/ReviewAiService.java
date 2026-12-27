@@ -22,6 +22,7 @@ import com.zhul.erp.modules.crm.review.entity.ReviewPlanDO;
 import com.zhul.erp.modules.crm.review.repository.DailyReviewMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewItemMapper;
 import com.zhul.erp.modules.crm.review.repository.ReviewPlanMapper;
+import com.zhul.erp.modules.crm.review.support.ChatQuotes;
 import com.zhul.erp.modules.crm.review.support.ReviewJson;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -55,8 +56,6 @@ public class ReviewAiService {
 
     /** AI 用编号指客户，由系统换成名字；编号对不上就能发现它写了没给过的客户 */
     private static final Pattern REF = Pattern.compile("\\{C(\\d+)}");
-    private static final int QUOTE_MIN = 2;
-    private static final int QUOTES_MAX = 3;
     private static final int CONCLUSION_MAX = 200;
     private static final int ADVICE_MAX = 500;
 
@@ -107,13 +106,10 @@ public class ReviewAiService {
 
     // ---------------------------------------------------------------- 输入
 
-    private record Message(String from, String at, String text) {
-    }
-
     private String input(DailyReviewDO r) {
         ReviewStats stats = json.stats(r.getStats());
         List<ReviewItemDO> items = generator.items(r.getId()).stream().filter(i -> i.getResolved() == 0).toList();
-        Map<Long, List<ChatMessageDO>> chats = messages(r, stats.getChats().getCustomerIds());
+        Map<Long, List<ChatMessageDO>> chats = messages(r, stats);
         Set<Long> ids = customers(items);
         ids.addAll(chats.keySet());
         Map<Long, String> names = builder.names(ids);
@@ -146,7 +142,7 @@ public class ReviewAiService {
                 "type", ReviewConstants.TYPE_NAMES.get(p.getType()), "text", p.getContent())).toList());
         int limit = chats.isEmpty() ? 0 : Math.min(ReviewConstants.CHAT_CHARS, ReviewConstants.CHAT_TOTAL_CHARS / chats.size());
         in.put("chats", chats.entrySet().stream().map(e -> Map.of("customer", ref(e.getKey(), names),
-                "messages", recent(e.getValue(), limit))).toList());
+                "messages", ChatQuotes.recent(e.getValue(), limit))).toList());
         try {
             return objectMapper.writeValueAsString(in);
         } catch (JsonProcessingException e) {
@@ -167,8 +163,10 @@ public class ReviewAiService {
     }
 
     /** 这次新保存的消息，按客户、时间排列 */
-    private Map<Long, List<ChatMessageDO>> messages(DailyReviewDO r, List<Long> customers) {
-        if (customers.isEmpty()) {
+    private Map<Long, List<ChatMessageDO>> messages(DailyReviewDO r, ReviewStats stats) {
+        List<Long> customers = stats.getChats().getCustomerIds();
+        // 打开「今天重点」的人用聊完时的点评，这里不再看聊天
+        if (customers.isEmpty() || stats.isFocus()) {
             return Map.of();
         }
         List<Long> uploads = uploadMapper.selectList(new LambdaQueryWrapper<ChatUploadDO>().select(ChatUploadDO::getId)
@@ -179,24 +177,6 @@ public class ReviewAiService {
                         .in(ChatMessageDO::getUploadId, uploads).isNull(ChatMessageDO::getDeletedAt)
                         .orderByAsc(ChatMessageDO::getChatDate).orderByAsc(ChatMessageDO::getSortTime).orderByAsc(ChatMessageDO::getSeq))
                 .stream().collect(Collectors.groupingBy(ChatMessageDO::getCustomerId, LinkedHashMap::new, Collectors.toList()));
-    }
-
-    /** 从最近的往前取，合计不超过 limit 字 */
-    private static List<Message> recent(List<ChatMessageDO> all, int limit) {
-        List<Message> out = new ArrayList<>();
-        int used = 0;
-        for (int i = all.size() - 1; i >= 0; i--) {
-            ChatMessageDO m = all.get(i);
-            String text = m.getContent() == null ? "" : m.getContent();
-            if (used + text.length() > limit && !out.isEmpty()) {
-                break;
-            }
-            text = text.length() > limit ? text.substring(text.length() - limit) : text;
-            used += text.length();
-            out.add(0, new Message(m.getDirection() == ChatConstants.MINE ? "sales" : "customer",
-                    time(m), text));
-        }
-        return out;
     }
 
     private List<ReviewPlanDO> drafts(Long reviewId) {
@@ -212,11 +192,7 @@ public class ReviewAiService {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record OutChat(String customer, List<OutCheck> checks, String advice, String reply) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record OutCheck(String key, String result, List<String> quotes) {
+    record OutChat(String customer, List<ChatQuotes.OutCheck> checks, String advice, String reply) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -244,14 +220,16 @@ public class ReviewAiService {
         }
         ReviewStats stats = json.stats(r.getStats());
         List<ReviewItemDO> items = generator.items(r.getId());
-        Map<Long, List<ChatMessageDO>> chats = messages(r, stats.getChats().getCustomerIds());
+        Map<Long, List<ChatMessageDO>> chats = messages(r, stats);
         Set<Long> known = customers(items);
         known.addAll(chats.keySet());
         Map<Long, String> names = builder.names(known);
         r.setConclusion(Objects.requireNonNullElse(named(out.conclusion(), names, CONCLUSION_MAX), ""));
         r.setAiStatus(ReviewConstants.AI_DONE);
         reviewMapper.updateById(r);
-        saveChats(r, items, reviews(out, chats));
+        if (!stats.isFocus()) {
+            generator.saveChats(r, items, reviews(out, chats));
+        }
         if (r.getStatus() == ReviewConstants.STATUS_PENDING) {
             saveDrafts(r, out, names);
         }
@@ -287,12 +265,9 @@ public class ReviewAiService {
         return s.length() > max ? null : s;
     }
 
-    private record Reviewed(Long customerId, ItemEvidence.Chat chat, boolean problem) {
-    }
-
     /** 原文对得上的点评，先选有问题的，再选做得好的，最多 2 位 */
-    private static List<Reviewed> reviews(Output out, Map<Long, List<ChatMessageDO>> chats) {
-        List<Reviewed> all = new ArrayList<>();
+    private static List<ReviewGenerator.Reviewed> reviews(Output out, Map<Long, List<ChatMessageDO>> chats) {
+        List<ReviewGenerator.Reviewed> all = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         for (OutChat c : Objects.requireNonNullElse(out.chats(), List.<OutChat>of())) {
             Matcher m = REF.matcher(Objects.requireNonNullElse(c.customer(), ""));
@@ -300,83 +275,22 @@ public class ReviewAiService {
             if (id == null || !chats.containsKey(id) || !seen.add(id)) {
                 continue;
             }
-            Map<String, ItemEvidence.Check> checks = new HashMap<>();
-            for (OutCheck k : Objects.requireNonNullElse(c.checks(), List.<OutCheck>of())) {
-                boolean judged = ReviewConstants.CHECK_YES.equals(k.result()) || ReviewConstants.CHECK_NO.equals(k.result());
-                if (!judged || k.key() == null || !ReviewConstants.CHECKS.containsKey(k.key())) {
-                    continue;
-                }
-                List<ItemEvidence.Quote> quotes = Objects.requireNonNullElse(k.quotes(), List.<String>of()).stream()
-                        .map(q -> quote(q, chats.get(id))).filter(Objects::nonNull).limit(QUOTES_MAX).toList();
-                if (!quotes.isEmpty()) {
-                    checks.put(k.key(), new ItemEvidence.Check(k.key(), ReviewConstants.CHECKS.get(k.key()), k.result(), quotes));
-                }
-            }
+            List<ItemEvidence.Check> checks = ChatQuotes.checks(c.checks(), chats.get(id));
             if (checks.isEmpty()) {
                 continue;
             }
             ItemEvidence.Chat chat = new ItemEvidence.Chat();
-            ReviewConstants.CHECK_ORDER.stream().map(checks::get).filter(Objects::nonNull).forEach(chat.getChecks()::add);
+            chat.setChecks(checks);
             chat.setAdvice(cut(c.advice()));
             chat.setReply(cut(c.reply()));
-            all.add(new Reviewed(id, chat, checks.values().stream().anyMatch(x -> ReviewConstants.CHECK_NO.equals(x.result()))));
+            all.add(new ReviewGenerator.Reviewed(id, chat, checks.stream().anyMatch(x -> ReviewConstants.CHECK_NO.equals(x.result()))));
         }
-        return all.stream().sorted(Comparator.comparing((Reviewed x) -> x.problem() ? 0 : 1))
+        return all.stream().sorted(Comparator.comparing((ReviewGenerator.Reviewed x) -> x.problem() ? 0 : 1))
                 .limit(ReviewConstants.CHAT_REVIEW_MAX).toList();
-    }
-
-    /** 在聊天里找到引用的那条消息，忽略空白差异；找不到返回 null */
-    private static ItemEvidence.Quote quote(String text, List<ChatMessageDO> messages) {
-        String key = squash(text);
-        return key.length() < QUOTE_MIN ? null : messages.stream().filter(m -> squash(m.getContent()).contains(key)).findFirst()
-                .map(m -> new ItemEvidence.Quote(m.getDirection() == ChatConstants.MINE, time(m), text.trim())).orElse(null);
-    }
-
-    private static String time(ChatMessageDO m) {
-        return m.getChatTime() == null || m.getChatTime().isEmpty() ? m.getChatDate().toString() : m.getChatDate() + " " + m.getChatTime();
-    }
-
-    private static String squash(String s) {
-        return s == null ? "" : s.replaceAll("\\s+", "");
     }
 
     private static String cut(String s) {
         return s == null || s.isBlank() ? null : s.length() > ADVICE_MAX ? s.substring(0, ADVICE_MAX) + "…" : s.trim();
-    }
-
-    /** 负责人标过「判断对 / 不对」的点评保留，其余换成这次的结果 */
-    private void saveChats(DailyReviewDO r, List<ReviewItemDO> items, List<Reviewed> reviews) {
-        Map<String, ReviewItemDO> old = items.stream().filter(i -> ReviewConstants.REASON_CHAT_REVIEW.equals(i.getReasonCode()))
-                .collect(Collectors.toMap(ReviewItemDO::getItemKey, Function.identity(), (a, b) -> a));
-        int left = ReviewConstants.CHAT_REVIEW_MAX;
-        for (ReviewItemDO i : old.values()) {
-            if (i.getDecision().isEmpty()) {
-                itemMapper.update(null, new LambdaUpdateWrapper<ReviewItemDO>().eq(ReviewItemDO::getId, i.getId())
-                        .set(ReviewItemDO::getDeletedAt, LocalDateTime.now()).set(ReviewItemDO::getUpdateTime, LocalDateTime.now()));
-            } else {
-                left--;
-            }
-        }
-        int sort = 0;
-        for (Reviewed x : reviews) {
-            String key = "T" + x.customerId();
-            if (left <= 0 || (old.containsKey(key) && !old.get(key).getDecision().isEmpty())) {
-                continue;
-            }
-            ItemEvidence e = new ItemEvidence();
-            e.setChat(x.chat());
-            ReviewItemDO i = new ReviewItemDO();
-            i.setTenantId(r.getTenantId());
-            i.setReviewId(r.getId());
-            i.setStep(ReviewConstants.STEP_CHAT);
-            i.setReasonCode(ReviewConstants.REASON_CHAT_REVIEW);
-            i.setItemKey(key);
-            i.setCustomerId(x.customerId());
-            i.setEvidence(json.write(e));
-            i.setSortNo(sort++);
-            itemMapper.insert(i);
-            left--;
-        }
     }
 
     /** 只替换没有人工改过的草稿 */

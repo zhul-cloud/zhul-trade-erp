@@ -17,4 +17,6 @@ public class ChatSaveResultVO {
     private LocalDate dateTo;
     /** 这次新增的聊天原文，带去「记一次跟进」 */
     private String transcript;
+    /** 打开「今天重点」的人：进入结果页，不弹出记跟进 */
+    private boolean coach;
 }

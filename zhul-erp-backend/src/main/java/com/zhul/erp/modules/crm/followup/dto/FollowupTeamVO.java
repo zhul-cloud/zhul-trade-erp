@@ -87,7 +87,15 @@ public class FollowupTeamVO {
         /** 本期记跟进中的快速记录次数 */
         private Integer quickRecords;
         private Integer prevRecords;
-        /** 逾期或多次延后达到 3 */
+        /** 本期跟进过的客户数，和其中有凭据（聊天、单据、电话原话）的客户数 */
+        private Integer customers;
+        private Integer proven;
+        /** 打开「今天重点」：普通客户逾期不标红，只看重点客户 */
+        private Boolean focus;
+        /** 本期各份复盘的重点：做了几位、一共几位（同一位每天算一次）；没有打开的为空 */
+        private Integer focusDone;
+        private Integer focusTotal;
+        /** 逾期或多次延后达到 3；打开「今天重点」的人为最近 5 个复盘日有 3 位及以上重点没做 */
         private Boolean attention;
     }
 

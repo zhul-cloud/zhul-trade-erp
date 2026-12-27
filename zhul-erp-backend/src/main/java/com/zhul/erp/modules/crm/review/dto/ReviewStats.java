@@ -10,6 +10,8 @@ import java.util.List;
 @Data
 public class ReviewStats {
 
+    /** 按「今天重点」的规则生成：只算有凭据的跟进 */
+    private boolean focus;
     private Commitment commitment = new Commitment();
     private Results results = new Results();
     private Deals deals = new Deals();

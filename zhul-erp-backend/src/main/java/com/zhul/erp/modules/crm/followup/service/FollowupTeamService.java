@@ -5,6 +5,7 @@ import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.framework.security.DataScopeResolver;
 import com.zhul.erp.modules.crm.followup.constants.FollowupConstants;
+import com.zhul.erp.modules.crm.followup.dto.EvidenceRow;
 import com.zhul.erp.modules.crm.followup.dto.FollowupTeamVO;
 import com.zhul.erp.modules.crm.followup.entity.FollowupItemDO;
 import com.zhul.erp.modules.crm.followup.support.CustomerRollup;
@@ -12,6 +13,8 @@ import com.zhul.erp.modules.crm.followup.entity.SopStageDO;
 import com.zhul.erp.modules.crm.followup.repository.FollowupItemMapper;
 import com.zhul.erp.modules.crm.followup.repository.FollowupTeamMapper;
 import com.zhul.erp.modules.crm.followup.repository.SopStageMapper;
+import com.zhul.erp.modules.crm.followup.support.FollowupEvidence;
+import com.zhul.erp.modules.crm.review.support.SalesDay;
 import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.masterdata.repository.CustomerMapper;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
@@ -69,6 +72,8 @@ public class FollowupTeamService {
     private final CustomerMapper customerMapper;
     private final UserBasicMapper userBasicMapper;
     private final DataScopeResolver dataScopeResolver;
+    private final FollowupEvidence evidence;
+    private final SalesDay salesDay;
 
     /**
      * @param period     week（本周，默认）、last-week（上周）、month（本月）
@@ -254,6 +259,11 @@ public class FollowupTeamService {
     private void ownerRows(FollowupTeamVO vo, List<FollowupItemDO> open, Collection<Long> owners, LocalDate[] range, LocalDate today) {
         Map<Long, int[]> records = recordCounts(owners, range[0], range[1]);
         Map<Long, int[]> prevRecords = recordCounts(owners, range[2], range[3]);
+        LocalDateTime until = range[1].plusDays(1).atStartOfDay().minusSeconds(1);
+        Map<Long, Set<Long>> proven = customers(evidence.find(null, owners, range[0], until, until).stream()
+                .filter(e -> !e.getDay().isAfter(range[1])).toList());
+        Map<Long, Set<Long>> followed = customers(evidence.recorded(owners, range[0], until));
+        Set<Long> focus = salesDay.users().keySet();
         Set<Long> ids = new TreeSet<>();
         open.forEach(i -> ids.add(i.getOwnerId()));
         ids.addAll(records.keySet());
@@ -280,13 +290,30 @@ public class FollowupTeamService {
             o.setRecords(cnt[0]);
             o.setQuickRecords(cnt[1]);
             o.setPrevRecords(prevRecords.getOrDefault(id, new int[2])[0]);
-            o.setAttention(o.getOverdue() >= ATTENTION || o.getManySnoozes() >= ATTENTION);
+            Set<Long> all = new HashSet<>(followed.getOrDefault(id, Set.of()));
+            all.addAll(proven.getOrDefault(id, Set.of()));
+            o.setCustomers(all.size());
+            o.setProven(proven.getOrDefault(id, Set.of()).size());
+            o.setFocus(focus.contains(id));
+            if (o.getFocus()) {
+                SalesDay.Done done = salesDay.done(id, range[0], range[1]);
+                o.setFocusDone(done.done());
+                o.setFocusTotal(done.total());
+            }
+            o.setAttention(o.getFocus() ? salesDay.undone(id) >= ATTENTION
+                    : o.getOverdue() >= ATTENTION || o.getManySnoozes() >= ATTENTION);
             vo.getOwners().add(o);
         }
         // 需要关注的在前，再按逾期多→少
         vo.getOwners().sort(Comparator.comparing((FollowupTeamVO.Owner o) -> !o.getAttention())
                 .thenComparing(FollowupTeamVO.Owner::getOverdue, Comparator.reverseOrder())
                 .thenComparing(FollowupTeamVO.Owner::getOwnerId));
+    }
+
+    /** 业务员 → 客户，去重 */
+    private static Map<Long, Set<Long>> customers(List<EvidenceRow> rows) {
+        return rows.stream().filter(e -> e.getUserId() != null && e.getCustomerId() != null).collect(Collectors.groupingBy(
+                EvidenceRow::getUserId, Collectors.mapping(EvidenceRow::getCustomerId, Collectors.toSet())));
     }
 
     /** 记跟进次数：记录人 → [全部, 其中快速记录] */

@@ -36,6 +36,9 @@ public class RecordFollowupRequest {
     @NotNull(message = "请选择下一步日期")
     private LocalDate nextActionDate;
     private Integer channel;
+    /** 客户原话，只在电话、当面沟通时填写；写了才算有凭据的沟通（openspec salesperson-day） */
+    @Size(max = 500, message = "客户原话不能超过500个字")
+    private String customerWords;
     private String rawContent;
     @Size(max = 1000, message = "摘要不能超过1000个字")
     private String summary;

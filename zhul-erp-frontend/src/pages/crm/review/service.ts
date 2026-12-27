@@ -64,6 +64,28 @@ export interface Commitment {
   result: 'DONE' | 'UNDONE' | 'PENDING';
   basis: string;
   judgedByUser: boolean;
+  /** 以下只有打开「今天重点」的人才有：谁定的（1-负责人、2-系统、3-本人） */
+  source?: number;
+  /** 当天的重点，不是明日计划顺延来的 */
+  daily?: boolean;
+  /** 凭据：1-有聊天、2-有单据、3-电话，0 或空为没有 */
+  evidenceType?: number;
+  evidenceId?: number;
+  /** 只有口头记录 */
+  oral?: boolean;
+  /** 今天不联系的原因 */
+  skipText?: string;
+}
+
+/** 点评里的原话 */
+export type ChatQuote = ChatCheck['quotes'][number];
+
+/** 最该谈的一件 */
+export interface ReviewTalk {
+  kind: 'PLAN' | 'CHECK' | 'ORAL' | 'PI';
+  text: string;
+  customerIds: number[];
+  quotes?: { customerId: number; quotes: ChatQuote[] }[];
 }
 
 export interface ReviewItem {
@@ -90,7 +112,14 @@ export interface ReviewItem {
     day?: number;
     lateDays?: number;
     customerIds?: number[];
-    chat?: { checks: ChatCheck[]; advice?: string; reply?: string };
+    chat?: {
+      checks: ChatCheck[];
+      advice?: string;
+      reply?: string;
+      uploadId?: number;
+      /** 业务员说点评不对的说明 */
+      objection?: string;
+    };
     commitment?: Commitment;
   };
   need: boolean;
@@ -165,6 +194,15 @@ export interface DailyReview {
   items: ReviewItem[];
   plans: ReviewPlan[];
   plansHidden: boolean;
+  /** 按「今天重点」的规则生成 */
+  focus?: boolean;
+  /** 最该谈，最多 2 件 */
+  talks?: ReviewTalk[];
+  /** 点评只给负责人，这里不带点评 */
+  chatsToHost?: boolean;
+  /** 业务员提的明天想跟 */
+  wishes?: ReviewPlan[];
+  canWish?: boolean;
   editable: boolean;
   canReopen: boolean;
   defaultPlanDate: string;
@@ -186,8 +224,16 @@ export interface ReviewSetting {
   quoteIdleDays: number;
   piIdleDays: number;
   observeDays: number;
-  /** mode：0-不参加、1-参加复盘、2-单独看 */
-  users: { id: number; name: string; deptName?: string; mode: number }[];
+  /** 点评给谁看：1-只给负责人、2-也给业务员 */
+  chatReviewTo: number;
+  /** mode：0-不参加、1-参加复盘、2-单独看；focusOn 为「今天重点」 */
+  users: {
+    id: number;
+    name: string;
+    deptName?: string;
+    mode: number;
+    focusOn: boolean;
+  }[];
 }
 
 export interface MyPlan {
@@ -205,6 +251,39 @@ export interface MyPlan {
   hint: string;
   doneAt?: string;
   canFinish: boolean;
+  /** 今天重点的说明；没有打开的人为空 */
+  focus?: PlanFocus;
+}
+
+export interface PlanFocus {
+  /** 谁定的：1-负责人、2-系统、3-本人 */
+  source: number;
+  /** 为什么是今天 */
+  reason?: string;
+  overdue: boolean;
+  doc?: EvidenceDoc;
+  blockerName?: string;
+  /** 怎么聊 */
+  how?: string;
+  /** 上次跟进定的下一步 */
+  lastNext?: string;
+  /** 1-有聊天、2-有单据、3-电话 */
+  evidenceType?: number;
+  oral: boolean;
+  /** 上传的是以前的聊天：最近一条我方消息的日期 */
+  oldChatDay?: string;
+  skipReason?: number;
+  skipText?: string;
+  skipUntil?: string;
+  skipNote?: string;
+  /** 最近一次上传的结果页；status 见 COACH */
+  coach?: { uploadId: number; status: number; confirmed: boolean };
+}
+
+export interface MyDay {
+  /** 打开了「今天重点」 */
+  on: boolean;
+  plans: MyPlan[];
 }
 
 const BASE = '/api/v1/daily-reviews';
@@ -245,9 +324,17 @@ export const reviewApi = {
   setting: () => get<ReviewSetting>('/setting'),
   saveSetting: (
     s: Omit<ReviewSetting, 'users'> & {
-      members: { userId: number; mode: number }[];
+      members: { userId: number; mode: number; focusOn: boolean }[];
     },
   ) => send('PUT', '/setting', s),
-  myPlans: () => get<MyPlan[]>('/my-plans'),
+  myDay: () => get<MyDay>('/my-day'),
+  skip: (
+    planId: number,
+    body: { reason: number; until?: string; note?: string },
+  ) => send('PUT', `/my-plans/${planId}/skip`, body),
+  unskip: (planId: number) => send('DELETE', `/my-plans/${planId}/skip`),
+  /** 整组保存明天想跟，最多 3 位 */
+  saveWishes: (id: number, items: { customerId: number; content: string }[]) =>
+    send('PUT', `/${id}/wishes`, { items }),
   finish: (planId: number) => send('POST', `/my-plans/${planId}/finish`),
 };

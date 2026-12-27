@@ -12,6 +12,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useDirtyClose } from '@/components/ConfirmDanger';
+import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import { ChoiceChips } from '@/components/ListLayout';
 import { INVALID_REASONS } from '@/pages/crm/opportunity/constants';
@@ -91,7 +92,9 @@ export const PlanModal: React.FC<{
   const [form] = Form.useForm<PlanForm>();
   const [saving, run] = useSaving(onDone);
   const type = Form.useWatch('type', form) ?? draft?.type;
-  const many = type === TYPE_CHAT;
+  // 打开了「今天重点」的，补聊天一件只能选 1 位
+  const chatMany = !review.focus;
+  const many = type === TYPE_CHAT && chatMany;
   const known = Object.values(review.customers).map((c) => ({
     value: c.id,
     label: c.name,
@@ -108,12 +111,12 @@ export const PlanModal: React.FC<{
     form.setFieldsValue({
       type: draft.type,
       content: draft.content,
-      customerIds: draft.type === TYPE_CHAT ? ids : ids[0],
+      customerIds: draft.type === TYPE_CHAT && chatMany ? ids : ids[0],
       planDate: dayjs(draft.planDate),
     });
     setFound(undefined);
     return () => form.resetFields();
-  }, [draft, form]);
+  }, [draft, form, chatMany]);
 
   const search = (kw: string) => {
     clearTimeout(timer.current);
@@ -182,7 +185,10 @@ export const PlanModal: React.FC<{
             options={PLAN_TYPES}
             onChange={(t) => {
               const ids = [form.getFieldValue('customerIds') ?? []].flat();
-              form.setFieldValue('customerIds', t === TYPE_CHAT ? ids : ids[0]);
+              form.setFieldValue(
+                'customerIds',
+                t === TYPE_CHAT && chatMany ? ids : ids[0],
+              );
             }}
           />
         </Form.Item>
@@ -232,6 +238,111 @@ export const PlanModal: React.FC<{
           </Form.Item>
         </div>
       </Form>
+    </Modal>
+  );
+};
+
+/** 正在加或改的一位「明天想跟」；index 为空是新加 */
+export interface WishDraft {
+  index?: number;
+  customerId?: number;
+  customerName?: string;
+  content?: string;
+}
+
+/** 明天想跟谁（原型 S8）：选客户，写一句要做什么 */
+export const WishModal: React.FC<{
+  review: DailyReview;
+  draft?: WishDraft;
+  onClose: () => void;
+  onDone: () => void;
+}> = ({ review, draft, onClose, onDone }) => {
+  const [saving, run] = useSaving(onDone);
+  const [customerId, setCustomerId] = useState<number>();
+  const [content, setContent] = useState('');
+  const [found, setFound] = useState<{ value: number; label: string }[]>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef(0);
+  useEffect(() => {
+    setCustomerId(draft?.customerId);
+    setContent(draft?.content ?? '');
+    setFound(undefined);
+  }, [draft]);
+  const wishes = review.wishes ?? [];
+  const taken = wishes.some(
+    (w, i) => i !== draft?.index && w.customerIds[0] === customerId,
+  );
+  const errs = useFieldErrors(
+    {
+      customer: !customerId
+        ? '请选择客户'
+        : taken && '这位客户已经加过了，请选别的',
+    },
+    draft,
+  );
+  const known = Object.values(review.customers).map((c) => ({
+    value: c.id,
+    label: c.name,
+  }));
+  const search = (kw: string) => {
+    clearTimeout(timer.current);
+    const seq = ++latest.current;
+    if (!kw.trim()) {
+      setFound(undefined);
+      return;
+    }
+    timer.current = setTimeout(async () => {
+      const list = await searchCustomers(kw.trim()).catch(() => []);
+      if (seq === latest.current)
+        setFound(list.map((c) => ({ value: c.id, label: c.name })));
+    }, 300);
+  };
+  const options = [...(found ?? known)];
+  if (draft?.customerId && !options.some((o) => o.value === draft.customerId))
+    options.push({ value: draft.customerId, label: draft.customerName ?? '' });
+  const save = () => {
+    if (!errs.validate() || !customerId) return;
+    const items = wishes.map((w) => ({
+      customerId: w.customerIds[0],
+      content: w.content,
+    }));
+    const one = { customerId, content: content.trim() };
+    if (draft?.index === undefined) items.push(one);
+    else items[draft.index] = one;
+    run(() => reviewApi.saveWishes(review.id, items), '已保存');
+  };
+  return (
+    <Modal
+      open={!!draft}
+      title="明天想跟谁"
+      width={520}
+      okText="保存"
+      confirmLoading={saving}
+      onOk={save}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <FieldLabel required>客户</FieldLabel>
+      <Select
+        aria-label="客户"
+        style={{ width: '100%' }}
+        value={customerId}
+        status={errs.status('customer')}
+        showSearch={{ filterOption: false, onSearch: search }}
+        placeholder="输入客户名搜索"
+        options={options}
+        notFoundContent="没有找到客户"
+        onChange={setCustomerId}
+      />
+      {errs.error('customer')}
+      <FieldLabel style={{ marginTop: 16 }}>要做什么</FieldLabel>
+      <Input
+        aria-label="要做什么"
+        value={content}
+        maxLength={TEXT_MAX}
+        placeholder="选填，例如：客户答应明天给目标价"
+        onChange={(e) => setContent(e.target.value)}
+      />
     </Modal>
   );
 };

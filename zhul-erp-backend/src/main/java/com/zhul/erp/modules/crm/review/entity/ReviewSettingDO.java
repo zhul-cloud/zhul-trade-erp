@@ -28,6 +28,8 @@ public class ReviewSettingDO {
     private Integer quoteIdleDays;
     private Integer piIdleDays;
     private Integer observeDays;
+    /** 点评给谁看（1-只给负责人、2-也给业务员） */
+    private Integer chatReviewTo;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
