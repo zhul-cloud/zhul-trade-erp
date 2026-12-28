@@ -1,0 +1,93 @@
+package com.zhul.erp.modules.finance.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhul.erp.modules.finance.dto.OperatingReportVO;
+import com.zhul.erp.modules.finance.dto.OrderCostVO;
+import com.zhul.erp.modules.finance.dto.PayCommissionOrderVO;
+import com.zhul.erp.modules.finance.entity.PaySheetDO;
+import com.zhul.erp.modules.finance.repository.PaySheetMapper;
+import com.zhul.erp.modules.finance.support.CommissionCalc;
+import com.zhul.erp.modules.sales.constants.SalesConstants;
+import com.zhul.erp.modules.sales.entity.SalesOrderDO;
+import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
+import com.zhul.erp.modules.sales.support.PiStore;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+
+/** 季度提成的两个依据：公司利润点、业务员季度销售额（spec finance/sales-commission「季度提成计算」）。只读 */
+@Service
+@RequiredArgsConstructor
+public class PayrollCommissionService {
+
+    /** 利润点入库的小数位，远多于门槛的精度，不影响比较 */
+    private static final int MARGIN_SCALE = 10;
+
+    private final OperatingReportService report;
+    private final OrderCostService orderCosts;
+    private final SalesOrderMapper orderMapper;
+    private final PaySheetMapper sheetMapper;
+
+    static boolean quarterEnd(YearMonth month) {
+        return month.getMonthValue() % 3 == 0;
+    }
+
+    /** 如 2026Q4 */
+    static String quarter(YearMonth month) {
+        return month.getYear() + "Q" + ((month.getMonthValue() + 2) / 3);
+    }
+
+    /**
+     * 本季度全公司净利率，口径同经营统计；还没结薪的工资表按「应发 − 提成」计入成本（不含提成，避免循环）。
+     */
+    BigDecimal companyMargin(YearMonth end) {
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal revenue = BigDecimal.ZERO;
+        int first = end.getMonthValue() - 2;
+        for (OperatingReportVO.Row r : report.companyYear(end.getYear()).getRows()) {
+            if (r.getMonth() >= first && r.getMonth() <= end.getMonthValue()) {
+                net = net.add(r.getNet());
+                revenue = revenue.add(r.getRevenue());
+            }
+        }
+        for (PaySheetDO s : sheetMapper.selectList(new LambdaQueryWrapper<PaySheetDO>()
+                .eq(PaySheetDO::getStatus, PayrollLinks.DRAFT).isNull(PaySheetDO::getDeletedAt)
+                .ge(PaySheetDO::getPayMonth, end.minusMonths(2).toString()).le(PaySheetDO::getPayMonth, end.toString()))) {
+            net = net.subtract(s.getGrossTotal().subtract(s.getCommissionTotal()));
+        }
+        return CommissionCalc.margin(net, revenue).setScale(MARGIN_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /** 业务员本季度计提成的订单：有效、非补发、销售日期在本季度、归属该事业部（公共为不属于任何事业部的） */
+    List<PayCommissionOrderVO> orders(Long userId, Integer unitId, YearMonth end) {
+        List<SalesOrderDO> list = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+                .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
+                .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
+                .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
+                .isNull(SalesOrderDO::getDeletedAt)
+                .eq(SalesOrderDO::getOwnerId, userId)
+                .eq(unitId != null, SalesOrderDO::getBusinessUnitId, unitId)
+                .isNull(unitId == null, SalesOrderDO::getBusinessUnitId)
+                .ge(SalesOrderDO::getSalesDate, end.minusMonths(2).atDay(1))
+                .le(SalesOrderDO::getSalesDate, end.atEndOfMonth())
+                .orderByAsc(SalesOrderDO::getSalesDate).orderByAsc(SalesOrderDO::getId));
+        Map<Long, OrderCostVO> costs = orderCosts.of(list);
+        return list.stream().filter(o -> costs.get(o.getId()) != null).map(o -> {
+            OrderCostVO c = costs.get(o.getId());
+            PayCommissionOrderVO v = new PayCommissionOrderVO();
+            v.setSoId(o.getId());
+            v.setSoNo(o.getSoNo());
+            v.setSalesDate(o.getSalesDate());
+            v.setRevenue(c.getRevenue());
+            v.setRefund(c.getRefund() == null ? BigDecimal.ZERO : c.getRefund());
+            v.setAmount(v.getRevenue().subtract(v.getRefund()));
+            v.setSettled(Boolean.TRUE.equals(c.getSettled()));
+            return v;
+        }).toList();
+    }
+}

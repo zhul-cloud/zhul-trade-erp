@@ -33,6 +33,7 @@ export const DOC_FIELD_LABEL: Record<string, string> = {
   expenseNo: '费用单',
   incomeNo: '其他收入',
   docNo: '单据号',
+  sheetNo: '工资表',
   customerCode: '客户编码',
   inquiryCode: '询盘编号',
   opportunityCode: '商机编号',
@@ -72,6 +73,11 @@ export const FIELD_LABEL: Record<string, string> = {
   itemCount: '型号数',
   totalQuantity: '总数量',
   paymentMethod: '付款方式',
+  // 工资管理（openspec payroll）
+  employee: '员工',
+  positions: '岗位数',
+  grade: '职级',
+  startQuarter: '生效季度',
   // 资金账户、转账、对账（openspec fund-accounts）
   account: '账户',
   enabled: '启用',

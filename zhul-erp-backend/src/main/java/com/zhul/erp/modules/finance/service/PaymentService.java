@@ -95,9 +95,22 @@ public class PaymentService {
     private final com.zhul.erp.framework.security.DataScopeResolver dataScopeResolver;
     private final com.zhul.erp.modules.masterdata.service.impl.SupplierAttachmentSync supplierAttachments;
     private final com.zhul.erp.framework.storage.FileStorageService fileStorage;
+    private final PayrollLinks payrollLinks;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PaymentVO register(RegisterPaymentRequest req) {
+        // 工资要对应到人，只能在工资表里发放（spec finance/accounts-payable）
+        payrollLinks.requireNotPayrollPayables(req.getAllocations().stream().map(RegisterPaymentRequest.Line::getPayableId).toList());
+        return doRegister(req);
+    }
+
+    /** 工资表发放：核销工资应付单；调用方已锁工资表、核对人员与金额，与工资表同一事务 */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public PaymentVO registerForPayroll(RegisterPaymentRequest req) {
+        return doRegister(req);
+    }
+
+    private PaymentVO doRegister(RegisterPaymentRequest req) {
         PaymentDO dup = byKey(req.getIdempotencyKey());
         if (dup != null) {
             return toVo(dup);
@@ -581,6 +594,8 @@ public class PaymentService {
 
     private PaymentVO doVoid(Long id, String reason) {
         PaymentDO pay;
+        // 先锁工资表再锁应付单，和发放的加锁顺序一致
+        payrollLinks.lockSheetOfPayment(id);
         List<PaymentAllocationDO> allocs = allocationsOf(List.of(id)).getOrDefault(id, List.of());
         TreeSet<Long> ids = new TreeSet<>();
         allocs.forEach(a -> {
@@ -613,6 +628,7 @@ public class PaymentService {
                 .set(PaymentAllocationDO::getUpdateBy, SecurityUtils.getCurrentUsername()));
         com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger voided = new com.zhul.erp.modules.inventory.service.InventoryCosting.Trigger(com.zhul.erp.modules.inventory.constants.InvConstants.CA_PAYMENT_VOID, "PY", pay.getId(), pay.getPaymentNo());
         ids.forEach(payableId -> sync.refresh(payableId, voided));
+        payrollLinks.paymentVoided(id, pay.getPaymentNo());
         docLogs.add(DocumentType.PY, id, "作废", reason.trim());
         logPayables(pay, allocs, true);
         logService.recordOperateLog(MENU, "作废付款", Map.of("paymentNo", pay.getPaymentNo(), "status", "有效"),

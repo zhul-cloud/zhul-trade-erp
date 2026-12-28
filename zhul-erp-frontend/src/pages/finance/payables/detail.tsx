@@ -1,4 +1,4 @@
-import { useAccess, useParams } from '@umijs/max';
+import { history, useAccess, useParams } from '@umijs/max';
 import { Button, Skeleton } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -17,7 +17,7 @@ import { UserName } from '@/components/UserName';
 import { Card } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
-import { relatedRows } from '@/pages/warehouse/components';
+import { DOC_PATHS, relatedRows } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime, formatRate } from '@/utils/format';
 import {
@@ -240,24 +240,36 @@ const PayableDetail: React.FC = () => {
           </>
         }
         extra={
-          canRegister && (
-            <>
-              {p.creditAmount > 0 && (
+          open && p.paySheetId
+            ? // 工资要对应到人，只在工资表里发放（openspec payroll）；没有工资权限的人只看得到金额
+              access.financePayroll && (
                 <Button
-                  type="text"
-                  style={{ color: palette.link }}
-                  onClick={() => setRefunding(true)}
+                  type="primary"
+                  onClick={() =>
+                    history.push(DOC_PATHS.payroll(p.paySheetId as number))
+                  }
                 >
-                  退款
+                  去工资表发放
                 </Button>
-              )}
-              {open && (
-                <Button type="primary" onClick={() => setPaying(true)}>
-                  付款
-                </Button>
-              )}
-            </>
-          )
+              )
+            : canRegister && (
+                <>
+                  {p.creditAmount > 0 && (
+                    <Button
+                      type="text"
+                      style={{ color: palette.link }}
+                      onClick={() => setRefunding(true)}
+                    >
+                      退款
+                    </Button>
+                  )}
+                  {open && (
+                    <Button type="primary" onClick={() => setPaying(true)}>
+                      付款
+                    </Button>
+                  )}
+                </>
+              )
         }
       />
       <DocColumns

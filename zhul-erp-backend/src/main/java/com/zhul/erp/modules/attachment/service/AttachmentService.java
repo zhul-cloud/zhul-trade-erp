@@ -99,6 +99,8 @@ public class AttachmentService {
     public static final String FX_DIFFERENCE = "FX_DIFFERENCE";
     /** 兼职结算单的转账凭证与补充附件（openspec part-time-sourcing-settlement） */
     public static final String PART_TIME_SETTLEMENT = "PART_TIME";
+    /** 工资表的转账凭证与附件（spec finance/payroll）：只在工资表里看得到 */
+    public static final String PAY_SHEET = "PAY_SHEET";
     /** 其他出库单附件：照片、报废证明等 */
     public static final String OTHER_OUTBOUND = "OTHER_OUTBOUND";
     /** 成本调整单附件：汇率说明、费用凭证等 */
@@ -121,7 +123,7 @@ public class AttachmentService {
     private static final Set<String> AFTER_SALES_TYPES = Set.of(AFTER_SALES, AFTER_SALES_LOG);
     /** 单据附件：图片、视频、PDF 与 Excel，每单最多 20 个 */
     private static final Set<String> DOCUMENT_TYPES = Set.of(SALES_RETURN, RETURN_RECEIPT, PURCHASE_RETURN, REFUND_REQUEST,
-            OUTBOUND, LOGISTICS_DOC, PAYMENT_RECEIPT, PAYABLE, FX_SETTLEMENT, FX_DIFFERENCE, PART_TIME_SETTLEMENT, OTHER_OUTBOUND,
+            OUTBOUND, LOGISTICS_DOC, PAYMENT_RECEIPT, PAYABLE, FX_SETTLEMENT, FX_DIFFERENCE, PART_TIME_SETTLEMENT, PAY_SHEET, OTHER_OUTBOUND,
             COST_ADJUST, FUND_TRANSFER, QUOTATION, PI, CUSTOMER_INQUIRY);
     /** 只收图片或 PDF 的归属类型 */
     private static final Set<String> PROOF_TYPES = Set.of(PAYMENT, COURIER_PROOF, RETURN_PROOF, EXPENSE, REIMBURSE, PO_INVOICE, REFUND, OTHER_INCOME,
@@ -135,7 +137,7 @@ public class AttachmentService {
             Map.entry(AFTER_SALES, 20), Map.entry(AFTER_SALES_LOG, 10), Map.entry(SALES_RETURN, 20),
             Map.entry(RETURN_RECEIPT, 20), Map.entry(PURCHASE_RETURN, 20), Map.entry(REFUND_REQUEST, 20),
             Map.entry(OUTBOUND, 20), Map.entry(LOGISTICS_DOC, 20), Map.entry(PAYMENT_RECEIPT, 20),
-            Map.entry(PAYABLE, 20), Map.entry(FX_SETTLEMENT, 20), Map.entry(FX_DIFFERENCE, 20), Map.entry(PART_TIME_SETTLEMENT, 20), Map.entry(OTHER_OUTBOUND, 20),
+            Map.entry(PAYABLE, 20), Map.entry(FX_SETTLEMENT, 20), Map.entry(FX_DIFFERENCE, 20), Map.entry(PART_TIME_SETTLEMENT, 20), Map.entry(PAY_SHEET, 20), Map.entry(OTHER_OUTBOUND, 20),
             Map.entry(COST_ADJUST, 20), Map.entry(FUND_TRANSFER, 20), Map.entry(FUND_RECONCILE, 5),
             Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20), Map.entry(CHAT_UPLOAD, 20));
     /** 只收图片的归属类型（不传视频） */
@@ -170,7 +172,7 @@ public class AttachmentService {
             Map.entry(REFUND_REQUEST, StorageArea.FINANCE), Map.entry(OUTBOUND, StorageArea.PACKING),
             Map.entry(LOGISTICS_DOC, StorageArea.LOGISTICS), Map.entry(PAYMENT_RECEIPT, StorageArea.FINANCE),
             Map.entry(PAYABLE, StorageArea.FINANCE), Map.entry(FX_SETTLEMENT, StorageArea.FINANCE), Map.entry(FX_DIFFERENCE, StorageArea.FINANCE),
-            Map.entry(PART_TIME_SETTLEMENT, StorageArea.FINANCE),
+            Map.entry(PART_TIME_SETTLEMENT, StorageArea.FINANCE), Map.entry(PAY_SHEET, StorageArea.FINANCE),
             Map.entry(OTHER_OUTBOUND, StorageArea.RECEIPT), Map.entry(COST_ADJUST, StorageArea.FINANCE),
             Map.entry(FUND_TRANSFER, StorageArea.FINANCE), Map.entry(FUND_RECONCILE, StorageArea.FINANCE),
             Map.entry(QUOTATION, StorageArea.SALES), Map.entry(PI, StorageArea.SALES), Map.entry(CUSTOMER_INQUIRY, StorageArea.INQUIRY),

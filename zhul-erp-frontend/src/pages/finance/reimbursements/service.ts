@@ -206,6 +206,9 @@ export interface Expense {
   /** 兼职结算生成的：来源结算单（openspec part-time-sourcing-settlement） */
   partTimeSettlementId?: number;
   partTimeSettlementNo?: string;
+  /** 工资表结薪生成的：来源工资表（openspec payroll） */
+  paySheetId?: number;
+  paySheetNo?: string;
   name: string;
   /** 所属事业部；为空表示「公共」 */
   businessUnitId?: number;

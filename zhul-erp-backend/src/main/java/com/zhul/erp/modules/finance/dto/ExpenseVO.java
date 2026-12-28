@@ -19,6 +19,9 @@ public class ExpenseVO {
     /** 兼职结算生成的：结算单（来源单号；openspec part-time-sourcing-settlement） */
     private Long partTimeSettlementId;
     private String partTimeSettlementNo;
+    /** 由工资表结薪生成时的工资表；只有编号，不含个人工资 */
+    private Long paySheetId;
+    private String paySheetNo;
     private String name;
     /** 所属事业部；为空表示「公共」 */
     private Integer businessUnitId;

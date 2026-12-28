@@ -38,7 +38,8 @@ public class BankAccountController {
             + " or @perm.canAccessMenu('/finance/payments') or @perm.canAccessMenu('/finance/payables') or @perm.canAccessMenu('/finance/refunds')"
             + " or @perm.canAccessMenu('/finance/credits') or @perm.canAccessMenu('/finance/reimbursements') or @perm.canAccessMenu('/finance/expenses')"
             + " or @perm.canAccessMenu('/finance/fx-settlements') or @perm.canAccessMenu('/finance/part-time-settlements')"
-            + " or @perm.canAccessMenu('/finance/fund-balances') or @perm.canAccessMenu('/finance/fund-transfers')")
+            + " or @perm.canAccessMenu('/finance/fund-balances') or @perm.canAccessMenu('/finance/fund-transfers')"
+            + " or @perm.canAccessMenu('/finance/payroll')")
     public Result<List<BankAccountVO>> options() {
         return Result.ok(service.enabledOptions());
     }
