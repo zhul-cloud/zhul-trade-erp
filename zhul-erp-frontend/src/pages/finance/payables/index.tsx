@@ -91,8 +91,9 @@ export const refundDays = (at: string) => {
   return d <= 0 ? '今天' : `${d} 天`;
 };
 
-/** 还能付款（可勾选批量付款）的应付：有未付且未付清、未关闭 */
+/** 还能付款（可勾选批量付款）的应付：有未付且未付清、未关闭；工资表生成的在工资表里发放（openspec payroll） */
 const payableOpen = (r: Payable) =>
+  !r.paySheetId &&
   r.unpaidAmount > 0 &&
   (r.status === PAY_STATUS.UNPAID || r.status === PAY_STATUS.PARTIAL);
 
@@ -344,6 +345,7 @@ const PayableManagement: React.FC = () => {
               onClick: () => openDetail(r.id),
             },
             canRegister &&
+              !r.paySheetId &&
               (r.status === PAY_STATUS.UNPAID ||
                 r.status === PAY_STATUS.PARTIAL) && {
                 key: 'pay',

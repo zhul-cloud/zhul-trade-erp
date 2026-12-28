@@ -828,6 +828,19 @@ export default [
         component: './finance/fund-transfers/detail',
       },
       {
+        path: '/finance/payroll',
+        name: 'payroll',
+        icon: 'solution',
+        access: 'financePayroll',
+        component: './finance/payroll',
+      },
+      {
+        path: '/finance/payroll/:id',
+        hideInMenu: true,
+        access: 'financePayroll',
+        component: './finance/payroll/detail',
+      },
+      {
         path: '/finance/part-time-settlements',
         name: 'partTimeSettlements',
         icon: 'team',

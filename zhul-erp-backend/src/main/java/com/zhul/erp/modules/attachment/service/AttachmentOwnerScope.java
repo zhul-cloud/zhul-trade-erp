@@ -93,6 +93,8 @@ public class AttachmentOwnerScope {
     private final PaymentService paymentService;
     private final ReimbursementMapper reimbursementMapper;
     private final ExpenseMapper expenseMapper;
+    private final com.zhul.erp.modules.finance.repository.PaySheetMapper paySheetMapper;
+    private final com.zhul.erp.modules.finance.service.PayrollScope payrollScope;
     private final CourierWaybillMapper waybillMapper;
     private final QuotationMapper quotationMapper;
     private final CustomerInquiryMapper inquiryMapper;
@@ -121,6 +123,8 @@ public class AttachmentOwnerScope {
             case AttachmentService.SOURCING_PHOTO -> itemPhotoVisible(inquiryItemMapper.selectById(id));
             // 聊天截图与导出文件：保存后能看客户的人都能看；没保存或已撤销的只有上传人能看（openspec chat-upload）
             case AttachmentService.CHAT_UPLOAD -> chatVisible(chatUploadMapper.selectById(id));
+            // 工资表的凭证：按工资的事业部范围（spec finance/payroll「工资保密」）
+            case AttachmentService.PAY_SHEET -> paySheetVisible(paySheetMapper.selectById(id));
             case AttachmentService.AFTER_SALES -> afterSalesVisible(afterSalesMapper.selectById(id));
             case AttachmentService.AFTER_SALES_LOG -> anyMenu("/warehouse/returns", "/finance/refunds")
                     || afterSalesVisible(afterSalesOf(afterSalesLogMapper.selectById(id)));
@@ -219,6 +223,10 @@ public class AttachmentOwnerScope {
                 .eq(SourcingTaskAssigneeDO::getAssigneeId, me)
                 .eq(SourcingTaskAssigneeDO::getActive, 1)
                 .isNull(SourcingTaskAssigneeDO::getDeletedAt)) > 0;
+    }
+
+    private boolean paySheetVisible(com.zhul.erp.modules.finance.entity.PaySheetDO s) {
+        return s != null && payrollScope.current().sees(s.getBusinessUnitId());
     }
 
     private boolean orderVisible(SalesOrderDO o) {
