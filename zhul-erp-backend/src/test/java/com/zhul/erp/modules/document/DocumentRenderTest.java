@@ -71,6 +71,41 @@ class DocumentRenderTest {
         }
     }
 
+    /** audit BUS-135：模版固定了打印区域时，型号展开多少行打印区域就跟着往下多少行，PDF 不再截掉后面的型号和合计 */
+    @Test
+    void fixedPrintArea_growsWithDetailRows() throws IOException {
+        for (int docType : new int[] {com.zhul.erp.modules.document.constants.DocTypes.CI, com.zhul.erp.modules.document.constants.DocTypes.PL}) {
+            boolean ci = docType == com.zhul.erp.modules.document.constants.DocTypes.CI;
+            RenderModel sample = ci ? SampleData.ci() : SampleData.pl();
+            List<Map<String, Object>> items = new ArrayList<>();
+            for (int i = 0; i < 40; i++) {
+                Map<String, Object> row = new LinkedHashMap<>(sample.items().get(0));
+                row.put("item.model", "MODEL-" + i);
+                row.put(RenderModel.BOX_GROUP, i);
+                items.add(row);
+            }
+            // 打印区域比最后一行多 3 行空行：与福唯模版一致，这种情况 POI 不会自己往下扩
+            int before;
+            byte[] template;
+            try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(builtin(ci ? "ci-v1.xlsx" : "pl-v1.xlsx")));
+                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                before = wb.getSheetAt(0).getLastRowNum();
+                wb.setPrintArea(0, 0, 8, 0, before + 3);
+                wb.write(bytes);
+                template = bytes.toByteArray();
+            }
+            // 没有费用行时模版的费用行被删掉，打印区域也跟着少一行
+            for (List<Map<String, Object>> fees : List.of(sample.fees(), List.<Map<String, Object>>of())) {
+                byte[] out = XlsxRenderer.render(template, docType, new RenderModel(sample.header(), items, fees));
+                try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out))) {
+                    int last = wb.getSheetAt(0).getLastRowNum();
+                    assertThat(last).isGreaterThan(before + 30);
+                    assertThat(wb.getPrintArea(0)).endsWith("$A$1:$I$" + (last + 3 + 1));
+                }
+            }
+        }
+    }
+
     @Test
     void builtinQuotationTemplatePassesInspection() throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(builtin("quotation-v1.xlsx")))) {
