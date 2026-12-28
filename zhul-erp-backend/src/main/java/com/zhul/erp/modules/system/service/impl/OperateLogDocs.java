@@ -22,7 +22,7 @@ final class OperateLogDocs {
     /** 单据号的键（各业务写操作日志时用的名称）；新增单据写日志时在这里和前端 DOC_FIELD_LABEL 一起补 */
     static final Set<String> NO_KEYS = Set.of("soNo", "quotationNo", "piNo", "poNo", "shNo", "obNo", "sdNo", "grNo",
             "asNo", "returnNo", "receiptNo", "requestNo", "refundNo", "settleNo", "paymentNo", "reimburseNo",
-            "expenseNo", "incomeNo", "originalSoNo", "docNo");
+            "expenseNo", "incomeNo", "originalSoNo", "docNo", "sheetNo");
     /** 编码类的键：客户、询盘、商机、任务 */
     static final Set<String> CODE_KEYS = Set.of("customerCode", "inquiryCode", "opportunityCode", "taskCode");
 

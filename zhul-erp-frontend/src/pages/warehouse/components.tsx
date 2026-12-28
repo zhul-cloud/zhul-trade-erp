@@ -76,6 +76,7 @@ export const DOC_PATHS = {
   payable: (id: number) => `/finance/payables/${id}`,
   fxSettlement: (id: number) => `/finance/fx-settlements/${id}`,
   fxDifference: (id: number) => `/finance/fx-settlements/differences/${id}`,
+  payroll: (id: number) => `/finance/payroll/${id}`,
   partTime: (id: number) => `/finance/part-time-settlements/${id}`,
   expense: (id: number) => `/finance/expenses/${id}`,
   reimbursement: (id: number) => `/finance/reimbursements/${id}`,
@@ -174,6 +175,7 @@ const DOC_META: Record<
     href: (id) => DOC_PATHS.reimbursement(id),
     tones: { 1: 'orange', 2: 'green', 3: 'mute' },
   },
+  GZ: { label: '工资表', href: (id) => DOC_PATHS.payroll(id) },
   JZ: {
     label: '兼职结算单',
     href: (id) => DOC_PATHS.partTime(id),

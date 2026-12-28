@@ -76,6 +76,7 @@ export type OwnerType =
   | 'FX_SETTLEMENT'
   | 'FX_DIFFERENCE'
   | 'PART_TIME'
+  | 'PAY_SHEET'
   | 'OTHER_OUTBOUND'
   | 'COST_ADJUST'
   | 'FUND_TRANSFER'

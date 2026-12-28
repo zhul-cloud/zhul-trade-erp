@@ -62,7 +62,15 @@ public class OperatingReportService {
     private final BusinessUnitService businessUnitService;
 
     public OperatingReportVO year(Integer year, Integer businessUnitId) {
-        Integer unit = businessUnitService.statsUnit(businessUnitId);
+        return compute(year, businessUnitService.statsUnit(businessUnitId));
+    }
+
+    /** 全公司口径，不按当前用户的范围限制：只供工资表算公司利润点（spec finance/sales-commission），不直接返回给页面 */
+    OperatingReportVO companyYear(int year) {
+        return compute(year, null);
+    }
+
+    private OperatingReportVO compute(Integer year, Integer unit) {
         LocalDate today = LocalDate.now();
         int y = year == null ? today.getYear() : year;
         int lastMonth = y == today.getYear() ? today.getMonthValue() : 12;

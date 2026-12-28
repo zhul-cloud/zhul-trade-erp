@@ -58,6 +58,7 @@ public class PayableQueryService {
     private final PayableInstallmentMapper installmentMapper;
     private final PaymentAllocationMapper allocationMapper;
     private final PaymentMapper paymentMapper;
+    private final PayrollLinks payrollLinks;
     private final PurchaseOrderMapper orderMapper;
     private final com.zhul.erp.framework.security.PermissionChecker perm;
     private final com.zhul.erp.framework.security.DataScopeResolver dataScopeResolver;
@@ -122,6 +123,7 @@ public class PayableQueryService {
         List<PayableVO> rows = p.getRecords().stream().map(d -> toVo(d, insts.getOrDefault(d.getId(), List.of()))).toList();
         fillTerms(rows);
         fillUnits(rows);
+        fillPaySheets(rows);
         return PageResult.of(p.getTotal(), rows);
     }
 
@@ -291,7 +293,20 @@ public class PayableQueryService {
         Map<Long, List<PayableInstallmentDO>> insts = installmentsOf(list.stream().map(PayableDO::getId).toList());
         List<PayableVO> rows = list.stream().map(p -> toVo(p, insts.getOrDefault(p.getId(), List.of()))).toList();
         fillUnits(rows);
-        return rows;
+        fillPaySheets(rows);
+        // 工资不在应付单这边付款，不列进可核销的单子
+        return rows.stream().filter(r -> r.getPaySheetId() == null).toList();
+    }
+
+    /** 工资表生成的应付单标出工资表 */
+    private void fillPaySheets(List<PayableVO> rows) {
+        Map<Long, com.zhul.erp.modules.finance.entity.PaySheetDO> sheets = payrollLinks.sheetsOfExpenses(rows.stream()
+                .filter(r -> r.getSourceType() == FinanceConstants.SOURCE_EXPENSE).map(PayableVO::getSourceId).toList());
+        rows.stream().filter(r -> r.getSourceType() == FinanceConstants.SOURCE_EXPENSE && sheets.containsKey(r.getSourceId()))
+                .forEach(r -> {
+                    r.setPaySheetId(sheets.get(r.getSourceId()).getId());
+                    r.setPaySheetNo(sheets.get(r.getSourceId()).getSheetNo());
+                });
     }
 
     /**
@@ -364,6 +379,7 @@ public class PayableQueryService {
     private PayableVO fullVo(PayableDO p) {
         PayableVO vo = toVo(p, installmentsOf(List.of(p.getId())).getOrDefault(p.getId(), List.of()));
         fillTerms(List.of(vo));
+        fillPaySheets(List.of(vo));
         vo.setPayments(paymentLines(p.getId()));
         return vo;
     }

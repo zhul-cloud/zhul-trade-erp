@@ -43,6 +43,7 @@ export default {
   'menu.finance.payments': '付款单',
   'menu.finance.reimbursements': '报销单',
   'menu.finance.expenses': '费用单',
+  'menu.finance.payroll': '工资管理',
   'menu.finance.profitStats': '利润统计',
   'menu.finance.refunds': '退款单',
   'menu.finance.credits': '余额管理',

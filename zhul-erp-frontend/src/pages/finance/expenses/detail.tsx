@@ -90,13 +90,15 @@ const ExpenseDetail: React.FC = () => {
   const company = e.method === METHOD.COMPANY || isPrivate || isDeduct;
   const voidBlocked = e.partTimeSettlementId
     ? `由兼职结算单 ${e.partTimeSettlementNo} 生成，请到兼职结算单作废`
-    : e.locked
-      ? isPrivate || isDeduct
-        ? `${isDeduct ? '账户扣款已生成付款单' : '私对私已经付款'}，请先在付款单里作废这笔付款`
-        : company
-          ? '已经付款，不能作废'
-          : '已在报销单里，不能作废'
-      : undefined;
+    : e.paySheetId
+      ? `由工资表 ${e.paySheetNo} 生成，请在工资表里撤销结薪`
+      : e.locked
+        ? isPrivate || isDeduct
+          ? `${isDeduct ? '账户扣款已生成付款单' : '私对私已经付款'}，请先在付款单里作废这笔付款`
+          : company
+            ? '已经付款，不能作废'
+            : '已在报销单里，不能作废'
+        : undefined;
   const firstSo = e.allocations[0];
 
   const pay = company ? (
@@ -260,7 +262,7 @@ const ExpenseDetail: React.FC = () => {
         sub={
           <>
             {e.payeeName || '—'}
-            {(e.partTimeSettlementId || firstSo) && (
+            {(e.partTimeSettlementId || e.paySheetId || firstSo) && (
               <>
                 {' · '}
                 <SourceNos
@@ -271,10 +273,15 @@ const ExpenseDetail: React.FC = () => {
                           no: e.partTimeSettlementNo,
                           href: DOC_PATHS.partTime(e.partTimeSettlementId),
                         }
-                      : {
-                          no: firstSo?.soNo,
-                          href: `/sales/orders/${firstSo?.soId}`,
-                        },
+                      : e.paySheetId
+                        ? {
+                            no: e.paySheetNo,
+                            href: DOC_PATHS.payroll(e.paySheetId),
+                          }
+                        : {
+                            no: firstSo?.soNo,
+                            href: `/sales/orders/${firstSo?.soId}`,
+                          },
                   ]}
                 />
               </>

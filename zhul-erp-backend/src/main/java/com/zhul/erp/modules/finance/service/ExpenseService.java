@@ -97,6 +97,7 @@ public class ExpenseService {
     private final PaymentService paymentService;
     private final com.zhul.erp.modules.system.repository.BankAccountMapper bankAccountMapper;
     private final com.zhul.erp.modules.finance.repository.PartTimeSettlementMapper partTimeSettlementMapper;
+    private final PayrollLinks payrollLinks;
 
     /** 私对私对方收款方式：1-支付宝、2-微信、3-银行卡 */
     static final Map<Integer, String> PAYEE_CHANNELS = Map.of(1, "支付宝", 2, "微信", 3, "银行卡");
@@ -188,6 +189,7 @@ public class ExpenseService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ExpenseVO update(Long id, SaveExpenseRequest req) {
         ExpenseDO e = lock(id);
+        payrollLinks.requireNotPayrollExpense(id);
         MigratedGuard.requireEditable(e.getMigrated());
         if (e.getStatus() == FinanceConstants.FE_VOID) {
             throw new BizException("费用单已作废");
@@ -220,6 +222,13 @@ public class ExpenseService {
         if (jz != null) {
             throw new BizException("这张费用单由兼职结算单 " + jz.getSettleNo() + " 生成，请到兼职结算单作废");
         }
+        payrollLinks.requireNotPayrollExpense(id);
+        return doVoid(id, reason);
+    }
+
+    /** 工资表撤销结薪时作废它生成的费用单（spec finance/payroll），与工资表同一事务 */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ExpenseVO voidForPayroll(Long id, String reason) {
         return doVoid(id, reason);
     }
 
@@ -354,6 +363,12 @@ public class ExpenseService {
             related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.JZ.name(), jz.getId(), jz.getSettleNo(),
                     null, null));
         }
+        com.zhul.erp.modules.finance.entity.PaySheetDO gz = payrollLinks.sheetOfExpense(vo.getId());
+        if (gz != null) {
+            vo.setPaySheetId(gz.getId());
+            vo.setPaySheetNo(gz.getSheetNo());
+            related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.GZ.name(), gz.getId(), gz.getSheetNo(), null, null));
+        }
         if (vo.getPayableId() != null) {
             related.add(new com.zhul.erp.modules.system.doclog.DocRefVO(DocumentType.AP.name(), vo.getPayableId(), null,
                     vo.getPayStatus(), null));
@@ -389,7 +404,7 @@ public class ExpenseService {
         vo.setFiles(attachments.listOf(AttachmentService.EXPENSE, vo.getId()));
         vo.setLogs(docLogs.list(DocumentType.FE, vo.getId()));
         vo.setEditable(Objects.equals(vo.getStatus(), FinanceConstants.FE_VALID) && !Boolean.TRUE.equals(vo.getMigrated())
-                && perm.has("finance:expense:edit"));
+                && gz == null && perm.has("finance:expense:edit"));
         return vo;
     }
 
