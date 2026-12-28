@@ -22,8 +22,12 @@ import com.zhul.erp.modules.logistics.repository.ShipmentDocGroupMapper;
 import com.zhul.erp.modules.logistics.support.LogisticsSupport;
 import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.product.constants.ProductConstants;
+import com.zhul.erp.modules.product.entity.ProductCategoryDO;
 import com.zhul.erp.modules.product.entity.ProductCustomsDO;
+import com.zhul.erp.modules.product.entity.ProductDO;
+import com.zhul.erp.modules.product.repository.ProductCategoryMapper;
 import com.zhul.erp.modules.product.repository.ProductCustomsMapper;
+import com.zhul.erp.modules.product.repository.ProductMapper;
 import com.zhul.erp.modules.quotation.support.QuotationRenderModels;
 import com.zhul.erp.modules.sales.dto.PartyDTO;
 import com.zhul.erp.modules.sales.entity.ProformaInvoiceDO;
@@ -39,6 +43,7 @@ import com.zhul.erp.modules.sales.support.PiRenderModels;
 import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.system.constants.DocumentType;
 import com.zhul.erp.modules.system.service.DocumentNumberService;
+import com.zhul.erp.modules.system.service.FeeTypeResolver;
 import com.zhul.erp.modules.system.entity.UserBasicDO;
 import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import com.zhul.erp.modules.system.service.LogService;
@@ -63,7 +68,8 @@ import java.util.stream.Collectors;
 
 /**
  * 出运单的单证组：一张 CI + 一张 PL，共用编号主体；可以合成一组或每张订单各一组。
- * CI 取订单的型号、英文描述、HS 编码、原产地、单价，数量为本出运单上的数量；订单的费用行只出现在这张订单第一次出运的单证组里。
+ * CI 取订单的型号、HS 编码、原产地、单价，描述写品类英文名，数量为本出运单上的数量；订单的费用行（银行手续费除外）
+ * 只出现在这张订单第一次出运的单证组里。
  * PL 取装箱记录：每箱一组，箱字段写在箱内第一行并合并单元格。金额两位小数 HALF_UP；体积（立方米）三位小数。
  */
 @Service
@@ -73,6 +79,8 @@ public class DocGroupService {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String MERGED = "MERGED";
     private static final String PER_ORDER = "PER_ORDER";
+    /** 兜底品类「其他」的英文名 */
+    private static final String OTHERS_CATEGORY = "Others";
     private static final BigDecimal CM3_PER_M3 = BigDecimal.valueOf(1_000_000);
 
     private final ShipmentDocGroupMapper groupMapper;
@@ -93,6 +101,8 @@ public class DocGroupService {
     private final PiDefaults piDefaults;
     private final UserBasicMapper userBasicMapper;
     private final ProductCustomsMapper customsMapper;
+    private final ProductMapper productMapper;
+    private final ProductCategoryMapper categoryMapper;
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public LogisticsVO generate(Long logisticsId, GenerateDocsRequest req) {
@@ -233,6 +243,7 @@ public class DocGroupService {
         SalesOrderDO first = orders.get(soIds.get(0));
         Map<String, Object> h = header(sh, orders, soIds, first);
         Map<Long, ProductCustomsDO> customs = customsOf(soItems.values());
+        Map<Long, String> categories = categoryNamesOf(soItems.values());
         List<Map<String, Object>> items = new ArrayList<>();
         BigDecimal itemTotal = BigDecimal.ZERO;
         int no = 1;
@@ -246,9 +257,10 @@ public class DocGroupService {
             m.put("item.no", no++);
             m.put("item.model", nz(i.getModel()));
             m.put("item.brand", nz(i.getBrand()));
-            m.put("item.description", describe(i));
-            // 订单行没记 HS 编码、原产地时取商品档案的报关信息（audit BUS-082）
             ProductCustomsDO c = i.getProductId() == null ? null : customs.get(i.getProductId());
+            m.put("item.description", ciDescription(i, i.getProductId() == null ? null : categories.get(i.getProductId()),
+                    c == null ? null : c.getCustomsNameEn()));
+            // 订单行没记 HS 编码、原产地时取商品档案的报关信息（audit BUS-082）
             m.put("item.hsCode", StringUtils.hasText(i.getHsCode()) ? i.getHsCode() : c == null ? "" : nz(c.getHsCode()));
             m.put("item.origin", StringUtils.hasText(i.getOriginCountry()) ? i.getOriginCountry()
                     : c == null ? "" : nz(c.getOriginCountry()));
@@ -268,6 +280,10 @@ public class DocGroupService {
             }
             for (SalesOrderFeeDO f : feeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
                     .eq(SalesOrderFeeDO::getSoId, soId).isNull(SalesOrderFeeDO::getDeletedAt).orderByAsc(SalesOrderFeeDO::getSortOrder))) {
+                // 银行手续费不是货值，CI 不列、不计入合计（audit BUS-136）
+                if (FeeTypeResolver.BANK_CHARGE.equals(f.getFeeCode())) {
+                    continue;
+                }
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("fee.name", nz(f.getFeeName()));
                 m.put("fee.amount", f.getAmount());
@@ -297,7 +313,21 @@ public class DocGroupService {
 
     /** 型号描述；售后补发的型号注明免费更换（spec logistics/shipping-documents「补发订单的申报货值」） */
     static String describe(SalesOrderItemDO i) {
-        String d = QuotationRenderModels.customerDescription(i.getDescriptionEn(), i.getDescription());
+        return withReplacementNote(i, QuotationRenderModels.customerDescription(i.getDescriptionEn(), i.getDescription()));
+    }
+
+    /**
+     * CI 描述：写品类英文名，不写带品牌的订单描述（audit BUS-136）。没有品类或品类为「其他」时说明不了货物，
+     * 改用商品档案的报关英文品名，也没有才用订单描述。
+     */
+    static String ciDescription(SalesOrderItemDO i, String categoryName, String customsNameEn) {
+        if (StringUtils.hasText(categoryName) && !OTHERS_CATEGORY.equalsIgnoreCase(categoryName.trim())) {
+            return withReplacementNote(i, categoryName.trim());
+        }
+        return StringUtils.hasText(customsNameEn) ? withReplacementNote(i, customsNameEn.trim()) : describe(i);
+    }
+
+    private static String withReplacementNote(SalesOrderItemDO i, String d) {
         if (i.getDeclaredPrice() == null) {
             return d;
         }
@@ -476,6 +506,21 @@ public class DocGroupService {
                         .in(ProductCustomsDO::getProductId, ids)
                         .isNull(ProductCustomsDO::getDeletedAt))
                 .stream().collect(Collectors.toMap(ProductCustomsDO::getProductId, c -> c, (a, b) -> a));
+    }
+
+    /** 商品 ID → 所属品类英文名（全局商品库，不经租户拦截器） */
+    private Map<Long, String> categoryNamesOf(java.util.Collection<SalesOrderItemDO> items) {
+        List<Long> ids = items.stream().map(SalesOrderItemDO::getProductId).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        List<ProductDO> products = productMapper.selectBatchIds(ids).stream().filter(p -> p.getCategoryId() != null).toList();
+        if (products.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = categoryMapper.selectBatchIds(products.stream().map(ProductDO::getCategoryId).distinct().toList())
+                .stream().collect(Collectors.toMap(ProductCategoryDO::getId, c -> nz(c.getCategoryName())));
+        return products.stream().collect(Collectors.toMap(ProductDO::getId, p -> names.getOrDefault(p.getCategoryId(), "")));
     }
 
     /**

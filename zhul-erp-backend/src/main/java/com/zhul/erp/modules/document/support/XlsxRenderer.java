@@ -2,6 +2,7 @@ package com.zhul.erp.modules.document.support;
 
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.modules.document.constants.DocTypes;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
@@ -9,7 +10,9 @@ import org.apache.poi.ss.usermodel.DataFormat;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
 import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFFormulaEvaluator;
@@ -63,6 +66,8 @@ public final class XlsxRenderer {
             int itemRow = layout.itemRow();
             int feeRow = layout.feeRow();
             List<Map<String, Object>> fees = numberFees(model);
+            String printArea = wb.getPrintArea(0);
+            int lastRowBefore = sheet.getLastRowNum();
             List<Integer> boxColumns = docType == DocTypes.PL && itemRow >= 0 ? boxColumns(sheet.getRow(itemRow)) : List.of();
             if (sheet.getRepeatingRows() == null && itemRow > 0) {
                 sheet.setRepeatingRows(new CellRangeAddress(itemRow - 1, itemRow - 1, -1, -1));
@@ -83,6 +88,7 @@ public final class XlsxRenderer {
             int lastDetail = Math.max(itemRow + Math.max(model.items().size(), 1) - 1,
                     feeRow < 0 ? -1 : (feeRow > itemRow ? feeRow + model.items().size() - 1 : feeRow) + Math.max(fees.size(), 1) - 1);
             appendCredit(sheet, lastDetail, model.header());
+            growPrintArea(wb, printArea, sheet.getLastRowNum() - lastRowBefore);
             fillHeader(sheet, model.header());
             swapCurrencySymbol(wb, model.header());
             wb.setForceFormulaRecalculation(true);
@@ -163,6 +169,23 @@ public final class XlsxRenderer {
                 amount.setCellFormula(amountRef + "+" + creditRef);
             }
         }
+    }
+
+    /**
+     * 模版固定了打印区域时，按展开后增减的行数移动它的末行，否则 PDF 只印到原来的末行，后面的型号和合计被截掉（audit BUS-135）。
+     * 以展开前的区域为准重新设置：POI 移动行时只在末行正好落在被移动的行里才会跟着改。整列、多块的打印区域不动。
+     */
+    private static void growPrintArea(XSSFWorkbook wb, String printArea, int delta) {
+        if (printArea == null || delta == 0 || printArea.contains(",")) {
+            return;
+        }
+        AreaReference area = new AreaReference(printArea, SpreadsheetVersion.EXCEL2007);
+        if (area.isWholeColumnReference()) {
+            return;
+        }
+        CellReference first = area.getFirstCell();
+        CellReference last = area.getLastCell();
+        wb.setPrintArea(0, first.getCol(), last.getCol(), first.getRow(), Math.max(first.getRow(), last.getRow() + delta));
     }
 
     /** 明细行中写了 ${box.*} 的列 */

@@ -38,6 +38,18 @@ class DocGroupReplacementTest {
         assertEquals("Servo motor", DocGroupService.describe(item("50", null, "Servo motor")));
     }
 
+    /** audit BUS-136：CI 描述取品类英文名；没有品类或品类为「其他」时取报关英文品名，再没有才用订单描述 */
+    @Test
+    void ciDescriptionUsesCategoryName() {
+        SalesOrderItemDO plain = item("50", null, "Mitsubishi servo motor 1kW");
+        assertEquals("Servo Motors", DocGroupService.ciDescription(plain, "Servo Motors", "AC servo motor"));
+        assertEquals("AC servo motor", DocGroupService.ciDescription(plain, "Others", "AC servo motor"));
+        assertEquals("AC servo motor", DocGroupService.ciDescription(plain, null, " AC servo motor "));
+        assertEquals("Mitsubishi servo motor 1kW", DocGroupService.ciDescription(plain, "Others", ""));
+        assertEquals("Servo Motors (" + SalesConstants.REPLACEMENT_DOC_NOTE + ")",
+                DocGroupService.ciDescription(item("0", "441.10", "x"), "Servo Motors", null));
+    }
+
     @Test
     void docNoteOnlyWhenGroupHasReplacement() {
         assertEquals("", DocGroupService.replacementNote(List.of(order(SalesConstants.SO_FROM_PI), order(SalesConstants.SO_MANUAL))));

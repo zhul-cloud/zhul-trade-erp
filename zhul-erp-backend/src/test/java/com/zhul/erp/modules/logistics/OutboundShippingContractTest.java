@@ -446,6 +446,14 @@ class OutboundShippingContractTest extends SalesContractSupport {
         jdbc.update("update sales_order_item set product_id = ?, hs_code = '' where so_id = ?", product, soId);
         jdbc.update("insert into product_customs (tenant_id, product_id, hs_code, origin_country) values (0, ?, '85371090', 'DE')"
                 + " on duplicate key update hs_code = '85371090', origin_country = 'DE', deleted_at = null", product);
+        // audit BUS-136：CI 的描述写品类英文名，不写带品牌的订单描述；银行手续费不列、不计入合计，运费照列
+        String category = "CI Servo Motors " + product;
+        jdbc.update("insert into product_category (tenant_id, category_code, category_name) values (0, ?, ?)", "CI" + product, category);
+        jdbc.update("update product set category_id = (select id from product_category where category_code = ?) where id = ?", "CI" + product, product);
+        jdbc.update("update sales_order_item set description_en = 'Siemens A-1 branded text' where so_id = ?", soId);
+        jdbc.update("update sales_order_fee set deleted_at = now() where so_id = ?", soId);
+        jdbc.update("insert into sales_order_fee (tenant_id, so_id, fee_name, fee_code, fee_type, amount, amount_cny, sort_order) values"
+                + " (0, ?, 'Shipping Cost', 'SHIPPING', 1, 45, 0, 1), (0, ?, 'Bank Charge', 'BANK_CHARGE', 1, 31, 0, 2)", soId, soId);
         MockHttpServletResponse ci = perform(get(SH + "/docs/" + group.path("id").asLong() + "/export").param("kind", "ci"), admin);
         assertEquals(200, ci.getStatus());
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(ci.getContentAsByteArray()))) {
@@ -455,6 +463,8 @@ class OutboundShippingContractTest extends SalesContractSupport {
             assertTrue(text.contains("85371090"), "HS 编码取商品档案的报关信息：" + text);
             assertTrue(text.contains("8 Harbour Road"), "收货人地址取客户档案：" + text);
             assertTrue(text.contains("Ana Lima") && text.contains("+55 11 0000"), "收货人联系人与电话：" + text);
+            assertTrue(text.contains(category) && !text.contains("branded text"), "描述为品类英文名 " + category + "：" + text);
+            assertTrue(text.contains("Shipping Cost") && !text.contains("Bank Charge"), "不列银行手续费：" + text);
         }
         MockHttpServletResponse pl = perform(get(SH + "/docs/" + group.path("id").asLong() + "/export").param("kind", "pl"), admin);
         assertEquals(200, pl.getStatus());
