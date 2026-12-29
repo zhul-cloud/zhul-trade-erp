@@ -24,24 +24,41 @@ export const SheetCard: React.FC<{
   title: React.ReactNode;
   meta?: React.ReactNode;
   extra?: React.ReactNode;
+  /** 整张卡都待确认：标题条用浅橙底，确认后恢复 */
+  waiting?: boolean;
   children: React.ReactNode;
-}> = ({ title, meta, extra, children }) => {
+}> = ({ title, meta, extra, waiting, children }) => {
   const { palette } = useAppTheme();
   return (
-    <Panel style={{ padding: '16px 0 8px', minWidth: 0 }}>
+    <Panel
+      style={{
+        padding: waiting ? '0 0 8px' : '16px 0 8px',
+        minWidth: 0,
+        overflow: 'hidden',
+      }}
+    >
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 12,
-          padding: '0 20px 12px',
+          padding: waiting ? '14px 20px' : '0 20px 12px',
+          marginBottom: waiting ? 4 : 0,
           minHeight: 32,
+          background: waiting ? palette.orangeSoft : undefined,
         }}
       >
         <CardTitle>{title}</CardTitle>
         {meta && (
-          <span style={{ fontSize: 13, color: palette.mute }}>{meta}</span>
+          <span
+            style={{
+              fontSize: 13,
+              color: waiting ? palette.sub : palette.mute,
+            }}
+          >
+            {meta}
+          </span>
         )}
         {extra && (
           <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8 }}>

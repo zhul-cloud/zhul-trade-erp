@@ -265,9 +265,58 @@ export const SheetBody: React.FC<{
             }
           />
         )}
-        {(rows.length > 0 || add) && (
+        {fills.map((x) => {
+          const list = x.rows.map((r) => r.fields[0]);
+          const waiting = list.filter((f) => needConfirm(f, confirms));
+          const models = new Set(
+            list.map((f) => f.source?.replace(/ 的资料$/, '')),
+          );
+          return (
+            <SheetCard
+              key={x.key}
+              title={`${x.title} ${list.length} 项`}
+              meta={
+                x.key === 'similar'
+                  ? `同品牌同品类：${[...models].join('、')}`
+                  : '类似产品也没有写明'
+              }
+              waiting={waiting.length > 0}
+              extra={
+                waiting.length === 0 ? (
+                  <span style={{ fontSize: 13, color: palette.mute }}>
+                    已确认
+                  </span>
+                ) : (
+                  editable && (
+                    <Button
+                      size="small"
+                      icon={<Check size="1em" />}
+                      onClick={() => {
+                        for (const f of waiting) onConfirm(f, true);
+                      }}
+                    >
+                      {/* lint-ui-ignore confirm-prefix: 确认就是这里的动作，与逐项的「确认」一致 */}
+                      确认这 {waiting.length} 项
+                    </Button>
+                  )
+                )
+              }
+            >
+              {table(x.rows, false)}
+            </SheetCard>
+          );
+        })}
+        {(plain.length > 0 || add) && (
           <SheetCard
-            title={price ? '单位与库存' : pack ? '物流' : title}
+            title={
+              price
+                ? '单位与库存'
+                : pack
+                  ? '物流'
+                  : fills.length > 0
+                    ? `其余${title}`
+                    : title
+            }
             extra={
               add && (
                 <Button
@@ -280,45 +329,8 @@ export const SheetBody: React.FC<{
               )
             }
           >
-            {rows.length > 0 ? (
-              <>
-                {fills.map((x) => {
-                  const list = x.rows.map((r) => r.fields[0]);
-                  const waiting = list.filter((f) => needConfirm(f, confirms));
-                  return (
-                    <div key={x.key} style={{ marginBottom: 12 }}>
-                      <Alert
-                        type={waiting.length > 0 ? 'warning' : 'success'}
-                        style={{ margin: '0 20px' }}
-                        title={`${x.title} ${list.length} 项`}
-                        description={
-                          x.key === 'similar'
-                            ? `同品牌同品类：${[...new Set(list.map((f) => f.source?.replace(/ 的资料$/, '')))].join('、')}`
-                            : '类似产品也没有写明'
-                        }
-                        action={
-                          waiting.length === 0
-                            ? '已确认'
-                            : editable && (
-                                <Button
-                                  size="small"
-                                  icon={<Check size="1em" />}
-                                  onClick={() => {
-                                    for (const f of waiting) onConfirm(f, true);
-                                  }}
-                                >
-                                  {/* lint-ui-ignore confirm-prefix: 确认就是这里的动作，与逐项的「确认」一致 */}
-                                  确认这 {waiting.length} 项
-                                </Button>
-                              )
-                        }
-                      />
-                      {table(x.rows, false)}
-                    </div>
-                  );
-                })}
-                {plain.length > 0 && table(plain, !price && !pack)}
-              </>
+            {plain.length > 0 ? (
+              table(plain, !price && !pack)
             ) : (
               <div style={{ padding: '0 20px 12px', color: palette.mute }}>
                 营销内容里没有，需要时自己添加
