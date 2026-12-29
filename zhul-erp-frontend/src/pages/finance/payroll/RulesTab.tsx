@@ -614,7 +614,7 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
     {
       title: '职级 · 职务',
       key: 'code',
-      width: 150,
+      width: 130,
       fixed: 'left',
       render: (_, g) => (
         <TwoLine
@@ -758,7 +758,8 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
             )
           }
         >
-          职级标准 CNY {hint('修改后只影响新建的工资表')}
+          职级标准 CNY{' '}
+          {hint('工资标准只影响新建的工资表，业绩目标在草稿重新计算后生效')}
         </SectionTitle>
         <Table<PayGrade>
           rowKey="id"

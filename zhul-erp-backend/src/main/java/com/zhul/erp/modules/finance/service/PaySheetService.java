@@ -475,8 +475,12 @@ public class PaySheetService {
             l.setSecrecyWage(PayrollCalc.money(req.getSecrecyWage()));
             l.setFullAttendance(PayrollCalc.money(req.getFullAttendance()));
             BigDecimal auto = sysPerformance(l);
-            l.setPerformance(req.getPerformance() == null ? auto : PayrollCalc.money(req.getPerformance()));
-            l.setPerformanceManual(l.getPerformance().compareTo(auto) == 0 ? 0 : 1);
+            BigDecimal performance = req.getPerformance() == null ? auto : PayrollCalc.money(req.getPerformance());
+            // 上线前的草稿还没有系统判断：绩效没改就不动「手工改过」的标记，留给重新计算
+            if (l.getPerformanceSys() != null || performance.compareTo(l.getPerformance()) != 0) {
+                l.setPerformanceManual(performance.compareTo(auto) == 0 ? 0 : 1);
+            }
+            l.setPerformance(performance);
         }
         l.setOtherPay(PayrollCalc.money(req.getOtherPay()));
         l.setOtherPayNote(note(req.getOtherPayNote(), l.getOtherPay().signum() != 0, "请写明其他应发的原因"));

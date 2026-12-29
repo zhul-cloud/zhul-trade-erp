@@ -423,9 +423,7 @@ export const EmployeeModal: React.FC<{
                       )}
                       {errs.error(`${r.key}-end`)}
                     </div>
-                  </div>
-                  {r.payMode === PAY_MODE.GRADE && (
-                    <div style={grid(4)}>
+                    {r.payMode === PAY_MODE.GRADE && (
                       <div>
                         <FieldLabel>月业绩目标 CNY</FieldLabel>
                         <Money
@@ -442,8 +440,8 @@ export const EmployeeModal: React.FC<{
                           aria-label={`${label}的月业绩目标`}
                         />
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                   {r.payMode === PAY_MODE.GRADE && (
                     <FoldSection
                       title="单独调整工资项"

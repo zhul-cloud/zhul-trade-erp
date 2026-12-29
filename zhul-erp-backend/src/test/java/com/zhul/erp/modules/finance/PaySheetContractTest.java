@@ -397,6 +397,17 @@ class PaySheetContractTest extends PayrollContractSupport {
         assertEquals(0, line(s, "张三").path("performanceManual").asInt());
         money("0", line(s, "张三").path("performance"));
 
+        // 上线前的草稿没有系统判断：只改别的字段，不把绩效标成手工
+        jdbc.update("update pay_sheet_line set performance_sys = null where id = ?", l.path("id").asLong());
+        b.put("performance", "0");
+        s = ok(save(id, l, b));
+        assertEquals(0, line(s, "张三").path("performanceManual").asInt());
+        b.put("performance", "100");
+        s = ok(save(id, l, b));
+        assertEquals(1, line(s, "张三").path("performanceManual").asInt());
+        b.remove("performance");
+        ok(save(id, l, b));
+
         // 按人单独设目标优先于职级；达标线可改
         jdbc.update("update pay_position set monthly_target = ? where tenant_id = 0 and employee_id = (select id from pay_employee "
                 + "where tenant_id = 0 and name = '张三')", revenue);

@@ -4,6 +4,7 @@ import { Modal, Skeleton, Table } from 'antd';
 import React, { useEffect, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import Formula from '@/components/Formula';
+import { dateColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { readBizError } from '@/pages/sales/service';
@@ -60,7 +61,7 @@ const orderColumns: TableColumnsType<CommissionOrder> = [
       </span>
     ),
   },
-  { title: '销售日期', dataIndex: 'salesDate', width: 110 },
+  dateColumn({ title: '销售日期', dataIndex: 'salesDate' }),
   {
     title: '收入',
     dataIndex: 'revenue',
@@ -121,7 +122,7 @@ const Detail: React.FC<{ d: CommissionDetail }> = ({ d }) => {
   const rateChanged = Math.abs(Number(d.rate) - Number(d.ruleRate)) > 1e-7;
   const low = Number(d.margin) < Number(d.marginThreshold);
   const threshold = percent(d.marginThreshold, 0);
-  const basis: [string, React.ReactNode, string, boolean?][] = [
+  const basis: [string, string, string][] = [
     [
       '销售额档位',
       `${tierName(d.salesFrom, d.salesTo)}，${part ? '兼职' : '全职'}`,
@@ -132,11 +133,14 @@ const Detail: React.FC<{ d: CommissionDetail }> = ({ d }) => {
       `${marginText(d.margin)}，${low ? `低于 ${threshold}` : `达到 ${threshold}，不减`}${
         marginChanged ? `（系统 ${marginText(d.sysMargin)}，手工修改）` : ''
       }`,
-      Number(d.cut) > 0 ? `−${percent(d.cut)}` : percent(0),
+      Number(d.cut) > 0 ? `-${percent(d.cut)}` : percent(0),
     ],
-    [rateChanged ? '规则比例' : '采用比例', '', percent(d.ruleRate)],
+    [
+      '采用比例',
+      rateChanged ? `系统 ${percent(d.sysRate)}，改为 ${percent(d.rate)}` : '',
+      percent(d.rate),
+    ],
   ];
-  if (rateChanged) basis.push(['手工改为', '', percent(d.rate)]);
   const rows: MonthRow[] = d.months.map((m) => ({
     key: m.month,
     name: `${Number(m.month.slice(5))} 月`,
