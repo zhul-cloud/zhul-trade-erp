@@ -36,6 +36,7 @@ export type SheetMode = 'none' | 'level1' | 'pending' | 'ready';
 
 /** 列表的发品单筛选 */
 export type SheetFilter =
+  | 'ready'
   | 'none'
   | 'incomplete'
   | 'review'
