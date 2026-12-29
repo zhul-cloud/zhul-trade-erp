@@ -1,7 +1,9 @@
+import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Button, Input, Select, Table } from 'antd';
-import { Eye, Search } from 'lucide-react';
+import { Eye, Search, Settings2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { tableEmpty } from '@/components/EmptyState';
 import { StatusSelect } from '@/components/FilterInputs';
@@ -14,6 +16,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import ProductCell from '@/components/ProductCell';
+import { ReasonButton } from '@/components/ReasonButton';
 import { selectionLabels } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
@@ -30,15 +33,28 @@ import { keepIfSame } from '@/utils/keepIfSame';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { usePermission } from '@/utils/permission';
 import { tableScrollX } from '@/utils/tableScroll';
-import { MODES, ModeTag, PlatformTaskChip, TABS } from './components';
+import {
+  hasSheet,
+  MODES,
+  ModeTag,
+  PlatformTaskChip,
+  PlatformTaskChips,
+  SHEET_FILTERS,
+  TABS,
+} from './components';
+import ExecuteList from './execute';
 import {
   type ListingMode,
   type ListingProduct,
   type ListingQuery,
   type ListingTab,
   listingApi,
+  PERM_EDIT,
+  PERM_EXECUTE,
   readBizError,
+  type SheetFilter,
 } from './service';
+import { BatchActions } from './sheet/BatchActions';
 import { BatchPreviewModal } from './site/BatchPreviewModal';
 import { ReleaseDrawer } from './site/ReleaseDrawer';
 import {
@@ -50,11 +66,14 @@ import {
 
 /** 帮助文字：help-texts.md「发品任务」 */
 export const HELP = {
-  page: '一个商品一行，汇总各平台的发品状态。\n两个入口：\n· 型号发品：商品资料核对、某个平台的营销内容写完后，生成这个平台的任务\n· 实拍发品：视频任务审核通过后，按启用的平台生成任务\n资料或内容还没齐的为「资料待补」，补齐后自动转待发布。\n进详情按平台复制内容、下载素材，到平台上发布后回填链接。\n流程：资料已核 + 平台营销写完 → 待发布 → 已发布。\n没有发品素材时先在素材库勾选「用于发品」，或在任务里选择参考素材；发布后营销内容重新导入，会提醒同步。\n独立站每个站点一个任务；「已取消」表示商品不在这个站点的商品范围内或站点已停用',
+  page: '一个商品一行，汇总各平台的发品状态。\n两个入口：\n· 型号发品：商品资料核对、某个平台的营销内容写完后，生成这个平台的任务\n· 实拍发品：视频任务审核通过后，按启用的平台生成任务\n资料或内容还没齐的为「资料待补」，补齐后自动转待发布。\n已设平台类目的品类有发品单：补齐、审核后由执行人领取；\n执行人照单发布并提交，运营核实后为「已发布」。\n其他品类进详情按平台复制内容、下载素材，到平台上发布后回填链接。\n流程：资料已核 + 平台营销写完 → 待发布 → 已发布。\n没有发品素材时先在素材库勾选「用于发品」，或在任务里选择参考素材；发布后营销内容重新导入，会提醒同步。\n独立站每个站点一个任务；「已取消」表示商品不在这个站点的商品范围内或站点已停用',
 } as const;
 
+/** 单独成列的平台，其余放「其他平台」 */
+const MARKETS = ['alibaba', 'mic'];
+
 /** 运营管理 → 发品任务：商品 × 平台，复制内容和素材到平台发布后回填链接 */
-const ListingTasksPage: React.FC = () => {
+const OperatorList: React.FC = () => {
   const { palette } = useAppTheme();
   const [tab, setTab] = useState<ListingTab>('pending');
   const [keyword, setKeyword] = useState('');
@@ -70,15 +89,18 @@ const ListingTasksPage: React.FC = () => {
   const [error, setError] = useState<string>();
   const [brands, setBrands] = useState<BrandOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const { hasPerm } = usePermission();
+  const { hasPerm, access } = usePermission();
   const canPublish = hasPerm(PERM_PUBLISH);
+  const canEdit = hasPerm(PERM_EDIT);
   const [targets, setTargets] = useState<PublishTarget[]>([]);
   const [targetId, setTargetId] = useState<number>();
   const [selected, setSelected] = useState<ListingProduct[]>([]);
   const [previewing, setPreviewing] = useState(false);
   const [releaseId, setReleaseId] = useState<number>();
   const target = targets.find((t) => t.id === targetId);
-  const selecting = canPublish && targets.length > 0 && selected.length > 0;
+  const canRelease = canPublish && targets.length > 0;
+  const selectable = canRelease || canEdit;
+  const selecting = selectable && selected.length > 0;
 
   useEffect(() => {
     if (!canPublish) return;
@@ -100,6 +122,9 @@ const ListingTasksPage: React.FC = () => {
         t.status !== 3 &&
         t.status !== TASK_PUBLISHING,
     );
+
+  const canPick = (r: ListingProduct) =>
+    (canRelease && !!siteTask(r)) || (canEdit && r.tasks.some(hasSheet));
 
   useEffect(() => {
     brandApi
@@ -146,6 +171,7 @@ const ListingTasksPage: React.FC = () => {
         brandId,
         categoryId,
         mode: q.mode,
+        sheet: q.sheet,
       }),
     );
     setPage(1);
@@ -182,7 +208,6 @@ const ListingTasksPage: React.FC = () => {
         return (
           <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
             <Pill tone={s?.tone ?? 'gray'}>{r.statusName}</Pill>
-            {r.needMedia && <Pill tone="orange">素材待补</Pill>}
           </span>
         );
       },
@@ -193,29 +218,62 @@ const ListingTasksPage: React.FC = () => {
       width: 110,
       render: (_, r) => <ModeTag video={r.video} />,
     },
+    ...(['alibaba', 'mic'] as const).map((platform) => ({
+      title: platform === 'alibaba' ? '阿里国际站' : '中国制造网',
+      key: platform,
+      width: 140,
+      render: (_: unknown, r: ListingProduct) => {
+        const t = r.tasks.find((x) => x.platform === platform);
+        return t ? <PlatformTaskChip task={t} bare /> : '—';
+      },
+    })),
     {
-      title: '各平台',
+      title: '其他平台',
       key: 'platforms',
-      width: 312,
-      render: (_, r) => (
-        <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
-          {r.tasks.map((t) => (
-            <PlatformTaskChip key={t.id} task={t} />
-          ))}
-        </span>
-      ),
+      width: 160,
+      render: (_, r) => {
+        const list = r.tasks.filter((t) => !MARKETS.includes(t.platform));
+        return <PlatformTaskChips tasks={list} />;
+      },
+    },
+    {
+      title: '发品图片',
+      key: 'media',
+      width: 90,
+      render: (_, r) => (r.needMedia ? <CellAlert>缺图</CellAlert> : '有'),
+    },
+    {
+      title: '执行人',
+      key: 'executor',
+      width: 110,
+      render: (_, r) =>
+        [...new Set(r.tasks.map((t) => t.executorName).filter(Boolean))].join(
+          '、',
+        ) || '—',
     },
     ...auditColumns<ListingProduct>(),
     // 操作列原来只有「详情」，和点商品型号进的是同一页：去掉（用户决定 4，UI-139 第 6 批 C9）
   ];
-  // 品牌已写在商品名里，默认收进「列」设置，给各平台标签留出位置
+  // 品牌已写在商品名里、总状态由各平台状态推出、发品方式能筛选，默认收进「列」设置，1366 宽能看全到执行人
   const columnsSet = useColumnSettings('operations-listings', columns, {
-    hidden: ['brand'],
+    hidden: ['brand', 'status', 'mode'],
   });
 
   return (
     <div>
-      <PageHeader help={HELP.page} />
+      <PageHeader
+        help={HELP.page}
+        extra={
+          (access as Record<string, boolean>).operationsListingSettings && (
+            <Button
+              icon={<Settings2 size="1em" />}
+              onClick={() => history.push('/operations/listing-settings')}
+            >
+              发品设置
+            </Button>
+          )
+        }
+      />
       <FilterCard
         instant
         onSearch={apply}
@@ -289,6 +347,19 @@ const ListingTasksPage: React.FC = () => {
             }))}
           />
         </FilterField>
+        <FilterField label="发品单">
+          <Select<SheetFilter>
+            allowClear
+            value={query.sheet}
+            onChange={(sheet) => {
+              setQuery((q) => ({ ...q, sheet }));
+              setPage(1);
+            }}
+            placeholder="全部"
+            options={SHEET_FILTERS}
+            aria-label="发品单"
+          />
+        </FilterField>
         <FilterField label="发品方式">
           <Select<ListingMode>
             allowClear
@@ -330,42 +401,61 @@ const ListingTasksPage: React.FC = () => {
                 unit="个商品"
                 onClear={() => setSelected([])}
                 extra={
-                  <>
-                    <span style={{ color: palette.sub }}>发布到</span>
-                    <Select
-                      value={targetId}
-                      onChange={(v) => {
-                        setTargetId(v);
-                        setSelected([]);
-                      }}
-                      options={targets.map((t) => ({
-                        value: t.id,
-                        label: `独立站 · ${t.name}`,
-                      }))}
-                      style={{ width: 200 }}
-                      aria-label="发布到"
-                    />
-                  </>
+                  canRelease && (
+                    <>
+                      <span style={{ color: palette.sub }}>发布到</span>
+                      <Select
+                        value={targetId}
+                        onChange={(v) => {
+                          setTargetId(v);
+                          setSelected([]);
+                        }}
+                        options={targets.map((t) => ({
+                          value: t.id,
+                          label: `独立站 · ${t.name}`,
+                        }))}
+                        style={{ width: 200 }}
+                        aria-label="发布到"
+                      />
+                    </>
+                  )
                 }
               />
             ) : undefined
           }
           right={
             selecting && (
-              <Button
-                type="primary"
-                icon={<Eye size="1em" />}
-                onClick={() => setPreviewing(true)}
-              >
-                发布预览
-              </Button>
+              <>
+                {canEdit && (
+                  <BatchActions
+                    selected={selected}
+                    onDone={() => {
+                      setSelected([]);
+                      load();
+                    }}
+                  />
+                )}
+                {canRelease && (
+                  <ReasonButton
+                    icon={<Eye size="1em" />}
+                    disabledReason={
+                      selected.some(siteTask)
+                        ? undefined
+                        : `没有可以发布到 ${target?.name ?? '站点'} 的任务`
+                    }
+                    onClick={() => setPreviewing(true)}
+                  >
+                    发布预览
+                  </ReasonButton>
+                )}
+              </>
             )
           }
         >
           <Table<ListingProduct>
             rowKey="productId"
             rowSelection={
-              canPublish && targets.length > 0
+              selectable
                 ? {
                     preserveSelectedRowKeys: true,
                     selectedRowKeys: selected.map((r) => r.productId),
@@ -373,10 +463,10 @@ const ListingTasksPage: React.FC = () => {
                     ...selectionLabels(
                       (r: ListingProduct) => `${r.brand ?? ''} ${r.model}`,
                       (r: ListingProduct) => ({
-                        disabled: !siteTask(r),
-                        title: siteTask(r)
+                        disabled: !canPick(r),
+                        title: canPick(r)
                           ? undefined
-                          : `没有可以发布到 ${target?.name ?? '站点'} 的任务`,
+                          : '没有可以批量处理的任务',
                       }),
                     ),
                   }
@@ -425,6 +515,16 @@ const ListingTasksPage: React.FC = () => {
         onChanged={load}
       />
     </div>
+  );
+};
+
+/** 只有「执行发品」权限的人看到自己的任务和可以领取的；其余看全部任务 */
+const ListingTasksPage: React.FC = () => {
+  const { hasPerm } = usePermission();
+  return hasPerm(PERM_EXECUTE) && !hasPerm(PERM_EDIT) ? (
+    <ExecuteList />
+  ) : (
+    <OperatorList />
   );
 };
 

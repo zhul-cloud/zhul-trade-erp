@@ -18,7 +18,7 @@ public class ListingTaskVO {
     private String platformLabel;
     /** 独立站任务的站点，其他平台为 0 */
     private Long siteId;
-    /** 1-待发布、2-已发布、3-已取消、4-发布中、5-已上线待确认 */
+    /** 1-待发布、2-已发布、3-已取消、4-发布中、5-已上线待确认、6-资料待补、7-待核实 */
     private Integer status;
     private String statusName;
     private String cancelReason;
@@ -47,6 +47,23 @@ public class ListingTaskVO {
     private LocalDateTime syncedAt;
     private String replacedBy;
     private LocalDateTime replacedAt;
+    /** 发品单：none 没有、level1 商品在一级品类、pending 类目没有属性表、ready 有 */
+    private String sheetMode;
+    /** 1-待完善、2-待审核、3-已审核；还没建单为空 */
+    private Integer sheetStatus;
+    private Integer sheetMissing;
+    /** 执行人报了问题，等运营处理 */
+    private boolean sheetProblem;
+    private String claimedByName;
+    /** 正在发布的人；已提交、已发布的是当时提交的人 */
+    private String executorName;
+    private LocalDateTime claimedAt;
+    private String submittedBy;
+    private LocalDateTime submittedAt;
+    private boolean storeExisting;
+    private String platformStatus;
+    private String verifiedBy;
+    private LocalDateTime verifiedAt;
     private LocalDateTime createTime;
     private String createBy;
     private LocalDateTime updateTime;

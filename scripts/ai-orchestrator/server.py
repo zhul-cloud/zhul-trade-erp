@@ -1352,6 +1352,95 @@ def process_spec_summary(payload: dict, callback_url: str):
         print(f"[ai-orchestrator] spec-summary failed: {message}")
         send_callback(callback_url, "failed", error=message[:500])
 
+LISTING_ATTRIBUTES_SKILL = "listing-attributes"
+LISTING_PRODUCTS_MAX = 20
+
+LISTING_ATTRIBUTES_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "taskId": {"type": "integer"},
+                    "fields": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {"type": "string"},
+                                "options": {"type": "array", "items": {"type": "string"}},
+                                "specIds": {"type": "array", "items": {"type": "integer"}},
+                            },
+                            "required": ["key", "options", "specIds"],
+                        },
+                    },
+                },
+                "required": ["taskId", "fields"],
+            },
+        },
+    },
+    "required": ["items"],
+}
+
+
+def sanitize_listing_attributes(structured: dict, input_data: dict) -> dict:
+    """只留输入里有的属性和选项、并且有本商品规格作依据的；单选多于一个的整项丢掉"""
+    products = {p["taskId"]: p for p in input_data.get("products") or [] if isinstance(p, dict) and "taskId" in p}
+    out = {}
+    for it in structured.get("items") or []:
+        if not isinstance(it, dict) or it.get("taskId") not in products or it["taskId"] in out:
+            continue
+        product = products[it["taskId"]]
+        fields = {f["key"]: f for f in product.get("fields") or []}
+        spec_ids = {s["id"] for s in product.get("specs") or []}
+        kept = {}
+        for f in it.get("fields") or []:
+            field = fields.get(f.get("key")) if isinstance(f, dict) else None
+            if not field or f["key"] in kept:
+                continue
+            options = list(dict.fromkeys(f.get("options") or []))
+            basis = list(dict.fromkeys(f.get("specIds") or []))
+            if (not options or not basis or any(o not in field["options"] for o in options)
+                    or any(i not in spec_ids for i in basis) or (not field.get("multiple") and len(options) > 1)):
+                continue
+            kept[f["key"]] = {"key": f["key"], "options": options, "specIds": basis}
+        out[it["taskId"]] = {"taskId": it["taskId"], "fields": list(kept.values())}
+    return {"items": [out.get(i) or {"taskId": i, "fields": []} for i in products]}
+
+
+def call_listing_attributes(cfg: AiConfig, input_data: dict) -> dict:
+    """发品单属性（openspec listing-sheet）：不联网，只从平台选项里选规格写明的"""
+    structured = call_api(cfg, _read_skill(LISTING_ATTRIBUTES_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
+                          LISTING_ATTRIBUTES_SCHEMA, role="translate")
+    if "items" not in structured:
+        raise RuntimeError("AI 未返回符合 schema 的平台属性")
+    result = sanitize_listing_attributes(structured, input_data)
+    print(f"[ai-orchestrator] 发品属性 {len(result['items'])} 个商品，{sum(len(i['fields']) for i in result['items'])} 项")
+    return result
+
+
+def process_listing_attributes(payload: dict, callback_url: str):
+    start_job()
+    key = _api_key_of(payload)
+    try:
+        cfg = parse_chain(payload, callback_url)
+        input_data = payload.get("input") or {}
+        products = input_data.get("products") or []
+        if not products or len(products) > LISTING_PRODUCTS_MAX:
+            send_callback(callback_url, "failed", error=f"一次填写 1～{LISTING_PRODUCTS_MAX} 个商品")
+            return
+        send_callback(callback_url, "success", output=call_listing_attributes(cfg, input_data))
+    except ConfigError as e:
+        send_callback(callback_url, "failed", error=str(e))
+    except (JobTimeout, anthropic.APITimeoutError, openai.APITimeoutError):
+        send_callback(callback_url, "failed", error=f"AI 处理超过 {TIMEOUT_SECONDS} 秒未完成")
+    except Exception as e:
+        message = scrub(str(e), key)
+        print(f"[ai-orchestrator] listing-attributes failed: {message}")
+        send_callback(callback_url, "failed", error=message[:500])
+
 LEAD_EXTRACT_SKILL = "lead-extract"
 LEAD_TYPES = ("inquiry", "reply", "platform_notice", "ad", "other")
 # 邮件内容：具体询价、只留联系方式、一般咨询、不适用；后端据此给建议动作（BUS-132）
@@ -2736,6 +2825,11 @@ class Handler(BaseHTTPRequestHandler):
         if skill_id == SPEC_SUMMARY_SKILL:
             if callback_url:
                 threading.Thread(target=process_spec_summary, args=(payload, callback_url), daemon=True).start()
+            return
+
+        if skill_id == LISTING_ATTRIBUTES_SKILL:
+            if callback_url:
+                threading.Thread(target=process_listing_attributes, args=(payload, callback_url), daemon=True).start()
             return
 
         if skill_id == LEAD_EXTRACT_SKILL:

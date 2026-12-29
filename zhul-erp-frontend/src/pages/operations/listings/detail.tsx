@@ -1,17 +1,27 @@
-import { Link, useParams, useSearchParams } from '@umijs/max';
+import { Link, useAccess, useParams, useSearchParams } from '@umijs/max';
 import React, { useCallback, useEffect, useState } from 'react';
+import { Callout } from '@/components/Callout';
 import { PageHeader, ViewTabs } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { useAppTheme } from '@/theme/AppTheme';
-import { TABS, taskState } from './components';
+import { hasSheet, TABS, taskState } from './components';
 import ListingPanel from './ListingPanel';
-import { type ListingProduct, listingApi, readBizError } from './service';
+import {
+  type ListingProduct,
+  listingApi,
+  readBizError,
+  TASK_VERIFY,
+} from './service';
+import PackReminder from './sheet/PackReminder';
+import SheetPanel from './sheet/SheetPanel';
+import VerifyPanel from './sheet/VerifyPanel';
 
 /** 运营管理 → 发品任务 → 某商品：页头显示各平台状态，按平台切换处理 */
 const ListingProductDetail: React.FC = () => {
   const { palette } = useAppTheme();
+  const access = useAccess() as Record<string, boolean>;
   const params = useParams<{ productId: string }>();
   const productId = Number(params.productId);
   const [search, setSearch] = useSearchParams();
@@ -22,6 +32,8 @@ const ListingProductDetail: React.FC = () => {
     data ? `发品 ${data.model}` : undefined,
   );
   const [error, setError] = useState<string>();
+  // 发品单、核实的操作放在页头右侧，由当前平台的面板填进来
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   const load = useCallback(async () => {
     setError(undefined);
@@ -67,7 +79,15 @@ const ListingProductDetail: React.FC = () => {
         }
         // 各平台的状态写在下面的页签上，页头不再重复一排标签（UI-126）
         sub={[data.productName, data.category].filter(Boolean).join(' · ')}
-        extra={<Link to={`/operations/products/${productId}`}>去营销任务</Link>}
+        extra={
+          <>
+            <Link to={`/operations/products/${productId}`}>去营销任务</Link>
+            <span
+              ref={setSlot}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+            />
+          </>
+        }
       />
       {/* 每个平台一份内容，用页签切换；独立站每个站点一个任务 */}
       <ViewTabs
@@ -78,10 +98,46 @@ const ListingProductDetail: React.FC = () => {
           label: `${t.platformLabel} · ${taskState(t)[1]}`,
         }))}
       />
-      {current && (
-        <Card>
-          <ListingPanel key={current.id} id={current.id} onChanged={load} />
-        </Card>
+      {!current ? null : hasSheet(current) ? (
+        <SheetPanel
+          key={current.id}
+          task={current}
+          slot={slot}
+          onChanged={load}
+        />
+      ) : current.status === TASK_VERIFY ? (
+        <VerifyPanel
+          key={current.id}
+          task={current}
+          slot={slot}
+          onChanged={load}
+        />
+      ) : (
+        <div style={{ display: 'grid', gap: 16 }}>
+          {current.status === 1 && current.sheetMode === 'level1' && (
+            <Callout onPage tone="action">
+              商品直接挂在一级品类，先把商品品类改到二级，再生成发品单。
+            </Callout>
+          )}
+          {current.status === 1 && current.sheetMode === 'pending' && (
+            <Callout onPage tone="action">
+              这个品类对应的平台类目还没有属性表，补上后生成发品单。{' '}
+              {access.operationsListingSettings && (
+                <Link
+                  to={`/operations/listing-settings?platform=${current.platform}`}
+                >
+                  去发品设置
+                </Link>
+              )}
+            </Callout>
+          )}
+          {current.status === 2 && current.verifiedAt && (
+            <PackReminder key={current.id} taskId={current.id} />
+          )}
+          <Card>
+            <ListingPanel key={current.id} id={current.id} onChanged={load} />
+          </Card>
+        </div>
       )}
     </div>
   );
