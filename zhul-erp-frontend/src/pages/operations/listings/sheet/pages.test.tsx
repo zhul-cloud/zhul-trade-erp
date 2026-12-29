@@ -1,0 +1,245 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { App } from 'antd';
+import React from 'react';
+
+/** openspec listing-sheet：运营审核按钮跟缺项和确认走；执行人只复制值，没做完不能提交 */
+const mockCalls: { url: string; method?: string; data?: unknown }[] = [];
+let mockData: any;
+const mockAccess: Record<string, boolean> = {};
+
+jest.mock('@umijs/max', () => ({
+  Link: ({ children, to }: { children?: unknown; to: string }) =>
+    jest.requireActual('react').createElement('a', { href: to }, children),
+  history: { push: jest.fn(), location: { pathname: '/', search: '' } },
+  useAccess: () => mockAccess,
+  useParams: () => ({ taskId: '7' }),
+  useLocation: () => ({ pathname: '/', search: '' }),
+  useModel: () => ({ initialState: {} }),
+  useIntl: () => ({ formatMessage: (m: { id: string }) => m.id }),
+  request: jest.fn((url: string, o?: { method?: string; data?: unknown }) => {
+    mockCalls.push({ url, method: o?.method, data: o?.data });
+    if (url.endsWith('/progress'))
+      return Promise.resolve({
+        data: [
+          ...(mockData.done as string[]),
+          (o?.data as { step: string }).step,
+        ],
+      });
+    return Promise.resolve({ data: mockData });
+  }),
+}));
+jest.mock('@/components/PageTabs/store', () => ({
+  tabsActions: { setDirty: jest.fn(), setTitle: jest.fn() },
+}));
+
+import ExecuteDetail from '../execute/detail';
+import { BatchActions } from './BatchActions';
+import SheetPanel from './SheetPanel';
+
+const h = React.createElement;
+const writeText = jest.fn(() => Promise.resolve());
+beforeEach(() => {
+  mockCalls.length = 0;
+  writeText.mockClear();
+  Object.assign(navigator, { clipboard: { writeText } });
+  window.scrollTo = jest.fn();
+  for (const k of Object.keys(mockAccess)) delete mockAccess[k];
+});
+afterEach(cleanup);
+
+const field = (key: string, over = {}) => ({
+  key,
+  step: 'attrs',
+  label: key,
+  action: 'copy',
+  control: 'text',
+  values: ['x'],
+  required: false,
+  state: 'ok',
+  confirmed: false,
+  manual: false,
+  ai: false,
+  internal: false,
+  ...over,
+});
+const sheet = (fields: object[]) => ({
+  taskId: 7,
+  mode: 'ready',
+  status: 2,
+  steps: [{ key: 'attrs', title: '平台属性' }],
+  categories: [],
+  fields,
+  media: [],
+  templateMissing: [],
+  attachments: [],
+  estimate: false,
+});
+const task = {
+  id: 7,
+  platform: 'alibaba',
+  platformLabel: '阿里国际站',
+  model: 'DEMO-1',
+  status: 1,
+  sheetMode: 'ready',
+} as unknown as import('../service').ListingTask;
+
+/** 操作按钮放进页头的位置，测试里给一个真实节点 */
+const Panel = () => {
+  const [slot, setSlot] = React.useState<HTMLElement | null>(null);
+  return h(
+    App,
+    null,
+    h('div', { ref: setSlot }),
+    h(SheetPanel, { task, slot, onChanged: jest.fn() }),
+  );
+};
+
+describe('运营发品单', () => {
+  it('有待确认的不能审核；逐项确认后带着看到的内容标识提交', async () => {
+    mockAccess['operations:listing:edit'] = true;
+    mockData = sheet([
+      field('标称电压', {
+        state: 'confirm',
+        signature: 'sig1',
+        message: '范围值',
+      }),
+    ]);
+    render(h(Panel));
+    const approve = await screen.findByRole('button', { name: /审核通过/ });
+    expect((approve as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '确认 标称电压' }));
+    const ready = await screen.findByRole('button', { name: /审核通过/ });
+    expect((ready as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(ready);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /审核通过/ }));
+    await waitFor(() =>
+      expect(mockCalls.find((c) => c.url.endsWith('/review'))?.data).toEqual({
+        confirms: { 标称电压: 'sig1' },
+      }),
+    );
+  });
+
+  it('没有处理权限时只能看，没有修改、确认、审核', async () => {
+    mockData = sheet([
+      field('标称电压', { state: 'confirm', signature: 'sig1' }),
+    ]);
+    render(h(Panel));
+    await screen.findByText('标称电压', { selector: 'span' });
+    expect(screen.queryByRole('button', { name: /审核通过/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^确认/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^修改/ })).toBeNull();
+  });
+});
+
+describe('照单发品', () => {
+  const execute = (done: string[]) => ({
+    id: 7,
+    model: 'DEMO-1',
+    platform: 'alibaba',
+    platformLabel: '阿里国际站',
+    status: 1,
+    mine: true,
+    storeExisting: false,
+    steps: [
+      { key: 'check', title: '查重', fields: [] },
+      {
+        key: 'attrs',
+        title: '平台属性',
+        fields: [
+          {
+            key: 'attr.model',
+            label: '型号',
+            action: 'copy',
+            required: true,
+            values: ['DEMO-1'],
+          },
+          {
+            key: 'attr.brand',
+            label: '品牌名称',
+            action: 'copy',
+            required: false,
+            values: [],
+          },
+        ],
+      },
+      { key: 'publish', title: '检查并发布', fields: [] },
+    ],
+    done,
+    images: [],
+  });
+  const open = () => render(h(App, null, h(ExecuteDetail)));
+
+  it('接着上次没做完的一步；只复制值，留空的没有复制按钮', async () => {
+    mockData = execute(['check']);
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: '复制 型号' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('DEMO-1'));
+    expect(await screen.findByText('已复制')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '复制 品牌名称' })).toBeNull();
+    expect(screen.getByText('留空，不要填写')).toBeTruthy();
+  });
+
+  it('前面有步骤没做完，不弹提交；做完后编号和链接至少填一项', async () => {
+    mockData = execute(['check']);
+    const view = open();
+    fireEvent.click(await screen.findByRole('button', { name: /提交链接/ }));
+    expect(await screen.findByText(/还没做完：检查并发布/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    view.unmount();
+
+    mockData = execute(['check', 'attrs']);
+    open();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /已发布，提交链接/ }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /提\s*交/ }));
+    expect(
+      await within(dialog).findByText('编号和链接至少填一项', {
+        selector: '[role=alert]',
+      }),
+    ).toBeTruthy();
+    expect(mockCalls.some((c) => c.url.endsWith('/submit'))).toBe(false);
+  });
+});
+
+describe('批量审核', () => {
+  it('有单子没处理时，结果弹窗看完关闭后才清选择', async () => {
+    mockData = [{ taskId: 7, ok: false, message: '还有 3 项要确认' }];
+    const done = jest.fn();
+    const selected: any = [
+      {
+        productId: 1,
+        tasks: [
+          {
+            id: 7,
+            productId: 1,
+            model: 'DEMO-1',
+            platform: 'mic',
+            platformLabel: '中国制造网',
+            status: 1,
+            sheetMode: 'ready',
+            sheetStatus: 1,
+          },
+        ],
+      },
+    ];
+    render(h(App, null, h(BatchActions, { selected, onDone: done })));
+    fireEvent.click(screen.getByRole('button', { name: /批量审核/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('还有 3 项要确认')).toBeTruthy();
+    expect(done).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /close|关闭/i }),
+    );
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+});

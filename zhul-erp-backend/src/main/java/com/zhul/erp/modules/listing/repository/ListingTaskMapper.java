@@ -41,6 +41,20 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "AND t.product_id = l.product_id AND t.deleted_at IS NULL "
             + "WHERE l.tenant_id = #{tenantId} AND l.deleted_at IS NULL ";
 
+    /**
+     * 发品单筛选（openspec listing-sheet）：none 有类目对应、还没建单；incomplete 待完善；review 待审核；approved 已审核没人领取；
+     * claimed 发布中（已领取）；problem 执行人报了问题。只看待发布的任务
+     */
+    String SHEET = " AND l.status = 1 <choose><when test=\"sheet == 'none'\"> AND EXISTS (SELECT 1 FROM listing_category_map m "
+            + "JOIN product mp ON mp.category_id = m.erp_category_id WHERE m.tenant_id = l.tenant_id AND m.platform = l.platform "
+            + "AND m.deleted_at IS NULL AND mp.id = l.product_id) AND NOT EXISTS (SELECT 1 FROM listing_sheet s WHERE s.tenant_id = l.tenant_id "
+            + "AND s.task_id = l.id AND s.deleted_at IS NULL)</when>"
+            + "<otherwise> AND EXISTS (SELECT 1 FROM listing_sheet s WHERE s.tenant_id = l.tenant_id AND s.task_id = l.id AND s.deleted_at IS NULL "
+            + "<choose><when test=\"sheet == 'incomplete'\"> AND s.status = 1</when><when test=\"sheet == 'review'\"> AND s.status = 2</when>"
+            + "<when test=\"sheet == 'approved'\"> AND s.status = 3 AND s.claimed_by IS NULL</when>"
+            + "<when test=\"sheet == 'claimed'\"> AND s.status = 3 AND s.claimed_by IS NOT NULL</when>"
+            + "<otherwise> AND s.status != 3 AND s.problem IS NOT NULL</otherwise></choose>)</otherwise></choose>";
+
     String FILTER = "<if test='brandId != null or categoryId != null or keyword != null'> AND l.product_id IN (SELECT p.id FROM product p "
             + "WHERE p.tenant_id = 0 AND p.deleted_at IS NULL"
             + "<if test='brandId != null'> AND p.brand_id = #{brandId}</if>"
@@ -48,11 +62,12 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "WHERE c.parent_id = #{categoryId} AND c.deleted_at IS NULL))</if>"
             + "<if test='keyword != null'> AND (p.product_name LIKE CONCAT('%', #{keyword}, '%') OR p.mpn_raw LIKE CONCAT('%', #{keyword}, '%')"
             + "<if test='mpn != null'> OR p.mpn_normalized LIKE CONCAT('%', #{mpn}, '%')</if>)</if>)</if>"
+            + "<if test='sheet != null'>" + SHEET + "</if>"
             + "<if test=\"mode == 'video'\"> AND l.product_id IN (" + VIDEO_PRODUCTS + ")</if>"
             + "<if test=\"mode == 'model'\"> AND l.product_id NOT IN (" + VIDEO_PRODUCTS + ")</if>";
 
     /** 按商品汇总各平台任务：待发布（含发布中）、资料待补、待确认上线、内容有更新、待替换素材、已发布、已取消的平台数 */
-    String BY_PRODUCT = "SELECT l.product_id, MAX(l.update_time) AS update_time, SUM(l.status IN (1, 4)) AS pending, SUM(l.status = 6) AS need, SUM(l.status = 5) AS unconfirmed, "
+    String BY_PRODUCT = "SELECT l.product_id, MAX(l.update_time) AS update_time, SUM(l.status IN (1, 4)) AS pending, SUM(l.status = 6) AS need, SUM(l.status = 5) AS unconfirmed, SUM(l.status = 7) AS verify, "
             + "SUM(" + UPDATED + ") AS updated, SUM(" + NEED_REPLACE + ") AS need_replace, SUM(l.status = 2) AS published, "
             + "SUM(l.status = 3) AS cancelled, COUNT(*) AS total " + FROM + FILTER + " GROUP BY l.product_id";
 
@@ -60,16 +75,18 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
     String TAB = "<choose>"
             + "<when test=\"tab == 'pending'\"> HAVING pending &gt; 0</when>"
             + "<when test=\"tab == 'need'\"> HAVING need &gt; 0</when>"
+            + "<when test=\"tab == 'verify'\"> HAVING verify &gt; 0</when>"
             + "<when test=\"tab == 'unconfirmed'\"> HAVING unconfirmed &gt; 0</when>"
             + "<when test=\"tab == 'updated'\"> HAVING updated &gt; 0</when>"
             + "<when test=\"tab == 'replace'\"> HAVING need_replace &gt; 0</when>"
-            + "<when test=\"tab == 'published'\"> HAVING pending = 0 AND need = 0 AND published &gt; 0</when>"
+            + "<when test=\"tab == 'published'\"> HAVING pending = 0 AND need = 0 AND verify = 0 AND published &gt; 0</when>"
             + "<when test=\"tab == 'cancelled'\"> HAVING cancelled = total</when>"
             + "</choose>";
 
     String ROW = "SELECT l.id, l.tenant_id, l.product_id, l.platform, l.site_id, l.asset_key, l.status, l.cancel_reason, l.ref_brand, "
             + "l.ref_model, l.ref_by, l.ref_time, l.listing_url, l.platform_item_id, l.note, l.published_by, l.published_at, "
-            + "l.content_at, l.release_id, l.site_outdated, l.confirmed_by, l.confirmed_at, l.synced_by, l.synced_at, l.replaced_by, l.replaced_at, l.create_time, l.create_by, "
+            + "l.content_at, l.release_id, l.site_outdated, l.confirmed_by, l.confirmed_at, l.synced_by, l.synced_at, l.replaced_by, l.replaced_at, l.submitted_by, l.submitted_user_id, l.submitted_at, l.verified_by, l.verified_at, l.store_existing, "
+            + "l.platform_status, l.package_estimate, l.package_updated_at, l.create_time, l.create_by, "
             + "l.update_time, l.update_by, " + NEED_MEDIA + " AS need_media, " + UPDATED + " AS content_updated, "
             + NEED_REPLACE + " AS need_replace ";
 
@@ -78,21 +95,21 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "LIMIT #{offset}, #{size}</script>")
     List<Long> pageProducts(@Param("tenantId") Integer tenantId, @Param("tab") String tab,
                             @Param("brandId") Long brandId, @Param("categoryId") Long categoryId,
-                            @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode,
+                            @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode, @Param("sheet") String sheet,
                             @Param("offset") long offset, @Param("size") long size);
 
     @Select("<script>SELECT COUNT(*) FROM (" + BY_PRODUCT + TAB + ") x</script>")
     long countProducts(@Param("tenantId") Integer tenantId, @Param("tab") String tab,
                        @Param("brandId") Long brandId, @Param("categoryId") Long categoryId,
-                       @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode);
+                       @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode, @Param("sheet") String sheet);
 
     /** 各页签的商品数：pending、need、updated、replace、published、cancelled、all */
-    @Select("<script>SELECT COALESCE(SUM(x.pending &gt; 0), 0) AS pending, COALESCE(SUM(x.need &gt; 0), 0) AS need, COALESCE(SUM(x.unconfirmed &gt; 0), 0) AS unconfirmed, COALESCE(SUM(x.updated &gt; 0), 0) AS updated, "
-            + "COALESCE(SUM(x.need_replace &gt; 0), 0) AS `replace`, COALESCE(SUM(x.pending = 0 AND x.need = 0 AND x.published &gt; 0), 0) AS published, "
+    @Select("<script>SELECT COALESCE(SUM(x.pending &gt; 0), 0) AS pending, COALESCE(SUM(x.need &gt; 0), 0) AS need, COALESCE(SUM(x.unconfirmed &gt; 0), 0) AS unconfirmed, COALESCE(SUM(x.verify &gt; 0), 0) AS verify, COALESCE(SUM(x.updated &gt; 0), 0) AS updated, "
+            + "COALESCE(SUM(x.need_replace &gt; 0), 0) AS `replace`, COALESCE(SUM(x.pending = 0 AND x.need = 0 AND x.verify = 0 AND x.published &gt; 0), 0) AS published, "
             + "COALESCE(SUM(x.cancelled = x.total), 0) AS cancelled, COUNT(*) AS `all` FROM (" + BY_PRODUCT + ") x</script>")
     Map<String, Object> productCounts(@Param("tenantId") Integer tenantId,
                                       @Param("brandId") Long brandId, @Param("categoryId") Long categoryId,
-                                      @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode);
+                                      @Param("keyword") String keyword, @Param("mpn") String mpn, @Param("mode") String mode, @Param("sheet") String sheet);
 
     /** 这些商品的全部平台任务连同提醒 */
     @Select("<script>" + ROW + "FROM listing_task l LEFT JOIN product_content_task t ON t.tenant_id = l.tenant_id "

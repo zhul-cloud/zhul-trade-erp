@@ -76,6 +76,18 @@ public final class ImageCompressor {
         }
     }
 
+    /** 转成 JPG（发品平台不收 WEBP、限制大小）：转正、长边缩到 2048、质量 0.85；解码不了时返回 null */
+    public static byte[] toJpeg(byte[] original, Path workDir) throws IOException {
+        Path tmp = Files.createTempFile(workDir, "img-", ".bin");
+        try {
+            Files.write(tmp, original);
+            BufferedImage img = decode(tmp);
+            return img == null ? null : encodeJpeg(orient(scale(img), jpegOrientation(original)));
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     private static BufferedImage decode(Path src) {
         try (ImageInputStream in = ImageIO.createImageInputStream(src.toFile())) {
             Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);

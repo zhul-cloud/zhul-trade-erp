@@ -120,6 +120,9 @@ public class AttachmentService {
     public static final String CUSTOMER_DOC = "CUSTOMER_DOC";
     /** 聊天截图与导出的聊天文件（openspec chat-upload）；截图保持原尺寸，导出文件由聊天上传接口存入 */
     public static final String CHAT_UPLOAD = "CHAT_UPLOAD";
+    /** 发品：执行人的截图（挂在发品任务上）、店铺模板的公司图片（openspec listing-sheet） */
+    public static final String LISTING = "LISTING";
+    public static final String LISTING_STORE = "LISTING_STORE";
     private static final Set<String> AFTER_SALES_TYPES = Set.of(AFTER_SALES, AFTER_SALES_LOG);
     /** 单据附件：图片、视频、PDF 与 Excel，每单最多 20 个 */
     private static final Set<String> DOCUMENT_TYPES = Set.of(SALES_RETURN, RETURN_RECEIPT, PURCHASE_RETURN, REFUND_REQUEST,
@@ -139,9 +142,10 @@ public class AttachmentService {
             Map.entry(OUTBOUND, 20), Map.entry(LOGISTICS_DOC, 20), Map.entry(PAYMENT_RECEIPT, 20),
             Map.entry(PAYABLE, 20), Map.entry(FX_SETTLEMENT, 20), Map.entry(FX_DIFFERENCE, 20), Map.entry(PART_TIME_SETTLEMENT, 20), Map.entry(PAY_SHEET, 20), Map.entry(OTHER_OUTBOUND, 20),
             Map.entry(COST_ADJUST, 20), Map.entry(FUND_TRANSFER, 20), Map.entry(FUND_RECONCILE, 5),
-            Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20), Map.entry(CHAT_UPLOAD, 20));
+            Map.entry(QUOTATION, 20), Map.entry(PI, 20), Map.entry(CUSTOMER_INQUIRY, 20), Map.entry(CHAT_UPLOAD, 20),
+            Map.entry(LISTING, 20), Map.entry(LISTING_STORE, 30));
     /** 只收图片的归属类型（不传视频） */
-    private static final Set<String> IMAGE_ONLY_TYPES = Set.of(RECEIPT_DEFECT, PACKING, NETWORK, SOURCING_PHOTO);
+    private static final Set<String> IMAGE_ONLY_TYPES = Set.of(RECEIPT_DEFECT, PACKING, NETWORK, SOURCING_PHOTO, LISTING, LISTING_STORE);
     public static final int IMAGE = 1;
     public static final int VIDEO = 2;
     public static final int FILE = 3;
@@ -176,7 +180,8 @@ public class AttachmentService {
             Map.entry(OTHER_OUTBOUND, StorageArea.RECEIPT), Map.entry(COST_ADJUST, StorageArea.FINANCE),
             Map.entry(FUND_TRANSFER, StorageArea.FINANCE), Map.entry(FUND_RECONCILE, StorageArea.FINANCE),
             Map.entry(QUOTATION, StorageArea.SALES), Map.entry(PI, StorageArea.SALES), Map.entry(CUSTOMER_INQUIRY, StorageArea.INQUIRY),
-            Map.entry(CUSTOMER_DOC, StorageArea.SALES), Map.entry(CHAT_UPLOAD, StorageArea.CUSTOMER));
+            Map.entry(CUSTOMER_DOC, StorageArea.SALES), Map.entry(CHAT_UPLOAD, StorageArea.CUSTOMER),
+            Map.entry(LISTING, StorageArea.LISTING), Map.entry(LISTING_STORE, StorageArea.LISTING));
 
     private final BizAttachmentMapper mapper;
     private final BizAttachmentModelMapper tagMapper;

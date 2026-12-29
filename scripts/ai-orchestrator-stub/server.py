@@ -213,6 +213,13 @@ def send_callback(callback_url: str, output=None):
         print(f"[ai-orchestrator-stub] callback FAILED -> {callback_url}: {e}")
 
 
+def listing_output(payload):
+    """发品属性：每个属性取第一个选项，依据取第一条规格"""
+    return {"items": [{"taskId": p["taskId"], "fields": [{"key": f["key"], "options": f["options"][:1], "specIds": [p["specs"][0]["id"]]}
+                                                             for f in p["fields"]]}
+                      for p in (payload.get("input") or {}).get("products") or []]}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         """与真实服务一致：所有接口校验共享令牌"""
@@ -281,6 +288,8 @@ class Handler(BaseHTTPRequestHandler):
                 output = refine_output(payload)
             elif self.path == "/skills/unlinked-model-parse/run":
                 output = unlinked_output(payload)
+            elif self.path == "/skills/listing-attributes/run":
+                output = listing_output(payload)
             threading.Thread(target=send_callback, args=(callback_url, output), daemon=True).start()
 
     def log_message(self, format, *args):

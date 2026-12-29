@@ -150,10 +150,25 @@ export default [
         component: './operations/listings',
       },
       {
+        // 照单发品：执行人按审核后的发品单逐步填写（openspec listing-sheet）
+        path: '/operations/listings/execute/:taskId',
+        hideInMenu: true,
+        access: 'operationsListings',
+        component: './operations/listings/execute/detail',
+      },
+      {
         path: '/operations/listings/:productId',
         hideInMenu: true,
         access: 'operationsListings',
         component: './operations/listings/detail',
+      },
+      {
+        // 发品设置：平台类目与属性、店铺模板、默认包装
+        path: '/operations/listing-settings',
+        name: 'listing-settings',
+        icon: 'sliders',
+        access: 'operationsListingSettings',
+        component: './operations/listing-settings',
       },
       {
         // 收录任务：独立站链接在 Google、Bing、Yandex 的提交与收录
