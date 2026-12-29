@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -37,12 +38,13 @@ public class PayGradeDO {
     private BigDecimal fullAttendance;
     /** 绩效上限（人民币，HALF_UP 两位） */
     private BigDecimal performanceCap;
+    /** 月业绩目标（人民币）；NULL 表示没有目标，绩效默认达标 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal monthlyTarget;
     /** 晋升条件（只作参考） */
     private String promoteNote;
     /** 降级条件（只作参考） */
     private String demoteNote;
-    /** 排序 */
-    private Integer sort;
     /** 状态（0-停用、1-启用） */
     private Integer status;
     private LocalDateTime deletedAt;

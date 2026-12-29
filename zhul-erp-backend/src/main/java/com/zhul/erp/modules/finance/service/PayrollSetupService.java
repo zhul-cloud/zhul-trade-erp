@@ -6,17 +6,20 @@ import com.zhul.erp.common.utils.AesUtils;
 import com.zhul.erp.modules.finance.dto.PayCommissionRuleDTO;
 import com.zhul.erp.modules.finance.dto.PayEmployeeVO;
 import com.zhul.erp.modules.finance.dto.PayGradeDTO;
+import com.zhul.erp.modules.finance.dto.PaySettingDTO;
 import com.zhul.erp.modules.finance.dto.SavePayEmployeeRequest;
 import com.zhul.erp.modules.finance.entity.PayCommissionRuleDO;
 import com.zhul.erp.modules.finance.entity.PayCommissionTierDO;
 import com.zhul.erp.modules.finance.entity.PayEmployeeDO;
 import com.zhul.erp.modules.finance.entity.PayGradeDO;
 import com.zhul.erp.modules.finance.entity.PayPositionDO;
+import com.zhul.erp.modules.finance.entity.PaySettingDO;
 import com.zhul.erp.modules.finance.repository.PayCommissionRuleMapper;
 import com.zhul.erp.modules.finance.repository.PayCommissionTierMapper;
 import com.zhul.erp.modules.finance.repository.PayEmployeeMapper;
 import com.zhul.erp.modules.finance.repository.PayGradeMapper;
 import com.zhul.erp.modules.finance.repository.PayPositionMapper;
+import com.zhul.erp.modules.finance.repository.PaySettingMapper;
 import com.zhul.erp.modules.finance.support.CommissionCalc;
 import com.zhul.erp.modules.finance.support.PayrollCalc;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
@@ -26,6 +29,7 @@ import com.zhul.erp.modules.system.repository.UserBasicMapper;
 import com.zhul.erp.modules.system.service.BusinessUnitService;
 import com.zhul.erp.modules.system.service.LogService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -34,8 +38,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -55,9 +61,13 @@ public class PayrollSetupService {
     static final int BY_GRADE = 1;
     static final int FIXED = 2;
 
+    /** 绩效达标线的初始值（2026-12-29 用户确认） */
+    private static final BigDecimal DEFAULT_PERFORMANCE_LINE = new BigDecimal("0.75");
+
     private final PayGradeMapper gradeMapper;
     private final PayCommissionRuleMapper ruleMapper;
     private final PayCommissionTierMapper tierMapper;
+    private final PaySettingMapper settingMapper;
     private final PayEmployeeMapper employeeMapper;
     private final PayPositionMapper positionMapper;
     private final UserBasicMapper userMapper;
@@ -67,16 +77,75 @@ public class PayrollSetupService {
     private final LogService logService;
     private final InquiryLookups lookups;
 
+    // ---------------------------------------------------------------- 设置
+
+    public PaySettingDTO setting() {
+        PaySettingDTO d = new PaySettingDTO();
+        d.setPerformanceLine(performanceLine());
+        return d;
+    }
+
+    /** 绩效达标线；没有设置过为 75% */
+    BigDecimal performanceLine() {
+        PaySettingDO s = settingRow();
+        return s == null ? DEFAULT_PERFORMANCE_LINE : s.getPerformanceLine();
+    }
+
+    private PaySettingDO settingRow() {
+        return settingMapper.selectOne(new LambdaQueryWrapper<PaySettingDO>().last("LIMIT 1"));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public PaySettingDTO saveSetting(PaySettingDTO req) {
+        PaySettingDO s = settingRow();
+        BigDecimal before = performanceLine();
+        if (s == null) {
+            s = new PaySettingDO();
+            s.setTenantId(PiStore.tenantId());
+            s.setPerformanceLine(req.getPerformanceLine());
+            try {
+                settingMapper.insert(s);
+            } catch (DuplicateKeyException e) {
+                throw new BizException("绩效达标线刚被别人改过，请刷新后重试", e);
+            }
+        } else {
+            s.setPerformanceLine(req.getPerformanceLine());
+            settingMapper.updateById(s);
+        }
+        logService.recordOperateLog(MENU, "修改绩效达标线", Map.of("performanceLine", before), Map.of("performanceLine", s.getPerformanceLine()));
+        return setting();
+    }
+
     // ---------------------------------------------------------------- 职级
+
+    /** 停用的排最后；其余按代码字母分组（管理线 M、专业线 P、其他），组内数字从大到小 */
+    static final Comparator<PayGradeDO> GRADE_ORDER = Comparator
+            .comparing((PayGradeDO g) -> Objects.equals(g.getStatus(), 0))
+            .thenComparing(g -> switch (letters(g)) {
+                case "M" -> 0;
+                case "P" -> 1;
+                default -> 2;
+            })
+            .thenComparing(PayrollSetupService::letters)
+            .thenComparing(PayrollSetupService::level, Comparator.reverseOrder())
+            .thenComparing(PayGradeDO::getCode);
+
+    private static String letters(PayGradeDO g) {
+        return g.getCode().replaceAll("\\d.*", "").toUpperCase(Locale.ROOT);
+    }
+
+    private static BigDecimal level(PayGradeDO g) {
+        String n = g.getCode().replaceAll("\\D+", "");
+        return n.isEmpty() ? BigDecimal.ZERO : new BigDecimal(n);
+    }
 
     public List<PayGradeDTO> grades() {
         Set<Long> used = positionMapper.selectList(new LambdaQueryWrapper<PayPositionDO>()
                         .select(PayPositionDO::getGradeId).isNull(PayPositionDO::getDeletedAt))
                 .stream().map(PayPositionDO::getGradeId).collect(Collectors.toSet());
         return gradeMapper.selectList(new LambdaQueryWrapper<PayGradeDO>()
-                        .isNull(PayGradeDO::getDeletedAt)
-                        .orderByAsc(PayGradeDO::getTrack).orderByAsc(PayGradeDO::getSort).orderByAsc(PayGradeDO::getCode))
-                .stream().map(g -> toDto(g, used.contains(g.getId()))).toList();
+                        .isNull(PayGradeDO::getDeletedAt))
+                .stream().sorted(GRADE_ORDER).map(g -> toDto(g, used.contains(g.getId()))).toList();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -98,9 +167,9 @@ public class PayrollSetupService {
         g.setSecrecyWage(PayrollCalc.money(req.getSecrecyWage()));
         g.setFullAttendance(PayrollCalc.money(req.getFullAttendance()));
         g.setPerformanceCap(PayrollCalc.money(req.getPerformanceCap()));
+        g.setMonthlyTarget(req.getMonthlyTarget());
         g.setPromoteNote(text(req.getPromoteNote()));
         g.setDemoteNote(text(req.getDemoteNote()));
-        g.setSort(req.getSort() == null ? 0 : req.getSort());
         g.setStatus(Objects.equals(req.getStatus(), 0) ? 0 : 1);
         boolean created = g.getId() == null;
         if (created) {
@@ -146,9 +215,9 @@ public class PayrollSetupService {
         d.setSecrecyWage(g.getSecrecyWage());
         d.setFullAttendance(g.getFullAttendance());
         d.setPerformanceCap(g.getPerformanceCap());
+        d.setMonthlyTarget(g.getMonthlyTarget());
         d.setPromoteNote(g.getPromoteNote());
         d.setDemoteNote(g.getDemoteNote());
-        d.setSort(g.getSort());
         d.setStatus(g.getStatus());
         BigDecimal fixed = Stream.of(g.getBaseWage(), g.getManageAllowance(), g.getOvertimeAllowance(),
                 g.getSeniorityAllowance(), g.getSecrecyWage()).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -386,6 +455,7 @@ public class PayrollSetupService {
             p.setSeniorityAllowance(fixed ? null : r.getSeniorityAllowance());
             p.setSecrecyWage(fixed ? null : r.getSecrecyWage());
             p.setFullAttendance(fixed ? null : r.getFullAttendance());
+            p.setMonthlyTarget(fixed ? null : r.getMonthlyTarget());
             p.setCommissionEnabled(Boolean.TRUE.equals(r.getCommissionEnabled()) ? 1 : 0);
             p.setStartMonth(r.getStartMonth());
             p.setEndMonth(r.getEndMonth());
@@ -475,6 +545,7 @@ public class PayrollSetupService {
                 or(p.getOvertimeAllowance(), g.getOvertimeAllowance()), or(p.getSeniorityAllowance(), g.getSeniorityAllowance()),
                 or(p.getSecrecyWage(), g.getSecrecyWage()), or(p.getFullAttendance(), g.getFullAttendance()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
+        v.setMonthlyTarget(p.getMonthlyTarget());
         v.setCommissionEnabled(Objects.equals(p.getCommissionEnabled(), 1));
         v.setStartMonth(p.getStartMonth());
         v.setEndMonth(p.getEndMonth());

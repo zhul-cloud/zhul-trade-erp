@@ -46,6 +46,14 @@ export interface PayLine {
   fullAttendance: number;
   performance: number;
   performanceCap: number;
+  /** 当月业绩、目标、达标线（计算时的快照）；没有系统账号、没有目标时为空 */
+  monthSales?: number;
+  monthTarget?: number;
+  performanceLine?: number;
+  /** 系统判断：0-不达标、1-达标；为空表示还没计算或不计绩效 */
+  performanceSys?: number;
+  /** 绩效奖金手工改过 */
+  performanceManual: number;
   wage: number;
   commissionEnabled: number;
   /** 系统算出的销售额、比例；没有提成计算时为空 */
@@ -150,9 +158,10 @@ export interface PayGrade {
   secrecyWage: number;
   fullAttendance: number;
   performanceCap: number;
+  /** 月业绩目标；空表示没有目标，绩效默认达标 */
+  monthlyTarget?: number;
   promoteNote?: string;
   demoteNote?: string;
-  sort?: number;
   /** 0-停用、1-启用 */
   status?: number;
   fixedWage?: number;
@@ -176,6 +185,8 @@ export interface PayPosition {
   secrecyWage?: number;
   fullAttendance?: number;
   monthlyWage?: number;
+  /** 月业绩目标按人调整；空表示取职级 */
+  monthlyTarget?: number;
   commissionEnabled?: boolean;
   startMonth: string;
   endMonth?: string;
@@ -218,7 +229,7 @@ export type SaveEmployee = Pick<
   positions: PayPosition[];
 };
 
-/** 保存一行工资：sales、margin、rate 为空采用系统值，absence 为空按出勤算 */
+/** 保存一行工资：performance、sales、margin、rate 为空采用系统值，absence 为空按出勤算 */
 export type SaveLine = Pick<
   PayLine,
   | 'fixedWage'
@@ -228,7 +239,6 @@ export type SaveLine = Pick<
   | 'seniorityAllowance'
   | 'secrecyWage'
   | 'fullAttendance'
-  | 'performance'
   | 'otherPay'
   | 'dueDays'
   | 'actualDays'
@@ -240,6 +250,7 @@ export type SaveLine = Pick<
   Partial<
     Pick<
       PayLine,
+      | 'performance'
       | 'sales'
       | 'margin'
       | 'rate'
@@ -273,6 +284,37 @@ export interface CommissionOrder {
   refund: number;
   amount: number;
   settled: boolean;
+}
+
+/** 一个人的季度提成怎么算来的 */
+export interface CommissionDetail {
+  employeeName: string;
+  employmentType: number;
+  salesFrom: number;
+  salesTo?: number;
+  tierRate: number;
+  marginThreshold: number;
+  cut: number;
+  sysSales: number;
+  sysMargin: number;
+  sysRate: number;
+  sales: number;
+  margin: number;
+  rate: number;
+  /** 按采用的销售额、利润点套规则的比例；与 rate 不同说明比例是手工改的 */
+  ruleRate: number;
+  note?: string;
+  commission: number;
+  months: {
+    month: string;
+    sales: number;
+    commission: number;
+    orders: CommissionOrder[];
+  }[];
+  adjustSales?: number;
+  adjustCommission?: number;
+  /** 结薪时没有保存明细，按现在的订单显示 */
+  live: boolean;
 }
 
 export interface PayBody {
@@ -310,8 +352,8 @@ export const payrollApi = {
     send<PaySheet>(SHEET, { businessUnitId, payMonth }),
   saveLine: (id: number, lineId: number, body: SaveLine) =>
     send<PaySheet>(`${SHEET}/${id}/lines/${lineId}`, body, 'PUT'),
-  orders: (id: number, lineId: number) =>
-    get<CommissionOrder[]>(`${SHEET}/${id}/lines/${lineId}/orders`),
+  commission: (id: number, lineId: number) =>
+    get<CommissionDetail>(`${SHEET}/${id}/lines/${lineId}/commission`),
   dueDays: (id: number, dueDays: number) =>
     send<PaySheet>(`${SHEET}/${id}/due-days`, { dueDays }, 'PUT'),
   recalculate: (id: number) => send<PaySheet>(`${SHEET}/${id}/recalculate`),
@@ -352,6 +394,9 @@ export const payrollApi = {
     id
       ? send<PayEmployee>(`${PAY}/employees/${id}`, body, 'PUT')
       : send<PayEmployee>(`${PAY}/employees`, body),
+  setting: () => get<{ performanceLine: number }>(`${PAY}/settings`),
+  saveSetting: (performanceLine: number) =>
+    send(`${PAY}/settings`, { performanceLine }, 'PUT'),
   grades: () => get<PayGrade[]>(`${PAY}/grades`),
   saveGrade: (body: PayGrade) => send<PayGrade>(`${PAY}/grades`, body),
   deleteGrade: (id: number) =>

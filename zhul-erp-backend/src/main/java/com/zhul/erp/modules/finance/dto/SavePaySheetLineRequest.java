@@ -9,7 +9,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 
-/** 修改工资表的一行。金额人民币，空值按 0；sales、margin、rate 为空表示采用系统算出的值，absence 为空表示按出勤计算 */
+/** 修改工资表的一行。金额人民币，空值按 0；performance、sales、margin、rate 为空表示采用系统算出的值，absence 为空表示按出勤计算 */
 @Data
 public class SavePaySheetLineRequest {
     private static final String NEGATIVE = "金额不能为负";

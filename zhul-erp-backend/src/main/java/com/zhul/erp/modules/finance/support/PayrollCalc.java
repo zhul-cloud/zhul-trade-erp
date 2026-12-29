@@ -69,6 +69,13 @@ public final class PayrollCalc {
         }
     }
 
+    /**
+     * 绩效是否达标：当月业绩 ÷ 目标 ≥ 达标线，用未舍入的值比较。没有目标或没有业绩数据（没有系统账号）默认达标。
+     */
+    public static boolean performanceMet(BigDecimal sales, BigDecimal target, BigDecimal line) {
+        return target == null || sales == null || sales.compareTo(target.multiply(line)) >= 0;
+    }
+
     private static boolean halfStep(BigDecimal days) {
         return days.multiply(TWO).stripTrailingZeros().scale() <= 0;
     }

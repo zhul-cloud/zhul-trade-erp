@@ -1,28 +1,26 @@
-import { Link } from '@umijs/max';
-import type { TableColumnsType } from 'antd';
-import { App, Button, Input, InputNumber, Modal, Table } from 'antd';
+import { App, Button, Input, InputNumber, Modal, Switch } from 'antd';
+import dayjs from 'dayjs';
 import { Pencil, Undo2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useDirtyClose } from '@/components/ConfirmDanger';
 import { SectionTitle } from '@/components/DocFields/DocPage';
-import { listEmpty } from '@/components/EmptyState';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
 import Formula from '@/components/Formula';
 import { readBizError } from '@/pages/sales/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
-import { liveRequests } from '@/utils/liveRequests';
+import { CommissionModal } from './CommissionModal';
 import {
   calcLine,
   commissionOf,
   marginText,
   percent,
+  performanceOf,
   quarterOfMonth,
   rateOf,
 } from './calc';
 import {
-  type CommissionOrder,
   PART_TIME,
   PAY_MODE,
   type PayLine,
@@ -51,7 +49,15 @@ type Draft = Partial<{
   [K in keyof SaveLine]: SaveLine[K] | null;
 }>;
 
-/** 从已保存的一行还原：手工改过的提成依据才带出，没改的留空跟随系统 */
+/** 系统判断应发的绩效奖金；还没判断过的为空 */
+const autoPerformance = (l: PayLine) =>
+  l.performanceSys == null
+    ? undefined
+    : l.performanceSys
+      ? Number(l.performanceCap)
+      : 0;
+
+/** 从已保存的一行还原：手工改过的绩效、提成依据才带出，没改的留空跟随系统 */
 const draftOf = (l: PayLine, sheet: PaySheet): Draft => {
   const d: Draft = {};
   for (const [k] of [...WAGES, ...WITHHELD]) d[k] = Number(l[k] ?? 0);
@@ -67,6 +73,7 @@ const draftOf = (l: PayLine, sheet: PaySheet): Draft => {
     otherDeductNote: l.otherDeductNote,
     commissionNote: l.commissionNote,
   });
+  if (!l.performanceManual && autoPerformance(l) != null) d.performance = null;
   if (l.sysSales != null) {
     if (Number(l.sales) !== Number(l.sysSales)) d.sales = Number(l.sales);
     if (Number(l.margin) !== Number(sheet.companyMargin))
@@ -82,100 +89,44 @@ const draftOf = (l: PayLine, sheet: PaySheet): Draft => {
   return d;
 };
 
-/** 计入季度提成的订单 */
-const OrdersModal: React.FC<{
-  open: boolean;
-  sheetId: number;
-  line: PayLine;
-  onClose: () => void;
-}> = ({ open, sheetId, line, onClose }) => {
+/** 系统判断绩效的依据 */
+const PerformanceBasis: React.FC<{ line: PayLine; sheet: PaySheet }> = ({
+  line,
+  sheet,
+}) => {
   const { palette } = useAppTheme();
-  const [rows, setRows] = useState<CommissionOrder[]>();
-  const [error, setError] = useState<string>();
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (!open) return undefined;
-    const { live, cancel } = liveRequests();
-    setRows(undefined);
-    setError(undefined);
-    live(payrollApi.orders(sheetId, line.id))
-      .then(setRows)
-      .catch((e) => setError(readBizError(e).message));
-    return cancel;
-  }, [open, sheetId, line.id, retry]);
-  const money = (v: number) => <span style={num}>{plain(v)}</span>;
-  const columns: TableColumnsType<CommissionOrder> = [
-    {
-      title: '销售订单',
-      key: 'no',
-      render: (_, r) => (
-        <Link
-          className="zhul-link zhul-link-doc"
-          to={`/sales/orders/${r.soId}`}
-        >
-          {r.soNo}
-        </Link>
-      ),
-    },
-    { title: '销售日期', dataIndex: 'salesDate', width: 120 },
-    {
-      title: '收入 CNY',
-      dataIndex: 'revenue',
-      width: 130,
-      align: 'right',
-      render: money,
-    },
-    {
-      title: '售后退款 CNY',
-      dataIndex: 'refund',
-      width: 130,
-      align: 'right',
-      render: money,
-    },
-    {
-      title: '计入 CNY',
-      key: 'amount',
-      width: 140,
-      align: 'right',
-      render: (_, r) => (
-        <div>
-          {money(r.amount)}
-          {!r.settled && (
-            <div style={{ fontSize: 12, color: palette.orange }}>未结算</div>
-          )}
-        </div>
-      ),
-    },
-  ];
-  const loading = !rows && !error;
+  const p = performanceOf(
+    line.monthSales,
+    line.monthTarget,
+    line.performanceLine,
+  );
+  const month = `${Number(sheet.payMonth.slice(5))} 月`;
+  const base: React.CSSProperties = { ...num, whiteSpace: 'normal' };
+  let text: React.ReactNode;
+  if (line.performanceSys == null) text = '还没判断，点「重新计算」后显示依据';
+  else if (line.monthSales == null) text = '没有关联系统账号，默认达标';
+  else if (!p)
+    text = `没有设置目标，默认达标；${month}业绩 ${plain(line.monthSales)}`;
+  else {
+    const standard = percent(line.performanceLine, 0);
+    text = (
+      <>
+        {month}业绩 {plain(line.monthSales)} ÷ 目标 {plain(line.monthTarget)} ={' '}
+        <b style={{ color: palette.ink }}>
+          {percent(Math.floor(p.ratio * 1000) / 1000, 1)}
+        </b>
+        {line.performanceSys
+          ? `，达到 ${standard}`
+          : `，不到 ${standard}，还差 ${plain(p.gap)}`}
+      </>
+    );
+  }
+  const running = sheet.payMonth === dayjs().format('YYYY-MM');
   return (
-    <Modal
-      open={open}
-      width={720}
-      title={`${line.employeeName} 的季度订单`}
-      footer={null}
-      onCancel={onClose}
-    >
-      <Table<CommissionOrder>
-        rowKey="soId"
-        size="middle"
-        loading={loading}
-        columns={columns}
-        dataSource={rows ?? []}
-        pagination={
-          (rows?.length ?? 0) > 10 ? { pageSize: 10, size: 'small' } : false
-        }
-        locale={{
-          emptyText: listEmpty({
-            loading,
-            error,
-            onRetry: () => setRetry((n) => n + 1),
-            compact: true,
-            empty: { title: '本季度没有计入提成的订单' },
-          }),
-        }}
-      />
-    </Modal>
+    <div style={{ ...base, fontSize: 13, color: palette.sub }}>
+      {text}
+      {running && line.monthSales != null && '（本月还没过完）'}
+    </div>
   );
 };
 
@@ -192,14 +143,14 @@ export const LineModal: React.FC<{
   const [manual, setManual] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [showOrders, setShowOrders] = useState(false);
+  const [showCommission, setShowCommission] = useState(false);
   useEffect(() => {
     if (!line) return;
     const init = draftOf(line, sheet);
     setD(init);
     setManual(init.sales != null || init.margin != null || init.rate != null);
     setDirty(false);
-    setShowOrders(false);
+    setShowCommission(false);
   }, [line, sheet]);
   const set = (patch: Draft) => {
     setD((old) => ({ ...old, ...patch }));
@@ -219,8 +170,18 @@ export const LineModal: React.FC<{
   const rate = Number(d.rate ?? auto.rate);
   const commission = hasCommission ? commissionOf(sales, rate) : 0;
   const overridden = d.sales != null || d.margin != null || d.rate != null;
+  const autoBonus = line && autoPerformance(line);
+  const bonus = Number(d.performance ?? autoBonus ?? 0);
+  const cap = Number(line?.performanceCap ?? 0);
+  const saved = line && draftOf(line, sheet);
+  const unsaved =
+    !!saved &&
+    (['sales', 'margin', 'rate'] as const).some(
+      (k) => (d[k] ?? null) !== (saved[k] ?? null),
+    );
   const r = calcLine({
     ...(d as object),
+    performance: bonus,
     payMode: line?.payMode ?? PAY_MODE.GRADE,
     commission,
   });
@@ -230,8 +191,8 @@ export const LineModal: React.FC<{
     {
       performance:
         line?.payMode === PAY_MODE.GRADE &&
-        Number(d.performance ?? 0) > Number(line.performanceCap) &&
-        `不能超过上限 ${plain(line.performanceCap)}`,
+        bonus > cap &&
+        `不能超过上限 ${plain(cap)}`,
       commissionNote:
         overridden && !d.commissionNote?.trim() && '请写明修改原因',
       otherPayNote:
@@ -267,13 +228,18 @@ export const LineModal: React.FC<{
     }
   };
 
+  /** 与系统判断一致时留空，以后重新计算继续跟随系统 */
+  const setBonus = (v: number) =>
+    set({ performance: v === autoBonus ? null : v });
   const money = (
     key: (typeof WAGES)[number][0] | 'fixedWage',
     name: string,
   ) => (
     <Money
-      value={d[key]}
-      onChange={(v) => set({ [key]: v })}
+      value={key === 'performance' ? bonus : d[key]}
+      onChange={(v) =>
+        key === 'performance' ? setBonus(v ?? 0) : set({ [key]: v })
+      }
       aria-label={name}
       status={key === 'performance' ? errs.status('performance') : undefined}
     />
@@ -386,6 +352,43 @@ export const LineModal: React.FC<{
               {total}
             </div>
           )}
+          {line.payMode === PAY_MODE.GRADE && cap > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                marginTop: 12,
+                padding: '12px 16px',
+                borderRadius: 8,
+                background: palette.inset,
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: palette.ink }}>
+                  绩效达标
+                </div>
+                <PerformanceBasis line={line} sheet={sheet} />
+                {autoBonus != null && bonus !== autoBonus && (
+                  <div style={{ fontSize: 13, color: palette.sub }}>
+                    已手工修改，重新计算时保留{' '}
+                    <button
+                      type="button"
+                      className="zhul-link"
+                      onClick={() => set({ performance: null })}
+                    >
+                      恢复系统判断
+                    </button>
+                  </div>
+                )}
+              </div>
+              <Switch
+                checked={bonus > 0}
+                onChange={(on) => setBonus(on ? cap : 0)}
+                aria-label="绩效达标"
+              />
+            </div>
+          )}
         </div>
 
         {hasCommission && (
@@ -439,15 +442,15 @@ export const LineModal: React.FC<{
                     : auto.low
                       ? ''
                       : `，达到 ${percent(sheet.commissionRule.marginThreshold, 0)}，不减`)}{' '}
-                {line.orderCount > 0 && (
+                {
                   <button
                     type="button"
                     className="zhul-link"
-                    onClick={() => setShowOrders(true)}
+                    onClick={() => setShowCommission(true)}
                   >
-                    看 {line.orderCount} 张订单
+                    查看提成详情
                   </button>
-                )}
+                }
               </div>
               {manual && (
                 <div style={{ ...grid(3), marginTop: 12 }}>
@@ -605,11 +608,11 @@ export const LineModal: React.FC<{
           </div>
         </div>
       </div>
-      <OrdersModal
-        open={showOrders}
-        sheetId={sheet.id}
-        line={line}
-        onClose={() => setShowOrders(false)}
+      <CommissionModal
+        sheet={sheet}
+        line={showCommission ? line : undefined}
+        unsaved={unsaved}
+        onClose={() => setShowCommission(false)}
       />
     </Modal>
   );

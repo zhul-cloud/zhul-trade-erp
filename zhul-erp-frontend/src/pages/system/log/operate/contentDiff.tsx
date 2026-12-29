@@ -78,6 +78,7 @@ export const FIELD_LABEL: Record<string, string> = {
   positions: '岗位数',
   grade: '职级',
   startQuarter: '生效季度',
+  performanceLine: '绩效达标线',
   // 资金账户、转账、对账（openspec fund-accounts）
   account: '账户',
   enabled: '启用',

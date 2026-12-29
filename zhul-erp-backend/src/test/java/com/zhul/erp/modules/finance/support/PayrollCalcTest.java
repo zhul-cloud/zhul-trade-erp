@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** spec finance/payroll「工资计算」；数字均为虚构 */
 class PayrollCalcTest {
@@ -70,5 +72,19 @@ class PayrollCalcTest {
         rejects("实际出勤不能大于应到天数", "22", "22.5");
         rejects("天数最小单位为 0.5 天", "22.3", "20");
         rejects("天数最小单位为 0.5 天", "22", "20.2");
+    }
+
+    /** 达标：当月业绩 ÷ 目标 ≥ 达标线，用未舍入的值；没有目标、没有系统账号默认达标 */
+    @Test
+    void performanceMet() {
+        BigDecimal target = new BigDecimal("120000");
+        BigDecimal line = new BigDecimal("0.75");
+        assertTrue(PayrollCalc.performanceMet(new BigDecimal("90000.00"), target, line));
+        assertFalse(PayrollCalc.performanceMet(new BigDecimal("89999.99"), target, line));
+        assertFalse(PayrollCalc.performanceMet(BigDecimal.ZERO, target, line));
+        assertFalse(PayrollCalc.performanceMet(new BigDecimal("-1"), target, line));
+        assertTrue(PayrollCalc.performanceMet(new BigDecimal("9999999999999999.99"), target, line));
+        assertTrue(PayrollCalc.performanceMet(BigDecimal.ZERO, null, line));
+        assertTrue(PayrollCalc.performanceMet(null, target, line));
     }
 }

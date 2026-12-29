@@ -53,6 +53,20 @@ public class PaySheetLineDO {
     private BigDecimal performance;
     /** 绩效上限（快照，只用于提示）（人民币，HALF_UP 两位） */
     private BigDecimal performanceCap;
+    /** 当月业绩（人民币，HALF_UP 两位）；NULL 表示没有系统账号或不计绩效 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal monthSales;
+    /** 计算时的月业绩目标（人民币）；NULL 表示没有目标 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal monthTarget;
+    /** 计算时的绩效达标线（小数） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal performanceLine;
+    /** 系统判断绩效是否达标（0-否、1-是）；NULL 表示还没计算或不计绩效 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer performanceSys;
+    /** 绩效奖金是否手工改过（0-否、1-是）；手工改过的重新计算时保留 */
+    private Integer performanceManual;
     /** 工资合计（人民币，HALF_UP 两位） */
     private BigDecimal wage;
     /** 参与提成（0-否、1-是，快照） */

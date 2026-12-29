@@ -423,6 +423,24 @@ export const EmployeeModal: React.FC<{
                       )}
                       {errs.error(`${r.key}-end`)}
                     </div>
+                    {r.payMode === PAY_MODE.GRADE && (
+                      <div>
+                        <FieldLabel>月业绩目标 CNY</FieldLabel>
+                        <Money
+                          min={0.01}
+                          value={r.monthlyTarget}
+                          placeholder={
+                            grade?.monthlyTarget
+                              ? `按职级 ${plain(grade.monthlyTarget)}`
+                              : '不填默认达标'
+                          }
+                          onChange={(v) =>
+                            setRow(r.key, { monthlyTarget: v ?? undefined })
+                          }
+                          aria-label={`${label}的月业绩目标`}
+                        />
+                      </div>
+                    )}
                   </div>
                   {r.payMode === PAY_MODE.GRADE && (
                     <FoldSection

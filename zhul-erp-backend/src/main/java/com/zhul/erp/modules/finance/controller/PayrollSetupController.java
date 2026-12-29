@@ -4,6 +4,7 @@ import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.finance.dto.PayCommissionRuleDTO;
 import com.zhul.erp.modules.finance.dto.PayEmployeeVO;
 import com.zhul.erp.modules.finance.dto.PayGradeDTO;
+import com.zhul.erp.modules.finance.dto.PaySettingDTO;
 import com.zhul.erp.modules.finance.dto.SavePayEmployeeRequest;
 import com.zhul.erp.modules.finance.service.PayrollSetupService;
 import jakarta.validation.Valid;
@@ -32,6 +33,18 @@ public class PayrollSetupController {
     private static final String RULE = MENU + " and @perm.has('finance:payroll:rule')";
 
     private final PayrollSetupService service;
+
+    @GetMapping("/settings")
+    @PreAuthorize(MENU)
+    public Result<PaySettingDTO> setting() {
+        return Result.ok(service.setting());
+    }
+
+    @PutMapping("/settings")
+    @PreAuthorize(RULE)
+    public Result<PaySettingDTO> saveSetting(@Valid @RequestBody PaySettingDTO req) {
+        return Result.ok(service.saveSetting(req));
+    }
 
     @GetMapping("/grades")
     @PreAuthorize(MENU)

@@ -33,6 +33,34 @@ class PayrollSetupContractTest extends PayrollContractSupport {
         assertEquals(1, ok(call(get(PAY + "/grades"), admin)).size());
     }
 
+    /** 按代码字母分组、组内从高到低，与通道无关；停用的排最后 */
+    @Test
+    void gradesFromHighToLow() throws Exception {
+        for (String code : List.of("P0", "P1", "T1", "M3", "P10", "M6", "M5")) {
+            Map<String, Object> g = grade(code, "0", "0", "0", "0", "0");
+            g.put("track", "M3".equals(code) ? 2 : 1);
+            g.put("status", "P10".equals(code) ? 0 : 1);
+            ok(call(json(post(PAY + "/grades"), write(g)), admin));
+        }
+        List<String> codes = new java.util.ArrayList<>();
+        ok(call(get(PAY + "/grades"), admin)).forEach(g -> codes.add(g.path("code").asText()));
+        assertEquals(List.of("M6", "M5", "M3", "P1", "P0", "T1", "P10"), codes);
+    }
+
+    @Test
+    void performanceLine() throws Exception {
+        assertEquals(0, new java.math.BigDecimal("0.75").compareTo(ok(call(get(PAY + "/settings"), admin)).path("performanceLine").decimalValue()));
+        assertTrue(fails(call(json(put(PAY + "/settings"), write(Map.of("performanceLine", "0"))), admin)).contains("大于 0"));
+        assertTrue(fails(call(json(put(PAY + "/settings"), write(Map.of("performanceLine", "1.01"))), admin)).contains("100%"));
+        for (String v : List.of("1", "0.8")) {
+            assertEquals(0, new java.math.BigDecimal(v).compareTo(ok(call(json(put(PAY + "/settings"),
+                    write(Map.of("performanceLine", v))), admin)).path("performanceLine").decimalValue()));
+        }
+        String partner = partnerOfB();
+        jdbc.update("delete from role_resource where role_code = ? and resource_id = 110276", PARTNER_ROLE);
+        assertEquals(403, perform(json(put(PAY + "/settings"), write(Map.of("performanceLine", "0.5"))), partner).getStatus());
+    }
+
     @Test
     void commissionRuleVersions() throws Exception {
         assertTrue(fails(saveRule("2026Q4", tier("0", "500000", "0"), tier("800000", null, "0.02"))).contains("50 万至 80 万"));
