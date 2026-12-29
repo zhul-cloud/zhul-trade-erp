@@ -71,6 +71,12 @@ public class PaySheetVO {
         private BigDecimal fullAttendance;
         private BigDecimal performance;
         private BigDecimal performanceCap;
+        private BigDecimal monthSales;
+        private BigDecimal monthTarget;
+        private BigDecimal performanceLine;
+        /** 系统判断：0-不达标、1-达标；为空表示还没计算或不计绩效 */
+        private Integer performanceSys;
+        private Integer performanceManual;
         private BigDecimal wage;
         private Integer commissionEnabled;
         private BigDecimal sysSales;

@@ -66,6 +66,23 @@ export const calcLine = (i: CalcInput) => {
   };
 };
 
+/** 绩效判断的依据：达标率、离达标线还差多少；没有业绩或目标时为空 */
+export const performanceOf = (
+  sales?: number | null,
+  target?: number | null,
+  line?: number | null,
+) => {
+  if (sales == null || target == null || line == null) return undefined;
+  // 目标以分、达标线以百万分之一计，相乘后再取整到分，避免小数尾差
+  const need = Math.ceil(
+    (cents(target) * Math.round(Number(line) * 1e6)) / 1_000_000,
+  );
+  return {
+    ratio: Number(sales) / Number(target),
+    gap: yuan(Math.max(need - cents(sales), 0)),
+  };
+};
+
 /** 按销售额、利润点套提成规则：档位比例、下调、采用的比例 */
 export const rateOf = (
   sales: number,

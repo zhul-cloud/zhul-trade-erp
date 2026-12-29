@@ -7,6 +7,7 @@ import com.zhul.erp.modules.finance.dto.PayCommissionOrderVO;
 import com.zhul.erp.modules.finance.entity.PaySheetDO;
 import com.zhul.erp.modules.finance.repository.PaySheetMapper;
 import com.zhul.erp.modules.finance.support.CommissionCalc;
+import com.zhul.erp.modules.finance.support.PayrollCalc;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
@@ -20,7 +21,7 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 
-/** 季度提成的两个依据：公司利润点、业务员季度销售额（spec finance/sales-commission「季度提成计算」）。只读 */
+/** 提成与绩效的依据：公司利润点、业务员季度销售额和当月业绩（spec finance/sales-commission「季度提成计算」）。只读 */
 @Service
 @RequiredArgsConstructor
 public class PayrollCommissionService {
@@ -63,8 +64,22 @@ public class PayrollCommissionService {
         return CommissionCalc.margin(net, revenue).setScale(MARGIN_SCALE, RoundingMode.HALF_UP);
     }
 
-    /** 业务员本季度计提成的订单：有效、非补发、销售日期在本季度、归属该事业部（公共为不属于任何事业部的） */
-    List<PayCommissionOrderVO> orders(Long userId, Integer unitId, YearMonth end) {
+    /** 季度计提成的订单 */
+    List<PayCommissionOrderVO> quarterOrders(Long userId, Integer unitId, YearMonth end) {
+        return orders(userId, unitId, end.minusMonths(2), end);
+    }
+
+    /** 当月业绩，口径同季度销售额；没有系统账号为 null */
+    BigDecimal monthSales(Long userId, Integer unitId, YearMonth month) {
+        return userId == null ? null : sum(orders(userId, unitId, month, month));
+    }
+
+    static BigDecimal sum(List<PayCommissionOrderVO> orders) {
+        return PayrollCalc.money(orders.stream().map(PayCommissionOrderVO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    /** 业务员的订单：有效、非补发、销售日期在这几个月、归属该事业部（公共为不属于任何事业部的） */
+    private List<PayCommissionOrderVO> orders(Long userId, Integer unitId, YearMonth from, YearMonth to) {
         List<SalesOrderDO> list = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
                 .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                 .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
@@ -73,8 +88,8 @@ public class PayrollCommissionService {
                 .eq(SalesOrderDO::getOwnerId, userId)
                 .eq(unitId != null, SalesOrderDO::getBusinessUnitId, unitId)
                 .isNull(unitId == null, SalesOrderDO::getBusinessUnitId)
-                .ge(SalesOrderDO::getSalesDate, end.minusMonths(2).atDay(1))
-                .le(SalesOrderDO::getSalesDate, end.atEndOfMonth())
+                .ge(SalesOrderDO::getSalesDate, from.atDay(1))
+                .le(SalesOrderDO::getSalesDate, to.atEndOfMonth())
                 .orderByAsc(SalesOrderDO::getSalesDate).orderByAsc(SalesOrderDO::getId));
         Map<Long, OrderCostVO> costs = orderCosts.of(list);
         return list.stream().filter(o -> costs.get(o.getId()) != null).map(o -> {

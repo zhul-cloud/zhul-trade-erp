@@ -83,6 +83,10 @@ public class SavePayEmployeeRequest {
         @DecimalMin(value = "0", message = "金额不能为负")
         @Digits(integer = 16, fraction = 2, message = "金额最多两位小数")
         private BigDecimal fullAttendance;
+        /** 月业绩目标按人调整，为空取职级 */
+        @DecimalMin(value = "0", inclusive = false, message = "月业绩目标须大于 0")
+        @Digits(integer = 16, fraction = 2, message = "金额最多两位小数")
+        private BigDecimal monthlyTarget;
         private Boolean commissionEnabled;
         @NotNull(message = "请选择开始月份")
         @Pattern(regexp = "\\d{4}-(0[1-9]|1[0-2])", message = "开始月份格式不正确")

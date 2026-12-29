@@ -3,7 +3,6 @@ import {
   App,
   Button,
   Input,
-  InputNumber,
   Modal,
   Select,
   Skeleton,
@@ -69,7 +68,7 @@ const GradeModal: React.FC<{
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setD(grade ?? { track: 1, status: 1, sort: 0 });
+    setD(grade ?? { track: 1, status: 1 });
     setDirty(false);
   }, [open, grade]);
   const set = (patch: Partial<PayGrade>) => {
@@ -91,7 +90,6 @@ const GradeModal: React.FC<{
       await payrollApi.saveGrade({
         ...(d as PayGrade),
         ...Object.fromEntries(GRADE_MONEY.map(([k]) => [k, Number(d[k] ?? 0)])),
-        sort: d.sort ?? 0,
       });
       message.success('已保存，只影响之后新建的工资表');
       onDone();
@@ -161,15 +159,13 @@ const GradeModal: React.FC<{
             />
           </div>
           <div>
-            <FieldLabel>排序</FieldLabel>
-            <InputNumber
-              style={{ width: '100%' }}
-              min={0}
-              max={9999}
-              precision={0}
-              value={d.sort}
-              onChange={(v) => set({ sort: v ?? 0 })}
-              aria-label="排序"
+            <FieldLabel>月业绩目标 CNY</FieldLabel>
+            <Money
+              value={d.monthlyTarget}
+              min={0.01}
+              placeholder="不填默认达标"
+              onChange={(v) => set({ monthlyTarget: v ?? undefined })}
+              aria-label="月业绩目标"
             />
           </div>
           {GRADE_MONEY.map(([k, label]) => (
@@ -197,6 +193,58 @@ const GradeModal: React.FC<{
           {note('demoteNote', '降级条件')}
         </div>
       </div>
+    </Modal>
+  );
+};
+
+/** 绩效达标线 */
+const LineSettingModal: React.FC<{
+  open: boolean;
+  value?: number;
+  onClose: () => void;
+  onDone: () => void;
+}> = ({ open, value, onClose, onDone }) => {
+  const { message } = App.useApp();
+  const [v, setV] = useState<number | null>();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) setV(value);
+  }, [open, value]);
+  const errs = useFieldErrors(
+    { line: !v && '请填写大于 0、不超过 100% 的比例' },
+    open,
+  );
+  const save = async () => {
+    if (!errs.validate() || !v) return;
+    setBusy(true);
+    try {
+      await payrollApi.saveSetting(v);
+      message.success('已保存，草稿工资表重新计算后生效');
+      onDone();
+    } catch (e) {
+      message.error(readBizError(e).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      width={400}
+      title="修改绩效达标线"
+      okText="保存"
+      confirmLoading={busy}
+      onOk={save}
+      onCancel={onClose}
+    >
+      <FieldLabel required>当月业绩达到目标的</FieldLabel>
+      <PercentInput
+        value={v}
+        status={errs.status('line')}
+        onChange={setV}
+        aria-label="绩效达标线"
+      />
+      {errs.error('line')}
     </Modal>
   );
 };
@@ -488,7 +536,7 @@ const RuleView: React.FC<{ rule: CommissionRule }> = ({ rule }) => {
         rowKey="salesFrom"
         size="middle"
         columns={columns}
-        dataSource={rule.tiers}
+        dataSource={[...rule.tiers].reverse()}
         pagination={false}
       />
       <div
@@ -520,6 +568,8 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
   const confirm = useConfirmDanger();
   const [grades, setGrades] = useState<PayGrade[]>();
   const [rules, setRules] = useState<CommissionRule[]>();
+  const [line, setLine] = useState<number>();
+  const [editingLine, setEditingLine] = useState(false);
   const [error, setError] = useState<string>();
   const [grade, setGrade] = useState<{ value?: PayGrade }>();
   const [editingRule, setEditingRule] = useState(false);
@@ -527,10 +577,12 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
   const load = useCallback(async () => {
     setError(undefined);
     try {
-      const [g, r] = await Promise.all([
+      const [g, r, setting] = await Promise.all([
         payrollApi.grades(),
         payrollApi.rules(),
+        payrollApi.setting(),
       ]);
+      setLine(Number(setting.performanceLine));
       setGrades(g);
       setRules(r);
     } catch (e) {
@@ -541,7 +593,7 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
     load();
   }, [load]);
   useOnReactivate(() => {
-    if (!grade && !editingRule) load();
+    if (!grade && !editingRule && !editingLine) load();
   });
   if (error) return <ErrorHint message={error} onRetry={load} />;
   if (!grades || !rules) return <Skeleton active paragraph={{ rows: 8 }} />;
@@ -562,7 +614,7 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
     {
       title: '职级 · 职务',
       key: 'code',
-      width: 150,
+      width: 130,
       fixed: 'left',
       render: (_, g) => (
         <TwoLine
@@ -629,6 +681,14 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
       width: 100,
       align: 'right',
       render: money(true),
+    },
+    {
+      title: '月业绩目标',
+      dataIndex: 'monthlyTarget',
+      width: 110,
+      align: 'right',
+      render: (v?: number) =>
+        v == null ? <span style={{ color: palette.mute }}>—</span> : money()(v),
     },
     {
       title: '操作',
@@ -698,7 +758,8 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
             )
           }
         >
-          职级标准 CNY {hint('修改后只影响新建的工资表')}
+          职级标准 CNY{' '}
+          {hint('工资标准只影响新建的工资表，业绩目标在草稿重新计算后生效')}
         </SectionTitle>
         <Table<PayGrade>
           rowKey="id"
@@ -714,6 +775,34 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
             }),
           }}
         />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            marginTop: 12,
+            padding: '8px 16px',
+            borderRadius: 8,
+            background: palette.inset,
+          }}
+        >
+          <b style={{ color: palette.ink, whiteSpace: 'nowrap' }}>
+            绩效达标线 {percent(line, 0)}
+          </b>
+          <span style={{ flex: 1, fontSize: 13, color: palette.sub }}>
+            当月业绩达到目标的 {percent(line, 0)}{' '}
+            就发满绩效；没有设目标的默认达标
+          </span>
+          {canEdit && (
+            <Button
+              size="small"
+              icon={<Pencil size={14} />}
+              onClick={() => setEditingLine(true)}
+            >
+              修改
+            </Button>
+          )}
+        </div>
       </Card>
       <Card style={{ padding: 16, marginBottom: 16 }}>
         <SectionTitle
@@ -758,6 +847,15 @@ export const RulesTab: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
         onClose={() => setGrade(undefined)}
         onDone={() => {
           setGrade(undefined);
+          load();
+        }}
+      />
+      <LineSettingModal
+        open={editingLine}
+        value={line}
+        onClose={() => setEditingLine(false)}
+        onDone={() => {
+          setEditingLine(false);
           load();
         }}
       />

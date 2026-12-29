@@ -21,7 +21,7 @@ abstract class PayrollContractSupport extends SalesContractSupport {
     protected static final String ACCOUNT = "6200000000001234";
     protected static final long PARTNER = 99000043L;
     protected static final String PARTNER_ROLE = "IT_PAY_PTNR";
-    private static final String[] TABLES = {"pay_sheet_line", "pay_sheet", "pay_position", "pay_employee", "pay_commission_tier",
+    private static final String[] TABLES = {"pay_sheet_order", "pay_setting", "pay_sheet_line", "pay_sheet", "pay_position", "pay_employee", "pay_commission_tier",
             "pay_commission_rule", "pay_grade"};
 
     protected int unitA;
@@ -86,9 +86,9 @@ abstract class PayrollContractSupport extends SalesContractSupport {
         return m;
     }
 
-    /** 建一个职级（月工资 4,200：基本 3000、加班 600、保密 400、全勤 200，绩效上限 800） */
+    /** 建一个职级（月工资 4,200：基本 3000、加班 600、保密 400、全勤 200，没有绩效） */
     protected long gradeId(String code) throws Exception {
-        return ok(call(json(post(PAY + "/grades"), write(grade(code, "3000", "600", "400", "200", "800"))), admin)).path("id").asLong();
+        return ok(call(json(post(PAY + "/grades"), write(grade(code, "3000", "600", "400", "200", "0"))), admin)).path("id").asLong();
     }
 
     protected static Map<String, Object> position(Integer unit, long gradeId, int mode, String fixed) {

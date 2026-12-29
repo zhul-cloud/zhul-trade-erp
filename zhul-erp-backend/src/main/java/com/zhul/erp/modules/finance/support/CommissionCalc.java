@@ -5,6 +5,7 @@ import com.zhul.erp.common.exception.BizException;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -32,19 +33,45 @@ public final class CommissionCalc {
     }
 
     public static Out of(BigDecimal sales, BigDecimal margin, boolean partTime, Rule rule) {
-        BigDecimal base = base(sales);
-        Tier tier = rule.tiers().stream()
-                .filter(t -> base.compareTo(t.from()) >= 0 && (t.to() == null || base.compareTo(t.to()) < 0))
-                .findFirst().orElseThrow(() -> new BizException("季度销售额没有对应的提成档位"));
+        Tier tier = tierOf(sales, rule);
         BigDecimal tierRate = partTime ? tier.partRate() : tier.fullRate();
         BigDecimal cut = margin.compareTo(rule.threshold()) < 0 ? (partTime ? rule.partCut() : rule.fullCut()) : BigDecimal.ZERO;
         BigDecimal rate = tierRate.subtract(cut).max(BigDecimal.ZERO);
         return new Out(tierRate, cut, rate, commission(sales, rate));
     }
 
+    /** 销售额所在的档位；负数按 0 */
+    public static Tier tierOf(BigDecimal sales, Rule rule) {
+        BigDecimal base = base(sales);
+        return rule.tiers().stream()
+                .filter(t -> base.compareTo(t.from()) >= 0 && (t.to() == null || base.compareTo(t.to()) < 0))
+                .findFirst().orElseThrow(() -> new BizException("季度销售额没有对应的提成档位"));
+    }
+
     /** 提成 = 季度销售额 × 比例；销售额为负按 0 */
     public static BigDecimal commission(BigDecimal sales, BigDecimal rate) {
         return base(sales).multiply(rate).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 季度提成拆到各月：当月销售额 × 比例，HALF_UP 两位。各月销售额之和等于季度销售额时，最后一个月取余数，
+     * 相加正好等于季度提成；不等（手工改过销售额）时各月按自己的算，差额由调用方单列。季度提成为 0 时各月都是 0。
+     */
+    public static List<BigDecimal> split(List<BigDecimal> monthSales, BigDecimal sales, BigDecimal rate, BigDecimal commission) {
+        boolean whole = monthSales.stream().reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(sales) == 0;
+        List<BigDecimal> out = new ArrayList<>(monthSales.size());
+        BigDecimal used = BigDecimal.ZERO;
+        for (int i = 0; i < monthSales.size(); i++) {
+            BigDecimal v = monthSales.get(i).multiply(rate).setScale(2, RoundingMode.HALF_UP);
+            if (commission.signum() == 0) {
+                v = BigDecimal.ZERO.setScale(2);
+            } else if (whole && i == monthSales.size() - 1) {
+                v = commission.subtract(used);
+            }
+            used = used.add(v);
+            out.add(v);
+        }
+        return out;
     }
 
     /** 利润点 = 净利 ÷ 销售收入，不舍入；没有收入按 0 */

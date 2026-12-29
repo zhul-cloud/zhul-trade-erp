@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -85,5 +86,30 @@ class CommissionCalcTest {
     void noMatchingTier() {
         CommissionCalc.Rule broken = new CommissionCalc.Rule(d("0.2"), d("0"), d("0"), List.of(tier("0", "10", "0", "0")));
         assertThrows(BizException.class, () -> CommissionCalc.of(d("10"), d("0.3"), false, broken));
+    }
+
+    private static List<BigDecimal> split(String sales, String rate, String... months) {
+        BigDecimal s = new BigDecimal(sales);
+        BigDecimal r = new BigDecimal(rate);
+        return CommissionCalc.split(Stream.of(months).map(BigDecimal::new).toList(), s, r, CommissionCalc.commission(s, r));
+    }
+
+    private static List<BigDecimal> decimals(String... v) {
+        return Stream.of(v).map(BigDecimal::new).toList();
+    }
+
+    /** 拆到各月：相加等于季度提成，舍入差落在最后一个月 */
+    @Test
+    void splitByMonth() {
+        assertEquals(decimals("540.00", "612.00", "648.00"), split("300000", "0.006", "90000", "102000", "108000"));
+        // 每月 33.335 各进位到 33.34，最后一个月取余数
+        assertEquals(decimals("33.34", "33.34", "33.33"), split("10000.50", "0.01", "3333.50", "3333.50", "3333.50"));
+        // 某月退款多于收入为负
+        assertEquals(decimals("-10.00", "0.00", "40.00"), split("3000", "0.01", "-1000", "0", "4000"));
+        // 季度提成为 0：比例为 0、销售额为负
+        assertEquals(decimals("0.00", "0.00", "0.00"), split("3000", "0", "1000", "1000", "1000"));
+        assertEquals(decimals("0.00", "0.00", "0.00"), split("-500", "0.01", "-1000", "0", "500"));
+        // 手工改过季度销售额：各月按自己的算，差额另列
+        assertEquals(decimals("10.00", "10.00", "10.00"), split("5000", "0.01", "1000", "1000", "1000"));
     }
 }
