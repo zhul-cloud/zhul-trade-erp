@@ -103,6 +103,7 @@ public class ItemPriceHistory {
                 .stream().map(SalesOrderItemDO::getId).toList();
         List<PurchaseOrderItemDO> poItems = soItems.isEmpty() ? List.of() : poItemMapper.selectList(new LambdaQueryWrapper<PurchaseOrderItemDO>()
                 .in(PurchaseOrderItemDO::getSoItemId, soItems)
+                .gt(PurchaseOrderItemDO::getQuantity, 0)
                 .isNull(PurchaseOrderItemDO::getDeletedAt));
         if (poItems.isEmpty()) {
             return List.of();

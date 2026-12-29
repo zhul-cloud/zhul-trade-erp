@@ -286,7 +286,7 @@ export const OrdersPanel: React.FC<{
 
 // ---------------------------------------------------------------- 发货
 
-/** 发货（列照发货跟踪列表，去掉采购对象；型号 · 数量、采购员默认显示）：170 + 110 + 110 + 140 + 200 + 160 + 110 = 1000 */
+/** 发货（列照发货跟踪列表，去掉采购对象；型号 · 数量、采购员默认显示）：170 + 110 + 120 + 140 + 200 + 160 + 110 = 1010 */
 export const ShipmentsPanel: React.FC<{
   supplierId: number;
   summary?: SupplierDealings;
@@ -328,7 +328,7 @@ export const ShipmentsPanel: React.FC<{
     {
       title: '预计到货',
       dataIndex: 'expectedArrivalDate',
-      width: 110,
+      width: 120,
       render: (v: string | undefined, r) => (
         <ArrivalCell date={v} overdue={r.arrivalOverdue} />
       ),

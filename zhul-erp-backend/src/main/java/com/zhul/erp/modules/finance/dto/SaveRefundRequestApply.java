@@ -31,6 +31,20 @@ public class SaveRefundRequestApply {
     @jakarta.validation.Valid
     private java.util.List<Line> lines;
 
+    /** 不再发货的型号（选填）：财务执行退款时在同一事务内取消这些数量；与 lines 二选一 */
+    @jakarta.validation.Valid
+    private java.util.List<CancelItem> cancelItems;
+    /** 原因是少发或取消部分型号、又有没发货的型号时，不选型号须明确「只退钱，型号照常发货」 */
+    private Boolean keepItems;
+
+    @Data
+    public static class CancelItem {
+        @NotNull(message = "请选择型号")
+        private Long itemId;
+        @NotNull(message = "请填写取消数量")
+        private Integer quantity;
+    }
+
     @Data
     public static class Line {
         @NotBlank(message = "请填写退款项目")

@@ -17,7 +17,10 @@ jest.mock('@umijs/max', () => ({
 jest.mock('./service', () => ({
   ...jest.requireActual('./service'),
   refundApi: { refundable: jest.fn(), create: jest.fn() },
-  refundRequestApi: { execute: jest.fn() },
+  refundRequestApi: {
+    execute: jest.fn(),
+    detail: jest.fn(() => Promise.resolve({ items: [] })),
+  },
   afterSalesOptions: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('@/utils/dict', () => ({
@@ -252,4 +255,76 @@ it('申请银行汇款之后又登记了平台收款：执行时改为原路退�
   render(view(request(3, 303, 'USD'), true));
   const back = await screen.findByRole('button', { name: /原路退回平台/ });
   await waitFor(() => expect(back.getAttribute('aria-pressed')).toBe('true'));
+});
+
+/** openspec feedback-1229：列表执行入口没有明细，打开时取；写明会一起取消的型号 */
+it('执行带型号的申请时写明会取消哪些型号', async () => {
+  refundable.mockResolvedValue(info(303, 'SO-C', 'USD', 7.1));
+  (refundRequestApi.detail as jest.Mock).mockResolvedValueOnce({
+    items: [
+      { id: 1, lineType: 3, itemName: 'A-1', quantity: 2, amount: 9 },
+      { id: 2, lineType: 2, itemName: '补偿', amount: 1 },
+    ],
+  });
+  render(view(request(3, 303, 'USD'), true));
+  expect(await screen.findByText('A-1 × 2')).toBeTruthy();
+  expect(screen.getByText(/执行后订单会同时取消/)).toBeTruthy();
+});
+
+it('型号已取消过（退款单作废后重新执行）：写明这次只退款，按后端给的上限', async () => {
+  refundable.mockResolvedValue({
+    ...info(304, 'SO4', 'USD', 7),
+    refundable: 5,
+  });
+  (refundRequestApi.detail as jest.Mock).mockResolvedValueOnce({
+    amount: 10,
+    itemsCancelled: true,
+    maxAmount: 10,
+    items: [{ id: 1, lineType: 3, itemName: 'A-1', quantity: 2, amount: 10 }],
+  });
+  render(view(request(4, 304, 'USD'), true));
+  expect(await screen.findByText(/这次只退款/)).toBeTruthy();
+  expect(screen.queryByText(/执行后订单会同时取消/)).toBeNull();
+  expect(screen.getByText('USD 10.00', { selector: 'b' })).toBeTruthy();
+  expect(screen.getByLabelText('退款金额').getAttribute('aria-valuemax')).toBe(
+    '10',
+  );
+});
+
+it('型号已取消、多收已处理完：写明不能再退并禁用执行', async () => {
+  refundable.mockResolvedValue({
+    ...info(305, 'SO5', 'USD', 7),
+    refundable: 5,
+  });
+  (refundRequestApi.detail as jest.Mock).mockResolvedValueOnce({
+    amount: 10,
+    itemsCancelled: true,
+    maxAmount: 0,
+    items: [{ id: 1, lineType: 3, itemName: 'A-1', quantity: 2, amount: 10 }],
+  });
+  render(view(request(5, 305, 'USD'), true));
+  expect(await screen.findByText(/请驳回这张申请/)).toBeTruthy();
+  expect(
+    (
+      screen.getByRole('button', {
+        name: '执行并生成退款单',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+it('申请详情没加载出来不能执行', async () => {
+  refundable.mockResolvedValue(info(305, 'SO5', 'USD', 7));
+  (refundRequestApi.detail as jest.Mock).mockRejectedValueOnce(
+    new Error('网络异常'),
+  );
+  render(view(request(5, 305, 'USD'), true));
+  await screen.findByText(/没能加载/);
+  expect(
+    (
+      screen.getByRole('button', {
+        name: '执行并生成退款单',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
 });

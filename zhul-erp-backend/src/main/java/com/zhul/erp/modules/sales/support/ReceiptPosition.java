@@ -24,7 +24,7 @@ import java.util.Objects;
  * PI 或手动订单的收款位置（spec sales/payment-receipt、finance/customer-credit）：合计（PI 有有效订单时为订单合计）、代收款、已到账（含余额抵扣）、
  * 多收、平台手续费与现金收款的加权到账汇率。收款记录属于 PI；PI 转成的订单取 PI 的位置。
  * <ul>
- *   <li>多收 = 已到账 + 手续费差额 − 合计（不小于 0）；</li>
+ *   <li>多收 = 已到账 − 已抵退款 + 手续费差额 − 合计（不小于 0），已抵退款见 {@link RefundOffsets}；</li>
  *   <li>代收承担的平台手续费 = 平台手续费合计 × 代收款 ÷ 合计，由客户承担；</li>
  *   <li>现金加权到账汇率 = Σ 现金到账毛额 × 到账汇率 ÷ Σ 现金到账毛额（不含余额抵扣），6 位 HALF_UP。</li>
  * </ul>
@@ -39,15 +39,21 @@ public class ReceiptPosition {
     private final SalesOrderFeeMapper orderFeeMapper;
     private final ProformaInvoiceMapper piMapper;
     private final PiStore store;
+    private final RefundOffsets refundOffsets;
 
     public record Position(String ownerType, Long ownerId, String ownerNo, Long customerId, String currencyCode,
                            Integer businessUnitId, BigDecimal total, BigDecimal collection, BigDecimal received,
                            BigDecimal feeDiff, BigDecimal creditReceived, BigDecimal platformFee, BigDecimal cashGross,
-                           BigDecimal cashGrossCny, boolean hasOnline, List<PaymentReceiptDO> receipts) {
+                           BigDecimal cashGrossCny, boolean hasOnline, List<PaymentReceiptDO> receipts, BigDecimal refundOffset) {
 
-        /** 已到账 + 手续费差额超过合计的部分 */
+        /** 净到账：已到账 − 已抵退款 */
+        public BigDecimal netReceived() {
+            return received.subtract(refundOffset);
+        }
+
+        /** 净到账 + 手续费差额超过合计的部分 */
         public BigDecimal overpaid() {
-            return received.add(feeDiff).subtract(total).max(BigDecimal.ZERO);
+            return netReceived().add(feeDiff).subtract(total).max(BigDecimal.ZERO);
         }
 
         /** 真实货款：合计 − 代收款 */
@@ -57,7 +63,7 @@ public class ReceiptPosition {
 
         /** 收款状态是否已到账 */
         public boolean paid() {
-            return received.signum() > 0 && received.add(feeDiff).compareTo(total) >= 0;
+            return received.signum() > 0 && netReceived().add(feeDiff).compareTo(total) >= 0;
         }
 
         /**
@@ -100,7 +106,7 @@ public class ReceiptPosition {
                 .map(PiFeeDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         List<PaymentReceiptDO> receipts = receiptMapper.selectList(valid().eq(PaymentReceiptDO::getPiId, pi.getId()));
         return build("PI", pi.getId(), pi.getPiNo(), pi.getCustomerId(), pi.getCurrencyCode(), pi.getBusinessUnitId(),
-                store.receivable(pi), collection, receipts);
+                store.receivable(pi), collection, receipts, refundOffsets.ofPi(pi.getId()));
     }
 
     /** 订单：PI 转成的取 PI 的收款，手动订单取订单自己的收款 */
@@ -112,7 +118,7 @@ public class ReceiptPosition {
             Position p = ofPi(pi);
             return new Position(p.ownerType(), p.ownerId(), p.ownerNo(), o.getCustomerId(), o.getCurrencyCode(), o.getBusinessUnitId(),
                     p.total(), p.collection(), p.received(), p.feeDiff(), p.creditReceived(), p.platformFee(), p.cashGross(),
-                    p.cashGrossCny(), p.hasOnline(), p.receipts());
+                    p.cashGrossCny(), p.hasOnline(), p.receipts(), p.refundOffset());
         }
         BigDecimal collection = orderFeeMapper.selectList(new LambdaQueryWrapper<SalesOrderFeeDO>()
                         .eq(SalesOrderFeeDO::getSoId, o.getId())
@@ -121,7 +127,7 @@ public class ReceiptPosition {
                 .stream().map(SalesOrderFeeDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         List<PaymentReceiptDO> receipts = receiptMapper.selectList(valid().eq(PaymentReceiptDO::getSoId, o.getId()));
         return build("SO", o.getId(), o.getSoNo(), o.getCustomerId(), o.getCurrencyCode(), o.getBusinessUnitId(),
-                o.getTotalAmount(), collection, receipts);
+                o.getTotalAmount(), collection, receipts, refundOffsets.ofOrder(o.getId()));
     }
 
     public static boolean isCredit(PaymentReceiptDO r) {
@@ -129,7 +135,7 @@ public class ReceiptPosition {
     }
 
     private Position build(String type, Long id, String no, Long customerId, String currency, Integer bu, BigDecimal total,
-                           BigDecimal collection, List<PaymentReceiptDO> receipts) {
+                           BigDecimal collection, List<PaymentReceiptDO> receipts, BigDecimal refundOffset) {
         BigDecimal received = BigDecimal.ZERO;
         BigDecimal feeDiff = BigDecimal.ZERO;
         BigDecimal credit = BigDecimal.ZERO;
@@ -150,7 +156,7 @@ public class ReceiptPosition {
             }
         }
         return new Position(type, id, no, customerId, currency, bu, total, collection, received, feeDiff, credit, fee, cash, cashCny,
-                online, receipts);
+                online, receipts, refundOffset);
     }
 
     private static LambdaQueryWrapper<PaymentReceiptDO> valid() {

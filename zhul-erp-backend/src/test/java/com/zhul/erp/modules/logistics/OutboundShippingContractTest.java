@@ -252,6 +252,116 @@ class OutboundShippingContractTest extends SalesContractSupport {
         assertLinesLinked("sales_order_item", "purchase_requirement", "purchase_order_item", "outbound_order_item");
     }
 
+    // ---------------------------------------------------------------- 修改国内快递（openspec feedback-1229）
+
+    private JsonNode courier(long obId, Object... kv) throws Exception {
+        JsonNode c = ok(call(get(OB + "/" + obId), keeper)).path("courier");
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("carrier", c.path("carrier").asText());
+        b.put("trackingNo", c.path("trackingNo").asText());
+        b.put("sentDate", c.path("sentDate").asText());
+        b.put("freight", c.path("freight").decimalValue());
+        b.put("payerId", c.path("payerId").asLong());
+        for (int i = 0; i < kv.length; i += 2) {
+            b.put((String) kv[i], kv[i + 1]);
+        }
+        return call(json(put(OB + "/" + obId + "/courier"), write(b)), keeper);
+    }
+
+    @Test
+    void courierEdit_sharedWaybill_reallocates_dateFollowsStock_locks() throws Exception {
+        JsonNode po = orderedPo(supplier("华控自动化", null), 10);
+        long soId = soOf(po);
+        receive(po, 10);
+        JsonNode ob1 = ok(notice(soId, 6));
+        JsonNode ob2 = ok(notice(soId, 4));
+        long id1 = ob1.path("id").asLong();
+        long id2 = ob2.path("id").asLong();
+        assertEquals("只有已交货代、有国内快递的销售出库单可以修改，请刷新后重试", fail(call(json(put(OB + "/" + id1 + "/courier"),
+                write(Map.of("carrier", "顺丰", "sentDate", LocalDate.now().toString(), "freight", "1"))), keeper)).path("message").asText());
+        ok(pack(ob1, new int[] {10, 10, 10, 3000, 6}));
+        ok(pack(ob2, new int[] {10, 10, 10, 1000, 4}));
+        ok(handOver(List.of(id1, id2), "80"));
+        long waybill = jdbc.queryForObject("select courier_waybill_id from outbound_order where id = ?", Long.class, id1);
+
+        assertEquals("没有修改内容", fail(courier(id1)).path("message").asText());
+        assertEquals(403, perform(json(put(OB + "/" + id1 + "/courier"), "{\"carrier\":\"顺丰\",\"sentDate\":\"2026-12-01\",\"freight\":1}"), lin)
+                .getStatus(), "采购没有打包权限");
+        // 单号改正：两张单一起更新，都写日志
+        ok(courier(id1, "trackingNo", "SF1501"));
+        JsonNode d2 = ok(call(get(OB + "/" + id2), keeper));
+        assertEquals("SF1501", d2.path("courier").path("trackingNo").asText());
+        assertEquals(2, d2.path("courier").path("outboundNos").size());
+        assertEquals(1, jdbc.queryForObject("select count(*) from document_log where doc_type = 'OB' and doc_id = ? and action = '修改国内快递'",
+                Integer.class, id2));
+        // 运费重新分摊 30 : 10；垫付人变化后待报销转到新的人
+        ok(courier(id2, "freight", "100", "payerId", ADMIN_USER));
+        money("75", ok(call(get(OB + "/" + id1), keeper)).path("courier").path("share"));
+        money("25", ok(call(get(OB + "/" + id2), keeper)).path("courier").path("share"));
+        assertEquals(ADMIN_USER, jdbc.queryForObject("select payer_id from courier_waybill where id = ?", Long.class, waybill));
+
+        // 寄出日期：库存流水跟着改，数量不变
+        LocalDate earlier = LocalDate.now().minusDays(1);
+        assertEquals("寄出日期不能晚于今天", fail(courier(id1, "sentDate", LocalDate.now().plusDays(1).toString())).path("message").asText());
+        String stock = forwarderStock();
+        ok(courier(id1, "sentDate", earlier.toString()));
+        assertEquals(stock, forwarderStock());
+        assertEquals(0, jdbc.queryForObject("select count(*) from inv_move where tenant_id = 0 and doc_type = 'OB' and doc_id in (?, ?)"
+                + " and biz_type = 'HANDOVER' and biz_date <> ?", Integer.class, id1, id2, earlier));
+
+        // 原寄出月份已结账：只有日期不能改
+        String month = earlier.toString().substring(0, 7);
+        jdbc.update("insert into inv_period (tenant_id, period_month, status) values (0, ?, 1)", month);
+        try {
+            assertTrue(ok(call(get(OB + "/" + id1), keeper)).path("courier").path("dateLock").asText().contains(month));
+            assertEquals(month + " 库存已结账，要改寄出日期请先撤销结账",
+                    fail(courier(id1, "sentDate", earlier.minusDays(1).toString())).path("message").asText());
+            ok(courier(id1, "carrier", "德邦"));
+        } finally {
+            jdbc.update("delete from inv_period where tenant_id = 0 and period_month = ?", month);
+        }
+
+        // 已报销：运费与垫付人不能改，单号能改
+        jdbc.update("insert into fin_reimbursement (tenant_id, reimburse_no, applicant_id, status) values (0, 'BXIT001', ?, 1)", ADMIN_USER);
+        long bx = jdbc.queryForObject("select max(id) from fin_reimbursement where tenant_id = 0", Long.class);
+        jdbc.update("insert into fin_reimbursement_line (tenant_id, reimbursement_id, source_type, source_id, release_seq) values (0, ?, ?, ?, 0)",
+                bx, com.zhul.erp.modules.finance.constants.FinanceConstants.ITEM_COURIER, waybill);
+        String locked = "这票快递的运费已在报销单 BXIT001 里，要改请先撤回报销单";
+        assertEquals(locked, fail(courier(id1, "freight", "0")).path("message").asText());
+        assertEquals(locked, fail(courier(id1, "payerId", KEEPER)).path("message").asText());
+        assertEquals(locked, ok(courier(id1, "trackingNo", "SF1502")).path("courier").path("freightLock").asText());
+        jdbc.update("delete from fin_reimbursement_line where reimbursement_id = ?", bx);
+        jdbc.update("delete from fin_reimbursement where id = ?", bx);
+        ok(courier(id1, "freight", "0"));
+        assertEquals(0, allocated(1, waybill).signum());
+    }
+
+    @Test
+    void courierEdit_afterShipped_dateNotAfterShippedDate() throws Exception {
+        JsonNode po = orderedPo(supplier("华控自动化", null), 4);
+        long soId = soOf(po);
+        receive(po, 4);
+        JsonNode ob = ok(notice(soId, 4));
+        long id = ob.path("id").asLong();
+        ok(pack(ob, new int[] {10, 10, 10, 100, 4}));
+        ok(handOver(List.of(id), "20"));
+        long customerId = ok(call(get(SH + "/pending"), admin)).get(0).path("customerId").asLong();
+        long shId = ok(call(json(post(SH), write(Map.of("customerId", customerId, "forwarderId", forwarder,
+                "outboundIds", List.of(id)))), admin)).path("id").asLong();
+        ok(call(json(post(SH + "/" + shId + "/ship"), write(Map.of("carrier", "DHL", "waybillNo", "DHL" + System.nanoTime(),
+                "shippedDate", LocalDate.now().toString(), "freight", "100"))), admin));
+        // 已出运也能改单号和寄出日期，出运库存不受影响
+        ok(courier(id, "trackingNo", "SF-NEW", "sentDate", LocalDate.now().minusDays(2).toString()));
+        // 别的租户的出库单改不到
+        jdbc.update("update outbound_order set tenant_id = 1001 where id = ?", id);
+        assertEquals("销售出库单不存在", fail(call(json(put(OB + "/" + id + "/courier"), write(Map.of("carrier", "德邦",
+                "sentDate", LocalDate.now().toString(), "freight", "1"))), keeper)).path("message").asText());
+        jdbc.update("update outbound_order set tenant_id = 0 where id = ?", id);
+        jdbc.update("update logistics_shipment set shipped_date = ? where id = ?", LocalDate.now().minusDays(1), shId);
+        assertEquals("寄出日期不能晚于出运日期 " + LocalDate.now().minusDays(1),
+                fail(courier(id, "sentDate", LocalDate.now().toString())).path("message").asText());
+    }
+
     @Test
     void handOver_differentForwarders_rejected_andWithdrawFreesQuantity() throws Exception {
         JsonNode po = orderedPo(supplier("华控自动化", null), 4);

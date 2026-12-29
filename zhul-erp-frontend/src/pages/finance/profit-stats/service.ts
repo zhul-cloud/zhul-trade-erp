@@ -68,6 +68,8 @@ export interface OrderCost {
     currencyCode: string;
     amount: number;
     amountCny: number;
+    /** 其中抵了部分取消的人民币：已从收入里扣掉，不计入 refund */
+    offsetCny?: number;
   }[];
   /** 毛利 = 收入 − 退款 − 实际成本 */
   /** 售后补发订单为空 */

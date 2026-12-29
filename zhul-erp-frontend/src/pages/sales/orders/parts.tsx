@@ -55,10 +55,22 @@ export const ReceiptProgress: React.FC<{
    * 整格只占两行（D21：标签 24 高会撑高行）
    */
   inline?: boolean;
-}> = ({ received, total, status, width = 110, hideStatus, inline }) => {
+  /** 超出合计时的标注；应付单写「多付」 */
+  overLabel?: string;
+}> = ({
+  received,
+  total,
+  status,
+  width = 110,
+  hideStatus,
+  inline,
+  overLabel = '多收',
+}) => {
   const { palette } = useAppTheme();
   const ratio = total > 0 ? received / total : 0;
   const pct = Math.min(100, Math.round(ratio * 100));
+  // 按分比较：1325.3300000000002 这类浮点尾差不算多收
+  const overpaid = Math.round((received - total) * 100) > 0;
   const meta = status ? RECEIPT_META[status] : undefined;
   // 进度只用主题色（D48），收齐、逾期等状态由下面的状态标签表达，不再换绿、橙
   const color = palette.chart;
@@ -70,8 +82,8 @@ export const ReceiptProgress: React.FC<{
       red: palette.redInk,
       info: palette.infoInk,
     };
-    const over = ratio > 1;
-    const text = over ? '多收' : meta?.label;
+    const over = overpaid;
+    const text = over ? overLabel : meta?.label;
     return (
       <div
         title={`已到账 ${Math.round(ratio * 100)}%`}
@@ -162,7 +174,7 @@ export const ReceiptProgress: React.FC<{
       </div>
       <div style={{ display: 'flex', gap: 6 }}>
         {meta && !hideStatus && <Pill tone={meta.tone}>{meta.label}</Pill>}
-        {ratio > 1 && <Pill tone="orange">多收</Pill>}
+        {overpaid && <Pill tone="orange">{overLabel}</Pill>}
       </div>
     </div>
   );

@@ -35,6 +35,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -104,8 +105,8 @@ const QuotationList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(defaults);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('quotation', 'SALES');
-  const { mine, countAll } = scope;
+  const scope = useListScope('quotation', 'SALES', filters.keyword);
+  const { mine, listMine, countAll } = scope;
   const [rows, setRows] = useState<QuotationListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -141,7 +142,7 @@ const QuotationList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await quotationApi.page(q, mine);
+      const res = await quotationApi.page(q, listMine);
       await countAll(res.total, () =>
         quotationApi.page({ ...q, page: 1, pageSize: 1 }),
       );
@@ -152,7 +153,7 @@ const QuotationList: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, pageSize, sort, mine, countAll]);
+  }, [filters, page, pageSize, sort, listMine, countAll]);
 
   useEffect(() => {
     load();
@@ -570,6 +571,7 @@ const QuotationList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          left={<ListScopeTip scope={scope} />}
           unit="张"
           loading={loading}
         >

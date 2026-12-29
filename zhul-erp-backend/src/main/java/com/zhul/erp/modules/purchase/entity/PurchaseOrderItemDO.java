@@ -31,6 +31,8 @@ public class PurchaseOrderItemDO {
     private Integer quantity;
     /** 来源订单部分取消后减少的数量（累计；采购数量不自动改，提示采购员处理） */
     private Integer soReducedQuantity;
+    /** 下单后取消的数量（没发货的）；quantity 为剩余数量，取消完为 0 */
+    private Integer cancelledQuantity;
     /** 单价（原币，含税与否按单头），草稿可为空 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal unitPrice;

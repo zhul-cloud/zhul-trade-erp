@@ -34,6 +34,7 @@ import {
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { dateColumn } from '@/components/TableColumns';
 import { fundApi } from '@/pages/finance/fund-balances/service';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
@@ -921,7 +922,7 @@ const FxSettlementPage: React.FC = () => {
   });
 
   const pendingColumns: TableColumnsType<ReceiptRow> = [
-    { title: '到账日期', dataIndex: 'receiptDate', width: 110 },
+    dateColumn({ title: '到账日期', dataIndex: 'receiptDate' }),
     {
       title: 'PI · 客户',
       key: 'pi',

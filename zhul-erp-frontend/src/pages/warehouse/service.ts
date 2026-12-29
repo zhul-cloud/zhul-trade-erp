@@ -212,6 +212,10 @@ export interface ShipmentQuery {
   status?: number;
   /** 供应商：按发货单所属采购订单的供应商筛 */
   supplierId?: number;
+  /** 超期未到货：在途且预计到货日早于今天 */
+  overdue?: boolean;
+  /** 只要总数，不取行 */
+  countOnly?: boolean;
 }
 
 export interface Discrepancy extends Audit {

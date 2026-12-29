@@ -540,6 +540,138 @@ public class OutboundService {
         return ids.stream().map(id -> detail(id, false)).toList();
     }
 
+    /** 同一票快递上的销售出库单，按 ID */
+    private List<OutboundOrderDO> onWaybill(Long waybillId) {
+        return outboundMapper.selectList(new LambdaQueryWrapper<OutboundOrderDO>()
+                .eq(OutboundOrderDO::getCourierWaybillId, waybillId)
+                .isNull(OutboundOrderDO::getDeletedAt)
+                .orderByAsc(OutboundOrderDO::getId));
+    }
+
+    private static String freightLockText(String reimburseNo) {
+        return "这票快递的运费已在报销单 " + reimburseNo + " 里，要改请先撤回报销单";
+    }
+
+    /** 寄出日期所在月份已结账时的提示；没结账为空 */
+    private String dateLock(LocalDate date) {
+        String month = InventoryPeriods.month(date);
+        return inventoryPeriods.closed(month) ? month + " 库存已结账，要改寄出日期请先撤销结账" : null;
+    }
+
+    /** 所在出运单里最早的出运日期；都没出运为空 */
+    private LocalDate earliestShipped(List<OutboundOrderDO> obs) {
+        List<Long> ids = obs.stream().map(OutboundOrderDO::getLogisticsId).filter(Objects::nonNull).distinct().toList();
+        return ids.isEmpty() ? null : shipmentMapper.selectBatchIds(ids).stream()
+                .map(com.zhul.erp.modules.logistics.entity.LogisticsShipmentDO::getShippedDate).filter(Objects::nonNull)
+                .min(LocalDate::compareTo).orElse(null);
+    }
+
+    private void fillCourierLocks(OutboundVO vo) {
+        OutboundVO.Courier c = vo.getCourier();
+        if (c == null) {
+            return;
+        }
+        List<OutboundOrderDO> obs = onWaybill(c.getId());
+        c.setOutboundNos(obs.stream().map(OutboundOrderDO::getObNo).toList());
+        String bx = reimburseGuard.claimedNo(FinanceConstants.ITEM_COURIER, c.getId());
+        c.setFreightLock(bx == null ? null : freightLockText(bx));
+        c.setDateLock(dateLock(c.getSentDate()));
+        c.setMaxSentDate(earliestShipped(obs));
+    }
+
+    /**
+     * 修改国内快递：不撤销交货代，同一票快递上的销售出库单一起更新。事务内依次锁出库单（按 ID）、快递单（与交货代、撤销、报销提交一致）；
+     * 运费变化时重新分摊（合计等于运费，两位小数），寄出日期变化时库存流水改到新日期、数量不变。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public OutboundVO updateCourier(Long id, com.zhul.erp.modules.logistics.dto.UpdateCourierRequest req) {
+        Long waybillId = visible(id, false).getCourierWaybillId();
+        List<OutboundOrderDO> obs = waybillId == null ? List.of() : onWaybill(waybillId);
+        obs.forEach(ob -> lock(ob.getId()));
+        obs = waybillId == null ? List.of() : onWaybill(waybillId);
+        if (obs.stream().noneMatch(ob -> ob.getId().equals(id) && ob.getStatus() == LogisticsConstants.OB_HANDED
+                && ob.getSource() == LogisticsConstants.OB_NOTICE)) {
+            throw new BizException("只有已交货代、有国内快递的销售出库单可以修改，请刷新后重试");
+        }
+        waybillMapper.lockById(waybillId);
+        CourierWaybillDO w = waybillMapper.selectById(waybillId);
+        String carrier = req.getCarrier().trim();
+        String trackingNo = trim(req.getTrackingNo());
+        BigDecimal cost = req.getFreight().setScale(2, RoundingMode.HALF_UP);
+        Long payer = req.getPayerId() == null ? w.getPayerId() : req.getPayerId();
+        boolean freightChanged = cost.compareTo(w.getFreight()) != 0;
+        boolean payerChanged = !Objects.equals(payer, w.getPayerId());
+        boolean dateChanged = !req.getSentDate().equals(w.getSentDate());
+        if (freightChanged || payerChanged) {
+            String bx = reimburseGuard.claimedNo(FinanceConstants.ITEM_COURIER, waybillId);
+            if (bx != null) {
+                throw new BizException(freightLockText(bx));
+            }
+        }
+        if (dateChanged) {
+            if (req.getSentDate().isAfter(LocalDate.now())) {
+                throw new BizException("寄出日期不能晚于今天");
+            }
+            LocalDate shipped = earliestShipped(obs);
+            if (shipped != null && req.getSentDate().isAfter(shipped)) {
+                throw new BizException("寄出日期不能晚于出运日期 " + shipped);
+            }
+            String closed = Objects.requireNonNullElseGet(dateLock(w.getSentDate()),
+                    () -> Objects.requireNonNullElse(dateLock(req.getSentDate()), ""));
+            if (!closed.isEmpty()) {
+                throw new BizException(closed);
+            }
+        }
+        List<String> changes = new ArrayList<>();
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        List<String> nos = obs.stream().map(OutboundOrderDO::getObNo).toList();
+        before.put("outbounds", nos);
+        after.put("outbounds", nos);
+        change(changes, before, after, "carrier", "快递公司", w.getCarrier(), carrier);
+        change(changes, before, after, "tracking", "快递单号", w.getTrackingNo(), trackingNo);
+        if (freightChanged) {
+            change(changes, before, after, "freight", "运费", MoneyText.of("CNY", w.getFreight()), MoneyText.of("CNY", cost));
+        }
+        if (payerChanged) {
+            Map<Long, String> users = support.userNames(List.of(w.getPayerId(), payer));
+            if (!users.containsKey(payer)) {
+                throw new BizException("垫付人不存在");
+            }
+            change(changes, before, after, "payer", "垫付人", users.getOrDefault(w.getPayerId(), "未填"), users.get(payer));
+        }
+        change(changes, before, after, "sentDate", "寄出日期", String.valueOf(w.getSentDate()), req.getSentDate().toString());
+        if (changes.isEmpty()) {
+            throw new BizException("没有修改内容");
+        }
+        w.setCarrier(carrier);
+        w.setTrackingNo(trackingNo);
+        w.setFreight(cost);
+        w.setPayerId(payer);
+        w.setSentDate(req.getSentDate());
+        waybillMapper.updateById(w);
+        if (freightChanged) {
+            freight.allocateDomestic(waybillId, cost, obs.stream().map(OutboundOrderDO::getId).toList());
+        }
+        if (dateChanged) {
+            obs.forEach(ob -> inventoryHooks.handoverRedated(ob.getId(), req.getSentDate()));
+        }
+        String text = String.join("；", changes);
+        obs.forEach(ob -> docLogs.add(DocumentType.OB, ob.getId(), "修改国内快递", text));
+        logService.recordOperateLog(LogisticsConstants.MENU_OUTBOUND, "修改国内快递", before, after);
+        followupHooks.ordersChanged(obs.stream().map(OutboundOrderDO::getSoId).distinct().toList());
+        return detail(id, false);
+    }
+
+    private static void change(List<String> changes, Map<String, Object> before, Map<String, Object> after, String key, String label,
+                               String from, String to) {
+        if (!Objects.equals(from, to)) {
+            changes.add(label + " " + (from == null || from.isEmpty() ? "未填" : from) + " → " + (to.isEmpty() ? "未填" : to));
+            before.put(key, from);
+            after.put(key, to);
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public OutboundVO undoHandOver(Long id, String reason) {
         OutboundOrderDO first = visible(id, false);
@@ -846,6 +978,7 @@ public class OutboundService {
         vo.setRelated(related(ob));
         vo.setLogs(docLogs.list(DocumentType.OB, id));
         vo.setForwarderLock(forwarderLock(ob));
+        fillCourierLocks(vo);
         return vo;
     }
 
@@ -1062,6 +1195,7 @@ public class OutboundService {
                 c.setTrackingNo(wb.getTrackingNo());
                 c.setSentDate(wb.getSentDate());
                 c.setFreight(wb.getFreight());
+                c.setPayerId(wb.getPayerId());
                 c.setPayerName(users.get(wb.getPayerId()));
                 c.setShare(shares.getOrDefault(wb.getId(), Map.of()).get(ob.getId()));
                 c.setOutboundCount(waybillUse.getOrDefault(wb.getId(), 1L).intValue());

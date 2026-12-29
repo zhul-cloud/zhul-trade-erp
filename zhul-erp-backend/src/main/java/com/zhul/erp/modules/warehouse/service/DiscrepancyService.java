@@ -327,6 +327,12 @@ public class DiscrepancyService {
             if (before < d.getQuantity()) {
                 throw new BizException(d.getModel() + " 订购数量不足，不能再减 " + d.getQuantity() + " 个");
             }
+            // 少发的在处理前不算已发：减完比已发还少，说明这几个已经减过或补发过
+            int sent = receivingQty.shippedByPoItem(List.of(item.getId())).getOrDefault(item.getId(), 0);
+            if (d.getType() == WarehouseConstants.DIFF_SHORT && before - d.getQuantity() < sent) {
+                throw new BizException(d.getModel() + " 已发 " + sent + " 个，订购数量不能从 " + before + " 再减 " + d.getQuantity()
+                        + " 个；已补发的选「等补发」，订购数量已经减过的先改回来再处理");
+            }
             item.setQuantity(before - d.getQuantity());
             poItemMapper.updateById(item);
             drafts.recalc(p);

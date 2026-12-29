@@ -102,9 +102,11 @@ export const InfoFields: React.FC<{ items: InfoItem[]; columns?: number }> = ({
 export const InfoGrid: React.FC<{
   title?: string;
   items: InfoItem[];
-}> = ({ title = '基本信息', items }) => (
+  /** 标题右侧的操作 */
+  extra?: React.ReactNode;
+}> = ({ title = '基本信息', items, extra }) => (
   <Card style={{ padding: 20, marginBottom: 16 }}>
-    <SectionTitle>{title}</SectionTitle>
+    <SectionTitle extra={extra}>{title}</SectionTitle>
     <InfoFields items={items} />
   </Card>
 );

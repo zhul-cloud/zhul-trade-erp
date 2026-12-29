@@ -36,6 +36,12 @@ public interface ReceivingQtyMapper {
             + ") x GROUP BY x.id</script>")
     List<IdQty> shippedByPoItem(@Param("ids") Collection<Long> ids);
 
+    /** 采购订单行上少发、还没处理的数量（到货差异待处理）；处理成「不补了」时订购数量会减掉这么多 */
+    @Select("<script>SELECT d.po_item_id AS id, SUM(d.quantity) AS qty FROM receiving_discrepancy d "
+            + "WHERE d.deleted_at IS NULL AND d.status = 1 AND d.type = 1 AND d.po_item_id IN " + IDS
+            + " GROUP BY d.po_item_id</script>")
+    List<IdQty> pendingShortByPoItem(@Param("ids") Collection<Long> ids);
+
     /** 采购订单行的合格入库数量：有效采购入库单的合格数（多发部分不算）+ 已处理为「折价接收」的不良数量 */
     @Select("<script>SELECT x.id, SUM(x.q) AS qty FROM ("
             + "SELECT ri.po_item_id AS id, LEAST(ri.qualified_qty, ri.shipped_qty) AS q FROM purchase_receipt_item ri "

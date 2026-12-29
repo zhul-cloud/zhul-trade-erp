@@ -460,6 +460,14 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
                 {formatAmount(r.amount, r.currencyCode)} →{' '}
                 {formatAmount(r.amountCny, 'CNY')}
               </span>
+              {Number(r.offsetCny ?? 0) > 0 && (
+                <div
+                  style={{ width: '100%', fontSize: 12, color: palette.mute }}
+                >
+                  缺货退款 {formatAmount(r.offsetCny ?? 0, 'CNY')}{' '}
+                  已从收入扣除，不重复算退款
+                </div>
+              )}
             </div>
           ))}
         </div>

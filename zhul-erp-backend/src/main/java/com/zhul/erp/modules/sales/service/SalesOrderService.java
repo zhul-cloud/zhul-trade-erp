@@ -71,6 +71,9 @@ public interface SalesOrderService {
     /** 按型号部分取消 */
     SalesOrderVO partialCancel(Long id, com.zhul.erp.modules.sales.dto.PartialCancelRequest req);
 
+    /** 财务执行退款申请时在同一事务内取消型号，并用 req.refundIds 里的退款单抵扣 */
+    void partialCancelForRefund(Long id, com.zhul.erp.modules.sales.dto.PartialCancelRequest req, Long refundRequestId);
+
     /** 部分取消原因（字典 partial_cancel_reason，启用的） */
     java.util.Map<String, String> partialCancelReasons();
 

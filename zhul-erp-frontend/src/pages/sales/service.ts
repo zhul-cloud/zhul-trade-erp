@@ -202,6 +202,8 @@ export interface Receipt {
   claimedAt?: string;
   /** 当前用户能否作废 */
   voidable?: boolean;
+  /** PI 转成的订单上补抵的客户余额：在订单页作废 */
+  orderCredit?: boolean;
   receiptDate?: string;
   bankAccountId?: number;
   bankAccountName?: string;
@@ -303,6 +305,8 @@ export interface Pi {
   /** 关闭接口返回的提示 */
   notices?: string[];
   receivedAmount: number;
+  /** 已抵部分取消的售后退款（原币） */
+  refundOffsetAmount?: number;
   feeDiffAmount: number;
   remainingAmount: number;
   /** 有效到账的平台手续费合计与实收人民币合计 */
@@ -439,6 +443,8 @@ export interface ReceiptDeskRow {
   currencyCode: string;
   totalAmount: number;
   receivedAmount: number;
+  /** 已抵部分取消的售后退款（原币） */
+  refundOffsetAmount?: number;
   feeDiffAmount: number;
   remainingAmount: number;
   receiptStatus: number;
@@ -685,6 +691,8 @@ export interface PartialCancelRecord {
   remark?: string;
   /** 采购与库存处理结果摘要 */
   result: string;
+  /** 这次取消抵扣的已有退款（原币，同一次取消的几行相同） */
+  refundOffset?: number;
   operatorName?: string;
   createTime: string;
 }
@@ -693,6 +701,21 @@ export interface PartialCancelBody {
   items: { itemId: number; quantity: number }[];
   reason: string;
   remark?: string;
+  /** 用来抵扣的已有售后退款 */
+  refundIds?: number[];
+}
+
+/** 还没抵完的有效售后退款（部分取消时可以抵扣） */
+export interface OffsetRefund {
+  id: number;
+  refundNo: string;
+  refundDate: string;
+  reason: string;
+  reasonName: string;
+  methodName: string;
+  amount: number;
+  /** 还能抵的金额 */
+  available: number;
 }
 
 export interface PartialCancelPoQty {
@@ -714,6 +737,9 @@ export interface PartialCancelPreview {
   received: number;
   /** 取消后多出的已到账（进入待处理多收） */
   overpaidAfter: number;
+  /** 按所选退款抵扣的金额 */
+  refundOffset?: number;
+  refunds?: OffsetRefund[];
   items: {
     itemId: number;
     model: string;
@@ -882,6 +908,8 @@ export interface Order {
   receiptStatus?: number;
   receiptStatusName?: string;
   receivedAmount?: number;
+  /** 已抵部分取消的售后退款（原币） */
+  refundOffsetAmount?: number;
   feeDiffAmount?: number;
   remainingAmount?: number;
   items: OrderItem[];
@@ -1487,6 +1515,8 @@ export interface ReceiptOwner<T> {
   exchangeRate: number;
   totalAmount: number;
   receivedAmount?: number;
+  /** 缺货退款抵扣的部分（openspec feedback-1229） */
+  refundOffsetAmount?: number;
   remainingAmount?: number;
   receipts: Receipt[];
   credit?: CreditPanel;
@@ -1522,6 +1552,7 @@ export const piReceiptOwner = (pi: Pi): ReceiptOwner<Pi> => ({
   exchangeRate: pi.exchangeRate,
   totalAmount: pi.version.totalAmount,
   receivedAmount: pi.receivedAmount,
+  refundOffsetAmount: pi.refundOffsetAmount,
   remainingAmount: pi.remainingAmount,
   receipts: pi.receipts,
   credit: pi.credit,
@@ -1543,6 +1574,7 @@ export const orderReceiptOwner = (o: Order): ReceiptOwner<Order> => ({
   exchangeRate: o.exchangeRate,
   totalAmount: o.totalAmount,
   receivedAmount: o.receivedAmount,
+  refundOffsetAmount: o.refundOffsetAmount,
   remainingAmount: o.remainingAmount,
   receipts: o.receipts,
   credit: o.credit,

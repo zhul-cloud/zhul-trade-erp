@@ -115,6 +115,9 @@ public class ShipmentService {
     public PageResult<ShipmentListVO> listPage(ShipmentPageQuery q) {
         // 关键词先查出的采购订单 id 列表，列表和计数共用，只查一次
         Set<Long> poIds = keywordPoIds(q);
+        if (Boolean.TRUE.equals(q.getCountOnly())) {
+            return PageResult.of(shipmentMapper.selectCount(pageWrapper(q, true, false, true, poIds)), List.of());
+        }
         return page(q, true, false, poIds).withStatusCounts(StatusCounts.of(shipmentMapper,
                 pageWrapper(q, true, false, false, poIds), SupplierShipmentDO::getStatus));
     }
@@ -142,6 +145,8 @@ public class ShipmentService {
         if (pendingOnly) {
             // 仓库待收货不含直发货代的（在出运单上确认）
             w.eq(SupplierShipmentDO::getStatus, WarehouseConstants.SHIP_IN_TRANSIT).isNull(SupplierShipmentDO::getDirectForwarderId);
+        } else if (withStatus && Boolean.TRUE.equals(q.getOverdue())) {
+            overdue(w);
         } else if (withStatus && q.getStatus() != null) {
             w.eq(SupplierShipmentDO::getStatus, q.getStatus());
         }
@@ -166,6 +171,12 @@ public class ShipmentService {
         return w;
     }
 
+    /** 超期未到货：在途、预计到货日期早于今天，没有预计日期的不算，直发货代的也算；列表筛选与工作台计数共用 */
+    private static LambdaQueryWrapper<SupplierShipmentDO> overdue(LambdaQueryWrapper<SupplierShipmentDO> w) {
+        return w.eq(SupplierShipmentDO::getStatus, WarehouseConstants.SHIP_IN_TRANSIT)
+                .lt(SupplierShipmentDO::getExpectedArrivalDate, LocalDate.now());
+    }
+
     /** 采购员侧（按数据权限）在途发货单数与其中已过预计到货日的数；口径与发货跟踪列表「在途」筛选一致，统计全部而非一页 */
     public record TransitCounts(long inTransit, long overdue) {
     }
@@ -183,8 +194,7 @@ public class ShipmentService {
             return w;
         };
         long inTransit = shipmentMapper.selectCount(base.get());
-        long overdue = inTransit == 0 ? 0 : shipmentMapper.selectCount(base.get()
-                .lt(SupplierShipmentDO::getExpectedArrivalDate, LocalDate.now()));
+        long overdue = inTransit == 0 ? 0 : shipmentMapper.selectCount(overdue(base.get()));
         return new TransitCounts(inTransit, overdue);
     }
 

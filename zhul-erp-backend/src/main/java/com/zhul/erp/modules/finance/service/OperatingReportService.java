@@ -16,6 +16,7 @@ import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
 import com.zhul.erp.modules.sales.support.PiStore;
+import com.zhul.erp.modules.sales.support.RefundOffsets;
 import com.zhul.erp.modules.system.service.BusinessUnitService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -129,9 +130,13 @@ public class OperatingReportService {
         for (CustomerRefundDO f : refunds) {
             if (unit == null || Objects.equals(refundUnits.get(f.getSoId()), unit)) {
                 Acc a = months[f.getRefundDate().getMonthValue()];
-                a.refund = a.refund.add(f.getAmountCny());
+                // 抵了部分取消的已从销售收入扣除，不再计入退款
+                BigDecimal offset = RefundOffsets.offsetCny(f);
+                BigDecimal ordinary = f.getAmountCny().subtract(offset);
+                a.refund = a.refund.add(ordinary);
+                a.refundOffset = a.refundOffset.add(offset);
                 if (f.getMethod() == FinanceConstants.REFUND_TO_CREDIT) {
-                    a.refundToCredit = a.refundToCredit.add(f.getAmountCny());
+                    a.refundToCredit = a.refundToCredit.add(ordinary);
                 }
             }
         }
@@ -320,6 +325,7 @@ public class OperatingReportService {
         r.setProfitRate(OrderCostCalc.rate(profit, revenue));
         r.setRefund(OrderCostCalc.money(a.refund));
         r.setRefundToCredit(OrderCostCalc.money(a.refundToCredit));
+        r.setRefundOffset(OrderCostCalc.money(a.refundOffset));
         r.setOtherIncome(OrderCostCalc.money(a.other));
         Map<String, BigDecimal> opex = new LinkedHashMap<>();
         Map<String, BigDecimal> direct = new LinkedHashMap<>();
@@ -358,6 +364,7 @@ public class OperatingReportService {
         private BigDecimal cost = BigDecimal.ZERO;
         private BigDecimal refund = BigDecimal.ZERO;
         private BigDecimal refundToCredit = BigDecimal.ZERO;
+        private BigDecimal refundOffset = BigDecimal.ZERO;
         private BigDecimal other = BigDecimal.ZERO;
         private BigDecimal sharePercent;
         private final Map<String, BigDecimal> opexDirect = new LinkedHashMap<>();
@@ -370,6 +377,7 @@ public class OperatingReportService {
             cost = cost.add(o.cost);
             refund = refund.add(o.refund);
             refundToCredit = refundToCredit.add(o.refundToCredit);
+            refundOffset = refundOffset.add(o.refundOffset);
             other = other.add(o.other);
             o.opexDirect.forEach((k, v) -> opexDirect.merge(k, v, BigDecimal::add));
             o.opexShared.forEach((k, v) -> opexShared.merge(k, v, BigDecimal::add));

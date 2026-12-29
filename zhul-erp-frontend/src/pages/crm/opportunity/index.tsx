@@ -25,6 +25,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -95,8 +96,8 @@ const OpportunityPage: React.FC = () => {
   const [query, setQuery] = useState<OpportunityQuery>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('crm-opportunity', 'SALES');
-  const { mine, countAll } = scope;
+  const scope = useListScope('crm-opportunity', 'SALES', query.keyword);
+  const { mine, listMine, countAll } = scope;
   const [rows, setRows] = useState<OpportunityItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -146,7 +147,7 @@ const OpportunityPage: React.FC = () => {
         page,
         pageSize,
       };
-      const res = await opportunityApi.page(q, mine);
+      const res = await opportunityApi.page(q, listMine);
       await countAll(res.total, () =>
         opportunityApi.page({ ...q, page: 1, pageSize: 1 }),
       );
@@ -158,7 +159,7 @@ const OpportunityPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [query, todayOnly, pendingOnly, page, pageSize, mine, countAll]);
+  }, [query, todayOnly, pendingOnly, page, pageSize, listMine, countAll]);
 
   useEffect(() => {
     load();
@@ -489,6 +490,7 @@ const OpportunityPage: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          left={<ListScopeTip scope={scope} />}
           loading={loading}
           quick={
             <QuickFilters

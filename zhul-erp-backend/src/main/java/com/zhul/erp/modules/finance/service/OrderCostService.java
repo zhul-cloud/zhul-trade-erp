@@ -41,6 +41,7 @@ import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.entity.SalesOrderFeeDO;
 import com.zhul.erp.modules.sales.entity.SalesOrderItemDO;
 import com.zhul.erp.modules.sales.support.ReceiptPosition;
+import com.zhul.erp.modules.sales.support.RefundOffsets;
 import com.zhul.erp.modules.sales.repository.PaymentReceiptMapper;
 import com.zhul.erp.modules.sales.repository.ProformaInvoiceMapper;
 import com.zhul.erp.modules.sales.repository.SalesOrderItemMapper;
@@ -457,7 +458,10 @@ public class OrderCostService {
             List<OrderCostCalc.Receipt> calcReceipts = myReceipts.stream().map(r -> new OrderCostCalc.Receipt(r.getAmountCny(),
                     r.getNetAmountCny(), r.getFeeDiff(), r.getExchangeRate(), fxFeeByReceipt.get(r.getId()))).toList();
             List<CustomerRefundDO> refunds = refundsBySo.getOrDefault(refundKey(o.getId(), o.getPiId()), List.of());
-            BigDecimal refund = sum(refunds.stream().map(CustomerRefundDO::getAmountCny));
+            // 抵了部分取消的退款：订单合计已减少，不再作为退款冲减，已到账的从收入里扣（openspec feedback-1229）
+            BigDecimal refundOffset = sum(refunds.stream().map(RefundOffsets::offset));
+            BigDecimal refundOffsetCny = sum(refunds.stream().map(RefundOffsets::offsetCny));
+            BigDecimal refund = sum(refunds.stream().map(CustomerRefundDO::getAmountCny)).subtract(refundOffsetCny);
             // 代收与多收不是收入（spec finance/order-cost）：只对有代收款或多收的已到账订单查余额流水
             BigDecimal collectionCny = collectionCnyBySo.getOrDefault(o.getId(), BigDecimal.ZERO);
             // 售后补发订单不收款：按已收齐处理（没有到账，收入为 0，结算不等货款）
@@ -465,9 +469,9 @@ public class OrderCostService {
             boolean noMigratedReceipts = MigratedGuard.isMigrated(o.getMigrated()) && myReceipts.isEmpty();
             boolean paid = (receiptStatus == SalesConstants.RECEIPT_PAID && !noMigratedReceipts) || replacement(o);
             // PI 转成的订单按订单合计比较（部分取消后订单合计少于 PI 合计）
-            boolean overpaid = pi != null ? nz(pi.getReceivedAmount()).add(nz(pi.getFeeDiffAmount())).compareTo(nz(o.getTotalAmount())) > 0
-                    : nz(o.getReceivedAmount()).add(nz(o.getFeeDiffAmount())).compareTo(nz(o.getTotalAmount())) > 0;
-            BigDecimal deduction = BigDecimal.ZERO;
+            boolean overpaid = pi != null ? nz(pi.getReceivedAmount()).subtract(refundOffset).add(nz(pi.getFeeDiffAmount())).compareTo(nz(o.getTotalAmount())) > 0
+                    : nz(o.getReceivedAmount()).subtract(refundOffset).add(nz(o.getFeeDiffAmount())).compareTo(nz(o.getTotalAmount())) > 0;
+            BigDecimal deduction = refundOffsetCny;
             BigDecimal feeDeduction = BigDecimal.ZERO;
             BigDecimal collectionDeducted = BigDecimal.ZERO;
             BigDecimal overpaidDeducted = BigDecimal.ZERO;
@@ -478,7 +482,7 @@ public class OrderCostService {
                 overpaidDeducted = d.overpaidCny();
                 feeDeduction = d.collectionFee().multiply(position.cashRate());
                 // 客户付的毛额里：代收净额转入了余额，代收承担的手续费被平台扣走，两者都不是收入
-                deduction = collectionDeducted.add(overpaidDeducted).add(feeDeduction);
+                deduction = refundOffsetCny.add(collectionDeducted).add(overpaidDeducted).add(feeDeduction);
             }
             OrderCostCalc.Result res = OrderCostCalc.compute(new OrderCostCalc.Input(paid,
                     nz(o.getTotalAmountCny()).subtract(collectionCny), calcItems, calcLines, calcPos, calcReceipts, refund, deduction,
@@ -491,6 +495,7 @@ public class OrderCostService {
                     shippedOut.getOrDefault(l.getSoItemId(), 0))));
             vo.setRefund(res.refund());
             vo.setRefunds(refunds.stream().map(f -> brief(f, reasonNames)).toList());
+            vo.setRefundOffsetCny(OrderCostCalc.money(refundOffsetCny));
             vo.setCollectionCny(OrderCostCalc.money(collectionDeducted));
             vo.setOverpaidCny(OrderCostCalc.money(overpaidDeducted));
             vo.setHistorySnapshot(false);
@@ -693,6 +698,7 @@ public class OrderCostService {
         b.setCurrencyCode(f.getCurrencyCode());
         b.setAmount(f.getAmount());
         b.setAmountCny(f.getAmountCny());
+        b.setOffsetCny(RefundOffsets.offsetCny(f));
         return b;
     }
 

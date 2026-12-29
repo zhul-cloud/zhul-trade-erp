@@ -37,6 +37,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -56,6 +57,7 @@ import { getUserOptions } from '@/services/zhul/users';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount, formatDateTime } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -139,8 +141,8 @@ const PiList: React.FC = () => {
   const [overdueCount, setOverdueCount] = useState<number>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('pi', 'SALES');
-  const { mine, countAll } = scope;
+  const scope = useListScope('pi', 'SALES', filters.keyword);
+  const { mine, listMine, countAll } = scope;
   const [rows, setRows] = useState<PiListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -158,7 +160,9 @@ const PiList: React.FC = () => {
   }>({});
   const sortOf = (field: string) => (sort.field === field ? sort.order : null);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     const q: PiQuery = {
@@ -176,18 +180,19 @@ const PiList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await piApi.page(q, mine);
+      const res = await piApi.page(q, listMine);
       await countAll(res.total, () =>
         piApi.page({ ...q, page: 1, pageSize: 1 }),
       );
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize, sort, mine, countAll]);
+  }, [filters, page, pageSize, sort, listMine, countAll, latest]);
 
   useEffect(() => {
     load();
@@ -740,6 +745,7 @@ const PiList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          left={<ListScopeTip scope={scope} />}
           unit="张"
           loading={loading}
           quick={

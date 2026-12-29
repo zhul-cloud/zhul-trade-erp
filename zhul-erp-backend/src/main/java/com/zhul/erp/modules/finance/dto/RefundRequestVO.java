@@ -19,6 +19,10 @@ public class RefundRequestVO {
     /** 退款单金额（执行时改过金额的，与申请金额的差额在详情页显示） */
     private BigDecimal refundAmount;
     private java.util.List<Item> items;
+    /** 详情：申请里不再发货的型号已经取消过（退款单作废后重新执行），再执行时只退款 */
+    private Boolean itemsCancelled;
+    /** 详情且型号已取消过时：这次最多能退的金额 */
+    private BigDecimal maxAmount;
     private java.util.List<com.zhul.erp.modules.attachment.dto.AttachmentVO> attachments;
     private java.util.List<com.zhul.erp.modules.system.doclog.DocLogVO> logs;
     private Long afterSalesId;

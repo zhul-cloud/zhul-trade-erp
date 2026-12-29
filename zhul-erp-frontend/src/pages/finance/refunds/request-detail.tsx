@@ -3,7 +3,7 @@ import type { TableColumnsType } from 'antd';
 import { App, Button, Skeleton, Table } from 'antd';
 import { TriangleAlert, Undo2 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { BlockerCallout, type DocBlocker } from '@/components/Callout';
+import { BlockerCallout, Callout, type DocBlocker } from '@/components/Callout';
 import { useConfirmDanger } from '@/components/ConfirmDanger';
 import DocModelCell, {
   docModelColumn,
@@ -46,7 +46,7 @@ import {
   RQ_STATUS,
   refundRequestApi,
 } from './service';
-import { showRefundItems } from './showItems';
+import { isModelLine, showRefundItems } from './showItems';
 
 /** 退款申请详情（spec finance/refund-request）：明细、审批、执行、驳回、撤回 */
 const RefundRequestDetail: React.FC = () => {
@@ -106,7 +106,7 @@ const RefundRequestDetail: React.FC = () => {
 
   // 只有一行后端占位行（仅退款没填分项）时，那一行就是原因和金额，和基本信息重复：不显示明细卡；手填分项照常显示（UI-139 C14）
   const items = q.items ?? [];
-  const hasModels = items.some((x) => x.lineType === 1);
+  const hasModels = items.some(isModelLine);
   const showItems = showRefundItems(items, q.reasonName);
   const columns: TableColumnsType<RefundRequestItem> = [
     {
@@ -121,7 +121,7 @@ const RefundRequestDetail: React.FC = () => {
       dataIndex: 'itemName',
       width: 200,
       render: (v: string, x) =>
-        x.lineType === 1 ? <DocModelCell model={v} brand={x.brand} /> : v,
+        isModelLine(x) ? <DocModelCell model={v} brand={x.brand} /> : v,
     }),
     // 「项目」列去掉（型号格已能区分退货型号与其他费用），单价并到数量后，主栏 664 宽不横向滚动（UI-119）；
     // 全是非型号的行时没有数量、单价，整列不显示
@@ -288,6 +288,13 @@ const RefundRequestDetail: React.FC = () => {
           <SectionTitle extra={<b>合计 {formatAmount(q.amount, cur)}</b>}>
             明细
           </SectionTitle>
+          {open && items.some((x) => x.lineType === 3) && (
+            <Callout style={{ marginBottom: 12 }}>
+              {q.itemsCancelled
+                ? '标「不再发货」的型号已经从订单里取消，再执行时只退款'
+                : '标「不再发货」的型号，执行退款时会一起从订单里取消'}
+            </Callout>
+          )}
           <Table<RefundRequestItem>
             rowKey="id"
             size="middle"

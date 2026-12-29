@@ -39,6 +39,8 @@ public class OperatingReportVO {
         private BigDecimal refund;
         /** 退款中转客户余额的部分 */
         private BigDecimal refundToCredit;
+        /** 缺货退款：抵了部分取消的退款，已从销售收入扣除，不在 refund 里 */
+        private BigDecimal refundOffset;
         private BigDecimal otherIncome;
         /** 运营成本：类别编码 → 分摊后的当月金额 */
         private Map<String, BigDecimal> opex;

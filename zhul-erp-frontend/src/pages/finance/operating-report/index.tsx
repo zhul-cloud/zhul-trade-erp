@@ -177,9 +177,14 @@ const OperatingReportPage: React.FC = () => {
       render: (_, r) => (
         <span
           title={
-            r.refund
-              ? `售后退款 ${cny(r.refund)}：退出现金 ${cny(r.refund - (r.refundToCredit ?? 0))}，转客户余额 ${cny(r.refundToCredit ?? 0)}；余额提现不计入`
-              : undefined
+            [
+              r.refund &&
+                `售后退款 ${cny(r.refund)}：退出现金 ${cny(r.refund - (r.refundToCredit ?? 0))}，转客户余额 ${cny(r.refundToCredit ?? 0)}；余额提现不计入`,
+              r.refundOffset &&
+                `另有缺货退款 ${cny(r.refundOffset)} 已从销售收入扣除`,
+            ]
+              .filter(Boolean)
+              .join('；') || undefined
           }
         >
           {link(r.refund, () => go('/finance/refunds', r))}

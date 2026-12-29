@@ -265,7 +265,8 @@ public final class OrderCostCalc {
                 claim = claim.add(q > 0 ? discount.multiply(BigDecimal.valueOf(Math.max(0, q - out1)), MC)
                         .divide(BigDecimal.valueOf(q), MC) : discount);
                 returnFreight = returnFreight.add(nz(l.returnFreight()));
-                if (foreignUnpaid(po)) {
+                // 已全部取消的行没有货款，不影响结算
+                if (eff > 0 && foreignUnpaid(po)) {
                     unpaidPos.add(po.id());
                 }
             }

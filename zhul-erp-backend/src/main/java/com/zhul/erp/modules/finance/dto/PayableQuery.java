@@ -13,7 +13,7 @@ public class PayableQuery {
     /** 约定的付款方式（0-未定、1-对公、2-对私） */
     private Integer payMethod;
     private Integer status;
-    /** OVERDUE、SOON、WAITING、MONTH */
+    /** OVERDUE、SOON、WAITING、MONTH、OPEN（未付与部分付款） */
     private String due;
     private Boolean hasCredit;
     /** 只看待退款（openspec po-cancel-refund） */

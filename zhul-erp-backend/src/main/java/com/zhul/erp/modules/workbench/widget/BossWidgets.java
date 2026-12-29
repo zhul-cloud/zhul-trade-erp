@@ -110,6 +110,9 @@ public class BossWidgets {
             if (perm.canAccessMenu(PurchaseLeadWidgets.PAYABLES)) {
                 PayableStatsVO s = payables.stats();
                 boolean overdue = s.getOverdueCount() > 0;
+                items.add(W.companyWide(W.look(W.link(W.tone(W.metric("应付未付", s.getUnpaid(), "money", s.getUnpaidCount() == 0 ? "没有未付"
+                                : "共 " + s.getUnpaidCount() + " 张，" + (overdue ? "其中已逾期 CNY " + money(s.getOverdue()) : "没有逾期")),
+                        overdue ? "red" : null), PurchaseLeadWidgets.PAYABLES + "?due=OPEN"), "receipt-text", "cyan"), unit));
                 // 已逾期统一用错误色（ui-redesign S5）
                 // 应付单没有事业部归属，切到事业部时仍按全公司（openspec feedback-1202-insights）
                 // 已逾期是所有过了到期日还没付的（含往月），不是本月到期的一部分，不能写「其中」（UI-139：曾出现「其中」比总额还大）
@@ -144,7 +147,8 @@ public class BossWidgets {
             if (converted.containsKey(p.getId())) {
                 continue;
             }
-            BigDecimal left = W.num(p.getTotalAmount()).subtract(W.num(p.getReceivedAmount())).subtract(W.num(p.getFeeDiffAmount()));
+            BigDecimal left = W.num(p.getTotalAmount()).subtract(W.num(p.getReceivedAmount())).add(W.num(p.getRefundOffsetAmount()))
+                    .subtract(W.num(p.getFeeDiffAmount()));
             if (left.signum() > 0) {
                 count[0]++;
                 sum = sum.add(left.multiply(W.num(p.getExchangeRate())));
@@ -228,7 +232,7 @@ public class BossWidgets {
                 long late = shipments.countScopedInTransit().overdue();
                 // 采购到货没有事业部归属，切到事业部时仍按全公司
                 todos.add(W.companyWide(W.todo("truck", "orange", "超期未到货", "在途且已过预计到货日期", late, true,
-                        PurchaserWidgets.SHIPMENTS), unit));
+                        PurchaserWidgets.SHIPMENTS + "?overdue=1"), unit));
                 todos.add(W.companyWide(W.todo("warning", "orange", "未处理的到货差异", "少发、错发、不良待处理",
                         discrepancies.countPending(), true, PurchaserWidgets.SHIPMENTS + "?tab=diffs"), unit));
             }

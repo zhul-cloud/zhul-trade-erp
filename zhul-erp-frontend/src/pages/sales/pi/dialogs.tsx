@@ -1329,7 +1329,7 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
           gap: 12,
           padding: '12px 16px',
           borderRadius: 8,
@@ -1340,6 +1340,9 @@ export const ConfirmReceiptModal = <T extends ReceiptResult>({
         {[
           ['合计', pi?.totalAmount],
           ['已到账', pi?.receivedAmount],
+          ...((pi?.refundOffsetAmount ?? 0) > 0
+            ? [['缺货退款', -(pi?.refundOffsetAmount ?? 0)]]
+            : []),
           ['剩余', remaining],
         ].map(([k, v]) => (
           <div key={k as string}>
