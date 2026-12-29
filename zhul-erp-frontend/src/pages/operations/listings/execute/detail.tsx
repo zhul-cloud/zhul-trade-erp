@@ -342,7 +342,16 @@ const ExecuteDetail: React.FC = () => {
     message.success(text);
     history.push(LIST);
   };
-  const images = task.images.filter((m) => !m.video);
+  // 主图一组，图集按类型分组
+  const pictures = (key: string): [string, ExecuteTask['images']][] => {
+    const list = task.images.filter((m) => !m.video);
+    if (key === 'images') return [['', list.filter((m) => !m.album)]];
+    const gallery = list.filter((m) => m.album);
+    return [...new Set(gallery.map((m) => m.album ?? ''))].map((a) => [
+      a,
+      gallery.filter((m) => m.album === a),
+    ]);
+  };
 
   return (
     <div>
@@ -512,11 +521,13 @@ const ExecuteDetail: React.FC = () => {
               columns={COLS}
               last={i === current.fields.length - 1}
             >
-              {f.action === 'upload' && f.key === 'images' ? (
+              {f.key === 'images' || f.key === 'gallery' ? (
                 <>
                   <div>
                     <div style={{ fontWeight: 600, color: palette.ink }}>
-                      <span style={{ color: palette.red }}>* </span>
+                      {f.required && (
+                        <span style={{ color: palette.red }}>* </span>
+                      )}
                       {f.label}
                     </div>
                     <div style={{ fontSize: 13, color: palette.mute }}>
@@ -524,22 +535,47 @@ const ExecuteDetail: React.FC = () => {
                     </div>
                   </div>
                   <Image.PreviewGroup>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                      {images.map((m) => (
-                        <div key={m.name} style={{ width: 88 }}>
-                          <Image
-                            src={m.url}
-                            alt={m.name}
-                            width={88}
-                            height={88}
+                    <div style={{ display: 'grid', gap: 12 }}>
+                      {pictures(f.key).map(([album, list]) => (
+                        <div key={album}>
+                          {album && (
+                            <div
+                              style={{
+                                marginBottom: 6,
+                                fontWeight: 600,
+                                color: palette.ink,
+                              }}
+                            >
+                              {album}
+                            </div>
+                          )}
+                          <div
                             style={{
-                              objectFit: 'contain',
-                              borderRadius: 6,
-                              background: palette.inset,
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              gap: 10,
                             }}
-                          />
-                          <div style={{ fontSize: 12, color: palette.mute }}>
-                            {m.name}
+                          >
+                            {list.map((m) => (
+                              <div key={m.name} style={{ width: 88 }}>
+                                <Image
+                                  src={m.url}
+                                  alt={m.name}
+                                  width={88}
+                                  height={88}
+                                  style={{
+                                    objectFit: 'contain',
+                                    borderRadius: 6,
+                                    background: palette.inset,
+                                  }}
+                                />
+                                <div
+                                  style={{ fontSize: 12, color: palette.mute }}
+                                >
+                                  {m.name}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       ))}
