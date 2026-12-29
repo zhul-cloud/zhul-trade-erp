@@ -71,6 +71,8 @@ public class AttachmentController {
             Map.entry(AttachmentService.FUND_TRANSFER, List.of("/finance/fund-transfers")),
             Map.entry(AttachmentService.FUND_RECONCILE, List.of("/finance/fund-balances")),
             Map.entry(AttachmentService.REFUND_REQUEST, List.of("/finance/refunds", "/sales/after-sales", "/sales/orders")),
+            Map.entry(AttachmentService.LISTING, List.of("/operations/listings")),
+            Map.entry(AttachmentService.LISTING_STORE, List.of("/operations/listing-settings")),
             Map.entry(AttachmentService.CHAT_UPLOAD, List.of("/customer/list", "/sales/followup")),
             Map.entry(AttachmentService.SOURCING_PHOTO, List.of("/inquiry/my-tasks", "/inquiry/customer-inquiries")),
             Map.entry(AttachmentService.SOURCING_QUOTE, List.of("/inquiry/my-tasks", "/inquiry/sourcing-board",

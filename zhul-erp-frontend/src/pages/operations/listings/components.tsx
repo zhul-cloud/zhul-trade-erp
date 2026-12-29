@@ -4,7 +4,7 @@ import { Pill } from '@/pages/inquiry/shared/components';
 import { PLATFORM_META } from '@/pages/product/products/cards/SeoCard';
 import { useAppTheme } from '@/theme/AppTheme';
 import { textOn } from '@/theme/palette';
-import type { ListingTab, ListingTask } from './service';
+import type { ListingTab, ListingTask, SheetFilter } from './service';
 
 export const TABS: {
   key: ListingTab;
@@ -26,6 +26,12 @@ export const TABS: {
     tone: 'gray',
     empty:
       '没有资料待补的商品；视频审核通过后，资料或营销内容还没齐的平台会在这里',
+  },
+  {
+    key: 'verify',
+    label: '待核实',
+    tone: 'orange',
+    empty: '没有待核实的商品；执行人提交发布结果后，在这里核实',
   },
   {
     key: 'unconfirmed',
@@ -66,27 +72,68 @@ export type Tone =
   | 'orange'
   | 'violet'
   | 'green'
+  | 'red'
   | 'mute';
+
+/** 待发布任务的发品单进度（openspec listing-sheet）；没有发品单的平台不用它 */
+const sheetState = (task: ListingTask): [Tone, string] | undefined => {
+  if (task.status !== 1) return undefined;
+  if (task.sheetMode === 'level1') return ['gray', '品类待改'];
+  if (task.sheetMode === 'pending') return ['gray', '类目待补'];
+  if (task.sheetMode !== 'ready') return undefined;
+  if (task.sheetProblem) return ['red', '有问题'];
+  switch (task.sheetStatus) {
+    case 1:
+      return [
+        'red',
+        task.sheetMissing ? `待完善 · 缺 ${task.sheetMissing}` : '待完善',
+      ];
+    case 2:
+      return ['orange', '待审核'];
+    case 3:
+      return task.claimedByName
+        ? ['cyan', '发布中']
+        : ['accent', '已审核 · 待领取'];
+    default:
+      return ['gray', '未开始'];
+  }
+};
+
+/** 有发品单、还没提交的任务：能填写、审核 */
+export const hasSheet = (task: ListingTask) =>
+  task.status === 1 && task.sheetMode === 'ready';
+
+export const SHEET_FILTERS: { value: SheetFilter; label: string }[] = [
+  { value: 'none', label: '未开始' },
+  { value: 'incomplete', label: '待完善' },
+  { value: 'review', label: '待审核' },
+  { value: 'approved', label: '待领取' },
+  { value: 'claimed', label: '发布中' },
+  { value: 'problem', label: '有问题' },
+];
 
 /** 一个任务的状态与提醒：列表标签、详情页平台切换共用 */
 export const taskState = (task: ListingTask): [Tone, string] =>
-  task.status === 6
-    ? ['gray', '资料待补']
-    : task.status === 1
-      ? task.needMedia
-        ? ['orange', '素材待补']
-        : ['accent', '待发布']
-      : task.status === 4
-        ? ['cyan', '发布中']
-        : task.status === 5
-          ? ['cyan', '已上线待确认']
-          : task.status === 2
-            ? task.contentUpdated
-              ? ['orange', '内容有更新']
-              : task.needReplace
-                ? ['violet', '待替换素材']
-                : ['green', '已发布']
-            : ['mute', '已取消'];
+  sheetState(task) ??
+  (task.status === 7
+    ? ['orange', '待核实']
+    : task.status === 6
+      ? ['gray', '资料待补']
+      : task.status === 1
+        ? task.needMedia
+          ? ['orange', '素材待补']
+          : ['accent', '待发布']
+        : task.status === 4
+          ? ['cyan', '发布中']
+          : task.status === 5
+            ? ['cyan', '已上线待确认']
+            : task.status === 2
+              ? task.contentUpdated
+                ? ['orange', '内容有更新']
+                : task.needReplace
+                  ? ['violet', '待替换素材']
+                  : ['green', '已发布']
+              : ['mute', '已取消']);
 
 /** 平台简称；独立站带站点名（「独立站 · 站点名」） */
 export const platformShort = (task: ListingTask) =>
@@ -94,13 +141,35 @@ export const platformShort = (task: ListingTask) =>
     ? task.platformLabel
     : (PLATFORM_META[task.platform]?.short ?? task.platformLabel);
 
-/** 各平台标签：平台简称 + 这个平台的状态或提醒 */
-export const PlatformTaskChip: React.FC<{ task: ListingTask }> = ({ task }) => {
+/** 各平台标签：平台简称 + 这个平台的状态或提醒；平台单独成列时 bare 只写状态 */
+export const PlatformTaskChip: React.FC<{
+  task: ListingTask;
+  bare?: boolean;
+}> = ({ task, bare }) => {
   const [tone, text] = taskState(task);
   return (
-    <Pill tone={tone}>
-      {platformShort(task)} {text}
-    </Pill>
+    <Pill tone={tone}>{bare ? text : `${platformShort(task)} ${text}`}</Pill>
+  );
+};
+
+/** 多个平台放一格：状态相同的合成一个标签，行高不被撑开 */
+export const PlatformTaskChips: React.FC<{ tasks: ListingTask[] }> = ({
+  tasks,
+}) => {
+  if (tasks.length === 0) return <>—</>;
+  const groups = new Map<string, ListingTask[]>();
+  for (const t of tasks) {
+    const key = taskState(t).join();
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  return (
+    <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+      {[...groups.values()].map((g) => (
+        <Pill key={g[0].id} tone={taskState(g[0])[0]}>
+          {`${g.map(platformShort).join('、')} ${taskState(g[0])[1]}`}
+        </Pill>
+      ))}
+    </span>
   );
 };
 

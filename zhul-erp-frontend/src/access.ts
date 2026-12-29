@@ -321,12 +321,14 @@ export default function access(initialState: {
     operationsProducts: can('/operations/products'),
     operationsMedia: can('/operations/media'),
     operationsListings: can('/operations/listings'),
+    operationsListingSettings: can('/operations/listing-settings'),
     operationsVideos: can('/operations/videos'),
     operationsIndexTasks: can('/operations/index-tasks'),
     operationsWebsites: can('/operations/websites'),
     operationsMenu:
       can('/operations/products') ||
       can('/operations/listings') ||
+      can('/operations/listing-settings') ||
       can('/operations/videos') ||
       can('/operations/index-tasks') ||
       can('/operations/websites') ||
@@ -337,6 +339,8 @@ export default function access(initialState: {
     'media:library:upload': can('media:library:upload'),
     'media:library:edit': can('media:library:edit'),
     'operations:listing:edit': can('operations:listing:edit'),
+    'operations:listing:execute': can('operations:listing:execute'),
+    'operations:listing-setting:edit': can('operations:listing-setting:edit'),
     'operations:website:edit': can('operations:website:edit'),
     'operations:index:edit': can('operations:index:edit'),
     'operations:website:publish': can('operations:website:publish'),

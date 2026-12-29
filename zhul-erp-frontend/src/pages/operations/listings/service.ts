@@ -18,16 +18,30 @@ const quiet = { skipErrorHandler: true } as const;
 /** 菜单与按钮权限 */
 export const LISTING_PATH = '/operations/listings';
 export const PERM_EDIT = 'operations:listing:edit';
+/** 执行发品：领取、照单填写、提交 */
+export const PERM_EXECUTE = 'operations:listing:execute';
 
 export type ListingTab =
   | 'pending'
   | 'need'
+  | 'verify'
   | 'unconfirmed'
   | 'updated'
   | 'replace'
   | 'published'
   | 'cancelled'
   | 'all';
+
+export type SheetMode = 'none' | 'level1' | 'pending' | 'ready';
+
+/** 列表的发品单筛选 */
+export type SheetFilter =
+  | 'none'
+  | 'incomplete'
+  | 'review'
+  | 'approved'
+  | 'claimed'
+  | 'problem';
 
 export interface ListingTask {
   id: number;
@@ -40,8 +54,8 @@ export interface ListingTask {
   platformLabel: string;
   /** 独立站任务的站点，其他平台为 0 */
   siteId?: number;
-  /** 1-待发布、2-已发布、3-已取消、4-发布中、5-已上线待确认（后两个只用于自动发布的独立站）、6-资料待补（视频入口生成，资料或内容还没齐） */
-  status: 1 | 2 | 3 | 4 | 5 | 6;
+  /** 1-待发布、2-已发布、3-已取消、4-发布中、5-已上线待确认（后两个只用于自动发布的独立站）、6-资料待补（视频入口生成，资料或内容还没齐）、7-待核实（执行人已提交，等运营核实） */
+  status: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   statusName: string;
   cancelReason?: string;
   /** 素材待补、内容有更新、待替换素材 */
@@ -67,6 +81,23 @@ export interface ListingTask {
   syncedAt?: string;
   replacedBy?: string;
   replacedAt?: string;
+  /** 发品单（只在待发布时有）：none 没有、level1 商品在一级品类、pending 平台类目没有属性表、ready 有 */
+  sheetMode?: SheetMode;
+  /** 1-待完善、2-待审核、3-已审核；还没建单为空 */
+  sheetStatus?: number;
+  sheetMissing?: number;
+  /** 执行人报了问题，等运营处理 */
+  sheetProblem?: boolean;
+  claimedByName?: string;
+  /** 正在发布的人；已提交、已发布的是当时提交的人 */
+  executorName?: string;
+  claimedAt?: string;
+  submittedBy?: string;
+  submittedAt?: string;
+  storeExisting?: boolean;
+  platformStatus?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
   createTime?: string;
   createBy?: string;
   updateTime?: string;
@@ -101,6 +132,7 @@ export interface ListingQuery {
   keyword?: string;
   /** 发品方式：video 实拍发品、model 型号发品 */
   mode?: ListingMode;
+  sheet?: SheetFilter;
   page?: number;
   pageSize?: number;
 }
@@ -124,6 +156,8 @@ export type ListingMode = 'video' | 'model';
 
 /** 资料待补（视频入口生成，补齐后自动转待发布） */
 export const TASK_NEED_CONTENT = 6;
+/** 待核实：执行人已提交，等运营核实 */
+export const TASK_VERIFY = 7;
 
 export interface ListingSite {
   siteId: number;

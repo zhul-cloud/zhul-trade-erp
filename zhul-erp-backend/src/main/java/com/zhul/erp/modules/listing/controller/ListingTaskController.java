@@ -41,8 +41,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ListingTaskController {
 
-    private static final String VIEW = "@perm.canAccessMenu('" + ListingConstants.MENU + "')";
-    private static final String EDIT = VIEW + " and @perm.has('" + ListingConstants.PERM_EDIT + "')";
+    /** 只有「执行发品」、没有「处理发品任务」的用户走 /listing-execute，不能看运营端的内容 */
+    static final String VIEW = "@perm.canAccessMenu('" + ListingConstants.MENU + "') and (@perm.has('" + ListingConstants.PERM_EDIT
+            + "') or !@perm.has('" + ListingConstants.PERM_EXECUTE + "'))";
+    static final String EDIT = VIEW + " and @perm.has('" + ListingConstants.PERM_EDIT + "')";
 
     private final ListingTaskService service;
     private final SiteTaskFlow siteTasks;

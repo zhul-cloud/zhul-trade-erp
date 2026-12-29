@@ -84,7 +84,10 @@ export type OwnerType =
   // 报价单、PI、询盘单（补充资料）的单据附件（openspec quote-pi-inquiry-docs）
   | 'QUOTATION'
   | 'PI'
-  | 'CUSTOMER_INQUIRY';
+  | 'CUSTOMER_INQUIRY'
+  // 照单发品的截图、发品设置的公司图片（openspec listing-sheet）
+  | 'LISTING'
+  | 'LISTING_STORE';
 
 export interface ShipmentItem {
   id: number;

@@ -52,7 +52,7 @@ import {
 import SitePanel from './site/SitePanel';
 
 /** 复制到剪贴板：优先用剪贴板接口，不可用时退回选中文本复制 */
-const copyText = async (text: string) => {
+export const copyText = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -335,7 +335,7 @@ const ReferenceModelMedia: React.FC<{
 };
 
 /** 选择参考素材：查找顺序与素材库相同，按热度排序；每个型号可展开预览素材 */
-const ReferencePicker: React.FC<{
+export const ReferencePicker: React.FC<{
   id?: number;
   /** 当前型号：「去素材库」带上它筛选 */
   model: string;
@@ -861,6 +861,13 @@ const ListingPanel: React.FC<{
                 {t.platformItemId && `平台商品编号 ${t.platformItemId} · `}
                 <UserName value={t.publishedBy} /> 发布于{' '}
                 {formatDateTime(t.publishedAt)}
+                {t.verifiedAt && (
+                  <>
+                    {' · '}
+                    <UserName value={t.verifiedBy} />{' '}
+                    {formatDateTime(t.verifiedAt)} 核实
+                  </>
+                )}
                 {t.syncedAt && (
                   <>
                     {' · '}

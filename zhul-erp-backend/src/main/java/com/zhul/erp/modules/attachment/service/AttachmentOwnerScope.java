@@ -1,5 +1,10 @@
 package com.zhul.erp.modules.attachment.service;
 
+import com.zhul.erp.modules.listing.constants.ListingConstants;
+import com.zhul.erp.modules.listing.entity.ListingSheetDO;
+import com.zhul.erp.modules.listing.entity.ListingTaskDO;
+import com.zhul.erp.modules.listing.repository.ListingSheetMapper;
+import com.zhul.erp.modules.listing.repository.ListingTaskMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.framework.security.DataScope;
 import com.zhul.erp.framework.security.DataScopeResolver;
@@ -103,6 +108,8 @@ public class AttachmentOwnerScope {
     private final com.zhul.erp.modules.delivery.repository.CustomerDocExportMapper customerDocExportMapper;
 
     private final com.zhul.erp.modules.crm.chat.repository.ChatUploadMapper chatUploadMapper;
+    private final ListingTaskMapper listingTaskMapper;
+    private final ListingSheetMapper listingSheetMapper;
 
     public boolean canSee(BizAttachmentDO a) {
         if (a.getOwnerId() == null || a.getOwnerId() == 0) {
@@ -125,6 +132,9 @@ public class AttachmentOwnerScope {
             case AttachmentService.CHAT_UPLOAD -> chatVisible(chatUploadMapper.selectById(id));
             // 工资表的凭证：按工资的事业部范围（spec finance/payroll「工资保密」）
             case AttachmentService.PAY_SHEET -> paySheetVisible(paySheetMapper.selectById(id));
+            // 发品截图：能处理发品任务的都能看，执行人只看自己领取或提交过的；公司图片租户内可见（openspec listing-sheet）
+            case AttachmentService.LISTING -> perm.has(ListingConstants.PERM_EDIT) || listingMine(id);
+            case AttachmentService.LISTING_STORE -> true;
             case AttachmentService.AFTER_SALES -> afterSalesVisible(afterSalesMapper.selectById(id));
             case AttachmentService.AFTER_SALES_LOG -> anyMenu("/warehouse/returns", "/finance/refunds")
                     || afterSalesVisible(afterSalesOf(afterSalesLogMapper.selectById(id)));
@@ -178,6 +188,16 @@ public class AttachmentOwnerScope {
                  AttachmentService.FX_DIFFERENCE -> true;
             default -> false;
         };
+    }
+
+    private boolean listingMine(Long taskId) {
+        ListingTaskDO t = listingTaskMapper.selectById(taskId);
+        if (t == null) {
+            return false;
+        }
+        ListingSheetDO sheet = listingSheetMapper.selectOne(new LambdaQueryWrapper<ListingSheetDO>()
+                .eq(ListingSheetDO::getTaskId, taskId).isNull(ListingSheetDO::getDeletedAt));
+        return mine(t.getSubmittedUserId()) || sheet != null && mine(sheet.getClaimedBy());
     }
 
     private boolean anyMenu(String... menus) {

@@ -204,6 +204,13 @@ export const FIELD_LABEL: Record<string, string> = {
   brandAliasAdded: '原写法已记为品牌别名',
   category: '品类',
   similar: '相似的已有项',
+  // 发品设置（openspec listing-sheet）
+  erpCategoryId: '品类 ID',
+  heightCm: '高（cm）',
+  lengthCm: '长（cm）',
+  path: '平台类目',
+  weightKg: '毛重（kg）',
+  widthCm: '宽（cm）',
 };
 
 /**

@@ -13,6 +13,13 @@ public final class ListingConstants {
     public static final int STATUS_PUBLISHING = 4;
     public static final int STATUS_LIVE_UNCONFIRMED = 5;
     public static final int STATUS_NEED_CONTENT = 6;
+    /** 7-待核实：照单发品已提交，等运营核实 */
+    public static final int STATUS_VERIFY = 7;
+
+    /** 发品单状态：1-待完善、2-待审核、3-已审核 */
+    public static final int SHEET_INCOMPLETE = 1;
+    public static final int SHEET_REVIEW = 2;
+    public static final int SHEET_APPROVED = 3;
 
     public static final String CANCEL_DISABLED = "平台已停用";
     public static final String CANCEL_SKIPPED = "标记不发布";
@@ -21,6 +28,18 @@ public final class ListingConstants {
 
     public static final String MENU = "/operations/listings";
     public static final String PERM_EDIT = "operations:listing:edit";
+    public static final String PERM_EXECUTE = "operations:listing:execute";
+    public static final String SETTING_MENU = "/operations/listing-settings";
+    public static final String PERM_SETTING = "operations:listing-setting:edit";
+
+    /** 领取后多久没提交就放回 */
+    public static final int CLAIM_HOURS = 24;
+    /** 售价、询价的有效天数 */
+    public static final int PRICE_DAYS = 180;
+    /** 一次 AI 填写、批量审核的任务数上限 */
+    public static final int MAX_BATCH = 20;
+    /** 主图上限（两个平台相同） */
+    public static final int MAX_IMAGES = 6;
 
     /** 平台设置修改后按批重算，每批商品数 */
     public static final int SYNC_BATCH = 500;

@@ -23,6 +23,8 @@ public enum StorageArea {
     PACKING("packing", false, null),
     /** 按「品牌 / 型号」归档的实拍素材 */
     MEDIA("media", false, "attachment"),
+    /** 发品：执行截图、公司图片 */
+    LISTING("listing", false, null),
     LOGISTICS("logistics", false, "attachment"),
     FINANCE("finance", false, "payment-slip"),
     DOCUMENT("document", false, "document-template"),
