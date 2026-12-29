@@ -214,10 +214,18 @@ def send_callback(callback_url: str, output=None):
 
 
 def listing_output(payload):
-    """发品属性：每个属性取第一个选项，依据取第一条规格"""
-    return {"items": [{"taskId": p["taskId"], "fields": [{"key": f["key"], "options": f["options"][:1], "specIds": [p["specs"][0]["id"]]}
-                                                             for f in p["fields"]]}
-                      for p in (payload.get("input") or {}).get("products") or []]}
+    """发品属性：每个属性取第一个选项，依据取第一条规格；能参考类似产品的，一半用类似产品、一半不填（由后端填 Other）"""
+    def fields(p):
+        out, similar = [], p.get("similar") or []
+        for i, f in enumerate(p["fields"]):
+            if f.get("ownOnly", True) or not similar:
+                specs = p["specs"]
+            else:
+                specs = similar[0]["specs"] if i % 2 == 0 else []
+            if specs:
+                out.append({"key": f["key"], "options": f["options"][:1], "specIds": [specs[0]["id"]]})
+        return out
+    return {"items": [{"taskId": p["taskId"], "fields": fields(p)} for p in (payload.get("input") or {}).get("products") or []]}
 
 
 class Handler(BaseHTTPRequestHandler):

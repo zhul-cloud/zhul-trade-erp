@@ -39,6 +39,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -121,6 +122,8 @@ public class ListingSheetService {
         vo.setEstimate(a.built().estimate());
         vo.setMedia(a.media());
         vo.setCompanyImageCount(a.companyImages().size());
+        vo.setIntros(a.template().getIntros().stream().map(i -> new ListingSheetVO.Intro(i.getId(), i.getName())).toList());
+        vo.setIntroId(a.introId());
         vo.setMissingCount(a.built().missing());
         vo.setConfirmCount(a.built().confirm());
         vo.setTemplateMissing(templateMissing(a));
@@ -246,6 +249,10 @@ public class ListingSheetService {
             check(o, key, values);
         }
         overrides.remove(key + ListingSheetBuilder.EXTRA);
+        if (ListingSheetBuilder.COMPANY_INTRO.equals(key)) {
+            // 换模板就是换正文，之前手改的正文不再保留
+            overrides.remove(ListingSheetBuilder.COMPANY);
+        }
         if (values == null) {
             overrides.remove(key);
         } else {
@@ -272,6 +279,11 @@ public class ListingSheetService {
             case ListingSheetBuilder.PRICE_BASE -> {
                 if (values.size() != 1 || !PRICE.matcher(values.get(0)).matches() || new BigDecimal(values.get(0)).signum() <= 0) {
                     throw new BizException("价格要大于 0，最多 2 位小数");
+                }
+            }
+            case ListingSheetBuilder.COMPANY_INTRO -> {
+                if (values.size() != 1 || settings.template(o.task.getPlatform()).intro(values.get(0)) == null) {
+                    throw new BizException("公司介绍不存在，请刷新后重新选择");
                 }
             }
             case ListingSheetBuilder.PRICE_REASON -> {
@@ -321,6 +333,38 @@ public class ListingSheetService {
             }
         }
         a.images().setPicked(new ArrayList<>(keys));
+        store.update(o.sheet, w -> w.set(ListingSheetDO::getImages, json.write(a.images())));
+        return view(taskId);
+    }
+
+    /** 产品图集的选择、顺序和类型；null 表示恢复自动选择 */
+    @Transactional(rollbackFor = Exception.class)
+    public ListingSheetVO saveGallery(Long taskId, List<ListingRequests.GalleryItem> items) {
+        Open o = open(taskId);
+        if (!ListingSheetBuilder.ALIBABA.equals(o.task.getPlatform())) {
+            throw new BizException("这个平台没有产品图集");
+        }
+        Assembly a = assembler.build(o.task, o.sheet, o.categoryId);
+        List<ListingImages.Pick> picks = items == null ? null : new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (ListingRequests.GalleryItem i : items == null ? List.<ListingRequests.GalleryItem>of() : items) {
+            ListingMediaVO m = a.media().stream().filter(x -> !x.isVideo() && x.getKey().equals(i.media())).findFirst()
+                    .orElseThrow(() -> new BizException("图片不属于这个发品任务"));
+            if (m.getGalleryProblem() != null) {
+                throw new BizException("「" + m.getFileName() + "」不能选入图集：" + m.getGalleryProblem());
+            }
+            if (!ListingConstants.ALBUMS.contains(i.album())) {
+                throw new BizException("图片类型无效");
+            }
+            if (!seen.add(i.media())) {
+                throw new BizException("图片有重复");
+            }
+            ListingImages.Pick p = new ListingImages.Pick();
+            p.setMedia(i.media());
+            p.setAlbum(i.album());
+            picks.add(p);
+        }
+        a.images().setGallery(picks);
         store.update(o.sheet, w -> w.set(ListingSheetDO::getImages, json.write(a.images())));
         return view(taskId);
     }
@@ -376,8 +420,10 @@ public class ListingSheetService {
         snap.setPrice(a.price());
         snap.setPack(ListingSheetAssembler.packVo(b.pack()));
         snap.setEstimate(b.estimate());
-        snap.setMedia(a.media().stream().filter(m -> m.getName() != null)
-                .sorted(java.util.Comparator.comparing(ListingMediaVO::isVideo).thenComparing(ListingMediaVO::getName)).toList());
+        snap.setMedia(a.media().stream().filter(m -> m.getName() != null || m.getGalleryName() != null)
+                .sorted(Comparator.comparing(ListingMediaVO::isVideo)
+                        .thenComparing(ListingMediaVO::getName, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(ListingMediaVO::getGalleryName, Comparator.nullsLast(Comparator.naturalOrder()))).toList());
         snap.setCompanyImages(a.companyImages());
         LocalDateTime contentAt = ListingTaskService.time(taskMapper.flags(o.task.getId()).get("current_content_at"));
         int n = store.update(o.sheet, w -> w.set(ListingSheetDO::getStatus, ListingConstants.SHEET_APPROVED)

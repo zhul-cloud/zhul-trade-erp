@@ -56,6 +56,12 @@ public class ListingSheetController {
         return Result.ok(service.saveImages(taskId, req.keys()));
     }
 
+    @PutMapping("/{taskId}/gallery")
+    @PreAuthorize(ListingTaskController.EDIT)
+    public Result<ListingSheetVO> gallery(@PathVariable Long taskId, @Valid @RequestBody ListingRequests.Gallery req) {
+        return Result.ok(service.saveGallery(taskId, req.items()));
+    }
+
     @PutMapping("/{taskId}/category")
     @PreAuthorize(ListingTaskController.EDIT)
     public Result<ListingSheetVO> category(@PathVariable Long taskId, @Valid @RequestBody ListingRequests.Category req) {

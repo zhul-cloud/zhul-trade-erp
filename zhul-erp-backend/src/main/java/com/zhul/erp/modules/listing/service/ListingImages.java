@@ -29,10 +29,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -59,6 +61,15 @@ public class ListingImages {
     public static class State {
         private Map<String, int[]> dims = new HashMap<>();
         private List<String> picked = new ArrayList<>();
+        /** 产品图集；null 表示自动取没选作主图的图片 */
+        private List<Pick> gallery;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Pick {
+        private String media;
+        private String album;
     }
 
     public State state(String value) {
@@ -98,7 +109,46 @@ public class ListingImages {
         for (int n = 0; n < chosen.size(); n++) {
             chosen.get(n).setName(String.format(Locale.ROOT, "%02d%s", n + 1, imageExt(chosen.get(n).getFileName())));
         }
+        if (ListingSheetBuilder.ALIBABA.equals(platform)) {
+            gallery(out, state);
+        }
         return out;
+    }
+
+    /** 产品图集：没选过时取主图之外的合格图片 */
+    private static void gallery(List<ListingMediaVO> media, State state) {
+        Map<String, ListingMediaVO> usable = new LinkedHashMap<>();
+        for (ListingMediaVO m : media) {
+            if (m.isVideo()) {
+                continue;
+            }
+            int edge = m.getWidth() == null ? 0 : Math.min(m.getWidth(), m.getHeight());
+            if (edge >= ListingConstants.GALLERY_EDGE) {
+                usable.put(m.getKey(), m);
+            } else {
+                m.setGalleryProblem(edge == 0 ? m.getProblem()
+                        : "尺寸不够，至少 " + ListingConstants.GALLERY_EDGE + "×" + ListingConstants.GALLERY_EDGE);
+            }
+        }
+        if (state.getGallery() == null) {
+            usable.values().stream().filter(m -> m.getName() == null).limit(ListingConstants.MAX_GALLERY)
+                    .forEach(m -> m.setAlbum(ListingConstants.ALBUM_DEFAULT));
+            usable.values().removeIf(m -> m.getAlbum() == null);
+        } else {
+            Map<String, ListingMediaVO> chosen = new LinkedHashMap<>();
+            for (Pick p : state.getGallery()) {
+                ListingMediaVO m = usable.get(p.getMedia());
+                if (m != null) {
+                    m.setAlbum(p.getAlbum());
+                    chosen.put(p.getMedia(), m);
+                }
+            }
+            usable = chosen;
+        }
+        int n = 0;
+        for (ListingMediaVO m : usable.values()) {
+            m.setGalleryName(String.format(Locale.ROOT, "detail-%02d%s", ++n, imageExt(m.getFileName())));
+        }
     }
 
     private void measure(String platform, ListingMediaVO m, State state) {
@@ -173,7 +223,8 @@ public class ListingImages {
         List<Entry> out = new ArrayList<>();
         List<String> notes = new ArrayList<>();
         for (ListingMediaVO m : media) {
-            if (m.getName() == null) {
+            List<String> names = Stream.of(m.getName(), m.getGalleryName()).filter(Objects::nonNull).toList();
+            if (names.isEmpty()) {
                 continue;
             }
             try {
@@ -181,10 +232,10 @@ public class ListingImages {
                 if (src.externalUrl() != null) {
                     notes.add("外部链接的素材，没有打包：" + src.externalUrl());
                 } else {
-                    out.add(new Entry(m.getName(), src.storage(), src.key(), src.publicRead(), !m.isVideo()));
+                    names.forEach(name -> out.add(new Entry(name, src.storage(), src.key(), src.publicRead(), !m.isVideo())));
                 }
             } catch (BizException e) {
-                notes.add("素材已删除，没有打包：" + m.getName());
+                notes.add("素材已删除，没有打包：" + String.join("、", names));
             }
         }
         int n = 0;

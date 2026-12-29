@@ -47,6 +47,19 @@ class ListingAttributesTest(unittest.TestCase):
         self.assertEqual(one([]), [], "没有依据的丢掉")
         self.assertEqual(len(one([21])), 1)
 
+    def test_similar_products(self):
+        data = {"products": [{"taskId": 1, "model": "A-1", "category": "VFD", "specs": [{"id": 11, "text": "x"}],
+                              "similar": [{"model": "A-0", "specs": [{"id": 91, "text": "输出 三相"}]}],
+                              "fields": [{**FIELDS[1], "ownOnly": False}, {**FIELDS[0], "ownOnly": True}]}]}
+
+        def one(key, option, ids):
+            return self.server.sanitize_listing_attributes(
+                {"items": [{"taskId": 1, "fields": [{"key": key, "options": [option], "specIds": ids}]}]}, data)["items"][0]["fields"]
+        self.assertEqual(len(one("ip", "IP20", [91])), 1, "可以依据类似产品")
+        self.assertEqual(one("ip", "IP20", [11, 91]), [], "自己的和类似产品的不能混用")
+        self.assertEqual(one("ip", "IP20", [92]), [], "没有送进去的编号丢掉")
+        self.assertEqual(one("voltage", "DC24V", [91]), [], "只能用自己规格的属性不能参考")
+
     def test_process_rejects_bad_count(self):
         sent = []
         with mock.patch.object(self.server, "send_callback", lambda url, status, output=None, error=None:
