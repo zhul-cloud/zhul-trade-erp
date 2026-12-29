@@ -39,6 +39,7 @@ jest.mock('@/components/PageTabs/store', () => ({
   tabsActions: { setDirty: jest.fn(), setTitle: jest.fn() },
 }));
 
+import { PlatformTaskChips } from '../components';
 import ExecuteDetail from '../execute/detail';
 import { BatchActions } from './BatchActions';
 import SheetPanel from './SheetPanel';
@@ -241,5 +242,37 @@ describe('批量审核', () => {
       within(dialog).getByRole('button', { name: /close|关闭/i }),
     );
     expect(done).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('其他平台标签', () => {
+  const t = (id: number, platform: string, over = {}): any => ({
+    id,
+    platform,
+    platformLabel: platform === 'site' ? `独立站 · 演示站点 ${id}` : '社媒',
+    status: 1,
+    needMedia: true,
+    ...over,
+  });
+  const texts = (tasks: any[]) => {
+    const { container } = render(h(PlatformTaskChips, { tasks }));
+    return [...container.querySelectorAll('[title]')].map((x) => x.textContent);
+  };
+
+  it('状态相同合并、只写「独立站」；放不下就分开；站点状态不同才写站点名', () => {
+    expect(texts([t(1, 'site'), t(2, 'social')])).toEqual([
+      '独立站、社媒 素材待补',
+    ]);
+    cleanup();
+    const long = { status: 2, needReplace: true };
+    expect(texts([t(1, 'site', long), t(2, 'social', long)])).toEqual([
+      '独立站 待替换素材',
+      '社媒 待替换素材',
+    ]);
+    cleanup();
+    expect(texts([t(1, 'site'), t(2, 'site', { status: 6 })])).toEqual([
+      '独立站 · 演示站点 1 素材待补',
+      '独立站 · 演示站点 2 资料待补',
+    ]);
   });
 });

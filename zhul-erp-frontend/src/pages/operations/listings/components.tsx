@@ -104,6 +104,7 @@ export const hasSheet = (task: ListingTask) =>
   task.status === 1 && task.sheetMode === 'ready';
 
 export const SHEET_FILTERS: { value: SheetFilter; label: string }[] = [
+  { value: 'ready', label: '可用发品单' },
   { value: 'none', label: '未开始' },
   { value: 'incomplete', label: '待完善' },
   { value: 'review', label: '待审核' },
@@ -152,23 +153,49 @@ export const PlatformTaskChip: React.FC<{
   );
 };
 
-/** 多个平台放一格：状态相同的合成一个标签，行高不被撑开 */
+/** 一格里能完整放下的标签字数，超过就分开写，状态不被省略 */
+const CHIP_CHARS = 9;
+
+/**
+ * 多个平台放一格：状态相同的合成一个标签，行高不被撑开。
+ * 独立站只写「独立站」，几个站点状态不同时才写站点名；完整名称放悬停提示
+ */
 export const PlatformTaskChips: React.FC<{ tasks: ListingTask[] }> = ({
   tasks,
 }) => {
   if (tasks.length === 0) return <>—</>;
+  const sites = tasks.filter((t) => t.platform === 'site').length;
+  const names = (g: ListingTask[]) => [
+    ...new Set(
+      g.map((t) =>
+        t.platform === 'site' &&
+        g.filter((x) => x.platform === 'site').length === sites
+          ? '独立站'
+          : platformShort(t),
+      ),
+    ),
+  ];
   const groups = new Map<string, ListingTask[]>();
   for (const t of tasks) {
     const key = taskState(t).join();
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }
   return (
-    <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
-      {[...groups.values()].map((g) => (
-        <Pill key={g[0].id} tone={taskState(g[0])[0]}>
-          {`${g.map(platformShort).join('、')} ${taskState(g[0])[1]}`}
-        </Pill>
-      ))}
+    <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', minWidth: 0 }}>
+      {[...groups.values()].flatMap((g) => {
+        const [tone, text] = taskState(g[0]);
+        const all = names(g);
+        const parts =
+          all.join('').length + text.length > CHIP_CHARS
+            ? all
+            : [all.join('、')];
+        const full = `${g.map(platformShort).join('、')}：${text}`;
+        return parts.map((name) => (
+          <Pill key={`${g[0].id}${name}`} tone={tone} title={full}>
+            {`${name} ${text}`}
+          </Pill>
+        ));
+      })}
     </span>
   );
 };
