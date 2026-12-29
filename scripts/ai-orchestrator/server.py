@@ -1386,7 +1386,7 @@ LISTING_ATTRIBUTES_SCHEMA = {
 
 
 def sanitize_listing_attributes(structured: dict, input_data: dict) -> dict:
-    """只留输入里有的属性和选项、并且有本商品规格作依据的；单选多于一个的整项丢掉"""
+    """只留输入里有的属性和选项、并且有规格作依据的；依据要么全是本商品的，要么全是类似产品的（ownOnly 的属性不行）；单选多于一个的整项丢掉"""
     products = {p["taskId"]: p for p in input_data.get("products") or [] if isinstance(p, dict) and "taskId" in p}
     out = {}
     for it in structured.get("items") or []:
@@ -1394,7 +1394,8 @@ def sanitize_listing_attributes(structured: dict, input_data: dict) -> dict:
             continue
         product = products[it["taskId"]]
         fields = {f["key"]: f for f in product.get("fields") or []}
-        spec_ids = {s["id"] for s in product.get("specs") or []}
+        own = {s["id"] for s in product.get("specs") or []}
+        similar = {s["id"] for x in product.get("similar") or [] for s in x.get("specs") or []}
         kept = {}
         for f in it.get("fields") or []:
             field = fields.get(f.get("key")) if isinstance(f, dict) else None
@@ -1403,7 +1404,7 @@ def sanitize_listing_attributes(structured: dict, input_data: dict) -> dict:
             options = list(dict.fromkeys(f.get("options") or []))
             basis = list(dict.fromkeys(f.get("specIds") or []))
             if (not options or not basis or any(o not in field["options"] for o in options)
-                    or any(i not in spec_ids for i in basis) or (not field.get("multiple") and len(options) > 1)):
+                    or not (own.issuperset(basis) or (not field.get("ownOnly") and similar.issuperset(basis))) or (not field.get("multiple") and len(options) > 1)):
                 continue
             kept[f["key"]] = {"key": f["key"], "options": options, "specIds": basis}
         out[it["taskId"]] = {"taskId": it["taskId"], "fields": list(kept.values())}
@@ -1411,7 +1412,7 @@ def sanitize_listing_attributes(structured: dict, input_data: dict) -> dict:
 
 
 def call_listing_attributes(cfg: AiConfig, input_data: dict) -> dict:
-    """发品单属性（openspec listing-sheet）：不联网，只从平台选项里选规格写明的"""
+    """发品单属性（openspec listing-sheet）：不联网，只从平台选项里选商品自己或类似产品规格写明的"""
     structured = call_api(cfg, _read_skill(LISTING_ATTRIBUTES_SKILL), json.dumps(input_data, ensure_ascii=False, indent=1), [],
                           LISTING_ATTRIBUTES_SCHEMA, role="translate")
     if "items" not in structured:

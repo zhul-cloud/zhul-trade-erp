@@ -1,5 +1,6 @@
 package com.zhul.erp.modules.listing.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -22,6 +23,13 @@ public final class ListingRequests {
     }
 
     public record Images(@NotNull(message = "请选择图片") List<String> keys) {
+    }
+
+    /** items 为 null 表示恢复自动选择；空数组表示不要图集 */
+    public record Gallery(@Size(max = 30, message = "产品图集最多 30 张") @Valid List<GalleryItem> items) {
+    }
+
+    public record GalleryItem(@NotBlank(message = "请选择图片") String media, @NotBlank(message = "请选择图片类型") String album) {
     }
 
     public record Category(@NotNull(message = "请选择平台类目") Long categoryId) {

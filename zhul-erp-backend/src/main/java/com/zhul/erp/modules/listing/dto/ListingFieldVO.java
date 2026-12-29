@@ -14,6 +14,8 @@ public class ListingFieldVO {
     public static final String MISSING = "missing";
     public static final String ERROR = "error";
     public static final String CONFIRM = "confirm";
+    public static final String FILL_SIMILAR = "similar";
+    public static final String FILL_OTHER = "other";
 
     private String key;
     private String step;
@@ -37,6 +39,8 @@ public class ListingFieldVO {
     private String signature;
     private boolean manual;
     private boolean ai;
+    /** 没有自己的资料时怎么填的：similar-参考类似产品、other-填了平台的 Other；同一种可以一次确认 */
+    private String fill;
     /** 只给运营看的汇总项（价格、包装的确认），不进执行单 */
     private boolean internal;
     /** 填写提示，执行人也能看到，不能写来源 */

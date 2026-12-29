@@ -26,6 +26,7 @@ import com.zhul.erp.modules.product.constants.ProductConstants;
 import com.zhul.erp.modules.product.content.constants.ContentConstants;
 import com.zhul.erp.modules.product.content.service.ContentTaskService;
 import com.zhul.erp.modules.product.entity.ProductBrandDO;
+import com.zhul.erp.modules.product.entity.ProductCategoryDO;
 import com.zhul.erp.modules.product.entity.ProductCustomsDO;
 import com.zhul.erp.modules.product.entity.ProductDO;
 import com.zhul.erp.modules.product.entity.ProductLogisticsDO;
@@ -34,6 +35,7 @@ import com.zhul.erp.modules.product.entity.ProductSpecificationDO;
 import com.zhul.erp.modules.product.repository.ProductBrandMapper;
 import com.zhul.erp.modules.product.repository.ProductCustomsMapper;
 import com.zhul.erp.modules.product.repository.ProductLogisticsMapper;
+import com.zhul.erp.modules.product.repository.ProductCategoryMapper;
 import com.zhul.erp.modules.product.repository.ProductMapper;
 import com.zhul.erp.modules.product.repository.ProductReferencePriceMapper;
 import com.zhul.erp.modules.product.repository.ProductSpecificationMapper;
@@ -44,6 +46,7 @@ import com.zhul.erp.modules.system.service.DictItemService;
 import com.zhul.erp.modules.system.service.ExchangeRateService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -51,6 +54,7 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +70,10 @@ public class ListingSheetAssembler {
     static final TypeReference<Map<String, String>> CONFIRMS = new TypeReference<>() {
     };
 
+    static final int MAX_SIMILAR = 3;
+
     private final ListingSettingService settings;
+    private final ProductCategoryMapper erpCategoryMapper;
     private final ListingTaskService tasks;
     private final ListingImages images;
     private final ListingPriceMapper priceMapper;
@@ -84,7 +91,10 @@ public class ListingSheetAssembler {
     private final AttachmentService attachments;
 
     public record Assembly(Built built, ListingPriceVO price, List<ListingMediaVO> media, String identity, String categoryPath,
-                           String storeName, ListingImages.State images, List<Long> companyImages) {
+                           ListingTemplate template, ListingImages.State images, List<Long> companyImages, String introId) {
+        public String storeName() {
+            return template.getStoreName();
+        }
     }
 
     public Assembly build(ListingTaskDO task, ListingSheetDO sheet, Long categoryId) {
@@ -111,6 +121,7 @@ public class ListingSheetAssembler {
         Priced priced = price(p.getId(), template.getItemCondition(), condition, overrides);
         Map<String, Object> stock = priceMapper.stock(p.getId(), condition);
         ListingSheetBuilder.Source source = new ListingSheetBuilder.Source(platform, category.getPath(), category.getStatus() == 1,
+                overrides.containsKey(ListingSheetLookup.CATEGORY), p.getCategoryId(), categoryName(p.getCategoryId()),
                 settings.definitions(category.getId()), p.getMpnRaw(), brand == null ? "" : brand.getBrandName(),
                 p.getBrandId() != null && template.getBrandIds().contains(p.getBrandId()),
                 customs == null ? null : customs.getOriginCountry(), customs == null ? null : customs.getHsCode(),
@@ -119,13 +130,16 @@ public class ListingSheetAssembler {
                 template.getGroups().get(p.getCategoryId()), condition, measured(logistics), settings.packageOf(p.getCategoryId()),
                 new ListingSheetBuilder.Stock(number(stock.get("exact_qty")).intValue(), number(stock.get("blank_qty")).intValue()),
                 new ListingSheetBuilder.Media(list.stream().filter(m -> !m.isVideo() && m.getName() != null).map(ListingMediaVO::getName).sorted().toList(),
-                        list.stream().filter(ListingMediaVO::isVideo).map(ListingMediaVO::getName).toList(), media.reference(),
+                        list.stream().filter(ListingMediaVO::isVideo).map(ListingMediaVO::getName).toList(),
+                        list.stream().map(ListingMediaVO::getGalleryName).filter(Objects::nonNull).sorted().toList(), state.getGallery() != null,
+                        media.reference(),
                         list.isEmpty() ? "还没有发品素材，先补素材或选择参考素材" : null),
                 priced.base(), priced.floorRate(), overrides, json.read(sheet.getAiValues(), AI_VALUES, HashMap::new),
                 json.read(sheet.getConfirms(), CONFIRMS, HashMap::new));
         Built built = ListingSheetBuilder.build(source);
         List<Long> company = attachments.listOf(AttachmentService.LISTING_STORE, settings.templateId(platform)).stream().map(AttachmentVO::getId).toList();
-        return new Assembly(built, priceVo(priced, built, overrides), list, identity(p), category.getPath(), template.getStoreName(), state, company);
+        return new Assembly(built, priceVo(priced, built, overrides), list, identity(p), category.getPath(), template, state, company,
+                introId(template, overrides, p.getCategoryId()));
     }
 
     /** 型号、品牌、品类：审核后变了就要重审 */
@@ -139,6 +153,48 @@ public class ListingSheetAssembler {
             throw new BizException("商品不存在");
         }
         return p;
+    }
+
+    private static String introId(ListingTemplate t, Map<String, List<String>> overrides, Long erpCategoryId) {
+        List<String> chosen = overrides.get(ListingSheetBuilder.COMPANY_INTRO);
+        ListingTemplate.Intro i = chosen == null || chosen.isEmpty() ? null : t.intro(chosen.get(0));
+        i = i == null ? t.introOf(erpCategoryId) : i;
+        return i == null ? null : i.getId();
+    }
+
+    private String categoryName(Long id) {
+        ProductCategoryDO c = id == null ? null : erpCategoryMapper.selectById(id);
+        return c == null ? "" : StringUtils.hasText(c.getCategoryNameZh()) ? c.getCategoryNameZh() : c.getCategoryName();
+    }
+
+    /** 类似产品和它可以作依据的规格 */
+    public record Similar(String model, List<ListingSpecs.Spec> specs) {
+    }
+
+    /** 同品牌同品类、有规格的已建档商品，最像的在前：先同系列，再看型号开头相同的长度；最多 {@value #MAX_SIMILAR} 个 */
+    public List<Similar> similar(ProductDO p) {
+        if (p.getBrandId() == null || p.getCategoryId() == null) {
+            return List.of();
+        }
+        List<ProductDO> rows = productMapper.selectList(new LambdaQueryWrapper<ProductDO>()
+                .select(ProductDO::getId, ProductDO::getMpnRaw, ProductDO::getSeriesId)
+                .eq(ProductDO::getBrandId, p.getBrandId()).eq(ProductDO::getCategoryId, p.getCategoryId()).ne(ProductDO::getId, p.getId())
+                .in(ProductDO::getOwnerTenantId, ProductConstants.PLATFORM_TENANT_ID, TenantContext.getTenantId())
+                .eq(ProductDO::getArchiveStatus, ProductConstants.ARCHIVE_DONE).isNull(ProductDO::getDeletedAt)
+                .exists("select 1 from product_specification s where s.product_id = product.id and s.lang = {0} and s.deleted_at is null",
+                        ContentConstants.FACTS_LANG)
+                .orderByDesc(ProductDO::getId));
+        return rows.stream().sorted(Comparator.<ProductDO, Boolean>comparing(x -> p.getSeriesId() == null || !p.getSeriesId().equals(x.getSeriesId()))
+                        .thenComparing(x -> -samePrefix(p.getMpnRaw(), x.getMpnRaw()))).limit(MAX_SIMILAR * 3L)
+                .map(x -> new Similar(x.getMpnRaw(), specs(x.getId()))).filter(x -> !x.specs().isEmpty()).limit(MAX_SIMILAR).toList();
+    }
+
+    private static int samePrefix(String a, String b) {
+        int n = 0;
+        while (n < a.length() && n < b.length() && Character.toLowerCase(a.charAt(n)) == Character.toLowerCase(b.charAt(n))) {
+            n++;
+        }
+        return n;
     }
 
     /** 可以作依据的规格，按资料顺序 */

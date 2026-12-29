@@ -40,6 +40,8 @@ export interface SheetField {
   signature?: string | null;
   manual: boolean;
   ai: boolean;
+  /** 没有自己的资料时怎么填的：参考类似产品、填平台的 Other */
+  fill?: 'similar' | 'other' | null;
   /** 价格、包装的汇总项，页面单独成卡 */
   internal: boolean;
   hint?: string | null;
@@ -85,6 +87,10 @@ export interface SheetMedia {
   fileName?: string;
   /** 下载包里的文件名；没选中的为空 */
   name?: string;
+  /** 图集在下载包里的文件名；没选进图集的为空 */
+  galleryName?: string;
+  album?: string;
+  galleryProblem?: string;
   width?: number;
   height?: number;
   problem?: string;
@@ -107,6 +113,9 @@ export interface Sheet {
   estimate: boolean;
   media: SheetMedia[];
   companyImageCount: number;
+  /** 可以改选的公司介绍 */
+  intros?: { id: string; name: string }[];
+  introId?: string | null;
   missingCount: number;
   confirmCount: number;
   templateMissing: string[];
@@ -151,6 +160,11 @@ export const sheetApi = {
   ) => send<Sheet>('PUT', `${SHEETS}/${taskId}/field`, { key, values, extra }),
   saveImages: (taskId: number, keys: string[]) =>
     send<Sheet>('PUT', `${SHEETS}/${taskId}/images`, { keys }),
+  /** null 恢复自动选择，空数组表示不要图集 */
+  saveGallery: (
+    taskId: number,
+    items: { media: string; album: string }[] | null,
+  ) => send<Sheet>('PUT', `${SHEETS}/${taskId}/gallery`, { items }),
   saveCategory: (taskId: number, categoryId: number) =>
     send<Sheet>('PUT', `${SHEETS}/${taskId}/category`, { categoryId }),
   review: (taskId: number, confirms: Record<string, string>) =>
@@ -160,7 +174,7 @@ export const sheetApi = {
   batchReview: (ids: number[]) =>
     send<BatchResult[]>('POST', `${SHEETS}/batch-review`, { ids }),
   ai: (ids: number[]) =>
-    send<{ submitted: number; skipped: BatchResult[] }>(
+    send<{ submitted: number; filled: number; skipped: BatchResult[] }>(
       'POST',
       `${SHEETS}/ai`,
       { ids },
@@ -223,7 +237,13 @@ export interface ExecuteTask {
   claimDeadline?: string;
   steps: { key: string; title: string; fields: ExecuteField[] }[];
   done: string[];
-  images: { name: string; video: boolean; url?: string }[];
+  images: {
+    name: string;
+    video: boolean;
+    /** 产品图集的类型；主图和视频为空 */
+    album?: string | null;
+    url?: string;
+  }[];
   returnReason?: string | null;
   listingUrl?: string;
   platformItemId?: string;

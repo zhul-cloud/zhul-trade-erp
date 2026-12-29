@@ -55,6 +55,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -221,7 +222,7 @@ public class ListingSettingService {
 
     public ListingTemplate template(String platform) {
         ListingStoreTemplateDO row = templateRow(platform);
-        return json.read(row == null ? null : row.getContent(), TEMPLATE, ListingTemplate::new);
+        return json.read(row == null ? null : row.getContent(), TEMPLATE, ListingTemplate::new).normalize();
     }
 
     public Long templateId(String platform) {
@@ -374,6 +375,7 @@ public class ListingSettingService {
     @Transactional(rollbackFor = Exception.class)
     public void saveTemplate(String platform, ListingTemplate t) {
         requirePlatform(platform);
+        t.normalize();
         check(platform, t);
         ListingStoreTemplateDO row = templateRow(platform);
         ListingTemplate before = template(platform);
@@ -407,10 +409,8 @@ public class ListingSettingService {
             }
             before = l.getMaxQty();
         }
-        int intro = t.getCompanyIntro() == null ? 0 : t.getCompanyIntro().length();
-        if (intro > 2000) {
-            throw new BizException("公司介绍最长 2000 个字符，现在 " + intro + " 个");
-        }
+        checkGroups(t);
+        checkIntros(t);
         for (String v : new String[] {t.getStoreName(), t.getUnit(), t.getSaleMode(), t.getFreightTemplate(), t.getShipFrom(), t.getSamples()}) {
             if (v != null && v.length() > 100) {
                 throw new BizException("店铺名称、运费模板等最长 100 个字符");
@@ -425,6 +425,75 @@ public class ListingSettingService {
             if (!found.containsAll(t.getBrandIds())) {
                 throw new BizException("授权品牌里有不存在的品牌");
             }
+        }
+    }
+
+    private void checkGroups(ListingTemplate t) {
+        Set<String> ids = new HashSet<>();
+        checkNames(t.getGroupTree(), ids);
+        for (ListingTemplate.Group g : t.getGroupTree()) {
+            checkNames(g.getChildren(), ids);
+            if (g.getChildren().stream().anyMatch(c -> !c.getChildren().isEmpty())) {
+                throw new BizException("店内分组最多两级");
+            }
+        }
+        List<Long> gone = t.getGroupIds().entrySet().stream().filter(e -> !ids.contains(e.getValue())).map(Map.Entry::getKey).toList();
+        if (!gone.isEmpty()) {
+            throw new BizException("正在使用的分组不能删除，先给这些品类换一个分组：" + String.join("、", erpNames(gone).values()));
+        }
+    }
+
+    private static void checkNames(List<ListingTemplate.Group> list, Set<String> ids) {
+        if (list.size() > 100) {
+            throw new BizException("同一级分组最多 100 个");
+        }
+        Set<String> names = new HashSet<>();
+        for (ListingTemplate.Group g : list) {
+            if (!StringUtils.hasText(g.getName()) || g.getName().length() > 100) {
+                throw new BizException("分组名称要填写，最长 100 个字符");
+            }
+            g.setName(g.getName().trim());
+            if (!names.add(g.getName().toLowerCase(Locale.ROOT))) {
+                throw new BizException("同一级已经有分组「" + g.getName() + "」");
+            }
+            if (!StringUtils.hasText(g.getId()) || g.getId().length() > 40 || !ids.add(g.getId())) {
+                throw new BizException("分组数据无效，请刷新后重试");
+            }
+        }
+    }
+
+    private void checkIntros(ListingTemplate t) {
+        List<ListingTemplate.Intro> list = t.getIntros();
+        if (list.size() > 20) {
+            throw new BizException("公司介绍最多 20 份");
+        }
+        Set<String> ids = new HashSet<>();
+        Set<String> names = new HashSet<>();
+        Set<Long> used = new HashSet<>();
+        for (ListingTemplate.Intro i : list) {
+            if (!StringUtils.hasText(i.getName()) || i.getName().length() > 50) {
+                throw new BizException("公司介绍的名称要填写，最长 50 个字符");
+            }
+            i.setName(i.getName().trim());
+            if (!names.add(i.getName())) {
+                throw new BizException("已经有公司介绍「" + i.getName() + "」");
+            }
+            if (!StringUtils.hasText(i.getId()) || i.getId().length() > 40 || !ids.add(i.getId())) {
+                throw new BizException("公司介绍数据无效，请刷新后重试");
+            }
+            if (!StringUtils.hasText(i.getText())) {
+                throw new BizException("请填写「" + i.getName() + "」的英文正文");
+            }
+            if (i.getText().length() > 2000) {
+                throw new BizException("「" + i.getName() + "」最长 2000 个字符，现在 " + i.getText().length() + " 个");
+            }
+            List<Long> repeated = i.getCategoryIds().stream().filter(c -> !used.add(c)).toList();
+            if (!repeated.isEmpty()) {
+                throw new BizException("一个品类只能对应一份公司介绍：" + String.join("、", erpNames(repeated).values()));
+            }
+        }
+        if (!list.isEmpty() && list.stream().filter(ListingTemplate.Intro::isFallback).count() != 1) {
+            throw new BizException("要有一份默认的公司介绍");
         }
     }
 

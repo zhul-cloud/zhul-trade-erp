@@ -26,6 +26,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -458,7 +460,7 @@ class ListingSheetContractTest extends TenantContractSupport {
     /** 两个平台步骤顺序、标题上限不同；主图最多 6 张，超过 5 MB 的缩小；没有实测包装时不用本体尺寸代替 */
     @Test
     void platforms_steps_limits_images_package() throws Exception {
-        assertEquals(List.of("基础信息", "平台属性", "自定义属性", "规格", "价格与库存", "包装与物流", "详情与问答", "图片与视频"), stepTitles(view()));
+        assertEquals(List.of("基础信息", "图片与视频", "平台属性", "自定义属性", "规格", "价格与库存", "包装与物流", "详情与问答"), stepTitles(view()));
         String title = "LS-1 " + "x".repeat(130);
         assertTrue(field(ok(edit("title", List.of(title))), "title").path("message").asText().contains("最多 128 个"));
         ok(edit("title", null));
@@ -483,7 +485,8 @@ class ListingSheetContractTest extends TenantContractSupport {
                 zip.put(e.getName(), in.readAllBytes().length);
             }
         }
-        assertEquals(6, zip.size(), zip.toString());
+        assertEquals(8, zip.size(), "6 张主图，其余 2 张进图集：" + zip);
+        assertTrue(zip.containsKey("detail-01.png"), zip.toString());
         assertEquals(1, zip.keySet().stream().filter(n -> n.endsWith(".jpg")).count(), "超限的那张转成了 JPG：" + zip);
         zip.forEach((name, size) -> assertTrue(size <= 5 * 1024 * 1024, name + " 仍超过 5 MB"));
 
@@ -492,6 +495,206 @@ class ListingSheetContractTest extends TenantContractSupport {
         assertEquals(List.of("目录与基本信息", "图片与视频", "系统属性", "自定义属性", "价格与库存", "包裹与运费", "贸易条件", "详情与问答"), stepTitles(s));
         assertFalse(field(ok(edit("title", List.of(title))), "title").path("message").asText().contains("最多"), "中国制造网标题上限 160");
         assertTrue(field(ok(edit("title", List.of(title + "x".repeat(40)))), "title").path("message").asText().contains("最多 160 个"));
+    }
+
+    @Test
+    void alibaba_categoryFirst_gallery() throws Exception {
+        JsonNode s = view();
+        assertEquals(List.of("category", "title", "group"), keys(s, "basic"));
+        assertEquals("产品分类", field(s, "category").path("label").asText());
+        assertEquals("empty", field(s, "gallery").path("state").asText(), "只有一张图，已作主图；图集为空不算缺项");
+        assertEquals(List.of("selling_points", "gallery", "company"), keys(s, "detail").subList(0, 3));
+
+        // 620 不够主图、够图集；500 都不够
+        long mid = image("LS-1", "it-ls/main.png", 620);
+        long small = image("LS-1", "it-ls/small.png", 500);
+        s = view();
+        assertEquals("detail-01.png", field(s, "gallery").path("values").get(0).asText());
+        assertEquals("细节实拍", media(s, mid).path("album").asText());
+        assertEquals("尺寸不够，至少 600×600", media(s, small).path("galleryProblem").asText());
+        assertTrue(message(gallery(List.of(Map.of("media", "i" + small, "album", "场景图")))).contains("尺寸不够"));
+        assertEquals("图片类型无效", message(gallery(List.of(Map.of("media", "i" + mid, "album", "x")))));
+        assertEquals("图片有重复", message(gallery(List.of(Map.of("media", "i" + mid, "album", "场景图"), Map.of("media", "i" + mid, "album", "场景图")))));
+        assertTrue(message(gallery(java.util.Collections.nCopies(31, Map.of("media", "i" + mid, "album", "场景图")))).contains("最多 30 张"));
+        s = ok(gallery(List.of(Map.of("media", "i" + mid, "album", "场景图"))));
+        assertTrue(field(s, "gallery").path("manual").asBoolean());
+        s = ok(gallery(List.of()));
+        assertTrue(field(s, "gallery").path("values").isEmpty(), "可以不要图集");
+        s = ok(gallery(null));
+        assertFalse(field(s, "gallery").path("manual").asBoolean(), "恢复自动");
+        ok(gallery(List.of(Map.of("media", "i" + mid, "album", "场景图"))));
+
+        approve(fillMissing(view()));
+        ok(call(post(EXECUTE + "/" + task + "/claim"), worker));
+        JsonNode e = ok(call(get(EXECUTE + "/" + task), worker));
+        assertEquals(List.of("check", "basic", "media"), StreamSupport.stream(e.path("steps").spliterator(), false).map(x -> x.path("key").asText()).toList().subList(0, 3));
+        JsonNode img = e.path("images").get(1);
+        assertEquals("detail-01.png", img.path("name").asText());
+        assertEquals("场景图", img.path("album").asText());
+        assertNoInternal(e);
+        assertEquals(List.of("01.png", "detail-01.png"), names(download(EXECUTE + "/" + task + "/images.zip", worker).body()));
+
+        task = task(product, "mic");
+        assertEquals("这个平台没有产品图集", message(gallery(List.of())));
+        s = view();
+        assertEquals(List.of("category", "title", "center_word", "keyword.1", "group", "model"), keys(s, "basic"));
+        assertEquals("empty", field(s, "center_word").path("state").asText());
+        s = ok(edit("title", List.of("LS-1 Industrial Controller for Machines")));
+        assertEquals("Controller", field(s, "center_word").path("values").get(0).asText(), "跟着改过的标题走");
+    }
+
+    /** 审核过的旧发品单：类目在「平台属性」、图片在最后一步，仍照原内容显示 */
+    @Test
+    void oldSnapshot_stillShows() throws Exception {
+        approve(fillMissing(view()));
+        jdbc.update("update listing_sheet set snapshot = replace(snapshot, '\"key\":\"category\",\"step\":\"basic\"', '\"key\":\"category\",\"step\":\"attrs\"') where task_id = ?", task);
+        JsonNode s = view();
+        assertEquals("attrs", field(s, "category").path("step").asText());
+        ok(call(get(EXECUTE + "/" + task), worker));
+    }
+
+    @Test
+    void template_groups_intros() throws Exception {
+        long hmi = jdbc.queryForObject("select id from product_category where category_code = 'hmi_panel' and tenant_id = 0", Long.class);
+        Map<String, Object> t = template();
+        t.put("groupTree", List.of(Map.of("id", "a", "name", "Industrial", "children", List.of(Map.of("id", "a1", "name", "PLC")))));
+        t.put("groupIds", Map.of(plc, "a1"));
+        t.put("intros", List.of(Map.of("id", "x", "name", "通用介绍", "text", "General", "fallback", true),
+                Map.of("id", "y", "name", "控制器介绍", "text", "Controllers", "categoryIds", List.of(plc))));
+        ok(save(t));
+        JsonNode s = view();
+        assertEquals("Industrial / PLC", field(s, "group").path("values").get(0).asText());
+        assertEquals("Controllers", field(s, "company").path("values").get(0).asText());
+        assertEquals("y", s.path("introId").asText());
+        // 改选、手改正文、再改选
+        s = ok(edit("company.intro", List.of("x")));
+        assertEquals("General", field(s, "company").path("values").get(0).asText());
+        s = ok(edit("company", List.of("Mine")));
+        assertEquals("Mine", field(s, "company").path("values").get(0).asText());
+        s = ok(edit("company.intro", List.of("y")));
+        assertEquals("Controllers", field(s, "company").path("values").get(0).asText(), "换模板后正文跟着换");
+        assertEquals("公司介绍不存在，请刷新后重新选择", message(edit("company.intro", List.of("zz"))));
+        s = ok(edit("company.intro", null));
+        assertEquals("y", s.path("introId").asText());
+
+        // 使用中的分组不能删；其他校验
+        t.put("groupTree", List.of(Map.of("id", "a", "name", "Industrial")));
+        assertTrue(message(save(t)).startsWith("正在使用的分组不能删除"));
+        t.put("groupTree", List.of(Map.of("id", "a1", "name", "A"), Map.of("id", "a2", "name", "a")));
+        assertTrue(message(save(t)).startsWith("同一级已经有分组"));
+        t.put("groupTree", List.of(Map.of("id", "a1", "name", "A")));
+        t.put("intros", List.of(Map.of("id", "x", "name", "通用介绍", "text", "General")));
+        assertEquals("要有一份默认的公司介绍", message(save(t)));
+        t.put("intros", List.of(Map.of("id", "x", "name", "通用介绍", "text", "General", "fallback", true, "categoryIds", List.of(hmi)),
+                Map.of("id", "y", "name", "二", "text", "B", "categoryIds", List.of(hmi))));
+        assertTrue(message(save(t)).startsWith("一个品类只能对应一份公司介绍"));
+        t.put("intros", List.of(Map.of("id", "x", "name", "通用介绍", "text", "x".repeat(2001), "fallback", true)));
+        assertTrue(message(save(t)).contains("最长 2000 个字符"));
+
+        // 旧模板：分组是手写文字，公司介绍只有一份
+        jdbc.update("update listing_store_template set content = ? where tenant_id = ? and platform = 'alibaba'",
+                write(Map.of("storeName", "Old", "groups", Map.of(plc, "Old group/Sub"), "companyIntro", "Old intro")), A);
+        s = view();
+        assertEquals("Old group / Sub", field(s, "group").path("values").get(0).asText());
+        assertEquals("Old intro", field(s, "company").path("values").get(0).asText());
+        JsonNode p = ok(call(get(SETTINGS), ops)).path("platforms").get(0).path("template");
+        assertEquals("Old group", p.path("groupTree").get(0).path("name").asText());
+        assertTrue(p.path("intros").get(0).path("fallback").asBoolean());
+    }
+
+    @Test
+    void ai_mic_similarThenOther_certificationStaysBlank() throws Exception {
+        seedAiConfig(A);
+        long near = product("LS-1B", plc);
+        product("ZZ-9", jdbc.queryForObject("select id from product_category where category_code = 'hmi_panel' and tenant_id = 0", Long.class));
+        long nearSpec = jdbc.queryForObject("select id from product_specification where product_id = ?", Long.class, near);
+        long far = jdbc.queryForObject("select id from product_specification where product_id = (select id from product where mpn_raw = 'ZZ-9' and brand_id = ?)", Long.class, brand);
+        task = task(product, "mic");
+        view();
+        ok(edit("attr.material", List.of(option("attr.material", 0))));
+        assertEquals(1, ok(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops)).path("submitted").asInt());
+        String input = mockingDetails(orchestrator).getInvocations().stream().flatMap(x -> Arrays.stream(x.getArguments())).map(String::valueOf)
+                .filter(x -> x.contains("similar")).findFirst().orElseThrow();
+        assertTrue(input.contains("LS-1B") && !input.contains("ZZ-9"), "只送同品牌同品类的");
+        callback(List.of(
+                Map.of("key", "structure", "options", List.of(option("attr.structure", 0)), "specIds", List.of(nearSpec)),
+                Map.of("key", "signal", "options", List.of(option("attr.signal", 0)), "specIds", List.of(far)),
+                Map.of("key", "certification", "options", List.of(option("attr.certification", 0)), "specIds", List.of(nearSpec)),
+                Map.of("key", "material", "options", List.of(option("attr.material", 1)), "specIds", List.of(nearSpec))));
+        JsonNode s = view();
+        JsonNode f = field(s, "attr.structure");
+        assertEquals("similar", f.path("fill").asText());
+        assertEquals("LS-1B 的资料", f.path("source").asText());
+        assertEquals("confirm", f.path("state").asText());
+        f = field(s, "attr.signal");
+        assertEquals("other", f.path("fill").asText(), "依据不是送出去的产品，不采用，按没有资料处理");
+        assertEquals("Other", f.path("values").get(0).asText());
+        assertEquals("confirm", f.path("state").asText());
+        assertTrue(field(s, "attr.certification").path("values").isEmpty(), "认证不参考、不填 Other");
+        assertTrue(field(s, "attr.material").path("manual").asBoolean(), "人工值不覆盖");
+        assertTrue(field(s, "attr.packaging").path("values").isEmpty() && field(s, "attr.trademark").path("values").isEmpty(), "文本和商标不填");
+        // 执行人看不到来源
+        Map<String, Object> t = template();
+        t.put("payments", List.of("T/T"));
+        ok(call(json(put(SETTINGS + "/templates/mic"), write(t)), ops));
+        image("LS-1", "it-ls/main.png", 900);
+        ok(edit("title", List.of("LS-1 Controller")));
+        approve(fillMissing(view()));
+        assertNoInternal(ok(call(get(EXECUTE + "/" + task), other)));
+        ok(call(post(SHEETS + task + "/withdraw"), ops));
+
+        // 资料补齐后再填，用自己的换掉参考值
+        long mine = jdbc.queryForObject("select id from product_specification where product_id = ?", Long.class, product);
+        ok(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops));
+        callback(List.of(Map.of("key", "structure", "options", List.of(option("attr.structure", 1)), "specIds", List.of(mine))));
+        f = field(view(), "attr.structure");
+        assertFalse(f.hasNonNull("fill"), f.toString());
+        assertEquals("资料：其他说明 Flash 存储", f.path("source").asText());
+    }
+
+    /** 自己和类似产品都没有规格：不用 AI，直接填 Other；国际站仍留空 */
+    @Test
+    void ai_noSpecsAtAll() throws Exception {
+        jdbc.update("delete from product_specification where product_id = ?", product);
+        view();
+        assertEquals("商品没有可以作依据的规格", message(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops)));
+        task = task(product, "mic");
+        view();
+        JsonNode res = ok(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops));
+        assertEquals(0, res.path("submitted").asInt());
+        assertEquals(1, res.path("filled").asInt());
+        JsonNode s = view();
+        assertEquals("other", field(s, "attr.task").path("fill").asText());
+        assertTrue(field(s, "attr.certification").path("values").isEmpty());
+    }
+
+    private String option(String key, int i) throws Exception {
+        return field(view(), key).path("options").get(i).asText();
+    }
+
+    private void callback(List<Map<String, Object>> fields) {
+        AiTaskCallbackRequest req = new AiTaskCallbackRequest();
+        req.setStatus("success");
+        req.setOutput(Map.of("items", List.of(Map.of("taskId", task, "fields", fields))));
+        aiTaskService.handleCallback(jdbc.queryForObject("select ai_task_id from listing_sheet where task_id = ?", Long.class, task), req);
+    }
+
+    private JsonNode gallery(List<Map<String, String>> items) throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        body.put("items", items);
+        return call(json(put(SHEETS + task + "/gallery"), write(body)), ops);
+    }
+
+    private static List<String> keys(JsonNode s, String step) {
+        return StreamSupport.stream(s.path("fields").spliterator(), false).filter(f -> f.path("step").asText().equals(step)).map(f -> f.path("key").asText()).toList();
+    }
+
+    private static JsonNode media(JsonNode s, long id) {
+        return StreamSupport.stream(s.path("media").spliterator(), false).filter(m -> m.path("key").asText().equals("i" + id)).findFirst().orElseThrow();
+    }
+
+    private JsonNode save(Map<String, Object> t) throws Exception {
+        return call(json(put(SETTINGS + "/templates/alibaba"), write(t)), ops);
     }
 
     private static List<String> stepTitles(JsonNode s) {
@@ -619,6 +822,11 @@ class ListingSheetContractTest extends TenantContractSupport {
         JsonNode s = ok(call(get(SETTINGS), ops));
         assertEquals(2, s.path("platforms").size());
         assertFalse(s.path("gaps").isEmpty(), "伺服缺属性表、模板没填都列出来");
+        ok(save(template()));
+        ok(call(json(put(SETTINGS + "/packages/" + plc), "{\"weightKg\":1.2,\"lengthCm\":20,\"widthCm\":15,\"heightCm\":10}"), ops));
+    }
+
+    private Map<String, Object> template() {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("storeName", "IT Store");
         t.put("unit", "Piece/Pieces");
@@ -631,8 +839,7 @@ class ListingSheetContractTest extends TenantContractSupport {
         t.put("tiers", List.of(Map.of("minQty", 1, "discount", 0), Map.of("minQty", 10, "discount", 5)));
         t.put("itemCondition", 1);
         t.put("groups", Map.of(plc, "PLC"));
-        ok(call(json(put(SETTINGS + "/templates/alibaba"), write(t)), ops));
-        ok(call(json(put(SETTINGS + "/packages/" + plc), "{\"weightKg\":1.2,\"lengthCm\":20,\"widthCm\":15,\"heightCm\":10}"), ops));
+        return t;
     }
 
     private long product(String mpn, long category) {
@@ -642,7 +849,7 @@ class ListingSheetContractTest extends TenantContractSupport {
         jdbc.update("insert into product_specification (tenant_id, product_id, lang, spec_key, spec_label, spec_value) values (0, ?, 'zh', 'x', '其他说明', 'Flash 存储')", id);
         jdbc.update("insert into product_customs (tenant_id, product_id, origin_country) values (0, ?, 'JP')", id);
         jdbc.update("insert into product_reference_price (tenant_id, product_id, price_original, currency_code, price_source) values (0, ?, 100, 'USD', 'IT')", id);
-        jdbc.update("insert into exchange_rate (tenant_id, currency_code, rate) values (?, 'USD', 7.000000)", A);
+        jdbc.update("insert ignore into exchange_rate (tenant_id, currency_code, rate) values (?, 'USD', 7.000000)", A);
         return id;
     }
 

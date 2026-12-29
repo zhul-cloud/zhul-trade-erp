@@ -1,6 +1,7 @@
 import { history, Link, useAccess } from '@umijs/max';
-import { Alert, App, Button, Modal, Select, Skeleton } from 'antd';
+import { Alert, App, Button, Image, Modal, Select, Skeleton } from 'antd';
 import {
+  Check,
   CircleCheck,
   Download,
   Play,
@@ -29,7 +30,14 @@ import {
   PERM_EDIT,
   PERM_EXECUTE,
 } from '../service';
-import { FieldTable, ImageCard, PackCard, PriceCard, SheetCard } from './cards';
+import {
+  FieldTable,
+  FieldValue,
+  ImageCard,
+  PackCard,
+  PriceCard,
+  SheetCard,
+} from './cards';
 import {
   FieldModal,
   PackModal,
@@ -37,11 +45,14 @@ import {
   ReasonModal,
   ReviewModal,
 } from './dialogs';
+import { GalleryModal } from './GalleryModal';
 import {
   type AddRow,
   addRowOf,
   type Confirms,
+  FILLS,
   firstStep,
+  galleryOf,
   isMissing,
   needConfirm,
   rowsOf,
@@ -100,7 +111,7 @@ export const SheetBody: React.FC<{
   const [editing, setEditing] = useState<SheetRow>();
   const [adding, setAdding] = useState<AddRow>();
   const [modal, setModal] = useState<
-    'price' | 'reason' | 'pack' | 'category'
+    'price' | 'reason' | 'pack' | 'category' | 'gallery'
   >();
   const [categoryId, setCategoryId] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -126,8 +137,97 @@ export const SheetBody: React.FC<{
   const images = find('images');
   const add = editable ? addRowOf(sheet, platform, step) : undefined;
   const title = sheet.steps.find((s) => s.key === step)?.title;
-  // 选了平台类目的那一步：国际站在平台属性，中国制造网在目录与基本信息
-  const hasCategory = rows.some((r) => r.key === 'category');
+  const link = (text: string, label: string, onClick: () => void) =>
+    editable && (
+      <button
+        type="button"
+        className="zhul-link"
+        aria-label={label}
+        onClick={onClick}
+      >
+        {text}
+      </button>
+    );
+  const custom = (row: SheetRow) => {
+    const f = row.fields[0];
+    if (f.key === 'category')
+      return {
+        action:
+          sheet.categories.length > 1 &&
+          link('改类目', '改平台类目', () => {
+            setCategoryId(sheet.categoryId ?? undefined);
+            setModal('category');
+          }),
+      };
+    if (f.key === 'gallery') {
+      const list = galleryOf(sheet);
+      return {
+        content: list.length > 0 && (
+          <Image.PreviewGroup>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              {list.map((m) => (
+                <div key={m.key} style={{ width: 84 }}>
+                  <Image
+                    src={m.url}
+                    alt={m.fileName ?? '图集图片'}
+                    width={84}
+                    height={84}
+                    style={{
+                      objectFit: 'contain',
+                      borderRadius: 8,
+                      background: palette.inset,
+                    }}
+                  />
+                  <div style={{ fontSize: 12, color: palette.mute }}>
+                    {m.album}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Image.PreviewGroup>
+        ),
+        action: link('选图', '选产品图集', () => setModal('gallery')),
+      };
+    }
+    const intros = sheet.intros ?? [];
+    if (f.key === 'company' && editable && intros.length > 1)
+      return {
+        content: (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <Select
+              value={sheet.introId ?? undefined}
+              loading={busy}
+              onChange={(id) =>
+                act(() =>
+                  sheetApi.saveField(sheet.taskId, 'company.intro', [id]),
+                )
+              }
+              options={intros.map((i) => ({ value: i.id, label: i.name }))}
+              style={{ width: 220, maxWidth: '100%' }}
+              aria-label="选用公司介绍"
+            />
+            <FieldValue field={f} />
+          </div>
+        ),
+      };
+    return undefined;
+  };
+  const table = (list: SheetRow[], head: boolean) => (
+    <FieldTable
+      rows={list}
+      confirms={confirms}
+      editable={editable}
+      head={head}
+      custom={custom}
+      onEdit={setEditing}
+      onConfirm={onConfirm}
+    />
+  );
+  const fills = FILLS.map((x) => ({
+    ...x,
+    rows: rows.filter((r) => r.fields[0].fill === x.key),
+  })).filter((x) => x.rows.length > 0);
+  const plain = rows.filter((r) => !r.fields[0].fill);
   const common = { sheet, confirms, editable, onConfirm };
   return (
     <>
@@ -165,44 +265,72 @@ export const SheetBody: React.FC<{
             }
           />
         )}
-        {(rows.length > 0 || add) && (
+        {fills.map((x) => {
+          const list = x.rows.map((r) => r.fields[0]);
+          const waiting = list.filter((f) => needConfirm(f, confirms));
+          const models = new Set(
+            list.map((f) => f.source?.replace(/ 的资料$/, '')),
+          );
+          return (
+            <SheetCard
+              key={x.key}
+              title={`${x.title} ${list.length} 项`}
+              meta={
+                x.key === 'similar'
+                  ? `同品牌同品类：${[...models].join('、')}`
+                  : '类似产品也没有写明'
+              }
+              waiting={waiting.length > 0}
+              extra={
+                waiting.length === 0 ? (
+                  <span style={{ fontSize: 13, color: palette.mute }}>
+                    已确认
+                  </span>
+                ) : (
+                  editable && (
+                    <Button
+                      size="small"
+                      icon={<Check size="1em" />}
+                      onClick={() => {
+                        for (const f of waiting) onConfirm(f, true);
+                      }}
+                    >
+                      {/* lint-ui-ignore confirm-prefix: 确认就是这里的动作，与逐项的「确认」一致 */}
+                      确认这 {waiting.length} 项
+                    </Button>
+                  )
+                )
+              }
+            >
+              {table(x.rows, false)}
+            </SheetCard>
+          );
+        })}
+        {(plain.length > 0 || add) && (
           <SheetCard
-            title={price ? '单位与库存' : pack ? '物流' : title}
-            meta={hasCategory && sheet.categoryPath}
+            title={
+              price
+                ? '单位与库存'
+                : pack
+                  ? '物流'
+                  : fills.length > 0
+                    ? `其余${title}`
+                    : title
+            }
             extra={
-              <>
-                {hasCategory && editable && sheet.categories.length > 1 && (
-                  <Button
-                    size="small"
-                    onClick={() => {
-                      setCategoryId(sheet.categoryId ?? undefined);
-                      setModal('category');
-                    }}
-                  >
-                    改类目
-                  </Button>
-                )}
-                {add && (
-                  <Button
-                    size="small"
-                    icon={<Plus size="1em" />}
-                    onClick={() => setAdding(add)}
-                  >
-                    {add.label}
-                  </Button>
-                )}
-              </>
+              add && (
+                <Button
+                  size="small"
+                  icon={<Plus size="1em" />}
+                  onClick={() => setAdding(add)}
+                >
+                  {add.label}
+                </Button>
+              )
             }
           >
-            {rows.length > 0 ? (
-              <FieldTable
-                rows={rows}
-                confirms={confirms}
-                editable={editable}
-                head={!price && !pack}
-                onEdit={setEditing}
-                onConfirm={onConfirm}
-              />
+            {plain.length > 0 ? (
+              table(plain, !price && !pack)
             ) : (
               <div style={{ padding: '0 20px 12px', color: palette.mute }}>
                 营销内容里没有，需要时自己添加
@@ -236,6 +364,14 @@ export const SheetBody: React.FC<{
             initial={sheet.price?.reason ?? ''}
             onClose={() => setModal(undefined)}
             onOk={(r) => save('price.reason', [r])}
+          />
+          <GalleryModal
+            open={modal === 'gallery'}
+            sheet={sheet}
+            onClose={() => setModal(undefined)}
+            onSave={async (items) =>
+              onChanged(await sheetApi.saveGallery(sheet.taskId, items))
+            }
           />
           <PackModal
             open={modal === 'pack'}
@@ -374,12 +510,29 @@ const SheetPanel: React.FC<{
       {f.label}
     </button>
   );
-  const names = (list: SheetField[]) => (
-    <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px 14px' }}>
-      {list.slice(0, 8).map(go)}
-      {list.length > 8 && <span>等 {list.length} 项</span>}
-    </span>
-  );
+  // 成组确认的按来源合成一项，其余逐项列出
+  const names = (all: SheetField[]) => {
+    const list = all.filter((f) => !f.fill);
+    return (
+      <span
+        style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px 14px' }}
+      >
+        {FILLS.map((x) => {
+          const group = all.filter((f) => f.fill === x.key);
+          return (
+            group.length > 0 &&
+            go({
+              ...group[0],
+              key: x.key,
+              label: `${x.short} ${group.length} 项`,
+            })
+          );
+        })}
+        {list.slice(0, 8).map(go)}
+        {list.length > 8 && <span>等 {list.length} 项</span>}
+      </span>
+    );
+  };
 
   const actions = (
     <>
@@ -390,7 +543,9 @@ const SheetPanel: React.FC<{
           onClick={() =>
             act('ai', async () => {
               const r = await sheetApi.ai([task.id]);
-              if (r.submitted === 0)
+              if (r.filled > 0)
+                message.info('没有资料可以参考，已填 Other，请确认');
+              else if (r.submitted === 0)
                 message.info(r.skipped[0]?.message || '没有需要 AI 填写的内容');
               await load();
             })

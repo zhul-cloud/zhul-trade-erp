@@ -66,7 +66,7 @@ export const BatchActions: React.FC<{
         onClick={() =>
           run('ai', '已提交 AI 填写', async (ids) => {
             const r = await sheetApi.ai(ids);
-            return { ok: r.submitted, skipped: r.skipped };
+            return { ok: r.submitted + r.filled, skipped: r.skipped };
           })
         }
       >
