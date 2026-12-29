@@ -371,12 +371,17 @@ class ListingSheetContractTest extends TenantContractSupport {
 
     @Test
     void modes_and_permissions() throws Exception {
+        // 筛选「可用发品单」「未开始」：只有平台类目已有属性表的商品
+        assertEquals(1, sheetRows("ready"));
+        assertEquals(1, sheetRows("none"));
         // 一级品类、没有对应、没有属性表
         long parent = jdbc.queryForObject("select parent_id from product_category where id = ?", Long.class, plc);
         jdbc.update("update product set category_id = ? where id = ?", parent, product);
         assertEquals("level1", view().path("mode").asText());
         jdbc.update("update product set category_id = (select id from product_category where category_code = 'servo_drive' and tenant_id = 0) where id = ?", product);
         assertEquals("pending", view().path("mode").asText());
+        assertEquals(0, sheetRows("ready"));
+        assertEquals(0, sheetRows("none"));
         assertEquals("这个平台类目还没有属性表，先到发品设置补齐", message(edit("title", List.of("LS-1"))));
         jdbc.update("update product set category_id = 0 where id = ?", product);
         assertEquals("none", view().path("mode").asText());
@@ -406,6 +411,10 @@ class ListingSheetContractTest extends TenantContractSupport {
         assertEquals("发品任务不存在", message(call(get(SHEETS + task), b)));
         assertEquals("发品任务不存在", message(call(post(EXECUTE + "/" + task + "/claim"), b)));
         assertEquals(0, rows("open", b).size());
+    }
+
+    private int sheetRows(String sheet) throws Exception {
+        return ok(call(json(post(TASKS + "/page"), write(Map.of("tab", "pending", "sheet", sheet))), ops)).path("total").asInt();
     }
 
     private JsonNode afterApprove() throws Exception {

@@ -230,7 +230,7 @@ const OperatorList: React.FC = () => {
     {
       title: '其他平台',
       key: 'platforms',
-      width: 160,
+      width: 168,
       render: (_, r) => {
         const list = r.tasks.filter((t) => !MARKETS.includes(t.platform));
         return <PlatformTaskChips tasks={list} />;
@@ -239,7 +239,7 @@ const OperatorList: React.FC = () => {
     {
       title: '发品图片',
       key: 'media',
-      width: 90,
+      width: 82,
       render: (_, r) => (r.needMedia ? <CellAlert>缺图</CellAlert> : '有'),
     },
     {
@@ -478,7 +478,9 @@ const OperatorList: React.FC = () => {
             scroll={{ x: tableScrollX(columnsSet.columns) }}
             locale={{
               emptyText: tableEmpty(
-                TABS.find((t) => t.key === tab)?.empty ?? '没有记录',
+                Object.values(query).some(Boolean)
+                  ? '没有符合条件的商品；换个筛选条件试试'
+                  : (TABS.find((t) => t.key === tab)?.empty ?? '没有记录'),
                 loading,
               ),
             }}
