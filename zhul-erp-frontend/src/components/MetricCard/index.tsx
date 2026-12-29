@@ -142,7 +142,7 @@ export const MetricCard: React.FC<{
   const { of: deltaOf } = useDeltaColor();
   const [hover, setHover] = useState(false);
   const light = mode === 'light';
-  // 卡宽不到 180（窄屏、栏少）时用紧凑版：内边距 16、图标块 32、名称 13，卡高不变
+  // 卡宽不到 180（窄屏、栏少）时用紧凑版：内边距 16、图标块 32、名称 13、间距收紧（放得下 6 个字的名称），卡高不变
   const ref = useRef<HTMLElement | null>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -160,7 +160,13 @@ export const MetricCard: React.FC<{
     : METRIC_FAMILY[mode][family];
   const body = (
     <>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <span
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: compact ? 8 : 12,
+        }}
+      >
         <span
           aria-hidden
           style={{
@@ -189,7 +195,7 @@ export const MetricCard: React.FC<{
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: hover ? 4 : 2,
+              gap: compact ? 0 : hover ? 4 : 2,
               maxWidth: '100%',
               fontSize: compact ? 13 : 14,
               color: palette.mute,
@@ -208,7 +214,7 @@ export const MetricCard: React.FC<{
             </span>
             {onClick && (
               <ChevronRight
-                size={14}
+                size={compact ? 12 : 14}
                 aria-hidden
                 style={{
                   flex: 'none',

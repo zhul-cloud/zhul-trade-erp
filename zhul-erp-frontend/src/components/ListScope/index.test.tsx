@@ -9,7 +9,14 @@ jest.mock('@umijs/max', () => ({
 }));
 
 import { scopedUrl } from '@/utils/listScope';
-import { jumpedWithFilter, ListScopeSwitch, mineEmpty, useListScope } from '.';
+import {
+  isFullNo,
+  jumpedWithFilter,
+  ListScopeSwitch,
+  ListScopeTip,
+  mineEmpty,
+  useListScope,
+} from '.';
 
 const onSwitch = jest.fn();
 const Demo = ({ all = 0 }: { all?: number }) => {
@@ -94,4 +101,68 @@ it('名下没有、全部里有时给「看全部」', async () => {
 it('接口地址', () => {
   expect(scopedUrl('/a/page', true)).toBe('/a/page?dataScope=mine');
   expect(scopedUrl('/a/page', false)).toBe('/a/page');
+});
+
+describe('按完整单号查找（feedback-1229）', () => {
+  it.each([
+    'PO20261223004',
+    'so20261204002',
+    ' PI20261204002 ',
+    'QT202612230012',
+    'OPP20261223001',
+    'ZLPI20261204002',
+    'ABCDSO20261204002',
+    'CUS06521',
+  ])('%s 是完整编号', (no) => {
+    expect(isFullNo(no)).toBe(true);
+  });
+  it.each([
+    undefined,
+    '',
+    '1223004',
+    'PO2026122300',
+    'PO20261323004',
+    'PO20261223',
+    '6AV2128-3KB06-0AX0',
+    '6ES72151AG400XB0',
+    'CUS0652',
+    '20261223004',
+  ])('%s 不是完整编号', (no) => {
+    expect(isFullNo(no)).toBe(false);
+  });
+
+  const Search = ({ keyword }: { keyword?: string }) => {
+    const scope = useListScope('sales-orders', 'SALES', keyword);
+    return React.createElement(
+      'div',
+      null,
+      React.createElement(ListScopeTip, { scope }),
+      React.createElement(
+        'output',
+        null,
+        `${scope.mine ? 'mine' : 'all'}/${scope.listMine ? 'mine' : 'all'}`,
+      ),
+    );
+  };
+
+  it('「我的」里查完整单号时取全部并说明，清空后恢复，不改记住的选择', () => {
+    const { rerender } = render(
+      React.createElement(Search, { keyword: 'SO20261204002' }),
+    );
+    expect(current()).toBe('mine/all');
+    expect(screen.getByText('按单号查找，已包含全部')).toBeTruthy();
+    expect(localStorage.length).toBe(0);
+    rerender(React.createElement(Search, { keyword: '1204002' }));
+    expect(current()).toBe('mine/mine');
+    expect(screen.queryByText('按单号查找，已包含全部')).toBeNull();
+    rerender(React.createElement(Search, {}));
+    expect(current()).toBe('mine/mine');
+  });
+
+  it('只能看自己数据的人没有切换，也不显示说明', () => {
+    mockAccess = { 'sales:order:create': true };
+    render(React.createElement(Search, { keyword: 'SO20261204002' }));
+    expect(current()).toBe('all/all');
+    expect(screen.queryByText('按单号查找，已包含全部')).toBeNull();
+  });
 });

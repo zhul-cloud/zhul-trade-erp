@@ -20,6 +20,8 @@ public class PartialCancelRequest {
     private String reason;
     @Size(max = 200, message = "说明不能超过 200 字")
     private String remark;
+    /** 用来抵扣的售后退款单（选填）：钱已经退给客户的，抵掉后不再算多收 */
+    private List<Long> refundIds;
 
     @Data
     public static class Line {

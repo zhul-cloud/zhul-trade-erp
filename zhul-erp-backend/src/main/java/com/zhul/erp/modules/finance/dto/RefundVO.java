@@ -31,6 +31,8 @@ public class RefundVO {
     private BigDecimal amount;
     private BigDecimal exchangeRate;
     private BigDecimal amountCny;
+    /** 抵部分取消的金额（原币）；没有抵的为 0 */
+    private BigDecimal cancelOffsetAmount;
     private Integer method;
     private String methodName;
     private String payeeAccount;

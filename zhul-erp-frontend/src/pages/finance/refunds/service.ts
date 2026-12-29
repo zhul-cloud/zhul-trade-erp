@@ -71,6 +71,8 @@ export interface Refund {
   status: number;
   voidReason?: string;
   attachments: FileRef[];
+  /** 已抵订单部分取消的金额（原币） */
+  cancelOffsetAmount?: number;
   createTime?: string;
   createBy?: string;
   updateTime?: string;
@@ -206,7 +208,7 @@ export const RQ_STATUS = {
 
 export interface RefundRequestItem {
   id: number;
-  /** 1-退货型号、2-其他（仅退款手填） */
+  /** 1-退货型号、2-其他（仅退款手填）、3-不再发货的型号（执行时取消） */
   lineType: number;
   soItemId?: number;
   salesReturnItemId?: number;
@@ -231,6 +233,10 @@ export interface RefundRequest {
   /** 实收少于退货数量时的提示 */
   receivedHint?: string;
   items?: RefundRequestItem[];
+  /** 详情：不再发货的型号已经取消过（退款单作废后重新执行），再执行时只退款 */
+  itemsCancelled?: boolean;
+  /** 详情且型号已取消过时：这次最多能退的金额 */
+  maxAmount?: number | null;
   attachments?: Attachment[];
   logs?: {
     id: number;
@@ -287,6 +293,19 @@ export interface RequestRefundable {
   refunds?: RefundBrief[];
   /** 这张订单上进行中的退款申请 */
   pendingRequests?: RefundBrief[];
+  cancellableItems?: CancellableItem[];
+  /** 有没出库的型号但当前用户不能选的原因 */
+  cancelNote?: string | null;
+}
+
+/** 还没出库、可以取消的型号 */
+export interface CancellableItem {
+  itemId: number;
+  brand?: string;
+  model: string;
+  quantity: number;
+  cancellable: number;
+  unitPrice: number;
 }
 
 export const refundRequestApi = {
@@ -317,6 +336,10 @@ export const refundRequestApi = {
     remark?: string;
     /** 不填时生成一行「退款」；填写时合计须等于金额 */
     lines?: { itemName: string; amount: number; note?: string }[];
+    /** 不再发货的型号，执行时取消 */
+    cancelItems?: { itemId: number; quantity: number }[];
+    /** 只退钱，型号照常发货 */
+    keepItems?: boolean;
   }) => post<RefundRequest>(RQ, body),
   withdraw: (id: number) => post<RefundRequest>(`${RQ}/${id}/withdraw`, {}),
   approve: (id: number) => post<RefundRequest>(`${RQ}/${id}/approve`, {}),

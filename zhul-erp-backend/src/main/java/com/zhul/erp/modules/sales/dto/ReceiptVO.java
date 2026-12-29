@@ -41,7 +41,9 @@ public class ReceiptVO {
     /** 认领来的到账：认领人与时间 */
     private String claimedByName;
     private java.time.LocalDateTime claimedAt;
-    /** 当前用户能否作废（有「登记到账」权限，或自己登记的平台收款） */
+    /** PI 转成的订单上补抵的客户余额：在订单页作废；PI 自己的抵扣随 PI 调整，不能单独作废 */
+    private Boolean orderCredit;
+    /** 当前用户能否作废（有「登记到账」权限，或自己登记的平台收款、余额抵扣） */
     private Boolean voidable;
     private LocalDate receiptDate;
     private Integer bankAccountId;

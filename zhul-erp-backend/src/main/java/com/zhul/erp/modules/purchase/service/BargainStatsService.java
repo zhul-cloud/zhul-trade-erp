@@ -76,6 +76,7 @@ public class BargainStatsService {
         Map<Long, PurchaseOrderDO> pos = orderMapper.selectList(w).stream().collect(Collectors.toMap(PurchaseOrderDO::getId, Function.identity()));
         List<PurchaseOrderItemDO> items = pos.isEmpty() ? List.of() : itemMapper.selectList(new LambdaQueryWrapper<PurchaseOrderItemDO>()
                 .in(PurchaseOrderItemDO::getPoId, pos.keySet())
+                .gt(PurchaseOrderItemDO::getQuantity, 0)
                 .isNull(PurchaseOrderItemDO::getDeletedAt)
                 .orderByAsc(PurchaseOrderItemDO::getId));
         Map<Long, String> categories = items.isEmpty() ? Map.of() : requirementMapper.selectBatchIds(

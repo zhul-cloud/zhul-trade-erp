@@ -131,12 +131,16 @@ public class PurchaseOrderVO implements ShipFields {
         private Boolean orderCancelled;
         /** 来源订单部分取消后减少的数量（累计；采购数量不自动改） */
         private Integer soReducedQuantity;
+        /** 下单后取消的数量；quantity 为剩余数量 */
+        private Integer cancelledQuantity;
         /** 已发数量（少发、退回的不算） */
         private Integer shippedQty;
         /** 合格入库数量（含折价接收） */
         private Integer receivedQty;
         /** 未发数量 = 订购 − 已发 */
         private Integer unshippedQty;
+        /** 其中少发、还没在到货差异里处理的数量，不能在「取消未发货的型号」里取消 */
+        private Integer pendingShortQty;
     }
 
     @Data

@@ -114,7 +114,16 @@ public class OutboundVO {
         private String trackingNo;
         private LocalDate sentDate;
         private BigDecimal freight;
+        private Long payerId;
         private String payerName;
+        /** 同一票快递上的全部销售出库单（详情返回），修改时一起更新 */
+        private List<String> outboundNos;
+        /** 运费与垫付人不能改的原因（详情返回）：已在有效报销单里 */
+        private String freightLock;
+        /** 寄出日期不能改的原因（详情返回）：原寄出月份库存已结账 */
+        private String dateLock;
+        /** 寄出日期最晚到哪天（详情返回）：所在出运单的出运日期，没出运为空 */
+        private LocalDate maxSentDate;
         /** 本销售出库单分到的国内运费 */
         private BigDecimal share;
         /** 共用这票快递的销售出库单数 */

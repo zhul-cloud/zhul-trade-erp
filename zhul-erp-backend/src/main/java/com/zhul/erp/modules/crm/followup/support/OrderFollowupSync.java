@@ -564,7 +564,10 @@ public class OrderFollowupSync {
                         .isNull(PurchaseRequirementDO::getDeletedAt)).stream()
                 .map(PurchaseRequirementDO::getSoItemId).collect(Collectors.toSet());
         List<PurchaseOrderItemDO> poItems = poItemMapper.selectList(new LambdaQueryWrapper<PurchaseOrderItemDO>()
-                .in(PurchaseOrderItemDO::getSoId, soIds).isNull(PurchaseOrderItemDO::getDeletedAt));
+                .in(PurchaseOrderItemDO::getSoId, soIds)
+                // 已取消（取消未发货的型号）的行不算下过采购单
+                .gt(PurchaseOrderItemDO::getQuantity, 0)
+                .isNull(PurchaseOrderItemDO::getDeletedAt));
         Map<Long, PurchaseOrderDO> pos = poItems.isEmpty() ? Map.of()
                 : poMapper.selectList(new LambdaQueryWrapper<PurchaseOrderDO>()
                         .in(PurchaseOrderDO::getId, poItems.stream().map(PurchaseOrderItemDO::getPoId).distinct().toList())

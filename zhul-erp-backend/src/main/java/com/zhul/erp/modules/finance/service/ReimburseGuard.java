@@ -29,6 +29,13 @@ public class ReimburseGuard {
                 .last("LIMIT 1"));
     }
 
+    /** 所在有效报销单的编号；没有报销为空 */
+    public String claimedNo(int sourceType, Long sourceId) {
+        ReimbursementLineDO line = activeLine(sourceType, sourceId);
+        ReimbursementDO bx = line == null ? null : reimbursementMapper.selectById(line.getReimbursementId());
+        return line == null ? null : bx == null ? "" : bx.getReimburseNo();
+    }
+
     /** what：如「这票快递」「这笔退货运费」 */
     public void requireNotClaimed(int sourceType, Long sourceId, String what) {
         ReimbursementLineDO line = activeLine(sourceType, sourceId);

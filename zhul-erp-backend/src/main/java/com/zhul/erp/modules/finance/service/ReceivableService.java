@@ -79,7 +79,8 @@ public class ReceivableService {
                 .select(SalesOrderDO::getId, SalesOrderDO::getSoNo, SalesOrderDO::getPiId, SalesOrderDO::getSalesDate,
                         SalesOrderDO::getCustomerId, SalesOrderDO::getOwnerId, SalesOrderDO::getCurrencyCode,
                         SalesOrderDO::getExchangeRate, SalesOrderDO::getTotalAmount, SalesOrderDO::getReceivedAmount,
-                        SalesOrderDO::getFeeDiffAmount, SalesOrderDO::getReceiptStatus, SalesOrderDO::getPaymentDueDate)
+                        SalesOrderDO::getFeeDiffAmount,
+                        SalesOrderDO::getRefundOffsetAmount, SalesOrderDO::getReceiptStatus, SalesOrderDO::getPaymentDueDate)
                 .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                 .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
                 .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
@@ -92,7 +93,8 @@ public class ReceivableService {
         Map<Long, ProformaInvoiceDO> pis = piIds.isEmpty() ? Map.of() : piMapper.selectList(
                         new LambdaQueryWrapper<ProformaInvoiceDO>()
                                 .select(ProformaInvoiceDO::getId, ProformaInvoiceDO::getPiNo, ProformaInvoiceDO::getReceiptStatus,
-                                        ProformaInvoiceDO::getReceivedAmount, ProformaInvoiceDO::getFeeDiffAmount)
+                                        ProformaInvoiceDO::getReceivedAmount, ProformaInvoiceDO::getFeeDiffAmount,
+                                        ProformaInvoiceDO::getRefundOffsetAmount)
                                 .in(ProformaInvoiceDO::getId, piIds)).stream()
                 .collect(Collectors.toMap(ProformaInvoiceDO::getId, Function.identity()));
 
@@ -107,7 +109,9 @@ public class ReceivableService {
             }
             BigDecimal received = nz(pi != null ? pi.getReceivedAmount() : o.getReceivedAmount());
             BigDecimal feeDiff = nz(pi != null ? pi.getFeeDiffAmount() : o.getFeeDiffAmount());
-            BigDecimal remaining = nz(o.getTotalAmount()).subtract(received).subtract(feeDiff);
+            // 缺货退款抵了部分取消的，钱已退给客户，不算已收
+            BigDecimal offset = nz(pi != null ? pi.getRefundOffsetAmount() : o.getRefundOffsetAmount());
+            BigDecimal remaining = nz(o.getTotalAmount()).subtract(received).add(offset).subtract(feeDiff);
             if (remaining.signum() <= 0) {
                 continue;
             }
@@ -122,6 +126,7 @@ public class ReceivableService {
             r.setCurrencyCode(o.getCurrencyCode());
             r.setTotalAmount(o.getTotalAmount());
             r.setReceivedAmount(received);
+            r.setRefundOffsetAmount(offset);
             r.setRemainingAmount(remaining);
             r.setRemainingCny(cny(remaining, o));
             LocalDate due = o.getPaymentDueDate();

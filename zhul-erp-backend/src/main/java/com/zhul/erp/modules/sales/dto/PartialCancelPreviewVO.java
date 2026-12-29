@@ -15,10 +15,14 @@ public class PartialCancelPreviewVO {
     private BigDecimal discountAfter;
     private BigDecimal totalBefore;
     private BigDecimal totalAfter;
-    /** 已到账（含手续费差额） */
+    /** 已到账（含手续费差额，扣除以前抵过的退款） */
     private BigDecimal received;
     /** 取消后多出的已到账（进入待处理多收），不小于 0 */
     private BigDecimal overpaidAfter;
+    /** 选中的退款单会抵掉的金额 */
+    private BigDecimal refundOffset;
+    /** 这张订单还能用来抵扣的售后退款单 */
+    private List<Refund> refunds;
     private List<Line> items;
 
     @Data
@@ -36,6 +40,18 @@ public class PartialCancelPreviewVO {
         private Integer held;
         private List<PoQty> ordered;
         private Integer untracked;
+    }
+
+    @Data
+    public static class Refund {
+        private Long id;
+        private String refundNo;
+        private java.time.LocalDate refundDate;
+        private String reason;
+        private String reasonName;
+        private String methodName;
+        private BigDecimal amount;
+        private BigDecimal available;
     }
 
     @Data

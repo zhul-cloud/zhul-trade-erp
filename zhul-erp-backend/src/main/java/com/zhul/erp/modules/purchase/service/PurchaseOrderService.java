@@ -46,8 +46,14 @@ public interface PurchaseOrderService {
 
     PurchaseOrderVO cancel(Long id, CancelPurchaseOrderRequest req);
 
+    /** 取消未发货的型号（openspec feedback-1229） */
+    PurchaseOrderVO cancelUnshipped(Long id, com.zhul.erp.modules.purchase.dto.CancelUnshippedRequest req);
+
     /** 取消预览：各笔实付及选「会退款」后的处理（openspec po-cancel-refund）；没有实付或不是已下单时为空 */
     java.util.List<com.zhul.erp.modules.finance.dto.CancelSettlementVO> cancelPreview(Long id);
+
+    /** 这张采购订单的应付已付多少、谁付的（取消未发货的型号前算供应商欠款用，openspec feedback-1229） */
+    com.zhul.erp.modules.finance.dto.PoPaidVO paid(Long id);
 
     void deleteDraft(Long id);
 

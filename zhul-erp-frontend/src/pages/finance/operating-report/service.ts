@@ -13,6 +13,8 @@ export interface OperatingRow {
   refund: number;
   /** 退款中转客户余额的部分 */
   refundToCredit?: number;
+  /** 已抵部分取消的退款：在销售收入里扣，不计入 refund */
+  refundOffset?: number;
   otherIncome: number;
   opex: Record<string, number>;
   opexTotal: number;

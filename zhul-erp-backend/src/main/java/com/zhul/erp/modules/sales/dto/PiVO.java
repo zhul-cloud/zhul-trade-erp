@@ -27,6 +27,8 @@ public class PiVO {
     private String receiptStatusName;
     private BigDecimal receivedAmount;
     private BigDecimal feeDiffAmount;
+    /** 缺货退款：售后退款里抵了部分取消的金额，不算已收 */
+    private BigDecimal refundOffsetAmount;
     /** 当前有效版本合计 − 已到账 − 手续费差额 */
     private BigDecimal remainingAmount;
     /** 有效到账的平台手续费合计（原币）与实收人民币合计 */

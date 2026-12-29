@@ -49,6 +49,8 @@ public class ReceivableVO {
         private String currencyCode;
         private BigDecimal totalAmount;
         private BigDecimal receivedAmount;
+        /** 缺货退款抵扣的部分，不算已收 */
+        private BigDecimal refundOffsetAmount;
         private BigDecimal remainingAmount;
         private BigDecimal remainingCny;
         private LocalDate dueDate;

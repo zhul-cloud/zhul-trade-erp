@@ -10,6 +10,9 @@ import java.util.Map;
 public class PayableStatsVO {
     private BigDecimal monthDue = BigDecimal.ZERO;
     private long monthDueCount;
+    /** 未付、部分付款的未付金额合计（应付 − 已付），不以欠款抵减 */
+    private BigDecimal unpaid = BigDecimal.ZERO;
+    private long unpaidCount;
     private BigDecimal overdue = BigDecimal.ZERO;
     private long overdueCount;
     private BigDecimal soon = BigDecimal.ZERO;

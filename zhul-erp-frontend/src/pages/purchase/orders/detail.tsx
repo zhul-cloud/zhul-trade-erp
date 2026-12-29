@@ -27,6 +27,7 @@ import {
   FileLock,
   FileText,
   History,
+  PackageX,
   Pencil,
   Plus,
   ShoppingBag,
@@ -147,6 +148,7 @@ import {
   type SavePoBody,
 } from '../service';
 import ShipmentDrawer from '../shipments/ShipmentDrawer';
+import CancelUnshippedModal, { cancellableQty } from './CancelUnshippedModal';
 
 interface Draft {
   currencyCode: string;
@@ -234,6 +236,7 @@ const toBody = (po: PurchaseOrder, d: Draft): SavePoBody => ({
   items: po.items.map((i) => ({
     id: i.id,
     quantity: d.items[i.id]?.quantity ?? i.quantity,
+    cancelledQuantity: i.cancelledQuantity ?? 0,
     unitPrice: d.items[i.id]?.unitPrice ?? null,
   })),
   fees: d.fees
@@ -277,6 +280,7 @@ const PurchaseOrderDetail: React.FC = () => {
   const [picked, setPicked] = useState<number[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelItemsOpen, setCancelItemsOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   /** 登记发货：0；编辑发货单：发货单 ID */
   const [shipping, setShipping] = useState<number>();
@@ -525,6 +529,13 @@ const PurchaseOrderDetail: React.FC = () => {
           {(r.soReducedQuantity ?? 0) > 0 && !r.orderCancelled && (
             <Pill tone="orange">来源订单减少 {r.soReducedQuantity} 个</Pill>
           )}
+          {(r.cancelledQuantity ?? 0) > 0 && (
+            <Pill tone="gray">
+              {r.quantity === 0
+                ? '已全部取消'
+                : `已取消 ${r.cancelledQuantity}`}
+            </Pill>
+          )}
         </div>
       ),
     },
@@ -535,7 +546,8 @@ const PurchaseOrderDetail: React.FC = () => {
       // 数字右对齐（S12）；编辑时是输入框，左对齐
       align: editable ? undefined : 'right',
       render: (v: number, r) =>
-        editable ? (
+        // 已全部取消的行不能再改数量
+        editable && v > 0 ? (
           <div>
             <InputNumber
               min={Math.max(1, r.shippedQty)}
@@ -570,7 +582,7 @@ const PurchaseOrderDetail: React.FC = () => {
             {formatAmount(net, 'CNY')}
           </div>
         );
-        return editable ? (
+        return editable && r.quantity > 0 ? (
           <div>
             <InputNumber
               min={0}
@@ -806,6 +818,25 @@ const PurchaseOrderDetail: React.FC = () => {
           },
         ]
       : []),
+    // 有发货后整单不能取消，没发的型号用这个（openspec feedback-1229）
+    ...(po.status === PO_STATUS.ORDERED &&
+    canEdit &&
+    !editing &&
+    po.hasShipments
+      ? [
+          {
+            key: 'cancelUnshipped',
+            icon: <PackageX size={16} />,
+            label: '取消未发货的型号',
+            disabledReason: po.items.some((i) => cancellableQty(i) > 0)
+              ? undefined
+              : po.items.some((i) => i.unshippedQty > 0)
+                ? '没发的都是少发的，请在到货差异里处理'
+                : '型号都已发货',
+            danger: true,
+          },
+        ]
+      : []),
     ...(po.status === PO_STATUS.ORDERED && canCancel && !editing
       ? [
           {
@@ -815,7 +846,7 @@ const PurchaseOrderDetail: React.FC = () => {
             // 已有发货时置灰写原因，与后端 cancel 的 hasShipments 校验同口径（UI-139 第 6 批 C8）；
             // 走公共 MoreActions 的 disabledReason，原因行样式与其他页一致
             disabledReason: po.hasShipments
-              ? '已有发货不能取消，少发、退货在到货差异里处理'
+              ? '已有发货不能整单取消；没发的用「取消未发货的型号」，少发、退货在到货差异里处理'
               : undefined,
             danger: true,
           },
@@ -918,9 +949,11 @@ const PurchaseOrderDetail: React.FC = () => {
             )}
             <MoreActions
               items={moreItems}
-              onClick={(key) =>
-                key === 'delete' ? deleteDraft() : setCancelOpen(true)
-              }
+              onClick={(key) => {
+                if (key === 'delete') deleteDraft();
+                else if (key === 'cancelUnshipped') setCancelItemsOpen(true);
+                else setCancelOpen(true);
+              }}
             />
             {/* 主按钮按状态切换：草稿「下单」，已下单「登记发货」（发完置灰写原因） */}
             {isDraft
@@ -1433,7 +1466,7 @@ const PurchaseOrderDetail: React.FC = () => {
             type="warning"
             showIcon
             title={`来源订单减少：${reducedLines.length} 个型号共少 ${reducedLines.reduce((n, i) => n + (i.soReducedQuantity ?? 0), 0)} 个`}
-            description={`${[...new Set(reducedLines.map((i) => i.soNo))].join('、')} 部分取消了型号。请和供应商确认：能退就取消本采购订单后重新下单；保留的话，到货验收时超出订单需要的合格数量留作可用库存。`}
+            description={`${[...new Set(reducedLines.map((i) => i.soNo))].join('、')} 部分取消了型号。请和供应商确认：能退的${po.hasShipments ? '用「更多」里的「取消未发货的型号」' : '改小数量，全部退就取消本采购订单'}；保留的话，到货验收时超出订单需要的合格数量留作可用库存。`}
           />
         )}
         {isDraft && (
@@ -1806,6 +1839,15 @@ const PurchaseOrderDetail: React.FC = () => {
           } catch (e) {
             message.error(readBizError(e).message);
           }
+        }}
+      />
+      <CancelUnshippedModal
+        open={cancelItemsOpen}
+        po={po}
+        onClose={() => setCancelItemsOpen(false)}
+        onDone={(p) => {
+          apply(p);
+          setCancelItemsOpen(false);
         }}
       />
       <ShipmentDrawer

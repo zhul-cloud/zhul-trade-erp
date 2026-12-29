@@ -105,13 +105,14 @@ public class PayableQueryService {
             case "OVERDUE" -> w.lt(PayableDO::getNextDueDate, today);
             case "SOON" -> w.between(PayableDO::getNextDueDate, today, today.plusDays(FinanceConstants.DUE_SOON_DAYS));
             case "MONTH" -> w.between(PayableDO::getNextDueDate, today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()));
+            case "OPEN" -> w.in(PayableDO::getStatus, FinanceConstants.STATUS_UNPAID, FinanceConstants.STATUS_PARTIAL);
             case "WAITING" -> w.isNull(PayableDO::getNextDueDate)
                     .in(PayableDO::getStatus, FinanceConstants.STATUS_UNPAID, FinanceConstants.STATUS_PARTIAL);
             default -> {
                 // 不按到期筛选
             }
         }
-        if ("DUE".equals(q.getSort()) || !due.isEmpty()) {
+        if ("DUE".equals(q.getSort()) || !due.isEmpty() && !"OPEN".equals(due)) {
             w.orderByAsc(PayableDO::getNextDueDate).orderByDesc(PayableDO::getId);
         } else {
             // 状态码 1-未付、2-部分付款、3-已付清、4-已关闭：未付的在前，同一状态内按更新时间倒序
@@ -149,6 +150,11 @@ public class PayableQueryService {
             BigDecimal month = BigDecimal.ZERO;
             BigDecimal overdue = BigDecimal.ZERO;
             BigDecimal soon = BigDecimal.ZERO;
+            if (Objects.equals(p.getStatus(), FinanceConstants.STATUS_UNPAID) || Objects.equals(p.getStatus(), FinanceConstants.STATUS_PARTIAL)) {
+                BigDecimal left = p.getAmount().subtract(p.getPaidAmount()).max(BigDecimal.ZERO);
+                vo.setUnpaid(vo.getUnpaid().add(cny(left, rate)));
+                vo.setUnpaidCount(vo.getUnpaidCount() + 1);
+            }
             if (p.getStatus() != FinanceConstants.STATUS_CLOSED) {
                 for (PayableInstallmentDO i : insts.getOrDefault(p.getId(), List.of())) {
                     BigDecimal unpaid = i.getAmount().subtract(i.getPaidAmount()).max(BigDecimal.ZERO);

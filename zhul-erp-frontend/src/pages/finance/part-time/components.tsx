@@ -51,7 +51,7 @@ export const pieceColumns = (mute: string): TableColumnsType<PtPiece> => [
   {
     title: '审核通过日期',
     dataIndex: 'approvedDate',
-    width: 112,
+    width: 120,
     render: (v: string) => <span style={num}>{v}</span>,
   },
   {

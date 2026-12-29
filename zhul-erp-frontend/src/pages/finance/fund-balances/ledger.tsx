@@ -17,6 +17,7 @@ import FundCategoryIcon from '@/components/FundCategoryIcon';
 import { Panel } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import {
@@ -567,9 +568,9 @@ const FundLedgerPage: React.FC = () => {
             size="small"
             pagination={false}
             dataSource={reconciles}
-            scroll={{ x: 900 }}
+            scroll={{ x: 910 }}
             columns={[
-              { title: '对账日期', dataIndex: 'reconcileDate', width: 110 },
+              dateColumn({ title: '对账日期', dataIndex: 'reconcileDate' }),
               {
                 title: '系统余额',
                 dataIndex: 'systemBalance',

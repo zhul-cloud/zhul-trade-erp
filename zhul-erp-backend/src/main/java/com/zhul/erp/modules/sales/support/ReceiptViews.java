@@ -4,6 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhul.erp.framework.security.PermissionChecker;
+import com.zhul.erp.modules.finance.constants.FinanceConstants;
+import com.zhul.erp.modules.finance.entity.CustomerCreditEntryDO;
+import com.zhul.erp.modules.finance.repository.CustomerCreditEntryMapper;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
@@ -30,6 +33,7 @@ public class ReceiptViews {
 
     private final PaymentReceiptMapper receiptMapper;
     private final BankAccountMapper bankAccountMapper;
+    private final CustomerCreditEntryMapper creditEntryMapper;
     private final InquiryLookups lookups;
     private final PermissionChecker perm;
     private final CurrentUserResolver currentUser;
@@ -52,7 +56,13 @@ public class ReceiptViews {
                 : bankAccountMapper.selectBatchIds(bankIds).stream().collect(Collectors.toMap(BankAccountDO::getId, b -> b));
         Set<Long> matchedSlips = rows.stream().filter(r -> r.getKind() == SalesConstants.KIND_RECEIPT && r.getStatus() == SalesConstants.RECORD_VALID
                 && r.getSlipId() != null).map(PaymentReceiptDO::getSlipId).collect(Collectors.toSet());
+        // 来源是订单的余额抵扣（手动订单、PI 转成的订单补抵）可以单独作废，PI 自己的抵扣随 PI 调整
+        Set<Long> creditIds = rows.stream().map(PaymentReceiptDO::getCreditEntryId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> orderCredits = creditIds.isEmpty() ? Set.of() : creditEntryMapper.selectBatchIds(creditIds).stream()
+                .filter(e -> FinanceConstants.SRC_SO.equals(e.getSourceType())).map(CustomerCreditEntryDO::getId).collect(Collectors.toSet());
         return rows.stream().map(r -> {
+            boolean credit = r.getCreditEntryId() != null;
+            boolean orderCredit = credit && orderCredits.contains(r.getCreditEntryId());
             ReceiptVO vo = new ReceiptVO();
             vo.setId(r.getId());
             vo.setReceiptNo(r.getReceiptNo());
@@ -78,8 +88,10 @@ public class ReceiptViews {
             vo.setPayer(r.getPayer());
             vo.setClaimedByName(r.getClaimedBy() == null ? null : names.get(r.getClaimedBy()));
             vo.setClaimedAt(r.getClaimedAt());
+            vo.setOrderCredit(orderCredit && r.getPiId() != null);
             vo.setVoidable(r.getKind() == SalesConstants.KIND_RECEIPT && r.getStatus() == SalesConstants.RECORD_VALID
-                    && (canConfirm || (StringUtils.hasText(r.getPlatformOrderNo()) && Objects.equals(r.getOperatorId(), me))));
+                    && (!credit || orderCredit)
+                    && (canConfirm || ((credit || StringUtils.hasText(r.getPlatformOrderNo())) && Objects.equals(r.getOperatorId(), me))));
             vo.setReceiptDate(r.getReceiptDate());
             vo.setBankAccountId(r.getBankAccountId());
             BankAccountDO b = r.getBankAccountId() == null ? null : banks.get(r.getBankAccountId());

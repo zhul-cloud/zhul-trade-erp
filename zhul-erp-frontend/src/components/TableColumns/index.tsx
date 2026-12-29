@@ -8,7 +8,7 @@ import EllipsisText from '@/components/EllipsisText';
  * - 人名、日期：定宽且不小于最小宽度，单行不折行，放不下时省略、悬停看全文。
  * - 对方（客户、供应商、收款方）和页面的主名称列：不写 width，吃表格剩余的宽度；
  *   放不下时按 minWidth 计入 tableScrollX 与列设置的宽度，表格横向滚动。
- * 规范见 ui-design-patterns「列表页统一规范」第 5 条；lint:ui `person-width` 拦人名列宽小于 110。
+ * 规范见 ui-design-patterns「列表页统一规范」第 5 条；lint:ui `person-width` 拦人名列宽小于 110，`date-width` 拦日期列宽小于 120。
  */
 
 /** 人名列最小宽度：五个字的姓名一行放得下 */

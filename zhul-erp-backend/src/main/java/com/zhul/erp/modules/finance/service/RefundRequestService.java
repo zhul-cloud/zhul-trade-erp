@@ -86,6 +86,9 @@ public class RefundRequestService {
     private static final Set<Integer> PENDING_STATUSES = Set.of(FinanceConstants.RQ_PENDING_RECEIPT, FinanceConstants.RQ_PENDING_APPROVAL,
             FinanceConstants.RQ_PENDING_FINANCE);
 
+    /** 退款原因：少发、取消部分型号 */
+    private static final Set<String> CANCEL_REASONS = Set.of("SHORT", "CANCEL");
+
     private final RefundRequestMapper mapper;
     private final RefundRequestItemMapper itemMapper;
     private final SalesOrderItemMapper orderItemMapper;
@@ -100,6 +103,11 @@ public class RefundRequestService {
     private final AfterSalesService afterSalesService;
     private final AfterSalesLogs afterSalesLogs;
     private final CustomerRefundService refundService;
+    private final com.zhul.erp.modules.sales.service.SalesOrderService orderService;
+    private final com.zhul.erp.modules.sales.repository.SalesOrderPartialCancelMapper partialCancelMapper;
+    private final com.zhul.erp.modules.sales.support.ReceiptPosition receiptPosition;
+    private final CreditReceiptSync receiptSync;
+    private final com.zhul.erp.modules.logistics.support.LogisticsQty logisticsQty;
     private final SysConfigMapper sysConfigMapper;
     private final DocumentNumberService documentNumberService;
     private final DataScopeResolver dataScopeResolver;
@@ -119,7 +127,45 @@ public class RefundRequestService {
 
     public RequestRefundableVO refundable(Long soId) {
         SalesOrderDO o = activeOrder(soId);
-        return refundableOf(o, null);
+        RequestRefundableVO v = refundableOf(o, null);
+        v.setCancellableItems(cancellable(o));
+        if (!canCancelItems() && !unshipped(o).isEmpty()) {
+            v.setCancelNote("没有销售订单权限，不能选择不再发货的型号；有型号不再发货时请业务员提出");
+        }
+        return v;
+    }
+
+    private boolean canCancelItems() {
+        return perm.canAccessMenu("/sales/orders");
+    }
+
+    /** 当前用户能选来取消的型号 */
+    private List<RequestRefundableVO.CancellableItem> cancellable(SalesOrderDO o) {
+        return canCancelItems() ? unshipped(o) : List.of();
+    }
+
+    /** 还能取消的型号：订单可以部分取消，且型号有没出库的数量 */
+    private List<RequestRefundableVO.CancellableItem> unshipped(SalesOrderDO o) {
+        if (SalesConstants.PROGRESS_COMPLETED.equals(o.getProgressCode()) || Objects.equals(o.getMigrated(), 1)
+                || Objects.equals(o.getSource(), SalesConstants.SO_FEE)) {
+            return List.of();
+        }
+        List<SalesOrderItemDO> items = orderItemMapper.selectList(new LambdaQueryWrapper<SalesOrderItemDO>()
+                .eq(SalesOrderItemDO::getSoId, o.getId())
+                .isNull(SalesOrderItemDO::getDeletedAt)
+                .orderByAsc(SalesOrderItemDO::getLineNo));
+        var out = logisticsQty.bySoItem(items.stream().map(SalesOrderItemDO::getId).toList());
+        return items.stream().map(i -> {
+            var q = out.getOrDefault(i.getId(), com.zhul.erp.modules.logistics.support.LogisticsQty.Qty.ZERO);
+            RequestRefundableVO.CancellableItem x = new RequestRefundableVO.CancellableItem();
+            x.setItemId(i.getId());
+            x.setBrand(i.getBrand());
+            x.setModel(i.getModel());
+            x.setQuantity(i.getQuantity());
+            x.setCancellable(Math.max(0, i.getQuantity() - q.occupied()));
+            x.setUnitPrice(i.getUnitPrice());
+            return x;
+        }).filter(x -> x.getCancellable() > 0).toList();
     }
 
     // ---------------------------------------------------------------- 提出与撤回
@@ -154,6 +200,7 @@ public class RefundRequestService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(amount) != 0) {
             throw new BizException("分项合计要等于申请金额 " + MoneyText.of(o.getCurrencyCode(), amount));
         }
+        Map<Long, BigDecimal> cancelAmounts = cancelLines(o, req, amount, !lines.isEmpty());
         Long me = me();
         RefundRequestDO q = new RefundRequestDO();
         q.setTenantId(o.getTenantId());
@@ -170,7 +217,21 @@ public class RefundRequestService {
         q.setApplicantId(me);
         q.setRejectReason("");
         mapper.insert(q);
-        if (lines.isEmpty()) {
+        if (!cancelAmounts.isEmpty()) {
+            Map<Long, SalesOrderItemDO> soItems = orderItemMapper.selectBatchIds(cancelAmounts.keySet()).stream()
+                    .collect(Collectors.toMap(SalesOrderItemDO::getId, i -> i));
+            BigDecimal rest = amount;
+            for (SaveRefundRequestApply.CancelItem c : req.getCancelItems()) {
+                SalesOrderItemDO si = soItems.get(c.getItemId());
+                BigDecimal a = cancelAmounts.get(c.getItemId());
+                insertItem(q, FinanceConstants.RQ_LINE_CANCEL, si.getId(), null, si.getModel(), si.getBrand(), c.getQuantity(),
+                        si.getUnitPrice(), a, "不再发货");
+                rest = rest.subtract(a);
+            }
+            if (rest.signum() > 0) {
+                insertItem(q, FinanceConstants.RQ_LINE_OTHER, null, null, "补偿", "", null, null, rest, "");
+            }
+        } else if (lines.isEmpty()) {
             insertItem(q, FinanceConstants.RQ_LINE_OTHER, null, null, "退款", "", null, null, amount, "");
         } else {
             lines.forEach(l -> insertItem(q, FinanceConstants.RQ_LINE_OTHER, null, null, l.getItemName().trim(), "", null, null,
@@ -261,7 +322,7 @@ public class RefundRequestService {
         if (!StringUtils.hasText(req.getReason())) {
             req.setReason(q.getReason());
         }
-        RefundVO f = refundService.create(req, q.getId());
+        RefundVO f = createAndCancel(q, req);
         q.setStatus(FinanceConstants.RQ_EXECUTED);
         q.setRefundId(f.getId());
         q.setHandlerId(me());
@@ -272,6 +333,101 @@ public class RefundRequestService {
                 + f.getRefundNo(), me());
         logService.recordOperateLog(MENU, "执行退款申请", null, Map.of("requestNo", q.getRequestNo(), "refundNo", f.getRefundNo()));
         return detail(id);
+    }
+
+    /** 校验不再发货的型号，返回每行分到的退款金额（按行金额比例，不超过取消使合计减少的金额，HALF_UP 两位）；没选型号时为空 */
+    private Map<Long, BigDecimal> cancelLines(SalesOrderDO o, SaveRefundRequestApply req, BigDecimal amount, boolean hasLines) {
+        List<SaveRefundRequestApply.CancelItem> items = req.getCancelItems() == null ? List.of() : req.getCancelItems();
+        if (items.isEmpty()) {
+            if (!Boolean.TRUE.equals(req.getKeepItems()) && CANCEL_REASONS.contains(req.getReason()) && !cancellable(o).isEmpty()) {
+                throw new BizException("还有没发货的型号，请选择不再发货的型号，或选「只退钱，型号照常发货」");
+            }
+            return Map.of();
+        }
+        if (hasLines) {
+            throw new BizException("选了不再发货的型号后不用再填分项");
+        }
+        if (!canCancelItems()) {
+            throw new BizException("没有销售订单权限，不能取消型号，请由业务员提出");
+        }
+        var p = orderService.partialCancelPreview(o.getId(), cancelRequest(items.stream()
+                .map(c -> cancelLine(c.getItemId(), c.getQuantity())).toList(), req.getReason(), "退款申请", List.of()));
+        BigDecimal decrease = p.getTotalBefore().subtract(p.getTotalAfter());
+        Map<Long, BigDecimal> weights = new LinkedHashMap<>();
+        p.getItems().forEach(l -> weights.put(l.getItemId(), l.getAmount()));
+        return com.zhul.erp.modules.finance.support.OrderCostCalc.split(amount.min(decrease), weights);
+    }
+
+    /** 登记退款单；申请里有不再发货的型号时，同一事务内取消这些数量并用这张退款单抵扣 */
+    private RefundVO createAndCancel(RefundRequestDO q, SaveRefundRequest req) {
+        List<RefundRequestItemDO> cancels = cancelItemsOf(q.getId());
+        if (cancels.isEmpty()) {
+            return refundService.create(req, q.getId(), BigDecimal.ZERO);
+        }
+        refundService.lockReceiptOwner(q.getSoId());
+        Redo redo = redoOf(q);
+        if (redo == null) {
+            RefundVO f = refundService.create(req, q.getId(), BigDecimal.ZERO);
+            orderService.partialCancelForRefund(q.getSoId(), cancelRequest(cancels.stream()
+                            .map(c -> cancelLine(c.getSoItemId(), c.getQuantity())).toList(),
+                    q.getReason(), "退款申请 " + q.getRequestNo(), List.of(f.getId())), q.getId());
+            return f;
+        }
+        if (req.getAmount().compareTo(redo.max()) > 0) {
+            throw new BizException(redo.max().signum() > 0
+                    ? "最多还能退 " + MoneyText.of(q.getCurrencyCode(), redo.max())
+                    : "这次取消多出来的钱已经在「待处理多收」处理过，不能再退，请驳回这张申请");
+        }
+        RefundVO f = refundService.create(req, q.getId(), redo.pending());
+        refundService.reoffset(q.getSoId(), f.getId(), redo.decrease());
+        return f;
+    }
+
+    private List<RefundRequestItemDO> cancelItemsOf(Long requestId) {
+        return itemMapper.selectList(new LambdaQueryWrapper<RefundRequestItemDO>()
+                .eq(RefundRequestItemDO::getRequestId, requestId)
+                .eq(RefundRequestItemDO::getLineType, FinanceConstants.RQ_LINE_CANCEL)
+                .isNull(RefundRequestItemDO::getDeletedAt)
+                .orderByAsc(RefundRequestItemDO::getId));
+    }
+
+    /** 退款单作废后重新执行：decrease 当时合计减少的金额、pending 还没处理的多收、max 这次最多能退 */
+    private record Redo(BigDecimal decrease, BigDecimal pending, BigDecimal max) {
+    }
+
+    /** 这张申请已经取消过型号时返回重新执行的额度，没取消过为 null */
+    private Redo redoOf(RefundRequestDO q) {
+        var done = partialCancelMapper.selectList(new LambdaQueryWrapper<com.zhul.erp.modules.sales.entity.SalesOrderPartialCancelDO>()
+                .eq(com.zhul.erp.modules.sales.entity.SalesOrderPartialCancelDO::getRefundRequestId, q.getId())
+                .isNull(com.zhul.erp.modules.sales.entity.SalesOrderPartialCancelDO::getDeletedAt)
+                .last("LIMIT 1"));
+        if (done.isEmpty()) {
+            return null;
+        }
+        BigDecimal decrease = done.get(0).getTotalBefore().subtract(done.get(0).getTotalAfter());
+        SalesOrderDO o = orderMapper.selectById(q.getSoId());
+        var pos = receiptPosition.ofOrder(o);
+        BigDecimal pending = receiptSync.pendingOverpaid(pos);
+        // 多收已转余额或退回过一部分、剩下的不够这次取消的金额：只能退剩下的，再多就是退两次
+        boolean used = pending.compareTo(pos.overpaid()) < 0 && pending.compareTo(decrease) < 0;
+        return new Redo(decrease, pending, used ? pending : refundService.refundableAmount(o, pos).add(pending));
+    }
+
+    private static com.zhul.erp.modules.sales.dto.PartialCancelRequest.Line cancelLine(Long itemId, Integer quantity) {
+        var l = new com.zhul.erp.modules.sales.dto.PartialCancelRequest.Line();
+        l.setItemId(itemId);
+        l.setQuantity(quantity);
+        return l;
+    }
+
+    private static com.zhul.erp.modules.sales.dto.PartialCancelRequest cancelRequest(
+            List<com.zhul.erp.modules.sales.dto.PartialCancelRequest.Line> items, String refundReason, String remark, List<Long> refundIds) {
+        var r = new com.zhul.erp.modules.sales.dto.PartialCancelRequest();
+        r.setItems(items);
+        r.setReason("SHORT".equals(refundReason) ? "OUT_OF_STOCK" : "CANCEL".equals(refundReason) ? "CUSTOMER" : "OTHER");
+        r.setRemark(remark);
+        r.setRefundIds(refundIds);
+        return r;
     }
 
     // ---------------------------------------------------------------- 由销售退货生成（销售退货单事务内，已锁售后单与订单）
@@ -614,6 +770,9 @@ public class RefundRequestService {
             v.setRefundAmount(f == null ? null : f.getAmount());
             if (full) {
                 v.setItems(itemsOf(q.getId()));
+                Redo redo = o != null && PENDING_STATUSES.contains(q.getStatus()) && !cancelItemsOf(q.getId()).isEmpty() ? redoOf(q) : null;
+                v.setItemsCancelled(redo != null);
+                v.setMaxAmount(redo == null ? null : redo.max().min(q.getAmount()));
                 v.setReceivedHint(q.getSalesReturnId() == null ? null : receivedHint(q.getSalesReturnId()));
                 v.setAttachments(attachments.listOf(AttachmentService.REFUND_REQUEST, q.getId()));
                 v.setLogs(docLogs.list(DocumentType.RA, q.getId()));

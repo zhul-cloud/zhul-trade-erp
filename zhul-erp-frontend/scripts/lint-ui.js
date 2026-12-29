@@ -85,6 +85,7 @@ const RULE_NAMES = new Set([
   'profit-color',
   'list-race',
   'person-width',
+  'date-width',
   'detail-width',
   'view-only-actions',
   'filter-placeholder',
@@ -580,6 +581,8 @@ const MSG = {
     '操作列用 RowActions（行内最多 2 个图标，其余收进「更多」，列宽 rowActionsWidth）；审批、工作队列等例外用 lint-ui-ignore row-actions 写明原因',
   personWidth:
     '人名列（业务员、负责人、操作人等）宽度不小于 110，五个字的姓名一行放得下、不折行：用 personColumn（src/components/TableColumns），或把宽度改到 110 以上（规范「列表页统一规范」第 5 条，UI-139 C10）',
+  dateWidth:
+    '日期列宽度不小于 120，完整日期（2026-12-29）一行放得下、不在连字符处折行：用 dateColumn（src/components/TableColumns），或把宽度改到 120 以上；只显示月日的写 slice(5) 不受限（规范「列表页统一规范」第 5 条）',
   detailWidth:
     '详情主栏（DocColumns，1366 下宽 664，扣掉卡片左右内边距 20 后表格可用约 624）里的表格列宽合计超过 624：超出不多时把次要列并到相关列的第二行（日期并到单号下、单价并到金额下），留一列 fillWidth 吃剩余宽度，不横向滚动；明细超出一倍以上才允许横向滚动（规范「单据页统一规范」详情页一节，D77，UI-139 C10）',
   numAlign:
@@ -999,13 +1002,37 @@ function checkSource(src, rel) {
       );
   });
 
+  // 日期列宽度不小于 120：取数字段以 Date 结尾（到账日期、约定付款日、预计到货等）；
+  // 数量字段（shippedToDate）与只显示月日的（slice(5)、MM-DD）不查
+  walk(sf, (n) => {
+    if (!ts.isObjectLiteralExpression(n)) return;
+    if (
+      ts.isCallExpression(n.parent) &&
+      n.parent.expression.getText(sf) === 'dateColumn'
+    )
+      return;
+    const prop = (k) =>
+      n.properties.find(
+        (x) => ts.isPropertyAssignment(x) && x.name.getText() === k,
+      );
+    const field = prop('dataIndex') ?? prop('key');
+    const width = prop('width');
+    if (!prop('title') || !field || !width) return;
+    if (!ts.isNumericLiteral(width.initializer)) return;
+    const name = stringOf(field.initializer);
+    if (!name || !/Date$/.test(name) || /ToDate$/.test(name)) return;
+    if (/slice\(5|['"`]MM-DD/.test(prop('render')?.getText(sf) ?? '')) return;
+    if (Number(width.initializer.text) < 120)
+      push('date-width', 'error', MSG.dateWidth, lineOf(width.getStart(sf)));
+  });
+
   // 详情主栏表格的列宽合计（UI-139 C10，D77）：用 DocColumns 的详情页，变量名以 columns 结尾的列数组，
   // 按写死的 width、fillWidth(最小宽) 与公共列函数的宽度累加；条件展开、auditColumns() 这类算不出的不计（只少不多）。
   // 主栏 1366 下宽 664，明细放在内边距 20 的卡片里，表格可用约 624：超过 624 而不到两倍的报错；
   // 超出一倍以上的宽明细允许横向滚动
   if (/<DocColumns\b/.test(code)) {
     const DETAIL_MAIN = 624;
-    const fnWidth = { personColumn: 110, dateColumn: 110, partyColumn: 180 };
+    const fnWidth = { personColumn: 110, dateColumn: 120, partyColumn: 180 };
     const widthOf = (o, fallback) => {
       for (const p of o.properties) {
         if (ts.isPropertyAssignment(p)) {

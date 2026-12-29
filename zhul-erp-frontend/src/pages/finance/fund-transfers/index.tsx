@@ -14,6 +14,7 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { dateColumn } from '@/components/TableColumns';
 import { auditColumns } from '@/components/UserName';
 import { TransferModal } from '@/pages/finance/fund-balances/dialogs';
 import {
@@ -132,7 +133,7 @@ const FundTransfersPage: React.FC = () => {
         </CopyText>
       ),
     },
-    { title: '日期', dataIndex: 'transferDate', width: 110 },
+    dateColumn({ title: '日期', dataIndex: 'transferDate' }),
     {
       title: '转出账户',
       dataIndex: 'outAccountName',

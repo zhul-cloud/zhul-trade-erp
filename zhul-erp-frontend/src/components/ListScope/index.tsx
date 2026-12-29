@@ -3,12 +3,14 @@ import { Button } from 'antd';
 import React, { useCallback, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { type Scope, ScopeSwitch } from '@/components/ListLayout';
+import { useAppTheme } from '@/theme/AppTheme';
 
 /**
  * 列表的「我的 / 全部」（2026-12-17 反馈第 8 条）：商机、客户、询盘、报价、形式发票、销售订单、采购订单共用。
  * - 能看到别人数据的人才显示切换；数据范围只有本人的，列表本来就只有自己的。
  * - 默认：自己做这类单据的人（有新建订单权限）看「我的」，其他人（如财务）看「全部」；切换后按人按页记住。
  * - 从工作台、统计带条件跳进来时本次看「全部」，与来处的数字同口径，不改已记住的选择。
+ * - 在「我的」里按完整单号或客户编码查时，结果含数据范围内的全部数据，不改切换（openspec feedback-1229）。
  * 「我的」由后端按地址参数收窄（DataScopeResolver），列表、状态数量、页头指标一起变。
  */
 
@@ -22,6 +24,14 @@ const NOT_FILTER = ['newForCustomer', 'newContent'];
 
 export const jumpedWithFilter = (search: string) =>
   [...new URLSearchParams(search).keys()].some((k) => !NOT_FILTER.includes(k));
+
+/** 完整单号：租户前缀（可无，2–4 位字母）+ 类型 + 8 位日期 + 至少 3 位流水；客户编码如 CUS06521 */
+const FULL_NO = /^[A-Z]{2,7}20\d{2}(?:0[1-9]|1[0-2])\d{2}\d{3,}$/i;
+const CUSTOMER_CODE = /^CUS\d{5,}$/i;
+export const isFullNo = (keyword?: string) => {
+  const k = keyword?.trim() ?? '';
+  return FULL_NO.test(k) || CUSTOMER_CODE.test(k);
+};
 
 /** 按人按页记住；读写失败（隐私模式等）时用默认值 */
 const storageKey = (page: string) => {
@@ -47,6 +57,8 @@ const readSaved = (page: string): Scope | undefined => {
 export interface ListScope {
   canSwitch: boolean;
   mine: boolean;
+  /** 列表取数用：「我的」里按完整单号查时为 false，查数据范围内的全部 */
+  listMine: boolean;
   set: (scope: Scope) => void;
   /** 「我的」没有结果时，同样条件在「全部」里的条数；有结果或本来就看全部时为 0 */
   allTotal: number;
@@ -60,6 +72,8 @@ export interface ListScope {
 export const useListScope = (
   page: string,
   duty: keyof typeof DUTY_PERMISSION,
+  /** 当前查询的关键词（或客户编码） */
+  keyword?: string,
 ): ListScope => {
   const access = useAccess() as Record<string, boolean>;
   const canSwitch = !!access.seesOthers;
@@ -69,6 +83,7 @@ export const useListScope = (
   });
   const [allTotal, setAllTotal] = useState(0);
   const mine = canSwitch && scope === 'mine';
+  const listMine = mine && !isFullNo(keyword);
 
   const set = useCallback(
     (v: Scope) => {
@@ -83,7 +98,7 @@ export const useListScope = (
   );
   const countAll = useCallback(
     async (total: number, fetchAll: () => Promise<{ total: number }>) => {
-      if (!mine || total > 0) {
+      if (!listMine || total > 0) {
         setAllTotal(0);
         return;
       }
@@ -94,9 +109,9 @@ export const useListScope = (
         ),
       );
     },
-    [mine],
+    [listMine],
   );
-  return { canSwitch, mine, set, allTotal, countAll };
+  return { canSwitch, mine, listMine, set, allTotal, countAll };
 };
 
 /** 页头右侧的切换，放在主按钮之前；不能切换时不显示 */
@@ -114,6 +129,16 @@ export const ListScopeSwitch: React.FC<{
       }}
     />
   ) : null;
+
+/** 「我的」里按完整单号查时，写在列表上方的说明（MainCard 的 left） */
+export const ListScopeTip: React.FC<{ scope: ListScope }> = ({ scope }) => {
+  const { palette } = useAppTheme();
+  return scope.mine && !scope.listMine ? (
+    <span style={{ fontSize: 13, color: palette.sub }}>
+      按单号查找，已包含全部
+    </span>
+  ) : null;
+};
 
 /** 「我的」没有、「全部」里有时的空状态；其余情况返回 undefined，用页面原来的写法 */
 export const mineEmpty = (o: {

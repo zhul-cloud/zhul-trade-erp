@@ -99,7 +99,7 @@ class RefundableOrdersTest {
         BigDecimal r = new BigDecimal(received);
         return new ReceiptPosition.Position("SO", o.getId(), o.getSoNo(), o.getCustomerId(), "USD", null,
                 o.getTotalAmount(), BigDecimal.ZERO, r, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                r, r.multiply(new BigDecimal("7.15")), false, List.of());
+                r, r.multiply(new BigDecimal("7.15")), false, List.of(), BigDecimal.ZERO);
     }
 
     private static CustomerRefundDO refund(String amount) {

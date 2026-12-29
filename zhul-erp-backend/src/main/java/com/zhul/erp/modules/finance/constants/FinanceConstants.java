@@ -147,9 +147,10 @@ public final class FinanceConstants {
     public static final int RQ_WITHDRAWN = 5;
     public static final java.util.Map<Integer, String> RQ_STATUS_NAMES = java.util.Map.of(RQ_PENDING_RECEIPT, "待验收", RQ_PENDING_APPROVAL, "待审批",
             RQ_PENDING_FINANCE, "待财务处理", RQ_EXECUTED, "已执行", RQ_REJECTED, "已驳回", RQ_WITHDRAWN, "已撤回");
-    /** 退款申请明细：1-退货型号、2-其他 */
+    /** 退款申请明细：1-退货型号、2-其他、3-不再发货的型号（执行时按部分取消处理） */
     public static final int RQ_LINE_RETURN = 1;
     public static final int RQ_LINE_OTHER = 2;
+    public static final int RQ_LINE_CANCEL = 3;
     public static final String RQ_DEFAULT_REASON = "QUALITY";
     public static final String CONFIG_REFUND_APPROVAL = "finance.refund-request.approval";
     public static final String PERM_REFUND_REQUEST_APPROVE = "finance:refund-request:approve";

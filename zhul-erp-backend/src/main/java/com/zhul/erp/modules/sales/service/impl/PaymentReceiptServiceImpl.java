@@ -468,6 +468,19 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO voidOrderReceipt(Long soId, Long receiptId, String reason) {
+        SalesOrderDO so = visibleOrder(soId);
+        if (Objects.equals(so.getSource(), SalesConstants.SO_FROM_PI)) {
+            // PI 转成的订单：只作废在订单上补抵的余额，收款在 PI 上作废；锁顺序 PI → 订单
+            ProformaInvoiceDO pi = store.lockVisible(so.getPiId());
+            Owner o = Owner.of(pi);
+            PaymentReceiptDO r = record(o, receiptId, SalesConstants.KIND_RECEIPT);
+            if (!SalesConstants.METHOD_CREDIT.equals(r.getPaymentMethod())) {
+                throw new BizException("这张订单由 PI 转成，收款请在 PI 上作废");
+            }
+            doVoid(o, receiptId, reason);
+            followupHooks.customerChanged(pi.getCustomerId());
+            return orderService.detail(soId);
+        }
         doVoid(Owner.of(requireOrder(soId, false)), receiptId, reason);
         return orderService.detail(soId);
     }
@@ -483,7 +496,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         }
         // 没有「登记到账」权限时只能作废自己登记的平台收款
         if (!perm.has(SalesConstants.PERM_RECEIPT_CONFIRM)
-                && !(StringUtils.hasText(r.getPlatformOrderNo()) && Objects.equals(r.getOperatorId(), currentUserId()))) {
+                && !(perm.has("sales:pi:platform-receipt") && StringUtils.hasText(r.getPlatformOrderNo())
+                && Objects.equals(r.getOperatorId(), currentUserId()))) {
             throw new BizException("只能作废自己登记的平台收款");
         }
         String why = reason == null ? "" : reason.trim();
@@ -508,7 +522,8 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
 
     /** 余额抵扣：PI 上的随 PI 自动处理；手动订单上的由登记人或有「登记到账」权限的用户作废，释放余额 */
     private void voidCredit(Owner o, PaymentReceiptDO r, String reason) {
-        if (o.pi() != null) {
+        SalesOrderDO piOrder = o.pi() == null ? null : creditUsage.orderOfCredit(r);
+        if (o.pi() != null && piOrder == null) {
             throw new BizException("PI 上的余额抵扣随 PI 自动处理，请修改 PI 的抵扣金额");
         }
         if (!perm.has(SalesConstants.PERM_RECEIPT_CONFIRM) && !Objects.equals(r.getOperatorId(), currentUserId())) {
@@ -518,7 +533,11 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         if (why.isEmpty()) {
             throw new BizException("请填写作废原因");
         }
-        creditUsage.voidOrderCredit(o.so(), r, trim(why, 200));
+        if (piOrder != null) {
+            creditUsage.voidPiOrderCredit(o.pi(), piOrder, r, trim(why, 200));
+        } else {
+            creditUsage.voidOrderCredit(o.so(), r, trim(why, 200));
+        }
         logService.recordOperateLog(o.menu(), "作废余额抵扣",
                 Map.of(o.noKey(), o.no(), "amount", o.currency() + " " + r.getAmount(), "status", "有效"),
                 Map.of(o.noKey(), o.no(), "status", "已作废", "reason", why));
@@ -527,8 +546,21 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO orderCredit(Long soId, BigDecimal amount) {
-        SalesOrderDO so = requireOrder(soId, true);
-        creditUsage.useOnOrder(so, amount);
+        SalesOrderDO so = visibleOrder(soId);
+        if (Objects.equals(so.getSource(), SalesConstants.SO_FROM_PI)) {
+            // PI 转成的订单：PI 发送后才补付的余额，收款记在 PI 上、占用记在订单上；锁顺序 PI → 订单
+            ProformaInvoiceDO pi = store.lockVisible(so.getPiId());
+            so = orderMapper.selectOne(new LambdaQueryWrapper<SalesOrderDO>().eq(SalesOrderDO::getId, soId).last("FOR UPDATE"));
+            MigratedGuard.requireEditable(so.getMigrated());
+            if (so.getStatus() != SalesConstants.SO_ACTIVE) {
+                throw new BizException("订单已取消，不能抵扣客户余额");
+            }
+            creditUsage.useOnPiOrder(pi, so, amount);
+            followupHooks.receiptConfirmed(piMapper.selectById(pi.getId()), amount);
+        } else {
+            so = requireOrder(soId, true);
+            creditUsage.useOnOrder(so, amount);
+        }
         logService.recordOperateLog(SalesConstants.MENU_SO, "抵扣客户余额", null,
                 Map.of("soNo", so.getSoNo(), "amount", so.getCurrencyCode() + " " + amount));
         return orderService.detail(soId);
@@ -851,7 +883,7 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
         boolean showAll = Boolean.TRUE.equals(q.getAll());
         List<DeskRow> rows = all.stream()
                 .filter(r -> showAll || pending.containsKey(r.key()) || (r.received().signum() > 0
-                        && r.received().add(r.feeDiff()).compareTo(r.total()) < 0))
+                        && r.remaining().signum() > 0))
                 // 最早一张待确认水单在前，没有待确认水单的排后面
                 .sorted(Comparator.<DeskRow, LocalDate>comparing(r -> earliest(pending.get(r.key())),
                                 Comparator.nullsLast(Comparator.naturalOrder()))
@@ -882,8 +914,9 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
             vo.setCurrencyCode(p == null ? r.so().getCurrencyCode() : p.getCurrencyCode());
             vo.setTotalAmount(r.total());
             vo.setReceivedAmount(r.received());
+            vo.setRefundOffsetAmount(r.offset());
             vo.setFeeDiffAmount(r.feeDiff());
-            vo.setRemainingAmount(r.total().subtract(r.received()).subtract(r.feeDiff()));
+            vo.setRemainingAmount(r.remaining());
             int status = p == null ? r.so().getReceiptStatus() : p.getReceiptStatus();
             vo.setReceiptStatus(status);
             vo.setReceiptStatusName(SalesConstants.RECEIPT_STATUS_NAMES.get(status));
@@ -931,6 +964,16 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
 
         BigDecimal feeDiff() {
             return pi != null ? pi.getFeeDiffAmount() : so.getFeeDiffAmount();
+        }
+
+        /** 剩余应收：合计 − 已到账 + 已抵退款 − 手续费差额 */
+        BigDecimal remaining() {
+            return total.subtract(received()).add(offset()).subtract(feeDiff());
+        }
+
+        BigDecimal offset() {
+            BigDecimal offset = pi != null ? pi.getRefundOffsetAmount() : so.getRefundOffsetAmount();
+            return offset == null ? BigDecimal.ZERO : offset;
         }
 
         Long customerId() {
@@ -1040,8 +1083,12 @@ public class PaymentReceiptServiceImpl implements PaymentReceiptService {
 
         /** 剩余应收：PI 按应收合计（有有效订单时取订单合计，audit BUS-049），手动订单按订单合计 */
         BigDecimal remaining(PiStore store) {
-            return pi != null ? store.receivable(pi).subtract(pi.getReceivedAmount()).subtract(pi.getFeeDiffAmount())
-                    : so.getTotalAmount().subtract(so.getReceivedAmount()).subtract(so.getFeeDiffAmount());
+            return pi != null ? store.receivable(pi).subtract(pi.getReceivedAmount()).add(offset(pi.getRefundOffsetAmount())).subtract(pi.getFeeDiffAmount())
+                    : so.getTotalAmount().subtract(so.getReceivedAmount()).add(offset(so.getRefundOffsetAmount())).subtract(so.getFeeDiffAmount());
+        }
+
+        private static BigDecimal offset(BigDecimal v) {
+            return v == null ? BigDecimal.ZERO : v;
         }
 
         Integer receiptStatus() {

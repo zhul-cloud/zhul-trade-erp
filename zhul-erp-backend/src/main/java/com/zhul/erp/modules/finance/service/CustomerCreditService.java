@@ -374,20 +374,20 @@ public class CustomerCreditService {
 
     // ---------------------------------------------------------------- 多收
 
-    /** 待处理多收：已到账 + 手续费差额超过合计、还没处理完的 PI 与手动订单 */
+    /** 待处理多收：已到账 − 已抵退款 + 手续费差额超过合计、还没处理完的 PI 与手动订单 */
     public List<OverpaidVO> overpaid() {
         List<ProformaInvoiceDO> pis = piMapper.selectList(new LambdaQueryWrapper<ProformaInvoiceDO>()
                 .eq(ProformaInvoiceDO::getTenantId, PiStore.tenantId())
                 .ne(ProformaInvoiceDO::getStatus, SalesConstants.PI_VOID)
                 .isNull(ProformaInvoiceDO::getDeletedAt)
                 // 应收合计：有有效订单时取订单合计（部分取消后少于 PI 合计）
-                .apply("received_amount + fee_diff_amount > COALESCE((SELECT o.total_amount FROM sales_order o WHERE o.pi_id = proforma_invoice.id"
+                .apply("received_amount - refund_offset_amount + fee_diff_amount > COALESCE((SELECT o.total_amount FROM sales_order o WHERE o.pi_id = proforma_invoice.id"
                         + " AND o.status = 1 AND o.deleted_at IS NULL LIMIT 1), total_amount)"));
         List<SalesOrderDO> orders = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
                 .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                 .in(SalesOrderDO::getSource, SalesConstants.ORDER_RECEIPT_SOURCES)
                 .isNull(SalesOrderDO::getDeletedAt)
-                .apply("received_amount + fee_diff_amount > total_amount"));
+                .apply("received_amount - refund_offset_amount + fee_diff_amount > total_amount"));
         Map<Long, SalesOrderDO> piOrders = pis.isEmpty() ? Map.of() : orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
                         .in(SalesOrderDO::getPiId, pis.stream().map(ProformaInvoiceDO::getId).toList())
                         .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
@@ -574,7 +574,7 @@ public class CustomerCreditService {
         v.setCurrencyCode(p.currencyCode());
         v.setBusinessUnitId(p.businessUnitId());
         v.setTotal(p.total());
-        v.setReceived(p.received().add(p.feeDiff()));
+        v.setReceived(p.netReceived().add(p.feeDiff()));
         v.setOverpaid(p.overpaid());
         BigDecimal pending = receiptSync.pendingOverpaid(p);
         BigDecimal rate = p.cashRate();

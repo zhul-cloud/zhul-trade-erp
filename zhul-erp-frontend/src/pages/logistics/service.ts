@@ -212,9 +212,17 @@ export interface Outbound extends Audit {
     trackingNo?: string;
     sentDate?: string;
     freight: number;
+    payerId?: number;
     payerName?: string;
     share?: number;
     outboundCount: number;
+    /** 同一票快递上的全部销售出库单号（详情返回） */
+    outboundNos?: string[];
+    /** 运费与垫付人、寄出日期不能改的原因（详情返回） */
+    freightLock?: string;
+    dateLock?: string;
+    /** 寄出日期最晚到哪天：所在出运单的出运日期 */
+    maxSentDate?: string;
   };
   logisticsId?: number;
   shNo?: string;
@@ -479,6 +487,17 @@ export const outboundApi = {
       forwarderId,
       reason,
     }),
+  /** 修改国内快递：同一票快递上的出库单一起更新（openspec feedback-1229） */
+  updateCourier: (
+    id: number,
+    body: {
+      carrier: string;
+      trackingNo?: string;
+      sentDate: string;
+      freight: number;
+      payerId?: number;
+    },
+  ) => send<Outbound>('PUT', `${L}/outbounds/${id}/courier`, body),
   byOrder: (soId: number) => get<Outbound[]>(`${L}/outbounds/by-order/${soId}`),
   page: (q: {
     page: number;
