@@ -40,6 +40,11 @@ public final class ListingConstants {
     public static final int MAX_BATCH = 20;
     /** 主图上限（两个平台相同） */
     public static final int MAX_IMAGES = 6;
+    /** 国际站产品图集：最多 30 张，每边至少 600，类型只有这三种 */
+    public static final int MAX_GALLERY = 30;
+    public static final int GALLERY_EDGE = 600;
+    public static final String ALBUM_DEFAULT = "细节实拍";
+    public static final java.util.List<String> ALBUMS = java.util.List.of("产品规格", "场景图", ALBUM_DEFAULT);
 
     /** 平台设置修改后按批重算，每批商品数 */
     public static final int SYNC_BATCH = 500;

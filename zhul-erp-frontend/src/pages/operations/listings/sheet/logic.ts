@@ -17,6 +17,25 @@ export const needConfirm = (f: SheetField, confirms: Confirms = {}) =>
   !f.confirmed &&
   (!f.signature || confirms[f.key] !== f.signature);
 
+/** 产品图集：国际站最多 30 张，类型只有这三种 */
+export const MAX_GALLERY = 30;
+export const ALBUMS = ['产品规格', '场景图', '细节实拍'];
+export interface GalleryPick {
+  media: string;
+  album: string;
+}
+
+export const galleryOf = (sheet: Sheet) =>
+  sheet.media
+    .filter((m) => m.galleryName)
+    .sort((a, b) => (a.galleryName ?? '').localeCompare(b.galleryName ?? ''));
+
+/** 按来源一次确认的两种填法 */
+export const FILLS = [
+  { key: 'similar', title: '参考类似产品填写', short: '参考类似产品' },
+  { key: 'other', title: '没有资料，填了 Other', short: '没有资料填 Other' },
+] as const;
+
 /** 只把标识还对得上的确认带回后端 */
 export const validConfirms = (fields: SheetField[], confirms: Confirms) =>
   Object.fromEntries(

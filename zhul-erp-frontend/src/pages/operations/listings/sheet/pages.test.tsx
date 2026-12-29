@@ -47,6 +47,8 @@ import SheetPanel from './SheetPanel';
 const h = React.createElement;
 const writeText = jest.fn(() => Promise.resolve());
 beforeEach(() => {
+  // 有的公共组件只引了 React 的类型，测试环境的旧式转换要全局有它
+  (globalThis as { React?: unknown }).React = React;
   mockCalls.length = 0;
   writeText.mockClear();
   Object.assign(navigator, { clipboard: { writeText } });
@@ -124,6 +126,75 @@ describe('运营发品单', () => {
     await waitFor(() =>
       expect(mockCalls.find((c) => c.url.endsWith('/review'))?.data).toEqual({
         confirms: { 标称电压: 'sig1' },
+      }),
+    );
+  });
+
+  it('参考类似产品、填 Other 的按来源一次确认，互不影响', async () => {
+    mockAccess['operations:listing:edit'] = true;
+    const fill = (key: string, kind: string, sig: string) =>
+      field(key, {
+        state: 'confirm',
+        signature: sig,
+        fill: kind,
+        source: kind === 'similar' ? 'DEMO-0 的资料' : '没有资料',
+      });
+    mockData = sheet([
+      fill('结构', 'similar', 's1'),
+      fill('信号', 'other', 'o1'),
+      fill('材质', 'other', 'o2'),
+    ]);
+    render(h(Panel));
+    fireEvent.click(await screen.findByRole('button', { name: /确认这 2 项/ }));
+    expect(await screen.findByText('已确认')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /确认这 1 项/ })).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /审核通过/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it('产品图集：选类型、加入素材后按顺序保存；尺寸不够的不能加', async () => {
+    mockAccess['operations:listing:edit'] = true;
+    const media = (key: string, over = {}) => ({
+      key,
+      video: false,
+      reference: false,
+      fileName: `${key}.jpg`,
+      url: `/${key}.jpg`,
+      ...over,
+    });
+    mockData = {
+      ...sheet([field('gallery', { label: '产品图集', action: 'upload' })]),
+      media: [
+        media('a', { galleryName: 'detail-01.jpg', album: '场景图' }),
+        media('b', { name: '01.jpg' }),
+        media('c', { galleryProblem: '尺寸不够，至少 600×600' }),
+      ],
+    };
+    render(h(Panel));
+    fireEvent.click(await screen.findByRole('button', { name: '选产品图集' }));
+    const dialog = await screen.findByRole('dialog');
+    const small = within(dialog).getByRole('button', {
+      name: '加入图集 c.jpg',
+    }) as HTMLButtonElement;
+    expect(small.disabled).toBe(true);
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '加入图集 b.jpg' }),
+    );
+    fireEvent.keyDown(
+      within(dialog).getByRole('button', { name: /^第 2 张/ }),
+      {
+        key: 'ArrowLeft',
+      },
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(mockCalls.find((c) => c.url.endsWith('/gallery'))?.data).toEqual({
+        items: [
+          { media: 'b', album: '细节实拍' },
+          { media: 'a', album: '场景图' },
+        ],
       }),
     );
   });

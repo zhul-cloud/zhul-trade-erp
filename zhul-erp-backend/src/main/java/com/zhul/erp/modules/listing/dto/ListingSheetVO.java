@@ -28,6 +28,9 @@ public class ListingSheetVO {
     private boolean estimate;
     private List<ListingMediaVO> media = new ArrayList<>();
     private int companyImageCount;
+    /** 可以改选的公司介绍；introId 为当前用的那份 */
+    private List<Intro> intros = new ArrayList<>();
+    private String introId;
     private int missingCount;
     private int confirmCount;
     /** 店铺模板没填、这张发品单也没补的项 */
@@ -47,6 +50,9 @@ public class ListingSheetVO {
     /** 发布时用的估算包装；为空表示不用提醒 */
     private ListingPackVO publishedPack;
     private ListingPackVO measuredPack;
+
+    public record Intro(String id, String name) {
+    }
 
     /** status 同 AI 任务：1-排队中、2-处理中、3-已完成、4-失败 */
     @Data

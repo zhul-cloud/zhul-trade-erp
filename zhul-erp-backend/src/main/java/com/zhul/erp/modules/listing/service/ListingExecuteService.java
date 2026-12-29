@@ -31,6 +31,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -137,12 +138,12 @@ public class ListingExecuteService {
         List<ListingMediaVO> media = snap.getMedia();
         images.preview(media);
         for (ListingMediaVO m : media) {
-            ListingExecuteVO.Image i = new ListingExecuteVO.Image();
-            i.setName(m.getName());
-            i.setVideo(m.isVideo());
-            i.setUrl(m.getUrl());
-            vo.getImages().add(i);
+            if (m.getName() != null) {
+                vo.getImages().add(image(m, m.getName(), null));
+            }
         }
+        media.stream().filter(m -> m.getGalleryName() != null).sorted(Comparator.comparing(ListingMediaVO::getGalleryName))
+                .forEach(m -> vo.getImages().add(image(m, m.getGalleryName(), m.getAlbum())));
         vo.setReturnReason(StringUtils.hasText(s.getReturnReason()) ? s.getReturnReason() : null);
         vo.setListingUrl(t.getListingUrl());
         vo.setPlatformItemId(t.getPlatformItemId());
@@ -151,6 +152,15 @@ public class ListingExecuteService {
         vo.setStoreExisting(Objects.equals(t.getStoreExisting(), 1));
         vo.setSubmittedAt(t.getSubmittedAt());
         return vo;
+    }
+
+    private static ListingExecuteVO.Image image(ListingMediaVO m, String name, String album) {
+        ListingExecuteVO.Image i = new ListingExecuteVO.Image();
+        i.setName(name);
+        i.setVideo(m.isVideo());
+        i.setAlbum(album);
+        i.setUrl(m.getUrl());
+        return i;
     }
 
     /** 图片包：能看到这个任务就能下载 */

@@ -24,6 +24,22 @@ export interface CategoryMapping {
   categoryId?: number | null;
 }
 
+export interface StoreGroup {
+  id: string;
+  name: string;
+  /** 子组；最多两级 */
+  children: StoreGroup[];
+}
+
+export interface CompanyIntro {
+  id: string;
+  name: string;
+  categoryIds: number[];
+  text: string;
+  /** 默认：没有对应品类时用这份 */
+  fallback: boolean;
+}
+
 export interface StoreTemplate {
   storeName?: string | null;
   unit?: string | null;
@@ -33,9 +49,11 @@ export interface StoreTemplate {
   leads: { maxQty: number; days: number }[];
   payments: string[];
   samples?: string | null;
-  companyIntro?: string | null;
+  intros: CompanyIntro[];
   companyImages: number[];
-  groups: Record<string, string>;
+  groupTree: StoreGroup[];
+  /** ERP 品类 → 分组或子组 */
+  groupIds: Record<string, string>;
   tiers: { minQty: number; discount: number }[];
   itemCondition: number;
   brandIds: number[];

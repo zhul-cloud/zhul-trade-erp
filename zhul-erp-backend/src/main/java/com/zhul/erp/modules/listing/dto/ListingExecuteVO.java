@@ -82,6 +82,8 @@ public class ListingExecuteVO {
     public static class Image {
         private String name;
         private boolean video;
+        /** 图集的类型；主图和视频为空 */
+        private String album;
         private String url;
     }
 }

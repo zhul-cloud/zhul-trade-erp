@@ -19,6 +19,7 @@ import {
   type StoreTemplate,
   settingApi,
 } from './service';
+import { GroupsModal, IntrosModal } from './templateDialogs';
 
 type RowKey =
   | 'storeName'
@@ -32,7 +33,7 @@ type RowKey =
   | 'tiers'
   | 'itemCondition'
   | 'brandIds'
-  | 'companyIntro'
+  | 'intros'
   | 'companyImages';
 
 const COLS = '130px minmax(0, 1fr) 48px';
@@ -209,30 +210,6 @@ const EditModal: React.FC<{
             aria-label="样品"
           />
         );
-      case 'groups':
-        return (
-          <div style={{ display: 'grid', gap: 12 }}>
-            {platform.mappings.map((m) => (
-              <div key={m.erpCategoryId} style={grid('150px 1fr')}>
-                <span>{m.erpCategoryName}</span>
-                <Input
-                  value={d.groups[m.erpCategoryId] ?? ''}
-                  maxLength={100}
-                  placeholder="店铺里的分组路径"
-                  onChange={(e) =>
-                    set({
-                      groups: {
-                        ...d.groups,
-                        [m.erpCategoryId]: e.target.value,
-                      },
-                    })
-                  }
-                  aria-label={`${m.erpCategoryName} 的分组`}
-                />
-              </div>
-            ))}
-          </div>
-        );
       case 'tiers':
         return (
           <div style={{ display: 'grid', gap: 12 }}>
@@ -351,17 +328,6 @@ const EditModal: React.FC<{
             </div>
           </div>
         );
-      case 'companyIntro':
-        return (
-          <Input.TextArea
-            autoSize={{ minRows: 8, maxRows: 18 }}
-            value={d.companyIntro ?? ''}
-            count={{ show: true, max: 2000 }}
-            placeholder="英文"
-            onChange={(e) => set({ companyIntro: e.target.value })}
-            aria-label="公司介绍"
-          />
-        );
       case 'companyImages':
         return (
           <PictureUpload
@@ -439,8 +405,12 @@ export const TemplateTab: React.FC<{
     data.platforms.find((x) => x.platform === platform) ?? data.platforms[0];
   const t = p.template;
   const alibaba = p.platform === 'alibaba';
+  const save = async (next: StoreTemplate) => {
+    onChanged(await settingApi.saveTemplate(p.platform, next));
+    message.success('已保存');
+  };
   const unset = <CellAlert>没有设置</CellAlert>;
-  const groups = p.mappings.filter((m) => t.groups[m.erpCategoryId]).length;
+  const groups = p.mappings.filter((m) => t.groupIds[m.erpCategoryId]).length;
   const trade: [RowKey, string, React.ReactNode][] = [
     ['storeName', '店铺名称', t.storeName || unset],
     [
@@ -490,9 +460,11 @@ export const TemplateTab: React.FC<{
         : '没有，品牌栏都留空',
     ],
     [
-      'companyIntro',
+      'intros',
       '公司介绍',
-      t.companyIntro ? `英文 ${t.companyIntro.length} 字符` : '没有',
+      t.intros.length
+        ? `${t.intros.length} 份，默认「${t.intros.find((i) => i.fallback)?.name}」`
+        : '没有',
     ],
     [
       'companyImages',
@@ -587,15 +559,28 @@ export const TemplateTab: React.FC<{
           <SheetCard title="内容">{lines(content)}</SheetCard>
         </div>
       </div>
+      <GroupsModal
+        open={editing?.key === 'groups'}
+        platform={p}
+        onClose={() => setEditing(undefined)}
+        onSave={(patch) => save({ ...t, ...patch })}
+      />
+      <IntrosModal
+        open={editing?.key === 'intros'}
+        platform={p}
+        onClose={() => setEditing(undefined)}
+        onSave={(patch) => save({ ...t, ...patch })}
+      />
       <EditModal
-        row={editing}
+        row={
+          editing?.key === 'groups' || editing?.key === 'intros'
+            ? undefined
+            : editing
+        }
         data={data}
         platform={p}
         onClose={() => setEditing(undefined)}
-        onSave={async (next) => {
-          onChanged(await settingApi.saveTemplate(p.platform, next));
-          message.success('已保存');
-        }}
+        onSave={save}
       />
     </div>
   );

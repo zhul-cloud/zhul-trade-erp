@@ -24,24 +24,41 @@ export const SheetCard: React.FC<{
   title: React.ReactNode;
   meta?: React.ReactNode;
   extra?: React.ReactNode;
+  /** 整张卡都待确认：标题条用浅橙底，确认后恢复 */
+  waiting?: boolean;
   children: React.ReactNode;
-}> = ({ title, meta, extra, children }) => {
+}> = ({ title, meta, extra, waiting, children }) => {
   const { palette } = useAppTheme();
   return (
-    <Panel style={{ padding: '16px 0 8px', minWidth: 0 }}>
+    <Panel
+      style={{
+        padding: waiting ? '0 0 8px' : '16px 0 8px',
+        minWidth: 0,
+        overflow: 'hidden',
+      }}
+    >
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 12,
-          padding: '0 20px 12px',
+          padding: waiting ? '14px 20px' : '0 20px 12px',
+          marginBottom: waiting ? 4 : 0,
           minHeight: 32,
+          background: waiting ? palette.orangeSoft : undefined,
         }}
       >
         <CardTitle>{title}</CardTitle>
         {meta && (
-          <span style={{ fontSize: 13, color: palette.mute }}>{meta}</span>
+          <span
+            style={{
+              fontSize: 13,
+              color: waiting ? palette.sub : palette.mute,
+            }}
+          >
+            {meta}
+          </span>
         )}
         {extra && (
           <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8 }}>
@@ -118,6 +135,9 @@ const Values: React.FC<{ field: SheetField }> = ({ field: f }) => {
   );
 };
 
+/** 公司描述：上面选用哪份公司介绍，下面是正文 */
+export const FieldValue = Values;
+
 /** 平台字段、填写内容、依据、操作 */
 export const FieldTable: React.FC<{
   rows: SheetRow[];
@@ -125,9 +145,13 @@ export const FieldTable: React.FC<{
   editable: boolean;
   /** 库存、物流这类放在卡片下半部时不要表头 */
   head?: boolean;
+  /** 个别行换掉内容或操作：图集、公司描述、平台类目 */
+  custom?: (
+    row: SheetRow,
+  ) => { content?: React.ReactNode; action?: React.ReactNode } | undefined;
   onEdit: (row: SheetRow) => void;
   onConfirm: (field: SheetField, on: boolean) => void;
-}> = ({ rows, confirms, editable, head = true, onEdit, onConfirm }) => {
+}> = ({ rows, confirms, editable, head = true, custom, onEdit, onConfirm }) => {
   const { palette } = useAppTheme();
   return (
     <div>
@@ -155,7 +179,10 @@ export const FieldTable: React.FC<{
           (x) => x.state === 'confirm' && !needConfirm(x, confirms),
         );
         const bad = r.fields.find(isMissing);
-        const note = (bad ?? waiting)?.message;
+        // 按来源成组确认的，说明写在组头，不逐行重复
+        const grouped = !!f.fill;
+        const note = grouped && !bad ? undefined : (bad ?? waiting)?.message;
+        const own = custom?.(r);
         const canEdit = editable && r.fields.some((x) => x.control);
         const label = r.pair === undefined ? f.label : f.values[0] || f.label;
         return (
@@ -164,7 +191,9 @@ export const FieldTable: React.FC<{
               {f.required && <span style={{ color: palette.red }}>* </span>}
               {label}
             </span>
-            {r.pair === undefined ? (
+            {own?.content ? (
+              <div style={{ minWidth: 0 }}>{own.content}</div>
+            ) : r.pair === undefined ? (
               <Values field={f} />
             ) : (
               <Values field={r.fields[1] ?? f} />
@@ -184,7 +213,8 @@ export const FieldTable: React.FC<{
                 gap: 12,
               }}
             >
-              {waiting && editable && (
+              {own?.action}
+              {waiting && editable && !grouped && (
                 <button
                   type="button"
                   className="zhul-link"
@@ -194,7 +224,7 @@ export const FieldTable: React.FC<{
                   确认
                 </button>
               )}
-              {!waiting && done && (
+              {!waiting && done && !grouped && (
                 <span style={{ fontSize: 13, color: palette.greenInk }}>
                   已确认
                 </span>
@@ -530,7 +560,8 @@ export const ImageCard: React.FC<{
   const picked = images
     .filter((m) => m.name)
     .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
-  const rest = images.filter((m) => !m.name);
+  // 审核后只看选中的
+  const rest = editable ? images.filter((m) => !m.name) : [];
   const keys = picked.map((m) => m.key);
   const swap = (i: number, j: number) => {
     const next = [...keys];
