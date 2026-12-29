@@ -36,6 +36,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -48,6 +49,7 @@ import { useCountries } from '@/pages/product/components/useCountries';
 import { auditColumns } from '@/pages/purchase/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { DICT_SOURCE_CHANNEL, useDictOptions } from '@/utils/dict';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import { LIST_PATH, Pill, RolePill, TransferModal } from './components';
@@ -136,8 +138,12 @@ const CustomerListPage: React.FC = () => {
   const [query, setQuery] = useState<CustomerQuery>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('customer', 'SALES');
-  const { mine, countAll } = scope;
+  const scope = useListScope(
+    'customer',
+    'SALES',
+    query.customerCode ?? query.name,
+  );
+  const { mine, listMine, countAll } = scope;
   const [rows, setRows] = useState<CustomerListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -172,12 +178,15 @@ const CustomerListPage: React.FC = () => {
       .catch(() => undefined);
   }, []);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     try {
       const q = { ...query, ...sort };
-      const data = await customerApi.page({ ...q, page, pageSize }, mine);
+      const data = await customerApi.page({ ...q, page, pageSize }, listMine);
+      if (!current()) return;
       if (data.records.length === 0 && data.total > 0 && page > 1) {
         setPage(page - 1);
         return;
@@ -185,19 +194,24 @@ const CustomerListPage: React.FC = () => {
       await countAll(data.total, () =>
         customerApi.page({ ...q, page: 1, pageSize: 1 }),
       );
+      if (!current()) return;
       setRows(data.records);
       setTotal(data.total);
       customerApi
-        .profileCounts(query, mine)
-        .then(setCounts)
+        .profileCounts(query, listMine)
+        .then((c) => {
+          if (current()) setCounts(c);
+        })
         .catch(() => undefined);
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
-      setFirstLoad(false);
+      if (current()) {
+        setLoading(false);
+        setFirstLoad(false);
+      }
     }
-  }, [query, sort, page, pageSize, mine, countAll]);
+  }, [query, sort, page, pageSize, listMine, countAll, latest]);
 
   useEffect(() => {
     load();
@@ -298,7 +312,7 @@ const CustomerListPage: React.FC = () => {
       onOk: async () => {
         setExporting(true);
         try {
-          const result = await customerApi.export(query, mine);
+          const result = await customerApi.export(query, listMine);
           if (result.ok) message.success('已开始下载');
           else message.error(result.message);
         } finally {
@@ -579,8 +593,13 @@ const CustomerListPage: React.FC = () => {
       </Form.Item>
     </FilterField>
   );
-  const input = (name: string, label: string, placeholder: string) => (
-    <FilterField label={label}>
+  const input = (
+    name: string,
+    label: string,
+    placeholder: string,
+    span?: 2,
+  ) => (
+    <FilterField label={label} span={span}>
       <Form.Item name={name} noStyle>
         <Input
           allowClear
@@ -672,7 +691,7 @@ const CustomerListPage: React.FC = () => {
               instant
               onSearch={() => search()}
               onReset={reset}
-              // 列宽 110：客户名称、客户编码、主要联系人、建档状态排一行
+              // 1366 宽一行 5 格：客户名称、主要联系人各 2 格、客户编码 1 格，建档状态排到第二行；更宽时同一行
               minColumn={110}
               moreCount={moreCount}
               more={
@@ -712,8 +731,9 @@ const CustomerListPage: React.FC = () => {
                   />
                 </Form.Item>
               </FilterField>
+              {/* 常按联系人找客户：放在客户编码前面，宽度加倍（反馈 2026-12-29） */}
+              {input('contactName', '主要联系人', '联系人姓名', 2)}
               {input('customerCode', '客户编码', '客户编码')}
-              {input('contactName', '主要联系人', '联系人姓名')}
               {select('profileStatus', '建档状态', [
                 { value: 'done', label: withCount('已建档', counts?.done) },
                 {
@@ -730,11 +750,13 @@ const CustomerListPage: React.FC = () => {
             count={selected.length > 0 || error ? undefined : total}
             loading={loading}
             left={
-              selected.length > 0 && (
+              selected.length > 0 ? (
                 <SelectionCount
                   count={selected.length}
                   onClear={() => setSelected([])}
                 />
+              ) : (
+                <ListScopeTip scope={scope} />
               )
             }
             right={

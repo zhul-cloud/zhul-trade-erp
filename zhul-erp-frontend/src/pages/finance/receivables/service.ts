@@ -16,6 +16,8 @@ export interface ReceivableRow {
   currencyCode: string;
   totalAmount: number;
   receivedAmount: number;
+  /** 缺货退款抵扣的部分，不算已收 */
+  refundOffsetAmount?: number;
   remainingAmount: number;
   remainingCny: number;
   dueDate?: string | null;

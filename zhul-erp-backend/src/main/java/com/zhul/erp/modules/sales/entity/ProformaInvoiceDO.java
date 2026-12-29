@@ -36,6 +36,8 @@ public class ProformaInvoiceDO {
     private Integer receiptStatus;
     private BigDecimal receivedAmount;
     private BigDecimal feeDiffAmount;
+    /** 已抵退款（缺货退款抵部分取消），见 RefundOffsets */
+    private BigDecimal refundOffsetAmount;
     private LocalDateTime sentAt;
     /** 有效期至：取当前有效版本，没有时取编辑中的版本 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

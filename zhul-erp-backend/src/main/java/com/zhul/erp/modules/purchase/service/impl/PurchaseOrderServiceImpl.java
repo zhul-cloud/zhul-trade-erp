@@ -70,6 +70,7 @@ import com.zhul.erp.modules.finance.service.PayableQueryService;
 import com.zhul.erp.modules.finance.service.PayableSyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -448,6 +449,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         List<Long> lineIds = lines.stream().map(PurchaseOrderItemDO::getId).toList();
         Map<Long, Integer> shipped = receivingQty.shippedByPoItem(lineIds);
         Map<Long, Integer> received = receivingQty.qualifiedByPoItem(lineIds);
+        Map<Long, Integer> shortQty = receivingQty.pendingShortByPoItem(lineIds);
         List<PurchaseOrderAttachmentDO> files = attachmentMapper.selectList(new LambdaQueryWrapper<PurchaseOrderAttachmentDO>()
                 .eq(PurchaseOrderAttachmentDO::getPoId, id)
                 .isNull(PurchaseOrderAttachmentDO::getDeletedAt)
@@ -540,6 +542,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             x.setDescription(i.getDescription());
             x.setQuantity(i.getQuantity());
             x.setSoReducedQuantity(Objects.requireNonNullElse(i.getSoReducedQuantity(), 0));
+            x.setCancelledQuantity(Objects.requireNonNullElse(i.getCancelledQuantity(), 0));
             PurchaseRequirementDO r = reqById.get(i.getRequirementId());
             x.setCategory(r == null ? null : r.getCategory());
             // 已下单：需求型号因真实型号变更与本行不同时提醒与供应商核对（spec purchase/purchase-order「真实型号变更后的采购订单」）
@@ -560,6 +563,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             x.setShippedQty(shipped.getOrDefault(i.getId(), 0));
             x.setReceivedQty(received.getOrDefault(i.getId(), 0));
             x.setUnshippedQty(Math.max(0, i.getQuantity() - x.getShippedQty()));
+            x.setPendingShortQty(shortQty.getOrDefault(i.getId(), 0));
             return x;
         }).toList());
         vo.setSalesRemarks(orders.values().stream()
@@ -618,6 +622,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         Map<Long, List<PurchaseOrderItemDO>> changedByReq = new LinkedHashMap<>();
         for (PurchaseOrderItemDO i : lines) {
             if (wanted.get(i.getId()).getQuantity() != i.getQuantity()) {
+                if (i.getQuantity() == 0) {
+                    throw new BizException(i.getModel() + " 已取消，不能改数量，需要时请重新下单");
+                }
                 changedByReq.computeIfAbsent(i.getRequirementId(), k -> new ArrayList<>()).add(i);
             }
         }
@@ -635,8 +642,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
     }
 
+    /** 读已提交：先读后锁，锁到采购单后要看到刚取消的数量与刚登记的发货 */
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PurchaseOrderVO save(Long id, SavePurchaseOrderRequest req) {
         PurchaseOrderDO p = lockVisible(id);
         if (p.getStatus() == PurchaseConstants.PO_CANCELLED) {
@@ -697,6 +705,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         if (wanted.size() != lines.size()) {
             throw new BizException("采购订单的型号已变化，请刷新后再保存");
         }
+        for (PurchaseOrderItemDO i : lines) {
+            Integer seen = wanted.get(i.getId()).getCancelledQuantity();
+            if (seen != null && !seen.equals(Objects.requireNonNullElse(i.getCancelledQuantity(), 0))) {
+                throw new BizException(i.getModel() + " 的数量刚被取消过，请刷新后再保存");
+            }
+        }
         List<Long> reqIds = lines.stream().map(PurchaseOrderItemDO::getRequirementId).distinct().toList();
         if (!reqIds.isEmpty()) {
             requirementMapper.lockByIds(reqIds);
@@ -705,16 +719,24 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 : requirementMapper.selectBatchIds(reqIds).stream().collect(Collectors.toMap(PurchaseRequirementDO::getId, r -> r));
         Map<Long, RequirementQty.Qty> q = qty.byRequirement(reqIds);
         Map<Long, Integer> shipped = receivingQty.shippedByPoItem(lines.stream().map(PurchaseOrderItemDO::getId).toList());
+        Map<Long, Integer> shortQty = receivingQty.pendingShortByPoItem(lines.stream().map(PurchaseOrderItemDO::getId).toList());
         requireWithinRequirements(lines, wanted, reqs, q);
         List<Long> qtyChanged = new ArrayList<>();
         for (PurchaseOrderItemDO i : lines) {
             SavePurchaseOrderRequest.Line l = wanted.get(i.getId());
             int newQty = l.getQuantity();
+            if (newQty == 0 && i.getQuantity() > 0) {
+                throw new BizException("数量须大于 0");
+            }
             if (newQty != i.getQuantity()) {
                 qtyChanged.add(i.getRequirementId());
                 int sent = shipped.getOrDefault(i.getId(), 0);
                 if (newQty < sent) {
                     throw new BizException(i.getModel() + " 已发 " + sent + " 个，数量不能小于 " + sent);
+                }
+                int waiting = shortQty.getOrDefault(i.getId(), 0);
+                if (newQty < i.getQuantity() && newQty < sent + waiting) {
+                    throw new BizException(i.getModel() + " 有 " + waiting + " 个少发还没处理，请先在到货差异里处理");
                 }
                 changes.add(i.getModel() + " 数量 " + i.getQuantity() + " → " + newQty);
                 i.setQuantity(newQty);
@@ -1184,6 +1206,93 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return detail(id);
     }
 
+    /**
+     * 取消未发货的型号：行数量减少并累计已取消数量，减到 0 的行保留；来源订单已减少的数量先扣（不回需求池），其余回到需求池；
+     * 合计、应付在同一事务内重算，已付超出的部分成为供应商欠款。金额按 PurchaseDrafts.recalc 的两位小数 HALF_UP。
+     * 读已提交：先读后锁，锁到采购单后要看到刚登记的发货，否则同一数量会既发货又取消。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public PurchaseOrderVO cancelUnshipped(Long id, com.zhul.erp.modules.purchase.dto.CancelUnshippedRequest req) {
+        PurchaseOrderDO p = lockVisible(id);
+        MigratedGuard.requireEditable(p.getMigrated());
+        if (p.getStatus() != PurchaseConstants.PO_ORDERED) {
+            throw new BizException(p.getStatus() == PurchaseConstants.PO_DRAFT ? "草稿可以直接移出型号" : "采购订单已取消");
+        }
+        if (!receivingLinks.hasShipments(id)) {
+            throw new BizException("还没有发货，请用「取消采购订单」或修改数量");
+        }
+        List<PurchaseOrderItemDO> lines = drafts.items(id);
+        Map<Long, PurchaseOrderItemDO> byId = lines.stream().collect(Collectors.toMap(PurchaseOrderItemDO::getId, i -> i));
+        Map<Long, Integer> cut = new LinkedHashMap<>();
+        for (var l : req.getItems()) {
+            if (!byId.containsKey(l.getItemId())) {
+                throw new BizException("型号不属于这张采购订单");
+            }
+            if (cut.put(l.getItemId(), l.getQuantity()) != null) {
+                throw new BizException("同一个型号不能重复填写");
+            }
+        }
+        List<Long> reqIds = lines.stream().map(PurchaseOrderItemDO::getRequirementId).filter(Objects::nonNull).distinct().toList();
+        if (!reqIds.isEmpty()) {
+            requirementMapper.lockByIds(reqIds);
+        }
+        Map<Long, Integer> shipped = receivingQty.shippedByPoItem(lines.stream().map(PurchaseOrderItemDO::getId).toList());
+        Map<Long, Integer> shortQty = receivingQty.pendingShortByPoItem(cut.keySet());
+        cut.forEach((itemId, n) -> {
+            PurchaseOrderItemDO i = byId.get(itemId);
+            int sent = shipped.getOrDefault(itemId, 0);
+            // 少发还没处理的数量在到货差异里选「不补了」时会减，这里不能再减一次
+            int waiting = shortQty.getOrDefault(itemId, 0);
+            int max = Math.max(0, i.getQuantity() - sent - waiting);
+            if (n > max) {
+                throw new BizException(i.getModel() + " 最多还能取消 " + max + " 个" + (waiting > 0
+                        ? "，" + waiting + " 个少发请在到货差异里处理" : sent > 0 ? "（已发 " + sent + " 个）" : ""));
+            }
+        });
+        if (lines.stream().allMatch(i -> i.getQuantity() - cut.getOrDefault(i.getId(), 0) <= 0)) {
+            throw new BizException("所有型号都要取消，请用「取消采购订单」");
+        }
+        BigDecimal before = p.getTotalAmount();
+        BigDecimal goodsBefore = p.getItemAmount();
+        BigDecimal invoiceBefore = p.getInvoiceAmount();
+        List<String> text = new ArrayList<>();
+        cut.forEach((itemId, n) -> {
+            PurchaseOrderItemDO i = byId.get(itemId);
+            i.setQuantity(i.getQuantity() - n);
+            i.setCancelledQuantity(Objects.requireNonNullElse(i.getCancelledQuantity(), 0) + n);
+            // 来源订单已经减少的数量先扣：需求数量在部分取消时已同步减少，这部分不会回到需求池
+            i.setSoReducedQuantity(Math.max(0, Objects.requireNonNullElse(i.getSoReducedQuantity(), 0) - n));
+            itemMapper.updateById(i);
+            text.add(i.getModel() + " × " + n);
+        });
+        drafts.recalc(p);
+        // 填过开票金额、还没开票的，开票金额按货款减少的比例一起减（HALF_UP 两位）；已开票的不动
+        if (invoiceBefore != null && goodsBefore.signum() > 0 && !Objects.equals(p.getInvoiceStatus(), PurchaseConstants.INVOICE_DONE)) {
+            p.setInvoiceAmount(PurchaseCalc.money(invoiceBefore.multiply(p.getItemAmount())
+                    .divide(goodsBefore, java.math.MathContext.DECIMAL64)));
+            drafts.recalc(p);
+        }
+        if (p.getTotalAmount().signum() < 0 || drafts.discountExceeds(p)) {
+            throw new BizException("取消后剩余货款不够抵优惠，请先修改优惠");
+        }
+        closeEmptyCancelledRequirements(lines);
+        touch.touch(cut.keySet().stream().map(x -> byId.get(x).getRequirementId()).toList());
+        String why = req.getReason().trim();
+        logs.add(id, "取消未发货的型号", String.join("、", text) + "，原因：" + why + "；合计 "
+                + moneyText(p.getCurrencyCode(), before) + " → " + moneyText(p.getCurrencyCode(), p.getTotalAmount())
+                + (sameMoney(invoiceBefore, p.getInvoiceAmount()) ? "" : "；开票金额 " + moneyText(p.getCurrencyCode(), invoiceBefore)
+                + " → " + moneyText(p.getCurrencyCode(), p.getInvoiceAmount())), currentUser.resolve());
+        progress.sync(cut.keySet().stream().map(x -> byId.get(x).getSoItemId()).filter(Objects::nonNull).toList());
+        logService.recordOperateLog(PurchaseConstants.MENU_ORDER, "取消未发货的型号",
+                Map.of("poNo", p.getPoNo(), "total", p.getCurrencyCode() + " " + before),
+                Map.of("poNo", p.getPoNo(), "total", p.getCurrencyCode() + " " + p.getTotalAmount(), "cancelled", text, "reason", why));
+        payables.syncPurchaseOrder(id);
+        cancelSettlement.getObject().expectRefund(id, "采购订单 " + p.getPoNo() + " 取消 " + String.join("、", text));
+        followupHooks.purchaseChanged(id);
+        return detail(id);
+    }
+
     @Override
     public List<com.zhul.erp.modules.finance.dto.CancelSettlementVO> cancelPreview(Long id) {
         PurchaseOrderDO p = visible(id);
@@ -1191,6 +1300,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return List.of();
         }
         return cancelSettlement.getObject().preview(id);
+    }
+
+    @Override
+    public com.zhul.erp.modules.finance.dto.PoPaidVO paid(Long id) {
+        visible(id);
+        return cancelSettlement.getObject().paid(id);
     }
 
     /** 来源订单已取消的需求：采购订单取消后已下单数量归零的，需求关闭 */

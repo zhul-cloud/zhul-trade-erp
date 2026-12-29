@@ -18,7 +18,7 @@ import StatsRangeFilter, {
   presetRange,
   statsEmpty,
 } from '@/components/StatsRangeFilter';
-import { personColumn } from '@/components/TableColumns';
+import { dateColumn, personColumn } from '@/components/TableColumns';
 import { SupplierPicker } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
 import { useDutyUsers } from '@/services/zhul/useDutyUsers';
@@ -207,7 +207,7 @@ const BargainStatsPage: React.FC = () => {
         </CopyText>
       ),
     },
-    { title: '下单日期', dataIndex: 'orderDate', width: 110 },
+    dateColumn({ title: '下单日期', dataIndex: 'orderDate' }),
     {
       title: '型号',
       key: 'model',

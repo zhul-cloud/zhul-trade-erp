@@ -12,7 +12,7 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Plus, Trash2, TriangleAlert } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import { useFieldErrors } from '@/components/FieldErrors';
 import FieldLabel from '@/components/FieldLabel';
@@ -34,6 +34,11 @@ import { useDictTexts } from '@/utils/dict';
 import { formatAmount } from '@/utils/format';
 import { liveRequests } from '@/utils/liveRequests';
 import { type Order, orderApi, readBizError } from '../service';
+import {
+  CANCEL_REASONS,
+  CancelItemsField,
+  type CancelMode,
+} from './CancelItemsField';
 import {
   type AfterSales,
   afterSalesApi,
@@ -898,6 +903,10 @@ export const RefundRequestModal: React.FC<{
   const [method, setMethod] = useState(3);
   const [payee, setPayee] = useState('');
   const [remark, setRemark] = useState('');
+  const [mode, setMode] = useState<CancelMode>();
+  const [cut, setCut] = useState<Record<number, number | null>>({});
+  /** 申请人自己改过金额后，不再按取消的型号带出 */
+  const amountTouched = useRef(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [retry, setRetry] = useState(0);
@@ -908,6 +917,9 @@ export const RefundRequestModal: React.FC<{
     setPayee('');
     setRemark('');
     setMethod(3);
+    setMode(undefined);
+    setCut({});
+    amountTouched.current = false;
   }, [open, soId]);
   // 单独取数：重试时不清掉已经填的内容；retry 只用来触发重新取数
   useEffect(() => {
@@ -924,10 +936,56 @@ export const RefundRequestModal: React.FC<{
     return cancel;
   }, [open, soId, retry]);
   const cur = info?.currencyCode ?? 'USD';
+  const unshipped = info?.cancellableItems ?? [];
+  const askCancel = !!reason && unshipped.length > 0;
+  /** 少发、取消部分型号必须选还发不发；其他原因默认只退钱，也可以选型号 */
+  const cancelReason = !!reason && CANCEL_REASONS.includes(reason);
+  const cancelMode = mode ?? (cancelReason ? undefined : 'keep');
+  const cancelItems =
+    askCancel && cancelMode === 'cancel'
+      ? unshipped
+          .filter((i) => (cut[i.itemId] ?? 0) > 0)
+          .map((i) => ({ itemId: i.itemId, quantity: cut[i.itemId] as number }))
+      : [];
+  const cancelKey = JSON.stringify(cancelItems);
+  // 金额默认为取消使订单合计减少的金额（折扣由后端按部分取消重算），改过金额后不再跟着变
+  const available = info?.available;
+  /** 金额没算出来之前不能提交，否则会带着上一次的金额 */
+  const [calc, setCalc] = useState<{ busy?: boolean; error?: string }>({});
+  const [calcRetry, setCalcRetry] = useState(0);
+  // calcRetry 只用来触发重算
+  useEffect(() => {
+    const items = JSON.parse(cancelKey) as typeof cancelItems;
+    setCalc({});
+    if (!items.length || amountTouched.current) return undefined;
+    const { live, cancel } = liveRequests();
+    setCalc({ busy: true });
+    live(orderApi.partialCancelPreview(soId, { items, reason: 'OUT_OF_STOCK' }))
+      .then((p) => {
+        setCalc({});
+        if (amountTouched.current) return;
+        const drop = Number(p.totalBefore) - Number(p.totalAfter);
+        setAmount(
+          Math.round(Math.min(drop, Number(available ?? drop)) * 100) / 100,
+        );
+      })
+      .catch((e) => {
+        // 按旧型号算的金额作废，改了型号或自己填写后再提交
+        if (!amountTouched.current) setAmount(null);
+        setCalc({ error: readBizError(e).message });
+      });
+    return cancel;
+  }, [cancelKey, soId, available, calcRetry]);
   const errs = useFieldErrors(
     {
       amount: !amount && '请填写申请金额',
       reason: !reason && '请选择原因',
+      mode: askCancel && !cancelMode && '请选择型号还发不发',
+      cut:
+        askCancel &&
+        cancelMode === 'cancel' &&
+        cancelItems.length === 0 &&
+        '请填写取消数量',
     },
     open,
   );
@@ -938,9 +996,9 @@ export const RefundRequestModal: React.FC<{
       width={600}
       title="申请退款"
       okText="提交申请"
-      okButtonProps={{ loading: busy, disabled: !info }}
+      okButtonProps={{ loading: busy, disabled: !info || calc.busy }}
       onOk={async () => {
-        if (!errs.validate() || !amount || !reason) return;
+        if (!errs.validate() || !amount || !reason || calc.busy) return;
         setBusy(true);
         try {
           const q = await refundRequestApi.apply({
@@ -951,6 +1009,8 @@ export const RefundRequestModal: React.FC<{
             method,
             payeeInfo: (method === 2 && payee.trim()) || undefined,
             remark: remark.trim() || undefined,
+            cancelItems: cancelItems.length ? cancelItems : undefined,
+            keepItems: (askCancel && cancelMode === 'keep') || undefined,
           });
           message.success(`已提交 ${q.requestNo}（${q.statusName}）`);
           onDone();
@@ -1003,20 +1063,6 @@ export const RefundRequestModal: React.FC<{
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
         >
           <div>
-            <FieldLabel required>{`金额（${cur}）`}</FieldLabel>
-            <InputNumber<number>
-              status={errs.status('amount')}
-              min={0.01}
-              max={info?.available}
-              precision={2}
-              value={amount}
-              onChange={setAmount}
-              style={{ width: '100%' }}
-              aria-label="申请金额"
-            />
-            {errs.error('amount')}
-          </div>
-          <div>
             <FieldLabel required>原因</FieldLabel>
             <Select
               status={errs.status('reason')}
@@ -1028,7 +1074,61 @@ export const RefundRequestModal: React.FC<{
             />
             {errs.error('reason')}
           </div>
+          <div>
+            <FieldLabel required>{`金额（${cur}）`}</FieldLabel>
+            <InputNumber<number>
+              status={errs.status('amount')}
+              min={0.01}
+              max={info?.available}
+              precision={2}
+              value={amount}
+              onChange={(v) => {
+                amountTouched.current = true;
+                setCalc({});
+                setAmount(v);
+              }}
+              style={{ width: '100%' }}
+              aria-label="申请金额"
+            />
+            {calc.error ? (
+              <div
+                role="alert"
+                style={{ marginTop: 4, fontSize: 12, color: palette.redInk }}
+              >
+                金额没算出来：{calc.error}{' '}
+                <button
+                  type="button"
+                  className="zhul-link"
+                  style={{ fontSize: 12 }}
+                  onClick={() => setCalcRetry((n) => n + 1)}
+                >
+                  重试
+                </button>
+              </div>
+            ) : (
+              errs.error('amount')
+            )}
+          </div>
         </div>
+        {askCancel && (
+          <CancelItemsField
+            items={unshipped}
+            currency={cur}
+            mode={cancelMode}
+            onMode={(m) => {
+              setMode(m);
+              // 按型号带出的金额在改成「只退钱」后不再适用
+              if (m === 'keep' && !amountTouched.current) setAmount(null);
+            }}
+            quantities={cut}
+            onQuantity={(id, v) => setCut((c) => ({ ...c, [id]: v }))}
+            modeError={errs.error('mode')}
+            quantityError={errs.error('cut')}
+          />
+        )}
+        {cancelReason && info?.cancelNote && (
+          <Callout>{info.cancelNote}</Callout>
+        )}
         <div>
           <FieldLabel>建议去向</FieldLabel>
           <RefundMethodCards

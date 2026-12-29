@@ -27,6 +27,7 @@ import {
   PageHeader,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { dateColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { auditColumns } from '@/pages/purchase/components';
 import { readBizError } from '@/pages/sales/service';
@@ -338,7 +339,7 @@ const OtherIncomePage: React.FC = () => {
         </Link>
       ),
     },
-    { title: '日期', dataIndex: 'incomeDate', width: 110 },
+    dateColumn({ title: '日期', dataIndex: 'incomeDate' }),
     ...(bu.enabled
       ? [
           {

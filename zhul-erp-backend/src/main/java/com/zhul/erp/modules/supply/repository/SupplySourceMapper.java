@@ -74,7 +74,7 @@ public interface SupplySourceMapper {
     @Select("SELECT p.id AS id, p.model AS model, p.brand AS brand, po.supplier_id AS supplierId, po.order_date AS evidenceDate"
             + " FROM purchase_order_item p JOIN purchase_order po ON po.id = p.po_id"
             + " WHERE po.status = 2 AND po.deleted_at IS NULL AND p.deleted_at IS NULL AND po.order_date IS NOT NULL"
-            + " AND p.unit_price > 0")
+            + " AND p.unit_price > 0 AND p.quantity > 0")
     List<Map<String, Object>> poEvidence();
 
     /** 供应商主营产品（品牌 + 品类，品类为空表示全部品类），只算未删除的供应商 */
@@ -114,7 +114,7 @@ public interface SupplySourceMapper {
     @Select("SELECT p.id AS id, p.model AS model, p.unit_price AS unitPrice, po.currency_code AS currencyCode,"
             + " po.tax_included AS taxIncluded, po.order_date AS evidenceDate FROM purchase_order_item p"
             + " JOIN purchase_order po ON po.id = p.po_id WHERE po.supplier_id = #{supplierId} AND po.status = 2"
-            + " AND po.deleted_at IS NULL AND p.deleted_at IS NULL AND p.unit_price > 0 AND po.order_date IS NOT NULL"
+            + " AND po.deleted_at IS NULL AND p.deleted_at IS NULL AND p.unit_price > 0 AND p.quantity > 0 AND po.order_date IS NOT NULL"
             + " ORDER BY po.order_date DESC, p.id DESC")
     List<Map<String, Object>> poBySupplier(@Param("supplierId") Long supplierId);
 
@@ -147,7 +147,7 @@ public interface SupplySourceMapper {
     @Select("SELECT p.id AS id, p.model AS model, p.brand AS brand, po.supplier_id AS supplierId, po.order_date AS evidenceDate"
             + " FROM purchase_order_item p JOIN purchase_order po ON po.id = p.po_id"
             + " WHERE po.status = 2 AND po.deleted_at IS NULL AND p.deleted_at IS NULL AND po.order_date >= #{since}"
-            + " AND po.supplier_id > 0 AND p.unit_price > 0")
+            + " AND po.supplier_id > 0 AND p.unit_price > 0 AND p.quantity > 0")
     List<Map<String, Object>> devPos(@Param("since") java.time.LocalDate since);
 
     /** 启用且未删除的供应商 */

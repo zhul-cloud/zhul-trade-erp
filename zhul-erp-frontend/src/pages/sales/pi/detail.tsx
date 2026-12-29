@@ -2397,6 +2397,12 @@ const PiDetail: React.FC = () => {
           />
         )}
         <Row label="银行中转差额" value={formatAmount(pi.feeDiffAmount, cur)} />
+        {(pi.refundOffsetAmount ?? 0) > 0 && (
+          <Row
+            label="缺货退款"
+            value={formatAmount(-(pi.refundOffsetAmount ?? 0), cur)}
+          />
+        )}
         <Row
           label="剩余"
           value={formatAmount(pi.remainingAmount, cur)}

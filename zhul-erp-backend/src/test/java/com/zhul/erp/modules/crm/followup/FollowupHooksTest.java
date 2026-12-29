@@ -152,7 +152,7 @@ class FollowupHooksTest {
             "sales/service/impl/SalesOrderServiceImpl, convert",
             "sales/service/impl/SalesOrderServiceImpl, create",
             "sales/service/impl/SalesOrderServiceImpl, cancel",
-            "sales/service/impl/SalesOrderServiceImpl, partialCancel",
+            "sales/service/impl/SalesOrderServiceImpl, doPartialCancel",
             "sales/service/impl/SalesOrderServiceImpl, updateProgress",
             "sales/service/impl/SalesOrderServiceImpl, updateStockType",
             "sales/service/impl/SalesOrderServiceImpl, complete",
@@ -196,7 +196,7 @@ class FollowupHooksTest {
     void entryCallsHook(String file, String method) throws IOException {
         String src = Files.readString(Path.of("src/main/java/com/zhul/erp/modules", file + ".java"));
         int start = src.indexOf(" " + method + "(", src.indexOf("@Transactional"));
-        while (start >= 0 && !src.substring(src.lastIndexOf('\n', start), start).contains("public ")) {
+        while (start >= 0 && !src.substring(src.lastIndexOf('\n', start), start).matches("\\s+(public|private) .*")) {
             start = src.indexOf(" " + method + "(", start + 1);
         }
         assertThat(start).as(file + "#" + method).isPositive();

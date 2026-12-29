@@ -1326,6 +1326,10 @@ const OrderDetail: React.FC = () => {
         `水单 ${formatAmount(r.amount, o.currencyCode)} · ${r.receiptDate ?? ''}`,
     );
 
+  /** 要作废的是余额抵扣（不是到账） */
+  const voidCredit = !!o.receipts.find((r) => r.id === voidId)?.orderCredit;
+  /** 已经退给客户、抵了部分取消的钱：不再算在这张订单的到账里 */
+  const refundOffset = Number(o.refundOffsetAmount ?? 0);
   const receipts = (
     <Card style={{ padding: 20 }}>
       <div
@@ -1343,7 +1347,7 @@ const OrderDetail: React.FC = () => {
               ? '费用订单：收款到账后订单自动完成，不走采购和出运'
               : manual
                 ? '手动订单：没有 PI，收款直接登记在订单上'
-                : `收款登记在 PI ${o.piNo ?? ''} 上，这里只读显示`
+                : `收款登记在 PI ${o.piNo ?? ''} 上；客户有可用余额时可以在这里抵扣`
           }
         />
         <ReceiptStatusPill status={o.receiptStatus} />
@@ -1377,17 +1381,27 @@ const OrderDetail: React.FC = () => {
           <b style={{ ...num, fontSize: 20, color: palette.ink }}>
             {formatAmount(o.receivedAmount ?? 0, cur)}
           </b>
-          <span style={{ ...num, fontSize: 13, color: palette.mute }}>
-            / {formatAmount(o.totalAmount, cur)}
-          </span>
+          {refundOffset <= 0 && (
+            <span style={{ ...num, fontSize: 13, color: palette.mute }}>
+              / {formatAmount(o.totalAmount, cur)}
+            </span>
+          )}
         </div>
         <ReceiptProgress
-          received={o.receivedAmount ?? 0}
+          received={
+            Math.round(((o.receivedAmount ?? 0) - refundOffset) * 100) / 100
+          }
           total={o.totalAmount}
           status={o.receiptStatus}
           width="100%"
           hideStatus
         />
+        {refundOffset > 0 && (
+          <div style={{ marginTop: 8 }}>
+            {line('缺货退款', formatAmount(-refundOffset, cur))}
+            {line('订单合计', formatAmount(o.totalAmount, cur))}
+          </div>
+        )}
         {(o.remainingAmount ?? 0) > 0 && (
           <div
             style={{ ...num, fontSize: 12, color: palette.sub, marginTop: 4 }}
@@ -1445,7 +1459,8 @@ const OrderDetail: React.FC = () => {
         currency={o.currencyCode}
         unpaid={o.remainingAmount}
         onUseCredit={
-          manual && o.status === 1
+          // PI 转成的订单收款不够时也能补抵（openspec feedback-1229）
+          editable && !replacement
             ? async (amount) => setO(await orderApi.applyCredit(o.id, amount))
             : undefined
         }
@@ -1599,7 +1614,7 @@ const OrderDetail: React.FC = () => {
                     ))}
                   </div>
                 )}
-                {manual && r.voidable && (
+                {(manual || r.orderCredit) && r.voidable && (
                   <div style={{ paddingLeft: 22 }}>
                     <button
                       type="button"
@@ -2309,15 +2324,27 @@ const OrderDetail: React.FC = () => {
       <ReasonModal
         danger
         open={voidId != null}
-        title="作废这笔到账？"
-        placeholder="如 金额录错"
+        title={voidCredit ? '作废这笔余额抵扣？' : '作废这笔到账？'}
+        placeholder={voidCredit ? '如 抵错订单' : '如 金额录错'}
         okText="作废"
         onClose={() => setVoidId(undefined)}
         onSubmit={async (reason) => {
           try {
-            done(await orderApi.voidReceipt(o.id, voidId as number, reason));
+            // 订单上补抵的余额在订单上作废；PI 的收款在 PI 上作废
+            if (manual || voidCredit) {
+              done(await orderApi.voidReceipt(o.id, voidId as number, reason));
+            } else {
+              await piApi.voidReceipt(
+                o.piId as number,
+                voidId as number,
+                reason,
+              );
+              await load();
+            }
             setVoidId(undefined);
-            message.success('到账已作废');
+            message.success(
+              voidCredit ? '抵扣已作废，金额退回客户余额' : '到账已作废',
+            );
           } catch (e) {
             message.error(readBizError(e).message);
           }

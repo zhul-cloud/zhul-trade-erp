@@ -32,6 +32,10 @@ public class SalesOrderPartialCancelDO {
     private String remark;
     /** 采购与库存处理结果摘要 */
     private String result;
+    /** 来源退款申请 */
+    private Long refundRequestId;
+    /** 这次取消抵扣的退款合计 */
+    private BigDecimal refundOffsetAmount;
     private Long operatorId;
     private LocalDateTime deletedAt;
     @TableField(fill = FieldFill.INSERT)

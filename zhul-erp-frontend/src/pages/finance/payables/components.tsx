@@ -157,14 +157,15 @@ export const DueTag: React.FC<{
   if (state === 'OVERDUE') {
     return (
       <CellAlert tone="error">
-        已逾期 {days} 天 · {d}
+        已逾期 {days} 天 · <span style={{ whiteSpace: 'nowrap' }}>{d}</span>
       </CellAlert>
     );
   }
   if (state === 'SOON') {
     return (
       <CellAlert>
-        {days === 0 ? '今天到期' : `${days} 天内到期`} · {d}
+        {days === 0 ? '今天到期' : `${days} 天内到期`} ·{' '}
+        <span style={{ whiteSpace: 'nowrap' }}>{d}</span>
       </CellAlert>
     );
   }
@@ -1593,6 +1594,7 @@ const PayableCompactBody: React.FC<{ payable: Payable }> = ({ payable: p }) => {
           total={p.amount}
           width="100%"
           hideStatus
+          overLabel="多付"
         />
         <div style={{ ...num, fontSize: 12, color: palette.sub, marginTop: 4 }}>
           {p.unpaidAmount > 0 && `未付 ${formatAmount(p.unpaidAmount, c)}`}

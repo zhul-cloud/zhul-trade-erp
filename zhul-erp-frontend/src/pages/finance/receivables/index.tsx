@@ -190,7 +190,16 @@ const ReceivablesPage: React.FC = () => {
       key: 'received',
       width: 130,
       align: 'right',
-      render: (_, r) => money(r.receivedAmount, r.currencyCode),
+      render: (_, r) => (
+        <div>
+          {money(r.receivedAmount, r.currencyCode)}
+          {(r.refundOffsetAmount ?? 0) > 0 && (
+            <div style={{ ...num, fontSize: 12, color: palette.mute }}>
+              缺货退款 {formatMoney(-(r.refundOffsetAmount ?? 0))}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '未收',
@@ -209,7 +218,7 @@ const ReceivablesPage: React.FC = () => {
     {
       title: '约定付款日',
       dataIndex: 'dueDate',
-      width: 110,
+      width: 120,
       render: (v?: string) => <span style={num}>{v ?? '—'}</span>,
     },
     {
@@ -230,7 +239,7 @@ const ReceivablesPage: React.FC = () => {
   nestedColumns.splice(2, 0, {
     title: '销售日期',
     dataIndex: 'salesDate',
-    width: 110,
+    width: 120,
     render: (v?: string) => <span style={num}>{v ?? '—'}</span>,
   });
 

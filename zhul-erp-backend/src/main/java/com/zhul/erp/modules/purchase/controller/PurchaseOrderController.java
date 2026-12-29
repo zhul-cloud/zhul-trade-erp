@@ -101,6 +101,21 @@ public class PurchaseOrderController {
         return Result.ok(service.cancel(id, req));
     }
 
+    /** 取消未发货的型号：部分型号已发货、其余缺货时用（openspec feedback-1229） */
+    @PostMapping("/{id}/cancel-unshipped")
+    @PreAuthorize(EDIT)
+    public Result<PurchaseOrderVO> cancelUnshipped(@PathVariable Long id,
+                                                   @Valid @RequestBody com.zhul.erp.modules.purchase.dto.CancelUnshippedRequest req) {
+        return Result.ok(service.cancelUnshipped(id, req));
+    }
+
+    /** 应付已付多少、谁付的：取消未发货的型号前算供应商欠款 */
+    @GetMapping("/{id}/paid")
+    @PreAuthorize(EDIT)
+    public Result<com.zhul.erp.modules.finance.dto.PoPaidVO> paid(@PathVariable Long id) {
+        return Result.ok(service.paid(id));
+    }
+
     /** 取消预览：各笔实付及选「会退款」后的处理（openspec po-cancel-refund） */
     @GetMapping("/{id}/cancel-preview")
     @PreAuthorize(CANCEL)

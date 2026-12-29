@@ -301,11 +301,15 @@ export interface PoItem {
   orderCancelled: boolean;
   /** 来源订单部分取消后减少的数量（累计；采购数量不自动改） */
   soReducedQuantity?: number;
+  /** 已取消的没发货数量（累计） */
+  cancelledQuantity?: number;
   /** 已发数量（少发、退回的不算） */
   shippedQty: number;
   /** 合格入库数量（含折价接收） */
   receivedQty: number;
   unshippedQty: number;
+  /** 其中少发、还没在到货差异里处理的数量，不能在「取消未发货的型号」里取消 */
+  pendingShortQty?: number;
 }
 
 export interface PoShipmentRef {
@@ -456,6 +460,15 @@ export interface PurchaseOrder {
 /** 采购订单其他费用类型 */
 export const FEE_TYPE = { CHARGE: 1, DISCOUNT: 2 } as const;
 
+/** 应付已付情况：含欠款抵扣转入，扣掉供应商已退的 */
+export interface PoPaid {
+  paidAmount: number;
+  /** 当前应付金额：采购合计减去折价接收、采购退货冲减；还没有应付单时为空 */
+  payableAmount?: number | null;
+  companyPaid: boolean;
+  advancePaid: boolean;
+}
+
 export interface SavePoBody {
   currencyCode: string;
   invoiceRequired: boolean;
@@ -466,7 +479,13 @@ export interface SavePoBody {
   paymentTerms: PaymentTerm[];
   contractNo?: string;
   contractAmount?: number | null;
-  items: { id: number; quantity: number; unitPrice?: number | null }[];
+  items: {
+    id: number;
+    quantity: number;
+    /** 打开页面时的已取消数量，后端据此发现页面已过时 */
+    cancelledQuantity?: number;
+    unitPrice?: number | null;
+  }[];
   fees: {
     feeCode: string;
     /** 只有「其他费用」「其他优惠」传名称 */
@@ -559,6 +578,13 @@ export const poApi = {
     }),
   cancel: (id: number, reason: string, refund?: boolean) =>
     send<PurchaseOrder>('POST', `${PO}/${id}/cancel`, { reason, refund }),
+  /** 取消未发货的型号：已有发货、整单不能取消时用（openspec feedback-1229） */
+  cancelUnshipped: (
+    id: number,
+    body: { items: { itemId: number; quantity: number }[]; reason: string },
+  ) => send<PurchaseOrder>('POST', `${PO}/${id}/cancel-unshipped`, body),
+  /** 应付已付多少、谁付的（算取消后的供应商欠款） */
+  paid: (id: number) => send<PoPaid>('GET', `${PO}/${id}/paid`),
   /** 取消预览：各笔实付及选「会退款」后的处理（openspec po-cancel-refund） */
   cancelPreview: (id: number) =>
     send<CancelSettlement[]>('GET', `${PO}/${id}/cancel-preview`),

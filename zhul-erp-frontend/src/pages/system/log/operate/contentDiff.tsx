@@ -133,6 +133,10 @@ export const FIELD_LABEL: Record<string, string> = {
   failed: '失败条数',
   files: '文件',
   freight: '运费',
+  carrier: '快递公司',
+  sentDate: '寄出日期',
+  cancelled: '取消的型号',
+  refundOffset: '抵扣已有退款',
   id: 'ID',
   itemId: '型号行 ID',
   jobId: '任务 ID',
@@ -229,6 +233,10 @@ const OPERATION_FIELD_LABEL: {
   {
     match: (op) => op === '确认直发货',
     labels: { received: '收货行数' },
+  },
+  {
+    match: (op) => op === '修改国内快递',
+    labels: { payer: '垫付人', tracking: '快递单号' },
   },
   // 余额转给客户的 value 是这笔余额的账面人民币（CustomerCreditService），与实际转出人民币的差额记汇兑损益
   {

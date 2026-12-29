@@ -91,7 +91,7 @@ public class PurchaseLeadWidgets {
                 todos.add(W.todo("truck", "green", "在途", "供应商已发货，还没到仓", transit.inTransit(), false,
                         PurchaserWidgets.SHIPMENTS));
                 todos.add(W.todo("clock", "red", "超期未到货", "在途且已过预计到货日期", transit.overdue(), true,
-                        PurchaserWidgets.SHIPMENTS));
+                        PurchaserWidgets.SHIPMENTS + "?overdue=1"));
                 todos.add(W.todo("warning", "orange", "到货差异待处理", "少发、错发、不良", discrepancies.countPending(), true,
                         PurchaserWidgets.SHIPMENTS + "?tab=diffs"));
             }

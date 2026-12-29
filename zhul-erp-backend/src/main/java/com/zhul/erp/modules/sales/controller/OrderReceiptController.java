@@ -66,8 +66,9 @@ public class OrderReceiptController {
         return Result.ok(service.confirmOrder(id, req));
     }
 
+    /** 作废到账或余额抵扣：有「登记到账」权限，或作废自己登记的平台收款、余额抵扣（服务里校验） */
     @PostMapping("/{id}/receipts/{receiptId}/void")
-    @PreAuthorize("@perm.has('sales:pi:receipt-confirm') or (@perm.canAccessMenu('/sales/orders') and @perm.has('sales:pi:platform-receipt'))")
+    @PreAuthorize("@perm.has('sales:pi:receipt-confirm') or @perm.canAccessMenu('/sales/orders')")
     public Result<SalesOrderVO> voidReceipt(@PathVariable Long id, @PathVariable Long receiptId, @Valid @RequestBody VoidReceiptRequest req) {
         return Result.ok(service.voidOrderReceipt(id, receiptId, req.getReason()));
     }

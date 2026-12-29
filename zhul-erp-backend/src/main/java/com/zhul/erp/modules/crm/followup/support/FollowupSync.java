@@ -426,7 +426,8 @@ public class FollowupSync {
                 continue;
             }
             out.add(new Target(FollowupConstants.TARGET_PI, pi.getId(), pi.getPiNo(), "", pi.getOwnerId(), FollowupConstants.S7,
-                    FollowupConstants.GROUP_AFTER_PI, pi.getCurrencyCode(), nz(pi.getTotalAmount()), nz(pi.getReceivedAmount()),
+                    FollowupConstants.GROUP_AFTER_PI, pi.getCurrencyCode(), nz(pi.getTotalAmount()),
+                    nz(pi.getReceivedAmount()).subtract(nz(pi.getRefundOffsetAmount())),
                     nz(pi.getTotalAmountCny()), pi.getSentAt(), dateOf(pi.getSentAt()),
                     piQuotations.getOrDefault(pi.getId(), Set.of()), Set.of()));
         }

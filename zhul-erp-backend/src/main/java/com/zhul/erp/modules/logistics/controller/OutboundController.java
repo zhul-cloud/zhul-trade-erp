@@ -163,6 +163,14 @@ public class OutboundController {
         return Result.ok(service.handOver(req));
     }
 
+    /** 修改国内快递：已交货代的，同一票快递上的销售出库单一起更新（openspec feedback-1229） */
+    @PutMapping("/outbounds/{id}/courier")
+    @PreAuthorize(PACK)
+    public Result<OutboundVO> updateCourier(@PathVariable Long id,
+                                            @Valid @RequestBody com.zhul.erp.modules.logistics.dto.UpdateCourierRequest req) {
+        return Result.ok(service.updateCourier(id, req));
+    }
+
     @PostMapping("/outbounds/{id}/undo-hand-over")
     @PreAuthorize(PACK)
     public Result<OutboundVO> undoHandOver(@PathVariable Long id, @Valid @RequestBody ReasonRequest req) {

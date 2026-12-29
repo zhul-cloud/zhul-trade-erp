@@ -83,7 +83,23 @@ const initial = (): Filters => ({
   hasCredit: false,
   refundExpected: false,
   showClosed: false,
+  // 工作台「应付未付」跳进来：只列没付清的
+  due:
+    new URLSearchParams(window.location.search).get('due') === 'OPEN'
+      ? 'OPEN'
+      : undefined,
 });
+
+/** 「全部未付清」记在地址里，改掉后刷新、返回不会又变回来 */
+const writeDue = (due?: string) => {
+  const u = new URLSearchParams(window.location.search);
+  if ((u.get('due') ?? undefined) === (due === 'OPEN' ? due : undefined))
+    return;
+  if (due === 'OPEN') u.set('due', due);
+  else u.delete('due');
+  const q = u.toString();
+  history.replace(`${window.location.pathname}${q ? `?${q}` : ''}`);
+};
 
 /** 标记待退款的天数：当天为「今天」 */
 export const refundDays = (at: string) => {
@@ -178,6 +194,7 @@ const PayableManagement: React.FC = () => {
     setDraft(f);
     setFilters(f);
     setPage(1);
+    writeDue(f.due);
   };
 
   const quickValue = filters.hasCredit
@@ -259,7 +276,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '未付',
       dataIndex: 'unpaidAmount',
-      width: 120,
+      width: 150,
       align: 'right',
       // 欠款（多付）并到未付下一行，不单占一列：来源单号默认显示后，1366 下有欠款的页也不横向滚动（UI-139 C11）。
       // 币种同第一行，欠款只写数字；「欠款」「待退款」各自不折行，列窄时在两项之间换行
@@ -290,7 +307,7 @@ const PayableManagement: React.FC = () => {
     {
       title: '下一期到期',
       key: 'due',
-      width: 134,
+      width: 146,
       render: (_, r) => (
         <DueTag date={r.nextDueDate} state={r.dueState} days={r.dueDays} />
       ),
@@ -392,10 +409,11 @@ const PayableManagement: React.FC = () => {
         instant
         onSearch={() => apply({})}
         onReset={() => {
-          const f = { ...initial(), keyword: '' };
+          const f = { ...initial(), keyword: '', due: undefined };
           setDraft(f);
           setFilters(f);
           setPage(1);
+          writeDue(undefined);
         }}
         moreCount={
           [
@@ -417,6 +435,7 @@ const PayableManagement: React.FC = () => {
                 value={draft.due}
                 onChange={(v) => setDraft({ ...draft, due: v })}
                 options={[
+                  { value: 'OPEN', label: '全部未付清' },
                   { value: 'OVERDUE', label: '已逾期' },
                   { value: 'SOON', label: '7 天内到期' },
                   { value: 'MONTH', label: '本月到期' },

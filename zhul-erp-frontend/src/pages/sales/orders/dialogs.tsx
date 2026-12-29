@@ -1330,6 +1330,9 @@ export const PaymentDueDateModal: React.FC<{
   const rows: [string, number][] = [
     ['订单合计', order.totalAmount],
     ['已到账', order.receivedAmount ?? 0],
+    ...((order.refundOffsetAmount ?? 0) > 0
+      ? [['缺货退款', -(order.refundOffsetAmount ?? 0)] as [string, number]]
+      : []),
     ['剩余未收', order.remainingAmount ?? order.totalAmount],
   ];
   return (
@@ -1776,7 +1779,10 @@ export const EditFeesModal: React.FC<{
     ) / 100;
   const paid =
     Math.round(
-      ((order.receivedAmount ?? 0) + (order.feeDiffAmount ?? 0)) * 100,
+      ((order.receivedAmount ?? 0) -
+        (order.refundOffsetAmount ?? 0) +
+        (order.feeDiffAmount ?? 0)) *
+        100,
     ) / 100;
   const receiptAfter =
     (order.receivedAmount ?? 0) <= 0

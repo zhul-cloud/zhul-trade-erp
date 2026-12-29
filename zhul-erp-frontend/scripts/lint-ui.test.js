@@ -744,13 +744,44 @@ describe('lint:ui', () => {
     ).not.toContain('person-width:error');
   });
 
+  it('日期列宽度不小于 120，完整日期不折行', () => {
+    const has = (code) => rules(code).includes('date-width:error');
+    expect(
+      has(
+        "const c = [{ title: '到账日期', dataIndex: 'receiptDate', width: 110 }];",
+      ),
+    ).toBe(true);
+    expect(
+      has("const c = [{ title: '预计到货', key: 'arrivalDate', width: 100 }];"),
+    ).toBe(true);
+    // 够宽的、公共日期列、只显示月日的、累计数量不查
+    expect(
+      has("const c = [{ title: '日期', dataIndex: 'bizDate', width: 120 }];"),
+    ).toBe(false);
+    expect(
+      has(
+        "const c = [dateColumn({ title: '日期', dataIndex: 'bizDate', width: 90 })];",
+      ),
+    ).toBe(false);
+    expect(
+      has(
+        "const c = [{ title: '日期', dataIndex: 'txnDate', width: 72, render: (v) => v.slice(5) }];",
+      ),
+    ).toBe(false);
+    expect(
+      has(
+        "const c = [{ title: '累计已发', dataIndex: 'shippedToDate', width: 88 }];",
+      ),
+    ).toBe(false);
+  });
+
   it('详情主栏表格列宽合计不超过 624（UI-139 C10）', () => {
     const page = (cols) =>
       [
         `const columns = [${cols}];`,
         'const P = () => <DocColumns wide side={null}><Table columns={columns} /></DocColumns>;',
       ].join('\n');
-    // 200 + 160 + 110（dateColumn）+ 120（没写宽度）+ 100 = 690
+    // 200 + 160 + 120（dateColumn）+ 120（没写宽度）+ 100 = 700
     expect(
       rules(
         page(

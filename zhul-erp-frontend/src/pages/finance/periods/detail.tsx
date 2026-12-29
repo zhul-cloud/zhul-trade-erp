@@ -8,6 +8,7 @@ import { tableEmpty } from '@/components/EmptyState';
 import { MoreActions, PageHeader } from '@/components/ListLayout';
 import { useOnReactivate, usePageTitle } from '@/components/PageTabs/hooks';
 import { ReasonButton } from '@/components/ReasonButton';
+import { dateColumn } from '@/components/TableColumns';
 import { Card, Pill } from '@/pages/inquiry/shared/components';
 import { ErrorHint } from '@/pages/product/components/EmptyHint';
 import { ModelCell, useWarehouses } from '@/pages/warehouse/inventoryParts';
@@ -274,7 +275,7 @@ const CogsTab: React.FC<{ month: string }> = ({ month }) => {
         );
       },
     },
-    { title: '日期', dataIndex: 'bizDate', width: 110 },
+    dateColumn({ title: '日期', dataIndex: 'bizDate' }),
     {
       title: '数量',
       align: 'right' as const,
@@ -422,7 +423,7 @@ const AdjustTab: React.FC<{ month: string }> = ({ month }) => {
         </CopyText>
       ),
     },
-    { title: '调整日期', dataIndex: 'adjustDate', width: 110 },
+    dateColumn({ title: '调整日期', dataIndex: 'adjustDate' }),
     {
       title: '触发原因',
       dataIndex: 'reasonName',
