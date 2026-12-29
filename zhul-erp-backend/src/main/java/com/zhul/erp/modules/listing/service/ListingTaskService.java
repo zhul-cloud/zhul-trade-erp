@@ -74,7 +74,7 @@ public class ListingTaskService {
 
     private static final List<String> TABS = List.of("pending", "need", "verify", "unconfirmed", "updated", "replace", "published", "cancelled", "all");
     private static final String[] STATUS_NAMES = {"", "待发布", "已发布", "已取消", "发布中", "已上线待确认", "资料待补", "待核实"};
-    private static final Set<String> SHEETS = Set.of("none", "incomplete", "review", "approved", "claimed", "problem");
+    private static final Set<String> SHEETS = Set.of("ready", "none", "incomplete", "review", "approved", "claimed", "problem");
     private static final Map<String, String> PRODUCT_STATUS_NAMES = Map.of("pending", "待发布", "need", "资料待补", "verify", "待核实", "unconfirmed", "待确认上线", "updated", "内容有更新",
             "replace", "待替换素材", "published", "已发布", "cancelled", "已取消");
     private static final Pattern URL = Pattern.compile("^https?://\\S+$", Pattern.CASE_INSENSITIVE);

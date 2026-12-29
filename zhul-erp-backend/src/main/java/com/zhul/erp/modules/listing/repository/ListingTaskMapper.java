@@ -42,13 +42,14 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
             + "WHERE l.tenant_id = #{tenantId} AND l.deleted_at IS NULL ";
 
     /**
-     * 发品单筛选（openspec listing-sheet）：none 有类目对应、还没建单；incomplete 待完善；review 待审核；approved 已审核没人领取；
+     * 发品单筛选（openspec listing-sheet）：ready 能用发品单（对应的平台类目已有属性表），none 能用、还没建单；incomplete 待完善；review 待审核；approved 已审核没人领取；
      * claimed 发布中（已领取）；problem 执行人报了问题。只看待发布的任务
      */
-    String SHEET = " AND l.status = 1 <choose><when test=\"sheet == 'none'\"> AND EXISTS (SELECT 1 FROM listing_category_map m "
-            + "JOIN product mp ON mp.category_id = m.erp_category_id WHERE m.tenant_id = l.tenant_id AND m.platform = l.platform "
-            + "AND m.deleted_at IS NULL AND mp.id = l.product_id) AND NOT EXISTS (SELECT 1 FROM listing_sheet s WHERE s.tenant_id = l.tenant_id "
-            + "AND s.task_id = l.id AND s.deleted_at IS NULL)</when>"
+    String SHEET = " AND l.status = 1 <choose><when test=\"sheet == 'ready' or sheet == 'none'\"> AND EXISTS (SELECT 1 FROM listing_category_map m "
+            + "JOIN product mp ON mp.category_id = m.erp_category_id JOIN listing_platform_category pc ON pc.id = m.category_id "
+            + "AND pc.tenant_id = m.tenant_id AND pc.status = 1 AND pc.deleted_at IS NULL WHERE m.tenant_id = l.tenant_id AND m.platform = l.platform "
+            + "AND m.deleted_at IS NULL AND mp.id = l.product_id)<if test=\"sheet == 'none'\"> AND NOT EXISTS (SELECT 1 FROM listing_sheet s "
+            + "WHERE s.tenant_id = l.tenant_id AND s.task_id = l.id AND s.deleted_at IS NULL)</if></when>"
             + "<otherwise> AND EXISTS (SELECT 1 FROM listing_sheet s WHERE s.tenant_id = l.tenant_id AND s.task_id = l.id AND s.deleted_at IS NULL "
             + "<choose><when test=\"sheet == 'incomplete'\"> AND s.status = 1</when><when test=\"sheet == 'review'\"> AND s.status = 2</when>"
             + "<when test=\"sheet == 'approved'\"> AND s.status = 3 AND s.claimed_by IS NULL</when>"
