@@ -50,4 +50,10 @@ describe('showRefundItems', () => {
       ),
     ).toBe(true);
   });
+
+  it('不再发货的型号行显示', () => {
+    expect(
+      showRefundItems([line({ lineType: 3, itemName: 'A-1' })], '少发'),
+    ).toBe(true);
+  });
 });

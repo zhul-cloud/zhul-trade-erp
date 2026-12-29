@@ -64,6 +64,8 @@ public class SalesOrderDO {
     private LocalDateTime payLaterAt;
     private BigDecimal receivedAmount;
     private BigDecimal feeDiffAmount;
+    /** 已抵退款（缺货退款抵部分取消），见 RefundOffsets */
+    private BigDecimal refundOffsetAmount;
     private String cancelReason;
     private Long cancelledBy;
     private LocalDateTime cancelledAt;

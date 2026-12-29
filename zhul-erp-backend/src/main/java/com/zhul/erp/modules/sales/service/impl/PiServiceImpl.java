@@ -380,6 +380,7 @@ public class PiServiceImpl implements PiService {
         pi.setReceiptStatus(SalesConstants.RECEIPT_NONE);
         pi.setReceivedAmount(BigDecimal.ZERO);
         pi.setFeeDiffAmount(BigDecimal.ZERO);
+        pi.setRefundOffsetAmount(BigDecimal.ZERO);
         piMapper.insert(pi);
 
         PiVersionDO v = new PiVersionDO();
@@ -1008,8 +1009,10 @@ public class PiServiceImpl implements PiService {
         vo.setReceiptStatusName(SalesConstants.RECEIPT_STATUS_NAMES.get(pi.getReceiptStatus()));
         vo.setReceivedAmount(pi.getReceivedAmount());
         vo.setFeeDiffAmount(pi.getFeeDiffAmount());
+        vo.setRefundOffsetAmount(nz(pi.getRefundOffsetAmount()));
         // 剩余按应收合计：有有效订单时取订单合计，与收款状态同口径（audit BUS-049）
-        vo.setRemainingAmount(nz(store.receivable(pi)).subtract(nz(pi.getReceivedAmount())).subtract(nz(pi.getFeeDiffAmount())));
+        vo.setRemainingAmount(nz(store.receivable(pi)).subtract(nz(pi.getReceivedAmount())).add(nz(pi.getRefundOffsetAmount()))
+                .subtract(nz(pi.getFeeDiffAmount())));
         vo.setCurrentVersionNo(pi.getCurrentVersionNo());
         vo.setEditingVersionNo(pi.getEditingVersionNo());
         vo.setCredit(creditUsage.panel(pi));

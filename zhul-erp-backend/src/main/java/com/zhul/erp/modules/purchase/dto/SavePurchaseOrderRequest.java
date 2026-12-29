@@ -51,8 +51,11 @@ public class SavePurchaseOrderRequest {
         @NotNull(message = "缺少行")
         private Long id;
         @NotNull(message = "请填写数量")
-        @Min(value = 1, message = "数量须大于 0")
+        /** 已全部取消的行（取消未发货的型号）为 0，其余须大于 0，由服务层校验 */
+        @Min(value = 0, message = "数量不能为负")
         private Integer quantity;
+        /** 打开页面时这一行的已取消数量；和现在不一致说明页面已过时，拒绝保存。不传时不校验 */
+        private Integer cancelledQuantity;
         @DecimalMin(value = "0", message = "单价不能为负")
         private BigDecimal unitPrice;
     }

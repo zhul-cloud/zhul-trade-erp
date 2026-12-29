@@ -30,6 +30,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -51,6 +52,7 @@ import { useProfitColor } from '@/theme/delta';
 import { useBusinessUnits } from '@/utils/businessUnit';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -170,8 +172,8 @@ const OrderList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(initial);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('sales-orders', 'SALES');
-  const { mine, countAll } = scope;
+  const scope = useListScope('sales-orders', 'SALES', filters.keyword);
+  const { mine, listMine, countAll } = scope;
   const [sort, setSort] = useState<{
     field?: string;
     order?: 'ascend' | 'descend';
@@ -194,7 +196,9 @@ const OrderList: React.FC = () => {
   const [bu] = useBusinessUnits();
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     const q: OrderQuery = {
@@ -221,18 +225,19 @@ const OrderList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await orderApi.page(q, mine);
+      const res = await orderApi.page(q, listMine);
       await countAll(res.total, () =>
         orderApi.page({ ...q, page: 1, pageSize: 1 }),
       );
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize, sort, mine, countAll]);
+  }, [filters, page, pageSize, sort, listMine, countAll, latest]);
 
   useEffect(() => {
     load();
@@ -842,6 +847,7 @@ const OrderList: React.FC = () => {
       ) : (
         <MainCard
           count={total}
+          left={<ListScopeTip scope={scope} />}
           unit="张"
           loading={loading}
           settings={cols.settings}

@@ -23,6 +23,8 @@ public class ReceiptDeskRowVO {
     private String currencyCode;
     private BigDecimal totalAmount;
     private BigDecimal receivedAmount;
+    /** 已抵部分取消的售后退款（原币）：剩余 = 合计 − 已到账 + 已抵退款 − 手续费差额 */
+    private BigDecimal refundOffsetAmount;
     private BigDecimal feeDiffAmount;
     private BigDecimal remainingAmount;
     private Integer receiptStatus;

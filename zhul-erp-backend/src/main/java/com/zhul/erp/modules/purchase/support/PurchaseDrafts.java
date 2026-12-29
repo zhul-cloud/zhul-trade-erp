@@ -223,6 +223,12 @@ public class PurchaseDrafts {
 
     /** 优惠合计不能超过货款与费用之和（保存与付款登记优惠时校验） */
     public void requireDiscountWithin(PurchaseOrderDO po) {
+        if (discountExceeds(po)) {
+            throw new BizException("优惠不能超过货款加费用");
+        }
+    }
+
+    public boolean discountExceeds(PurchaseOrderDO po) {
         BigDecimal discount = BigDecimal.ZERO;
         BigDecimal charge = BigDecimal.ZERO;
         for (PurchaseOrderFeeDO f : fees(po.getId())) {
@@ -232,9 +238,7 @@ public class PurchaseDrafts {
                 charge = charge.add(f.getAmount());
             }
         }
-        if (discount.compareTo(po.getItemAmount().add(charge)) > 0) {
-            throw new BizException("优惠不能超过货款加费用");
-        }
+        return discount.compareTo(po.getItemAmount().add(charge)) > 0;
     }
 
     public void recalc(PurchaseOrderDO po) {

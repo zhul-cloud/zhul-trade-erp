@@ -71,6 +71,8 @@ const RefundModal: React.FC<{
   const [loadError, setLoadError] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [afterSalesId, setAfterSalesId] = useState<number>();
+  /** 申请的最新详情：列表入口没有明细，型号是否已取消过、最多能退多少也以打开时为准 */
+  const [detail, setDetail] = useState<RefundRequest>();
   const [asOptions, setAsOptions] = useState<
     { value: number; label: string }[]
   >([]);
@@ -119,12 +121,19 @@ const RefundModal: React.FC<{
     if (!open || !soId) return undefined;
     let stale = false;
     setInfo(undefined);
+    setDetail(undefined);
     setLoadError(undefined);
-    refundApi
-      .refundable(soId)
-      .then((r) => {
+    Promise.all([
+      refundApi.refundable(soId),
+      request ? refundRequestApi.detail(request.id) : undefined,
+    ])
+      .then(([r, d]) => {
         if (stale) return;
         setInfo(r);
+        setDetail(d);
+        // 型号取消过、多收又处理掉一部分：默认退剩下能退的
+        if (d?.itemsCancelled)
+          setAmount(Math.min(Number(d.amount), Number(d.maxAmount ?? 0)));
         // 申请之后又登记了平台收款：申请的银行汇款已经不能用，改为原路退回
         const m =
           request && !refundMethodDisabled(r, request.method)
@@ -198,6 +207,15 @@ const RefundModal: React.FC<{
   };
 
   const cur = info?.currencyCode ?? 'USD';
+  /** 申请里不再发货的型号 */
+  const cancels = (detail?.items ?? []).filter((x) => x.lineType === 3);
+  const cancelled = !!detail?.itemsCancelled;
+  /** 最多还能退：型号已取消过的，多出来的钱还在待处理多收里，也能退 */
+  const refundableMax = cancelled
+    ? Number(detail?.maxAmount ?? 0)
+    : Number(info?.refundable ?? 0);
+  /** 型号已取消、多收又全部处理完了：没有能退的钱，只能驳回 */
+  const exhausted = cancelled && !!info && refundableMax <= 0;
   const label = (t: string) => <FieldLabel required>{t}</FieldLabel>;
 
   return (
@@ -208,7 +226,7 @@ const RefundModal: React.FC<{
       okText={request ? '执行并生成退款单' : '退款'}
       cancelText="取消"
       confirmLoading={saving}
-      okButtonProps={{ disabled: !info }}
+      okButtonProps={{ disabled: !info || exhausted }}
       onOk={submit}
       onCancel={onClose}
       destroyOnHidden
@@ -232,6 +250,19 @@ const RefundModal: React.FC<{
             </div>
           </Callout>
         )}
+        {cancels.length > 0 && (
+          <Callout tone="action">
+            {cancelled ? '订单已经取消' : '执行后订单会同时取消'}{' '}
+            <b style={{ color: palette.ink }}>
+              {cancels.map((x) => `${x.itemName} × ${x.quantity}`).join('、')}
+            </b>
+            {exhausted
+              ? '，多收的钱已在待处理多收里处理完，不能再退，请驳回这张申请'
+              : cancelled
+                ? '，这次只退款'
+                : '，采购需求跟着减少'}
+          </Callout>
+        )}
         {info && (
           <DuplicateRefundAlert
             refunds={info.refunds}
@@ -246,7 +277,7 @@ const RefundModal: React.FC<{
             {info.soNo} · 已到账 {formatAmount(info.received, cur)} · 已退{' '}
             {formatAmount(info.refunded, cur)} · 最多还能退{' '}
             <b style={{ color: palette.ink }}>
-              {formatAmount(info.refundable, cur)}
+              {formatAmount(refundableMax, cur)}
             </b>
           </div>
         )}
@@ -286,10 +317,9 @@ const RefundModal: React.FC<{
               min={0.01}
               max={
                 request
-                  ? Math.min(
-                      Number(request.amount),
-                      Number(info?.refundable ?? request.amount),
-                    )
+                  ? info
+                    ? Math.min(Number(request.amount), refundableMax)
+                    : Number(request.amount)
                   : info?.refundable
               }
               precision={2}

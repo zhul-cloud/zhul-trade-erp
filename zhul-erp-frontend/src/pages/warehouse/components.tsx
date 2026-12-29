@@ -240,7 +240,12 @@ export const ArrivalCell: React.FC<{ date?: string; overdue?: boolean }> = ({
   if (!date) return <span style={{ color: palette.mute }}>—</span>;
   return (
     <div>
-      <span style={{ color: overdue ? palette.orange : undefined }}>
+      <span
+        style={{
+          color: overdue ? palette.orange : undefined,
+          whiteSpace: 'nowrap',
+        }}
+      >
         {date}
       </span>
       {overdue && (

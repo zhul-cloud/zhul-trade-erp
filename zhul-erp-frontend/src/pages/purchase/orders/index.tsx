@@ -17,6 +17,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -33,6 +34,7 @@ import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { recentRange } from '@/utils/dateRange';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import {
@@ -124,8 +126,8 @@ const PurchaseOrderList: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(start);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('purchase-orders', 'PURCHASE');
-  const { mine, countAll } = scope;
+  const scope = useListScope('purchase-orders', 'PURCHASE', filters.keyword);
+  const { mine, listMine, countAll } = scope;
   /** 用户点表头选的排序；没点过（undefined）时按视图默认：「逾期未发」按预计发货，其余按更新时间 */
   const [userSort, setSort] = useState<Sort>();
   const sort =
@@ -145,7 +147,9 @@ const PurchaseOrderList: React.FC = () => {
   // 抽屉按 onClose 变化重新取数，回调要稳定
   const closeShipping = useCallback(() => setShipping(undefined), []);
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
     const q: PoQuery = {
@@ -165,18 +169,28 @@ const PurchaseOrderList: React.FC = () => {
       pageSize,
     };
     try {
-      const res = await poApi.page(q, mine);
+      const res = await poApi.page(q, listMine);
       await countAll(res.total, () =>
         poApi.page({ ...q, page: 1, pageSize: 1 }),
       );
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [filters, page, pageSize, sortField, sortOrder, mine, countAll]);
+  }, [
+    filters,
+    page,
+    pageSize,
+    sortField,
+    sortOrder,
+    listMine,
+    countAll,
+    latest,
+  ]);
 
   useEffect(() => {
     load();
@@ -225,7 +239,7 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '采购订单 · 下单日期',
       dataIndex: 'poNo',
-      width: 190,
+      width: 182,
       fixed: 'left',
       render: (_: string | undefined, r) => <PoNoCell row={r} />,
     },
@@ -243,8 +257,8 @@ const PurchaseOrderList: React.FC = () => {
     {
       title: '状态 · 发货进度',
       dataIndex: 'status',
-      // 「逾期未发」默认多显示预计发货，按 1035 预算收 4（第二行「已发 120/500」加「逾期 12 天」约 150，放得下）
-      width: 186,
+      // 「逾期未发」默认多显示预计发货，按 1035 预算收窄（第二行「已发 120/500」加「逾期 12 天」约 150，放得下）
+      width: 176,
       render: (_: number, r) => <PoStatusCell row={r} />,
     },
     // 合计与付款并成一列：金额第一行、付款状态第二行（UI-139 第 3 批用户决定：来源单号默认显示后 1366 放得下）
@@ -258,16 +272,21 @@ const PurchaseOrderList: React.FC = () => {
       render: (_: number, r) => <PoAmountCell row={r} />,
     },
     {
-      // 列名写「预计发货」、宽 100（只放一个日期）：「逾期未发」默认列 190+140+186+160+100+160+96=1032，不超 1035（UI-139 第 7 批复审）
+      // 列名写「预计发货」、宽 120（完整日期不折行）：「逾期未发」默认列 182+140+176+160+120+160+96=1034，不超 1035（UI-139 第 7 批复审）
       title: '预计发货',
       dataIndex: 'expectedShipDate',
-      width: 100,
+      width: 120,
       sorter: true,
       sortOrder: sortOf('expectedShipDate'),
       // 逾期天数已写在「状态」第二行（第 7 批），这里只把日期标成错误色，不再重复「已过 N 天」
       render: (v: string | null | undefined, r) =>
         v ? (
-          <span style={{ color: r.overdueDays ? palette.redInk : undefined }}>
+          <span
+            style={{
+              color: r.overdueDays ? palette.redInk : undefined,
+              whiteSpace: 'nowrap',
+            }}
+          >
             {v}
           </span>
         ) : (
@@ -599,6 +618,7 @@ const PurchaseOrderList: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          left={<ListScopeTip scope={scope} />}
           unit="张"
           loading={loading}
           quick={

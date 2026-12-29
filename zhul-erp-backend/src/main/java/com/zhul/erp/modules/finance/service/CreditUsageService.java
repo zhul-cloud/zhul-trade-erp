@@ -56,6 +56,7 @@ public class CreditUsageService {
     private final CurrentUserResolver currentUser;
     private final com.zhul.erp.modules.sales.support.ReceiptPosition receiptPosition;
     private final CreditReceiptSync receiptSync;
+    private final com.zhul.erp.modules.sales.repository.SalesOrderMapper orderMapper;
 
     /** PI 状态或抵扣金额变化后调用：按目标金额重新占用，并同步余额抵扣收款记录 */
     @Transactional(rollbackFor = Exception.class)
@@ -78,18 +79,63 @@ public class CreditUsageService {
     /** 手动订单抵扣客户余额：生成「余额抵扣」收款记录，计入已到账；调用方已确认是进行中的手动订单 */
     @Transactional(rollbackFor = Exception.class)
     public void useOnOrder(SalesOrderDO o, BigDecimal amount) {
-        BigDecimal amt = amount == null ? BigDecimal.ZERO : amount.setScale(2, RoundingMode.HALF_UP);
-        if (amt.signum() <= 0) {
-            throw new BizException("抵扣金额须大于 0");
-        }
-        BigDecimal unpaid = o.getTotalAmount().subtract(o.getReceivedAmount()).subtract(o.getFeeDiffAmount());
-        if (amt.compareTo(unpaid) > 0) {
-            throw new BizException("抵扣不能超过待付金额 " + o.getCurrencyCode() + " " + CustomerCreditLedger.fmt(unpaid.max(BigDecimal.ZERO)));
-        }
+        BigDecimal amt = requireUsable(o.getCurrencyCode(), amount, receiptPosition.ofOrder(o));
         CustomerCreditEntryDO out = ledger.consume(new Account(o.getCustomerId(), o.getCurrencyCode(), o.getBusinessUnitId()),
                 FinanceConstants.CREDIT_OCCUPY, amt, new Source(FinanceConstants.SRC_SO, o.getId(), o.getSoNo()), "手动订单抵扣");
         insertReceipt(amt, out.getAmountCny().negate(), out, o.getTenantId(), o.getCurrencyCode(), o.getBusinessUnitId(), null, o.getId());
         summary.refreshOrder(o);
+    }
+
+    /**
+     * PI 转成的订单补抵客户余额（spec sales/payment-receipt「PI 转成的订单抵扣客户余额」）：收款记录与其他收款一样挂在 PI 上，
+     * 占用流水的来源是订单，所以 PI 自己的抵扣（syncPi）不会动它。调用方已锁 PI 与订单，确认订单进行中。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void useOnPiOrder(ProformaInvoiceDO pi, SalesOrderDO o, BigDecimal amount) {
+        BigDecimal amt = requireUsable(o.getCurrencyCode(), amount, receiptPosition.ofPi(pi));
+        CustomerCreditEntryDO out = ledger.consume(new Account(o.getCustomerId(), o.getCurrencyCode(), o.getBusinessUnitId()),
+                FinanceConstants.CREDIT_OCCUPY, amt, new Source(FinanceConstants.SRC_SO, o.getId(), o.getSoNo()), "订单补抵");
+        insertReceipt(amt, out.getAmountCny().negate(), out, o.getTenantId(), o.getCurrencyCode(), o.getBusinessUnitId(), pi.getId(), null);
+        summary.refresh(pi);
+    }
+
+    /** 抵扣金额：大于 0，不超过还没付的金额 */
+    private static BigDecimal requireUsable(String currency, BigDecimal amount, com.zhul.erp.modules.sales.support.ReceiptPosition.Position p) {
+        BigDecimal amt = amount == null ? BigDecimal.ZERO : amount.setScale(2, RoundingMode.HALF_UP);
+        if (amt.signum() <= 0) {
+            throw new BizException("抵扣金额须大于 0");
+        }
+        BigDecimal unpaid = p.total().subtract(p.netReceived()).subtract(p.feeDiff());
+        if (amt.compareTo(unpaid) > 0) {
+            throw new BizException("抵扣不能超过待付金额 " + currency + " " + CustomerCreditLedger.fmt(unpaid.max(BigDecimal.ZERO)));
+        }
+        return amt;
+    }
+
+    /** PI 上的这笔余额抵扣是在哪张订单上补抵的；PI 自己的抵扣返回空 */
+    public SalesOrderDO orderOfCredit(PaymentReceiptDO r) {
+        CustomerCreditEntryDO e = r.getCreditEntryId() == null ? null : entryMapper.selectById(r.getCreditEntryId());
+        return e == null || !FinanceConstants.SRC_SO.equals(e.getSourceType()) ? null : orderMapper.selectById(e.getSourceId());
+    }
+
+    /** 作废 PI 转成的订单上补抵的余额，释放占用 */
+    @Transactional(rollbackFor = Exception.class)
+    public void voidPiOrderCredit(ProformaInvoiceDO pi, SalesOrderDO o, PaymentReceiptDO r, String reason) {
+        voidReceipt(r, reason);
+        ledger.release(ledger.require(r.getCreditEntryId()), FinanceConstants.CREDIT_RELEASE, "作废订单 " + o.getSoNo() + " 的余额抵扣");
+        summary.refresh(pi);
+    }
+
+    /** PI 转成的订单取消：作废在这张订单上补抵的余额并释放；PI 自己的抵扣保留，收款状态由调用方重算 */
+    @Transactional(rollbackFor = Exception.class)
+    public void releasePiOrder(ProformaInvoiceDO pi, SalesOrderDO o) {
+        for (PaymentReceiptDO r : receiptMapper.selectList(valid().eq(PaymentReceiptDO::getPiId, pi.getId()))) {
+            SalesOrderDO own = orderOfCredit(r);
+            if (own != null && Objects.equals(own.getId(), o.getId())) {
+                voidReceipt(r, "订单已取消");
+                ledger.release(ledger.require(r.getCreditEntryId()), FinanceConstants.CREDIT_RELEASE, "订单 " + o.getSoNo() + " 取消，释放余额");
+            }
+        }
     }
 
     /** 作废手动订单上的余额抵扣（登记人或有「登记到账」权限的用户），释放余额；PI 上的抵扣由调用方挡住 */
@@ -174,7 +220,9 @@ public class CreditUsageService {
         List<PaymentReceiptDO> existing = receiptMapper.selectList(owner.eq(PaymentReceiptDO::getKind, SalesConstants.KIND_RECEIPT)
                 .eq(PaymentReceiptDO::getPaymentMethod, SalesConstants.METHOD_CREDIT)
                 .eq(PaymentReceiptDO::getStatus, SalesConstants.RECORD_VALID)
-                .isNull(PaymentReceiptDO::getDeletedAt));
+                .isNull(PaymentReceiptDO::getDeletedAt))
+                // 在转成的订单上补抵的不随 PI 的抵扣金额调整
+                .stream().filter(r -> orderOfCredit(r) == null).toList();
         BigDecimal current = existing.stream().map(PaymentReceiptDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         boolean sameEntry = occupation != null && existing.stream().allMatch(r -> Objects.equals(r.getCreditEntryId(), occupation.getId()));
         if (current.compareTo(target) == 0 && (target.signum() == 0 || sameEntry)) {

@@ -28,6 +28,7 @@ import {
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
 import { RowActions, rowActionsWidth } from '@/components/RowActions';
+import { dateColumn } from '@/components/TableColumns';
 import {
   PayablePanel,
   PayStatusPill,
@@ -279,7 +280,7 @@ const StatementDrawer: React.FC<{
         </CopyText>
       ),
     },
-    { title: '出运日期', dataIndex: 'shippedDate', width: 110 },
+    dateColumn({ title: '出运日期', dataIndex: 'shippedDate' }),
     {
       title: '运单号',
       key: 'waybill',

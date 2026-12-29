@@ -108,6 +108,8 @@ public class SalesOrderVO {
     private String receiptStatusName;
     private BigDecimal receivedAmount;
     private BigDecimal feeDiffAmount;
+    /** 缺货退款：售后退款里抵了部分取消的金额，不算已收 */
+    private BigDecimal refundOffsetAmount;
     private BigDecimal remainingAmount;
     private List<SalesOrderItemVO> items;
     /** 能否部分取消（有效、未完成、非历史迁移）；completed 时前端提示走售后 */
@@ -136,6 +138,8 @@ public class SalesOrderVO {
         private String reasonName;
         private String remark;
         private String result;
+        /** 这次取消抵扣的退款合计（同一次取消的各行相同） */
+        private java.math.BigDecimal refundOffset;
         private String operatorName;
         private LocalDateTime createTime;
     }

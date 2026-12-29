@@ -35,6 +35,8 @@ public class CustomerRefundDO {
     private BigDecimal amount;
     private BigDecimal exchangeRate;
     private BigDecimal amountCny;
+    /** 用来抵部分取消的金额（原币）；这部分不再作为退款冲减收入，见 RefundOffsets */
+    private BigDecimal cancelOffsetAmount;
     /** 去向：1-原路退回平台、2-银行汇款、3-转客户余额、4-其他转出方式（支付宝、微信等，名称见 methodName） */
     private Integer method;
     private String methodName;

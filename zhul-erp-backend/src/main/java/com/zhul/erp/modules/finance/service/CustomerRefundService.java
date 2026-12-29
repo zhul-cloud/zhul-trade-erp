@@ -81,6 +81,9 @@ public class CustomerRefundService {
     private final LogService logService;
     private final ReceiptPosition receiptPosition;
     private final CustomerCreditLedger ledger;
+    private final com.zhul.erp.modules.sales.support.PiSummary piSummary;
+    private final com.zhul.erp.modules.sales.support.RefundOffsets refundOffsets;
+    private final com.zhul.erp.modules.sales.repository.ProformaInvoiceMapper piMapper;
     private final OtherIncomeService otherIncomeService;
     private final com.zhul.erp.modules.aftersales.service.AfterSalesService afterSalesService;
     private final com.zhul.erp.modules.aftersales.support.AfterSalesLogs afterSalesLogs;
@@ -193,14 +196,17 @@ public class CustomerRefundService {
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    /** 读已提交：先读订单取 PI 再加锁，等到锁后要看到别人刚登记的退款，否则同一笔钱会退两次 */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public RefundVO create(SaveRefundRequest req) {
-        return create(req, null);
+        return create(req, null, BigDecimal.ZERO);
     }
 
-    /** 登记售后退款；refundRequestId 不为空时为执行退款申请（由 RefundRequestService 在同一事务内调用） */
-    @Transactional(rollbackFor = Exception.class)
-    public RefundVO create(SaveRefundRequest req, Long refundRequestId) {
+    /** 登记售后退款；refundRequestId 不为空时为执行退款申请（由 RefundRequestService 在同一事务内调用）；
+     *  extraRefundable：重新执行已取消过型号的申请时，可以另外退回的待处理多收 */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public RefundVO create(SaveRefundRequest req, Long refundRequestId, BigDecimal extraRefundable) {
+        lockPiOf(req.getSoId());
         SalesOrderDO o = requireOrder(req.getSoId(), true);
         com.zhul.erp.modules.aftersales.entity.AfterSalesDO as = req.getAfterSalesId() == null ? null
                 : afterSalesService.requireOfOrder(req.getAfterSalesId(), o.getId());
@@ -231,8 +237,9 @@ public class CustomerRefundService {
             throw new BizException("实际退出人民币须大于 0");
         }
         RefundableVO r = refundableOf(o, pos);
-        if (amount.compareTo(r.getRefundable()) > 0) {
-            throw new BizException("最多还能退 " + o.getCurrencyCode() + " " + String.format("%,.2f", r.getRefundable()));
+        BigDecimal max = r.getRefundable().add(extraRefundable);
+        if (amount.compareTo(max) > 0) {
+            throw new BizException("最多还能退 " + o.getCurrencyCode() + " " + String.format("%,.2f", max));
         }
         BigDecimal cny;
         if (toCredit) {
@@ -315,6 +322,11 @@ public class CustomerRefundService {
         if (why.isEmpty()) {
             throw new BizException("请填写作废原因");
         }
+        Long soId = require(id).getSoId();
+        if (soId != null) {
+            // 与部分取消抵扣互斥：锁住 PI、订单后重新读退款单
+            lockReceiptOwner(soId);
+        }
         CustomerRefundDO f = require(id);
         MigratedGuard.requireEditable(f.getMigrated());
         if (f.getStatus() == FinanceConstants.RECORD_VOID) {
@@ -337,6 +349,10 @@ public class CustomerRefundService {
         f.setVoidedAt(java.time.LocalDateTime.now());
         refundMapper.updateById(f);
         fundPosting.voidRefund(f, w);
+        if (soId != null && com.zhul.erp.modules.sales.support.RefundOffsets.offset(f).signum() > 0) {
+            // 抵过部分取消的退款作废后，这笔钱回到待处理多收
+            refreshReceipts(soId);
+        }
         // 由退款申请生成的退款单作废后，申请回到「待财务处理」（spec finance/refund-request）
         if (f.getRefundRequestId() != null) {
             RefundRequestDO q = requestMapper.selectById(f.getRefundRequestId());
@@ -636,9 +652,10 @@ public class CustomerRefundService {
     }
 
     private RefundableVO refundableOf(SalesOrderDO o, ReceiptPosition.Position pos, List<CustomerRefundDO> refunds) {
-        BigDecimal refunded = refunds.stream().map(CustomerRefundDO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 抵了部分取消的退款已从净到账与订单合计里扣掉，不再占用可退额度
+        BigDecimal refunded = refunds.stream().map(com.zhul.erp.modules.sales.support.RefundOffsets::left).reduce(BigDecimal.ZERO, BigDecimal::add);
         // 可退的是货款：不含多收与代收
-        BigDecimal goodsReceived = pos.received().min(pos.goods()).max(BigDecimal.ZERO);
+        BigDecimal goodsReceived = pos.netReceived().min(pos.goods()).max(BigDecimal.ZERO);
         BigDecimal gross = pos.receipts().stream().map(x -> nz(x.getAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);
         // 按到账汇率加权（不用已舍入的人民币反算，避免 7.150005 这类尾差）
         BigDecimal grossCny = pos.receipts().stream().map(x -> nz(x.getAmount()).multiply(nz(x.getExchangeRate())))
@@ -671,6 +688,41 @@ public class CustomerRefundService {
                 || !dataScopeResolver.current().canSee(o.getOwnerId())) {
             throw new BizException("销售订单不存在");
         }
+    }
+
+    /** 订单还能退的货款（不含多收） */
+    BigDecimal refundableAmount(SalesOrderDO o, ReceiptPosition.Position pos) {
+        return refundableOf(o, pos).getRefundable();
+    }
+
+    /** 执行退款申请前锁住 PI 与订单 */
+    void lockReceiptOwner(Long soId) {
+        lockPiOf(soId);
+        orderMapper.selectOne(new LambdaQueryWrapper<SalesOrderDO>().eq(SalesOrderDO::getId, soId).last("FOR UPDATE"));
+    }
+
+    /** 锁顺序 PI → 订单，与部分取消、取消订单一致 */
+    private void lockPiOf(Long soId) {
+        SalesOrderDO o = soId == null ? null : orderMapper.selectById(soId);
+        if (o != null && Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI)) {
+            piMapper.lockById(o.getPiId());
+        }
+    }
+
+    /** 退款的已抵金额变化后重算 PI 或订单的收款状态 */
+    private void refreshReceipts(Long soId) {
+        SalesOrderDO o = orderMapper.selectById(soId);
+        if (Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI)) {
+            piSummary.refresh(piMapper.selectById(o.getPiId()));
+        } else {
+            piSummary.refreshOrder(o);
+        }
+    }
+
+    /** 重新执行已取消过型号的退款申请：型号不再取消，只把新退款单抵回去（调用方已锁 PI 与订单） */
+    void reoffset(Long soId, Long refundId, BigDecimal amount) {
+        refundOffsets.apply(soId, List.of(refundId), amount);
+        refreshReceipts(soId);
     }
 
     private SalesOrderDO requireOrder(Long soId, boolean lock) {
@@ -777,6 +829,7 @@ public class CustomerRefundService {
             vo.setAmount(f.getAmount());
             vo.setExchangeRate(f.getExchangeRate());
             vo.setAmountCny(f.getAmountCny());
+            vo.setCancelOffsetAmount(com.zhul.erp.modules.sales.support.RefundOffsets.offset(f));
             vo.setMethod(f.getMethod());
             String methodName = FinanceConstants.REFUND_METHOD_NAMES.get(f.getMethod());
             if (f.getMethod() == FinanceConstants.REFUND_OTHER && StringUtils.hasText(f.getMethodName())) {

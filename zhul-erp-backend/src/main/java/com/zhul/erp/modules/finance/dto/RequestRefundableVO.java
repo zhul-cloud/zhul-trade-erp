@@ -26,4 +26,19 @@ public class RequestRefundableVO {
     private java.util.List<RefundBriefVO> refunds;
     /** 这张订单上进行中的退款申请（待验收、待审批、待财务处理） */
     private java.util.List<RefundBriefVO> pendingRequests;
+    /** 还能取消的型号（没出库的数量大于 0）；不能部分取消的订单为空 */
+    private java.util.List<CancellableItem> cancellableItems;
+    /** 有还没出库的型号但当前用户不能选的原因；能选或没有这样的型号时为空 */
+    private String cancelNote;
+
+    @Data
+    public static class CancellableItem {
+        private Long itemId;
+        private String brand;
+        private String model;
+        private Integer quantity;
+        /** 最多还能取消 */
+        private Integer cancellable;
+        private BigDecimal unitPrice;
+    }
 }

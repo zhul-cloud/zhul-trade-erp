@@ -196,9 +196,19 @@ const DeskTab: React.FC<{ onTotal?: (n: number) => void }> = ({ onTotal }) => {
       width: 140,
       align: 'right',
       render: (v: number, r) => (
-        <span style={{ ...num, color: v > 0 ? palette.greenInk : palette.sub }}>
-          {formatAmount(v, r.currencyCode)}
-        </span>
+        <>
+          <span
+            style={{ ...num, color: v > 0 ? palette.greenInk : palette.sub }}
+          >
+            {formatAmount(v, r.currencyCode)}
+          </span>
+          {Number(r.refundOffsetAmount ?? 0) > 0 && (
+            <div style={{ ...num, fontSize: 12, color: palette.mute }}>
+              缺货退款{' '}
+              {formatAmount(-Number(r.refundOffsetAmount), r.currencyCode)}
+            </div>
+          )}
+        </>
       ),
     },
     {

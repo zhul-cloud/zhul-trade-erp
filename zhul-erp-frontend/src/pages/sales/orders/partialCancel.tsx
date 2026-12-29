@@ -1,10 +1,20 @@
-import { App, Button, Input, InputNumber, Modal, Select } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Checkbox,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+} from 'antd';
 import { ShoppingCart } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Callout } from '@/components/Callout';
 import FieldLabel from '@/components/FieldLabel';
 import { CardTitle } from '@/components/ListLayout';
 import { useAppTheme } from '@/theme/AppTheme';
+import { choiceCard } from '@/theme/selection';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { Card, Pill } from '../components';
 import {
@@ -16,6 +26,14 @@ import {
 } from '../service';
 
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
+
+/** 默认勾选：只有一张还能抵的退款，且原因是少发或取消部分型号（spec sales/sales-order「抵扣已有退款」） */
+const defaultRefunds = (p: PartialCancelPreview) => {
+  const [only, ...rest] = p.refunds ?? [];
+  return only && !rest.length && ['SHORT', 'CANCEL'].includes(only.reason)
+    ? [only.id]
+    : [];
+};
 
 /** 型号行数量：剩余数量，部分取消过的下面写「原 N · 已取消 M」 */
 export const QtyCell: React.FC<{
@@ -116,6 +134,8 @@ export const PartialCancelRecords: React.FC<{
             )}
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 4 }}>
               采购与库存：{r.result}
+              {Number(r.refundOffset ?? 0) > 0 &&
+                ` · 这次取消抵扣已有退款 ${formatAmount(r.refundOffset ?? 0, cur)}`}
             </div>
           </div>
         ))}
@@ -138,10 +158,18 @@ export const PartialCancelModal: React.FC<{
   const [reason, setReason] = useState<string>();
   const [remark, setRemark] = useState('');
   const [preview, setPreview] = useState<PartialCancelPreview>();
+  const [refundIds, setRefundIds] = useState<number[]>([]);
+  /** 连着改勾选时只认最后一次预览 */
+  const seq = useRef(0);
+  /** 当前影响清单按哪些退款算的：预览失败时勾选退回到这里，两边保持一致 */
+  const shown = useRef<number[]>([]);
   const [busy, setBusy] = useState(false);
   const cur = order.currencyCode;
 
   useEffect(() => {
+    // 关闭、重新打开后，上一次没返回的预览作废
+    seq.current += 1;
+    setBusy(false);
     if (!open) return;
     setQty({});
     setRemark('');
@@ -197,16 +225,61 @@ export const PartialCancelModal: React.FC<{
     items: lines,
     reason: reason ?? '',
     remark: remark.trim(),
+    refundIds,
   };
 
   const next = async () => {
+    seq.current += 1;
+    const mine = seq.current;
     setBusy(true);
     try {
-      setPreview(await orderApi.partialCancelPreview(order.id, body));
+      const first = await orderApi.partialCancelPreview(order.id, {
+        ...body,
+        refundIds: [],
+      });
+      const ids = defaultRefunds(first);
+      const p = ids.length
+        ? await orderApi.partialCancelPreview(order.id, {
+            ...body,
+            refundIds: ids,
+          })
+        : first;
+      if (mine !== seq.current) return;
+      shown.current = ids;
+      setRefundIds(ids);
+      setPreview(p);
     } catch (e) {
+      if (mine === seq.current) message.error(readBizError(e).message);
+    } finally {
+      if (mine === seq.current) setBusy(false);
+    }
+  };
+  const back = () => {
+    seq.current += 1;
+    setBusy(false);
+    setPreview(undefined);
+  };
+
+  const toggleRefund = async (id: number, on: boolean) => {
+    const ids = on ? [...refundIds, id] : refundIds.filter((x) => x !== id);
+    seq.current += 1;
+    const mine = seq.current;
+    setRefundIds(ids);
+    setBusy(true);
+    try {
+      const p = await orderApi.partialCancelPreview(order.id, {
+        ...body,
+        refundIds: ids,
+      });
+      if (mine !== seq.current) return;
+      shown.current = ids;
+      setPreview(p);
+    } catch (e) {
+      if (mine !== seq.current) return;
+      setRefundIds(shown.current);
       message.error(readBizError(e).message);
     } finally {
-      setBusy(false);
+      if (mine === seq.current) setBusy(false);
     }
   };
 
@@ -456,6 +529,69 @@ export const PartialCancelModal: React.FC<{
         (l.untracked > 0 ? 1 : 0)
       : 1;
 
+  const refunds = preview?.refunds ?? [];
+  /** 没勾选的退款：可能就是退这些型号的钱 */
+  const unpicked = refunds
+    .filter((r) => !refundIds.includes(r.id))
+    .reduce((n, r) => n + Number(r.available), 0);
+  const offsetBlock = preview && refunds.length > 0 && (
+    <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
+      <b style={{ color: palette.ink }}>抵扣已有退款</b>
+      {refunds.map((r) => {
+        const on = refundIds.includes(r.id);
+        return (
+          <Checkbox
+            key={r.id}
+            checked={on}
+            onChange={(e) => toggleRefund(r.id, e.target.checked)}
+            aria-label={`用退款单 ${r.refundNo} 抵扣`}
+            styles={{ label: { flex: 1, minWidth: 0 } }}
+            style={{
+              padding: '10px 14px',
+              borderRadius: 12,
+              ...choiceCard(palette, on, { bg: palette.inset }),
+            }}
+          >
+            <div style={{ display: 'flex', gap: 12 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ color: palette.ink }}>{r.refundNo}</b>
+                <div style={{ fontSize: 12, color: palette.mute }}>
+                  {[r.refundDate, r.reasonName, r.methodName].join(' · ')}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <b style={{ ...num, color: palette.ink }}>
+                  {formatAmount(r.available, cur)}
+                </b>
+                <div style={{ fontSize: 12, color: palette.mute }}>可抵</div>
+              </div>
+            </div>
+          </Checkbox>
+        );
+      })}
+      {refundIds.length < refunds.length &&
+        Number(preview.overpaidAfter) > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            title={`这张订单已退过 ${formatAmount(unpicked, cur)}，没有勾选。如果就是退这些型号的钱，请勾选，避免重复退款`}
+          />
+        )}
+      {Number(preview.refundOffset ?? 0) > 0 && (
+        <div
+          style={{
+            padding: '12px 14px 8px',
+            borderRadius: 12,
+            background: palette.inset,
+          }}
+        >
+          {kv('抵扣退款', formatAmount(preview.refundOffset ?? 0, cur))}
+          {kv('抵扣后待处理多收', formatAmount(preview.overpaidAfter, cur))}
+        </div>
+      )}
+    </div>
+  );
+
   const confirmStep = preview && (
     <>
       <div
@@ -483,6 +619,7 @@ export const PartialCancelModal: React.FC<{
           `${formatAmount(preview.totalBefore, cur)} → ${formatAmount(preview.totalAfter, cur)}`,
         )}
       </div>
+      {offsetBlock}
       <div
         style={{
           display: 'flex',
@@ -570,8 +707,10 @@ export const PartialCancelModal: React.FC<{
           }}
         >
           <b style={{ color: palette.info }}>
-            已到账 {formatAmount(preview.received, cur)}，多出{' '}
-            {formatAmount(preview.overpaidAfter, cur)}
+            已到账 {formatAmount(preview.received, cur)}
+            {Number(preview.refundOffset ?? 0) > 0 &&
+              `，已退 ${formatAmount(preview.refundOffset ?? 0, cur)}`}
+            ，多出 {formatAmount(preview.overpaidAfter, cur)}
           </b>
           <div style={{ fontSize: 12, color: palette.sub, marginTop: 2 }}>
             进入收款管理的「待处理多收」，财务转客户余额或退回客户；不算退款。
@@ -606,7 +745,7 @@ export const PartialCancelModal: React.FC<{
           <span style={{ marginLeft: 'auto' }} />
           {preview ? (
             <>
-              <Button onClick={() => setPreview(undefined)}>上一步</Button>
+              <Button onClick={back}>上一步</Button>
               <Button type="primary" loading={busy} onClick={submit}>
                 部分取消
               </Button>

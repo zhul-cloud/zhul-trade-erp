@@ -15,6 +15,7 @@ import {
   FilterField,
   MainCard,
   PageHeader,
+  QuickFilters,
   ViewTabs,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
@@ -48,6 +49,7 @@ import {
 } from '@/pages/warehouse/service';
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount } from '@/utils/format';
+import { useLatestRequest } from '@/utils/liveRequests';
 import { PAGER_STYLE, usePageSize } from '@/utils/pageSize';
 import { tableScrollX } from '@/utils/tableScroll';
 import HandleDiscrepancyModal from './HandleDiscrepancyModal';
@@ -63,6 +65,17 @@ export const HELP = {
   diffKeyword:
     '可搜：型号、采购入库单号；采购订单编号、店铺、供应商、采购订单型号',
 } as const;
+
+/** 改地址里的参数（空值去掉），刷新、返回、切换页签后筛选不变 */
+const writeUrl = (patch: Record<string, string | undefined>) => {
+  const u = new URLSearchParams(window.location.search);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v) u.set(k, v);
+    else u.delete(k);
+  }
+  const q = u.toString();
+  history.replace(`${window.location.pathname}${q ? `?${q}` : ''}`);
+};
 
 const SupplierShipments: React.FC = () => {
   const { search } = useLocation();
@@ -85,7 +98,10 @@ const SupplierShipments: React.FC = () => {
         // 工作队列：数量为 0 也写出来，表示待办已清空（用户决定 7，2026-12-05 补到货差异、退款申请）
         queue
         activeKey={tab}
-        onChange={(k) => setTab(k as Tab)}
+        onChange={(k) => {
+          setTab(k as Tab);
+          writeUrl({ tab: k === 'diffs' ? k : undefined });
+        }}
         items={[
           { key: 'shipments', label: '发货记录' },
           { key: 'diffs', label: '到货差异', count: pending },
@@ -102,11 +118,21 @@ const SupplierShipments: React.FC = () => {
 
 // ---------------------------------------------------------------- 发货记录
 
-const ShipmentsTab: React.FC = () => {
+/** 快捷筛选「超期未到货」；工作台跳转带 ?overdue=1 */
+const QUICK_OVERDUE = 'overdue';
+const IN_TRANSIT = 1;
+
+export const ShipmentsTab: React.FC = () => {
   const { palette } = useAppTheme();
   const url = useUrlFilter();
   const [keyword, setKeyword] = useState(url.keyword);
-  const [status, setStatus] = useState<number>();
+  const [overdue, setOverdue] = useState(
+    () => new URLSearchParams(window.location.search).get('overdue') === '1',
+  );
+  const [status, setStatus] = useState<number | undefined>(
+    overdue ? IN_TRANSIT : undefined,
+  );
+  const [overdueCount, setOverdueCount] = useState<number>();
   // 从供应商详情「在列表中打开」带供应商来时按供应商筛好，筛选区显示该供应商、可清掉
   const [supplierId, setSupplierId] = useState(url.supplierId);
   useSupplierName(url.supplierId);
@@ -114,9 +140,12 @@ const ShipmentsTab: React.FC = () => {
     keyword?: string;
     status?: number;
     supplierId?: number;
+    overdue?: boolean;
   }>(() => ({
     keyword: url.keyword || undefined,
     supplierId: url.supplierId,
+    status,
+    overdue: overdue || undefined,
   }));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
@@ -127,20 +156,39 @@ const ShipmentsTab: React.FC = () => {
   /** 状态下拉的数量：随列表返回，按除状态外的同一组条件计（UI-139 第 7 批） */
   const [counts, setCounts] = useState<StatusCounts>();
 
+  const latest = useLatestRequest();
   const load = useCallback(async () => {
+    const current = latest();
     setLoading(true);
     setError(undefined);
+    // 超期数量按同样的关键词、供应商数，和点进去的列表一致
+    shipmentApi
+      .page({
+        keyword: query.keyword,
+        supplierId: query.supplierId,
+        overdue: true,
+        countOnly: true,
+        page: 1,
+        pageSize: 1,
+      })
+      .then((r) => {
+        if (current()) setOverdueCount(r.total);
+      })
+      .catch(() => {
+        if (current()) setOverdueCount(undefined);
+      });
     try {
       const res = await shipmentApi.page({ ...query, page, pageSize });
+      if (!current()) return;
       setRows(res.records);
       setTotal(res.total);
       setCounts(res.statusCounts);
     } catch (e) {
-      setError(readBizError(e).message);
+      if (current()) setError(readBizError(e).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [query, page, pageSize]);
+  }, [query, page, pageSize, latest]);
   useEffect(() => {
     load();
   }, [load]);
@@ -188,7 +236,7 @@ const ShipmentsTab: React.FC = () => {
     {
       title: '预计到货',
       dataIndex: 'expectedArrivalDate',
-      width: 110,
+      width: 120,
       render: (v: string | undefined, r) => (
         <ArrivalCell date={v} overdue={r.arrivalOverdue} />
       ),
@@ -263,10 +311,23 @@ const ShipmentsTab: React.FC = () => {
     hidden: ['型号 · 数量', '品牌', '品类', '登记来源', '采购员'],
   });
 
-  const searchShipments = () => {
-    setQuery({ keyword: keyword.trim() || undefined, status, supplierId });
+  const applyFilters = (late: boolean, nextStatus?: number) => {
+    setOverdue(late);
+    setStatus(nextStatus);
+    setQuery({
+      keyword: keyword.trim() || undefined,
+      status: nextStatus,
+      supplierId,
+      overdue: late || undefined,
+    });
     setPage(1);
+    writeUrl({ overdue: late ? '1' : undefined });
   };
+  // 超期的都在途：改成别的状态时取消「超期未到货」
+  const searchShipments = () =>
+    applyFilters(overdue && status === IN_TRANSIT, status);
+  const toggleOverdue = (on: boolean) =>
+    applyFilters(on, on ? IN_TRANSIT : undefined);
 
   return (
     <>
@@ -277,8 +338,14 @@ const ShipmentsTab: React.FC = () => {
           setKeyword('');
           setStatus(undefined);
           setSupplierId(undefined);
+          setOverdue(false);
           setQuery({});
           setPage(1);
+          writeUrl({
+            overdue: undefined,
+            keyword: undefined,
+            supplierId: undefined,
+          });
         }}
         minColumn={130}
       >
@@ -321,6 +388,20 @@ const ShipmentsTab: React.FC = () => {
           count={total}
           unit="张"
           loading={loading}
+          quick={
+            <QuickFilters
+              options={[
+                {
+                  value: QUICK_OVERDUE,
+                  label: '超期未到货',
+                  count: overdueCount,
+                  danger: (overdueCount ?? 0) > 0,
+                },
+              ]}
+              value={overdue ? [QUICK_OVERDUE] : []}
+              onChange={(v) => toggleOverdue(v.includes(QUICK_OVERDUE))}
+            />
+          }
         >
           <Table<Shipment>
             rowKey="id"

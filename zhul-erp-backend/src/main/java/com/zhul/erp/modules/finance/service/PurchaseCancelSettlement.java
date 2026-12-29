@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhul.erp.common.utils.MoneyText;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.dto.CancelSettlementVO;
+import com.zhul.erp.modules.finance.dto.PoPaidVO;
 import com.zhul.erp.modules.finance.entity.PayableDO;
 import com.zhul.erp.modules.finance.entity.PaymentAllocationDO;
 import com.zhul.erp.modules.finance.entity.PaymentDO;
@@ -76,16 +77,47 @@ public class PurchaseCancelSettlement {
             }
         }
         if (plan.stream().anyMatch(s -> s.getAction() == CancelSettlementVO.REFUND_EXPECTED)) {
-            PayableDO fresh = payableMapper.selectById(p.getId());
-            if (fresh.getCreditAmount() != null && fresh.getCreditAmount().signum() > 0) {
-                fresh.setRefundExpectedAt(LocalDateTime.now());
-                payableMapper.updateById(fresh);
-                String m = MoneyText.of(fresh.getCurrencyCode(), fresh.getCreditAmount());
-                docLogs.add(DocumentType.AP, fresh.getId(), "待退款", "采购订单 " + poNo + " 取消，等供应商退回 " + m);
-                notes.add("应付单 " + fresh.getPayableNo() + " 标记待退款 " + m);
+            String note = markExpected(p.getId(), "采购订单 " + poNo + " 取消");
+            if (note != null) {
+                notes.add(note);
             }
         }
         return notes;
+    }
+
+    /** 应付已付多少、谁付的；还没有应付单时为 0 */
+    public PoPaidVO paid(Long poId) {
+        PoPaidVO vo = new PoPaidVO();
+        PayableDO p = payableOf(poId);
+        if (p != null) {
+            List<CancelSettlementVO> plan = plan(p);
+            vo.setPaidAmount(p.getPaidAmount());
+            vo.setPayableAmount(p.getAmount());
+            vo.setCompanyPaid(plan.stream().anyMatch(s -> s.getAction() == CancelSettlementVO.REFUND_EXPECTED));
+            vo.setAdvancePaid(plan.stream().anyMatch(s -> s.getAction() != CancelSettlementVO.REFUND_EXPECTED));
+        }
+        return vo;
+    }
+
+    /** 取消未发货的型号后：有公司付款且已付超出应付的，应付单标记待退款；员工垫付的由垫付人登记已收到退款 */
+    @Transactional(rollbackFor = Exception.class)
+    public void expectRefund(Long poId, String why) {
+        PayableDO p = payableOf(poId);
+        if (p != null && plan(p).stream().anyMatch(s -> s.getAction() == CancelSettlementVO.REFUND_EXPECTED)) {
+            markExpected(p.getId(), why);
+        }
+    }
+
+    private String markExpected(Long payableId, String why) {
+        PayableDO fresh = payableMapper.selectById(payableId);
+        if (fresh.getCreditAmount() == null || fresh.getCreditAmount().signum() <= 0) {
+            return null;
+        }
+        fresh.setRefundExpectedAt(LocalDateTime.now());
+        payableMapper.updateById(fresh);
+        String m = MoneyText.of(fresh.getCurrencyCode(), fresh.getCreditAmount());
+        docLogs.add(DocumentType.AP, fresh.getId(), "待退款", why + "，等供应商退回 " + m);
+        return "应付单 " + fresh.getPayableNo() + " 标记待退款 " + m;
     }
 
     private PayableDO payableOf(Long poId) {

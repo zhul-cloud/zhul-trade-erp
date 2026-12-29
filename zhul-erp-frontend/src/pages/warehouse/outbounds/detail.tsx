@@ -60,11 +60,13 @@ import {
 } from '../components';
 import ChangeForwarderModal from './ChangeForwarderModal';
 import { HandOverModal, PackDrawer } from './dialogs';
+import EditCourierModal from './EditCourierModal';
 
 type Item = Outbound['items'][number];
 type Dialog =
   | 'notice'
   | 'forwarder'
+  | 'courier'
   | 'withdraw'
   | 'pack'
   | 'handOver'
@@ -504,6 +506,19 @@ const OutboundDetailPage: React.FC = () => {
         {ob.courier && (
           <InfoGrid
             title="国内快递"
+            extra={
+              canPack &&
+              ob.status === OB_STATUS.HANDED && (
+                <Button
+                  type="link"
+                  icon={<Pencil size={16} />}
+                  style={{ paddingInline: 0 }}
+                  onClick={() => setDialog('courier')}
+                >
+                  修改
+                </Button>
+              )
+            }
             items={[
               {
                 label: '快递 · 单号',
@@ -553,6 +568,12 @@ const OutboundDetailPage: React.FC = () => {
       />
       <ChangeForwarderModal
         open={dialog === 'forwarder'}
+        outbound={ob}
+        onClose={close}
+        onDone={done}
+      />
+      <EditCourierModal
+        open={dialog === 'courier'}
         outbound={ob}
         onClose={close}
         onDone={done}

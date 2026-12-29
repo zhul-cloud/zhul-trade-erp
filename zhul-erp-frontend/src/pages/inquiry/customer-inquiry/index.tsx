@@ -32,6 +32,7 @@ import {
 } from '@/components/ListLayout';
 import {
   ListScopeSwitch,
+  ListScopeTip,
   mineEmpty,
   useListScope,
 } from '@/components/ListScope';
@@ -198,8 +199,8 @@ const CustomerInquiryPage: React.FC = () => {
   const [todayOnly, setTodayOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize(20);
-  const scope = useListScope('customer-inquiry', 'SALES');
-  const { mine, countAll } = scope;
+  const scope = useListScope('customer-inquiry', 'SALES', filters.keyword);
+  const { mine, listMine, countAll } = scope;
   const [sort, setSort] = useState<Sort>({});
   const { levelOptions } = useLevels();
   const [rows, setRows] = useState<CustomerInquiry[]>([]);
@@ -239,7 +240,7 @@ const CustomerInquiryPage: React.FC = () => {
     setError('');
     try {
       const q = toQuery(filters, urgentOnly, timeoutOnly, sort, todayOnly);
-      const res = await inquiryApi.page({ ...q, page, pageSize }, mine);
+      const res = await inquiryApi.page({ ...q, page, pageSize }, listMine);
       await countAll(res.total, () =>
         inquiryApi.page({ ...q, page: 1, pageSize: 1 }),
       );
@@ -258,7 +259,7 @@ const CustomerInquiryPage: React.FC = () => {
     sort,
     page,
     pageSize,
-    mine,
+    listMine,
     countAll,
   ]);
 
@@ -267,7 +268,7 @@ const CustomerInquiryPage: React.FC = () => {
     const base = toQuery({ ...filters, status: undefined }, urgentOnly, false);
     const count = (q: InquiryQuery) =>
       inquiryApi
-        .page({ ...base, ...q, page: 1, pageSize: 1 }, mine)
+        .page({ ...base, ...q, page: 1, pageSize: 1 }, listMine)
         .then((r) => r.total);
     const today = dayjs().format('YYYY-MM-DD');
     try {
@@ -287,7 +288,7 @@ const CustomerInquiryPage: React.FC = () => {
     } catch {
       setStats(null);
     }
-  }, [filters, urgentOnly, mine]);
+  }, [filters, urgentOnly, listMine]);
 
   useEffect(() => {
     load();
@@ -860,6 +861,7 @@ const CustomerInquiryPage: React.FC = () => {
         <MainCard
           settings={columnsSet.settings}
           count={total}
+          left={<ListScopeTip scope={scope} />}
           unit="张"
           loading={loading}
           quick={

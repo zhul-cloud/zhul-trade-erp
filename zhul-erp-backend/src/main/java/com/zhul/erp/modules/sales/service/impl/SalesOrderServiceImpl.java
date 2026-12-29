@@ -146,6 +146,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     private final com.zhul.erp.modules.purchase.support.OrderPurchaseProgress purchaseProgress;
     private final com.zhul.erp.modules.logistics.support.LogisticsQty logisticsQty;
     private final com.zhul.erp.modules.sales.support.PiSummary piSummary;
+    private final com.zhul.erp.modules.sales.support.RefundOffsets refundOffsets;
     private final com.zhul.erp.modules.sales.repository.SalesOrderPartialCancelMapper partialCancelMapper;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final com.zhul.erp.modules.system.service.FeeTypeResolver feeTypes;
@@ -214,6 +215,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         o.setReceiptStatus(SalesConstants.RECEIPT_NONE);
         o.setReceivedAmount(BigDecimal.ZERO);
         o.setFeeDiffAmount(BigDecimal.ZERO);
+        o.setRefundOffsetAmount(BigDecimal.ZERO);
         o.setPayLater(payLater ? 1 : 0);
         o.setPayLaterReason(payLater ? payLaterReason : "");
         o.setPayLaterBy(payLater ? currentUserId() : null);
@@ -657,6 +659,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         o.setReceiptStatus(SalesConstants.RECEIPT_NONE);
         o.setReceivedAmount(BigDecimal.ZERO);
         o.setFeeDiffAmount(BigDecimal.ZERO);
+        o.setRefundOffsetAmount(BigDecimal.ZERO);
         o.setCancelReason("");
         BigDecimal total = BigDecimal.ZERO;
         List<SalesOrderItemDO> rows = new ArrayList<>(lines.size());
@@ -1198,6 +1201,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         }
         pi.setStatus(SalesConstants.PI_SENT);
         piMapper.updateById(pi);
+        // 在这张订单上补抵的余额释放
+        creditUsage.releasePiOrder(pi, o);
         // PI 的应收合计回到 PI 合计（部分取消过的订单收款状态、多收随之变化）
         piSummary.refresh(pi);
         // 报价行仍在其他有效订单中的保持成交
@@ -1373,13 +1378,17 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         return parts.isEmpty() ? "" : "（" + String.join("、", parts) + "）";
     }
 
-    /** 已到账 + 手续费差额（PI 转成的订单取 PI） */
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** 已到账 − 已抵退款 + 手续费差额（PI 转成的订单取 PI） */
     private BigDecimal receivedOf(SalesOrderDO o) {
         if (!Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI)) {
-            return o.getReceivedAmount().add(o.getFeeDiffAmount());
+            return o.getReceivedAmount().subtract(nz(o.getRefundOffsetAmount())).add(o.getFeeDiffAmount());
         }
         ProformaInvoiceDO pi = piMapper.selectById(o.getPiId());
-        return pi.getReceivedAmount().add(pi.getFeeDiffAmount());
+        return pi.getReceivedAmount().subtract(nz(pi.getRefundOffsetAmount())).add(pi.getFeeDiffAmount());
     }
 
     @Override
@@ -1398,7 +1407,25 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         vo.setTotalAfter(o.getTotalAmount());
         BigDecimal received = receivedOf(o);
         vo.setReceived(received);
-        vo.setOverpaidAfter(received.subtract(o.getTotalAmount()).max(BigDecimal.ZERO));
+        BigDecimal decrease = plan.totalBefore().subtract(o.getTotalAmount());
+        BigDecimal offset = refundOffsets.usable(id, req.getRefundIds(), decrease);
+        vo.setRefundOffset(offset);
+        vo.setOverpaidAfter(received.subtract(offset).subtract(o.getTotalAmount()).max(BigDecimal.ZERO));
+        Map<String, String> refundReasons = new HashMap<>();
+        dictItemService.listByDictType(com.zhul.erp.modules.finance.constants.FinanceConstants.DICT_REFUND_REASON)
+                .forEach(d -> refundReasons.put(d.getItemCode(), d.getItemName()));
+        vo.setRefunds(refundOffsets.open(id).stream().map(f -> {
+            PartialCancelPreviewVO.Refund x = new PartialCancelPreviewVO.Refund();
+            x.setId(f.getId());
+            x.setRefundNo(f.getRefundNo());
+            x.setRefundDate(f.getRefundDate());
+            x.setReason(f.getReason());
+            x.setReasonName(refundReasons.getOrDefault(f.getReason(), f.getReason()));
+            x.setMethodName(com.zhul.erp.modules.finance.constants.FinanceConstants.REFUND_METHOD_NAMES.get(f.getMethod()));
+            x.setAmount(f.getAmount());
+            x.setAvailable(com.zhul.erp.modules.sales.support.RefundOffsets.left(f));
+            return x;
+        }).toList());
         List<PartialCancelPreviewVO.Line> lines = new ArrayList<>();
         for (SalesOrderItemDO i : plan.items()) {
             Integer n = plan.cancel().get(i.getId());
@@ -1443,18 +1470,38 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public SalesOrderVO partialCancel(Long id, PartialCancelRequest req) {
         SalesOrderDO o = visible(id);
+        ProformaInvoiceDO pi = Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI) ? piStore.lockVisible(o.getPiId()) : null;
+        doPartialCancel(id, pi, req, null);
+        return detail(id);
+    }
+
+    /** 财务执行退款申请时取消型号：不受执行人的订单数据范围限制；锁顺序 PI → 订单，与部分取消一致 */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void partialCancelForRefund(Long id, PartialCancelRequest req, Long refundRequestId) {
+        SalesOrderDO o = orderMapper.selectById(id);
+        ProformaInvoiceDO pi = null;
+        if (Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI)) {
+            piMapper.lockById(o.getPiId());
+            pi = piMapper.selectById(o.getPiId());
+        }
+        doPartialCancel(id, pi, req, refundRequestId);
+    }
+
+    private void doPartialCancel(Long id, ProformaInvoiceDO pi, PartialCancelRequest req, Long refundRequestId) {
+        SalesOrderDO o = lockOrder(id);
         if (Objects.equals(o.getSource(), SalesConstants.SO_FEE)) {
             throw new BizException("费用订单没有型号，不能部分取消，可以整单取消或修改费用");
         }
-        boolean manual = !Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI);
-        ProformaInvoiceDO pi = manual ? null : piStore.lockVisible(o.getPiId());
-        o = lockOrder(id);
+        boolean manual = pi == null;
         Map<Long, Integer> before = new HashMap<>();
         orderItems(id).forEach(i -> before.put(i.getId(), i.getQuantity()));
         CancelPlan plan = planPartialCancel(o, req);
         String reason = req.getReason().trim();
         String remark = req.getRemark() == null ? "" : req.getRemark().trim();
         Long operator = currentUserId();
+        // 已经退给客户的钱先抵这次减少的合计，剩下的才是待处理多收
+        BigDecimal offset = refundOffsets.apply(id, req.getRefundIds(), plan.totalBefore().subtract(o.getTotalAmount()));
         List<String> text = new ArrayList<>();
         for (SalesOrderItemDO i : plan.items()) {
             Integer n = plan.cancel().get(i.getId());
@@ -1482,6 +1529,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             c.setRemark(remark);
             String summary = r.summary();
             c.setResult(summary.length() > 500 ? summary.substring(0, 500) : summary);
+            c.setRefundRequestId(refundRequestId);
+            c.setRefundOffsetAmount(offset);
             c.setOperatorId(operator);
             partialCancelMapper.insert(c);
             text.add(i.getModel() + " " + before.get(i.getId()) + " → " + i.getQuantity() + "（" + summary + "）");
@@ -1501,9 +1550,11 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         after.put("items", text);
         after.put("reason", partialCancelReasons().getOrDefault(reason, reason) + (remark.isEmpty() ? "" : "：" + remark));
         after.put("total", o.getCurrencyCode() + " " + plan.totalBefore() + " → " + o.getTotalAmount());
+        if (offset.signum() > 0) {
+            after.put("refundOffset", o.getCurrencyCode() + " " + offset);
+        }
         logService.recordOperateLog(SalesConstants.MENU_SO, "部分取消", null, after);
         followupHooks.orderChanged(id);
-        return detail(id);
     }
 
     private Set<Long> wonElsewhere(Set<Long> quotationItemIds, Long excludeOrderId) {
@@ -1914,6 +1965,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         o.setReceiptStatus(SalesConstants.RECEIPT_NONE);
         o.setReceivedAmount(BigDecimal.ZERO);
         o.setFeeDiffAmount(BigDecimal.ZERO);
+        o.setRefundOffsetAmount(BigDecimal.ZERO);
         o.setCancelReason("");
         orderMapper.insert(o);
         for (SalesOrderFeeDO f : feeRows) {
@@ -2080,7 +2132,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         vo.setReceiptStatusName(SalesConstants.RECEIPT_STATUS_NAMES.get(rc.status()));
         vo.setReceivedAmount(rc.received());
         vo.setFeeDiffAmount(rc.feeDiff());
-        vo.setRemainingAmount(o.getTotalAmount().subtract(rc.received()).subtract(rc.feeDiff()));
+        vo.setRefundOffsetAmount(rc.refundOffset());
+        vo.setRemainingAmount(o.getTotalAmount().subtract(rc.received()).add(rc.refundOffset()).subtract(rc.feeDiff()));
         vo.setOverdueDays(OrderOverdue.days(o, rc.status(), vo.getRemainingAmount(), LocalDate.now()));
         vo.setReceipts(pi != null ? piService.receipts(pi.getId())
                 : receiptViews.list(new LambdaQueryWrapper<PaymentReceiptDO>().eq(PaymentReceiptDO::getSoId, o.getId())));
@@ -2299,6 +2352,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             x.setReasonName(reasons.getOrDefault(c.getReason(), c.getReason()));
             x.setRemark(c.getRemark());
             x.setResult(c.getResult());
+            x.setRefundOffset(nz(c.getRefundOffsetAmount()));
             x.setOperatorName(users.get(c.getOperatorId()));
             x.setCreateTime(c.getCreateTime());
             return x;
@@ -2306,7 +2360,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     /** 收款汇总：PI 转成的订单取 PI，手动创建的订单取订单自己的 */
-    private record Receipts(int status, BigDecimal received, BigDecimal feeDiff, BigDecimal netCny) {
+    private record Receipts(int status, BigDecimal received, BigDecimal feeDiff, BigDecimal refundOffset, BigDecimal netCny) {
     }
 
     private Receipts receiptsOf(SalesOrderDO o, ProformaInvoiceDO pi) {
@@ -2322,8 +2376,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         }
         BigDecimal netCny = receiptMapper.selectList(w).stream().map(PaymentReceiptDO::getNetAmountCny).filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return pi != null ? new Receipts(pi.getReceiptStatus(), pi.getReceivedAmount(), pi.getFeeDiffAmount(), netCny)
-                : new Receipts(o.getReceiptStatus(), o.getReceivedAmount(), o.getFeeDiffAmount(), netCny);
+        return pi != null ? new Receipts(pi.getReceiptStatus(), pi.getReceivedAmount(), pi.getFeeDiffAmount(), nz(pi.getRefundOffsetAmount()), netCny)
+                : new Receipts(o.getReceiptStatus(), o.getReceivedAmount(), o.getFeeDiffAmount(), nz(o.getRefundOffsetAmount()), netCny);
     }
 
     /** 收款按付款方式汇总（有效到账，线上在前、金额从大到小） */
@@ -2795,12 +2849,12 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             if (pi != null) {
                 vo.setReceiptStatus(pi.getReceiptStatus());
                 vo.setReceiptStatusName(SalesConstants.RECEIPT_STATUS_NAMES.get(pi.getReceiptStatus()));
-                vo.setReceivedAmount(pi.getReceivedAmount());
+                vo.setReceivedAmount(pi.getReceivedAmount().subtract(nz(pi.getRefundOffsetAmount())));
                 vo.setPiNo(pi.getPiNo());
             } else {
                 vo.setReceiptStatus(o.getReceiptStatus());
                 vo.setReceiptStatusName(SalesConstants.RECEIPT_STATUS_NAMES.get(o.getReceiptStatus()));
-                vo.setReceivedAmount(o.getReceivedAmount());
+                vo.setReceivedAmount(o.getReceivedAmount().subtract(nz(o.getRefundOffsetAmount())));
             }
             vo.setStatus(o.getStatus());
             vo.setStatusName(SO_STATUS_NAMES.get(o.getStatus()));

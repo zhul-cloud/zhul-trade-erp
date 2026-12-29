@@ -25,6 +25,11 @@ public class ReceivingQty {
         return query(ids, mapper::shippedByPoItem);
     }
 
+    /** 少发、还没在到货差异里处理的数量 */
+    public Map<Long, Integer> pendingShortByPoItem(Collection<Long> ids) {
+        return query(ids, mapper::pendingShortByPoItem);
+    }
+
     public Map<Long, Integer> qualifiedByPoItem(Collection<Long> ids) {
         return query(ids, mapper::qualifiedByPoItem);
     }

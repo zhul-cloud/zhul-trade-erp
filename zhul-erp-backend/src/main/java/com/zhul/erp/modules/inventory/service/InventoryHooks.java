@@ -586,6 +586,12 @@ public class InventoryHooks {
         posting.redate("SH", shipmentId, List.of(InvConstants.BIZ_SALES_OUT, InvConstants.BIZ_SYSTEM_IN), date);
     }
 
+    /** 国内快递改了寄出日期：原日期、新日期所在月份都没结账时，把这张出库单交货代的流水改到新日期（已出运的也能改） */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void handoverRedated(Long outboundId, java.time.LocalDate date) {
+        posting.redate("OB", outboundId, List.of(InvConstants.BIZ_HANDOVER, InvConstants.BIZ_SYSTEM_IN), date);
+    }
+
     /** 采购退货寄出：按各行的退货预占出库（采购退货出库）；寄出后不能作废，没有反向 */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void returnShipped(Long purchaseReturnId, String returnNo, java.time.LocalDate date, List<Long> returnItemIds) {

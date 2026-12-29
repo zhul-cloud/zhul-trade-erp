@@ -21,6 +21,8 @@ public class OrderCostVO {
     /** 收入中已扣除的代收（转入客户余额的锁定价值）与多收（人民币） */
     private BigDecimal collectionCny;
     private BigDecimal overpaidCny;
+    /** 缺货退款：抵了部分取消的退款（人民币），已从收入扣除，不在 refund 里 */
+    private BigDecimal refundOffsetCny;
     private List<RefundBrief> refunds;
     /** 毛利 = 收入 − 退款 − 实际成本 */
     private BigDecimal profit;
@@ -135,5 +137,7 @@ public class OrderCostVO {
         private String currencyCode;
         private BigDecimal amount;
         private BigDecimal amountCny;
+        /** 其中抵了部分取消的人民币 */
+        private BigDecimal offsetCny;
     }
 }

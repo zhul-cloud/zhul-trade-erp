@@ -41,7 +41,7 @@ import {
   type RefundRequestItem,
   refundApi,
 } from './service';
-import { showRefundItems } from './showItems';
+import { isModelLine, showRefundItems } from './showItems';
 
 /** 退款单详情（change finance-cash-docs）：生效后只改备注与附件，录错作废重开 */
 const RefundDetail: React.FC = () => {
@@ -82,7 +82,7 @@ const RefundDetail: React.FC = () => {
 
   // 只有一行后端占位行（仅退款、余额提现）时，那一行就是退款原因和金额，和基本信息重复：不显示明细卡；手填分项照常显示（UI-139 C14）
   const items = f.items ?? [];
-  const hasModels = items.some((x) => x.lineType === 1);
+  const hasModels = items.some(isModelLine);
   const showItems = showRefundItems(items, f.reasonName);
   const columns: TableColumnsType<RefundRequestItem> = [
     {
@@ -96,7 +96,7 @@ const RefundDetail: React.FC = () => {
       dataIndex: 'itemName',
       width: 220,
       render: (v: string, x) =>
-        x.lineType === 1 ? <DocModelCell model={v} brand={x.brand} /> : v,
+        isModelLine(x) ? <DocModelCell model={v} brand={x.brand} /> : v,
     }),
     ...(hasModels
       ? [
@@ -133,6 +133,11 @@ const RefundDetail: React.FC = () => {
           { label: '退款日期', value: f.refundDate },
           { label: '原因', value: f.reasonName },
           { label: '去向', value: f.methodName },
+          {
+            label: '抵部分取消',
+            value: formatAmount(f.cancelOffsetAmount ?? 0, cur),
+            hidden: !Number(f.cancelOffsetAmount ?? 0),
+          },
           {
             label: '退款账户',
             value: f.bankAccountLabel,

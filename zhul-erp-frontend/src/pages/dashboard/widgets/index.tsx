@@ -136,7 +136,7 @@ export const WIDGETS: Record<string, React.FC> = {
     key: 'cash',
     title: '资金',
     period: '截至今天',
-    help: '应收未收与应收管理同口径\n应付的「累计已逾期」含往月到期没付的，不是本月到期的一部分',
+    help: '应收未收与应收管理同口径\n应付未付是全部没付清的应付，含没到期的，供应商欠我们的不抵减\n应付的「累计已逾期」含往月到期没付的，不是本月到期的一部分',
     group: {},
   }),
   'sales-funnel': blockWidget({
