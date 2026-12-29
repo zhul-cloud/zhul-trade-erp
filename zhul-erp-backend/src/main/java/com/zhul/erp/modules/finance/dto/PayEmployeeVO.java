@@ -49,6 +49,8 @@ public class PayEmployeeVO {
         private BigDecimal fullAttendance;
         /** 每月工资（不含绩效）：固定总额，或按职级各项之和 */
         private BigDecimal monthlyWage;
+        /** 按人调整的月业绩目标；为空取职级 */
+        private BigDecimal monthlyTarget;
         private Boolean commissionEnabled;
         private String startMonth;
         private String endMonth;

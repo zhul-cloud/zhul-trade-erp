@@ -47,6 +47,9 @@ public class PayPositionDO {
     /** 全勤奖按人调整（人民币）；NULL 表示取职级标准 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal fullAttendance;
+    /** 月业绩目标按人调整（人民币）；NULL 表示取职级 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private BigDecimal monthlyTarget;
     /** 参与提成（0-否、1-是） */
     private Integer commissionEnabled;
     /** 开始月份（如 2026-12） */

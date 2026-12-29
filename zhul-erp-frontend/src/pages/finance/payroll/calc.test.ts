@@ -2,6 +2,7 @@ import {
   calcLine,
   commissionOf,
   percent,
+  performanceOf,
   quarterName,
   quarterOfMonth,
   rateOf,
@@ -86,4 +87,14 @@ it('显示写法', () => {
   expect(tierName(0, 200000)).toBe('20 万以下');
   expect(tierName(200000, 500000)).toBe('20 万（含）至 50 万');
   expect(tierName(500000)).toBe('50 万（含）以上');
+});
+
+describe('绩效依据', () => {
+  it('刚好到达标线不差钱，差一分就显示一分；没有目标或业绩没有依据', () => {
+    expect(performanceOf(90000, 120000, 0.75)).toEqual({ ratio: 0.75, gap: 0 });
+    expect(performanceOf(89999.99, 120000, 0.75)?.gap).toBe(0.01);
+    expect(performanceOf(-100, 100, 0.75)?.gap).toBe(175);
+    expect(performanceOf(100, undefined, 0.75)).toBeUndefined();
+    expect(performanceOf(undefined, 100, 0.75)).toBeUndefined();
+  });
 });

@@ -12,6 +12,7 @@ import React from 'react';
 /** openspec payroll：工资表详情的按钮跟状态、权限走，发放只算选中的人 */
 const mockCalls: { url: string; method?: string; data?: unknown }[] = [];
 let mockSheet: Record<string, unknown>;
+let mockCommission: Record<string, unknown>;
 const mockAccess: Record<string, boolean> = {};
 
 jest.mock('@umijs/max', () => ({
@@ -43,6 +44,8 @@ jest.mock('@umijs/max', () => ({
           changes: [],
         },
       });
+    if (url.endsWith('/commission'))
+      return Promise.resolve({ data: mockCommission });
     if (url.includes('/payroll/sheets/'))
       return Promise.resolve({ data: mockSheet });
     return Promise.resolve({ data: [] });
@@ -126,16 +129,125 @@ describe('工资表详情', () => {
     expect(button(/^修改/)).toBeNull();
   });
 
-  it('重新计算只更新季度提成，不是季度末的月份不出现', async () => {
+  it('草稿每个月都能重新计算（绩效按当月业绩判断）', async () => {
     mockAccess['finance:payroll:edit'] = true;
     mockSheet = base(1, [line(1, '张三', 3000)]);
     await show();
     expect(button(/改应到天数/)).toBeTruthy();
-    expect(button(/重新计算/)).toBeNull();
-    cleanup();
-    mockSheet = { ...base(1, [line(1, '张三', 3000)]), quarterEnd: true };
-    await show();
     expect(button(/重新计算/)).toBeTruthy();
+    cleanup();
+    mockSheet = base(2, [line(1, '张三', 3000)]);
+    await show();
+    expect(button(/重新计算/)).toBeNull();
+  });
+
+  const missed = {
+    performanceCap: 800,
+    performance: 0,
+    monthSales: 88000,
+    monthTarget: 120000,
+    performanceLine: 0.75,
+    performanceSys: 0,
+    performanceManual: 0,
+  };
+
+  it('绩效未达标：列表标明，修改里有依据，打开开关按手工保存、恢复后跟随系统', async () => {
+    mockAccess['finance:payroll:edit'] = true;
+    mockSheet = base(1, [line(1, '张三', 3000, missed)]);
+    await show();
+    expect(screen.getByText('绩效未达标')).toBeTruthy();
+    fireEvent.click(button(/^修改/) as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('88,000.00 ÷ 目标 120,000.00 = 73.3%');
+    expect(dialog.textContent).toContain('还差 2,000.00');
+    const save = async () => {
+      const n = mockCalls.length;
+      fireEvent.click(within(dialog).getByRole('button', { name: /保\s*存/ }));
+      await waitFor(() =>
+        expect(mockCalls.slice(n).some((c) => c.method === 'PUT')).toBe(true),
+      );
+      return mockCalls.slice(n).find((c) => c.method === 'PUT')?.data as Record<
+        string,
+        unknown
+      >;
+    };
+    fireEvent.click(within(dialog).getByRole('switch', { name: '绩效达标' }));
+    expect(dialog.textContent).toContain('已手工修改');
+    fireEvent.click(within(dialog).getByText('恢复系统判断'));
+    expect(dialog.textContent).not.toContain('已手工修改');
+    fireEvent.click(within(dialog).getByRole('switch', { name: '绩效达标' }));
+    expect((await save()).performance).toBe(800);
+  });
+
+  it('点提成看详情：算式、三个月、订单、手工调整差额', async () => {
+    mockSheet = {
+      ...base(1, [
+        line(1, '张三', 3000, {
+          commissionEnabled: 1,
+          sysSales: 300000,
+          orderCount: 1,
+          commission: 1860,
+        }),
+      ]),
+      payMonth: '2026-12',
+      quarterEnd: true,
+    };
+    const month = (m: string, sales: number, commission: number) => ({
+      month: m,
+      sales,
+      commission,
+      orders:
+        m === '2026-12'
+          ? [
+              {
+                soId: 7,
+                soNo: 'SO7',
+                salesDate: '2026-12-02',
+                revenue: sales,
+                refund: 0,
+                amount: sales,
+                settled: false,
+              },
+            ]
+          : [],
+    });
+    mockCommission = {
+      employeeName: '张三',
+      employmentType: 1,
+      salesFrom: 200000,
+      salesTo: 500000,
+      tierRate: 0.01,
+      marginThreshold: 0.15,
+      cut: 0.004,
+      sysSales: 300000,
+      sysMargin: 0.09,
+      sysRate: 0.006,
+      sales: 310000,
+      margin: 0.09,
+      rate: 0.006,
+      ruleRate: 0.006,
+      note: '补一单',
+      commission: 1860,
+      months: [
+        month('2026-10', 90000, 540),
+        month('2026-11', 102000, 612),
+        month('2026-12', 108000, 648),
+      ],
+      adjustSales: 10000,
+      adjustCommission: 60,
+      live: false,
+    };
+    await show();
+    fireEvent.click(button(/查看 张三 的提成详情/) as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('手工调整');
+    expect(within(dialog).getByText('SO7').getAttribute('href')).toBe(
+      '/sales/orders/7',
+    );
+    expect(within(dialog).getByText('未结算')).toBeTruthy();
+    expect(within(dialog).getByText('补一单')).toBeTruthy();
+    expect(dialog.textContent).toContain('低于 15%');
+    expect(dialog.textContent).not.toContain('按现在的订单显示');
   });
 
   it('有手工工资费用时拦下，不能结薪', async () => {

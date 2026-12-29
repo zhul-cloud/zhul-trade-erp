@@ -1,6 +1,7 @@
 package com.zhul.erp.modules.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
@@ -8,6 +9,7 @@ import com.zhul.erp.common.result.StatusCounts;
 import com.zhul.erp.modules.attachment.service.AttachmentService;
 import com.zhul.erp.modules.finance.constants.FinanceConstants;
 import com.zhul.erp.modules.finance.dto.ExpenseVO;
+import com.zhul.erp.modules.finance.dto.PayCommissionDetailVO;
 import com.zhul.erp.modules.finance.dto.PayCommissionOrderVO;
 import com.zhul.erp.modules.finance.dto.PayPayrollRequest;
 import com.zhul.erp.modules.finance.dto.PaySheetCheckVO;
@@ -25,6 +27,7 @@ import com.zhul.erp.modules.finance.entity.PayGradeDO;
 import com.zhul.erp.modules.finance.entity.PayPositionDO;
 import com.zhul.erp.modules.finance.entity.PaySheetDO;
 import com.zhul.erp.modules.finance.entity.PaySheetLineDO;
+import com.zhul.erp.modules.finance.entity.PaySheetOrderDO;
 import com.zhul.erp.modules.finance.entity.PaymentDO;
 import com.zhul.erp.modules.finance.repository.ExpenseMapper;
 import com.zhul.erp.modules.finance.repository.PartTimeSettlementMapper;
@@ -33,6 +36,7 @@ import com.zhul.erp.modules.finance.repository.PayEmployeeMapper;
 import com.zhul.erp.modules.finance.repository.PayPositionMapper;
 import com.zhul.erp.modules.finance.repository.PaySheetLineMapper;
 import com.zhul.erp.modules.finance.repository.PaySheetMapper;
+import com.zhul.erp.modules.finance.repository.PaySheetOrderMapper;
 import com.zhul.erp.modules.finance.repository.PaymentMapper;
 import com.zhul.erp.modules.finance.support.CommissionCalc;
 import com.zhul.erp.modules.finance.support.PayrollCalc;
@@ -92,6 +96,7 @@ public class PaySheetService {
 
     private final PaySheetMapper sheetMapper;
     private final PaySheetLineMapper lineMapper;
+    private final PaySheetOrderMapper orderMapper;
     private final PayEmployeeMapper employeeMapper;
     private final PayPositionMapper positionMapper;
     private final PayCommissionRuleMapper ruleMapper;
@@ -232,16 +237,82 @@ public class PaySheetService {
         return s;
     }
 
-    /** 某一行计提成的订单明细 */
-    public List<PayCommissionOrderVO> commissionOrders(Long id, Long lineId) {
+    /** 某一行的提成详情：读取计算时保存的订单，不随订单变化 */
+    public PayCommissionDetailVO commissionDetail(Long id, Long lineId) {
         PaySheetDO s = require(id);
         PaySheetLineDO l = lineOf(links.lines(id), lineId);
-        YearMonth month = YearMonth.parse(s.getPayMonth());
-        PayEmployeeDO e = employeeMapper.selectById(l.getEmployeeId());
-        if (!PayrollCommissionService.quarterEnd(month) || l.getCommissionEnabled() != 1 || e.getUserId() == null) {
-            return List.of();
+        if (l.getSysSales() == null) {
+            throw new BizException("这一行没有季度提成");
         }
-        return commissions.orders(e.getUserId(), s.getBusinessUnitId(), month);
+        YearMonth month = YearMonth.parse(s.getPayMonth());
+        List<PayCommissionOrderVO> orders = savedOrders(lineId);
+        // 上线前算好的没有保存明细：有订单却没有留底，按现在的订单显示
+        boolean live = orders.isEmpty() && l.getOrderCount() > 0;
+        if (live) {
+            Long userId = employeeMapper.selectById(l.getEmployeeId()).getUserId();
+            orders = userId == null ? List.of() : commissions.quarterOrders(userId, s.getBusinessUnitId(), month);
+        }
+        CommissionCalc.Rule rule = ruleOf(l);
+        CommissionCalc.Tier tier = CommissionCalc.tierOf(l.getSales(), rule);
+        CommissionCalc.Out out = CommissionCalc.of(l.getSales(), l.getMargin(), l.getEmploymentType() == PART_TIME, rule);
+        PayCommissionDetailVO v = new PayCommissionDetailVO();
+        BeanUtils.copyProperties(l, v);
+        v.setSalesFrom(tier.from());
+        v.setSalesTo(tier.to());
+        v.setTierRate(out.tierRate());
+        v.setCut(out.cut());
+        v.setRuleRate(out.rate());
+        v.setMarginThreshold(rule.threshold());
+        v.setSysMargin(s.getCompanyMargin());
+        v.setNote(l.getCommissionNote());
+        v.setLive(live);
+        List<PayCommissionDetailVO.Month> months = new ArrayList<>(3);
+        for (int i = 2; i >= 0; i--) {
+            YearMonth m = month.minusMonths(i);
+            PayCommissionDetailVO.Month x = new PayCommissionDetailVO.Month();
+            x.setMonth(m.toString());
+            x.setOrders(orders.stream().filter(o -> YearMonth.from(o.getSalesDate()).equals(m)).toList());
+            x.setSales(PayrollCommissionService.sum(x.getOrders()));
+            months.add(x);
+        }
+        List<BigDecimal> split = CommissionCalc.split(months.stream().map(PayCommissionDetailVO.Month::getSales).toList(),
+                l.getSales(), l.getRate(), l.getCommission());
+        for (int i = 0; i < months.size(); i++) {
+            months.get(i).setCommission(split.get(i));
+        }
+        v.setMonths(months);
+        BigDecimal salesGap = l.getSales().subtract(PayrollCommissionService.sum(orders));
+        if (salesGap.signum() != 0) {
+            v.setAdjustSales(salesGap);
+            v.setAdjustCommission(l.getCommission().subtract(split.stream().reduce(BigDecimal.ZERO, BigDecimal::add)));
+        }
+        return v;
+    }
+
+    private List<PayCommissionOrderVO> savedOrders(Long lineId) {
+        return orderMapper.selectList(new LambdaQueryWrapper<PaySheetOrderDO>().eq(PaySheetOrderDO::getLineId, lineId)
+                .isNull(PaySheetOrderDO::getDeletedAt).orderByAsc(PaySheetOrderDO::getSalesDate).orderByAsc(PaySheetOrderDO::getSoId))
+                .stream().map(o -> {
+                    PayCommissionOrderVO v = new PayCommissionOrderVO();
+                    BeanUtils.copyProperties(o, v, "settled");
+                    v.setSettled(o.getSettled() == 1);
+                    return v;
+                }).toList();
+    }
+
+    /** 保存计入提成的订单，替换上一次的 */
+    private void saveOrders(PaySheetLineDO l, List<PayCommissionOrderVO> orders) {
+        orderMapper.update(null, new LambdaUpdateWrapper<PaySheetOrderDO>().eq(PaySheetOrderDO::getLineId, l.getId())
+                .isNull(PaySheetOrderDO::getDeletedAt).set(PaySheetOrderDO::getDeletedAt, LocalDateTime.now())
+                .set(PaySheetOrderDO::getUpdateTime, LocalDateTime.now()));
+        for (PayCommissionOrderVO o : orders) {
+            PaySheetOrderDO d = new PaySheetOrderDO();
+            BeanUtils.copyProperties(o, d, "settled");
+            d.setTenantId(l.getTenantId());
+            d.setLineId(l.getId());
+            d.setSettled(Boolean.TRUE.equals(o.getSettled()) ? 1 : 0);
+            orderMapper.insert(d);
+        }
     }
 
     // ---------------------------------------------------------------- 新建与修改
@@ -279,14 +350,11 @@ public class PaySheetService {
         } catch (DuplicateKeyException e) {
             throw new BizException(exists().getMessage(), e);
         }
-        Map<Long, BigDecimal> performance = last == null ? Map.of() : links.lines(last.getId()).stream()
-                .collect(Collectors.toMap(PaySheetLineDO::getPositionId, PaySheetLineDO::getPerformance, (a, b) -> a));
         Map<Long, PayGradeDO> grades = setup.gradeMap();
         Map<Long, PayEmployeeDO> people = employeeMapper.selectBatchIds(positions.stream().map(PayPositionDO::getEmployeeId).distinct().toList())
                 .stream().collect(Collectors.toMap(PayEmployeeDO::getId, Function.identity()));
         for (PayPositionDO p : positions) {
-            PaySheetLineDO l = newLine(s, p, people.get(p.getEmployeeId()), grades.get(p.getGradeId()),
-                    performance.getOrDefault(p.getId(), BigDecimal.ZERO));
+            PaySheetLineDO l = newLine(s, p, people.get(p.getEmployeeId()), grades.get(p.getGradeId()));
             calc(l);
             lineMapper.insert(l);
         }
@@ -334,7 +402,7 @@ public class PaySheetService {
         return BigDecimal.valueOf(n);
     }
 
-    private static PaySheetLineDO newLine(PaySheetDO s, PayPositionDO p, PayEmployeeDO e, PayGradeDO g, BigDecimal performance) {
+    private static PaySheetLineDO newLine(PaySheetDO s, PayPositionDO p, PayEmployeeDO e, PayGradeDO g) {
         boolean fixed = p.getPayMode() == PayrollSetupService.FIXED;
         PaySheetLineDO l = new PaySheetLineDO();
         l.setTenantId(s.getTenantId());
@@ -353,7 +421,8 @@ public class PaySheetService {
         l.setSeniorityAllowance(fixed ? BigDecimal.ZERO : PayrollSetupService.or(p.getSeniorityAllowance(), g.getSeniorityAllowance()));
         l.setSecrecyWage(fixed ? BigDecimal.ZERO : PayrollSetupService.or(p.getSecrecyWage(), g.getSecrecyWage()));
         l.setFullAttendance(fixed ? BigDecimal.ZERO : PayrollSetupService.or(p.getFullAttendance(), g.getFullAttendance()));
-        l.setPerformance(fixed ? BigDecimal.ZERO : performance);
+        l.setPerformance(BigDecimal.ZERO);
+        l.setPerformanceManual(0);
         l.setPerformanceCap(fixed ? BigDecimal.ZERO : g.getPerformanceCap());
         l.setCommissionEnabled(p.getCommissionEnabled());
         l.setOrderCount(0);
@@ -405,7 +474,9 @@ public class PaySheetService {
             l.setSeniorityAllowance(PayrollCalc.money(req.getSeniorityAllowance()));
             l.setSecrecyWage(PayrollCalc.money(req.getSecrecyWage()));
             l.setFullAttendance(PayrollCalc.money(req.getFullAttendance()));
-            l.setPerformance(PayrollCalc.money(req.getPerformance()));
+            BigDecimal auto = sysPerformance(l);
+            l.setPerformance(req.getPerformance() == null ? auto : PayrollCalc.money(req.getPerformance()));
+            l.setPerformanceManual(l.getPerformance().compareTo(auto) == 0 ? 0 : 1);
         }
         l.setOtherPay(PayrollCalc.money(req.getOtherPay()));
         l.setOtherPayNote(note(req.getOtherPayNote(), l.getOtherPay().signum() != 0, "请写明其他应发的原因"));
@@ -428,6 +499,11 @@ public class PaySheetService {
         refreshTotals(s, lines);
         docLogs.add(DocumentType.GZ, id, "修改", l.getEmployeeName());
         return detail(id);
+    }
+
+    /** 按系统判断应发的绩效奖金：达标发满上限，不达标为 0；还没判断过按达标 */
+    private static BigDecimal sysPerformance(PaySheetLineDO l) {
+        return Objects.equals(l.getPerformanceSys(), 0) ? PayrollCalc.money(null) : l.getPerformanceCap();
     }
 
     private static boolean overridden(SavePaySheetLineRequest r) {
@@ -481,12 +557,13 @@ public class PaySheetService {
         return detail(id);
     }
 
-    /** 重新取提成依据并重算；手工改过的销售额、利润点、比例保留，只更新系统值 */
+    /** 重新判断绩效、取提成依据并重算；手工改过的绩效、销售额、利润点、比例保留，只更新系统值 */
     private void recalculate(PaySheetDO s) {
         List<PaySheetLineDO> lines = links.lines(s.getId());
-        // 先写合计：本表的应发要计入公司利润点
-        refreshTotals(s, lines);
         YearMonth month = YearMonth.parse(s.getPayMonth());
+        judgePerformance(s, lines, month);
+        // 先写合计：本表的应发（含绩效）要计入公司利润点
+        refreshTotals(s, lines);
         if (PayrollCommissionService.quarterEnd(month) && lines.stream().anyMatch(l -> l.getCommissionEnabled() == 1)) {
             PayCommissionRuleDO ruleRow = setup.ruleOf(PayrollCommissionService.quarter(month));
             CommissionCalc.Rule rule = setup.calcRule(ruleRow);
@@ -502,13 +579,14 @@ public class PaySheetService {
                 BigDecimal sales = first || l.getSales().compareTo(l.getSysSales()) == 0 ? null : l.getSales();
                 BigDecimal ownMargin = first || oldMargin == null || l.getMargin().compareTo(oldMargin) == 0 ? null : l.getMargin();
                 BigDecimal rate = first || l.getRate().compareTo(rate(l.getSales(), l.getMargin(), l, ruleOf(l))) == 0 ? null : l.getRate();
-                List<PayCommissionOrderVO> orders = commissions.orders(userId, s.getBusinessUnitId(), month);
+                List<PayCommissionOrderVO> orders = commissions.quarterOrders(userId, s.getBusinessUnitId(), month);
                 List<PayCommissionOrderVO> open = orders.stream().filter(o -> !o.getSettled()).toList();
                 l.setCommissionRuleId(ruleRow.getId());
-                l.setSysSales(sum(orders));
+                l.setSysSales(PayrollCommissionService.sum(orders));
                 l.setOrderCount(orders.size());
                 l.setUnsettledCount(open.size());
-                l.setUnsettledAmount(sum(open));
+                l.setUnsettledAmount(PayrollCommissionService.sum(open));
+                saveOrders(l, orders);
                 applyCommission(l, margin, sales, ownMargin, rate, rule);
                 calc(l);
                 lineMapper.updateById(l);
@@ -516,6 +594,35 @@ public class PaySheetService {
             s.setCompanyMargin(margin);
         }
         refreshTotals(s, lines);
+    }
+
+    /** 绩效达标：当月业绩 ÷ 月业绩目标 ≥ 达标线（spec finance/payroll「绩效达标」）；固定总额和没有绩效上限的不判断 */
+    private void judgePerformance(PaySheetDO s, List<PaySheetLineDO> lines, YearMonth month) {
+        List<PaySheetLineDO> rows = lines.stream().filter(PaySheetService::hasPerformance).toList();
+        if (rows.isEmpty()) {
+            return;
+        }
+        BigDecimal standard = setup.performanceLine();
+        Map<Long, PayEmployeeDO> people = employees(rows);
+        Map<Long, PayGradeDO> grades = setup.gradeMap();
+        Map<Long, PayPositionDO> positions = positionMapper.selectBatchIds(rows.stream().map(PaySheetLineDO::getPositionId).toList())
+                .stream().collect(Collectors.toMap(PayPositionDO::getId, Function.identity()));
+        for (PaySheetLineDO l : rows) {
+            PayPositionDO p = positions.get(l.getPositionId());
+            l.setMonthSales(commissions.monthSales(people.get(l.getEmployeeId()).getUserId(), s.getBusinessUnitId(), month));
+            l.setMonthTarget(PayrollSetupService.or(p.getMonthlyTarget(), grades.get(p.getGradeId()).getMonthlyTarget()));
+            l.setPerformanceLine(standard);
+            l.setPerformanceSys(PayrollCalc.performanceMet(l.getMonthSales(), l.getMonthTarget(), standard) ? 1 : 0);
+            if (l.getPerformanceManual() != 1) {
+                l.setPerformance(sysPerformance(l));
+            }
+            calc(l);
+            lineMapper.updateById(l);
+        }
+    }
+
+    private static boolean hasPerformance(PaySheetLineDO l) {
+        return l.getPayMode() == PayrollSetupService.BY_GRADE && l.getPerformanceCap().signum() > 0;
     }
 
     /** 采用的值：为空取系统值；比例为空按采用的销售额和利润点套规则 */
@@ -535,10 +642,6 @@ public class PaySheetService {
     /** 这一行采用的规则版本（可能已被新版本替换，仍按当时的） */
     private CommissionCalc.Rule ruleOf(PaySheetLineDO l) {
         return setup.calcRule(ruleMapper.selectById(l.getCommissionRuleId()));
-    }
-
-    private static BigDecimal sum(List<PayCommissionOrderVO> orders) {
-        return PayrollCalc.money(orders.stream().map(PayCommissionOrderVO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     private void refreshTotals(PaySheetDO s, List<PaySheetLineDO> lines) {
@@ -600,7 +703,11 @@ public class PaySheetService {
             blockers.add(s.getPayMonth() + " 已有手工登记的人员工资，请先作废，避免重复计入成本");
         }
         List<String> notices = new ArrayList<>();
+        Map<Long, PayEmployeeDO> people = employees(lines);
         for (PaySheetLineDO l : lines) {
+            if (s.getStatus() == PayrollLinks.DRAFT && salesChanged(s, l, people.get(l.getEmployeeId()).getUserId(), month)) {
+                notices.add(l.getEmployeeName() + " 的业绩有变化，建议先重新计算");
+            }
             if (l.getUnsettledCount() > 0) {
                 notices.add(l.getEmployeeName() + " 的提成含 " + l.getUnsettledCount() + " 张未结算订单，结薪后不再重算");
             }
@@ -617,6 +724,16 @@ public class PaySheetService {
         vo.setComparable(last != null);
         vo.setChanges(last == null ? List.of() : changes(lines, links.lines(last.getId())));
         return vo;
+    }
+
+    /** 上次计算之后，当月业绩或季度销售额变了 */
+    private boolean salesChanged(PaySheetDO s, PaySheetLineDO l, Long userId, YearMonth month) {
+        if (userId == null) {
+            return false;
+        }
+        return l.getMonthSales() != null && l.getMonthSales().compareTo(commissions.monthSales(userId, s.getBusinessUnitId(), month)) != 0
+                || l.getSysSales() != null && l.getSysSales().compareTo(PayrollCommissionService.sum(
+                commissions.quarterOrders(userId, s.getBusinessUnitId(), month))) != 0;
     }
 
     private static List<PaySheetCheckVO.Change> changes(List<PaySheetLineDO> now, List<PaySheetLineDO> before) {

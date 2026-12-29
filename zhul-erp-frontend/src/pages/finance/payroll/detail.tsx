@@ -11,6 +11,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import {
   DocColumns,
   DocLogCard,
@@ -40,6 +41,7 @@ import {
 import { useAppTheme } from '@/theme/AppTheme';
 import { formatAmount, formatDateTime } from '@/utils/format';
 import { tableScrollX } from '@/utils/tableScroll';
+import { CommissionLink, CommissionModal } from './CommissionModal';
 import { LineModal } from './LineModal';
 import { DueDaysModal, ExportModal, PayModal, SettleModal } from './modals';
 import {
@@ -69,6 +71,7 @@ const PaySheetDetail: React.FC = () => {
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<Dialog>();
   const [editing, setEditing] = useState<PayLine>();
+  const [commission, setCommission] = useState<PayLine>();
   const [picked, setPicked] = useState<number[]>([]);
   /** 工资条要导出的人 */
   const [slips, setSlips] = useState<number[]>();
@@ -117,7 +120,7 @@ const PaySheetDetail: React.FC = () => {
   const recalculate = async () => {
     setRecalculating(true);
     try {
-      done(await payrollApi.recalculate(s.id), '已按最新的订单和成本重新计算');
+      done(await payrollApi.recalculate(s.id), '已按最新的数据重新计算');
     } catch (e) {
       message.error(readBizError(e).message);
     } finally {
@@ -190,7 +193,16 @@ const PaySheetDetail: React.FC = () => {
       dataIndex: 'wage',
       width: 110,
       align: 'right',
-      render: (v: number) => amount(v),
+      render: (v: number, l) => (
+        <div>
+          {amount(v)}
+          {l.performanceSys != null && Number(l.performance) === 0 && (
+            <div>
+              <CellAlert>绩效未达标</CellAlert>
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: '提成 CNY',
@@ -202,10 +214,10 @@ const PaySheetDetail: React.FC = () => {
           <span style={{ color: palette.mute }}>—</span>
         ) : (
           <div>
-            {amount(l.commission)}
+            <CommissionLink line={l} onClick={() => setCommission(l)} />
             {l.unsettledCount > 0 && (
-              <div style={{ fontSize: 12, color: palette.orange }}>
-                含 {l.unsettledCount} 单未结算
+              <div>
+                <CellAlert>含 {l.unsettledCount} 单未结算</CellAlert>
               </div>
             )}
           </div>
@@ -253,7 +265,20 @@ const PaySheetDetail: React.FC = () => {
   ];
   const paidColumns: TableColumnsType<PayLine> = [
     person,
-    gross,
+    {
+      ...gross,
+      width: 130,
+      render: (v: number, l) => (
+        <div>
+          {amount(v)}
+          {l.sysSales != null && (
+            <div style={{ fontSize: 12, color: palette.mute }}>
+              提成 <CommissionLink line={l} onClick={() => setCommission(l)} />
+            </div>
+          )}
+        </div>
+      ),
+    },
     deduct,
     net,
     {
@@ -461,16 +486,14 @@ const PaySheetDetail: React.FC = () => {
                 >
                   改应到天数
                 </Button>
-                {s.quarterEnd && (
-                  <Button
-                    size="small"
-                    icon={<RefreshCw size={14} />}
-                    loading={recalculating}
-                    onClick={recalculate}
-                  >
-                    重新计算
-                  </Button>
-                )}
+                <Button
+                  size="small"
+                  icon={<RefreshCw size={14} />}
+                  loading={recalculating}
+                  onClick={recalculate}
+                >
+                  重新计算
+                </Button>
               </span>
             ) : chosen.length > 0 ? (
               <span
@@ -604,6 +627,11 @@ const PaySheetDetail: React.FC = () => {
           setS(next);
           setEditing(undefined);
         }}
+      />
+      <CommissionModal
+        sheet={s}
+        line={commission}
+        onClose={() => setCommission(undefined)}
       />
       <DueDaysModal
         open={dialog === 'dueDays'}

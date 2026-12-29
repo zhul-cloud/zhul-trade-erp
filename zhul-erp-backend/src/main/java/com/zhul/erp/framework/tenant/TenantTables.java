@@ -58,6 +58,8 @@ public final class TenantTables {
             Map.entry("pay_position", Policy.PRIVATE),
             Map.entry("pay_sheet", Policy.PRIVATE),
             Map.entry("pay_sheet_line", Policy.PRIVATE),
+            Map.entry("pay_sheet_order", Policy.PRIVATE),
+            Map.entry("pay_setting", Policy.PRIVATE),
             Map.entry("fin_payable", Policy.PRIVATE),
             Map.entry("fin_payable_installment", Policy.PRIVATE),
             Map.entry("fin_payment", Policy.PRIVATE),

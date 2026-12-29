@@ -172,15 +172,15 @@ class PaySheetContractTest extends PayrollContractSupport {
         b.put("actualDays", "23");
         fails(save(id, line(s, "张三"), b));
 
-        // 改职级标准不影响已建的；下个月带出绩效与应到天数，离职的不再带出
+        // 改职级标准不影响已建的；下个月带出应到天数、不照抄绩效，离职的不再带出
         jdbc.update("update pay_grade set secrecy_wage = 500 where id = ?", g);
         jdbc.update("update pay_employee set leave_date = ? where id = ?", LAST.atEndOfMonth().toString(), li);
         money("5000", line(detail(id), "张三").path("wage"));
         s = ok(create(unitA, LAST.plusMonths(1)));
         assertEquals(1, s.path("headcount").asInt());
         money("22", s.path("dueDays"));
-        money("5100", line(s, "张三").path("wage"));
-        money("800", line(s, "张三").path("performance"));
+        money("4300", line(s, "张三").path("wage"));
+        money("0", line(s, "张三").path("performance"));
 
         // 作废后可以重新新建；作废的不能再改
         ok(act(id, "void", Map.of("reason", "重做")));
@@ -246,9 +246,21 @@ class PaySheetContractTest extends PayrollContractSupport {
         assertTrue(s.path("quarterEnd").asBoolean());
         money(revenue.toPlainString(), l.path("sysSales"));
         assertEquals(1, l.path("orderCount").asInt());
-        JsonNode orders = ok(call(get(SHEETS + "/" + id + "/lines/" + l.path("id").asLong() + "/orders"), admin));
-        money(revenue.toPlainString(), orders.get(0).path("amount"));
-        assertEquals(orders.get(0).path("settled").asBoolean() ? 0 : 1, l.path("unsettledCount").asInt());
+        JsonNode c = commission(id, l);
+        assertEquals(3, c.path("months").size());
+        JsonNode month = c.path("months").get(2);
+        assertEquals(QUARTER_END.toString(), month.path("month").asText());
+        JsonNode first = month.path("orders").get(0);
+        money(revenue.toPlainString(), first.path("amount"));
+        assertEquals(first.path("settled").asBoolean() ? 0 : 1, l.path("unsettledCount").asInt());
+        money(revenue.toPlainString(), month.path("sales"));
+        money(l.path("commission").asText(), month.path("commission"));
+        money("0", c.path("months").get(0).path("commission"));
+        money("0.004", c.path("cut"));
+        money("0.006", c.path("ruleRate"));
+        assertFalse(c.path("live").asBoolean());
+        assertFalse(c.hasNonNull("adjustSales"));
+        assertTrue(fails(call(get(SHEETS + "/" + id + "/lines/" + l.path("id").asLong() + "/commission"), partnerOfB())).contains("无权查看"));
 
         // 公司利润点 = 经营统计本季度净额，再减去没结薪工资表的应发（不含提成）
         JsonNode rows = ok(call(get("/api/v1/finance/operating-report").param("year", String.valueOf(QUARTER_END.getYear())), admin)).path("rows");
@@ -277,8 +289,27 @@ class PaySheetContractTest extends PayrollContractSupport {
         s = ok(save(id, l, b));
         money("0.01", line(s, "张三").path("rate"));
         money("0.006", line(s, "张三").path("sysRate"));
+        c = commission(id, l);
+        money("0.01", c.path("rate"));
+        money("0.006", c.path("sysRate"));
+        assertEquals("按约定比例", c.path("note").asText());
+        // 手工改销售额：与订单的差额单列，各层相加仍等于提成
+        b.put("sales", revenue.add(new BigDecimal("100")));
+        s = ok(save(id, l, b));
+        c = commission(id, l);
+        money("100", c.path("adjustSales"));
+        money(line(s, "张三").path("commission").asText(), new com.fasterxml.jackson.databind.node.DecimalNode(
+                c.path("adjustCommission").decimalValue().add(c.path("months").get(2).path("commission").decimalValue())));
+        b.remove("sales");
+        ok(save(id, l, b));
+
+        // 订单换了业务员：明细仍是计算时的，结薪前提示重新计算
         jdbc.update("update sales_order set owner_id = ? where id = ?", 1L, so);
+        assertEquals(1, commission(id, l).path("months").get(2).path("orders").size());
+        assertTrue(ok(call(get(SHEETS + "/" + id + "/settle-check"), admin)).path("notices").toString().contains("张三 的业绩有变化，建议先重新计算"));
         s = ok(act(id, "recalculate", Map.of()));
+        assertEquals(0, commission(id, l).path("months").get(2).path("orders").size());
+        assertFalse(ok(call(get(SHEETS + "/" + id + "/settle-check"), admin)).path("notices").toString().contains("业绩有变化"));
         money("0", line(s, "张三").path("sysSales"));
         money("0.01", line(s, "张三").path("rate"));
         money("0", line(s, "张三").path("commission"));
@@ -292,6 +323,89 @@ class PaySheetContractTest extends PayrollContractSupport {
         assertFalse(other.path("quarterEnd").asBoolean());
         money("0", other.path("commissionTotal"));
         assertFalse(line(other, "张三").hasNonNull("sysSales"));
+        assertEquals("这一行没有季度提成", fails(call(get(SHEETS + "/" + other.path("id").asLong() + "/lines/"
+                + line(other, "张三").path("id").asLong() + "/commission"), admin)));
+    }
+
+    private JsonNode commission(long sheet, JsonNode l) throws Exception {
+        return ok(call(get(SHEETS + "/" + sheet + "/lines/" + l.path("id").asLong() + "/commission"), admin));
+    }
+
+    /** 上线前算好的工资表没有订单留底：按现在的订单显示并标明 */
+    @Test
+    void commissionDetailWithoutSavedOrders() throws Exception {
+        order();
+        seller(unitA, gradeId("P1"));
+        ok(saveRule("2025Q1", tier("0", null, "0.01")));
+        JsonNode s = ok(create(unitA, QUARTER_END));
+        jdbc.update("delete from pay_sheet_order where tenant_id = 0");
+        JsonNode c = commission(s.path("id").asLong(), line(s, "张三"));
+        assertTrue(c.path("live").asBoolean());
+        assertEquals(1, c.path("months").get(2).path("orders").size());
+    }
+
+    // ---------------------------------------------------------------- 绩效
+
+    @Test
+    void performanceByMonthSales() throws Exception {
+        long so = order();
+        BigDecimal revenue = ok(call(get(SO + "/" + so), admin)).path("cost").path("revenue").decimalValue();
+        Map<String, Object> grade = grade("P1", "3000", "600", "400", "200", "300");
+        long g = ok(call(json(post(PAY + "/grades"), write(grade)), admin)).path("id").asLong();
+        seller(unitA, g);
+        hire("李四", unitA, g, 1, "0");
+        hire("王五", unitA, g, 2, "2000");
+        ok(saveRule("2025Q1", tier("0", null, "0")));
+
+        // 没有目标：默认达标，发满上限；固定总额不判断
+        JsonNode s = ok(create(unitA, QUARTER_END));
+        long id = s.path("id").asLong();
+        JsonNode l = line(s, "张三");
+        money("300", l.path("performance"));
+        money(revenue.toPlainString(), l.path("monthSales"));
+        assertEquals(1, l.path("performanceSys").asInt());
+        assertFalse(line(s, "王五").hasNonNull("performanceSys"));
+        money("0", line(s, "王五").path("performance"));
+
+        // 目标的 75% 正好等于业绩为达标，多一分就不达标；没有系统账号的始终默认达标
+        grade.put("id", g);
+        grade.put("monthlyTarget", revenue.multiply(new BigDecimal("4")).divide(new BigDecimal("3"), 2, java.math.RoundingMode.DOWN));
+        ok(call(json(post(PAY + "/grades"), write(grade)), admin));
+        s = ok(act(id, "recalculate", Map.of()));
+        money("300", line(s, "张三").path("performance"));
+        grade.put("monthlyTarget", revenue.multiply(new BigDecimal("2")));
+        ok(call(json(post(PAY + "/grades"), write(grade)), admin));
+        s = ok(act(id, "recalculate", Map.of()));
+        l = line(s, "张三");
+        assertEquals(0, l.path("performanceSys").asInt());
+        money("0", l.path("performance"));
+        money("4200", l.path("wage"));
+        money("0.75", l.path("performanceLine"));
+        money("300", line(s, "李四").path("performance"));
+        assertFalse(line(s, "李四").hasNonNull("monthSales"));
+
+        // 手工改为达标：重新计算保留，系统判断照常更新；不带绩效保存则恢复系统判断
+        Map<String, Object> b = body(l);
+        b.put("performance", "300");
+        s = ok(save(id, l, b));
+        assertEquals(1, line(s, "张三").path("performanceManual").asInt());
+        s = ok(act(id, "recalculate", Map.of()));
+        money("300", line(s, "张三").path("performance"));
+        assertEquals(0, line(s, "张三").path("performanceSys").asInt());
+        b.remove("performance");
+        s = ok(save(id, l, b));
+        assertEquals(0, line(s, "张三").path("performanceManual").asInt());
+        money("0", line(s, "张三").path("performance"));
+
+        // 按人单独设目标优先于职级；达标线可改
+        jdbc.update("update pay_position set monthly_target = ? where tenant_id = 0 and employee_id = (select id from pay_employee "
+                + "where tenant_id = 0 and name = '张三')", revenue);
+        s = ok(act(id, "recalculate", Map.of()));
+        money("300", line(s, "张三").path("performance"));
+        jdbc.update("update pay_position set monthly_target = null where tenant_id = 0");
+        ok(call(json(put(PAY + "/settings"), write(Map.of("performanceLine", "0.5"))), admin));
+        s = ok(act(id, "recalculate", Map.of()));
+        money("300", line(s, "张三").path("performance"));
     }
 
     // ---------------------------------------------------------------- 结薪
@@ -603,9 +717,9 @@ class PaySheetContractTest extends PayrollContractSupport {
             assertEquals(denied, fails(call(json(post(u + "/remark"), write(Map.of("remark", "x"))), partner)));
         }
         long line = line(a, "张三").path("id").asLong();
-        assertEquals(denied, fails(call(get(SHEETS + "/" + idA + "/lines/" + line + "/orders"), partner)));
+        assertEquals(denied, fails(call(get(SHEETS + "/" + idA + "/lines/" + line + "/commission"), partner)));
         // 别的工资表的明细编号套在自己的工资表上也不行
-        assertEquals("工资明细不存在，请刷新后重试", fails(call(get(SHEETS + "/" + b + "/lines/" + line + "/orders"), partner)));
+        assertEquals("工资明细不存在，请刷新后重试", fails(call(get(SHEETS + "/" + b + "/lines/" + line + "/commission"), partner)));
 
         // 工资表的凭证按事业部限制
         long file = upload("PAY_SHEET");

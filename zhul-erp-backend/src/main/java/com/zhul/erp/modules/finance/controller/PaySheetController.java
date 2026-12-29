@@ -5,7 +5,7 @@ import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.finance.dto.CreatePaySheetRequest;
 import com.zhul.erp.modules.finance.dto.ExportPaySheetRequest;
-import com.zhul.erp.modules.finance.dto.PayCommissionOrderVO;
+import com.zhul.erp.modules.finance.dto.PayCommissionDetailVO;
 import com.zhul.erp.modules.finance.dto.PayPayrollRequest;
 import com.zhul.erp.modules.finance.dto.PaySheetCheckVO;
 import com.zhul.erp.modules.finance.dto.PaySheetVO;
@@ -34,7 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 
 /** 财务管理 → 工资管理：工资表（spec finance/payroll） */
@@ -80,10 +79,10 @@ public class PaySheetController {
         return Result.ok(service.saveLine(id, lineId, req));
     }
 
-    @GetMapping("/{id}/lines/{lineId}/orders")
+    @GetMapping("/{id}/lines/{lineId}/commission")
     @PreAuthorize(MENU)
-    public Result<List<PayCommissionOrderVO>> orders(@PathVariable Long id, @PathVariable Long lineId) {
-        return Result.ok(service.commissionOrders(id, lineId));
+    public Result<PayCommissionDetailVO> commission(@PathVariable Long id, @PathVariable Long lineId) {
+        return Result.ok(service.commissionDetail(id, lineId));
     }
 
     @PutMapping("/{id}/due-days")
