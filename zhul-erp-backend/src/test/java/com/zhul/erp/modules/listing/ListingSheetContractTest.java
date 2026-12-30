@@ -320,6 +320,8 @@ class ListingSheetContractTest extends TenantContractSupport {
 
         // 营销内容重新导入：同一事务里就退回
         approve(view());
+        // 更新时间只到秒：审核时的版本往前挪一分钟，免得和下面的导入落在同一秒
+        jdbc.update("update listing_sheet set content_at = date_sub(content_at, interval 1 minute) where task_id = ?", task);
         String md = "---\ntype: marketing\nplatform: alibaba\nbrand: " + BRAND + "\nmodel: LS-1\nlang: en\n---\n\n## 标题\nLS-1 New Title\n\n## 卖点\n- Genuine\n";
         ok(call(json(post(CONTENT + "/marketing/confirm"), write(Map.of("files", List.of(Map.of("fileName", "x.md", "content", md))))), ops));
         assertEquals("营销内容有更新", jdbc.queryForObject("select back_reason from listing_sheet where task_id = ?", String.class, task));
