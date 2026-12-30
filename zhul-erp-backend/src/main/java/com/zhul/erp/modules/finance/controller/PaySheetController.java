@@ -1,6 +1,5 @@
 package com.zhul.erp.modules.finance.controller;
 
-import com.zhul.erp.common.exception.BizException;
 import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.finance.dto.CreatePaySheetRequest;
@@ -8,6 +7,7 @@ import com.zhul.erp.modules.finance.dto.ExportPaySheetRequest;
 import com.zhul.erp.modules.finance.dto.PayCommissionDetailVO;
 import com.zhul.erp.modules.finance.dto.PayPayrollRequest;
 import com.zhul.erp.modules.finance.dto.PaySheetCheckVO;
+import com.zhul.erp.modules.finance.dto.SettlePaySheetRequest;
 import com.zhul.erp.modules.finance.dto.PaySheetVO;
 import com.zhul.erp.modules.finance.dto.SavePaySheetLineRequest;
 import com.zhul.erp.modules.finance.dto.VoidPaymentRequest;
@@ -109,15 +109,11 @@ public class PaySheetController {
         return Result.ok(service.check(id));
     }
 
-    /** expectedNet：确认框里显示的实发合计，与最新的不一致时拒绝 */
+    /** 确认工资：计入成本、生成费用单与应付单，不付款 */
     @PostMapping("/{id}/settle")
     @PreAuthorize(SETTLE)
-    public Result<PaySheetVO> settle(@PathVariable Long id, @RequestBody Map<String, BigDecimal> body) {
-        BigDecimal net = body.get("expectedNet");
-        if (net == null) {
-            throw new BizException("缺少实发合计，请刷新后重试");
-        }
-        return Result.ok(service.settle(id, net));
+    public Result<PaySheetVO> settle(@PathVariable Long id, @Valid @RequestBody SettlePaySheetRequest req) {
+        return Result.ok(service.settle(id, req));
     }
 
     @PostMapping("/{id}/unsettle")

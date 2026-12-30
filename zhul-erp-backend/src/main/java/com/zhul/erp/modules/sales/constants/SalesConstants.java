@@ -96,6 +96,9 @@ public final class SalesConstants {
     /** 字典「销售订单状态」与内置码 */
     public static final String DICT_SO_STATUS = "sales_order_status";
     public static final String PROGRESS_PENDING = "PENDING_PURCHASE";
+    /** 列表筛选与统计用：暂不采购的订单（库里进度是 PENDING_PURCHASE，另有 purchase_hold 标记） */
+    public static final String PROGRESS_HOLD = "PURCHASE_HOLD";
+    public static final String PROGRESS_HOLD_NAME = "暂不采购";
     /** 已下单：由采购订单自动推进，手动推进不能选 */
     public static final String PROGRESS_ORDERED = "ORDERED";
     public static final String PROGRESS_RECEIVED = "RECEIVED";

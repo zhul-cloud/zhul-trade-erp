@@ -1117,7 +1117,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     // ---------------------------------------------------------------- 确认下单、取消、删除
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public PurchaseOrderVO confirm(Long id, ConfirmPurchaseOrderRequest req) {
         PurchaseOrderDO p = lockVisible(id);
         requireDraft(p);
@@ -1163,6 +1163,133 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         payables.syncPurchaseOrder(id);
         followupHooks.purchaseChanged(id);
         return detail(id);
+    }
+
+    /**
+     * 事务边界：拆行、两边合计、新单编号、需求、应付、订单进度在同一事务；锁顺序 采购订单 → 采购需求，与整单下单一致。
+     * 金额：草稿与新单各自按 PurchaseDrafts.recalc 重算（两位小数 HALF_UP），不用差额倒推；
+     * 填过开票金额的按货款比例拆，新单 HALF_UP 两位，余数留在草稿，两边相加不变。合同、附件、备注留在草稿。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public PurchaseOrderVO confirmBatch(Long id, com.zhul.erp.modules.purchase.dto.ConfirmBatchRequest req) {
+        PurchaseOrderDO p = lockVisible(id);
+        requireDraft(p);
+        List<PurchaseOrderItemDO> lines = drafts.items(id);
+        Map<Long, PurchaseOrderItemDO> byId = lines.stream().collect(Collectors.toMap(PurchaseOrderItemDO::getId, i -> i));
+        Map<Long, Integer> take = new LinkedHashMap<>();
+        List<String> unpriced = new ArrayList<>();
+        for (var l : req.getLines()) {
+            PurchaseOrderItemDO i = byId.get(l.getItemId());
+            if (i == null) {
+                throw new BizException("有型号已不在这张草稿里，请刷新后重试");
+            }
+            if (take.put(l.getItemId(), l.getQuantity()) != null) {
+                throw new BizException("同一个型号不能重复填写");
+            }
+            if (l.getQuantity() > i.getQuantity()) {
+                throw new BizException(i.getModel() + " 草稿里只有 " + i.getQuantity() + " 个");
+            }
+            if (i.getUnitPrice() == null) {
+                unpriced.add(i.getModel());
+            }
+        }
+        if (!unpriced.isEmpty()) {
+            throw new BizException(String.join("、", unpriced) + " 没填单价");
+        }
+        if (lines.stream().allMatch(i -> i.getQuantity().equals(take.get(i.getId())))) {
+            return confirm(id, req);
+        }
+        drafts.recalc(p);
+        BigDecimal goodsBefore = p.getItemAmount();
+        BigDecimal invoiceBefore = p.getInvoiceAmount();
+        PurchaseOrderDO batch = batchOf(p);
+        orderMapper.insert(batch);
+        List<String> text = new ArrayList<>(take.size());
+        take.forEach((itemId, n) -> {
+            PurchaseOrderItemDO i = byId.get(itemId);
+            text.add(i.getModel() + " × " + n);
+            if (n.equals(i.getQuantity())) {
+                i.setPoId(batch.getId());
+                itemMapper.updateById(i);
+                return;
+            }
+            itemMapper.insert(batchLine(i, batch.getId(), n));
+            i.setQuantity(i.getQuantity() - n);
+            itemMapper.updateById(i);
+        });
+        if (Boolean.TRUE.equals(req.getWithFees())) {
+            for (PurchaseOrderFeeDO f : drafts.fees(id)) {
+                f.setPoId(batch.getId());
+                feeMapper.updateById(f);
+            }
+        }
+        drafts.recalc(batch);
+        if (invoiceBefore != null && goodsBefore.signum() > 0) {
+            BigDecimal part = PurchaseCalc.money(invoiceBefore.multiply(batch.getItemAmount())
+                    .divide(goodsBefore, java.math.MathContext.DECIMAL64));
+            batch.setInvoiceAmount(part);
+            p.setInvoiceAmount(invoiceBefore.subtract(part));
+            drafts.recalc(batch);
+        }
+        drafts.requireDiscountWithin(batch);
+        drafts.recalc(p);
+        PurchaseOrderVO vo = confirm(batch.getId(), req);
+        Long operator = currentUser.resolve();
+        logs.add(batch.getId(), "分批下单", "从草稿（" + titleOf(p) + "）先下 " + String.join("、", text), operator);
+        logs.add(id, "分批下单", String.join("、", text) + " 已单独下单，编号 " + vo.getPoNo(), operator);
+        return detail(batch.getId());
+    }
+
+    /** 新采购订单的单头：采购对象、采购员、付款、币种汇率与开票设置照草稿，合同、备注不带 */
+    private static PurchaseOrderDO batchOf(PurchaseOrderDO p) {
+        PurchaseOrderDO x = new PurchaseOrderDO();
+        x.setTenantId(p.getTenantId());
+        x.setSupplierId(p.getSupplierId());
+        x.setChannel(p.getChannel());
+        x.setShopName(p.getShopName());
+        x.setStockType(p.getStockType());
+        x.setPurchaserId(p.getPurchaserId());
+        x.setStatus(PurchaseConstants.PO_DRAFT);
+        x.setCurrencyCode(p.getCurrencyCode());
+        x.setExchangeRate(p.getExchangeRate());
+        x.setTaxIncluded(p.getTaxIncluded());
+        x.setTaxRate(p.getTaxRate());
+        x.setInvoiceRequired(p.getInvoiceRequired());
+        x.setPayMethod(p.getPayMethod());
+        x.setTaxPoint(p.getTaxPoint());
+        x.setInvoiceCost(BigDecimal.ZERO);
+        x.setExpectedInvoiceDate(p.getExpectedInvoiceDate());
+        x.setInvoiceStatus(p.getInvoiceStatus());
+        x.setItemAmount(BigDecimal.ZERO);
+        x.setFeeAmount(BigDecimal.ZERO);
+        x.setTotalAmount(BigDecimal.ZERO);
+        x.setTotalAmountCny(BigDecimal.ZERO);
+        x.setTargetAmount(BigDecimal.ZERO);
+        x.setBargainAmount(BigDecimal.ZERO);
+        x.setPaymentTerms(p.getPaymentTerms());
+        x.setContractNo("");
+        x.setCancelReason("");
+        return x;
+    }
+
+    private static PurchaseOrderItemDO batchLine(PurchaseOrderItemDO i, Long poId, int quantity) {
+        PurchaseOrderItemDO x = new PurchaseOrderItemDO();
+        x.setTenantId(i.getTenantId());
+        x.setPoId(poId);
+        x.setRequirementId(i.getRequirementId());
+        x.setSoId(i.getSoId());
+        x.setSoItemId(i.getSoItemId());
+        x.setProductId(i.getProductId());
+        x.setModel(i.getModel());
+        x.setBrand(i.getBrand());
+        x.setDescription(i.getDescription());
+        x.setQuantity(quantity);
+        x.setUnitPrice(i.getUnitPrice());
+        x.setTargetPrice(i.getTargetPrice());
+        x.setAmount(BigDecimal.ZERO);
+        x.setSortOrder(i.getSortOrder());
+        return x;
     }
 
     @Override

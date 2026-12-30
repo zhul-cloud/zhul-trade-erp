@@ -168,7 +168,7 @@ public class MonthlyExpenseService {
         return x;
     }
 
-    /** 收款方 → 最近一次有效付款的账户；只给现在还能用来自动付款的（启用、能付款、不是个人账户、有人民币） */
+    /** 收款方 → 最近一次有效付款的账户；只给现在还能用来自动付款的（启用、能付款、有人民币） */
     private Map<String, Long> lastAccounts(List<ExpenseDO> rows) {
         List<String> payees = rows.stream().map(ExpenseDO::getPayeeName).distinct().toList();
         if (payees.isEmpty()) {
@@ -189,7 +189,7 @@ public class MonthlyExpenseService {
         out.values().removeIf(id -> {
             BankAccountDO b = bankAccountMapper.selectById(id);
             return b == null || !Objects.equals(b.getStatus(), 1) || !Objects.equals(b.getCanPay(), 1)
-                    || BankAccountService.isPersonal(b) || !bankAccounts.supports(b.getId(), CNY);
+                    || !bankAccounts.supports(b.getId(), CNY);
         });
         return out;
     }
@@ -292,7 +292,7 @@ public class MonthlyExpenseService {
 
     private void check(SaveMonthlyExpenseRequest.Row r, Map<String, String> names, LocalDate payDate, LocalDate today) {
         if (CATEGORY_SALARY.equals(r.getCategory())) {
-            throw rowError(r, "人员工资由工资表结薪生成，不能在这里登记", null);
+            throw rowError(r, "人员工资由工资表确认后生成，不能在这里登记", null);
         }
         if (ExpenseService.CATEGORY_ORDER.equals(r.getCategory()) || !names.containsKey(r.getCategory())) {
             throw rowError(r, "费用类别不能在这里登记", null);
@@ -318,9 +318,6 @@ public class MonthlyExpenseService {
         } catch (BizException ex) {
             throw rowError(r, ex.getMessage(), ex);
         }
-        if (BankAccountService.isPersonal(b)) {
-            throw rowError(r, "自动付款请选择公司账户或平台账户", null);
-        }
         if (!bankAccounts.supports(b.getId(), CNY)) {
             throw rowError(r, "付款账户没有人民币", null);
         }
@@ -345,8 +342,11 @@ public class MonthlyExpenseService {
         return e;
     }
 
-    /** 平台账户为账户扣款，公司账户（含稍后付）为公司对公 */
+    /** 平台账户为账户扣款，个人账户为私对私，公司账户（含稍后付）为公司对公 */
     private static int methodOf(BankAccountDO account) {
+        if (account != null && BankAccountService.isPersonal(account)) {
+            return FinanceConstants.METHOD_PRIVATE;
+        }
         return BankAccountService.isPlatform(account) ? FinanceConstants.METHOD_DEDUCT : FinanceConstants.METHOD_COMPANY;
     }
 
@@ -363,6 +363,9 @@ public class MonthlyExpenseService {
         RegisterPaymentRequest p = new RegisterPaymentRequest();
         p.setMethod(methodOf(g.account()));
         p.setBankAccountId(g.account().getId().longValue());
+        if (BankAccountService.isPersonal(g.account())) {
+            p.setPayChannel(g.account().getPayChannel());
+        }
         p.setPayDate(payDate);
         p.setAmount(total);
         p.setAmountCny(total);

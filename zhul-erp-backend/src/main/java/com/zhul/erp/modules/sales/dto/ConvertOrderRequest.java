@@ -11,7 +11,9 @@ import java.util.List;
 @Data
 public class ConvertOrderRequest {
     private LocalDate salesDate;
-    /** 先采购后收款：PI 没有水单也没有到账时必须为 true，并填写原因；有水单或到账时忽略 */
+    /** 暂不采购：PI 没有水单也没有到账时，和「先采购后收款」二选一；有水单或到账时不能选 */
+    private Boolean purchaseHold;
+    /** 先采购后收款：PI 没有水单也没有到账、又要现在采购时为 true，并填写原因；有水单或到账时忽略 */
     private Boolean payLater;
     @Size(max = 200, message = "先采购后收款的原因不能超过 200 个字")
     private String payLaterReason;

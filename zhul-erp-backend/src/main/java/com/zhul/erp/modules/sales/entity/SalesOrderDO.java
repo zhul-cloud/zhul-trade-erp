@@ -2,6 +2,7 @@ package com.zhul.erp.modules.sales.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -62,6 +63,12 @@ public class SalesOrderDO {
     /** 选「先采购后收款」的用户 ID */
     private Long payLaterBy;
     private LocalDateTime payLaterAt;
+    /**
+     * 暂不采购（0-否、1-是）：没有采购需求，收款或通知采购后由 PurchaseHold 改为 0。
+     * 不随 updateById 更新：放行后，同一事务里先读出来的旧实体不会把它改回 1
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Integer purchaseHold;
     private BigDecimal receivedAmount;
     private BigDecimal feeDiffAmount;
     /** 已抵退款（缺货退款抵部分取消），见 RefundOffsets */

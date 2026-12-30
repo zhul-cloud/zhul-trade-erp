@@ -8,6 +8,10 @@ import com.zhul.erp.modules.purchase.entity.PurchaseRequirementDO;
 import com.zhul.erp.modules.purchase.repository.PurchaseOrderItemMapper;
 import com.zhul.erp.modules.purchase.repository.PurchaseOrderMapper;
 import com.zhul.erp.modules.purchase.repository.PurchaseRequirementMapper;
+import com.zhul.erp.modules.sales.entity.SalesOrderDO;
+import com.zhul.erp.modules.sales.entity.SalesOrderItemDO;
+import com.zhul.erp.modules.sales.repository.SalesOrderItemMapper;
+import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
 import com.zhul.erp.modules.sales.support.PiStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -31,6 +35,8 @@ public class PurchaseLinks {
     private final PurchaseRequirementMapper requirementMapper;
     private final PurchaseOrderItemMapper itemMapper;
     private final PurchaseOrderMapper orderMapper;
+    private final SalesOrderMapper salesOrderMapper;
+    private final SalesOrderItemMapper salesOrderItemMapper;
     private final RequirementQty qty;
     private final com.zhul.erp.modules.warehouse.support.ReceivingQty receivingQty;
     private final com.zhul.erp.modules.logistics.support.LogisticsQty logisticsQty;
@@ -85,6 +91,13 @@ public class PurchaseLinks {
                 purchasers.computeIfAbsent(r.getSoItemId(), k -> new LinkedHashSet<>()).add(r.getPurchaserId());
             }
         }
+        // 暂不采购的订单还没生成采购需求，不能当作系统外采购（那样会被当成货已到）
+        heldItems(ids.stream().filter(id -> !tracked.contains(id)).toList()).forEach(i -> {
+            tracked.add(i.getId());
+            if (i.getPurchaserId() != null) {
+                purchasers.put(i.getId(), Set.of(i.getPurchaserId()));
+            }
+        });
         Map<Long, Integer> removed = new HashMap<>();
         Map<Long, List<String>> reasons = new HashMap<>();
         for (PurchaseRequirementDO r : requirementMapper.selectList(new LambdaQueryWrapper<PurchaseRequirementDO>()
@@ -135,6 +148,26 @@ public class PurchaseLinks {
                     removed.getOrDefault(id, 0), reasons.getOrDefault(id, List.of())));
         }
         return out;
+    }
+
+    /** 这些型号行里，订单暂不采购的 */
+    private List<SalesOrderItemDO> heldItems(List<Long> soItemIds) {
+        if (soItemIds.isEmpty()) {
+            return List.of();
+        }
+        List<SalesOrderItemDO> rows = salesOrderItemMapper.selectList(new LambdaQueryWrapper<SalesOrderItemDO>()
+                .select(SalesOrderItemDO::getId, SalesOrderItemDO::getSoId, SalesOrderItemDO::getPurchaserId)
+                .in(SalesOrderItemDO::getId, soItemIds));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> held = new LinkedHashSet<>();
+        salesOrderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+                        .select(SalesOrderDO::getId)
+                        .in(SalesOrderDO::getId, rows.stream().map(SalesOrderItemDO::getSoId).distinct().toList())
+                        .eq(SalesOrderDO::getPurchaseHold, 1))
+                .forEach(o -> held.add(o.getId()));
+        return rows.stream().filter(i -> held.contains(i.getSoId())).toList();
     }
 
     /** 订单型号行的货物件数分布 */

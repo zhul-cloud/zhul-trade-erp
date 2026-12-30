@@ -48,15 +48,15 @@ public class PaySheetDO {
     /** 系统算出的公司利润点（小数）；NULL 表示不是季度末月 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal companyMargin;
-    /** 状态（1-草稿、2-已结薪、3-部分发放、4-已发放、9-已作废） */
+    /** 状态（1-草稿、2-已确认、3-部分发放、4-已发放、9-已作废） */
     private Integer status;
-    /** 结薪生成的费用单（fin_expense.id） */
+    /** 确认工资时生成的费用单（fin_expense.id） */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long expenseId;
-    /** 结薪人 */
+    /** 确认人 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long settledBy;
-    /** 结薪时间 */
+    /** 确认时间 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime settledAt;
     /** 代扣款付款单（fin_payment.id） */

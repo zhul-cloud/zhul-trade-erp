@@ -178,14 +178,14 @@ const Payroll: React.FC = () => {
     {
       title: '操作',
       key: 'op',
-      width: rowActionsWidth(0, '结薪'),
+      width: rowActionsWidth(0, '确认工资'),
       fixed: 'right',
       ...actionsColumnHidden(canSettle),
       render: (_, r) => {
-        // 结薪、发放都要先看过逐人明细，这里进详情再操作
+        // 确认、发放都要先看过逐人明细，这里进详情再操作
         const label =
           r.status === SHEET_STATUS.DRAFT
-            ? '结薪'
+            ? '确认工资'
             : canPay &&
                 (r.status === SHEET_STATUS.SETTLED ||
                   r.status === SHEET_STATUS.PARTIAL)
@@ -193,7 +193,7 @@ const Payroll: React.FC = () => {
               : undefined;
         return (
           <RowActions
-            primarySlot="结薪"
+            primarySlot="确认工资"
             primary={
               label && {
                 key: 'go',

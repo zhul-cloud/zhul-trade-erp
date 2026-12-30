@@ -58,7 +58,7 @@ public final class FulfilDeriver {
         Set<Long> onPo = f.poLines().stream().map(OrderFacts.PoLine::soItemId).collect(Collectors.toSet());
         String stage = live.stream().map(i -> stageOfItem(i, onActiveOb, onPo))
                 .min(Comparator.naturalOrder()).orElse("F2");
-        if ("F2".equals(stage) && f.poLines().isEmpty() && !hasUserRecord) {
+        if ("F2".equals(stage) && f.poLines().isEmpty() && (f.purchaseHold() || !hasUserRecord)) {
             stage = "F1";
         }
         int flags = exceptions(f, live, today);
@@ -163,7 +163,7 @@ public final class FulfilDeriver {
     static String situation(String stage, OrderFacts f, List<OrderFacts.Item> live, LocalDate today) {
         switch (stage) {
             case "F1":
-                return "订单已建，还没向供应商下单";
+                return f.purchaseHold() ? "暂不采购，等客户付款" : "订单已建，还没向供应商下单";
             case "F2": {
                 Set<Long> onPo = f.poLines().stream().map(OrderFacts.PoLine::soItemId).collect(Collectors.toSet());
                 long n = live.stream().filter(i -> i.requirement() && !onPo.contains(i.soItemId())).count();
@@ -246,7 +246,7 @@ public final class FulfilDeriver {
             boolean needPurchase = stock.stream().anyMatch(OrderFacts.Item::requirement)
                     && "F2".equals(stage);
             out.add(new Part("", goods(stock), "", null, needPurchase ? "" : STOCK_PART, stage, null, "—",
-                    needPurchase ? "还没下采购单" : situationOfPart(stage, f)));
+                    needPurchase ? (f.purchaseHold() ? "暂不采购，等客户付款" : "还没下采购单") : situationOfPart(stage, f)));
         }
         List<Part> labeled = new ArrayList<>(out.size());
         for (int i = 0; i < out.size(); i++) {

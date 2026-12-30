@@ -998,7 +998,7 @@ const PiDetail: React.FC = () => {
             <Tooltip
               title={
                 pi.receiptStatus === RECEIPT_STATUS.NONE
-                  ? '客户还没付款也能转：勾选「先采购后收款」并写原因'
+                  ? '客户还没付款也能转：选「暂不采购」或「先采购后收款」'
                   : ''
               }
             >
@@ -2680,7 +2680,7 @@ const PiDetail: React.FC = () => {
             ? '已转成订单；需要修改请先取消订单'
             : pi.status === PI_STATUS.SENT
               ? pi.receiptStatus === RECEIPT_STATUS.NONE
-                ? '客户还没付款时转订单需选「先采购后收款」'
+                ? '客户还没付款时转订单要选「暂不采购」或「先采购后收款」'
                 : '有水单或到账即可转成订单'
               : ''}
       </div>

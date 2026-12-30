@@ -21,12 +21,18 @@ import {
 import { DOC_PATHS } from '@/pages/warehouse/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { unitName, useBusinessUnits } from '@/utils/businessUnit';
-import { canPay, coversUnit, holds, isPersonal } from '@/utils/fundAccount';
+import { canPay, coversUnit, holds } from '@/utils/fundAccount';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
 import { Money, num, plain, TwoLine } from '../../payroll/shared';
 import { ResultModal, SubmitModal, totals } from './dialogs';
-import { initRows, type Row, registeredOf, rowErrors } from './logic';
+import {
+  initRows,
+  type Row,
+  registeredOf,
+  rowErrors,
+  withDefaultAccount,
+} from './logic';
 import { RowModal } from './RowModal';
 import {
   type MonthlyExpense,
@@ -88,12 +94,15 @@ const MonthlyExpensePage: React.FC = () => {
     bankOptionsApi
       .options()
       .then((list) =>
-        setAccounts(
-          list.filter((a) => canPay(a) && !isPersonal(a) && holds(a, 'CNY')),
-        ),
+        setAccounts(list.filter((a) => canPay(a) && holds(a, 'CNY'))),
       )
       .catch((e) => message.error(readBizError(e).message));
   }, [load, message]);
+
+  // 没有最近付款账户的行，带出付款方式「私对私 · 银行卡」的默认账户
+  useEffect(() => {
+    if (data) setRows((l) => l.map((r) => withDefaultAccount(r, accounts)));
+  }, [data, accounts]);
 
   if (error)
     return <ErrorHint page message={error} onRetry={() => load(data?.month)} />;
@@ -101,7 +110,11 @@ const MonthlyExpensePage: React.FC = () => {
 
   const patch = (key: number, p: Partial<Row>) => {
     setDirty(true);
-    setRows((l) => l.map((r) => (r.key === key ? { ...r, ...p } : r)));
+    setRows((l) =>
+      l.map((r) =>
+        r.key === key ? withDefaultAccount({ ...r, ...p }, accounts) : r,
+      ),
+    );
   };
   const chosen = rows.filter((r) => r.checked);
   const accountsOf = (unit?: number) =>
@@ -305,7 +318,7 @@ const MonthlyExpensePage: React.FC = () => {
                 value: a.id,
                 label: <BankAccountLabel account={a} />,
               }))}
-              notFoundContent="没有能付人民币的公司或平台账户"
+              notFoundContent="没有适用这个事业部的人民币账户"
             />
             {fieldError(r, 'account')}
           </>
@@ -344,7 +357,7 @@ const MonthlyExpensePage: React.FC = () => {
     {
       key: 'salary',
       title: '人员工资',
-      text: '由工资表结薪生成',
+      text: '由工资表确认后生成',
       link: access.financePayroll
         ? { to: '/finance/payroll', text: '工资管理' }
         : undefined,

@@ -34,13 +34,13 @@ class OrderDeriveTest {
 
     private static OrderFacts facts(List<OrderFacts.Item> items, List<OrderFacts.PoLine> lines, List<OrderFacts.Outbound> obs,
                                     List<OrderFacts.Shipment> shs, boolean discrepancy, LocalDate shot) {
-        return new OrderFacts(1L, "SO1", 9L, 7L, "USD", new BigDecimal("100"), new BigDecimal("700"), CREATED, false, null,
+        return new OrderFacts(1L, "SO1", 9L, 7L, "USD", new BigDecimal("100"), new BigDecimal("700"), CREATED, false, null, false,
                 items, lines, discrepancy, shot, obs, shs, List.of());
     }
 
     private static OrderFacts withCases(OrderFacts f, List<OrderFacts.AfterSales> cases, boolean completed) {
         return new OrderFacts(f.soId(), f.soNo(), f.customerId(), f.ownerId(), f.currencyCode(), f.totalAmount(),
-                f.totalAmountCny(), f.createdAt(), completed, completed ? TODAY.minusDays(1) : null, f.items(), f.poLines(),
+                f.totalAmountCny(), f.createdAt(), completed, completed ? TODAY.minusDays(1) : null, f.purchaseHold(), f.items(), f.poLines(),
                 f.pendingDiscrepancy(), f.lastShotDate(), f.outbounds(), f.shipments(), cases);
     }
 
@@ -83,6 +83,17 @@ class OrderDeriveTest {
         OrderFacts f = facts(List.of(item(1, "PENDING_PURCHASE", true)), List.of(), List.of(), List.of(), false, null);
         assertThat(FulfilDeriver.derive(f, false, P, TODAY).stage()).isEqualTo("F1");
         assertThat(FulfilDeriver.derive(f, true, P, TODAY).stage()).isEqualTo("F2");
+    }
+
+    @Test
+    void purchaseHold_staysF1_waitsForPayment() {
+        OrderFacts n = facts(List.of(item(1, "PENDING_PURCHASE", true)), List.of(), List.of(), List.of(), false, null);
+        OrderFacts f = new OrderFacts(n.soId(), n.soNo(), n.customerId(), n.ownerId(), n.currencyCode(), n.totalAmount(),
+                n.totalAmountCny(), n.createdAt(), false, null, true, n.items(), n.poLines(),
+                n.pendingDiscrepancy(), n.lastShotDate(), n.outbounds(), n.shipments(), n.afterSales());
+        FulfilDeriver.Result r = FulfilDeriver.derive(f, true, P, TODAY);
+        assertThat(r.stage()).isEqualTo("F1");
+        assertThat(r.situation()).contains("暂不采购，等客户付款");
     }
 
     @Test

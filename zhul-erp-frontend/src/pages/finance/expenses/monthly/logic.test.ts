@@ -1,3 +1,4 @@
+import type { BankOption } from '@/pages/sales/service';
 import type { Attachment } from '@/pages/warehouse/service';
 import {
   initRows,
@@ -7,6 +8,7 @@ import {
   rowErrors,
   sum,
   toBody,
+  withDefaultAccount,
 } from './logic';
 import { type MonthlyExpense, PAY_MODE } from './service';
 
@@ -124,4 +126,29 @@ it('勾选的行缺内容时逐项提示，没勾选的不检查', () => {
   expect(
     rowErrors(row({ payMode: PAY_MODE.PREPAID, bankAccountId: undefined })),
   ).toEqual({});
+});
+
+it('自动付款没有账户时带出「私对私 · 银行卡」的默认账户，已有账户不变', () => {
+  const card = (id: number, businessUnitIds: number[]) =>
+    ({
+      id,
+      accountType: 2,
+      payChannel: 1,
+      enabled: 1,
+      canPay: true,
+      currencyCode: 'CNY',
+      businessUnitIds,
+      payScenarios: ['PRIV_BANK'],
+    }) as unknown as BankOption;
+  const list = [card(7, []), card(8, [3])];
+  const empty = row({ bankAccountId: undefined });
+  expect(withDefaultAccount(empty, list).bankAccountId).toBe(7);
+  expect(
+    withDefaultAccount({ ...empty, businessUnitId: 3 }, list).bankAccountId,
+  ).toBe(8);
+  expect(withDefaultAccount(row({}), list).bankAccountId).toBe(1);
+  expect(
+    withDefaultAccount({ ...empty, payMode: PAY_MODE.LATER }, list)
+      .bankAccountId,
+  ).toBeUndefined();
 });

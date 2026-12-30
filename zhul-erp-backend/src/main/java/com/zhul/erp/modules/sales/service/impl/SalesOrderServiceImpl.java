@@ -49,6 +49,7 @@ import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
 import com.zhul.erp.modules.sales.service.PiService;
 import com.zhul.erp.modules.sales.service.SalesOrderService;
 import com.zhul.erp.modules.sales.support.OrderOverdue;
+import com.zhul.erp.modules.sales.support.PurchaseHold;
 import com.zhul.erp.modules.sales.support.PiStore;
 import com.zhul.erp.modules.sales.support.OrderProgress;
 import com.zhul.erp.modules.sales.dto.ConvertOrderRequest;
@@ -147,6 +148,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     private final com.zhul.erp.modules.logistics.support.LogisticsQty logisticsQty;
     private final com.zhul.erp.modules.sales.support.PiSummary piSummary;
     private final com.zhul.erp.modules.sales.support.RefundOffsets refundOffsets;
+    private final PurchaseHold purchaseHold;
     private final com.zhul.erp.modules.sales.repository.SalesOrderPartialCancelMapper partialCancelMapper;
     private final com.zhul.erp.modules.crm.followup.support.FollowupHooks followupHooks;
     private final com.zhul.erp.modules.system.service.FeeTypeResolver feeTypes;
@@ -172,14 +174,25 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         if (pi.getEditingVersionNo() != null) {
             throw new BizException("PI 有未发送的新版本 Rev." + pi.getEditingVersionNo() + "，请先发送或放弃后再转成订单");
         }
-        // 没有水单也没有到账：只能选「先采购后收款」并填写原因（spec sales/sales-order「由 PI 转成销售订单」）
-        boolean payLater = pi.getReceiptStatus() == SalesConstants.RECEIPT_NONE;
+        // 没有水单也没有到账：「暂不采购」与「先采购后收款」（写原因）必须选一个（spec sales/sales-order「由 PI 转成销售订单」）
+        boolean unpaid = pi.getReceiptStatus() == SalesConstants.RECEIPT_NONE;
+        boolean hold = req != null && Boolean.TRUE.equals(req.getPurchaseHold());
+        if (hold && !unpaid) {
+            throw new BizException("客户已经付款，不能选「暂不采购」");
+        }
+        if (hold && Boolean.TRUE.equals(req.getPayLater())) {
+            throw new BizException("「暂不采购」和「先采购后收款」只能选一个");
+        }
+        boolean payLater = unpaid && !hold;
         String payLaterReason = req == null || req.getPayLaterReason() == null ? "" : req.getPayLaterReason().trim();
         if (payLater && (req == null || !Boolean.TRUE.equals(req.getPayLater()) || payLaterReason.isEmpty())) {
-            throw new BizException("客户还没有付款，要先采购请选择「先采购后收款」并填写原因");
+            throw new BizException("客户还没有付款，请选择「暂不采购」，或选「先采购后收款」并填写原因");
         }
         PiVersionDO v = piStore.version(piId, pi.getCurrentVersionNo());
         List<PiItemDO> items = piStore.items(v.getId());
+        if (hold && requirementLifecycle.hasCancelledGoods(items.stream().map(PiItemDO::getQuotationItemId).toList())) {
+            throw new BizException("这张 PI 之前取消的订单还有已向供应商下单的货，不能选「暂不采购」；请先处理这些货，或选「先采购后收款」");
+        }
         // 订单是内部单据：型号按询盘型号当前的单据型号（真实型号优先），采购照这个型号买（openspec actual-model-and-description）
         Map<Long, com.zhul.erp.modules.inquiry.item.entity.InquiryItemDO> first = docModelLookup.items(
                 items.stream().map(PiItemDO::getInquiryItemId).toList());
@@ -220,6 +233,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         o.setPayLaterReason(payLater ? payLaterReason : "");
         o.setPayLaterBy(payLater ? currentUserId() : null);
         o.setPayLaterAt(payLater ? LocalDateTime.now() : null);
+        o.setPurchaseHold(hold ? 1 : 0);
         o.setPiId(piId);
         o.setPiVersionNo(v.getVersionNo());
         o.setCustomerId(pi.getCustomerId());
@@ -285,7 +299,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         // 同一事务：报价行成交 → 报价单状态 → 询盘单（锁顺序：PI → 报价单 → 询盘）
         deals.apply(items.stream().map(PiItemDO::getQuotationItemId).collect(Collectors.toSet()), Set.of());
         // 同一事务：生成采购需求（重转时接回已下单数量）并自动排入草稿采购订单
-        requirementLifecycle.onOrderCreated(o, created);
+        if (!hold) {
+            requirementLifecycle.onOrderCreated(o, created);
+        }
         // 成交提升商品候选的可信度
         productArchiver.sync(created.stream().map(SalesOrderItemDO::getInquiryItemId).filter(Objects::nonNull).toList());
 
@@ -298,6 +314,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         after.put("receiptStatus", SalesConstants.RECEIPT_STATUS_NAMES.get(pi.getReceiptStatus()));
         if (payLater) {
             after.put("先采购后收款", payLaterReason);
+        }
+        if (hold) {
+            after.put("采购", SalesConstants.PROGRESS_HOLD_NAME);
         }
         logService.recordOperateLog(SalesConstants.MENU_SO, "PI 转成销售订单", null, after);
         followupHooks.orderChanged(o.getId());
@@ -419,7 +438,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         if (!added.isEmpty()) {
             List<SalesOrderItemDO> created = addItems(o, added);
             created.forEach(x -> text.add("新增 " + x.getModel() + " × " + x.getQuantity()));
-            requirementLifecycle.onOrderCreated(o, created);
+            if (!PurchaseHold.held(o)) {
+                requirementLifecycle.onOrderCreated(o, created);
+            }
             productArchiver.sync(created.stream().map(SalesOrderItemDO::getInquiryItemId).filter(Objects::nonNull).toList());
         }
         // 4. 费用与合计取新版本
@@ -660,6 +681,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         o.setReceivedAmount(BigDecimal.ZERO);
         o.setFeeDiffAmount(BigDecimal.ZERO);
         o.setRefundOffsetAmount(BigDecimal.ZERO);
+        boolean hold = Boolean.TRUE.equals(req.getPurchaseHold());
+        o.setPurchaseHold(hold ? 1 : 0);
         o.setCancelReason("");
         BigDecimal total = BigDecimal.ZERO;
         List<SalesOrderItemDO> rows = new ArrayList<>(lines.size());
@@ -687,7 +710,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             f.setSoId(o.getId());
             orderFeeMapper.insert(f);
         }
-        requirementLifecycle.onOrderCreated(o, rows);
+        if (!hold) {
+            requirementLifecycle.onOrderCreated(o, rows);
+        }
         attachmentService.attach(AttachmentService.SALES_ORDER, o.getId(), req.getAttachmentIds());
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("soNo", o.getSoNo());
@@ -695,6 +720,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         after.put("salesDate", salesDate.toString());
         after.put("total", currency + " " + o.getTotalAmount());
         after.put("items", rows.size());
+        if (hold) {
+            after.put("采购", SalesConstants.PROGRESS_HOLD_NAME);
+        }
         logService.recordOperateLog(SalesConstants.MENU_SO, "手动创建销售订单", null, after);
         followupHooks.orderChanged(o.getId());
         return detail(o.getId());
@@ -889,7 +917,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             created.add(x);
             text.add("新增 " + x.getModel() + " × " + x.getQuantity());
         }
-        if (!created.isEmpty()) {
+        if (!created.isEmpty() && !PurchaseHold.held(o)) {
             requirementLifecycle.onOrderCreated(o, created);
         }
         LocalDateTime now = LocalDateTime.now();
@@ -1527,7 +1555,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             c.setTotalAfter(o.getTotalAmount());
             c.setReason(reason);
             c.setRemark(remark);
-            String summary = r.summary();
+            String summary = PurchaseHold.held(o) ? "暂不采购，只改订单" : r.summary();
             c.setResult(summary.length() > 500 ? summary.substring(0, 500) : summary);
             c.setRefundRequestId(refundRequestId);
             c.setRefundOffsetAmount(offset);
@@ -1676,6 +1704,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             throw new BizException("「待采购」「已下单」「已入库」「已交货代」「已出运」由采购、入库、出库与出运自动推进，不能手动选择");
         }
         Tracking t = trackable(id, req.getItemIds());
+        if (PurchaseHold.held(t.order())) {
+            throw new BizException("订单暂不采购，请先通知采购");
+        }
         int orderedRank = OrderProgress.rank(ordered, SalesConstants.PROGRESS_ORDERED);
         int receivedRank = OrderProgress.rank(ordered, SalesConstants.PROGRESS_RECEIVED);
         if (OrderProgress.rank(ordered, step.code()) > Math.min(orderedRank, receivedRank)) {
@@ -1864,6 +1895,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         if (Objects.equals(o.getSource(), SalesConstants.SO_FEE) && SalesConstants.PROGRESS_PENDING.equals(code)) {
             return "待收款";
         }
+        if (PurchaseHold.held(o)) {
+            return SalesConstants.PROGRESS_HOLD_NAME;
+        }
         return names.getOrDefault(code, code);
     }
 
@@ -1892,6 +1926,35 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     /** 还有数量的型号（全部取消的型号保留显示，不再参与进度与货物状态） */
     private static List<SalesOrderItemDO> live(List<SalesOrderItemDO> items) {
         return items.stream().filter(i -> i.getQuantity() != null && i.getQuantity() > 0).toList();
+    }
+
+    /**
+     * 暂不采购的订单通知采购（spec sales/sales-order「通知采购」）：客户还没付款，订单同时记为「先采购后收款」。
+     * 事务边界：标记、采购需求、草稿采购单、通知在同一事务；锁顺序 PI → 订单 → 采购需求，与登记收款一致，同时操作只放行一次。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public SalesOrderVO notifyPurchase(Long id, String reason) {
+        SalesOrderDO o = visible(id);
+        if (Objects.equals(o.getSource(), SalesConstants.SO_FROM_PI)) {
+            piStore.lockVisible(o.getPiId());
+        }
+        o = lockOrder(id);
+        if (o.getStatus() != SalesConstants.SO_ACTIVE) {
+            throw new BizException("订单已取消，不能通知采购");
+        }
+        if (!purchaseHold.release(o)) {
+            throw new BizException("订单已经通知采购，请刷新");
+        }
+        String why = reason.trim();
+        orderMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<SalesOrderDO>()
+                .eq(SalesOrderDO::getId, id)
+                .set(SalesOrderDO::getPayLater, 1)
+                .set(SalesOrderDO::getPayLaterReason, why)
+                .set(SalesOrderDO::getPayLaterBy, currentUserId())
+                .set(SalesOrderDO::getPayLaterAt, LocalDateTime.now()));
+        logService.recordOperateLog(SalesConstants.MENU_SO, "通知采购", null, Map.of("soNo", o.getSoNo(), "先采购后收款", why));
+        return detail(id);
     }
 
     /** 加锁取订单（修改类入口都经过这里）：历史迁移的订单只读 */
@@ -2123,6 +2186,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         vo.setCancelReason(StringUtils.hasText(o.getCancelReason()) ? o.getCancelReason() : null);
         vo.setCancelledByName(o.getCancelledBy() == null ? null : users.get(o.getCancelledBy()));
         vo.setCancelledAt(o.getCancelledAt());
+        vo.setPurchaseHold(PurchaseHold.held(o));
+        vo.setHoldDays(PurchaseHold.held(o) ? PurchaseHold.days(o, LocalDate.now()) : null);
         vo.setPayLater(Objects.equals(o.getPayLater(), 1));
         vo.setPayLaterReason(Objects.equals(o.getPayLater(), 1) ? o.getPayLaterReason() : null);
         vo.setPayLaterByName(o.getPayLaterBy() == null ? null : users.get(o.getPayLaterBy()));
@@ -2178,7 +2243,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             x.setOutboundQty(out);
             x.setCancellableQty(Math.max(0, i.getQuantity() - out));
             x.setProgressCode(i.getProgressCode());
-            x.setProgressName(progressNames.getOrDefault(i.getProgressCode(), i.getProgressCode()));
+            x.setProgressName(PurchaseHold.held(o) && i.getQuantity() > 0 ? SalesConstants.PROGRESS_HOLD_NAME
+                    : progressNames.getOrDefault(i.getProgressCode(), i.getProgressCode()));
             List<Long> who = itemPurchasers.get(i.getId());
             x.setPurchaserId(who.isEmpty() ? null : who.get(0));
             x.setPurchaserName(who.isEmpty() ? null : purchaserNames.get(who.get(0)));
@@ -2198,7 +2264,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 ref.setExpectedShipDate(r.expectedShipDate());
                 return ref;
             }).toList());
-            if (lp != null && lp.tracked()) {
+            if (lp != null && lp.tracked() && !PurchaseHold.held(o)) {
                 var g = lp.goods(i.getQuantity());
                 x.setGoodsReceived(g.received());
                 x.setGoodsInTransit(g.inTransit());
@@ -2468,9 +2534,11 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             w.lt(SalesOrderDO::getCreateTime, q.getCreatedTo().plusDays(1).atStartOfDay());
         }
         if (Boolean.TRUE.equals(q.getPayLaterOpen())) {
-            // 先采购后收款都是 PI 转成的订单，收款状态看 PI；用子查询，不把租户全部 PI 的 ID 拼进 IN（BUS-026）
-            w.eq(SalesOrderDO::getPayLater, 1)
-                    .inSql(SalesOrderDO::getPiId, piIdsByReceipt(tenant, SalesConstants.RECEIPT_NONE));
+            // PI 转成的订单收款状态看 PI，手动创建的看订单自己的；用子查询，不把租户全部 PI 的 ID 拼进 IN（BUS-026）
+            w.eq(SalesOrderDO::getPayLater, 1).and(x -> x
+                    .and(m -> m.ne(SalesOrderDO::getSource, SalesConstants.SO_FROM_PI)
+                            .eq(SalesOrderDO::getReceiptStatus, SalesConstants.RECEIPT_NONE))
+                    .or().inSql(SalesOrderDO::getPiId, piIdsByReceipt(tenant, SalesConstants.RECEIPT_NONE)));
         }
         boolean lossOnly = Boolean.TRUE.equals(q.getLossOnly());
         if (lossOnly) {
@@ -2495,11 +2563,13 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         if (StringUtils.hasText(q.getProgressCode())) {
             if (SalesConstants.PROGRESS_CANCELLED.equals(q.getProgressCode().trim())) {
                 w.eq(SalesOrderDO::getStatus, SalesConstants.SO_CANCELLED);
+            } else if (SalesConstants.PROGRESS_HOLD.equals(q.getProgressCode().trim())) {
+                w.eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE).eq(SalesOrderDO::getPurchaseHold, 1);
             } else {
                 w.eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE).eq(SalesOrderDO::getProgressCode, q.getProgressCode().trim());
                 if (SalesConstants.PROGRESS_PENDING.equals(q.getProgressCode().trim())) {
                     // 费用订单库里沿用首步，但显示为「待收款」，不算待采购
-                    w.ne(SalesOrderDO::getSource, SalesConstants.SO_FEE);
+                    w.ne(SalesOrderDO::getSource, SalesConstants.SO_FEE).eq(SalesOrderDO::getPurchaseHold, 0);
                 }
             }
         }
@@ -2609,7 +2679,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         LocalDate first = LocalDate.now().withDayOfMonth(1);
         LocalDate last = first.plusMonths(1).minusDays(1);
         List<SalesOrderDO> active = orderMapper.selectList(scoped()
-                .select(SalesOrderDO::getId, SalesOrderDO::getPiId, SalesOrderDO::getSource, SalesOrderDO::getSalesDate, SalesOrderDO::getProgressCode)
+                .select(SalesOrderDO::getId, SalesOrderDO::getPiId, SalesOrderDO::getSource, SalesOrderDO::getSalesDate, SalesOrderDO::getProgressCode,
+                        SalesOrderDO::getPurchaseHold, SalesOrderDO::getStatus)
                 .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE));
         SalesOrderStatsVO vo = new SalesOrderStatsVO();
         vo.setMonthCount(active.stream().filter(o -> !Objects.equals(o.getSource(), SalesConstants.SO_REPLACEMENT) && o.getSalesDate() != null && !o.getSalesDate().isBefore(first)
@@ -2617,17 +2688,23 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         List<SalesOrderDO> running = active.stream().filter(o -> !SalesConstants.PROGRESS_COMPLETED.equals(o.getProgressCode())).toList();
         vo.setInProgressCount((long) running.size());
         // 费用订单库里沿用首步但显示为「待收款」，不计入按进度的统计
+        // 暂不采购的单独一项，不算待采购
         Map<String, Long> byCode = running.stream().filter(o -> !Objects.equals(o.getSource(), SalesConstants.SO_FEE))
+                .filter(o -> !PurchaseHold.held(o))
                 .collect(Collectors.groupingBy(SalesOrderDO::getProgressCode, Collectors.counting()));
         Map<String, String> names = progress.names();
         // 列出全部进行中的进度（没有订单的计 0），订单状态筛选从工作台带进来时也能显示名称（UI-030）
-        vo.setProgressCounts(progress.ordered().stream().filter(st -> !SalesConstants.PROGRESS_COMPLETED.equals(st.code())).map(st -> {
+        SalesOrderStatsVO.ProgressCount held = new SalesOrderStatsVO.ProgressCount();
+        held.setCode(SalesConstants.PROGRESS_HOLD);
+        held.setName(SalesConstants.PROGRESS_HOLD_NAME);
+        held.setCount(running.stream().filter(PurchaseHold::held).count());
+        vo.setProgressCounts(Stream.concat(Stream.of(held), progress.ordered().stream().filter(st -> !SalesConstants.PROGRESS_COMPLETED.equals(st.code())).map(st -> {
             SalesOrderStatsVO.ProgressCount c = new SalesOrderStatsVO.ProgressCount();
             c.setCode(st.code());
             c.setName(names.getOrDefault(st.code(), st.name()));
             c.setCount(byCode.getOrDefault(st.code(), 0L));
             return c;
-        }).toList());
+        })).toList());
         Set<Long> runningIds = running.stream().map(SalesOrderDO::getId).collect(Collectors.toSet());
         vo.setUnassignedCount(runningIds.isEmpty() ? 0L : orderItemMapper.selectList(new LambdaQueryWrapper<SalesOrderItemDO>()
                         .select(SalesOrderItemDO::getSoId)
@@ -2859,6 +2936,8 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             vo.setStatus(o.getStatus());
             vo.setStatusName(SO_STATUS_NAMES.get(o.getStatus()));
             vo.setPayLater(Objects.equals(o.getPayLater(), 1));
+            vo.setPurchaseHold(PurchaseHold.held(o));
+            vo.setHoldDays(PurchaseHold.held(o) ? PurchaseHold.days(o, LocalDate.now()) : null);
             vo.setPiId(pi == null ? null : o.getPiId());
             vo.setPiVersionNo(pi == null ? null : o.getPiVersionNo());
             vo.setOwnerId(o.getOwnerId());
@@ -2885,7 +2964,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
 
     /** 进行中的订单：有采购需求的型号按件数汇总货物状态 */
     private Map<Long, SalesOrderListVO.Goods> goodsByOrder(List<SalesOrderDO> rows, List<SalesOrderItemDO> items) {
-        Set<Long> active = rows.stream().filter(o -> o.getStatus() == SalesConstants.SO_ACTIVE).map(SalesOrderDO::getId)
+        Set<Long> active = rows.stream().filter(o -> o.getStatus() == SalesConstants.SO_ACTIVE && !PurchaseHold.held(o)).map(SalesOrderDO::getId)
                 .collect(Collectors.toSet());
         List<SalesOrderItemDO> live = items.stream().filter(i -> active.contains(i.getSoId()) && i.getQuantity() > 0).toList();
         Map<Long, com.zhul.erp.modules.purchase.support.PurchaseLinks.ItemPurchase> links =

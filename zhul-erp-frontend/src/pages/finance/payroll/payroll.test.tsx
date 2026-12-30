@@ -13,6 +13,7 @@ import React from 'react';
 const mockCalls: { url: string; method?: string; data?: unknown }[] = [];
 let mockSheet: Record<string, unknown>;
 let mockCommission: Record<string, unknown>;
+let mockUnpaid: unknown[] | undefined;
 const mockAccess: Record<string, boolean> = {};
 
 jest.mock('@umijs/max', () => ({
@@ -26,6 +27,17 @@ jest.mock('@umijs/max', () => ({
   useIntl: () => ({ formatMessage: (m: { id: string }) => m.id }),
   request: jest.fn((url: string, o?: { method?: string; data?: unknown }) => {
     mockCalls.push({ url, method: o?.method, data: o?.data });
+    if (url.endsWith('/settle-check') && mockUnpaid)
+      return Promise.resolve({
+        data: {
+          blockers: [],
+          expenses: [],
+          notices: [],
+          comparable: false,
+          changes: [],
+          unpaidOrders: mockUnpaid,
+        },
+      });
     if (url.endsWith('/settle-check'))
       return Promise.resolve({
         data: {
@@ -116,15 +128,16 @@ const button = (name: RegExp) => screen.queryByRole('button', { name });
 
 beforeEach(() => {
   mockCalls.length = 0;
+  mockUnpaid = undefined;
   for (const k of Object.keys(mockAccess)) delete mockAccess[k];
 });
 
 describe('工资表详情', () => {
-  it('没有维护、结薪权限时只能看和导出', async () => {
+  it('没有维护、确认工资权限时只能看和导出', async () => {
     mockSheet = base(1, [line(1, '张三', 3000)]);
     await show();
     expect(button(/导\s*出/)).toBeTruthy();
-    expect(button(/^结\s*薪$/)).toBeNull();
+    expect(button(/^确认工资$/)).toBeNull();
     expect(button(/重新计算/)).toBeNull();
     expect(button(/^修改/)).toBeNull();
   });
@@ -250,22 +263,58 @@ describe('工资表详情', () => {
     expect(dialog.textContent).not.toContain('按现在的订单显示');
   });
 
-  it('有手工工资费用时拦下，不能结薪', async () => {
+  it('有手工工资费用时拦下，不能确认', async () => {
     mockAccess['finance:payroll:settle'] = true;
     mockSheet = base(1, [line(1, '张三', 3000)]);
     await show();
-    fireEvent.click(button(/^结\s*薪$/) as HTMLElement);
+    fireEvent.click(button(/^确认工资$/) as HTMLElement);
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('已有手工登记的工资费用单，请先作废');
     expect(within(dialog).getByText('FE1').getAttribute('href')).toBe(
       '/finance/expenses/9',
     );
     expect(
-      within(dialog).queryByRole('button', { name: /^结\s*薪$/ }),
+      within(dialog).queryByRole('button', { name: /^确认工资$/ }),
     ).toBeNull();
   });
 
-  it('结薪后不能改；没有付款权限的人不能登记发放', async () => {
+  it('有未收款的暂不采购订单时，勾选已核对才能确认工资', async () => {
+    mockAccess['finance:payroll:settle'] = true;
+    mockSheet = {
+      ...base(1, [line(1, '张三', 3000)]),
+      plannedPayDate: '2026-12-10',
+    };
+    mockUnpaid = [
+      {
+        soId: 7,
+        soNo: 'SO7',
+        employeeName: '张三',
+        salesDate: '2026-11-30',
+        customerName: '示例客户',
+        amount: 100.1,
+      },
+    ];
+    await show();
+    expect(document.body.textContent).toContain('计划 2026-12-10 发薪');
+    fireEvent.click(button(/^确认工资$/) as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(/1 张未收款、暂不采购的订单/);
+    expect(dialog.textContent).toContain('这一步不付款');
+    const ok = within(dialog).getByRole('button', {
+      name: '确认工资',
+    }) as HTMLButtonElement;
+    expect(ok.disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(ok);
+    await waitFor(() =>
+      expect(mockCalls.find((c) => c.url.endsWith('/settle'))?.data).toEqual({
+        expectedNet: 3000,
+        checkedOrderIds: [7],
+      }),
+    );
+  });
+
+  it('确认后不能改；没有付款权限的人不能登记发放', async () => {
     mockAccess['finance:payroll:edit'] = true;
     mockAccess['finance:payroll:settle'] = true;
     mockSheet = base(2, [line(1, '张三', 3000)]);

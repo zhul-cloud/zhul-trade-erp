@@ -2042,7 +2042,7 @@ function checkSource(src, rel) {
 
   // 按钮不写「确认 / 确定」前缀：okText / submitText 和 Button 里的文字
   const CONFIRM =
-    /^\s*(确认|确定)(?!\s*$|收货|实收|退货|对账|上线|已|并发送|没收错|订单|：| AI 结果)/;
+    /^\s*(确认|确定)(?!\s*$|收货|实收|退货|对账|上线|已|并发送|没收错|工资|订单|：| AI 结果)/;
   const checkConfirm = (x) => {
     if (!x) return;
     if (ts.isConditionalExpression(x)) {

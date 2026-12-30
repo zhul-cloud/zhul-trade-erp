@@ -597,6 +597,9 @@ export interface OrderListItem {
   cancelReason?: string;
   /** 先采购后收款 */
   payLater?: boolean;
+  /** 暂不采购；holdDays 为从创建起放了几天 */
+  purchaseHold?: boolean;
+  holdDays?: number;
   /** 货物状态（件数，不含系统外采购的型号）；已取消的订单为空 */
   goods?: GoodsSummary;
   createTime: string;
@@ -899,6 +902,9 @@ export interface Order {
   statusName: string;
   cancelReason?: string;
   cancelledByName?: string;
+  /** 暂不采购；holdDays 为从创建起放了几天 */
+  purchaseHold?: boolean;
+  holdDays?: number;
   /** 先采购后收款：原因、操作人与时间 */
   payLater?: boolean;
   payLaterReason?: string;
@@ -1237,17 +1243,18 @@ export const piApi = {
       `${PI}/receipt-settings`,
       currency ? { currency } : undefined,
     ),
-  /** 没有水单也没有到账时须 payLater 并填原因（先采购后收款）；备注不传时沿用 PI 备注 */
+  /** 没有水单也没有到账时二选一：hold（暂不采购）或 reason（先采购后收款的原因）；备注不传时沿用 PI 备注 */
   convert: (
     id: number,
     salesDate?: string,
-    payLater?: { reason: string },
+    unpaid?: { hold: true } | { reason: string },
     extra?: { remark: string; attachmentIds: number[] },
   ) =>
     send<Order>('POST', `${PI}/${id}/convert`, {
       salesDate,
-      payLater: !!payLater,
-      payLaterReason: payLater?.reason,
+      purchaseHold: !!unpaid && 'hold' in unpaid,
+      payLater: !!unpaid && 'reason' in unpaid,
+      payLaterReason: unpaid && 'reason' in unpaid ? unpaid.reason : undefined,
       ...extra,
     }),
   /** 财务管理 → 收款单（待确认） */
@@ -1369,6 +1376,9 @@ export const orderApi = {
     }),
   cancel: (id: number, reason: string) =>
     send<Order>('POST', `${SO}/${id}/cancel`, { reason }),
+  /** 暂不采购的订单通知采购，原因记为「先采购后收款」的原因 */
+  notifyPurchase: (id: number, reason: string) =>
+    send<Order>('POST', `${SO}/${id}/notify-purchase`, { reason }),
   /** 删除前检查关联单据 */
   deleteCheck: (id: number) =>
     get<OrderDeleteCheck>(`${SO}/${id}/delete-check`),
@@ -1396,6 +1406,8 @@ export const orderApi = {
     attachmentIds?: number[];
     /** 费用行（选填，如运费） */
     fees?: OrderFeeInput[];
+    /** 暂不采购：收到水单、到账或点「通知采购」后采购才看到 */
+    purchaseHold?: boolean;
   }) => send<Order>('POST', SO, body),
   /** 修改未付款的手动订单：型号行与费用整体提交（openspec sales-order-edit-before-payment） */
   editManual: (

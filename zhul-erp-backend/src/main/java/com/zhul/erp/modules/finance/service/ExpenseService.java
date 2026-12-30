@@ -153,7 +153,8 @@ public class ExpenseService {
                 && (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty())) {
             throw new BizException("员工垫付的费用请上传凭证");
         }
-        String payeeAccount = req.getMethod() != null && req.getMethod() == FinanceConstants.METHOD_PRIVATE
+        // 月度费用的私对私：付款由月度费用按收款方合并登记，不要求对方账户，凭证可以后补
+        String payeeAccount = !monthly && req.getMethod() != null && req.getMethod() == FinanceConstants.METHOD_PRIVATE
                 ? requirePrivate(req, proofType != null) : null;
         boolean deduct = req.getMethod() != null && req.getMethod() == FinanceConstants.METHOD_DEDUCT;
         if (deduct) {
@@ -183,7 +184,9 @@ public class ExpenseService {
         } else {
             attachments.sync(AttachmentService.EXPENSE, e.getId(), req.getAttachmentIds());
         }
-        requireProof(e);
+        if (!monthly) {
+            requireProof(e);
+        }
         sync.syncExpense(e.getId());
         String paidBy = payeeAccount != null ? "（付款单 " + payPrivately(e, req.getBankAccountId(), req.getPayeeChannel(), payeeAccount) + "）"
                 : deduct && !monthly ? "（付款单 " + payDeduct(e, req.getBankAccountId()) + "）" : "";
@@ -215,8 +218,12 @@ public class ExpenseService {
                 .set(ExpenseDO::getBusinessUnitId, unitOf(req)).eq(ExpenseDO::getId, e.getId()));
         saveAllocations(e, req.getAllocations());
         linkAfterSales(e, req.getAfterSalesId());
+        // 月度费用生成的私对私本来就没有凭证，改名称、备注时不要求补
+        boolean hadProof = !attachments.listOf(AttachmentService.EXPENSE, id).isEmpty();
         attachments.sync(AttachmentService.EXPENSE, e.getId(), req.getAttachmentIds());
-        requireProof(e);
+        if (hadProof || !Objects.equals(e.getMethod(), FinanceConstants.METHOD_PRIVATE)) {
+            requireProof(e);
+        }
         sync.syncExpense(e.getId());
         if (!changes.isEmpty()) {
             docLogs.add(DocumentType.FE, id, "修改", String.join("；", changes));
@@ -237,7 +244,7 @@ public class ExpenseService {
         return doVoid(id, reason);
     }
 
-    /** 工资表撤销结薪时作废它生成的费用单（spec finance/payroll），与工资表同一事务 */
+    /** 工资表撤销确认时作废它生成的费用单（spec finance/payroll），与工资表同一事务 */
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ExpenseVO voidForPayroll(Long id, String reason) {
         return doVoid(id, reason);

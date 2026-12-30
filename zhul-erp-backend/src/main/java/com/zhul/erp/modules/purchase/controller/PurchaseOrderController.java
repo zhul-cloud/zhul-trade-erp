@@ -95,6 +95,13 @@ public class PurchaseOrderController {
         return Result.ok(service.confirm(id, req));
     }
 
+    @PostMapping("/{id}/confirm-batch")
+    @PreAuthorize(EDIT)
+    public Result<PurchaseOrderVO> confirmBatch(@PathVariable Long id,
+                                                @Valid @RequestBody com.zhul.erp.modules.purchase.dto.ConfirmBatchRequest req) {
+        return Result.ok(service.confirmBatch(id, req));
+    }
+
     @PostMapping("/{id}/cancel")
     @PreAuthorize(CANCEL)
     public Result<PurchaseOrderVO> cancel(@PathVariable Long id, @Valid @RequestBody CancelPurchaseOrderRequest req) {

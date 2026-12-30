@@ -31,6 +31,7 @@ import {
   Pencil,
   Plus,
   ShoppingBag,
+  Split,
   Trash2,
   TrendingDown,
   TriangleAlert,
@@ -148,6 +149,7 @@ import {
   type SavePoBody,
 } from '../service';
 import ShipmentDrawer from '../shipments/ShipmentDrawer';
+import { type BatchLine, BatchModal } from './BatchModal';
 import CancelUnshippedModal, { cancellableQty } from './CancelUnshippedModal';
 
 interface Draft {
@@ -279,6 +281,8 @@ const PurchaseOrderDetail: React.FC = () => {
   const purchaseFeeTypes = useFeeTypes(DICT_PURCHASE_FEE_TYPE);
   const [picked, setPicked] = useState<number[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  /** 「先下这些」弹窗里的型号 */
+  const [batch, setBatch] = useState<BatchLine[]>();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelItemsOpen, setCancelItemsOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -760,12 +764,12 @@ const PurchaseOrderDetail: React.FC = () => {
   const title = po.poNo ?? `草稿采购订单 · ${po.supplierName ?? ''}`;
   // 型号行里像运费的条目：行内提醒，下单前再提醒一次。名称按关键词判断会误判，所以可以「仍要下单」，不硬拦截
   const feeLines = po.items.filter((i) => isFeeLikeModel(i.model));
-  const confirmFeeLines = () => {
+  const confirmFeeLines = (feeLines: PoItem[], onOk: () => void) => {
     const dialog = modal.confirm({
       title: `${feeLines.length} 行像运费，仍要按型号下单？`,
       content: `${feeLines.map((i) => i.model).join('、')}：运费、快递费计入货款会算错砍价，登记发货时还要发货，建议移除后在「其他费用与优惠」里录费用。移除的数量回到需求池；这一行来自销售订单的型号行时，要在销售订单里一并改掉，否则会一直留在需求池待采购。确实是型号的，可以仍要下单。`,
       okText: '仍要下单',
-      onOk: () => setConfirmOpen(true),
+      onOk,
       footer: (_, { OkBtn, CancelBtn }) => (
         <>
           <CancelBtn />
@@ -782,6 +786,23 @@ const PurchaseOrderDetail: React.FC = () => {
       ),
     });
   };
+  const openBatch = () => {
+    const chosen = po.items.filter((i) => picked.includes(i.id));
+    const open = () =>
+      setBatch(
+        chosen.map((i) => ({
+          itemId: i.id,
+          model: i.model,
+          soNo: i.soNo,
+          quantity: draft.items[i.id]?.quantity ?? i.quantity,
+          unitPrice: draft.items[i.id]?.unitPrice ?? null,
+        })),
+      );
+    const like = chosen.filter((i) => isFeeLikeModel(i.model));
+    if (like.length > 0) confirmFeeLines(like, open);
+    else open();
+  };
+  const amountFees = draft.fees.filter((f) => f.amount);
   // 来源单号：明细来自哪些销售订单，页头说明行全部列出（单据页统一规范；原来只在明细最右一列，1366 下在屏幕外）
   const sourceRefs = [
     ...new Map(
@@ -959,17 +980,18 @@ const PurchaseOrderDetail: React.FC = () => {
             {isDraft
               ? canEdit && (
                   <ReasonButton
-                    type="primary"
+                    // 勾选型号后主按钮是「先下这些」（一屏一个主按钮，原型 B1）
+                    type={picked.length > 0 ? 'default' : 'primary'}
                     icon={<Check size={16} />}
                     disabledReason={termsReason}
                     // 型号行像运费时先拦下来，让人移到其他费用（详情组 isFeeLikeModel）
                     onClick={() =>
                       feeLines.length > 0
-                        ? confirmFeeLines()
+                        ? confirmFeeLines(feeLines, () => setConfirmOpen(true))
                         : setConfirmOpen(true)
                     }
                   >
-                    下单
+                    整单下单
                   </ReasonButton>
                 )
               : po.status === PO_STATUS.ORDERED &&
@@ -1416,14 +1438,18 @@ const PurchaseOrderDetail: React.FC = () => {
           {isDraft && editable && picked.length > 0 && (
             <Space>
               <span style={{ color: palette.sub }}>
-                已选 {picked.length} 行
+                已选 {picked.length} 个
               </span>
-              <Button size="small" onClick={() => setMoveOpen(true)}>
-                改到其他供应商
-              </Button>
-              <Button size="small" onClick={() => removeItems(picked)}>
-                移除
-              </Button>
+              <Button onClick={() => removeItems(picked)}>移除</Button>
+              <Button onClick={() => setMoveOpen(true)}>改到其他供应商</Button>
+              <ReasonButton
+                type="primary"
+                icon={<Split size={16} />}
+                disabledReason={termsReason}
+                onClick={openBatch}
+              >
+                先下这些
+              </ReasonButton>
             </Space>
           )}
         </div>
@@ -1796,6 +1822,42 @@ const PurchaseOrderDetail: React.FC = () => {
         </div>
       </Card>
 
+      <BatchModal
+        lines={batch}
+        models={po.items.length}
+        supplierName={po.supplierName ?? ''}
+        draft={{
+          currencyCode: draft.currencyCode,
+          goods: preview.goods,
+          fees: preview.fees,
+          feeName:
+            amountFees.length === 1 ? amountFees[0].feeLabel : '其他费用与优惠',
+          hasFees: amountFees.length > 0,
+          invoiceRequired: draft.invoiceRequired,
+          taxPoint: draft.taxPoint,
+          invoiceAmount: draft.invoiceAmount,
+        }}
+        defaultShipDate={draft.expectedShipDate ?? po.expectedShipDate}
+        onClose={() => setBatch(undefined)}
+        onConfirm={async (body) => {
+          // 页面上没保存的单价、数量先保存，再按保存后的草稿拆
+          if (!(await save(true))) return;
+          try {
+            const p = await poApi.confirmBatch(poId, body);
+            setBatch(undefined);
+            message.success(`已下单，编号 ${p.poNo}`);
+            if (p.id === poId) {
+              apply(p);
+              setEditing(false);
+              return;
+            }
+            await load();
+            history.push(PATHS.order(p.id));
+          } catch (e) {
+            message.error(readBizError(e).message);
+          }
+        }}
+      />
       <ConfirmModal
         open={confirmOpen}
         po={po}

@@ -6,10 +6,11 @@ import { Pill, RECEIPT_META } from '../components';
 
 /**
  * 订单状态（进度）的颜色（status-colors.md）：待采购、已取消为中性，进行中的各步为信息，已完成为成功；
- * 字典里新加的步骤也是进行中的一步，用信息色。
+ * 暂不采购要跟进收款，为提醒；字典里新加的步骤也是进行中的一步，用信息色。
  */
 const PROGRESS_TONE: Record<string, Tone> = {
   PENDING_PURCHASE: 'gray',
+  PURCHASE_HOLD: 'orange',
   COMPLETED: 'green',
   CANCELLED: 'mute',
 };

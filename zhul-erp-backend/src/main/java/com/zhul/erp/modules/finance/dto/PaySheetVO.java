@@ -29,11 +29,13 @@ public class PaySheetVO {
     private BigDecimal withheldTotal;
     private BigDecimal netTotal;
     private BigDecimal paidTotal;
-    /** 1-草稿、2-已结薪、3-部分发放、4-已发放、9-已作废 */
+    /** 1-草稿、2-已确认、3-部分发放、4-已发放、9-已作废 */
     private Integer status;
     private Long expenseId;
     private String settledByName;
     private LocalDateTime settledAt;
+    /** 计划发薪日：工资所属月份的次月 10 日，也是应付单的到期日 */
+    private LocalDate plannedPayDate;
     private String voidReason;
     private String remark;
     private LocalDateTime createTime;

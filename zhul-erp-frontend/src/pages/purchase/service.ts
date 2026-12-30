@@ -576,6 +576,16 @@ export const poApi = {
       orderDate,
       expectedShipDate,
     }),
+  /** 分批下单：勾选的型号（可以只下一部分数量）生成新的采购订单，返回新单；全选时整单下单 */
+  confirmBatch: (
+    id: number,
+    body: {
+      lines: { itemId: number; quantity: number }[];
+      withFees: boolean;
+      orderDate: string;
+      expectedShipDate: string;
+    },
+  ) => send<PurchaseOrder>('POST', `${PO}/${id}/confirm-batch`, body),
   cancel: (id: number, reason: string, refund?: boolean) =>
     send<PurchaseOrder>('POST', `${PO}/${id}/cancel`, { reason, refund }),
   /** 取消未发货的型号：已有发货、整单不能取消时用（openspec feedback-1229） */

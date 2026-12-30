@@ -40,6 +40,8 @@ import com.zhul.erp.modules.finance.repository.PaySheetOrderMapper;
 import com.zhul.erp.modules.finance.repository.PaymentMapper;
 import com.zhul.erp.modules.finance.support.CommissionCalc;
 import com.zhul.erp.modules.finance.support.PayrollCalc;
+import com.zhul.erp.modules.finance.dto.SettlePaySheetRequest;
+import com.zhul.erp.modules.masterdata.entity.CustomerDO;
 import com.zhul.erp.modules.inquiry.support.CurrentUserResolver;
 import com.zhul.erp.modules.inquiry.support.InquiryLookups;
 import com.zhul.erp.modules.sales.support.PiStore;
@@ -69,6 +71,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,8 +82,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * 工资表（spec finance/payroll）：新建带出、逐行计算、结薪生成费用单与应付单、撤销结薪、逐人发放。
- * 每个写操作先锁工资表行；结薪、撤销、发放与费用单、付款单在同一事务。
+ * 工资表（spec finance/payroll）：新建带出、逐行计算、确认工资时生成费用单与应付单、撤销确认、逐人发放。
+ * 每个写操作先锁工资表行；确认、撤销、发放与费用单、付款单在同一事务。
  * 单据日志、操作日志都不写个人金额。
  */
 @Service
@@ -112,6 +115,7 @@ public class PaySheetService {
     private final ExpenseService expenses;
     private final PaymentService payments;
     private final PayableQueryService payables;
+    private final PayableSyncService payableSync;
     private final AttachmentService attachments;
     private final DocumentNumberService numbers;
     private final DocLogs docLogs;
@@ -193,6 +197,7 @@ public class PaySheetService {
         PaySheetVO v = new PaySheetVO();
         BeanUtils.copyProperties(s, v);
         v.setBusinessUnitName(unitName(s, unitNames));
+        v.setPlannedPayDate(PayrollLinks.plannedPayDate(YearMonth.parse(s.getPayMonth())));
         return v;
     }
 
@@ -232,7 +237,7 @@ public class PaySheetService {
     private PaySheetDO lockDraft(Long id) {
         PaySheetDO s = lockVisible(id);
         if (s.getStatus() != PayrollLinks.DRAFT) {
-            throw new BizException(s.getStatus() == PayrollLinks.VOIDED ? "工资表已作废" : "工资表已结薪，不能修改");
+            throw new BizException(s.getStatus() == PayrollLinks.VOIDED ? "工资表已作废" : "工资表已确认，不能修改");
         }
         return s;
     }
@@ -680,9 +685,9 @@ public class PaySheetService {
         return detail(id);
     }
 
-    // ---------------------------------------------------------------- 结薪
+    // ---------------------------------------------------------------- 确认工资
 
-    /** 结薪前的检查，确认框展示；结薪时服务端再查一遍 */
+    /** 确认工资前的检查，确认框展示；确认时服务端再查一遍 */
     public PaySheetCheckVO check(Long id) {
         PaySheetDO s = require(id);
         return check(s, links.lines(id));
@@ -692,15 +697,15 @@ public class PaySheetService {
         List<String> blockers = new ArrayList<>();
         YearMonth month = YearMonth.parse(s.getPayMonth());
         if (s.getStatus() != PayrollLinks.DRAFT) {
-            blockers.add(s.getStatus() == PayrollLinks.VOIDED ? "工资表已作废" : "工资表已结薪");
+            blockers.add(s.getStatus() == PayrollLinks.VOIDED ? "工资表已作废" : "工资表已确认");
         }
         if (LocalDate.now().isBefore(month.atEndOfMonth())) {
-            blockers.add(s.getPayMonth() + " 还没过完，" + month.atEndOfMonth().toString().substring(5) + " 起可以结薪");
+            blockers.add(s.getPayMonth() + " 还没过完，" + month.atEndOfMonth().toString().substring(5) + " 起可以确认工资");
         }
         lines.stream().filter(l -> l.getNet().signum() < 0)
                 .forEach(l -> blockers.add(l.getEmployeeName() + " 的实发小于 0，请先调整"));
         if (s.getNetTotal().add(s.getWithheldTotal()).signum() <= 0) {
-            blockers.add("工资合计为 0，不能结薪");
+            blockers.add("工资合计为 0，不能确认工资");
         }
         List<ExpenseDO> manual = manualExpenses(s, month);
         if (!manual.isEmpty()) {
@@ -713,13 +718,14 @@ public class PaySheetService {
                 notices.add(l.getEmployeeName() + " 的业绩有变化，建议先重新计算");
             }
             if (l.getUnsettledCount() > 0) {
-                notices.add(l.getEmployeeName() + " 的提成含 " + l.getUnsettledCount() + " 张未结算订单，结薪后不再重算");
+                notices.add(l.getEmployeeName() + " 的提成含 " + l.getUnsettledCount() + " 张未结算订单，确认工资后不再重算");
             }
             if (l.getPayMode() == PayrollSetupService.BY_GRADE && l.getPerformance().compareTo(l.getPerformanceCap()) > 0) {
                 notices.add(l.getEmployeeName() + " 的绩效奖金超过职级上限");
             }
         }
         PaySheetCheckVO vo = new PaySheetCheckVO();
+        vo.setUnpaidOrders(s.getStatus() == PayrollLinks.DRAFT ? unpaidOrders(s, lines, people, month) : List.of());
         vo.setBlockers(blockers);
         vo.setNotices(notices);
         vo.setExpenses(manual.stream().map(e -> new PaySheetCheckVO.Expense(e.getId(), e.getExpenseNo(), e.getName(), e.getOccurDate(),
@@ -728,6 +734,29 @@ public class PaySheetService {
         vo.setComparable(last != null);
         vo.setChanges(last == null ? List.of() : changes(lines, links.lines(last.getId())));
         return vo;
+    }
+
+    /** 计入这张工资表业绩（当月）或提成（本季度）、仍没收款且暂不采购的订单 */
+    private List<PaySheetCheckVO.UnpaidOrder> unpaidOrders(PaySheetDO s, List<PaySheetLineDO> lines, Map<Long, PayEmployeeDO> people,
+                                                           YearMonth month) {
+        Map<Long, String> names = new LinkedHashMap<>();
+        Map<Long, PayrollCommissionService.HeldOrder> held = new LinkedHashMap<>();
+        for (PaySheetLineDO l : lines) {
+            Long userId = people.get(l.getEmployeeId()).getUserId();
+            if (userId == null || (l.getMonthSales() == null && l.getSysSales() == null)) {
+                continue;
+            }
+            YearMonth from = l.getSysSales() == null ? month : month.minusMonths(2);
+            commissions.heldOrders(userId, s.getBusinessUnitId(), from, month).forEach(h -> {
+                names.putIfAbsent(h.order().getId(), l.getEmployeeName());
+                held.putIfAbsent(h.order().getId(), h);
+            });
+        }
+        Map<Long, CustomerDO> customers = held.isEmpty() ? Map.of()
+                : lookups.customers(held.values().stream().map(h -> h.order().getCustomerId()).toList());
+        return held.values().stream().map(h -> new PaySheetCheckVO.UnpaidOrder(h.order().getId(), h.order().getSoNo(),
+                names.get(h.order().getId()), h.order().getSalesDate(),
+                InquiryLookups.customerName(customers.get(h.order().getCustomerId())), h.amount())).toList();
     }
 
     /** 上次计算之后，当月业绩或季度销售额变了 */
@@ -789,15 +818,19 @@ public class PaySheetService {
     }
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public PaySheetVO settle(Long id, BigDecimal expectedNet) {
+    public PaySheetVO settle(Long id, SettlePaySheetRequest req) {
         PaySheetDO s = lockVisible(id);
         List<PaySheetLineDO> lines = links.lines(id);
         PaySheetCheckVO c = check(s, lines);
         if (!c.getBlockers().isEmpty()) {
             throw new BizException(c.getBlockers().get(0));
         }
-        if (s.getNetTotal().compareTo(expectedNet) != 0) {
-            throw new BizException("工资表有变化，请刷新后再结薪");
+        if (s.getNetTotal().compareTo(req.getExpectedNet()) != 0) {
+            throw new BizException("工资表有变化，请刷新后再确认");
+        }
+        if (!new HashSet<>(Objects.requireNonNullElse(req.getCheckedOrderIds(), List.<Long>of()))
+                .equals(c.getUnpaidOrders().stream().map(PaySheetCheckVO.UnpaidOrder::getSoId).collect(Collectors.toSet()))) {
+            throw new BizException("未收款的订单有变化，请刷新后重新核对");
         }
         String unit = unitName(s, units.names());
         YearMonth month = YearMonth.parse(s.getPayMonth());
@@ -816,13 +849,15 @@ public class PaySheetService {
         e.setBusinessUnitId(s.getBusinessUnitId());
         e.setRemark("由工资表 " + s.getSheetNo() + " 生成：" + s.getHeadcount() + " 人");
         ExpenseVO expense = expenses.create(e);
+        // 工资在次月发，应付到期日按计划发薪日，不按计入成本的月末
+        payableSync.syncExpense(expense.getId(), PayrollLinks.plannedPayDate(month));
         s.setExpenseId(expense.getId());
         s.setSettledBy(currentUser.resolve());
         s.setSettledAt(LocalDateTime.now());
         PayrollLinks.refreshPaid(s, lines);
         sheetMapper.updateById(s);
-        docLogs.add(DocumentType.GZ, id, "结薪", s.getHeadcount() + " 人，生成费用单 " + expense.getExpenseNo());
-        log("结薪", s, Map.of("expenseNo", expense.getExpenseNo()));
+        docLogs.add(DocumentType.GZ, id, "确认工资", s.getHeadcount() + " 人，生成费用单 " + expense.getExpenseNo());
+        log("确认工资", s, Map.of("expenseNo", expense.getExpenseNo()));
         return detail(id);
     }
 
@@ -830,7 +865,7 @@ public class PaySheetService {
     public PaySheetVO unsettle(Long id, String reason) {
         PaySheetDO s = lockVisible(id);
         if (s.getStatus() == PayrollLinks.DRAFT || s.getStatus() == PayrollLinks.VOIDED) {
-            throw new BizException("工资表还没结薪");
+            throw new BizException("工资表还没确认");
         }
         long paid = links.lines(id).stream().filter(l -> l.getPaymentId() != null).count();
         if (paid > 0) {
@@ -839,14 +874,14 @@ public class PaySheetService {
         if (s.getWithheldPaymentId() != null) {
             throw new BizException("代扣款已缴纳，请先作废付款单");
         }
-        expenses.voidForPayroll(s.getExpenseId(), "工资表 " + s.getSheetNo() + " 撤销结薪：" + reason.trim());
+        expenses.voidForPayroll(s.getExpenseId(), "工资表 " + s.getSheetNo() + " 撤销确认：" + reason.trim());
         s.setExpenseId(null);
         s.setSettledBy(null);
         s.setSettledAt(null);
         s.setStatus(PayrollLinks.DRAFT);
         sheetMapper.updateById(s);
-        docLogs.add(DocumentType.GZ, id, "撤销结薪", reason.trim());
-        log("撤销结薪", s, Map.of("reason", reason.trim()));
+        docLogs.add(DocumentType.GZ, id, "撤销确认", reason.trim());
+        log("撤销确认", s, Map.of("reason", reason.trim()));
         return detail(id);
     }
 
@@ -861,7 +896,7 @@ public class PaySheetService {
             return detail(id);
         }
         if (s.getStatus() != PayrollLinks.SETTLED && s.getStatus() != PayrollLinks.PARTIAL) {
-            throw new BizException(s.getStatus() == PayrollLinks.PAID ? "工资已全部发放" : "工资表还没结薪，不能发放");
+            throw new BizException(s.getStatus() == PayrollLinks.PAID ? "工资已全部发放" : "工资表还没确认，不能发放");
         }
         List<PaySheetLineDO> lines = links.lines(id);
         List<PaySheetLineDO> chosen = req.isWithheld() ? List.of() : chosen(lines, req.getLineIds());

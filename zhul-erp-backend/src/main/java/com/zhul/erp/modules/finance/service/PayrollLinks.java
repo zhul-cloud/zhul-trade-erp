@@ -35,11 +35,17 @@ public class PayrollLinks {
     static final int PARTIAL = 3;
     static final int PAID = 4;
     static final int VOIDED = 9;
+    /** 发薪日：次月 10 日 */
+    private static final int PAY_DAY = 10;
 
     private final PaySheetMapper sheetMapper;
     private final PaySheetLineMapper lineMapper;
     private final PayableMapper payableMapper;
     private final DocLogs docLogs;
+
+    static java.time.LocalDate plannedPayDate(java.time.YearMonth payMonth) {
+        return payMonth.plusMonths(1).atDay(PAY_DAY);
+    }
 
     /** 生成这张费用单的工资表；不是工资表生成的为 null */
     PaySheetDO sheetOfExpense(Long expenseId) {
@@ -57,7 +63,7 @@ public class PayrollLinks {
     void requireNotPayrollExpense(Long expenseId) {
         PaySheetDO s = sheetOfExpense(expenseId);
         if (s != null) {
-            throw new BizException("这张费用单由工资表 " + s.getSheetNo() + " 生成，请在工资表里撤销结薪");
+            throw new BizException("这张费用单由工资表 " + s.getSheetNo() + " 生成，请在工资表里撤销确认");
         }
     }
 
