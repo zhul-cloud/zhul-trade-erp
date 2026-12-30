@@ -41,6 +41,8 @@ public class PaymentVO {
     /** 核销的应付单（编号 + 金额） */
     private List<Allocation> allocations = new ArrayList<>();
     private List<PayableVO.AttachmentRef> attachments = new ArrayList<>();
+    /** 月度费用自动付款时没传截图、还没补传（openspec monthly-expense） */
+    private boolean proofMissing;
     /** 当前用户能否作废 */
     private boolean canVoid;
     private LocalDateTime createTime;

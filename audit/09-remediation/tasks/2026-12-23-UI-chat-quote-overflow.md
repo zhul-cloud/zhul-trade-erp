@@ -17,4 +17,4 @@
 
 ## 验证
 
-验收点与证据见 [`openspec/changes/feedback-1223/acceptance.md`](../../../openspec/changes/feedback-1223/acceptance.md) 第 1、2 行。
+验收点与证据见 [`openspec/changes/archive/2026-12-30-feedback-1223/acceptance.md`](../../../openspec/changes/archive/2026-12-30-feedback-1223/acceptance.md) 第 1、2 行。

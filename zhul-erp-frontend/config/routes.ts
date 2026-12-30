@@ -922,6 +922,12 @@ export default [
         component: './finance/expenses',
       },
       {
+        path: '/finance/expenses/monthly',
+        hideInMenu: true,
+        access: 'financeExpenses',
+        component: './finance/expenses/monthly',
+      },
+      {
         path: '/finance/expenses/:id',
         hideInMenu: true,
         access: 'financeExpenses',

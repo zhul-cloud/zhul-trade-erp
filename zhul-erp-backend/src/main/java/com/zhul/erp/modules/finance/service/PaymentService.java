@@ -244,6 +244,19 @@ public class PaymentService {
         return toVo(paymentMapper.selectById(vo.getId()));
     }
 
+    /** 月度费用自动付款的幂等键前缀，也用来认出「可以不传截图」的付款单 */
+    static final String MONTHLY_KEY = "MF-";
+
+    /**
+     * 月度费用的自动付款（openspec monthly-expense D3）：同一收款方、同一账户的多张费用单合成一笔，与费用单同一事务。
+     * 只有这个入口可以不传付款截图，之后在付款单详情补传。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public PaymentVO registerForMonthly(RegisterPaymentRequest req, Long firstExpenseId) {
+        req.setIdempotencyKey(MONTHLY_KEY + firstExpenseId);
+        return register(req);
+    }
+
     /** 批量付款一次最多核销的应付单数 */
     static final int MAX_BATCH_PAYABLES = 50;
 
@@ -1285,6 +1298,8 @@ public class PaymentService {
             }
             vo.setAllocations(new ArrayList<>(merged.values()));
             vo.setAttachments(PayableQueryService.refs(files.getOrDefault(p.getId(), List.of())));
+            vo.setProofMissing(p.getVoidAt() == null && vo.getAttachments().isEmpty()
+                    && p.getIdempotencyKey() != null && p.getIdempotencyKey().startsWith(MONTHLY_KEY));
             out.add(vo);
         }
         return out;

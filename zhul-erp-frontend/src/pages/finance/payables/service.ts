@@ -40,12 +40,13 @@ export const sourcePath = (p: Pick<Payable, 'sourceType' | 'sourceId'>) =>
       : '/logistics/statements';
 
 /** 付款方式 */
-/** 付款方式：1-公司对公、2-员工垫付、3-私对私、4-账户扣款（平台或银行直接从余额里扣，openspec fund-accounts） */
+/** 付款方式：1-公司对公、2-员工垫付、3-私对私、4-账户扣款（平台或银行直接从余额里扣，openspec fund-accounts）、5-之前已付（只用于费用单，openspec monthly-expense） */
 export const METHOD = {
   COMPANY: 1,
   ADVANCE: 2,
   PRIVATE: 3,
   DEDUCT: 4,
+  PREPAID: 5,
 } as const;
 
 /** OVERDUE 已逾期、SOON 7 天内到期、NORMAL 未到期、WAITING 待入库 */
@@ -233,6 +234,8 @@ export interface Payment {
     creditPayableNo?: string;
   }[];
   attachments: FileRef[];
+  /** 月度费用自动付款时没传截图、还没补传 */
+  proofMissing?: boolean;
   canVoid: boolean;
   createTime?: string;
   createBy?: string;

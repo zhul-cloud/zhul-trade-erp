@@ -3,9 +3,9 @@
 **状态**：现行（2026-11-20 界面改造，OpenSpec `ui-redesign`）。旧版规范已作废，备份在 `docs/_backup/ui-v3/`。
 
 **依据**：
-- 视觉基线是 PrimeDash 模板（演示站 `demos.icreatorstudio.com/demo-1/`），实测取值和取舍见 `openspec/changes/ui-redesign/reference-primedash.md`。它是起点，不是唯一标准：多家成熟产品、设计系统和商业模板的调研、由此总结的设计原则和对标检查表见 `openspec/changes/ui-redesign/design-references.md`。
+- 视觉基线是 PrimeDash 模板（演示站 `demos.icreatorstudio.com/demo-1/`），实测取值和取舍见 `openspec/changes/archive/2026-12-30-ui-redesign/reference-primedash.md`。它是起点，不是唯一标准：多家成熟产品、设计系统和商业模板的调研、由此总结的设计原则和对标检查表见 `openspec/changes/archive/2026-12-30-ui-redesign/design-references.md`。
 - 样板原型在 `docs/03-产品原型/界面改造/`：销售订单列表与详情、登记到账弹窗、工作台、主题色对比板、公共组件。
-- 状态色、关键词搜索范围、统计卡片去向、帮助文字这四张依据表在 `openspec/changes/ui-redesign/`（`status-colors.md`、`search-scope.md`、`stat-cards.md`、`help-texts.md`）。业务字段、匹配规则和口径只取自代码或用户，不凭空写。
+- 状态色、关键词搜索范围、统计卡片去向、帮助文字这四张依据表在 `openspec/changes/archive/2026-12-30-ui-redesign/`（`status-colors.md`、`search-scope.md`、`stat-cards.md`、`help-texts.md`）。业务字段、匹配规则和口径只取自代码或用户，不凭空写。
 
 ---
 
@@ -589,7 +589,7 @@ import {
 
 - 确认弹窗（`confirm`）、警告条（`Alert`）、`Popconfirm` 里的文字不检查，按「说明文字」一节原样保留。
 - `npm run lint:ui -- src/pages/sales` 只查指定目录（按当前所在目录解析，找不到时报错），有错误就失败；不带参数时扫全仓库，只有已迁移目录（脚本里的 `ENFORCED`）有错误才失败。每迁完一个业务域，把目录加进 `ENFORCED`。全部迁完后（任务 7.8）并入 `npm run lint`。
-- `npm run lint:ui -- --by-domain` 按业务域汇总，迁移清单见 `openspec/changes/ui-redesign/migration-list.md`。
+- `npm run lint:ui -- --by-domain` 按业务域汇总，迁移清单见 `openspec/changes/archive/2026-12-30-ui-redesign/migration-list.md`。
 
 **例外**：确有必要时，在代码行尾、或单独一行写在它上一行，写明规则名和原因（冒号不能省）。缺原因、规则名写错的例外报错，没用上的例外提示可以删掉；行尾的例外只管本行：
 
