@@ -61,6 +61,9 @@ public class LogisticsSupport {
         if (SalesConstants.PROGRESS_COMPLETED.equals(o.getProgressCode())) {
             throw new BizException("订单已完成，不能发货");
         }
+        if (com.zhul.erp.modules.sales.support.PurchaseHold.held(o)) {
+            throw new BizException("订单暂不采购，请先通知采购");
+        }
         return o;
     }
 

@@ -2,6 +2,7 @@ import { Link } from '@umijs/max';
 import {
   App,
   Button,
+  Checkbox,
   DatePicker,
   InputNumber,
   Modal,
@@ -190,7 +191,7 @@ export const DueDaysModal: React.FC<{
   );
 };
 
-/** 结薪前确认（原型 G4、G4b）：核对合计、和上月相比、提醒；有手工录的工资费用时拦下 */
+/** 确认工资（原型 G4、G4b、H6）：只计入成本、不付款；核对合计、和上月相比、未收款的订单；有手工录的工资费用时拦下 */
 export const SettleModal: React.FC<{
   open: boolean;
   sheet: PaySheet;
@@ -200,6 +201,7 @@ export const SettleModal: React.FC<{
   const { palette } = useAppTheme();
   const { message } = App.useApp();
   const [check, setCheck] = useState<SettleCheck>();
+  const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -207,6 +209,7 @@ export const SettleModal: React.FC<{
     if (!open) return undefined;
     const { live, cancel } = liveRequests();
     setCheck(undefined);
+    setChecked(false);
     setError(undefined);
     live(payrollApi.check(sheet.id))
       .then(setCheck)
@@ -214,10 +217,17 @@ export const SettleModal: React.FC<{
     return cancel;
   }, [open, sheet.id, retry]);
   const blocked = !!check?.blockers.length;
+  const unpaid = check?.unpaidOrders ?? [];
   const settle = async () => {
     setBusy(true);
     try {
-      onDone(await payrollApi.settle(sheet.id, Number(sheet.netTotal)));
+      onDone(
+        await payrollApi.settle(
+          sheet.id,
+          Number(sheet.netTotal),
+          unpaid.map((o) => o.soId),
+        ),
+      );
     } catch (e) {
       message.error(readBizError(e).message);
     } finally {
@@ -263,7 +273,7 @@ export const SettleModal: React.FC<{
       width={600}
       title={
         <DialogTitle sub={`${subject(sheet)} · ${sheet.headcount} 人`}>
-          结薪
+          确认工资
         </DialogTitle>
       }
       onCancel={onClose}
@@ -276,10 +286,10 @@ export const SettleModal: React.FC<{
             <Button
               type="primary"
               loading={busy}
-              disabled={!check}
+              disabled={!check || (unpaid.length > 0 && !checked)}
               onClick={settle}
             >
-              结薪
+              确认工资
             </Button>
           </>
         )
@@ -345,11 +355,81 @@ export const SettleModal: React.FC<{
               </div>
             )}
             {check.notices.map(alert)}
+            {unpaid.length > 0 && (
+              <>
+                <div style={{ ...box, background: palette.orangeSoft }}>
+                  <div style={{ ...row, alignItems: 'center' }}>
+                    <TriangleAlert
+                      size={16}
+                      aria-hidden
+                      style={{ flex: 'none', color: palette.orange }}
+                    />
+                    <b style={{ flex: 1, color: palette.ink }}>
+                      {unpaid.length} 张未收款、暂不采购的订单已算进业绩
+                    </b>
+                    <span style={{ ...num, color: palette.ink }}>
+                      {formatAmount(
+                        unpaid.reduce(
+                          (n, o) => n + Math.round(Number(o.amount) * 100),
+                          0,
+                        ) / 100,
+                        'CNY',
+                      )}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                      maxHeight: 220,
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {unpaid.map((o) => (
+                      <div key={o.soId} style={row}>
+                        <b style={{ width: 56, color: palette.ink }}>
+                          {o.employeeName}
+                        </b>
+                        <Link
+                          className="zhul-link zhul-link-doc"
+                          to={`/sales/orders/${o.soId}`}
+                        >
+                          {o.soNo}
+                        </Link>
+                        <span
+                          style={{ flex: 1, minWidth: 0, color: palette.ink }}
+                        >
+                          {o.salesDate.slice(5)} · {o.customerName}
+                        </span>
+                        <span style={{ ...num, color: palette.ink }}>
+                          {plain(o.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 13, color: palette.ink }}>
+                    不想计入的，先返回工资表修改这个人的销售额。
+                  </div>
+                </div>
+                <Checkbox
+                  checked={checked}
+                  onChange={(e) => setChecked(e.target.checked)}
+                >
+                  已核对，这 {unpaid.length} 张照常计入业绩和提成
+                </Checkbox>
+                <div style={{ color: palette.sub, fontSize: 13 }}>
+                  确认后这些订单如果取消，业绩和提成不会重算，差额在以后的工资表里用「其他扣款」处理。
+                </div>
+              </>
+            )}
             <div style={{ color: palette.sub, fontSize: 13 }}>
-              工资表会锁定，
+              这一步不付款。工资表会锁定，
               {plain(Number(sheet.netTotal) + Number(sheet.withheldTotal))} 计入
-              {sheet.businessUnitName} {sheet.payMonth}{' '}
-              的经营成本，并生成应付单。发放前可以撤销。
+              {sheet.businessUnitName} {sheet.payMonth} 的经营成本；
+              <span style={{ whiteSpace: 'nowrap' }}>
+                {sheet.plannedPayDate}
+              </span>{' '}
+              发薪时再登记发放，发放前可以撤销。
             </div>
           </>
         )}

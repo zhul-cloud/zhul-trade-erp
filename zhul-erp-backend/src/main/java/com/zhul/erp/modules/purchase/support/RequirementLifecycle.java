@@ -103,6 +103,18 @@ public class RequirementLifecycle {
         return reqs;
     }
 
+    /** 这些报价行之前取消的订单，是否还有已向供应商下单的货（重转时会接回） */
+    public boolean hasCancelledGoods(Collection<Long> quotationItemIds) {
+        List<Long> ids = quotationItemIds.stream().filter(x -> x != null && x > 0).distinct().toList();
+        return !ids.isEmpty() && requirementMapper.selectList(new LambdaQueryWrapper<PurchaseRequirementDO>()
+                        .select(PurchaseRequirementDO::getId)
+                        .eq(PurchaseRequirementDO::getTenantId, PiStore.tenantId())
+                        .in(PurchaseRequirementDO::getQuotationItemId, ids)
+                        .eq(PurchaseRequirementDO::getStatus, PurchaseConstants.REQ_ORDER_CANCELLED)
+                        .isNull(PurchaseRequirementDO::getDeletedAt))
+                .stream().anyMatch(r -> !orderedItems(r.getId()).isEmpty());
+    }
+
     /** 报价行 → 被选为采购成本价的回价 */
     private Map<Long, SourcingQuoteDO> costQuotes(Collection<Long> quotationItemIds) {
         List<Long> ids = quotationItemIds.stream().filter(x -> x != null && x > 0).distinct().toList();

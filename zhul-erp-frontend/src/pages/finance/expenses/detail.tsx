@@ -92,7 +92,7 @@ const ExpenseDetail: React.FC = () => {
   const voidBlocked = e.partTimeSettlementId
     ? `由兼职结算单 ${e.partTimeSettlementNo} 生成，请到兼职结算单作废`
     : e.paySheetId
-      ? `由工资表 ${e.paySheetNo} 生成，请在工资表里撤销结薪`
+      ? `由工资表 ${e.paySheetNo} 生成，请在工资表里撤销确认`
       : e.locked
         ? isPrivate || isDeduct
           ? `${isDeduct ? '账户扣款已生成付款单' : '私对私已经付款'}，请先在付款单里作废这笔付款`

@@ -268,7 +268,8 @@ export const EnglishBody: React.FC<{ english: English }> = ({ english: e }) => {
               {(cur.cn || blanksOf(cur.reply).length > 0) && (
                 <div style={{ marginTop: 8, fontSize: 13, color: palette.sub }}>
                   {cur.cn}
-                  {blanksOf(cur.reply).length > 0 && '（方括号里的内容请先补上）'}
+                  {blanksOf(cur.reply).length > 0 &&
+                    '（方括号里的内容请先补上）'}
                 </div>
               )}
             </>

@@ -58,6 +58,13 @@ public class SalesOrderController {
         return Result.ok(service.editManual(id, req));
     }
 
+    @PostMapping("/orders/{id}/notify-purchase")
+    @PreAuthorize("@perm.canAccessMenu('/sales/orders') and @perm.has('sales:order:create')")
+    public Result<SalesOrderVO> notifyPurchase(@PathVariable Long id,
+                                               @Valid @RequestBody com.zhul.erp.modules.sales.dto.NotifyPurchaseRequest req) {
+        return Result.ok(service.notifyPurchase(id, req.getReason()));
+    }
+
     @PostMapping("/orders/{id}/sales-date")
     @PreAuthorize("@perm.canAccessMenu('/sales/orders')")
     public Result<SalesOrderVO> salesDate(@PathVariable Long id, @Valid @RequestBody SalesDateRequest req) {

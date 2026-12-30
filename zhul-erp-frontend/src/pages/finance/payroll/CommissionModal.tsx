@@ -151,7 +151,7 @@ const Detail: React.FC<{ d: CommissionDetail }> = ({ d }) => {
   if (d.adjustSales != null)
     rows.push({
       key: 'adjust',
-      name: salesChanged ? '手工调整' : '结薪后订单变化',
+      name: salesChanged ? '手工调整' : '确认后订单变化',
       sales: d.adjustSales,
       commission: d.adjustCommission ?? 0,
     });
@@ -216,7 +216,9 @@ const Detail: React.FC<{ d: CommissionDetail }> = ({ d }) => {
         )}
       </dl>
       {d.live && (
-        <Callout tone="action">结薪时没有保存明细，按现在的订单显示</Callout>
+        <Callout tone="action">
+          确认工资时没有保存明细，按现在的订单显示
+        </Callout>
       )}
       <Table<MonthRow>
         rowKey="key"

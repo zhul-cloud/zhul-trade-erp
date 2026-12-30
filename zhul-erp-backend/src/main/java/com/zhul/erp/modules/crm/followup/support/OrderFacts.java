@@ -14,6 +14,7 @@ import java.util.List;
  */
 public record OrderFacts(Long soId, String soNo, Long customerId, Long ownerId, String currencyCode, BigDecimal totalAmount,
                          BigDecimal totalAmountCny, LocalDateTime createdAt, boolean completed, LocalDate completedDate,
+                         boolean purchaseHold,
                          List<Item> items, List<PoLine> poLines, boolean pendingDiscrepancy, LocalDate lastShotDate,
                          List<Outbound> outbounds, List<Shipment> shipments, List<AfterSales> afterSales) {
 

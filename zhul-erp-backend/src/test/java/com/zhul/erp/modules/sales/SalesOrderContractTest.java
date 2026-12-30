@@ -45,7 +45,7 @@ class SalesOrderContractTest extends SalesContractSupport {
         long c = customer("ACROBOT", "India");
         long q = quotation(c, 2, "USD", "60", FOUR);
         long pi = sentPi(quotationItemIds(q), 5);
-        assertEquals("客户还没有付款，要先采购请选择「先采购后收款」并填写原因", fail(convert(pi)).path("message").asText());
+        assertEquals("客户还没有付款，请选择「暂不采购」，或选「先采购后收款」并填写原因", fail(convert(pi)).path("message").asText());
         ok(uploadSlip(pi, "667.00", "2026-10-07", admin));
         JsonNode so = ok(convert(pi));
         assertEquals("SO" + today() + "001", so.path("soNo").asText(), "内部单据不带前缀");
@@ -212,7 +212,7 @@ class SalesOrderContractTest extends SalesContractSupport {
         long c = customer("ACROBOT", "India");
         long q = quotation(c, 2, "USD", null, FOUR);
         long pi = sentPi(quotationItemIds(q), null);
-        String noReason = "客户还没有付款，要先采购请选择「先采购后收款」并填写原因";
+        String noReason = "客户还没有付款，请选择「暂不采购」，或选「先采购后收款」并填写原因";
         assertEquals(noReason, fail(call(json(post(PI + "/" + pi + "/convert"), write(Map.of("payLater", false))), admin)).path("message").asText());
         assertEquals(noReason, fail(call(json(post(PI + "/" + pi + "/convert"), write(Map.of("payLater", true, "payLaterReason", "  "))), admin))
                 .path("message").asText());

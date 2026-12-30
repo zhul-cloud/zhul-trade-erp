@@ -61,7 +61,7 @@ type Dialog =
   | 'withheld'
   | 'export';
 
-/** 工资表详情（原型 G2–G7）：草稿逐人修改、结薪；结薪后逐人登记发放 */
+/** 工资表详情（原型 G2–G7）：草稿逐人修改、确认工资；确认后逐人登记发放 */
 const PaySheetDetail: React.FC = () => {
   const { palette } = useAppTheme();
   const id = Number(useParams<{ id: string }>().id);
@@ -364,7 +364,7 @@ const PaySheetDetail: React.FC = () => {
             {s.settledAt && !draft && !voided ? (
               <>
                 {s.settledByName} · {formatDateTime(s.settledAt).slice(0, 16)}{' '}
-                结薪
+                确认
               </>
             ) : (
               <>
@@ -372,6 +372,7 @@ const PaySheetDetail: React.FC = () => {
                 {formatDateTime(s.createTime).slice(0, 16)} 创建
               </>
             )}
+            {!voided && s.plannedPayDate && ` · 计划 ${s.plannedPayDate} 发薪`}
           </>
         }
         extra={
@@ -406,7 +407,7 @@ const PaySheetDetail: React.FC = () => {
                   !draft &&
                   !voided && {
                     key: 'unsettle',
-                    label: '撤销结薪',
+                    label: '撤销确认',
                     icon: <Undo2 size={16} />,
                     danger: true,
                     disabledReason: paid.length
@@ -420,7 +421,7 @@ const PaySheetDetail: React.FC = () => {
             />
             {draft && canSettle && (
               <Button type="primary" onClick={() => setDialog('settle')}>
-                结薪
+                确认工资
               </Button>
             )}
           </>
@@ -643,7 +644,7 @@ const PaySheetDetail: React.FC = () => {
         open={dialog === 'settle'}
         sheet={s}
         onClose={close}
-        onDone={(n) => done(n, '已结薪，费用单和应付单已生成')}
+        onDone={(n) => done(n, '已确认，工资已计入经营成本')}
       />
       <PayModal
         open={dialog === 'pay' || dialog === 'withheld'}
@@ -680,10 +681,10 @@ const PaySheetDetail: React.FC = () => {
       />
       <ReasonModal
         open={dialog === 'unsettle'}
-        title="撤销结薪"
+        title="撤销确认"
         description="生成的费用单和应付单会作废，工资表回到草稿。"
         placeholder="如：提成有误"
-        okText="撤销结薪"
+        okText="撤销确认"
         danger
         onCancel={close}
         onOk={async (why) => {

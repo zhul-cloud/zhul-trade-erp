@@ -21,6 +21,9 @@ public interface SalesOrderService {
      */
     void syncFromPi(com.zhul.erp.modules.sales.entity.ProformaInvoiceDO pi, com.zhul.erp.modules.sales.entity.PiVersionDO v);
 
+    /** 暂不采购的订单通知采购，记为「先采购后收款」 */
+    SalesOrderVO notifyPurchase(Long id, String reason);
+
     SalesOrderVO create(com.zhul.erp.modules.sales.dto.CreateOrderRequest req);
 
     /** 修改未付款的手动订单：改价、改量、增删型号、改费用（openspec sales-order-edit-before-payment） */

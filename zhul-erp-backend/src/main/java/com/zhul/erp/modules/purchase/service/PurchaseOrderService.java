@@ -44,6 +44,9 @@ public interface PurchaseOrderService {
 
     PurchaseOrderVO confirm(Long id, ConfirmPurchaseOrderRequest req);
 
+    /** 草稿分批下单，返回新的采购订单（勾选了全部型号、全部数量时就是原草稿） */
+    PurchaseOrderVO confirmBatch(Long id, com.zhul.erp.modules.purchase.dto.ConfirmBatchRequest req);
+
     PurchaseOrderVO cancel(Long id, CancelPurchaseOrderRequest req);
 
     /** 取消未发货的型号（openspec feedback-1229） */

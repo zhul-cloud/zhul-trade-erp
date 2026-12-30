@@ -56,7 +56,7 @@ public final class PayrollWorkbook {
             CellStyle head = style(wb, 10, true, HorizontalAlignment.CENTER, null, true);
             Row title = sh.createRow(0);
             title.setHeightInPoints(32);
-            put(title, 0, company + "人员工资表（" + unit + " · " + monthName(s.getPayMonth()) + "）" + (draft ? "（未结薪）" : ""),
+            put(title, 0, company + "人员工资表（" + unit + " · " + monthName(s.getPayMonth()) + "）" + (draft ? "（未确认）" : ""),
                     style(wb, 16, true, HorizontalAlignment.CENTER, null, false));
             sh.addMergedRegion(new CellRangeAddress(0, 0, 0, last));
 
@@ -193,7 +193,7 @@ public final class PayrollWorkbook {
             CellStyle right = style(wb, 11, false, HorizontalAlignment.RIGHT, null, false);
             Row r0 = sh.createRow(0);
             r0.setHeightInPoints(34);
-            put(r0, 0, draft ? "工资条（未结薪）" : "工资条", style(wb, 20, true, HorizontalAlignment.LEFT, null, false));
+            put(r0, 0, draft ? "工资条（未确认）" : "工资条", style(wb, 20, true, HorizontalAlignment.LEFT, null, false));
             put(r0, 3, monthName(payMonth), style(wb, 13, true, HorizontalAlignment.RIGHT, null, false));
             sh.addMergedRegion(new CellRangeAddress(0, 0, 0, 1));
             sh.addMergedRegion(new CellRangeAddress(0, 0, 3, 4));

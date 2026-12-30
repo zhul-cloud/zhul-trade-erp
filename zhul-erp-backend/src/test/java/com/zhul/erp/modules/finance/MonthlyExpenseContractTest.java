@@ -30,6 +30,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
  * spec finance/expense「月度费用登记」「月度费用的付款处理」「之前已付的费用」（openspec monthly-expense）。
@@ -241,9 +242,7 @@ class MonthlyExpenseContractTest extends PayrollContractSupport {
 
         Map<String, Object> good = row("水电", "UTILITY", "10", null, "示例物业", AUTO, company);
         assertEquals("「平台费」请选择付款账户", fails(submit(List.of(), good, row("平台费", "PLATFORM", "1", null, "示例平台", AUTO, null))));
-        assertEquals("「平台费」自动付款请选择公司账户或平台账户",
-                fails(submit(List.of(), good, row("平台费", "PLATFORM", "1", null, "示例平台", AUTO, personal))));
-        assertEquals("「工资」人员工资由工资表结薪生成，不能在这里登记",
+        assertEquals("「工资」人员工资由工资表确认后生成，不能在这里登记",
                 fails(submit(List.of(), good, row("工资", "SALARY", "1", null, "示例员工", LATER, null))));
         // 第二行保存时才失败：第一行已插入，须一起回滚
         assertEquals("「平台费」请填写收款方名称", fails(submit(List.of(), good, row("平台费", "PLATFORM", "1", null, " ", LATER, null))));
@@ -252,6 +251,37 @@ class MonthlyExpenseContractTest extends PayrollContractSupport {
         }
         assertEquals(expenses, count("fin_expense"));
         assertEquals(payments, count("fin_payment"));
+    }
+
+    /** openspec purchase-hold-and-batch：自动付款可以选对私的银行卡 */
+    @Test
+    void submit_personalAccount_isPrivatePayment_mergedAndRemembered() throws Exception {
+        JsonNode r = ok(submit(List.of(),
+                row("房租", "RENT", "1200", unitA, "示例房东", AUTO, personal),
+                row("房租", "RENT", "800", unitB, "示例房东", AUTO, personal)));
+        assertEquals(1, r.path("payments").size());
+        money("2000", r.path("payments").get(0).path("amount"));
+        assertTrue(r.path("payments").get(0).path("proofMissing").asBoolean(), "凭证可以后补");
+        long fe = r.path("expenses").get(0).path("id").asLong();
+        JsonNode d = ok(call(get(FE + "/" + fe), admin));
+        assertEquals(3, d.path("method").asInt(), "记为私对私");
+        assertEquals(Map.of("method", 3, "bank_account_id", (long) personal), Map.of(
+                "method", jdbc.queryForObject("select method from fin_payment where tenant_id = 0", Integer.class),
+                "bank_account_id", jdbc.queryForObject("select bank_account_id from fin_payment where tenant_id = 0", Long.class)));
+        assertEquals(2, jdbc.queryForObject("select count(*) from fin_payable where tenant_id = 0 and paid_amount = amount", Integer.class));
+
+        // 没有凭证也能改名称
+        Map<String, Object> edit = expense("A 办公室房租", "RENT", "1200", unitA, "示例房东", 3, LocalDate.now());
+        assertEquals("A 办公室房租", ok(call(json(put(FE + "/" + fe), write(edit)), admin)).path("name").asText());
+
+        // 下个月带出这张卡
+        last("上月房租", "RENT", "1200", unitA, "示例房东", 1);
+        assertEquals(personal, find(load(THIS, admin).path("rows"), "RENT").path("bankAccountId").asInt());
+
+        // 单张新建的私对私仍要填对方账户
+        Map<String, Object> single = expense("押金", "OTHER", "10", null, "示例房东", 3, LocalDate.now());
+        single.put("bankAccountId", personal);
+        assertEquals("请选择对方收款方式", fails(call(json(post(FE), write(single)), admin)));
     }
 
     @Test

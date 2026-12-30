@@ -14,6 +14,8 @@ import java.util.List;
 public class CreateOrderRequest {
     @NotNull(message = "请选择客户")
     private Long customerId;
+    /** 暂不采购：不生成采购需求，收款或通知采购后再生成；不传为否 */
+    private Boolean purchaseHold;
     /** 不传时为 USD */
     private String currencyCode;
     /** 不传时为当天 */
