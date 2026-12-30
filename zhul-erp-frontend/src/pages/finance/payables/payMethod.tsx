@@ -21,6 +21,7 @@ export const PAY_WAY_TONE = {
   private: 'purple',
   advance: 'magenta',
   deduct: 'teal',
+  prepaid: 'indigo',
 } as const;
 
 /** 约定的付款方式：属性标签，对公蓝、对私紫、未定灰，同列不重复（D75，对比图 R34） */

@@ -289,9 +289,12 @@ const PaymentDetail: React.FC = () => {
       <PageHeader
         title={p.paymentNo}
         tags={
-          <Pill tone={valid ? 'green' : 'mute'}>
-            {valid ? '有效' : '已作废'}
-          </Pill>
+          <>
+            <Pill tone={valid ? 'green' : 'mute'}>
+              {valid ? '有效' : '已作废'}
+            </Pill>
+            {p.proofMissing && <Pill tone="orange">未传截图</Pill>}
+          </>
         }
         sub={
           <>

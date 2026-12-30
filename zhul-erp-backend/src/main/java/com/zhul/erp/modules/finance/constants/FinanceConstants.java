@@ -41,8 +41,11 @@ public final class FinanceConstants {
     public static final int METHOD_PRIVATE = 3;
     /** 账户扣款：平台从余额直接扣会员费、推广费，或银行直接扣费；视为已付（openspec fund-accounts D11） */
     public static final int METHOD_DEDUCT = 4;
+    /** 之前已付：钱早已付出，这次只计成本；只用于费用单，不生成应付、付款与资金流水（openspec monthly-expense D2） */
+    public static final int METHOD_PREPAID = 5;
     public static final java.util.Map<Integer, String> METHOD_NAMES = java.util.Map.of(
-            METHOD_COMPANY, "公司对公", METHOD_ADVANCE, "员工垫付", METHOD_PRIVATE, "私对私", METHOD_DEDUCT, "账户扣款");
+            METHOD_COMPANY, "公司对公", METHOD_ADVANCE, "员工垫付", METHOD_PRIVATE, "私对私", METHOD_DEDUCT, "账户扣款",
+            METHOD_PREPAID, "之前已付");
 
     /** 报销状态 */
     public static final int REIMBURSE_NA = 0;

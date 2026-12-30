@@ -86,6 +86,7 @@ const ExpenseDetail: React.FC = () => {
   const canEdit = !!e.editable && !!access['finance:expense:edit'];
   const isPrivate = e.method === METHOD.PRIVATE;
   const isDeduct = e.method === METHOD.DEDUCT;
+  const isPrepaid = e.method === METHOD.PREPAID;
   // 公司对公、私对私、账户扣款走应付单付款
   const company = e.method === METHOD.COMPANY || isPrivate || isDeduct;
   const voidBlocked = e.partTimeSettlementId
@@ -106,6 +107,8 @@ const ExpenseDetail: React.FC = () => {
       {isPrivate ? '私对私' : isDeduct ? '账户扣款' : '公司对公'}{' '}
       <PayStatusPill status={e.payStatus} />
     </span>
+  ) : isPrepaid ? (
+    '之前已付'
   ) : (
     // 报销单号在关联单据卡，这里只写方式和垫付人（UI-139 C14：原来一格里挤着「员工垫付 · 人 · BX…」）
     <span>
@@ -337,7 +340,11 @@ const ExpenseDetail: React.FC = () => {
       <ReasonModal
         open={voiding}
         title={`作废 ${e.expenseNo}`}
-        description="公司对公的应付单随之关闭，员工垫付的从待报销里去掉；私对私要先作废付款单。金额录错请作废后重新登记。"
+        description={
+          isPrepaid
+            ? '作废后不再计入经营统计。金额录错请作废后重新登记。'
+            : '公司对公的应付单随之关闭，员工垫付的从待报销里去掉；私对私要先作废付款单。金额录错请作废后重新登记。'
+        }
         okText="作废"
         danger
         onCancel={() => setVoiding(false)}

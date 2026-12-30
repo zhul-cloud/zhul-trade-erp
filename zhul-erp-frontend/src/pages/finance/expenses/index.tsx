@@ -1,4 +1,4 @@
-import { Link, useAccess } from '@umijs/max';
+import { history, Link, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   App,
@@ -14,7 +14,7 @@ import {
   Table,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarCheck, Plus, Search, Trash2 } from 'lucide-react';
 import React, {
   useCallback,
   useEffect,
@@ -646,7 +646,11 @@ export const ExpenseDrawer: React.FC<{
             <Segmented<number>
               value={method}
               disabled={locked}
-              onChange={setMethod}
+              onChange={(v) => {
+                setMethod(v);
+                // 之前已付只用于公司费用，不关联订单
+                if (v === METHOD.PREPAID) setAllocs([]);
+              }}
               aria-label="付款方式"
               options={[
                 { label: '公司对公', value: METHOD.COMPANY },
@@ -656,22 +660,25 @@ export const ExpenseDrawer: React.FC<{
                 ...(canDeduct || method === METHOD.DEDUCT
                   ? [{ label: '账户扣款', value: METHOD.DEDUCT }]
                   : []),
+                { label: '之前已付', value: METHOD.PREPAID },
               ]}
             />
             <div style={{ fontSize: 12, color: palette.mute, marginTop: 6 }}>
-              {method === METHOD.DEDUCT
-                ? `平台或银行直接从余额里扣的钱。保存即视为已付：同时生成已付清的应付单和一张账户扣款付款单${
-                    deductAccount && amount
-                      ? `，${deductAccount.label ?? deductAccount.bankName} ${
-                          holds(deductAccount, currency) ? currency : 'CNY'
-                        } 余额减少${holds(deductAccount, currency) ? ` ${formatMoney(amount)}` : ''}`
-                      : ''
-                  }`
-                : method === METHOD.PRIVATE
-                  ? '私对私保存后视为已付：同时生成应付单和私对私付款单，不进报销'
-                  : method === METHOD.ADVANCE
-                    ? '进入垫付人的待报销，凭证必传'
-                    : '保存后生成应付，在应付单付款'}
+              {method === METHOD.PREPAID
+                ? '只计入成本，不生成应付和付款单。新缴的年费请选实际付款方式，并填分摊月数'
+                : method === METHOD.DEDUCT
+                  ? `平台或银行直接从余额里扣的钱。保存即视为已付：同时生成已付清的应付单和一张账户扣款付款单${
+                      deductAccount && amount
+                        ? `，${deductAccount.label ?? deductAccount.bankName} ${
+                            holds(deductAccount, currency) ? currency : 'CNY'
+                          } 余额减少${holds(deductAccount, currency) ? ` ${formatMoney(amount)}` : ''}`
+                        : ''
+                    }`
+                  : method === METHOD.PRIVATE
+                    ? '私对私保存后视为已付：同时生成应付单和私对私付款单，不进报销'
+                    : method === METHOD.ADVANCE
+                      ? '进入垫付人的待报销，凭证必传'
+                      : '保存后生成应付，在应付单付款'}
             </div>
           </div>
           {method === METHOD.DEDUCT && !editing && (
@@ -774,7 +781,7 @@ export const ExpenseDrawer: React.FC<{
             </div>
           )}
         </div>
-        <div>
+        <div hidden={method === METHOD.PREPAID}>
           <div
             style={{
               display: 'flex',
@@ -912,7 +919,10 @@ export const ExpenseDrawer: React.FC<{
         {!editing && (
           <>
             <div>
-              {label('凭证', method !== METHOD.COMPANY)}
+              {label(
+                '凭证',
+                method !== METHOD.COMPANY && method !== METHOD.PREPAID,
+              )}
               <AttachmentWall
                 ownerType="EXPENSE"
                 value={files}
@@ -952,7 +962,7 @@ interface Filters {
 
 /** 帮助文字：help-texts.md「费用管理」 */
 export const HELP = {
-  page: '补发运费这类偶发成本，以及房租、工资、平台费等运营成本；公司对公生成应付，员工垫付进入垫付人的待报销，私对私保存即已付。关联订单型号的计入订单成本，不关联的按类别与分摊月数计入经营统计',
+  page: '补发运费这类偶发成本，以及房租、工资、平台费等运营成本；公司对公生成应付，员工垫付进入垫付人的待报销，私对私保存即已付；之前已付只计成本，不生成应付和付款。每月固定费用在「月度费用」一次登记。关联订单型号的计入订单成本，不关联的按类别与分摊月数计入经营统计',
   total:
     '按当前筛选条件统计的有效费用单（不含已作废），折人民币；没选日期时统计本月',
 } as const;
@@ -1147,6 +1157,8 @@ const ExpensePage: React.FC = () => {
             </Pill>
             <PayStatusPill status={r.payStatus} />
           </Space>
+        ) : r.method === METHOD.PREPAID ? (
+          <Pill tone={PAY_WAY_TONE.prepaid}>之前已付</Pill>
         ) : (
           <div>
             <Pill tone={PAY_WAY_TONE.advance}>员工垫付</Pill>{' '}
@@ -1233,13 +1245,21 @@ const ExpensePage: React.FC = () => {
         help={HELP.page}
         extra={
           canEdit && (
-            <Button
-              type="primary"
-              icon={<Plus size="1em" />}
-              onClick={() => setDrawer({})}
-            >
-              新建费用单
-            </Button>
+            <>
+              <Button
+                icon={<CalendarCheck size="1em" />}
+                onClick={() => history.push('/finance/expenses/monthly')}
+              >
+                月度费用
+              </Button>
+              <Button
+                type="primary"
+                icon={<Plus size="1em" />}
+                onClick={() => setDrawer({})}
+              >
+                新建费用单
+              </Button>
+            </>
           )
         }
         summary={[
@@ -1299,6 +1319,7 @@ const ExpensePage: React.FC = () => {
                   { value: METHOD.ADVANCE, label: '员工垫付' },
                   { value: METHOD.PRIVATE, label: '私对私' },
                   { value: METHOD.DEDUCT, label: '账户扣款' },
+                  { value: METHOD.PREPAID, label: '之前已付' },
                 ]}
               />
             </FilterField>

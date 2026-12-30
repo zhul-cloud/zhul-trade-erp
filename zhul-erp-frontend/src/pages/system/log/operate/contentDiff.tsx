@@ -165,6 +165,7 @@ export const FIELD_LABEL: Record<string, string> = {
   payables: '应付单',
   paymentDueDate: '付款到期日',
   payments: '付款单',
+  expenses: '费用单',
   prefix: '前缀',
   productId: '商品 ID',
   purchaser: '采购员',
