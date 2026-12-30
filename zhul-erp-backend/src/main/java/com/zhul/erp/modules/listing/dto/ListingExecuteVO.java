@@ -76,6 +76,11 @@ public class ListingExecuteVO {
         private List<String> values = List.of();
         private String extra;
         private String hint;
+        /** 填完这一项后，在平台上接着做的步骤 */
+        private Guide guide;
+    }
+
+    public record Guide(String title, List<String> steps) {
     }
 
     @Data

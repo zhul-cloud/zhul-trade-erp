@@ -140,13 +140,18 @@ public class ListingTemplate {
         return out;
     }
 
+    /** 店内分组路径，没有时看上级品类 */
+    public String groupOf(List<Long> erpCategoryIds) {
+        return erpCategoryIds.stream().map(groups::get).filter(StringUtils::hasText).findFirst().orElse(null);
+    }
+
     public Intro intro(String id) {
         return intros.stream().filter(i -> i.getId().equals(id)).findFirst().orElse(null);
     }
 
-    /** 对应了这个品类的那份，没有时用默认 */
-    public Intro introOf(Long erpCategoryId) {
-        return intros.stream().filter(i -> i.getCategoryIds().contains(erpCategoryId)).findFirst()
+    /** 对应了这个品类（没有时看上级品类）的那份，都没有时用默认；erpCategoryIds 近的在前 */
+    public Intro introOf(List<Long> erpCategoryIds) {
+        return erpCategoryIds.stream().flatMap(id -> intros.stream().filter(i -> i.getCategoryIds().contains(id))).findFirst()
                 .orElseGet(() -> intros.stream().filter(Intro::isFallback).findFirst().orElse(null));
     }
 

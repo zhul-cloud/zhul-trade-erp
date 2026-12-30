@@ -53,6 +53,8 @@ public class ListingSettingVO {
     public static class Mapping {
         private Long erpCategoryId;
         private String erpCategoryName;
+        /** 所属一级品类；自己就是一级时为空 */
+        private Long parentId;
         private Long categoryId;
     }
 
@@ -60,6 +62,7 @@ public class ListingSettingVO {
     public static class PackageDefault {
         private Long erpCategoryId;
         private String erpCategoryName;
+        private Long parentId;
         private BigDecimal weightKg;
         private BigDecimal lengthCm;
         private BigDecimal widthCm;

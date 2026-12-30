@@ -39,10 +39,4 @@ public interface ListingPriceMapper {
     @Select("SELECT b.unit_price_cny AS cost, b.in_date AS doc_date FROM inv_batch b WHERE b.product_id = #{productId} AND b.grade = #{grade} "
             + "AND b.source_type <> 2 AND b.unit_price_cny > 0 AND b.deleted_at IS NULL ORDER BY b.in_date DESC, b.id DESC LIMIT 1")
     Map<String, Object> lastBatch(@Param("productId") Long productId, @Param("grade") String grade);
-
-    /** 可用的合格库存：exact 为相同成色，blank 为没有标成色的 */
-    @Select("SELECT COALESCE(SUM(CASE WHEN b.grade = #{grade} THEN s.on_hand - s.reserved ELSE 0 END), 0) AS exact_qty, "
-            + "COALESCE(SUM(CASE WHEN b.grade = '' THEN s.on_hand - s.reserved ELSE 0 END), 0) AS blank_qty "
-            + "FROM inv_balance s JOIN inv_batch b ON b.id = s.batch_id WHERE s.product_id = #{productId} AND s.stock_status = 1")
-    Map<String, Object> stock(@Param("productId") Long productId, @Param("grade") String grade);
 }

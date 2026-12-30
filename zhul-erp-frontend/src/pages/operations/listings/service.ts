@@ -32,7 +32,7 @@ export type ListingTab =
   | 'cancelled'
   | 'all';
 
-export type SheetMode = 'none' | 'level1' | 'pending' | 'ready';
+export type SheetMode = 'none' | 'pending' | 'ready';
 
 /** 列表的发品单筛选 */
 export type SheetFilter =
@@ -82,7 +82,7 @@ export interface ListingTask {
   syncedAt?: string;
   replacedBy?: string;
   replacedAt?: string;
-  /** 发品单（只在待发布时有）：none 没有、level1 商品在一级品类、pending 平台类目没有属性表、ready 有 */
+  /** 发品单（只在待发布时有）：none 没有、pending 平台类目没有属性表、ready 有 */
   sheetMode?: SheetMode;
   /** 1-待完善、2-待审核、3-已审核；还没建单为空 */
   sheetStatus?: number;

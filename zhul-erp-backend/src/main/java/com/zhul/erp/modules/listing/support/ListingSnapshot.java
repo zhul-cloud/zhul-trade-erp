@@ -18,6 +18,8 @@ public class ListingSnapshot {
     private String identity;
     private String categoryPath;
     private String storeName;
+    /** 公司描述用的公司介绍模板名；正文手改过或旧数据为空 */
+    private String introName;
     private List<ListingFieldVO> fields = new ArrayList<>();
     private ListingPriceVO price;
     private ListingPackVO pack;

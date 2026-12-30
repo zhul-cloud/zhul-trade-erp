@@ -606,7 +606,9 @@ export const StatusPills: React.FC<{ task: ListingTask }> = ({ task }) => (
 const ListingPanel: React.FC<{
   id: number;
   onChanged: () => void;
-}> = ({ id, onChanged }) => {
+  /** 标题行右侧另加的按钮 */
+  actions?: React.ReactNode;
+}> = ({ id, onChanged, actions }) => {
   const { palette } = useAppTheme();
   const { message, modal } = App.useApp();
   const { hasPerm } = usePermission();
@@ -746,6 +748,7 @@ const ListingPanel: React.FC<{
           </span>
           <StatusPills task={t} />
           <span style={{ flex: 1 }} />
+          {actions}
           {t &&
             canEdit &&
             (t.status === TASK_NEED_CONTENT || pending ? (

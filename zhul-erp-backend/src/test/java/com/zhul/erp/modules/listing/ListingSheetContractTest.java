@@ -156,23 +156,27 @@ class ListingSheetContractTest extends TenantContractSupport {
     void fullFlow_fillReviewClaimSubmitVerify() throws Exception {
         JsonNode s = view();
         assertEquals("ready", s.path("mode").asText());
-        assertEquals(1, s.path("status").asInt(), "还有缺项，待完善");
+        assertEquals(2, s.path("status").asInt(), "没有依据的都填了 other，没有缺项：" + missing(s));
         assertEquals("LS-1 Controller Genuine", field(s, "title").path("values").get(0).asText());
         assertEquals("Genuine part", field(s, "selling_points").path("values").get(0).asText(), "去掉加粗符号，平台输入框不认");
         assertEquals("01.png", field(s, "images").path("values").get(0).asText());
-        assertTrue(field(s, "attr.brand").path("values").isEmpty(), "没有授权的品牌留空");
-        assertEquals("empty", field(s, "attr.brand").path("state").asText(), "留空不算缺项");
+        assertEquals("Original", field(s, "attr.brand").path("values").get(0).asText(), "没有授权的品牌填 Original");
+        assertEquals("ok", field(s, "attr.brand").path("state").asText(), "不用确认");
+        assertEquals("999", field(s, "stock").path("values").get(0).asText());
         assertTrue(s.path("estimate").asBoolean(), "没有实测包装，用品类默认值");
+        assertEquals("ok", field(s, "package").path("state").asText(), "默认包装不用确认");
         assertEquals("reference", s.path("price").path("source").asText());
         String time = jdbc.queryForObject("select cast(update_time as char) from listing_sheet where task_id = ?", String.class, task);
         view();
         assertEquals(time, jdbc.queryForObject("select cast(update_time as char) from listing_sheet where task_id = ?", String.class, task), "查看不改更新时间");
 
-        // 有缺项不能审核
+        // 有缺项不能审核：没有原产地
+        jdbc.update("update product_customs set origin_country = '' where product_id = ?", product);
+        assertEquals(1, view().path("status").asInt());
         assertTrue(message(call(json(post(SHEETS + task + "/review"), "{}"), ops)).startsWith("还有"));
-        s = fillMissing(s);
+        s = fillMissing(view());
         assertEquals(2, s.path("status").asInt(), missing(s));
-        // 估算包装和参考价要确认；确认内容按页面上看到的标识
+        // 参考价、没有资料填的 other 要确认；确认内容按页面上看到的标识
         assertTrue(message(call(json(post(SHEETS + task + "/review"), "{}"), ops)).contains("要确认"));
         assertEquals(1, batch(List.of(task)).size());
         assertFalse(batch(List.of(task)).get(0).path("ok").asBoolean(), "有待确认内容的不能批量通过");
@@ -316,6 +320,8 @@ class ListingSheetContractTest extends TenantContractSupport {
 
         // 营销内容重新导入：同一事务里就退回
         approve(view());
+        // 更新时间只到秒：审核时的版本往前挪一分钟，免得和下面的导入落在同一秒
+        jdbc.update("update listing_sheet set content_at = date_sub(content_at, interval 1 minute) where task_id = ?", task);
         String md = "---\ntype: marketing\nplatform: alibaba\nbrand: " + BRAND + "\nmodel: LS-1\nlang: en\n---\n\n## 标题\nLS-1 New Title\n\n## 卖点\n- Genuine\n";
         ok(call(json(post(CONTENT + "/marketing/confirm"), write(Map.of("files", List.of(Map.of("fileName", "x.md", "content", md))))), ops));
         assertEquals("营销内容有更新", jdbc.queryForObject("select back_reason from listing_sheet where task_id = ?", String.class, task));
@@ -379,7 +385,7 @@ class ListingSheetContractTest extends TenantContractSupport {
         // 一级品类、没有对应、没有属性表
         long parent = jdbc.queryForObject("select parent_id from product_category where id = ?", Long.class, plc);
         jdbc.update("update product set category_id = ? where id = ?", parent, product);
-        assertEquals("level1", view().path("mode").asText());
+        assertEquals("none", view().path("mode").asText(), "一级品类没有设置");
         jdbc.update("update product set category_id = (select id from product_category where category_code = 'servo_drive' and tenant_id = 0) where id = ?", product);
         assertEquals("pending", view().path("mode").asText());
         assertEquals(0, sheetRows("ready"));
@@ -449,12 +455,12 @@ class ListingSheetContractTest extends TenantContractSupport {
         assertEquals(memory, field(s, "attr.memory_type").path("values").get(0).asText());
         assertTrue(field(s, "attr.memory_type").path("ai").asBoolean());
         assertEquals("confirm", field(s, "attr.memory_type").path("state").asText(), "AI 填的要逐项确认");
-        assertTrue(field(s, "attr.application").path("values").isEmpty(), "依据不属于这个商品的丢弃");
-        assertTrue(field(s, "attr.type").path("values").isEmpty(), "字典里没有的选项丢弃");
+        assertEquals("other", field(s, "attr.application").path("fill").asText(), "依据不属于这个商品的丢弃，仍为 other");
+        assertEquals("other", field(s, "attr.type").path("fill").asText(), "字典里没有的选项丢弃");
         assertTrue(field(s, "attr.interface").path("manual").asBoolean(), "人工填的不覆盖");
         // 依据的规格改了，建议不再采用
         jdbc.update("update product_specification set spec_value = '改了' where id = ?", spec);
-        assertTrue(field(view(), "attr.memory_type").path("values").isEmpty());
+        assertEquals("other", field(view(), "attr.memory_type").path("fill").asText());
     }
 
     /** 两个平台步骤顺序、标题上限不同；主图最多 6 张，超过 5 MB 的缩小；没有实测包装时不用本体尺寸代替 */
@@ -603,7 +609,7 @@ class ListingSheetContractTest extends TenantContractSupport {
     }
 
     @Test
-    void ai_mic_similarThenOther_certificationStaysBlank() throws Exception {
+    void ai_mic_similarThenOther_certificationNotBorrowed() throws Exception {
         seedAiConfig(A);
         long near = product("LS-1B", plc);
         product("ZZ-9", jdbc.queryForObject("select id from product_category where category_code = 'hmi_panel' and tenant_id = 0", Long.class));
@@ -630,9 +636,11 @@ class ListingSheetContractTest extends TenantContractSupport {
         assertEquals("other", f.path("fill").asText(), "依据不是送出去的产品，不采用，按没有资料处理");
         assertEquals("Other", f.path("values").get(0).asText());
         assertEquals("confirm", f.path("state").asText());
-        assertTrue(field(s, "attr.certification").path("values").isEmpty(), "认证不参考、不填 Other");
+        assertEquals("other", field(s, "attr.certification").path("fill").asText(), "认证不参考类似产品，填 Other");
         assertTrue(field(s, "attr.material").path("manual").asBoolean(), "人工值不覆盖");
-        assertTrue(field(s, "attr.packaging").path("values").isEmpty() && field(s, "attr.trademark").path("values").isEmpty(), "文本和商标不填");
+        assertEquals("Other", field(s, "attr.packaging").path("values").get(0).asText(), "文本属性也填 Other");
+        assertEquals("Other", field(s, "attr.trademark").path("values").get(0).asText());
+        assertEquals("ok", field(s, "attr.trademark").path("state").asText(), "没有授权的商标不用确认");
         // 执行人看不到来源
         Map<String, Object> t = template();
         t.put("payments", List.of("T/T"));
@@ -652,20 +660,117 @@ class ListingSheetContractTest extends TenantContractSupport {
         assertEquals("资料：其他说明 Flash 存储", f.path("source").asText());
     }
 
-    /** 自己和类似产品都没有规格：不用 AI，直接填 Other；国际站仍留空 */
+    /** 自己和类似产品都没有规格：不用 AI，打开发品单就是 other */
     @Test
     void ai_noSpecsAtAll() throws Exception {
         jdbc.update("delete from product_specification where product_id = ?", product);
         view();
         assertEquals("商品没有可以作依据的规格", message(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops)));
         task = task(product, "mic");
-        view();
-        JsonNode res = ok(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops));
-        assertEquals(0, res.path("submitted").asInt());
-        assertEquals(1, res.path("filled").asInt());
+        assertEquals("商品和类似产品都没有可以作依据的规格", message(call(json(post(SHEETS + "ai"), write(Map.of("ids", List.of(task)))), ops)));
         JsonNode s = view();
         assertEquals("other", field(s, "attr.task").path("fill").asText());
-        assertTrue(field(s, "attr.certification").path("values").isEmpty());
+        assertEquals("other", field(s, "attr.certification").path("fill").asText());
+    }
+
+    /** 没有依据填 other；有资料但对不上、没有原产地的不填 */
+    @Test
+    void other_onlyWithoutData() throws Exception {
+        JsonNode f = field(view(), "attr.operating_voltage");
+        assertEquals("other", f.path("values").get(0).asText());
+        assertEquals("没有资料", f.path("source").asText());
+        assertEquals("confirm", f.path("state").asText());
+        jdbc.update("update product_specification set spec_label = '工作电压', spec_value = '110 V / 220 V' where product_id = ?", product);
+        f = field(view(), "attr.operating_voltage");
+        assertTrue(f.path("values").isEmpty(), "资料有多个值，人工判断");
+        assertEquals("missing", f.path("state").asText());
+        jdbc.update("update product_customs set origin_country = '' where product_id = ?", product);
+        assertEquals("missing", field(view(), "attr.origin").path("state").asText(), "原产地仍要补");
+        assertEquals("50", field(ok(edit("stock", List.of("50"))), "stock").path("values").get(0).asText());
+        assertEquals("50", field(view(), "stock").path("values").get(0).asText(), "改过的库存不覆盖");
+    }
+
+    /** 一级品类兜底：类目、包装、分组、公司介绍都先看自己的，再看上级 */
+    @Test
+    void parentCategory_fallback() throws Exception {
+        long parent = jdbc.queryForObject("select parent_id from product_category where id = ?", Long.class, plc);
+        long sibling = jdbc.queryForObject("select min(id) from product_category where parent_id = ? and id <> ? and tenant_id = 0 and deleted_at is null", Long.class, parent, plc);
+        JsonNode s = view();
+        long own = s.path("categoryId").asLong();
+        long up = StreamSupport.stream(s.path("categories").spliterator(), false).map(c -> c.path("id").asLong()).filter(id -> id != own).findFirst().orElseThrow();
+        jdbc.update("update product set category_id = ? where id = ?", sibling, product);
+        assertEquals("none", view().path("mode").asText());
+        ok(call(json(put(SETTINGS + "/mappings"), write(Map.of("platform", "alibaba", "erpCategoryId", parent, "categoryId", up))), ops));
+        ok(call(json(put(SETTINGS + "/packages/" + parent), "{\"weightKg\":3,\"lengthCm\":20,\"widthCm\":15,\"heightCm\":10}"), ops));
+        Map<String, Object> t = template();
+        t.put("groups", Map.of(plc, "PLC", parent, "Control"));
+        t.put("intros", List.of(Map.of("id", "x", "name", "通用介绍", "text", "General", "fallback", true),
+                Map.of("id", "y", "name", "控制器介绍", "text", "Controllers", "categoryIds", List.of(parent))));
+        ok(save(t));
+        for (long category : new long[] {sibling, parent}) {
+            jdbc.update("update product set category_id = ? where id = ?", category, product);
+            s = view();
+            assertEquals(up, s.path("categoryId").asLong());
+            assertEquals("3", s.path("pack").path("weightKg").asText());
+            assertEquals("Control", field(s, "group").path("values").get(0).asText());
+            assertEquals("Controllers", field(s, "company").path("values").get(0).asText());
+            assertEquals(1, sheetRows("ready"));
+        }
+        // 自己设置过的不看上级；自己的类目待补时也不越过
+        jdbc.update("update product set category_id = ? where id = ?", plc, product);
+        s = view();
+        assertEquals(own, s.path("categoryId").asLong());
+        assertEquals("1.2", s.path("pack").path("weightKg").asText());
+        assertEquals("PLC", field(s, "group").path("values").get(0).asText());
+        jdbc.update("update listing_platform_category set status = 0 where id = ?", own);
+        assertEquals("pending", view().path("mode").asText());
+        assertEquals(0, sheetRows("ready"));
+        jdbc.update("update listing_platform_category set status = 1 where id = ?", own);
+
+        // 设置页：二级紧跟在一级后面；缺默认包装的二级有上级的可用，不算缺
+        JsonNode set = ok(call(get(SETTINGS), ops));
+        List<Long> ids = StreamSupport.stream(set.path("platforms").get(0).path("mappings").spliterator(), false).map(m -> m.path("erpCategoryId").asLong()).toList();
+        assertEquals(ids.indexOf(parent) + 1, ids.indexOf(plc));
+        jdbc.update("update listing_package_default set deleted_at = now() where tenant_id = ? and erp_category_id = ?", A, plc);
+        assertFalse(ok(call(get(SETTINGS), ops)).path("gaps").toString().contains("\"tab\":\"package\",\"platform\":null,\"erpCategoryId\":" + plc + "}"));
+        assertEquals("请选择品类", message(call(json(put(SETTINGS + "/mappings"), write(Map.of("platform", "alibaba", "erpCategoryId", 999999999L))), ops)));
+    }
+
+    /** 兼职第 9 步的套模板步骤；公司描述手改过、旧快照没有模板名时用通用说法 */
+    @Test
+    void execute_guide() throws Exception {
+        approve(fillMissing(view()));
+        JsonNode e = ok(call(get(EXECUTE + "/" + task), worker));
+        JsonNode g = guide(e, "company");
+        assertEquals(5, g.path("steps").size());
+        assertEquals("公司介绍：模板选「通用介绍」，点「确认」", g.path("steps").get(4).asText());
+        assertNoInternal(e);
+        ok(call(post(SHEETS + task + "/withdraw"), ops));
+        ok(edit("company", List.of("Mine")));
+        approve(view());
+        g = guide(ok(call(get(EXECUTE + "/" + task), worker)), "company");
+        assertEquals("公司介绍：模板选和公司描述对应的那份，点「确认」", g.path("steps").get(4).asText());
+
+        task = task(product, "mic");
+        Map<String, Object> t = template();
+        t.put("payments", List.of("T/T"));
+        ok(call(json(put(SETTINGS + "/templates/mic"), write(t)), ops));
+        image("LS-1", "it-ls/main.png", 900);
+        ok(edit("title", List.of("LS-1 Controller")));
+        approve(fillMissing(view()));
+        g = guide(ok(call(get(EXECUTE + "/" + task), worker)), "detail");
+        assertEquals(3, g.path("steps").size(), "没有详情正文也显示步骤");
+    }
+
+    private static JsonNode guide(JsonNode e, String key) {
+        for (JsonNode step : e.path("steps")) {
+            for (JsonNode f : step.path("fields")) {
+                if (f.path("key").asText().equals(key)) {
+                    return f.path("guide");
+                }
+            }
+        }
+        throw new AssertionError("没有字段 " + key);
     }
 
     private String option(String key, int i) throws Exception {

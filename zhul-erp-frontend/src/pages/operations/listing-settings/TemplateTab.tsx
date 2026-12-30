@@ -18,6 +18,7 @@ import {
   type PlatformSetting,
   type StoreTemplate,
   settingApi,
+  withParent,
 } from './service';
 import { GroupsModal, IntrosModal } from './templateDialogs';
 
@@ -410,7 +411,7 @@ export const TemplateTab: React.FC<{
     message.success('已保存');
   };
   const unset = <CellAlert>没有设置</CellAlert>;
-  const groups = p.mappings.filter((m) => t.groupIds[m.erpCategoryId]).length;
+  const groups = p.mappings.filter((m) => withParent(t.groupIds, m)).length;
   const trade: [RowKey, string, React.ReactNode][] = [
     ['storeName', '店铺名称', t.storeName || unset],
     [
@@ -457,7 +458,9 @@ export const TemplateTab: React.FC<{
         ? t.brandIds
             .map((id) => data.brands.find((b) => b.id === id)?.name ?? id)
             .join('、')
-        : '没有，品牌栏都留空',
+        : alibaba
+          ? '没有，品牌名称填 Original'
+          : '没有，品牌和商标填 Other',
     ],
     [
       'intros',

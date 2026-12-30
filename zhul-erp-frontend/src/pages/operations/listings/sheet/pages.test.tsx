@@ -42,6 +42,7 @@ jest.mock('@/components/PageTabs/store', () => ({
 import { PlatformTaskChips } from '../components';
 import ExecuteDetail from '../execute/detail';
 import { BatchActions } from './BatchActions';
+import PublishedSheet from './PublishedSheet';
 import SheetPanel from './SheetPanel';
 
 const h = React.createElement;
@@ -199,6 +200,54 @@ describe('运营发品单', () => {
     );
   });
 
+  it('品类默认包装默认勾选可以审核，取消勾选后不能审核', async () => {
+    mockAccess['operations:listing:edit'] = true;
+    mockData = {
+      ...sheet([field('package', { source: '品类默认包装' })]),
+      estimate: true,
+      pack: { weightKg: '2', lengthCm: '30', widthCm: '20', heightCm: '10' },
+    };
+    render(h(Panel));
+    const box = (await screen.findByRole('checkbox', {
+      name: /使用品类默认包装/,
+    })) as HTMLInputElement;
+    const approve = () =>
+      screen.getByRole('button', { name: /审核通过/ }) as HTMLButtonElement;
+    expect(box.checked).toBe(true);
+    expect(approve().disabled).toBe(false);
+    fireEvent.click(box);
+    expect(approve().disabled).toBe(true);
+  });
+
+  it('已发布的可以查看审核时的发品单；没有发品单的不显示按钮', async () => {
+    const show = () =>
+      render(
+        h(
+          App,
+          null,
+          h(PublishedSheet, {
+            task: { ...task, status: 2 },
+            children: (button: import('react').ReactNode) =>
+              h('div', null, '面板', button),
+          }),
+        ),
+      );
+    mockData = { ...sheet([]), mode: 'none' };
+    const view = show();
+    await waitFor(() => expect(mockCalls).toHaveLength(1));
+    expect(screen.queryByRole('button')).toBeNull();
+    view.unmount();
+
+    mockData = sheet([field('标称电压')]);
+    show();
+    fireEvent.click(
+      await screen.findByRole('button', { name: '查看审核时的发品单' }),
+    );
+    expect(screen.getByText('标称电压', { selector: 'span' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^修改/ })).toBeNull();
+    expect(screen.getByRole('button', { name: '收起发品单' })).toBeTruthy();
+  });
+
   it('没有处理权限时只能看，没有修改、确认、审核', async () => {
     mockData = sheet([
       field('标称电压', { state: 'confirm', signature: 'sig1' }),
@@ -257,6 +306,22 @@ describe('照单发品', () => {
     expect(await screen.findByText('已复制')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '复制 品牌名称' })).toBeNull();
     expect(screen.getByText('留空，不要填写')).toBeTruthy();
+  });
+
+  it('套模板的步骤按顺序列出，内容为空也显示', async () => {
+    const data = execute(['check']);
+    Object.assign(data.steps[1].fields[1], {
+      guide: {
+        title: '再套上详情模板',
+        steps: ['点「保存商品」', '点「确认」'],
+      },
+    });
+    mockData = data;
+    open();
+    await screen.findByText('再套上详情模板');
+    expect(screen.getAllByRole('listitem').map((x) => x.textContent)).toEqual(
+      expect.arrayContaining(['1点「保存商品」', '2点「确认」']),
+    );
   });
 
   it('前面有步骤没做完，不弹提交；做完后编号和链接至少填一项', async () => {

@@ -119,16 +119,15 @@ public class ListingSheetAssembler {
         List<ListingMediaVO> list = images.list(platform, media.items(), media.reference(), refBrand, refModel, state);
 
         Priced priced = price(p.getId(), template.getItemCondition(), condition, overrides);
-        Map<String, Object> stock = priceMapper.stock(p.getId(), condition);
+        List<Long> erpCategoryIds = settings.withParent(p.getCategoryId());
         ListingSheetBuilder.Source source = new ListingSheetBuilder.Source(platform, category.getPath(), category.getStatus() == 1,
-                overrides.containsKey(ListingSheetLookup.CATEGORY), p.getCategoryId(), categoryName(p.getCategoryId()),
+                overrides.containsKey(ListingSheetLookup.CATEGORY), erpCategoryIds, categoryName(p.getCategoryId()),
                 settings.definitions(category.getId()), p.getMpnRaw(), brand == null ? "" : brand.getBrandName(),
                 p.getBrandId() != null && template.getBrandIds().contains(p.getBrandId()),
                 customs == null ? null : customs.getOriginCountry(), customs == null ? null : customs.getHsCode(),
                 logistics != null && Objects.equals(logistics.getIsDangerous(), 1), specs(p.getId()),
                 contentTasks.productContent(p.getId()).getPlatformContents().get(platform), template,
-                template.getGroups().get(p.getCategoryId()), condition, measured(logistics), settings.packageOf(p.getCategoryId()),
-                new ListingSheetBuilder.Stock(number(stock.get("exact_qty")).intValue(), number(stock.get("blank_qty")).intValue()),
+                template.groupOf(erpCategoryIds), condition, measured(logistics), settings.packageOf(erpCategoryIds),
                 new ListingSheetBuilder.Media(list.stream().filter(m -> !m.isVideo() && m.getName() != null).map(ListingMediaVO::getName).sorted().toList(),
                         list.stream().filter(ListingMediaVO::isVideo).map(ListingMediaVO::getName).toList(),
                         list.stream().map(ListingMediaVO::getGalleryName).filter(Objects::nonNull).sorted().toList(), state.getGallery() != null,
@@ -139,7 +138,7 @@ public class ListingSheetAssembler {
         Built built = ListingSheetBuilder.build(source);
         List<Long> company = attachments.listOf(AttachmentService.LISTING_STORE, settings.templateId(platform)).stream().map(AttachmentVO::getId).toList();
         return new Assembly(built, priceVo(priced, built, overrides), list, identity(p), category.getPath(), template, state, company,
-                introId(template, overrides, p.getCategoryId()));
+                introId(template, overrides, erpCategoryIds));
     }
 
     /** 型号、品牌、品类：审核后变了就要重审 */
@@ -155,10 +154,10 @@ public class ListingSheetAssembler {
         return p;
     }
 
-    private static String introId(ListingTemplate t, Map<String, List<String>> overrides, Long erpCategoryId) {
+    private static String introId(ListingTemplate t, Map<String, List<String>> overrides, List<Long> erpCategoryIds) {
         List<String> chosen = overrides.get(ListingSheetBuilder.COMPANY_INTRO);
         ListingTemplate.Intro i = chosen == null || chosen.isEmpty() ? null : t.intro(chosen.get(0));
-        i = i == null ? t.introOf(erpCategoryId) : i;
+        i = i == null ? t.introOf(erpCategoryIds) : i;
         return i == null ? null : i.getId();
     }
 

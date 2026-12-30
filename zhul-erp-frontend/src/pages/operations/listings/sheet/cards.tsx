@@ -468,14 +468,15 @@ export const PriceCard: React.FC<CardProps & { onReason: () => void }> = ({
   );
 };
 
-export const PackCard: React.FC<CardProps> = ({
-  sheet,
-  field,
-  confirms,
-  editable,
-  onConfirm,
-  onEdit,
-}) => {
+/** 默认包装直接可用：勾选框默认勾上，取消后要改包装才能审核 */
+export const PackCard: React.FC<{
+  sheet: Sheet;
+  field: SheetField;
+  editable: boolean;
+  refused: boolean;
+  onRefuse: (refused: boolean) => void;
+  onEdit: () => void;
+}> = ({ sheet, field, editable, refused, onRefuse, onEdit }) => {
   const { palette } = useAppTheme();
   const p = sheet.pack;
   return (
@@ -525,10 +526,21 @@ export const PackCard: React.FC<CardProps> = ({
           <CellAlert tone="error">{field.message}</CellAlert>
         </div>
       )}
-      {field.state === 'confirm' && (
-        <CheckLine {...{ field, confirms, editable, onConfirm }}>
-          品类默认包装，可以先用；仓库实测后提醒更新
-        </CheckLine>
+      {sheet.estimate && (
+        <div style={{ padding: '12px 20px' }}>
+          <Checkbox
+            checked={!refused}
+            disabled={!editable}
+            onChange={(e) => onRefuse(!e.target.checked)}
+          >
+            使用品类默认包装；仓库实测后提醒更新
+          </Checkbox>
+          {refused && (
+            <div style={{ marginTop: 4 }}>
+              <CellAlert>不用默认包装时，点「改包装」填写实际数据</CellAlert>
+            </div>
+          )}
+        </div>
       )}
     </SheetCard>
   );

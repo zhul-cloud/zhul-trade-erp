@@ -359,7 +359,7 @@
        "required": false,
        "source": "brand",
        "match": "",
-       "hint": "使用确认的品牌名称，Original 不是默认品牌。"
+       "hint": "有授权的填品牌名称，没有授权的填 Original。"
       },
       {
        "key": "application",
@@ -465,7 +465,7 @@
        "required": false,
        "source": "brand",
        "match": "",
-       "hint": "使用确认的品牌名称，Original 不是默认品牌。"
+       "hint": "有授权的填品牌名称，没有授权的填 Original。"
       },
       {
        "key": "application",
@@ -686,7 +686,7 @@
        "required": false,
        "source": "brand",
        "match": "",
-       "hint": "使用确认的品牌名称，Original 不是默认品牌。"
+       "hint": "有授权的填品牌名称，没有授权的填 Original。"
       },
       {
        "key": "application",
