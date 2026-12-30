@@ -9,7 +9,7 @@
 | 字段 | 内容 |
 | --- | --- |
 | 负责人 / 协作者 | Ezio · Claude Code |
-| 关联 ID / 原专题 | OPS-011；UI 改造同步 v1.50.0 时的复审发现（`openspec/changes/ui-redesign/review-log.md`） |
+| 关联 ID / 原专题 | OPS-011；UI 改造同步 v1.50.0 时的复审发现（`openspec/changes/archive/2026-12-30-ui-redesign/review-log.md`） |
 | 目标与影响范围 | `sql/build/rollback/V1.5.61.8__boss_sales_compare_rollback.sql`（提交 `86b2784b`）。`JSON_SEARCH(widgets, 'one', 'sales-compare', NULL, '$[*].key')` 返回 `$[n].key`，`JSON_REMOVE` 按这个路径只删掉 `key` 字段，老板模板里留下没有 key 的 `{"size":"full"}`。期望：删掉整个组件 `$[n]`。不涉及迁移文件本身。 |
 | 起点 commit / 工作分支 | develop `c41a5ac8`；`fix/ops011-rollback` |
 | OpenSpec | 不适用：运维备用脚本缺陷 |

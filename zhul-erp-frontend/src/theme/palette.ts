@@ -1,6 +1,6 @@
 /**
  * 全站设计令牌：中性灰阶加 6 种主题色预设（照 PrimeDash），浅色、深色各一套。
- * 取值见 .claude/context/ui-design-patterns.md「设计令牌」与 openspec/changes/ui-redesign/design.md 第 2 节；
+ * 取值见 .claude/context/ui-design-patterns.md「设计令牌」与 openspec/changes/archive/2026-12-30-ui-redesign/design.md 第 2 节；
  * 页面里需要直接取色时用 useAppTheme().palette，不要散落十六进制。
  */
 export type ThemeMode = 'dark' | 'light';

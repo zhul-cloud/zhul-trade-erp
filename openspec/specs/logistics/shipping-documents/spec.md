@@ -57,3 +57,10 @@ CI 模版 SHALL 支持：`${ci.no}`、`${ci.date}`、`${ci.currency}`、`${ci.to
 #### Scenario: 补发订单出 CI
 - **WHEN** 补发订单 SO20261103001 的 HG-SN202BJ-S100 × 1 申报单价 USD 441.10，生成 CI
 - **THEN** CI 该行单价 USD 441.10、金额 USD 441.10，描述后注明「(Free of charge replacement, no commercial value)」
+
+### Requirement: CI 行备注
+生成商业发票（CI）时，每个型号行 SHALL 输出订单行的客户备注（来自 PI 行备注，见 `sales/proforma-invoice`「PI 行备注带自报价单」），模版用 `${item.remark}`；订单行没有客户备注时为空。订单行上只在系统内显示的型号备注不输出到 CI。
+
+#### Scenario: CI 输出行备注
+- **WHEN** 订单行的客户备注为「2021 年产，原包装」，内部型号备注为「供应商闲鱼」，业务员生成 CI
+- **THEN** CI 这一行输出「2021 年产，原包装」，不出现「供应商闲鱼」

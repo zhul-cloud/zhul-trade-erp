@@ -195,7 +195,7 @@ const GLOSSARY_RE = new RegExp(
  * 类别、属性标签（不是流程状态）：用灰或属性色（blue / purple / magenta / indigo / plum / brown / olive），
  * 不用状态色（绿、橙、红、青、信息蓝、主题色有好坏或「选中」含义）；同一列不同取值颜色不重复靠评审看
  * （ui-redesign D75，推翻 S13 的「一律中性」）。
- * 名单取自 openspec/changes/ui-redesign/status-colors.md 归「中性」的标签，加现货、期货、新客户
+ * 名单取自 openspec/changes/archive/2026-12-30-ui-redesign/status-colors.md 归「中性」的标签，加现货、期货、新客户
  */
 const ATTR_LABELS = [
   'AI 建议',
