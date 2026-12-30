@@ -42,7 +42,7 @@ class PaySheetContractTest extends PayrollContractSupport {
     private static final String SHEETS = PAY + "/sheets";
     private static final String FE = "/api/v1/finance/expenses";
     private static final String PAYMENTS = "/api/v1/finance/payments";
-    /** 上个月：已过完，可以结薪 */
+    /** 上个月：已过完，可以确认工资 */
     private static final YearMonth LAST = YearMonth.now().minusMonths(1);
     /** 最近一个已过完的季度末月 */
     private static final YearMonth QUARTER_END = LAST.minusMonths(LAST.getMonthValue() % 3);
@@ -262,7 +262,7 @@ class PaySheetContractTest extends PayrollContractSupport {
         assertFalse(c.hasNonNull("adjustSales"));
         assertTrue(fails(call(get(SHEETS + "/" + id + "/lines/" + l.path("id").asLong() + "/commission"), partnerOfB())).contains("无权查看"));
 
-        // 公司利润点 = 经营统计本季度净额，再减去没结薪工资表的应发（不含提成）
+        // 公司利润点 = 经营统计本季度净额，再减去没确认工资工资表的应发（不含提成）
         JsonNode rows = ok(call(get("/api/v1/finance/operating-report").param("year", String.valueOf(QUARTER_END.getYear())), admin)).path("rows");
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal income = BigDecimal.ZERO;
@@ -303,7 +303,7 @@ class PaySheetContractTest extends PayrollContractSupport {
         b.remove("sales");
         ok(save(id, l, b));
 
-        // 订单换了业务员：明细仍是计算时的，结薪前提示重新计算
+        // 订单换了业务员：明细仍是计算时的，确认工资前提示重新计算
         jdbc.update("update sales_order set owner_id = ? where id = ?", 1L, so);
         assertEquals(1, commission(id, l).path("months").get(2).path("orders").size());
         assertTrue(ok(call(get(SHEETS + "/" + id + "/settle-check"), admin)).path("notices").toString().contains("张三 的业绩有变化，建议先重新计算"));
@@ -345,6 +345,35 @@ class PaySheetContractTest extends PayrollContractSupport {
     }
 
     // ---------------------------------------------------------------- 绩效
+
+    /** openspec purchase-hold-and-batch：计入业绩、没收款且暂不采购的订单要核对后才能确认工资 */
+    @Test
+    void unpaidHeldOrders_mustBeChecked() throws Exception {
+        long so = order();
+        Map<String, Object> grade = grade("P1", "3000", "600", "400", "200", "300");
+        seller(unitA, ok(call(json(post(PAY + "/grades"), write(grade)), admin)).path("id").asLong());
+        ok(saveRule("2025Q1", tier("0", null, "0")));
+        long id = ok(create(unitA, QUARTER_END)).path("id").asLong();
+        String check = SHEETS + "/" + id + "/settle-check";
+        assertEquals(0, ok(call(get(check), admin)).path("unpaidOrders").size(), "没有暂不采购的订单，不用核对");
+
+        jdbc.update("update sales_order set purchase_hold = 1 where id = ?", so);
+        JsonNode u = ok(call(get(check), admin)).path("unpaidOrders");
+        assertEquals(1, u.size());
+        assertEquals(so, u.get(0).path("soId").asLong());
+        assertEquals("张三", u.get(0).path("employeeName").asText());
+        money(line(detail(id), "张三").path("monthSales").asText(), u.get(0).path("amount"));
+
+        assertEquals("未收款的订单有变化，请刷新后重新核对", fails(settle(id)));
+        BigDecimal net = detail(id).path("netTotal").decimalValue();
+        ok(act(id, "settle", Map.of("expectedNet", net, "checkedOrderIds", List.of(so))));
+        ok(act(id, "unsettle", Map.of("reason", "再核对")));
+        // 核对之后已经通知采购：清单变了，要重新看
+        jdbc.update("update sales_order set purchase_hold = 0 where id = ?", so);
+        assertEquals("未收款的订单有变化，请刷新后重新核对",
+                fails(act(id, "settle", Map.of("expectedNet", net, "checkedOrderIds", List.of(so)))));
+        ok(settle(id));
+    }
 
     @Test
     void performanceByMonthSales() throws Exception {
@@ -419,7 +448,7 @@ class PaySheetContractTest extends PayrollContractSupport {
         money("300", line(s, "张三").path("performance"));
     }
 
-    // ---------------------------------------------------------------- 结薪
+    // ---------------------------------------------------------------- 确认工资
 
     @Test
     void settleCreatesExpenseAndUnsettle() throws Exception {
@@ -455,9 +484,13 @@ class PaySheetContractTest extends PayrollContractSupport {
         assertEquals(manual, ok(call(get(SHEETS + "/" + id + "/settle-check"), admin)).path("expenses").get(0).path("id").asLong());
         ok(call(json(post(FE + "/" + manual + "/void"), write(Map.of("reason", "改用工资表"))), admin));
 
-        assertEquals("工资表有变化，请刷新后再结薪", fails(act(id, "settle", Map.of("expectedNet", 1))));
+        assertEquals("工资表有变化，请刷新后再确认", fails(act(id, "settle", Map.of("expectedNet", 1))));
         s = ok(settle(id));
         assertEquals(2, s.path("status").asInt());
+        // 应付到期日是次月 10 日的发薪日，成本仍在工资所属月份
+        String payDay = LAST.plusMonths(1).atDay(10).toString();
+        assertEquals(payDay, s.path("plannedPayDate").asText());
+        assertEquals(payDay, jdbc.queryForObject("select next_due_date from fin_payable where id = ?", String.class, payableOf(id)).substring(0, 10));
         long fe = s.path("expenseId").asLong();
         Map<String, Object> row = jdbc.queryForMap("select * from fin_expense where id = ?", fe);
         // 实发 3800 + 代扣 300；扣掉的 100 没付，不算成本
@@ -467,21 +500,21 @@ class PaySheetContractTest extends PayrollContractSupport {
         assertFalse(row.toString().contains("张三"), row.toString());
         assertEquals(0, new BigDecimal("4100").compareTo(jdbc.queryForObject("select amount_cny from fin_payable where id = ?",
                 BigDecimal.class, payableOf(id))));
-        assertEquals("工资表已结薪", fails(settle(id)));
-        assertEquals("工资表已结薪，不能修改", fails(save(id, line(s, "张三"), b)));
-        assertEquals("工资表已结薪，不能修改", fails(act(id, "void", Map.of("reason", "x"))));
+        assertEquals("工资表已确认", fails(settle(id)));
+        assertEquals("工资表已确认，不能修改", fails(save(id, line(s, "张三"), b)));
+        assertEquals("工资表已确认，不能修改", fails(act(id, "void", Map.of("reason", "x"))));
 
         // 费用单带工资表编号，不能单独改和作废
         JsonNode expense = ok(call(get(FE + "/" + fe), admin));
         assertEquals(s.path("sheetNo").asText(), expense.path("paySheetNo").asText());
-        assertTrue(fails(call(json(post(FE + "/" + fe + "/void"), write(Map.of("reason", "x"))), admin)).contains("请在工资表里撤销结薪"));
+        assertTrue(fails(call(json(post(FE + "/" + fe + "/void"), write(Map.of("reason", "x"))), admin)).contains("请在工资表里撤销确认"));
         e.put("version", expense.path("version").asInt());
-        assertTrue(fails(call(json(put(FE + "/" + fe), write(e)), admin)).contains("请在工资表里撤销结薪"));
+        assertTrue(fails(call(json(put(FE + "/" + fe), write(e)), admin)).contains("请在工资表里撤销确认"));
 
         // 撤销：费用单作废、应付关闭，可以改了再结
         ok(act(id, "unsettle", Map.of("reason", "金额录错")));
         assertEquals(2, count("select status from fin_expense where id = ?", fe));
-        assertEquals("工资表还没结薪", fails(act(id, "unsettle", Map.of("reason", "再来"))));
+        assertEquals("工资表还没确认", fails(act(id, "unsettle", Map.of("reason", "再来"))));
         long again = ok(settle(id)).path("expenseId").asLong();
         assertTrue(again != fe);
     }
@@ -542,7 +575,7 @@ class PaySheetContractTest extends PayrollContractSupport {
         s = ok(save(id, line(s, "张三"), b));
         JsonNode zhang = line(s, "张三");
         JsonNode li = line(s, "李四");
-        assertEquals("工资表还没结薪，不能发放", fails(act(id, "payments", payBody("2000", "k0", li))));
+        assertEquals("工资表还没确认，不能发放", fails(act(id, "payments", payBody("2000", "k0", li))));
         ok(settle(id));
         long payable = payableOf(id);
 
@@ -650,7 +683,7 @@ class PaySheetContractTest extends PayrollContractSupport {
 
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(export(id, "xlsx")))) {
             String text = text(wb);
-            assertTrue(text.contains("未结薪"), text);
+            assertTrue(text.contains("未确认"), text);
             assertTrue(text.contains("张三") && text.contains("李四"), text);
             assertTrue(text.contains("6,545.67"), text);
             assertTrue(text.contains("陆仟伍佰肆拾伍元陆角柒分"), text);
@@ -663,7 +696,7 @@ class PaySheetContractTest extends PayrollContractSupport {
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(slip))) {
             assertEquals(1, wb.getNumberOfSheets());
             String text = text(wb);
-            assertTrue(text.contains("张三") && text.contains("肆仟贰佰元整") && !text.contains("未结薪"), text);
+            assertTrue(text.contains("张三") && text.contains("肆仟贰佰元整") && !text.contains("未确认"), text);
         }
         for (byte[] part : unzip(slip).values()) {
             String x = new String(part, StandardCharsets.UTF_8);
@@ -757,7 +790,7 @@ class PaySheetContractTest extends PayrollContractSupport {
         ok(settle(id));
         ok(act(id, "payments", payBody("4977.77", UUID.randomUUID().toString(), line(s, "张三"))));
         String docs = jdbc.queryForList("select content from document_log where doc_type = 'GZ' and doc_id = ?", String.class, id).toString();
-        assertTrue(docs.contains("结薪") || docs.contains("费用单"), docs);
+        assertTrue(docs.contains("确认工资") || docs.contains("费用单"), docs);
         for (String amount : List.of("777.77", "4977.77", "4,977.77")) {
             assertFalse(docs.contains(amount), docs);
             assertEquals(0, count("select count(*) from sys_log where content like ? and content like '%张三%'", "%" + amount + "%"));

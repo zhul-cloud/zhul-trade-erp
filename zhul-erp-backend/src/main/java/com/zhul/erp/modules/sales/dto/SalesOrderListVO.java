@@ -56,6 +56,9 @@ public class SalesOrderListVO {
     private Long ownerId;
     private String ownerName;
     private String cancelReason;
+    /** 暂不采购（有效订单）；holdDays 为从创建算起已放的天数 */
+    private Boolean purchaseHold;
+    private Integer holdDays;
     /** 先采购后收款 */
     private Boolean payLater;
     /** 货物状态（件数，不含系统外采购的型号）；已取消的订单为空 */

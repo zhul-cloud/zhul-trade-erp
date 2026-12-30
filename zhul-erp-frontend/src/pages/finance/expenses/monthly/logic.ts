@@ -1,4 +1,6 @@
+import type { BankOption } from '@/pages/sales/service';
 import type { Attachment } from '@/pages/warehouse/service';
+import { PAY_SCENARIO, payDefault } from '@/utils/fundAccount';
 import {
   type MonthlyExpense,
   type MonthlyRow,
@@ -47,6 +49,19 @@ export const initRows = (d: MonthlyExpense): Row[] =>
       row.amount != null && registeredOf(row, d.registered).length === 0;
     return row;
   });
+
+/** 自动付款还没有账户时，带出「私对私 · 银行卡」的默认账户（固定费用平时都用个人银行卡付） */
+export const withDefaultAccount = (r: Row, accounts: BankOption[]): Row =>
+  r.payMode !== PAY_MODE.AUTO || r.bankAccountId
+    ? r
+    : {
+        ...r,
+        bankAccountId: payDefault(
+          accounts,
+          PAY_SCENARIO.PRIV_BANK,
+          r.businessUnitId,
+        )?.id,
+      };
 
 export type RowField = 'info' | 'amount' | 'account';
 

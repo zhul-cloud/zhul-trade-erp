@@ -34,7 +34,7 @@ public class PayCommissionDetailVO {
     /** 季度销售额、提成与三个月之和的差；没有差为空 */
     private BigDecimal adjustSales;
     private BigDecimal adjustCommission;
-    /** true：上线前结薪、没有保存明细，按现在的订单显示 */
+    /** true：上线前确认、没有保存明细，按现在的订单显示 */
     private Boolean live;
 
     /** 一个月 */

@@ -109,6 +109,8 @@ export interface PaySheet {
   expenseId?: number;
   settledByName?: string;
   settledAt?: string;
+  /** 计划发薪日：次月 10 日 */
+  plannedPayDate?: string;
   voidReason?: string;
   remark?: string;
   createTime: string;
@@ -274,6 +276,15 @@ export interface SettleCheck {
   notices: string[];
   comparable: boolean;
   changes: { employeeName: string; note: string; diff: number }[];
+  /** 计入业绩或提成、仍没收款且暂不采购的订单 */
+  unpaidOrders: {
+    soId: number;
+    soNo: string;
+    employeeName: string;
+    salesDate: string;
+    customerName: string;
+    amount: number;
+  }[];
 }
 
 export interface CommissionOrder {
@@ -313,7 +324,7 @@ export interface CommissionDetail {
   }[];
   adjustSales?: number;
   adjustCommission?: number;
-  /** 结薪时没有保存明细，按现在的订单显示 */
+  /** 确认工资时没有保存明细，按现在的订单显示 */
   live: boolean;
 }
 
@@ -360,8 +371,8 @@ export const payrollApi = {
   voidSheet: (id: number, reason: string) =>
     send<PaySheet>(`${SHEET}/${id}/void`, { reason }),
   check: (id: number) => get<SettleCheck>(`${SHEET}/${id}/settle-check`),
-  settle: (id: number, expectedNet: number) =>
-    send<PaySheet>(`${SHEET}/${id}/settle`, { expectedNet }),
+  settle: (id: number, expectedNet: number, checkedOrderIds: number[]) =>
+    send<PaySheet>(`${SHEET}/${id}/settle`, { expectedNet, checkedOrderIds }),
   unsettle: (id: number, reason: string) =>
     send<PaySheet>(`${SHEET}/${id}/unsettle`, { reason }),
   pay: (id: number, body: PayBody) =>

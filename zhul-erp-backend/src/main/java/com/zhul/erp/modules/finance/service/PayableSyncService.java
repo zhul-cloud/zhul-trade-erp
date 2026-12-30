@@ -164,6 +164,11 @@ public class PayableSyncService {
      * 私对私的应付在保存时由同一事务登记的私对私付款付清。
      */
     public void syncExpense(Long expenseId) {
+        syncExpense(expenseId, null);
+    }
+
+    /** 同上，指定应付到期日（工资按计划发薪日）；为空时取发生日期 */
+    public void syncExpense(Long expenseId, LocalDate dueDate) {
         ExpenseDO e = expenseMapper.selectById(expenseId);
         if (e == null || e.getDeletedAt() != null) {
             return;
@@ -192,7 +197,7 @@ public class PayableSyncService {
         p.setCurrencyCode(e.getCurrencyCode());
         p.setExchangeRate(e.getExchangeRate());
         BigDecimal amount = active ? e.getAmount() : BigDecimal.ZERO;
-        apply(p, amount, InstallmentPlanner.single(amount, e.getOccurDate()), !active, created);
+        apply(p, amount, InstallmentPlanner.single(amount, dueDate == null ? e.getOccurDate() : dueDate), !active, created);
     }
 
     /** 付款登记、作废、退款后：锁住应付单，按现有付款计划重算已付、欠款与状态 */

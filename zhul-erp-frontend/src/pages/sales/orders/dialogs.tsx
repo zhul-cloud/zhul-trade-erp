@@ -10,6 +10,7 @@ import {
   InputNumber,
   Modal,
   Radio,
+  Segmented,
   Select,
   Skeleton,
   Table,
@@ -66,6 +67,7 @@ import {
   readBizError,
 } from '../service';
 import { ORDER_FILE_MAX, OrderFileList, OrderFileUpload } from './OrderFiles';
+import { BuyFirstReason, type BuyWhen, BuyWhenCards } from './purchaseHold';
 
 export const STOCK = { SPOT: 1, FUTURES: 2 } as const;
 
@@ -115,7 +117,7 @@ export const ConvertOrderModal: React.FC<{
   const { palette } = useAppTheme();
   const [date, setDate] = useState<dayjs.Dayjs | null>(dayjs());
   const [busy, setBusy] = useState(false);
-  const [payLater, setPayLater] = useState(false);
+  const [buy, setBuy] = useState<BuyWhen>();
   const [reason, setReason] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [remark, setRemark] = useState('');
@@ -123,7 +125,7 @@ export const ConvertOrderModal: React.FC<{
   useEffect(() => {
     if (open && pi) {
       setDate(defaultSalesDate(pi));
-      setPayLater(false);
+      setBuy(undefined);
       setReason('');
       setFiles([]);
       setRemark(pi.version.remark ?? '');
@@ -135,9 +137,10 @@ export const ConvertOrderModal: React.FC<{
   const slips = pi.receipts.filter(
     (r) => r.kind === KIND.SLIP && r.status === 1,
   );
-  // 没有水单也没有到账：要先采购须勾选「先采购后收款」并写原因
+  // 没有水单也没有到账：要选「暂不采购」或「先采购后收款」，后者写原因
   const unpaid = pi.receiptStatus === RECEIPT_STATUS.NONE;
-  const ready = !!date && (!unpaid || (payLater && !!reason.trim()));
+  const ready =
+    !!date && (!unpaid || buy === 'hold' || (buy === 'now' && !!reason.trim()));
 
   const submit = async () => {
     if (!date) return;
@@ -147,7 +150,11 @@ export const ConvertOrderModal: React.FC<{
         await piApi.convert(
           pi.id,
           date.format('YYYY-MM-DD'),
-          unpaid ? { reason: reason.trim() } : undefined,
+          !unpaid
+            ? undefined
+            : buy === 'hold'
+              ? { hold: true }
+              : { reason: reason.trim() },
           { remark: remark.trim(), attachmentIds: files.map((f) => f.id) },
         ),
       );
@@ -209,31 +216,11 @@ export const ConvertOrderModal: React.FC<{
       </div>
       {unpaid && (
         <div style={{ marginBottom: 16 }}>
-          <Alert
-            type="warning"
-            showIcon
-            title="客户还没有付款。要先帮客户采购，请勾选「先采购后收款」并写明原因。"
-            style={{ marginBottom: 12 }}
-          />
-          <Checkbox
-            checked={payLater}
-            onChange={(e) => setPayLater(e.target.checked)}
-          >
-            先采购后收款
-          </Checkbox>
-          {payLater && (
-            <div style={{ marginTop: 10 }}>
-              <FieldLabel required hint="200 字以内">
-                原因
-              </FieldLabel>
-              <Input.TextArea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={200}
-                autoSize={{ minRows: 2, maxRows: 4 }}
-                placeholder="如：老客户，月底前付款；客户产线停机着急要货"
-                aria-label="先采购后收款的原因"
-              />
+          <FieldLabel required>客户还没有付款，要现在采购吗</FieldLabel>
+          <BuyWhenCards value={buy} onChange={setBuy} />
+          {buy === 'now' && (
+            <div style={{ marginTop: 16 }}>
+              <BuyFirstReason value={reason} onChange={setReason} />
             </div>
           )}
         </div>
@@ -285,10 +272,8 @@ export const ConvertOrderModal: React.FC<{
         style={{ marginBottom: 20 }}
       />
       <div style={{ fontSize: 13, color: palette.sub, lineHeight: 1.8 }}>
-        {unpaid &&
-          '订单收款状态「未付款」并标「先采购后收款」，采购需求照常生成。'}
         转成订单后：型号按货期带出现货 /
-        期货，采购员取被选为采购成本价的那条回价的询价人；订单状态「待采购」；PI
+        期货，采购员取被选为采购成本价的那条回价的询价人；PI
         锁定，来源报价单按成交的型号推进。成交内容不能改，只能取消订单。
       </div>
     </Modal>
@@ -497,6 +482,7 @@ export const CreateOrderDrawer: React.FC<{
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [remark, setRemark] = useState('');
+  const [hold, setHold] = useState(false);
   const [fees, setFees] = useState<FeeRow[]>([]);
   const [feeTried, setFeeTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -512,6 +498,7 @@ export const CreateOrderDrawer: React.FC<{
     setLines([newLine()]);
     setFiles([]);
     setRemark('');
+    setHold(false);
     setSource(undefined);
     if (edit) {
       setCustomerId(edit.customerId);
@@ -678,6 +665,7 @@ export const CreateOrderDrawer: React.FC<{
         remark: remark.trim() || undefined,
         attachmentIds: files.map((f) => f.id),
         fees: toFeeInputs(fees),
+        purchaseHold: hold,
       });
       message.success(`已创建销售订单 ${order.soNo}`);
       onDone(order);
@@ -803,6 +791,27 @@ export const CreateOrderDrawer: React.FC<{
           <DueHint />
         </div>
       </div>
+      {!edit && (
+        <div style={{ marginBottom: 20 }}>
+          <FieldLabel required>采购</FieldLabel>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <Segmented
+              value={hold ? 'hold' : 'now'}
+              onChange={(v) => setHold(v === 'hold')}
+              options={[
+                { value: 'now', label: '建单后就采购' },
+                { value: 'hold', label: '暂不采购' },
+              ]}
+              aria-label="采购"
+            />
+            {hold && (
+              <span style={{ fontSize: 13, color: palette.sub }}>
+                收到水单、到账，或点「通知采购」后，采购才会看到
+              </span>
+            )}
+          </div>
+        </div>
+      )}
       {unarchived.length > 0 && (
         <Alert
           style={{ marginBottom: 12 }}

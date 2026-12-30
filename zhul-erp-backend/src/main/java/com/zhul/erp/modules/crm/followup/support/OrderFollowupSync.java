@@ -31,6 +31,7 @@ import com.zhul.erp.modules.purchase.repository.PurchaseOrderItemMapper;
 import com.zhul.erp.modules.purchase.repository.PurchaseOrderMapper;
 import com.zhul.erp.modules.purchase.repository.PurchaseRequirementMapper;
 import com.zhul.erp.modules.purchase.support.OrderPurchaseProgress;
+import com.zhul.erp.modules.sales.support.PurchaseHold;
 import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.entity.SalesOrderItemDO;
@@ -613,7 +614,7 @@ public class OrderFollowupSync {
             List<OrderFacts.Item> its = items.getOrDefault(o.getId(), List.of()).stream()
                     .map(i -> new OrderFacts.Item(i.getId(), i.getModel(), nz(i.getQuantity()),
                             autoOf.getOrDefault(i.getProgressCode(), SalesConstants.PROGRESS_PENDING),
-                            requirementItems.contains(i.getId())))
+                            requirementItems.contains(i.getId()) || PurchaseHold.held(o)))
                     .toList();
             List<OrderFacts.PoLine> lines = new ArrayList<>(8);
             boolean discrepancy = false;
@@ -643,6 +644,7 @@ public class OrderFollowupSync {
             out.put(o.getId(), new OrderFacts(o.getId(), o.getSoNo(), o.getCustomerId(), o.getOwnerId(), o.getCurrencyCode(),
                     o.getTotalAmount(), o.getTotalAmountCny(), o.getCreateTime() == null ? LocalDateTime.now() : o.getCreateTime(),
                     completed, completed && o.getCompletedAt() != null ? o.getCompletedAt().toLocalDate() : null,
+                    PurchaseHold.held(o),
                     its, lines, discrepancy, shot.get(o.getId()), outs, shs, as));
         }
         return out;

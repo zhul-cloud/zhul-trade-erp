@@ -485,7 +485,7 @@ const RuleModal: React.FC<{
           {rule && quarter === rule.startQuarter
             ? '会替换这个季度起的规则；'
             : ''}
-          已结薪的工资表不变，草稿点「重新计算」后按新规则
+          已确认的工资表不变，草稿点「重新计算」后按新规则
         </Callout>
       </div>
     </Modal>

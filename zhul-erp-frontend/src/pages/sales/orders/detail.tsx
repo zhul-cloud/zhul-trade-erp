@@ -136,6 +136,7 @@ import {
   ReceiptProgress,
   useGoodsColors,
 } from './parts';
+import { NotifyPurchaseModal } from './purchaseHold';
 import { OrderOutbounds, ShipNoticeModal } from './shipNotice';
 import { totalMismatch } from './totalMismatch';
 
@@ -146,6 +147,7 @@ const num: React.CSSProperties = {
 };
 
 type Dialog =
+  | 'notifyPurchase'
   | 'progress'
   | 'purchaser'
   | 'salesDate'
@@ -238,6 +240,8 @@ const OrderDetail: React.FC = () => {
     (o.source === 1 || o.source === 2) &&
     !!access['sales:order:create'];
   const completed = o.progressCode === 'COMPLETED';
+  /** 暂不采购：没有采购需求，收到水单、到账或点「通知采购」后才进采购 */
+  const hold = active && !!o.purchaseHold;
   /** PI 转成的订单：客户还没付款时可以在 PI 上出新版本修改（openspec sales-order-edit-before-payment） */
   // 手动订单用新建订单的抽屉直接改（要有新建订单权限）
   const editKind =
@@ -535,7 +539,7 @@ const OrderDetail: React.FC = () => {
   // 步骤条（界面规范「步骤条」）：同一时刻只有一个当前步——订单状态，即进度最慢的型号所在步（P5）。
   // 之前的步骤主题色实底加对勾；当前步实底加外圈；已有部分型号先走到的后续步骤只描边、写型号数，不算当前；未到的浅灰
   // 多个型号分散在几步时，原来每一步都实底高亮，看不出订单停在哪一步
-  const stepper = active && (
+  const stepper = active && !hold && (
     <Section
       title="订单进度"
       help="步骤条按型号数：每一步写已走到这一步的型号数 / 型号总数，订单状态取进度最慢的型号；下面的格子按件数，部分出运的型号也算进件数"
@@ -850,7 +854,10 @@ const OrderDetail: React.FC = () => {
             {completed ? (
               <ProgressPill code="COMPLETED" name={o.progressName} />
             ) : (
-              <ProgressPill code={v} name={r.progressName} />
+              <ProgressPill
+                code={hold ? 'PURCHASE_HOLD' : v}
+                name={r.progressName}
+              />
             )}
             <NotNeededNote qty={r.notNeededQty} reasons={r.notNeededReasons} />
           </div>
@@ -861,7 +868,7 @@ const OrderDetail: React.FC = () => {
       key: 'goods',
       width: 320,
       render: (_, r) => {
-        if (r.quantity === 0)
+        if (r.quantity === 0 || hold)
           return <span style={{ color: palette.mute }}>—</span>;
         if (!r.purchaseTracked)
           return (
@@ -1045,7 +1052,7 @@ const OrderDetail: React.FC = () => {
           现货 / 期货 <ChevronDown size={14} aria-hidden />
         </Button>
       </Dropdown>
-      {canProgress && (
+      {canProgress && !hold && (
         <Button onClick={() => setDialog('progress')}>更新进度</Button>
       )}
     </div>
@@ -1806,6 +1813,25 @@ const OrderDetail: React.FC = () => {
           title={`订单已取消${o.cancelledByName ? `（${o.cancelledByName} ${formatDateTime(o.cancelledAt).slice(0, 16)}）` : ''}：${o.cancelReason ?? ''}`}
         />
       )}
+      {hold && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="采购还看不到这张订单。收到水单或到账后，会自动通知采购。"
+          action={
+            o.piId ? (
+              <button
+                type="button"
+                className="zhul-link"
+                onClick={() => history.push(PATHS.pi(o.piId as number))}
+              >
+                去 PI 上传水单
+              </button>
+            ) : undefined
+          }
+        />
+      )}
       {active && o.payLater && o.receiptStatus === RECEIPT_STATUS.NONE && (
         <Alert
           type="warning"
@@ -2089,16 +2115,28 @@ const OrderDetail: React.FC = () => {
           />
         </Dropdown>
       )}
-      {tracking && o.trackable && access['sales:order:ship-notice'] && (
-        <ReasonButton
+      {hold && access['sales:order:create'] && (
+        <Button
           type="primary"
           icon={<Send size={16} />}
-          disabledReason={noticeReason}
-          onClick={() => setDialog('notice')}
+          onClick={() => setDialog('notifyPurchase')}
         >
-          发货通知
-        </ReasonButton>
+          通知采购
+        </Button>
       )}
+      {tracking &&
+        !hold &&
+        o.trackable &&
+        access['sales:order:ship-notice'] && (
+          <ReasonButton
+            type="primary"
+            icon={<Send size={16} />}
+            disabledReason={noticeReason}
+            onClick={() => setDialog('notice')}
+          >
+            发货通知
+          </ReasonButton>
+        )}
     </>
   );
 
@@ -2111,7 +2149,10 @@ const OrderDetail: React.FC = () => {
         tags={
           <>
             <MigratedPill migrated={o.migrated} />
-            <ProgressPill code={o.progressCode} name={o.progressName} />
+            <ProgressPill
+              code={hold ? 'PURCHASE_HOLD' : o.progressCode}
+              name={o.progressName}
+            />
             {/* 主状态是最慢的型号，旁边写已先走一步的件数（用户决定 9） */}
             {active && progressSummary(goods) && (
               <span
@@ -2272,6 +2313,26 @@ const OrderDetail: React.FC = () => {
         order={o}
         itemIds={selected}
         open={dialog === 'purchaser'}
+        onClose={() => setDialog(undefined)}
+        onDone={done}
+      />
+      <NotifyPurchaseModal
+        order={
+          dialog === 'notifyPurchase'
+            ? {
+                id: o.id,
+                soNo: o.soNo,
+                models: o.items.filter((i) => i.quantity > 0).length,
+                purchasers: [
+                  ...new Set(
+                    o.items
+                      .filter((i) => i.quantity > 0 && i.purchaserName)
+                      .map((i) => i.purchaserName as string),
+                  ),
+                ],
+              }
+            : undefined
+        }
         onClose={() => setDialog(undefined)}
         onDone={done}
       />

@@ -97,6 +97,9 @@ public class SalesOrderVO {
     private Integer status;
     private String statusName;
     private String cancelReason;
+    /** 暂不采购（有效订单）；holdDays 为从创建算起已放的天数 */
+    private Boolean purchaseHold;
+    private Integer holdDays;
     /** 先采购后收款 */
     private Boolean payLater;
     private String payLaterReason;

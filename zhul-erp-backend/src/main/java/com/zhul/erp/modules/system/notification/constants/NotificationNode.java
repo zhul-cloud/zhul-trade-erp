@@ -32,6 +32,8 @@ public enum NotificationNode {
     // 销售订单与采购
     SO_PURCHASE("有型号需要你采购", Kind.TODO, null, "{no} 有 {n} 个型号需要你采购"),
     SO_NO_PURCHASER("有型号没指定采购员", Kind.TODO, NotificationPost.PURCHASE_LEAD, "{no} 有 {n} 个型号没指定采购员"),
+    SO_HOLD_RELEASED("已自动通知采购", Kind.INFO, null, "{no} 客户已付款，已通知采购"),
+    SO_HOLD_DUE("暂不采购的订单", Kind.INFO, null, "{no} 已放 {n} 天还没收款"),
     PURCHASER_CHANGED("采购员变更", Kind.INFO, null, "{no} 的 {n} 个型号已转给别人"),
     SO_CANCELLED("订单已取消", Kind.INFO, null, "{no} 取消了 {n} 个已下单的型号"),
     // 收货

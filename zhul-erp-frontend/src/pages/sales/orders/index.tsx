@@ -13,6 +13,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { Eye, Plus, Repeat, Search, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import CellAlert from '@/components/CellAlert';
 import { useColumnSettings } from '@/components/ColumnSettings';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
@@ -85,6 +86,7 @@ import {
   ReceiptProgress,
   useGoodsColors,
 } from './parts';
+import { type HoldOrder, NotifyPurchaseModal } from './purchaseHold';
 
 interface Filters {
   keyword?: string;
@@ -104,6 +106,8 @@ interface Filters {
   lossOnly?: boolean;
 }
 
+/** 暂不采购放满几天开始提醒（与后端通知一致） */
+const HOLD_REMIND_DAYS = 7;
 /** 收款状态筛选里的「先采购后收款未收款」 */
 const PAY_LATER_OPEN = -1;
 
@@ -192,6 +196,7 @@ const OrderList: React.FC = () => {
   const [viewing, setViewing] = useState<OrderListItem>();
   const canFromPi = !!access.salesPi;
   const canManual = !!access['sales:order:create'];
+  const [notifying, setNotifying] = useState<HoldOrder>();
   const users = useDutyUsers('PURCHASE', true);
   const [bu] = useBusinessUnits();
   const [owners, setOwners] = useState<{ value: number; label: string }[]>([]);
@@ -368,12 +373,18 @@ const OrderList: React.FC = () => {
       width: 110,
       render: (v: string, r) => (
         <div>
-          <ProgressPill code={v} name={r.progressName} />
+          <ProgressPill
+            code={r.purchaseHold ? 'PURCHASE_HOLD' : v}
+            name={r.progressName}
+          />
           {/* 主状态是最慢的型号，第二行写已先走一步的件数（用户决定 9） */}
           {r.status !== 2 &&
             progressSummary(r.goods) &&
             sub(progressSummary(r.goods))}
           {r.cancelReason && sub(r.cancelReason)}
+          {r.purchaseHold && (r.holdDays ?? 0) >= HOLD_REMIND_DAYS && (
+            <CellAlert tone="warning">已放 {r.holdDays} 天</CellAlert>
+          )}
           {/* 先采购后收款是订单属性，放状态下面（「合计 · 收款」只留两行，D21） */}
           {r.payLater && (
             <div style={{ fontSize: 12, color: palette.orange }}>
@@ -409,6 +420,8 @@ const OrderList: React.FC = () => {
       key: 'goods',
       width: 180,
       render: (_, r) => {
+        if (r.purchaseHold)
+          return <span style={{ color: palette.mute }}>—</span>;
         const g = r.goods;
         if (!g || g.total === 0)
           return (
@@ -609,24 +622,45 @@ const OrderList: React.FC = () => {
       fixed: 'right',
       render: (_, r) => (
         <RowActions
-          inline={[
-            {
-              key: 'view',
-              label: '查看',
-              icon: <Eye size={18} />,
-              onClick: () => history.push(PATHS.order(r.id)),
-            },
-            // 再下一单：按这张订单的型号新建手动订单（循环箭头，不用「复制」图标，免得像复制单号，UI-139 C9）；
-            // 费用订单没有型号，置灰写原因
-            canManual && {
-              key: 'reorder',
-              label: '再下一单',
-              icon: <Repeat size={18} />,
-              onClick: () => setReorderPick(r.id),
-              disabledReason:
-                r.source === 4 ? '费用订单没有型号，不能再下一单' : undefined,
-            },
-          ]}
+          primary={
+            canManual &&
+            r.purchaseHold && {
+              key: 'notifyPurchase',
+              label: '通知采购',
+              onClick: () =>
+                setNotifying({
+                  id: r.id,
+                  soNo: r.soNo,
+                  models: r.itemCount,
+                  purchasers: r.purchaserNames,
+                }),
+            }
+          }
+          // 暂不采购的行只放「通知采购」：正好占两个图标的宽度，1366 下不多出横向滚动；查看点订单编号
+          inline={
+            canManual && r.purchaseHold
+              ? []
+              : [
+                  {
+                    key: 'view',
+                    label: '查看',
+                    icon: <Eye size={18} />,
+                    onClick: () => history.push(PATHS.order(r.id)),
+                  },
+                  // 再下一单：按这张订单的型号新建手动订单（循环箭头，不用「复制」图标，免得像复制单号，UI-139 C9）；
+                  // 费用订单没有型号，置灰写原因
+                  canManual && {
+                    key: 'reorder',
+                    label: '再下一单',
+                    icon: <Repeat size={18} />,
+                    onClick: () => setReorderPick(r.id),
+                    disabledReason:
+                      r.source === 4
+                        ? '费用订单没有型号，不能再下一单'
+                        : undefined,
+                  },
+                ]
+          }
         />
       ),
     },
@@ -928,6 +962,14 @@ const OrderList: React.FC = () => {
           setNewOpen(false);
           message.success(`已生成销售订单 ${order.soNo}`);
           history.push(PATHS.order(order.id));
+        }}
+      />
+      <NotifyPurchaseModal
+        order={notifying}
+        onClose={() => setNotifying(undefined)}
+        onDone={() => {
+          setNotifying(undefined);
+          load();
         }}
       />
       <ReorderPickModal

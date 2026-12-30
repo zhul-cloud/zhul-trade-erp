@@ -12,6 +12,7 @@ import com.zhul.erp.modules.sales.constants.SalesConstants;
 import com.zhul.erp.modules.sales.entity.SalesOrderDO;
 import com.zhul.erp.modules.sales.repository.SalesOrderMapper;
 import com.zhul.erp.modules.sales.support.PiStore;
+import com.zhul.erp.modules.sales.support.PurchaseHold;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -44,7 +45,7 @@ public class PayrollCommissionService {
     }
 
     /**
-     * 本季度全公司净利率，口径同经营统计；还没结薪的工资表按「应发 − 提成」计入成本（不含提成，避免循环）。
+     * 本季度全公司净利率，口径同经营统计；还没确认的工资表按「应发 − 提成」计入成本（不含提成，避免循环）。
      */
     BigDecimal companyMargin(YearMonth end) {
         BigDecimal net = BigDecimal.ZERO;
@@ -78,9 +79,26 @@ public class PayrollCommissionService {
         return PayrollCalc.money(orders.stream().map(PayCommissionOrderVO::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
+    /** 这几个月计入业绩、仍没收款且暂不采购的订单（spec finance/payroll「确认工资前核对业绩与订单」） */
+    List<HeldOrder> heldOrders(Long userId, Integer unitId, YearMonth from, YearMonth to) {
+        List<SalesOrderDO> held = salesOrders(userId, unitId, from, to).stream()
+                .filter(PurchaseHold::held).toList();
+        Map<Long, OrderCostVO> costs = held.isEmpty() ? Map.of() : orderCosts.of(held);
+        return held.stream().filter(o -> costs.get(o.getId()) != null)
+                .map(o -> new HeldOrder(o, amount(costs.get(o.getId())))).toList();
+    }
+
+    record HeldOrder(SalesOrderDO order, BigDecimal amount) {
+    }
+
+    /** 计入金额 = 收入 − 退款 */
+    private static BigDecimal amount(OrderCostVO c) {
+        return c.getRevenue().subtract(c.getRefund() == null ? BigDecimal.ZERO : c.getRefund());
+    }
+
     /** 业务员的订单：有效、非补发、销售日期在这几个月、归属该事业部（公共为不属于任何事业部的） */
-    private List<PayCommissionOrderVO> orders(Long userId, Integer unitId, YearMonth from, YearMonth to) {
-        List<SalesOrderDO> list = orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
+    private List<SalesOrderDO> salesOrders(Long userId, Integer unitId, YearMonth from, YearMonth to) {
+        return orderMapper.selectList(new LambdaQueryWrapper<SalesOrderDO>()
                 .eq(SalesOrderDO::getTenantId, PiStore.tenantId())
                 .eq(SalesOrderDO::getStatus, SalesConstants.SO_ACTIVE)
                 .ne(SalesOrderDO::getSource, SalesConstants.SO_REPLACEMENT)
@@ -91,6 +109,10 @@ public class PayrollCommissionService {
                 .ge(SalesOrderDO::getSalesDate, from.atDay(1))
                 .le(SalesOrderDO::getSalesDate, to.atEndOfMonth())
                 .orderByAsc(SalesOrderDO::getSalesDate).orderByAsc(SalesOrderDO::getId));
+    }
+
+    private List<PayCommissionOrderVO> orders(Long userId, Integer unitId, YearMonth from, YearMonth to) {
+        List<SalesOrderDO> list = salesOrders(userId, unitId, from, to);
         Map<Long, OrderCostVO> costs = orderCosts.of(list);
         return list.stream().filter(o -> costs.get(o.getId()) != null).map(o -> {
             OrderCostVO c = costs.get(o.getId());
@@ -100,7 +122,7 @@ public class PayrollCommissionService {
             v.setSalesDate(o.getSalesDate());
             v.setRevenue(c.getRevenue());
             v.setRefund(c.getRefund() == null ? BigDecimal.ZERO : c.getRefund());
-            v.setAmount(v.getRevenue().subtract(v.getRefund()));
+            v.setAmount(amount(c));
             v.setSettled(Boolean.TRUE.equals(c.getSettled()));
             return v;
         }).toList();

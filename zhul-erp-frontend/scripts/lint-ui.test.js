@@ -264,7 +264,7 @@ describe('lint:ui', () => {
     expect(rules('const a = <Button>{x ? `确认付款` : 1}</Button>;')).toContain(
       'confirm-prefix:error',
     );
-    for (const ok of ['确认收货', '确认已付', '退款', '确定'])
+    for (const ok of ['确认收货', '确认工资', '确认已付', '退款', '确定'])
       expect(rules(`const a = <Button>${ok}</Button>;`)).not.toContain(
         'confirm-prefix:error',
       );
