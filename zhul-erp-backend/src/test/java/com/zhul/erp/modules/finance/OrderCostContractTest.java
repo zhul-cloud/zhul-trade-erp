@@ -25,6 +25,8 @@ class OrderCostContractTest extends SalesContractSupport {
     private static final String SO = "/api/v1/sales/orders";
     private static final String FX = "/api/v1/finance/fx-settlements";
 
+    private static final String ORDER_PROFIT = "/api/v1/finance/order-profits";
+
     private int cnyBank;
     @org.springframework.beans.factory.annotation.Autowired
     private com.zhul.erp.modules.finance.service.FxCutoverService cutover;
@@ -95,6 +97,22 @@ class OrderCostContractTest extends SalesContractSupport {
         jdbc.update("insert into freight_allocation (tenant_id, source_type, source_id, outbound_id, box_id, so_item_id, amount) "
                 + "values (0, 2, ?, 0, 0, ?, ?)", sh, soItemId, new BigDecimal(amount));
         return sh;
+    }
+
+    /** 各部分明细合计等于顶部数字 */
+    private static void assertRowsAddUp(JsonNode profit) {
+        for (String[] k : new String[][]{{"revenueRows", "revenue"}, {"costRows", "cost"}}) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (JsonNode r : profit.path(k[0])) {
+                sum = sum.add(r.path("amountCny").decimalValue());
+            }
+            assertEquals(0, sum.compareTo(profit.path(k[1]).decimalValue()), k[0] + "：" + profit.path(k[0]));
+        }
+        BigDecimal fx = BigDecimal.ZERO;
+        for (JsonNode r : profit.path("fxRows")) {
+            fx = fx.add(r.hasNonNull("diffCny") ? r.path("diffCny").decimalValue() : BigDecimal.ZERO);
+        }
+        assertEquals(0, fx.compareTo(profit.path("fxDiff").decimalValue()));
     }
 
     private JsonNode detail(long soId) throws Exception {
@@ -275,15 +293,63 @@ class OrderCostContractTest extends SalesContractSupport {
         money("926.00", desc.path("records").get(0).path("profit"));
         assertTrue(desc.path("records").get(0).path("profitSettled").asBoolean());
 
+        // 订单利润（spec finance/order-profit）：差异单待确认时计入差额、仍是暂估，确认后为最终
+        JsonNode waiting = ok(call(get(ORDER_PROFIT + "/" + so), admin));
+        money("-138.00", waiting.path("fxDiff"));
+        assertFalse(waiting.path("finished").asBoolean());
+        String hd = jdbc.queryForObject("select difference_no from fin_fx_difference where tenant_id = 0", String.class);
+        assertEquals("汇兑差异单 " + hd + " 还没确认", waiting.path("pending").get(0).asText());
+        ok(call(json(post("/api/v1/finance/fx-differences/" + jdbc.queryForObject("select id from fin_fx_difference where tenant_id = 0",
+                Long.class) + "/confirm"), write(Map.of("note", "已核对水单"))), admin));
+        JsonNode profit = ok(call(get(ORDER_PROFIT).param("soNo", " " + d.path("soNo").asText() + " "), admin));
+        assertEquals(so, profit.path("soId").asLong());
+        assertTrue(profit.path("finished").asBoolean(), profit.path("pending").toString());
+        money("2210.71", profit.path("revenue"));
+        money("1284.71", profit.path("cost"));
+        money("926.00", profit.path("profit"));
+        money("788.00", profit.path("profitAfterFx"));
+        // 788 ÷ (2210.71 − 138.00) = 38.02%
+        money("38.02", profit.path("profitAfterFxRate"));
+        assertRowsAddUp(profit);
+        assertEquals("客户付款", profit.path("revenueRows").get(0).path("label").asText());
+        money("309.19", profit.path("revenueRows").get(0).path("amount"));
+        JsonNode fxRow = profit.path("fxRows").get(0);
+        assertEquals(1, profit.path("fxRows").size());
+        money("300.00", fxRow.path("amount"));
+        money("6.69", fxRow.path("settleRate"));
+        money("2007.00", fxRow.path("actualCny"));
+        money("2145.00", fxRow.path("bookCny"));
+        assertEquals(hd, fxRow.path("differenceNo").asText());
+        assertEquals("没有找到这张订单，或你没有权限查看",
+                fail(call(get(ORDER_PROFIT).param("soNo", "SO19990101001"), admin)).path("message").asText());
+        assertEquals("请输入销售单号", fail(call(get(ORDER_PROFIT).param("soNo", " "), admin)).path("message").asText());
+
+        // 没收齐的订单按订单合计计收入
+        JsonNode unpaid = ok(call(get(ORDER_PROFIT + "/" + so2), admin));
+        assertFalse(unpaid.path("paid").asBoolean());
+        assertFalse(unpaid.path("finished").asBoolean());
+        assertEquals("订单合计", unpaid.path("revenueRows").get(0).path("label").asText());
+        assertRowsAddUp(unpaid);
+
         // 利润统计
         JsonNode stats = ok(call(get("/api/v1/finance/profit-stats").param("groupBy", "MONTH"), admin));
         assertEquals(2, stats.path("summary").path("orderCount").asInt());
-        assertEquals(1, stats.path("summary").path("unsettledCount").asInt());
+        assertEquals(1, stats.path("summary").path("estimatedCount").asInt());
         money("2210.71", stats.path("summary").path("onlineRevenue"));
-        JsonNode settledOnly = ok(call(get("/api/v1/finance/profit-stats").param("settledOnly", "true"), admin));
+        JsonNode settledOnly = ok(call(get("/api/v1/finance/profit-stats").param("finished", "true"), admin));
         assertEquals(1, settledOnly.path("summary").path("orderCount").asInt());
         money("926.00", settledOnly.path("summary").path("profit"));
         money("41.89", settledOnly.path("summary").path("profitRate"));
+        // spec finance/order-profit：300 美元按 6.69 结汇，账面 7.15，差 -138.00；毛利不变，结汇后利润 788.00
+        money("-138.00", settledOnly.path("summary").path("fxDiff"));
+        money("788.00", settledOnly.path("summary").path("profitAfterFx"));
+        JsonNode finishedRow = settledOnly.path("groups").get(0).path("orders").get(0);
+        money("788.00", finishedRow.path("profitAfterFx"));
+        assertTrue(finishedRow.path("finished").asBoolean());
+        JsonNode estimatedOnly = ok(call(get("/api/v1/finance/profit-stats").param("finished", "false"), admin));
+        assertEquals(1, estimatedOnly.path("summary").path("orderCount").asInt());
+        assertEquals(1, estimatedOnly.path("statusCounts").path("finished").asInt(), "数量不受利润状态筛选影响");
+        assertEquals(so2, estimatedOnly.path("groups").get(0).path("orders").get(0).path("soId").asLong());
         // openspec feedback-1119：按客户分组带客户三行信息（名称、新老、国家与主要联系人），按收入从高到低
         JsonNode byCustomer = ok(call(get("/api/v1/finance/profit-stats").param("groupBy", "CUSTOMER"), admin)).path("groups");
         for (int i = 1; i < byCustomer.size(); i++) {
@@ -294,6 +360,9 @@ class OrderCostContractTest extends SalesContractSupport {
         assertTrue(firstGroup.path("customerType").asInt() > 0, firstGroup.toString());
         assertEquals(firstGroup.path("country").asText(), firstGroup.path("orders").get(0).path("customerCountry").asText());
         ok(call(json(post(SO + "/" + so2 + "/cancel"), write(Map.of("reason", "客户不要了"))), admin));
+        JsonNode cancelled = ok(call(get(ORDER_PROFIT + "/" + so2), admin));
+        assertTrue(cancelled.path("cancelled").asBoolean());
+        assertFalse(cancelled.hasNonNull("profit"));
         assertEquals(1, ok(call(get("/api/v1/finance/profit-stats"), admin)).path("summary").path("orderCount").asInt(), "已取消的不计");
 
         // 砍价统计：目标 ¥1,000、单价 ¥800 → 砍价 ¥200、20%；开票成本 ¥24 单列；质量索赔单列

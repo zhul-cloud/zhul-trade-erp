@@ -1,4 +1,5 @@
 import { request } from '@umijs/max';
+import type { StatusCounts } from '@/components/FilterInputs';
 
 const quiet = { skipErrorHandler: true } as const;
 const get = <T>(url: string, params?: object) =>
@@ -7,9 +8,9 @@ const get = <T>(url: string, params?: object) =>
   );
 
 export interface CostSource {
-  /** PO 采购订单、COURIER 快递单、SHIPMENT 出运单、EXPENSE 费用单、ESTIMATE 按订单运费估算（没有单据） */
+  /** PO 采购订单、COURIER 快递单、SHIPMENT 出运单、EXPENSE 费用单、RECEIPT 收款单、SO 补发订单、ESTIMATE 按订单运费估算（没有单据） */
   type: string;
-  id: number;
+  id?: number;
   no?: string;
   amount?: number;
   note?: string;
@@ -112,12 +113,16 @@ export interface OrderCost {
 export interface ProfitTotals {
   orderCount: number;
   customerCount: number;
-  unsettledCount: number;
+  /** 暂估的订单数 */
+  estimatedCount: number;
   salesAmountCny: number;
   revenue: number;
   cost: number;
   profit: number;
   profitRate?: number | null;
+  /** 结汇后利润 = 毛利 + 汇兑差异 */
+  fxDiff: number;
+  profitAfterFx: number;
   newOrderCount: number;
   oldOrderCount: number;
   newRevenue: number;
@@ -144,7 +149,10 @@ export interface ProfitOrderRow {
   cost: number;
   profit: number;
   profitRate?: number | null;
-  settled: boolean;
+  fxDiff: number;
+  profitAfterFx: number;
+  /** 最终（true）或暂估 */
+  finished: boolean;
   pending: string[];
 }
 
@@ -164,16 +172,89 @@ export interface ProfitQuery {
   dateTo?: string;
   ownerId?: number;
   customerType?: number;
-  settledOnly?: boolean;
+  /** 利润状态：true 最终、false 暂估；不传为全部 */
+  finished?: boolean;
   groupBy?: 'MONTH' | 'OWNER' | 'CUSTOMER';
   /** 事业部；不传时能看合计的看合计，否则后端默认本事业部 */
   businessUnitId?: number;
 }
 
+/** 一单的利润与计算过程（spec finance/order-profit），金额为人民币 */
+export interface OrderProfit {
+  soId: number;
+  soNo: string;
+  customerName?: string;
+  ownerName?: string;
+  salesDate: string;
+  currencyCode: string;
+  totalAmount: number;
+  /** 已取消、售后补发订单不计算利润，下面的字段都为空 */
+  cancelled: boolean;
+  replacementOfId?: number;
+  replacementOfNo?: string;
+  revenue: number;
+  refund: number;
+  cost: number;
+  profit: number;
+  profitRate?: number | null;
+  fxDiff: number;
+  profitAfterFx: number;
+  profitAfterFxRate?: number | null;
+  finished: boolean;
+  pending: string[];
+  receivedAmount: number;
+  paid: boolean;
+  settleTotal: number;
+  settledTotal: number;
+  legacyRate: boolean;
+  revenueRows: {
+    label: string;
+    receiptId?: number;
+    receiptNo?: string;
+    date?: string;
+    methodName?: string;
+    currencyCode?: string;
+    amount?: number;
+    rate?: number;
+    amountCny: number;
+  }[];
+  refunds: OrderCost['refunds'];
+  costRows: { label: string; amountCny: number; sources: CostSource[] }[];
+  fxRows: {
+    receiptId: number;
+    receiptNo: string;
+    currencyCode: string;
+    amount: number;
+    /** 为空是还没结汇的部分 */
+    settlementId?: number;
+    settleNo?: string;
+    settleDate?: string;
+    settleRate?: number;
+    bookRate?: number;
+    actualCny?: number;
+    bookCny?: number;
+    diffCny?: number;
+    differenceId?: number;
+    differenceNo?: string;
+    differenceStatus?: number;
+    /** 旧口径：收入已按实际结汇计 */
+    legacy: boolean;
+  }[];
+  costDetail: OrderCost;
+}
+
+export const orderProfitPath = (soId: number) =>
+  `/finance/profit-stats/orders/${soId}`;
+
 export const profitApi = {
+  order: (id: number) =>
+    get<OrderProfit>(`/api/v1/finance/order-profits/${id}`),
+  orderByNo: (soNo: string) =>
+    get<OrderProfit>('/api/v1/finance/order-profits', { soNo }),
   stats: (q: ProfitQuery) =>
-    get<{ summary: ProfitTotals; groups: ProfitGroup[] }>(
-      '/api/v1/finance/profit-stats',
-      q,
-    ),
+    get<{
+      summary: ProfitTotals;
+      groups: ProfitGroup[];
+      statusCounts?: StatusCounts;
+    }>('/api/v1/finance/profit-stats', q),
 };

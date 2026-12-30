@@ -45,6 +45,7 @@ public class ProfitStatsService {
     private final SalesOrderMapper orderMapper;
     private final PaymentReceiptMapper receiptMapper;
     private final OrderCostService orderCostService;
+    private final OrderFxService orderFxService;
     private final InquiryLookups lookups;
     private final BusinessUnitService businessUnitService;
 
@@ -76,8 +77,12 @@ public class ProfitStatsService {
         }
         List<SalesOrderDO> orders = orderMapper.selectList(w);
         Map<Long, OrderCostVO> costs = orderCostService.of(orders);
-        if (Boolean.TRUE.equals(q.getSettledOnly())) {
-            orders = orders.stream().filter(o -> costs.get(o.getId()) != null && Boolean.TRUE.equals(costs.get(o.getId()).getSettled())).toList();
+        Map<Long, OrderFxService.OrderFx> fx = orderFxService.of(orders, costs);
+        long finished = fx.values().stream().filter(f -> f.result().finished()).count();
+        Map<String, Long> statusCounts = Map.of("finished", finished, "estimated", fx.size() - finished);
+        if (q.getFinished() != null) {
+            orders = orders.stream().filter(o -> fx.containsKey(o.getId())
+                    && fx.get(o.getId()).result().finished() == q.getFinished()).toList();
         }
         Map<Long, BigDecimal[]> channels = channels(orders);
         Map<Long, CustomerDO> customers = lookups.customers(orders.stream().map(SalesOrderDO::getCustomerId).distinct().toList());
@@ -107,8 +112,8 @@ public class ProfitStatsService {
                 }
                 default -> g.setLabel(first.getSalesDate().getYear() + " 年 " + first.getSalesDate().getMonthValue() + " 月");
             }
-            g.setTotals(totals(list, costs, channels));
-            g.setOrders(list.stream().map(o -> row(o, costs.get(o.getId()), customers, owners)).toList());
+            g.setTotals(totals(list, costs, fx, channels));
+            g.setOrders(list.stream().map(o -> row(o, costs.get(o.getId()), fx.get(o.getId()), customers, owners)).toList());
             groups.add(g);
         });
         // 按客户：收入从高到低；按业务员：毛利从高到低；按月份：时间顺序（openspec feedback-1119）
@@ -118,12 +123,14 @@ public class ProfitStatsService {
             groups.sort(Comparator.comparing((ProfitStatsVO.Group g) -> g.getTotals().getProfit()).reversed());
         }
         ProfitStatsVO vo = new ProfitStatsVO();
-        vo.setSummary(totals(orders, costs, channels));
+        vo.setStatusCounts(statusCounts);
+        vo.setSummary(totals(orders, costs, fx, channels));
         vo.setGroups(groups);
         return vo;
     }
 
-    private static ProfitStatsVO.Totals totals(List<SalesOrderDO> orders, Map<Long, OrderCostVO> costs, Map<Long, BigDecimal[]> channels) {
+    private static ProfitStatsVO.Totals totals(List<SalesOrderDO> orders, Map<Long, OrderCostVO> costs,
+                                              Map<Long, OrderFxService.OrderFx> fx, Map<Long, BigDecimal[]> channels) {
         ProfitStatsVO.Totals t = new ProfitStatsVO.Totals();
         BigDecimal sales = BigDecimal.ZERO;
         BigDecimal revenue = BigDecimal.ZERO;
@@ -131,7 +138,8 @@ public class ProfitStatsService {
         BigDecimal[] byType = {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
         BigDecimal online = BigDecimal.ZERO;
         BigDecimal offline = BigDecimal.ZERO;
-        int unsettled = 0;
+        BigDecimal fxDiff = BigDecimal.ZERO.setScale(2);
+        int estimated = 0;
         int newCount = 0;
         for (SalesOrderDO o : orders) {
             OrderCostVO c = costs.get(o.getId());
@@ -142,8 +150,10 @@ public class ProfitStatsService {
             BigDecimal net = c.getRevenue().subtract(c.getRefund());
             revenue = revenue.add(net);
             cost = cost.add(c.getCost());
-            if (!Boolean.TRUE.equals(c.getSettled())) {
-                unsettled++;
+            OrderFxService.OrderFx f = fx.get(o.getId());
+            fxDiff = fxDiff.add(f.result().diffCny());
+            if (!f.result().finished()) {
+                estimated++;
             }
             boolean isNew = !Objects.equals(o.getCustomerType(), InquiryConstants.CUSTOMER_RETURNING);
             int base = isNew ? 0 : 3;
@@ -165,12 +175,14 @@ public class ProfitStatsService {
         BigDecimal profit = revenue.subtract(cost);
         t.setOrderCount((int) orders.stream().filter(o -> costs.containsKey(o.getId())).count());
         t.setCustomerCount((int) orders.stream().filter(o -> costs.containsKey(o.getId())).map(SalesOrderDO::getCustomerId).distinct().count());
-        t.setUnsettledCount(unsettled);
+        t.setEstimatedCount(estimated);
         t.setSalesAmountCny(sales);
         t.setRevenue(revenue);
         t.setCost(cost);
         t.setProfit(profit);
         t.setProfitRate(OrderCostCalc.rate(profit, revenue));
+        t.setFxDiff(fxDiff);
+        t.setProfitAfterFx(profit.add(fxDiff));
         t.setNewOrderCount(newCount);
         t.setOldOrderCount(t.getOrderCount() - newCount);
         t.setNewRevenue(byType[0]);
@@ -221,7 +233,8 @@ public class ProfitStatsService {
         return out;
     }
 
-    private static ProfitStatsVO.OrderRow row(SalesOrderDO o, OrderCostVO c, Map<Long, CustomerDO> customers, Map<Long, String> owners) {
+    private static ProfitStatsVO.OrderRow row(SalesOrderDO o, OrderCostVO c, OrderFxService.OrderFx fx,
+                                             Map<Long, CustomerDO> customers, Map<Long, String> owners) {
         ProfitStatsVO.OrderRow r = new ProfitStatsVO.OrderRow();
         r.setSoId(o.getId());
         r.setSoNo(o.getSoNo());
@@ -237,8 +250,10 @@ public class ProfitStatsService {
             r.setCost(c.getCost());
             r.setProfit(c.getProfit());
             r.setProfitRate(c.getProfitRate());
-            r.setSettled(c.getSettled());
-            r.setPending(c.getPending());
+            r.setFxDiff(fx.result().diffCny());
+            r.setProfitAfterFx(fx.profit());
+            r.setFinished(fx.result().finished());
+            r.setPending(fx.result().pending());
             r.setFeeOfNo(c.getFeeOfNo());
         }
         return r;

@@ -954,6 +954,12 @@ export default [
         component: './finance/profit-stats',
       },
       {
+        path: '/finance/profit-stats/orders/:id',
+        hideInMenu: true,
+        access: 'financeProfitStats',
+        component: './finance/profit-stats/order',
+      },
+      {
         path: '/finance/operating-report',
         name: 'operatingReport',
         icon: 'fund',

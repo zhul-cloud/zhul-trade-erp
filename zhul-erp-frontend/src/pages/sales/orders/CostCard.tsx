@@ -19,7 +19,10 @@ const num: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/** 成本来源单据的详情页；快递单没有详情页 */
 const SOURCE_PATH: Record<string, (id: number) => string | undefined> = {
+  SO: (id) => `/sales/orders/${id}`,
+  RECEIPT: (id) => `/finance/receipts/${id}`,
   PO: (id) => `/purchase/orders/${id}`,
   SHIPMENT: (id) => `/logistics/shipments/${id}`,
   COST_ADJUST: (id) => `/finance/cost-adjustments/${id}`,
@@ -29,6 +32,10 @@ const SOURCE_PATH: Record<string, (id: number) => string | undefined> = {
   PURCHASE_RETURN: (id) => `/purchase/returns/${id}`,
   COURIER: () => undefined,
 };
+
+/** 来源单据的地址；没有单据或没有详情页时为空 */
+export const sourcePath = (s: CostSource) =>
+  s.id == null ? undefined : SOURCE_PATH[s.type]?.(s.id);
 
 /** 一项成本：为 0 显示「—」；有来源单据时悬停展开，点编号跳到单据 */
 const Amount: React.FC<{
@@ -67,7 +74,7 @@ const Amount: React.FC<{
           }}
         >
           {sources.map((s) => {
-            const path = SOURCE_PATH[s.type]?.(s.id);
+            const path = sourcePath(s);
             return (
               <div key={`${s.type}-${s.id}`} style={{ fontSize: 12 }}>
                 {path ? (
@@ -105,7 +112,11 @@ const Amount: React.FC<{
 };
 
 /** 订单成本明细：按型号行列出各项成本、行收入与行毛利（spec finance/order-cost） */
-const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
+const OrderCostCard: React.FC<{
+  cost: OrderCost;
+  /** 标题行右侧的内容（订单利润页的查看方式切换） */
+  extra?: React.ReactNode;
+}> = ({ cost, extra }) => {
   const { palette } = useAppTheme();
   const profitOf = useProfitColor();
   const money = (v: number, src?: CostSource[]) => (
@@ -335,6 +346,7 @@ const OrderCostCard: React.FC<{ cost: OrderCost }> = ({ cost }) => {
           </span>
         )}
         <span style={{ flex: 1 }} />
+        {extra}
       </div>
       <Table<CostLine>
         rowKey="soItemId"
