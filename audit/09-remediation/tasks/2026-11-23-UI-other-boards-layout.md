@@ -17,7 +17,7 @@
 | 字段 | 内容 |
 | --- | --- |
 | 负责人 / 协作者 | Ezio · Claude Code |
-| 关联 ID / 原专题 | ui-redesign 9.1 第 3 批 UI 设计师评审第 6 条（`openspec/changes/ui-redesign/design-review.md`） |
+| 关联 ID / 原专题 | ui-redesign 9.1 第 3 批 UI 设计师评审第 6 条（`openspec/changes/archive/2026-12-30-ui-redesign/design-review.md`） |
 | 目标与影响范围 | 前端 `zhul-erp-frontend/src/pages/dashboard/`（`layout.ts` 的 `LAYOUT`、`widgets/BlockWidget.tsx` 的柱图、`widgets/purchaser.tsx`）；不改后端口径 |
 | 起点 commit / 工作分支 | feat/ui-redesign，第 3 批评审修正提交之后 |
 | OpenSpec | ui-redesign（system/interface-style「工作台按行排列、同一行等高」） |

@@ -1,6 +1,6 @@
 # 旧版界面规范备份（已作废）
 
-**已作废，仅供追溯，不是现行规则。** 现行界面规范见 `.claude/context/ui-design-patterns.md`，改造依据见 `openspec/changes/ui-redesign/`。
+**已作废，仅供追溯，不是现行规则。** 现行界面规范见 `.claude/context/ui-design-patterns.md`，改造依据见 `openspec/changes/archive/2026-12-30-ui-redesign/`。
 
 | 内容 | 说明 |
 |---|---|

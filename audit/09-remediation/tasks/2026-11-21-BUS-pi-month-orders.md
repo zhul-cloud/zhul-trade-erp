@@ -9,7 +9,7 @@
 | 字段 | 内容 |
 | --- | --- |
 | 负责人 / 协作者 | Ezio · Claude Code |
-| 关联 ID / 原专题 | 见台账；发现于 `openspec/changes/ui-redesign` 任务 7.1 |
+| 关联 ID / 原专题 | 见台账；发现于 `openspec/changes/archive/2026-12-30-ui-redesign` 任务 7.1 |
 | 目标与影响范围 | 形式发票列表「本月转订单」的数字（改造后在汇总行）偏大；「凭水单先转、还未到账」只按有 PI 的订单算，不受影响。只改统计口径，不改数据 |
 | 起点 commit / 工作分支 | 发现于 `feat/ui-redesign` `8a804d49`；修复分支 `fix/bus-090-pi-month-orders`，起点 develop `d693ede8` |
 | OpenSpec | 口径修正，不改需求，不需要提案 |
