@@ -1,4 +1,4 @@
-import { useAccess } from '@umijs/max';
+import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import {
   App,
@@ -1023,6 +1023,16 @@ const BankAccountPage: React.FC = () => {
                 {formatNumber(openingCount)}{' '}
                 个账户币种已录期初；这天之后的收付款单据必须选账户
               </span>
+              {access.financeFundBalances && (
+                <button
+                  type="button"
+                  className="zhul-link"
+                  style={{ marginLeft: 12 }}
+                  onClick={() => history.push('/finance/fund-balances')}
+                >
+                  查看当前余额
+                </button>
+              )}
             </>
           ) : (
             <span>

@@ -53,6 +53,18 @@ class OrderCostSnapshotContractTest extends SalesContractSupport {
         money("1807.75", c1.path("cost"));
         money("1068.95", c1.path("profit"));
         money("37.16", c1.path("profitRate"));
+        // 订单利润（spec finance/order-profit）：历史订单一律最终，显示快照各项
+        JsonNode p1 = ok(call(get("/api/v1/finance/order-profits/" + so1), admin));
+        assertTrue(p1.path("finished").asBoolean());
+        assertTrue(p1.path("legacyRate").asBoolean());
+        money("1068.95", p1.path("profitAfterFx"));
+        money("0.00", p1.path("fxDiff"));
+        money("2876.70", p1.path("revenueRows").get(0).path("amountCny"));
+        java.math.BigDecimal costSum = java.math.BigDecimal.ZERO;
+        for (JsonNode r : p1.path("costRows")) {
+            costSum = costSum.add(r.path("amountCny").decimalValue());
+        }
+        assertEquals(0, new java.math.BigDecimal("1807.75").compareTo(costSum), p1.path("costRows").toString());
         // 切换日之前的单据一律完结：快照里没结算的也算已结算
         assertTrue(c1.path("settled").asBoolean());
         assertEquals(0, c1.path("pending").size());

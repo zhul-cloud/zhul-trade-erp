@@ -55,6 +55,7 @@ import {
   receiptPermsOf,
 } from '@/components/ReceiptEntry';
 import { selectionLabels } from '@/components/TableColumns';
+import { orderProfitPath } from '@/pages/finance/profit-stats/service';
 import RefundModal from '@/pages/finance/refunds/RefundModal';
 import { useWide } from '@/pages/inquiry/shared/components';
 import { useFilePreview } from '@/pages/inquiry/shared/FilePreview';
@@ -1731,6 +1732,16 @@ const OrderDetail: React.FC = () => {
           )
         ) : (
           m.estimated && <Pill tone="orange">预计</Pill>
+        )}
+        {o.cost && access.financeProfitStats && (
+          <button
+            type="button"
+            className="zhul-link"
+            style={{ marginLeft: 'auto', fontSize: 13 }}
+            onClick={() => history.push(orderProfitPath(o.id))}
+          >
+            利润明细
+          </button>
         )}
       </div>
       {o.cost && !o.cost.settled && (

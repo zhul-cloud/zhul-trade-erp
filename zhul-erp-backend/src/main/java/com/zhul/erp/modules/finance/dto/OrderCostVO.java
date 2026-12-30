@@ -14,6 +14,8 @@ public class OrderCostVO {
     private BigDecimal salesAmountCny;
     /** 收入：已到账为毛额 × 到账汇率 + 中转差额，否则为销售额折人民币 */
     private BigDecimal revenue;
+    /** 收入按到账计（true），还是没收齐按订单合计计（false）；历史快照为空 */
+    private Boolean paid;
     private BigDecimal cost;
     private BigDecimal receiptFee;
     /** 有效退款单的人民币合计（从收入中扣减） */

@@ -10,19 +10,25 @@ import java.util.List;
 @Data
 public class ProfitStatsVO {
     private Totals summary;
+    /** 最终（finished）、暂估（estimated）各有几单：按除利润状态外的同一组条件计 */
+    private java.util.Map<String, Long> statusCounts;
     private List<Group> groups;
 
     @Data
     public static class Totals {
         private Integer orderCount;
         private Integer customerCount;
-        private Integer unsettledCount;
+        /** 暂估的订单数（没全部结汇、成本没确定或差异单没确认） */
+        private Integer estimatedCount;
         private BigDecimal salesAmountCny;
         private BigDecimal revenue;
         private BigDecimal cost;
         private BigDecimal profit;
         /** 毛利合计 ÷ 收入合计（%） */
         private BigDecimal profitRate;
+        /** 汇兑差异合计；结汇后利润 = 毛利 + 汇兑差异 */
+        private BigDecimal fxDiff;
+        private BigDecimal profitAfterFx;
         private Integer newOrderCount;
         private Integer oldOrderCount;
         private BigDecimal newRevenue;
@@ -65,7 +71,10 @@ public class ProfitStatsVO {
         private BigDecimal cost;
         private BigDecimal profit;
         private BigDecimal profitRate;
-        private Boolean settled;
+        private BigDecimal fxDiff;
+        private BigDecimal profitAfterFx;
+        /** 最终（true）或暂估；还差的项 */
+        private Boolean finished;
         private List<String> pending;
         /** 费用订单的原订单编号；不是费用订单时为空 */
         private String feeOfNo;

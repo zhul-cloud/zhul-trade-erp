@@ -1,6 +1,6 @@
 import { history, useAccess } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
-import { Button, DatePicker, Skeleton, Table } from 'antd';
+import { Button, DatePicker, Segmented, Skeleton, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   ArrowLeftRight,
@@ -60,6 +60,8 @@ const FundBalancesPage: React.FC = () => {
   const canReconcile = !!access['finance:fund:reconcile'];
   const [bu] = useBusinessUnits();
   const [date, setDate] = useState<Dayjs>(dayjs());
+  /** 0 为全公司；选了事业部只看只适用于它的账户，共用账户只在全公司里 */
+  const [unit, setUnit] = useState(0);
   const [data, setData] = useState<FundBalances>();
   const [error, setError] = useState<string>();
   const [transferOpen, setTransferOpen] = useState(false);
@@ -208,6 +210,17 @@ const FundBalancesPage: React.FC = () => {
       help="每个资金账户每个币种的余额：期初 + 起算日以来收付款、结汇、转账、对账调整的流水。折人民币按系统汇率，只作参考"
       extra={
         <>
+          {bu.enabled && data?.startDate && (
+            <Segmented<number>
+              aria-label="事业部"
+              value={unit}
+              onChange={setUnit}
+              options={[
+                { value: 0, label: '全公司' },
+                ...bu.units.map((u) => ({ value: u.id, label: u.name })),
+              ]}
+            />
+          )}
           <DatePicker
             value={date}
             allowClear={false}
@@ -278,8 +291,13 @@ const FundBalancesPage: React.FC = () => {
       </div>
     );
 
+  const shown = unit
+    ? data.accounts.filter(
+        (a) => a.businessUnitIds.length === 1 && a.businessUnitIds[0] === unit,
+      )
+    : data.accounts;
   const groups = CATEGORIES.map((c) => {
-    const accounts = data.accounts.filter((a) => a.category === c);
+    const accounts = shown.filter((a) => a.category === c);
     const rows: Row[] = accounts.flatMap((a) =>
       a.lines.map((l) => ({
         ...l,
@@ -299,9 +317,12 @@ const FundBalancesPage: React.FC = () => {
     }
     return { c, accounts, rows, total, foreign };
   });
+  const totalCny = unit
+    ? groups.reduce((s, g) => s + g.total, 0)
+    : data.totalCny;
   const rates = [
     ...new Map(
-      data.accounts
+      shown
         .flatMap((a) => a.lines)
         .filter((l) => l.currencyCode !== 'CNY' && l.rate)
         .map((l) => [l.currencyCode, l.rate as number]),
@@ -317,7 +338,7 @@ const FundBalancesPage: React.FC = () => {
           family="neutral"
           label="合计（折人民币）"
           currency="CNY"
-          value={formatMoney(data.totalCny)}
+          value={formatMoney(totalCny)}
           hint={
             rates.length
               ? `按${date.isSame(dayjs(), 'day') ? '今日' : ''}系统汇率 ${rates

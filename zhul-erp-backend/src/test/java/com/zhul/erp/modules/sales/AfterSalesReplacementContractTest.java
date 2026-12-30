@@ -133,6 +133,14 @@ class AfterSalesReplacementContractTest extends SalesContractSupport {
         assertEquals(1, ok(call(get(PI + "/stats"), admin)).path("monthOrderCount").asInt());
         JsonNode profit = ok(call(get("/api/v1/finance/profit-stats"), admin));
         assertEquals(1, profit.path("summary").path("orderCount").asInt());
+        // 订单利润（spec finance/order-profit）：补发订单指向原订单，原订单的成本项含售后补发
+        JsonNode repProfit = ok(call(get("/api/v1/finance/order-profits/" + rep), admin));
+        assertEquals(so, repProfit.path("replacementOfId").asLong());
+        assertFalse(repProfit.hasNonNull("profit"));
+        JsonNode soProfit = ok(call(get("/api/v1/finance/order-profits/" + so), admin));
+        JsonNode lastCost = soProfit.path("costRows").get(soProfit.path("costRows").size() - 1);
+        assertEquals("售后补发", lastCost.path("label").asText(), soProfit.path("costRows").toString());
+        money("200", lastCost.path("amountCny"));
         String from = LocalDate.now().withDayOfMonth(1).toString();
         JsonNode customers = ok(call(get("/api/v1/sales/stats").param("dateFrom", from).param("view", "CUSTOMER"), admin)).path("customers");
         assertEquals(1, customers.get(0).path("orders").asInt());
