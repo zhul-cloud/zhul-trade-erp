@@ -1,4 +1,5 @@
 import React from 'react';
+import { CellAlert } from '@/components/CellAlert';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { useAppTheme } from '@/theme/AppTheme';
 import { PAY_WAY_TONE } from '../payables/payMethod';
@@ -9,7 +10,7 @@ import { METHOD, type Payment } from '../payables/service';
  * 付款单的单元格：付款列表和供应商详情「付款」页签共用（UI-139 第 4 批，原型 R46 方案 B），两处同一套写法。
  */
 
-/** 状态：有效 / 已作废，作废的第二行写原因 */
+/** 状态：有效 / 已作废，作废的第二行写原因；月度费用自动付款没传截图的提醒补传 */
 export const PaymentStatusCell: React.FC<{ row: Payment }> = ({ row: r }) => {
   const { palette } = useAppTheme();
   return r.voided ? (
@@ -18,7 +19,14 @@ export const PaymentStatusCell: React.FC<{ row: Payment }> = ({ row: r }) => {
       <div style={{ fontSize: 12, color: palette.mute }}>{r.voidReason}</div>
     </div>
   ) : (
-    <Pill tone="green">有效</Pill>
+    <div>
+      <Pill tone="green">有效</Pill>
+      {r.proofMissing && (
+        <div>
+          <CellAlert>未传截图</CellAlert>
+        </div>
+      )}
+    </div>
   );
 };
 

@@ -118,7 +118,16 @@ public class ExpenseService {
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ExpenseVO create(SaveExpenseRequest req) {
-        return doCreate(req, null, null);
+        return doCreate(req, null, null, "");
+    }
+
+    /**
+     * 月度费用里的一张（openspec monthly-expense）：只生成费用单与应付单；付款由调用方在同一事务里按收款方合并登记，
+     * 所以账户扣款不在这里付款，也不要求扣费截图。label 写进单据日志，如「2026-12 月度费用」。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public ExpenseVO createForMonthly(SaveExpenseRequest req, String label) {
+        return doCreate(req, null, null, label);
     }
 
     /**
@@ -127,10 +136,11 @@ public class ExpenseService {
      */
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ExpenseVO createForPartTime(SaveExpenseRequest req, Long settlementId) {
-        return doCreate(req, AttachmentService.PART_TIME_SETTLEMENT, settlementId);
+        return doCreate(req, AttachmentService.PART_TIME_SETTLEMENT, settlementId, "");
     }
 
-    private ExpenseVO doCreate(SaveExpenseRequest req, String proofType, Long proofOwnerId) {
+    private ExpenseVO doCreate(SaveExpenseRequest req, String proofType, Long proofOwnerId, String monthlyLabel) {
+        boolean monthly = !monthlyLabel.isEmpty();
         // 先校验再取编号，校验不过不占用流水号
         if (req.getAllocations() != null && !req.getAllocations().isEmpty()) {
             BigDecimal sum = req.getAllocations().stream().map(x -> x.getAmount().setScale(2, RoundingMode.HALF_UP))
@@ -154,7 +164,7 @@ public class ExpenseService {
                 throw new BizException("请选择扣款账户");
             }
             bankAccountService.requirePay(Math.toIntExact(req.getBankAccountId()));
-            if (proofType == null && (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty())) {
+            if (!monthly && proofType == null && (req.getAttachmentIds() == null || req.getAttachmentIds().isEmpty())) {
                 throw new BizException("账户扣款请上传扣费截图");
             }
         }
@@ -176,11 +186,12 @@ public class ExpenseService {
         requireProof(e);
         sync.syncExpense(e.getId());
         String paidBy = payeeAccount != null ? "（付款单 " + payPrivately(e, req.getBankAccountId(), req.getPayeeChannel(), payeeAccount) + "）"
-                : deduct ? "（付款单 " + payDeduct(e, req.getBankAccountId()) + "）" : "";
+                : deduct && !monthly ? "（付款单 " + payDeduct(e, req.getBankAccountId()) + "）" : "";
         docLogs.add(DocumentType.FE, e.getId(), "登记", MoneyText.of(e.getCurrencyCode(), e.getAmount()) + "，"
                 + FinanceConstants.METHOD_NAMES.get(e.getMethod()) + paidBy + "，收款方 " + e.getPayeeName()
                 + (req.getAllocations() == null || req.getAllocations().isEmpty() ? ""
-                : "，分摊到 " + req.getAllocations().size() + " 个订单型号"));
+                : "，分摊到 " + req.getAllocations().size() + " 个订单型号")
+                + (monthly ? "（" + monthlyLabel + "）" : ""));
         logService.recordOperateLog(MENU, "新建费用单", null, Map.of("expenseNo", e.getExpenseNo(), "name", e.getName(),
                 "amount", e.getCurrencyCode() + " " + e.getAmount()));
         return detail(e.getId());
@@ -550,6 +561,9 @@ public class ExpenseService {
         if (channel > 0 && linked) {
             throw new BizException("获客投入不关联订单，请去掉关联订单或不选获客渠道");
         }
+        if (linked && Objects.equals(req.getMethod(), FinanceConstants.METHOD_PREPAID)) {
+            throw new BizException("「之前已付」的费用不能关联订单型号");
+        }
         e.setSourceChannel(channel);
         if (locked) {
             BigDecimal amount = req.getAmount().setScale(2, RoundingMode.HALF_UP);
@@ -574,7 +588,8 @@ public class ExpenseService {
         e.setAmountCny(e.getAmount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
         int method = req.getMethod();
         if (method != FinanceConstants.METHOD_COMPANY && method != FinanceConstants.METHOD_ADVANCE
-                && method != FinanceConstants.METHOD_PRIVATE && method != FinanceConstants.METHOD_DEDUCT) {
+                && method != FinanceConstants.METHOD_PRIVATE && method != FinanceConstants.METHOD_DEDUCT
+                && method != FinanceConstants.METHOD_PREPAID) {
             throw new BizException("付款方式无效");
         }
         e.setMethod(method);

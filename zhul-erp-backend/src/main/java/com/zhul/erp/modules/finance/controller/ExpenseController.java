@@ -4,10 +4,14 @@ import com.zhul.erp.common.result.PageResult;
 import com.zhul.erp.common.result.Result;
 import com.zhul.erp.modules.finance.dto.ExpenseQuery;
 import com.zhul.erp.modules.finance.dto.ExpenseVO;
+import com.zhul.erp.modules.finance.dto.MonthlyExpenseResultVO;
+import com.zhul.erp.modules.finance.dto.MonthlyExpenseVO;
 import com.zhul.erp.modules.finance.dto.SaveExpenseRequest;
+import com.zhul.erp.modules.finance.dto.SaveMonthlyExpenseRequest;
 import com.zhul.erp.modules.finance.dto.SoItemOptionVO;
 import com.zhul.erp.modules.finance.dto.VoidPaymentRequest;
 import com.zhul.erp.modules.finance.service.ExpenseService;
+import com.zhul.erp.modules.finance.service.MonthlyExpenseService;
 import com.zhul.erp.modules.system.doclog.DocAttachRequest;
 import com.zhul.erp.modules.system.doclog.DocRemarkRequest;
 import jakarta.validation.Valid;
@@ -36,6 +40,7 @@ public class ExpenseController {
     private static final String EDIT = MENU + " and @perm.has('finance:expense:edit')";
 
     private final ExpenseService service;
+    private final MonthlyExpenseService monthly;
 
     @GetMapping
     @PreAuthorize(MENU)
@@ -53,6 +58,19 @@ public class ExpenseController {
     @PreAuthorize(EDIT)
     public Result<List<SoItemOptionVO>> soItems(@RequestParam(required = false) String keyword) {
         return Result.ok(service.soItems(keyword));
+    }
+
+    /** 月度费用：按上月带出；不传月份时每月 15 日及以前取上月，之后取本月 */
+    @GetMapping("/monthly")
+    @PreAuthorize(EDIT)
+    public Result<MonthlyExpenseVO> monthly(@RequestParam(required = false) String month) {
+        return Result.ok(monthly.load(month));
+    }
+
+    @PostMapping("/monthly")
+    @PreAuthorize(EDIT)
+    public Result<MonthlyExpenseResultVO> submitMonthly(@Valid @RequestBody SaveMonthlyExpenseRequest req) {
+        return Result.ok(monthly.submit(req));
     }
 
     @GetMapping("/{id}")

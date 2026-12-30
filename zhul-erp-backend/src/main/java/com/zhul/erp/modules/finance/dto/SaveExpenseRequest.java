@@ -41,7 +41,7 @@ public class SaveExpenseRequest {
     @NotNull(message = "请填写金额")
     @DecimalMin(value = "0.01", message = "金额须大于 0")
     private BigDecimal amount;
-    /** 1-公司对公、2-员工垫付 */
+    /** 1-公司对公、2-员工垫付、3-私对私、4-账户扣款、5-之前已付 */
     @NotNull(message = "请选择付款方式")
     private Integer method;
     /** 员工垫付的垫付人，默认当前用户 */
