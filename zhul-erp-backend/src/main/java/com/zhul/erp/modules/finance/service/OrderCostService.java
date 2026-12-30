@@ -493,6 +493,7 @@ public class OrderCostService {
             // 「已出运」显示实际出运数量；成本仍按库存结转的数量取结转成本（老出运没有结转成本，不能当作已结转）
             vo.getLines().forEach(l -> l.setShippedQty(Math.max(Objects.requireNonNullElse(l.getShippedQty(), 0),
                     shippedOut.getOrDefault(l.getSoItemId(), 0))));
+            vo.setPaid(paid);
             vo.setRefund(res.refund());
             vo.setRefunds(refunds.stream().map(f -> brief(f, reasonNames)).toList());
             vo.setRefundOffsetCny(OrderCostCalc.money(refundOffsetCny));

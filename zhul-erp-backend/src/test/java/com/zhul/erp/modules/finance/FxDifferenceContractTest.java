@@ -470,6 +470,30 @@ class FxDifferenceContractTest extends SalesContractSupport {
         eq("7.15", rate(locked));
     }
 
+    /** spec finance/order-profit：部分结汇只算已结汇部分；直接退客户的外币不用再结汇 */
+    @Test
+    void 订单利润_部分结汇列出未结汇金额_直接退款不再等结汇() throws Exception {
+        long so = order("1000");
+        long r = receipt("1000", LocalDate.now().minusDays(1));
+        claim(so, r);
+        Map<String, Object> b = body("400", "2680", "0", LocalDate.now());
+        b.put("slipVerified", true);
+        JsonNode s = ok(settle(b));
+        ok(confirm(s.path("difference").path("id").asLong(), "核对过水单", admin));
+        JsonNode p = ok(call(get("/api/v1/finance/order-profits/" + so), admin));
+        money("60.00", p.path("fxDiff"));
+        assertTrue(p.path("pending").toString().contains("USD 600.00 还没结汇"), p.path("pending").toString());
+        assertEquals(2, p.path("fxRows").size());
+        money("600.00", p.path("fxRows").get(1).path("amount"));
+        assertFalse(p.path("fxRows").get(1).hasNonNull("settlementId"));
+
+        jdbc.update("insert into fin_customer_refund (tenant_id, refund_no, so_id, currency_code, amount, exchange_rate, amount_cny,"
+                + " refund_date, method, bank_account_id, reason) values (0, 'ITTK1', ?, 'USD', 600, 6.55, 3930, curdate(), 3, null, 'OTHER')", so);
+        assertTrue(ok(call(get("/api/v1/finance/order-profits/" + so), admin)).path("pending").toString().contains("还没结汇"), "转客户余额的钱还在账上");
+        jdbc.update("update fin_customer_refund set method = 2, bank_account_id = ? where refund_no = 'ITTK1'", usd);
+        assertFalse(ok(call(get("/api/v1/finance/order-profits/" + so), admin)).path("pending").toString().contains("还没结汇"));
+    }
+
     @Test
     void 登记到账用订单汇率_不看系统汇率与结汇单() throws Exception {
         receipt("100", LocalDate.now());

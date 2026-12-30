@@ -2,36 +2,40 @@ import { history } from '@umijs/max';
 import type { TableColumnsType } from 'antd';
 import { Segmented, Select, Table, Tooltip } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { TriangleAlert } from 'lucide-react';
+import { Calculator, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CopyText } from '@/components/CopyText';
 import { CustomerCell } from '@/components/DocFields';
 import { listEmpty } from '@/components/EmptyState';
+import { type StatusCounts, StatusSelect } from '@/components/FilterInputs';
+import { signedAmount } from '@/components/Formula';
 import {
   FilterCard,
   FilterField,
   HelpTip,
   MainCard,
   PageHeader,
-  QuickFilters,
   SummaryBar,
 } from '@/components/ListLayout';
 import { useOnReactivate } from '@/components/PageTabs/hooks';
+import { RowActions, rowActionsWidth } from '@/components/RowActions';
 import StatsRangeFilter, {
   presetRange,
   statsEmpty,
 } from '@/components/StatsRangeFilter';
-import { personColumn } from '@/components/TableColumns';
 import { Pill } from '@/pages/inquiry/shared/components';
 import { readBizError } from '@/pages/sales/service';
 import { useDutyUsers } from '@/services/zhul/useDutyUsers';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useProfitColor } from '@/theme/delta';
 import { StatsUnitSwitch, useBusinessUnits } from '@/utils/businessUnit';
-import { formatAmount } from '@/utils/format';
+import { formatAmount, formatMoney } from '@/utils/format';
 import { useLatestRequest } from '@/utils/liveRequests';
 import { tableScrollX } from '@/utils/tableScroll';
+import { GainText } from '../fx-differences/parts';
+import { OrderProfitSearch, ProfitStatusPill } from './parts';
 import {
+  orderProfitPath,
   type ProfitGroup,
   type ProfitOrderRow,
   type ProfitQuery,
@@ -52,8 +56,10 @@ const rateText = (v?: number | null) => (v == null ? '—' : `${v}%`);
 
 /** 帮助文字：help-texts.md「利润统计」 */
 export const HELP = {
-  page: '按销售日期汇总订单收入、实际成本与毛利；收入按毛额 × 下单汇率，平台手续费算成本，口径与订单的成本明细一致',
-  unsettled: '货款没收齐、没入库或运费没对账',
+  page: '按销售日期汇总订单收入、实际成本与毛利；收入按毛额 × 下单汇率，平台手续费算成本；结汇后利润 = 毛利 + 汇兑差异',
+  estimated:
+    '货款没收齐、成本还没确定、外币没全部结汇，或汇兑差异单没确认的订单；都完成后自动变为最终',
+  fx: '结汇后实际换回的人民币 − 按下单汇率算的人民币；没结汇的部分还没有差异',
   table: '毛利率 = 毛利合计 ÷ 收入合计；按客户时按收入从高到低；点一行展开订单',
 } as const;
 
@@ -82,9 +88,10 @@ const ProfitStatsPage: React.FC = () => {
     return v > 0 ? v : undefined;
   });
   const [customerType, setCustomerType] = useState<number>();
-  const [settledOnly, setSettledOnly] = useState(false);
+  const [status, setStatus] = useState<'finished' | 'estimated'>();
   const [groupBy, setGroupBy] = useState<ProfitQuery['groupBy']>('MONTH');
   const [summary, setSummary] = useState<ProfitTotals>();
+  const [counts, setCounts] = useState<StatusCounts>();
   const [groups, setGroups] = useState<ProfitGroup[]>([]);
   const [loading, setLoading] = useState(true);
   /** 取失败的原因：表格里写原因加重试，汇总回到「—」，不当成「这段时间没有订单」（UI-139 第 6 批 C6） */
@@ -101,12 +108,13 @@ const ProfitStatsPage: React.FC = () => {
         dateTo: range[1].format('YYYY-MM-DD'),
         ownerId,
         customerType,
-        settledOnly: settledOnly || undefined,
+        finished: status && status === 'finished',
         groupBy,
         businessUnitId: unit,
       });
       if (!current()) return;
       setSummary(res.summary);
+      setCounts(res.statusCounts);
       setGroups(res.groups);
     } catch (e) {
       if (!current()) return;
@@ -116,7 +124,7 @@ const ProfitStatsPage: React.FC = () => {
     } finally {
       if (current()) setLoading(false);
     }
-  }, [range, unit, ownerId, customerType, settledOnly, groupBy, latest]);
+  }, [range, unit, ownerId, customerType, status, groupBy, latest]);
 
   useEffect(() => {
     load();
@@ -132,7 +140,7 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: groupTitle,
       key: 'label',
-      width: groupBy === 'CUSTOMER' ? 240 : 160,
+      width: groupBy === 'CUSTOMER' ? 200 : 160,
       fixed: 'left',
       render: (_, g) =>
         groupBy === 'CUSTOMER' ? (
@@ -149,7 +157,7 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: '订单数',
       key: 'count',
-      width: 110,
+      width: 80,
       render: (_, g) => (
         <div>
           {g.totals.orderCount}
@@ -162,7 +170,7 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: '收入',
       key: 'revenue',
-      width: 150,
+      width: 115,
       align: 'right',
       sorter: (a, b) => a.totals.revenue - b.totals.revenue,
       // 新老客户、线上线下是收入的次要拆分：悬停看，不单占列（统计页分组表各列合起来看、不接列设置，用户决定 6）
@@ -187,7 +195,7 @@ const ProfitStatsPage: React.FC = () => {
           }
         >
           <button type="button" className="zhul-link" style={splitNum}>
-            {cny(g.totals.revenue)}
+            {formatMoney(g.totals.revenue)}
           </button>
         </Tooltip>
       ),
@@ -195,29 +203,15 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: '实际成本',
       key: 'cost',
-      width: 150,
+      width: 115,
       align: 'right',
-      render: (_, g) => <span style={num}>{cny(g.totals.cost)}</span>,
+      render: (_, g) => <span style={num}>{formatMoney(g.totals.cost)}</span>,
     },
-    {
-      title: '未结算',
-      align: 'right' as const,
-      key: 'unsettled',
-      width: 80,
-      render: (_, g) =>
-        g.totals.unsettledCount ? (
-          <Pill tone="orange">{g.totals.unsettledCount}</Pill>
-        ) : (
-          <span style={{ color: palette.mute }}>0</span>
-        ),
-    },
-    // 结论列（毛利、毛利率）固定在右：放不下横向滚动时也看得到（用户决定 6）
     {
       title: '毛利',
       key: 'profit',
-      width: 150,
+      width: 115,
       align: 'right',
-      fixed: 'right',
       sorter: (a, b) => a.totals.profit - b.totals.profit,
       render: (_, g) => (
         <Tooltip
@@ -234,7 +228,7 @@ const ProfitStatsPage: React.FC = () => {
             className="zhul-link"
             style={{ ...splitNum, color: profitOf(g.totals.profit) }}
           >
-            {cny(g.totals.profit)}
+            {formatMoney(g.totals.profit)}
           </button>
         </Tooltip>
       ),
@@ -242,19 +236,49 @@ const ProfitStatsPage: React.FC = () => {
     {
       title: '毛利率',
       key: 'rate',
-      width: 90,
+      width: 85,
       align: 'right',
-      fixed: 'right',
       sorter: (a, b) => (a.totals.profitRate ?? 0) - (b.totals.profitRate ?? 0),
       render: (_, g) => rateText(g.totals.profitRate),
+    },
+    {
+      title: '汇兑差异',
+      key: 'fxDiff',
+      width: 95,
+      align: 'right',
+      render: (_, g) => <GainText value={g.totals.fxDiff} />,
+    },
+    {
+      title: '结汇后利润',
+      key: 'profitAfterFx',
+      width: 115,
+      align: 'right',
+      sorter: (a, b) => a.totals.profitAfterFx - b.totals.profitAfterFx,
+      render: (_, g) => (
+        <b style={{ ...num, color: profitOf(g.totals.profitAfterFx) }}>
+          {formatMoney(g.totals.profitAfterFx)}
+        </b>
+      ),
+    },
+    {
+      title: '暂估',
+      align: 'right' as const,
+      key: 'estimated',
+      width: 60,
+      render: (_, g) =>
+        g.totals.estimatedCount ? (
+          <Pill tone="orange">{g.totals.estimatedCount}</Pill>
+        ) : (
+          <span style={{ color: palette.mute }}>0</span>
+        ),
     },
   ];
 
   // 展开的订单子表（UI-139 第 6 批 C10）：原来 1290 宽、可见约 993，毛利率和结算在屏幕外、单号滚走后不知道是哪张。
-  // 销售日期并到单号下、毛利率并到毛利下；单号固定在左，毛利、结算两个结论列固定在右
+  // 销售日期与业务员并到单号下、毛利率并到毛利下，还差的项收进悬停：1366 宽从收入到利润状态都看得到，算式不断开
   const orderColumns: TableColumnsType<ProfitOrderRow> = [
     {
-      title: '订单 · 销售日期',
+      title: '订单 · 日期 · 业务员',
       dataIndex: 'soNo',
       width: 170,
       fixed: 'left',
@@ -269,14 +293,16 @@ const ProfitStatsPage: React.FC = () => {
               {v}
             </button>
           </CopyText>
-          <div style={{ fontSize: 12, color: palette.mute }}>{r.salesDate}</div>
+          <div style={{ fontSize: 12, color: palette.mute }}>
+            {[r.salesDate, r.ownerName].filter(Boolean).join(' · ')}
+          </div>
         </div>
       ),
     },
     {
       title: '客户',
       dataIndex: 'customerName',
-      width: 240,
+      width: 190,
       render: (v: string | undefined, r) => (
         <CustomerCell
           name={v}
@@ -286,56 +312,100 @@ const ProfitStatsPage: React.FC = () => {
         />
       ),
     },
-    personColumn({ title: '业务员', dataIndex: 'ownerName' }),
     {
       title: '收入',
       dataIndex: 'revenue',
-      width: 130,
+      width: 95,
       align: 'right',
-      render: (v: number) => <span style={num}>{cny(v)}</span>,
+      render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
     },
     {
       title: '实际成本',
       dataIndex: 'cost',
-      width: 130,
+      width: 95,
       align: 'right',
-      render: (v: number) => <span style={num}>{cny(v)}</span>,
+      render: (v: number) => <span style={num}>{formatMoney(v)}</span>,
     },
     {
       title: '毛利 · 毛利率',
       dataIndex: 'profit',
-      width: 130,
+      width: 105,
       align: 'right',
-      fixed: 'right',
       render: (v: number, r) => (
         <div style={{ color: profitOf(v) }}>
-          <b style={num}>{cny(v)}</b>
+          <b style={num}>{formatMoney(v)}</b>
           <div style={{ ...num, fontSize: 12 }}>{rateText(r.profitRate)}</div>
         </div>
       ),
     },
     {
-      title: '结算',
-      key: 'settled',
-      width: 200,
+      title: '汇兑差异',
+      dataIndex: 'fxDiff',
+      width: 85,
+      align: 'right',
+      render: (v: number) => <GainText value={v} />,
+    },
+    {
+      title: '结汇后利润',
+      dataIndex: 'profitAfterFx',
+      width: 100,
+      align: 'right',
+      render: (v: number) => (
+        <b style={{ ...num, color: profitOf(v) }}>{formatMoney(v)}</b>
+      ),
+    },
+    {
+      title: '利润状态',
+      key: 'finished',
+      width: 95,
+      render: (_, r) => (
+        <div>
+          <ProfitStatusPill finished={r.finished} />
+          {!r.finished && (
+            <Tooltip
+              trigger={['hover', 'focus']}
+              title={r.pending.map((x) => <div key={x}>{x}</div>)}
+            >
+              <button
+                type="button"
+                className="zhul-link"
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  color: palette.mute,
+                  cursor: 'help',
+                }}
+              >
+                还差 {r.pending.length} 项
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: rowActionsWidth(1),
       fixed: 'right',
-      render: (_, r) =>
-        r.settled ? (
-          <Pill tone="green">已结算</Pill>
-        ) : (
-          <div>
-            <Pill tone="orange">未结算</Pill>
-            <div style={{ fontSize: 12, color: palette.mute }}>
-              {r.pending.join(' · ')}
-            </div>
-          </div>
-        ),
+      render: (_, r) => (
+        <RowActions
+          inline={[
+            {
+              key: 'detail',
+              label: '利润明细',
+              icon: <Calculator size={18} />,
+              onClick: () => history.push(orderProfitPath(r.soId)),
+            },
+          ]}
+        />
+      ),
     },
   ];
 
   return (
     <div>
-      <PageHeader help={HELP.page} />
+      <PageHeader help={HELP.page} extra={<OrderProfitSearch />} />
       {/* 统计条件选了就生效 */}
       <FilterCard
         moreCount={customerType == null ? 0 : 1}
@@ -369,6 +439,21 @@ const ProfitStatsPage: React.FC = () => {
             showSearch={{ optionFilterProp: 'label' }}
           />
         </FilterField>
+        <FilterField label="利润状态">
+          <StatusSelect<'finished' | 'estimated'>
+            aria-label="利润状态"
+            value={status}
+            onChange={setStatus}
+            options={[
+              {
+                value: 'finished',
+                label: '最终',
+                count: counts?.finished,
+              },
+              { value: 'estimated', label: '暂估', count: counts?.estimated },
+            ]}
+          />
+        </FilterField>
         {/* 事业部放在业务员后面：期间加业务员在 1366 宽排满第一行，事业部分段放不下时整格换到第二行（C12） */}
         {bu.enabled && (
           <FilterField label="事业部" span="auto">
@@ -380,12 +465,6 @@ const ProfitStatsPage: React.FC = () => {
       <SummaryBar
         items={[
           {
-            key: 'orders',
-            label: '订单数',
-            value: summary?.orderCount,
-            sub: summary && `成交客户 ${summary.customerCount}`,
-          },
-          {
             key: 'revenue',
             label: '收入',
             value: summary?.revenue,
@@ -396,12 +475,14 @@ const ProfitStatsPage: React.FC = () => {
           },
           {
             key: 'cost',
+            op: '-',
             label: '实际成本',
             value: summary?.cost,
             currency: 'CNY',
           },
           {
             key: 'profit',
+            op: '=',
             label: '毛利',
             value: summary && (
               <span style={{ color: profitOf(summary.profit) }}>
@@ -411,12 +492,39 @@ const ProfitStatsPage: React.FC = () => {
             sub: summary && `毛利率 ${rateText(summary.profitRate)}`,
           },
           {
-            key: 'unsettled',
-            label: '未结算',
-            help: HELP.unsettled,
-            value: !summary ? undefined : summary.unsettledCount ? (
+            key: 'fxDiff',
+            op: '+',
+            label: '汇兑差异',
+            help: HELP.fx,
+            value: summary && (
+              <span style={{ color: profitOf(summary.fxDiff) }}>
+                {signedAmount(summary.fxDiff, 'CNY')}
+              </span>
+            ),
+          },
+          {
+            key: 'profitAfterFx',
+            op: '=',
+            label: '结汇后利润',
+            value: summary && (
+              <span style={{ color: profitOf(summary.profitAfterFx) }}>
+                {cny(summary.profitAfterFx)}
+              </span>
+            ),
+          },
+          {
+            key: 'orders',
+            label: '订单数',
+            value: summary?.orderCount,
+            sub: summary && `成交客户 ${summary.customerCount}`,
+          },
+          {
+            key: 'estimated',
+            label: '暂估',
+            help: HELP.estimated,
+            value: !summary ? undefined : summary.estimatedCount ? (
               <Pill tone="orange">
-                <TriangleAlert size="1em" /> {summary.unsettledCount} 单
+                <TriangleAlert size="1em" /> {summary.estimatedCount} 单
               </Pill>
             ) : (
               '0 单'
@@ -429,6 +537,12 @@ const ProfitStatsPage: React.FC = () => {
           <>
             <span>分组</span>
             <HelpTip title={HELP.table} />
+            {/* 整表都是人民币：币种写在标题旁，单元格只写数字（S12） */}
+            <span
+              style={{ fontSize: 12, fontWeight: 400, color: palette.mute }}
+            >
+              金额单位 CNY
+            </span>
           </>
         }
         right={
@@ -441,13 +555,6 @@ const ProfitStatsPage: React.FC = () => {
               { label: '按业务员', value: 'OWNER' },
               { label: '按客户', value: 'CUSTOMER' },
             ]}
-          />
-        }
-        quick={
-          <QuickFilters
-            options={[{ value: 'settled', label: '只看已结算' }]}
-            value={settledOnly ? ['settled'] : []}
-            onChange={(v) => setSettledOnly(v.length > 0)}
           />
         }
       >

@@ -243,6 +243,10 @@ class BusinessUnitContractTest extends SalesContractSupport {
                 .path("message").asText());
         JsonNode profit = ok(call(get(PROFIT), partner));
         assertEquals(1, profit.path("summary").path("orderCount").asInt(), "利润统计只算本事业部的订单");
+        // 订单利润（spec finance/order-profit）：别的事业部的订单与不存在的订单提示相同
+        assertEquals(soB, ok(call(get("/api/v1/finance/order-profits/" + soB), partner)).path("soId").asLong());
+        assertEquals("没有找到这张订单，或你没有权限查看",
+                fail(call(get("/api/v1/finance/order-profits/" + soA), partner)).path("message").asText());
 
         // 工作台按事业部（openspec feedback-1202-insights）：每日下单按所选事业部；应付没有事业部归属，标全公司口径
         jdbc.update("update user_basic set role_code = 'ROLE_ADMIN' where username = 'it_sales_admin'");
