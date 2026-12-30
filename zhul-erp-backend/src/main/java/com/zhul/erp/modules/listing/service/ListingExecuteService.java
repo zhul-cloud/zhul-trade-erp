@@ -209,12 +209,26 @@ public class ListingExecuteService {
                 // 属性的填写说明是给审核的人看的（怎么判断该选哪项），内容审核过了就不再给执行人；补充框说明照样给
                 boolean reviewNote = f.getKey().startsWith(ListingSheetBuilder.ATTR) && !StringUtils.hasText(f.getExtra());
                 x.setHint(f.getValues().isEmpty() ? "留空，不填" : reviewNote ? null : f.getHint());
+                x.setGuide(guide(platform, f, snap));
                 s.getFields().add(x);
             }
             out.add(s);
         });
         out.add(step(STEP_PUBLISH, "检查并发布"));
         return out;
+    }
+
+    /** 在平台上套详情模板的步骤：国际站跟在公司描述后面，中国制造网跟在详情正文后面 */
+    private static ListingExecuteVO.Guide guide(String platform, ListingFieldVO f, ListingSnapshot snap) {
+        if (ListingSheetBuilder.ALIBABA.equals(platform)) {
+            String intro = StringUtils.hasText(snap.getIntroName()) ? "选「" + snap.getIntroName() + "」"
+                    : f.getValues().isEmpty() ? "选和商品品类对应的那份" : "选和公司描述对应的那份";
+            return !ListingSheetBuilder.COMPANY.equals(f.getKey()) ? null : new ListingExecuteVO.Guide("再套上详情模板", List.of(
+                    "点页面右上角「保存商品」", "点左侧导航「待发布」，选中刚保存的商品", "点商品链接上方的「结构化详情」",
+                    "商品介绍：商品图片点「原商品主图」", "公司介绍：模板" + intro + "，点「确认」"));
+        }
+        return !ListingSheetBuilder.DETAIL.equals(f.getKey()) ? null : new ListingExecuteVO.Guide("详情正文这样排版", List.of(
+                "编辑器选「编辑器 Pro」，点「立即编辑」", "点左侧导航「模板」，选「模板 1」", "点「编辑完成」"));
     }
 
     private static ListingExecuteVO.Step step(String key, String title) {

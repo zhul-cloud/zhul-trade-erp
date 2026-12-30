@@ -27,6 +27,7 @@ import com.zhul.erp.modules.listing.support.ListingJson;
 import com.zhul.erp.modules.listing.support.ListingSheetBuilder;
 import com.zhul.erp.modules.listing.support.ListingSheetBuilder.Built;
 import com.zhul.erp.modules.listing.support.ListingSnapshot;
+import com.zhul.erp.modules.listing.support.ListingTemplate;
 import com.zhul.erp.modules.product.entity.ProductDO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
@@ -416,6 +417,9 @@ public class ListingSheetService {
         snap.setIdentity(a.identity());
         snap.setCategoryPath(a.categoryPath());
         snap.setStoreName(a.storeName());
+        boolean written = b.fields().stream().anyMatch(f -> ListingSheetBuilder.COMPANY.equals(f.getKey()) && f.isManual());
+        ListingTemplate.Intro intro = written || a.introId() == null ? null : a.template().intro(a.introId());
+        snap.setIntroName(intro == null ? null : intro.getName());
         snap.setFields(b.fields());
         snap.setPrice(a.price());
         snap.setPack(ListingSheetAssembler.packVo(b.pack()));
@@ -577,7 +581,6 @@ public class ListingSheetService {
         ListingSheetLookup.Kind kind = lookup.of(t);
         if (!ListingSheetLookup.READY.equals(kind.mode())) {
             throw new BizException(switch (kind.mode()) {
-                case ListingSheetLookup.LEVEL1 -> "先把商品品类改到二级";
                 case ListingSheetLookup.NO_ATTRIBUTES -> "这个平台类目还没有属性表，先到发品设置补齐";
                 default -> "这个品类没有设置平台类目，没有发品单";
             });

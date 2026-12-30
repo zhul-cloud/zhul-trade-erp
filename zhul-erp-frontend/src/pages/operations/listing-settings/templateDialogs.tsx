@@ -297,7 +297,11 @@ export const GroupsModal: React.FC<
               <Select
                 allowClear
                 showSearch={{ optionFilterProp: 'label' }}
-                placeholder="请选择"
+                placeholder={
+                  m.parentId && ids[m.parentId]
+                    ? `用一级品类的：${options.find((o) => o.value === ids[m.parentId as number])?.label ?? ''}`
+                    : '请选择'
+                }
                 value={ids[m.erpCategoryId]}
                 onChange={(v?: string) => {
                   setIds((old) => {

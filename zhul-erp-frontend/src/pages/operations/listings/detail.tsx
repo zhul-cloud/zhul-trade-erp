@@ -15,6 +15,7 @@ import {
   TASK_VERIFY,
 } from './service';
 import PackReminder from './sheet/PackReminder';
+import PublishedSheet from './sheet/PublishedSheet';
 import SheetPanel from './sheet/SheetPanel';
 import VerifyPanel from './sheet/VerifyPanel';
 
@@ -114,11 +115,6 @@ const ListingProductDetail: React.FC = () => {
         />
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
-          {current.status === 1 && current.sheetMode === 'level1' && (
-            <Callout onPage tone="action">
-              商品直接挂在一级品类，先把商品品类改到二级，再生成发品单。
-            </Callout>
-          )}
           {current.status === 1 && current.sheetMode === 'pending' && (
             <Callout onPage tone="action">
               这个品类对应的平台类目还没有属性表，补上后生成发品单。{' '}
@@ -134,9 +130,17 @@ const ListingProductDetail: React.FC = () => {
           {current.status === 2 && current.verifiedAt && (
             <PackReminder key={current.id} taskId={current.id} />
           )}
-          <Card>
-            <ListingPanel key={current.id} id={current.id} onChanged={load} />
-          </Card>
+          <PublishedSheet key={`sheet-${current.id}`} task={current}>
+            {(button) => (
+              <Card>
+                <ListingPanel
+                  id={current.id}
+                  onChanged={load}
+                  actions={button}
+                />
+              </Card>
+            )}
+          </PublishedSheet>
         </div>
       )}
     </div>

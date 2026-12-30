@@ -54,6 +54,52 @@ const HOW: Record<ExecuteField['action'], (n: number) => string> = {
   verify: () => '先核对',
 };
 
+/** 填完这一项后，在平台上接着做的步骤（原型 L20、L21） */
+const Guide: React.FC<{ title: string; steps: string[] }> = ({
+  title,
+  steps,
+}) => {
+  const { palette } = useAppTheme();
+  return (
+    <div
+      style={{
+        marginTop: 12,
+        padding: '12px 16px',
+        border: `1px solid ${palette.hairline}`,
+        borderRadius: 8,
+        background: palette.head,
+        color: palette.ink,
+      }}
+    >
+      <div style={{ fontWeight: 600 }}>{title}</div>
+      <ol style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+        {steps.map((text, i) => (
+          <li key={text} style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+            <span
+              aria-hidden
+              className="num"
+              style={{
+                flex: 'none',
+                width: 22,
+                height: 22,
+                borderRadius: 11,
+                background: palette.neutralSoft,
+                color: palette.sub,
+                fontSize: 12,
+                lineHeight: '22px',
+                textAlign: 'center',
+              }}
+            >
+              {i + 1}
+            </span>
+            <span style={{ minWidth: 0 }}>{text}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
+
 /** 一项：左边写怎么填，中间是内容，粘贴类右边有复制 */
 const Field: React.FC<{
   field: ExecuteField;
@@ -62,22 +108,27 @@ const Field: React.FC<{
 }> = ({ field: f, copied, onCopy }) => {
   const { palette } = useAppTheme();
   const blank = f.values.length === 0;
+  const side = f.guide ? 'start' : undefined;
   const chips = !blank && (f.action === 'pick' || f.action === 'check');
   return (
     <>
-      <div>
+      <div style={{ alignSelf: side }}>
         <div style={{ fontWeight: 600, color: palette.ink }}>
           {f.required && <span style={{ color: palette.red }}>* </span>}
           {f.label}
         </div>
         <div style={{ fontSize: 13, color: palette.mute }}>
-          {blank ? '不填' : HOW[f.action](f.values.length)}
+          {blank
+            ? f.guide
+              ? '按步骤做'
+              : '不填'
+            : HOW[f.action](f.values.length)}
         </div>
       </div>
       <div style={{ minWidth: 0 }}>
         {blank ? (
           <span style={{ fontSize: 16, color: palette.mute }}>
-            留空，不要填写
+            {f.guide ? '没有要粘贴的文字，直接做下面几步' : '留空，不要填写'}
           </span>
         ) : chips ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -121,8 +172,9 @@ const Field: React.FC<{
             <CellAlert>{f.hint}</CellAlert>
           </div>
         )}
+        {f.guide && <Guide {...f.guide} />}
       </div>
-      <div style={{ textAlign: 'end' }}>
+      <div style={{ textAlign: 'end', alignSelf: side }}>
         {f.action === 'copy' && !blank && (
           <Button
             type={copied ? 'text' : 'default'}

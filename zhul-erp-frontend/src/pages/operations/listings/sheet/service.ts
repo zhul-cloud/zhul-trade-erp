@@ -174,7 +174,7 @@ export const sheetApi = {
   batchReview: (ids: number[]) =>
     send<BatchResult[]>('POST', `${SHEETS}/batch-review`, { ids }),
   ai: (ids: number[]) =>
-    send<{ submitted: number; filled: number; skipped: BatchResult[] }>(
+    send<{ submitted: number; skipped: BatchResult[] }>(
       'POST',
       `${SHEETS}/ai`,
       { ids },
@@ -220,6 +220,8 @@ export interface ExecuteField {
   values: string[];
   extra?: string | null;
   hint?: string | null;
+  /** 填完这一项后，在平台上接着做的步骤 */
+  guide?: { title: string; steps: string[] } | null;
 }
 
 export interface ExecuteTask {

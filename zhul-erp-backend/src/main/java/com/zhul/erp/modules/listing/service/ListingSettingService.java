@@ -50,6 +50,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -104,7 +105,11 @@ public class ListingSettingService {
         Map<Long, Long> counts = attributeCounts();
         List<ListingCategoryMapDO> maps = mapMapper.selectList(new LambdaQueryWrapper<ListingCategoryMapDO>()
                 .eq(ListingCategoryMapDO::getTenantId, tenant()).isNull(ListingCategoryMapDO::getDeletedAt).orderByAsc(ListingCategoryMapDO::getId));
-        Map<Long, String> names = erpNames(maps.stream().map(ListingCategoryMapDO::getErpCategoryId).toList());
+        Map<Long, ProductCategoryDO> erp = erpCategories(maps.stream().map(ListingCategoryMapDO::getErpCategoryId).toList());
+        Map<Long, String> names = names(erp);
+        // 二级排在所属一级后面
+        maps = maps.stream().sorted(Comparator.comparing((ListingCategoryMapDO m) -> Objects.requireNonNullElse(parentId(erp, m), m.getErpCategoryId()))
+                .thenComparing(m -> parentId(erp, m) != null)).toList();
         Map<Long, ListingPlatformCategoryDO> byId = categories.stream().collect(Collectors.toMap(ListingPlatformCategoryDO::getId, Function.identity()));
         Set<Long> brandIds = new LinkedHashSet<>();
         for (MarketingPlatform p : PLATFORMS) {
@@ -129,12 +134,13 @@ public class ListingSettingService {
                 ListingSettingVO.Mapping x = new ListingSettingVO.Mapping();
                 x.setErpCategoryId(m.getErpCategoryId());
                 x.setErpCategoryName(name);
+                x.setParentId(parentId(erp, m));
                 x.setCategoryId(m.getCategoryId());
                 v.getMappings().add(x);
                 ListingPlatformCategoryDO c = byId.get(m.getCategoryId());
                 if (c == null || c.getStatus() != 1) {
                     vo.getGaps().add(new ListingSettingVO.Gap(name + "：" + p.label() + "缺属性表", "category", p.code(), m.getErpCategoryId()));
-                } else if (!StringUtils.hasText(t.getGroups().get(m.getErpCategoryId()))) {
+                } else if (t.groupOf(chain(m.getErpCategoryId(), x.getParentId())) == null) {
                     v.getMissing().add("店内分组（" + name + "）");
                 }
             }
@@ -147,7 +153,7 @@ public class ListingSettingService {
             brandIds.addAll(t.getBrandIds());
             vo.getPlatforms().add(v);
         }
-        packages(vo, maps, names);
+        packages(vo, maps, erp, names);
         if (!brandIds.isEmpty()) {
             brandMapper.selectBatchIds(brandIds).forEach(b -> vo.getBrands().add(new ListingSettingVO.Option(b.getId(), b.getBrandName())));
         }
@@ -159,21 +165,34 @@ public class ListingSettingService {
         return vo;
     }
 
-    private void packages(ListingSettingVO vo, List<ListingCategoryMapDO> maps, Map<Long, String> names) {
+    private static Long parentId(Map<Long, ProductCategoryDO> erp, ListingCategoryMapDO m) {
+        ProductCategoryDO c = erp.get(m.getErpCategoryId());
+        return c == null || topLevel(c) ? null : c.getParentId();
+    }
+
+    private static List<Long> chain(Long id, Long parentId) {
+        return parentId == null ? List.of(id) : List.of(id, parentId);
+    }
+
+    private void packages(ListingSettingVO vo, List<ListingCategoryMapDO> maps, Map<Long, ProductCategoryDO> erp, Map<Long, String> names) {
         Map<Long, ListingPackageDefaultDO> rows = packageMapper.selectList(new LambdaQueryWrapper<ListingPackageDefaultDO>()
                         .eq(ListingPackageDefaultDO::getTenantId, tenant()).isNull(ListingPackageDefaultDO::getDeletedAt))
                 .stream().collect(Collectors.toMap(ListingPackageDefaultDO::getErpCategoryId, Function.identity()));
-        for (Long id : new LinkedHashSet<>(maps.stream().map(ListingCategoryMapDO::getErpCategoryId).toList())) {
+        Map<Long, Long> parents = new LinkedHashMap<>();
+        maps.forEach(m -> parents.put(m.getErpCategoryId(), parentId(erp, m)));
+        for (Map.Entry<Long, Long> e : parents.entrySet()) {
+            Long id = e.getKey();
             ListingSettingVO.PackageDefault x = new ListingSettingVO.PackageDefault();
             x.setErpCategoryId(id);
             x.setErpCategoryName(names.getOrDefault(id, "已删除的品类"));
+            x.setParentId(e.getValue());
             ListingPackageDefaultDO d = rows.get(id);
             if (d != null) {
                 x.setWeightKg(d.getWeightKg());
                 x.setLengthCm(d.getLengthCm());
                 x.setWidthCm(d.getWidthCm());
                 x.setHeightCm(d.getHeightCm());
-            } else {
+            } else if (!rows.containsKey(e.getValue())) {
                 vo.getGaps().add(new ListingSettingVO.Gap(x.getErpCategoryName() + "：默认包装", "package", null, id));
             }
             vo.getPackages().add(x);
@@ -211,13 +230,20 @@ public class ListingSettingService {
         return c == null || c.getDeletedAt() != null || !Objects.equals(c.getTenantId(), tenant()) ? null : c;
     }
 
-    /** 这个品类在这个平台对应的类目；没有设置时为 null */
+    /** 品类和它的上级，近的在前；品类对应、默认包装、店内分组、公司介绍都按这个顺序找 */
+    public List<Long> withParent(Long erpCategoryId) {
+        ProductCategoryDO c = erpCategoryId == null ? null : erpCategoryMapper.selectById(erpCategoryId);
+        return c == null ? List.of() : topLevel(c) ? List.of(c.getId()) : List.of(c.getId(), c.getParentId());
+    }
+
+    private static boolean topLevel(ProductCategoryDO c) {
+        return c.getParentId() == null || c.getParentId() == 0;
+    }
+
+    /** 这个品类（没有时看上级）在这个平台对应的类目；没有设置时为 null */
     public ListingPlatformCategoryDO mapped(String platform, Long erpCategoryId) {
-        if (erpCategoryId == null) {
-            return null;
-        }
-        ListingCategoryMapDO m = mapRow(platform, erpCategoryId);
-        return m == null ? null : findCategory(m.getCategoryId());
+        return withParent(erpCategoryId).stream().map(id -> mapRow(platform, id)).filter(Objects::nonNull).findFirst()
+                .map(m -> findCategory(m.getCategoryId())).orElse(null);
     }
 
     public ListingTemplate template(String platform) {
@@ -230,8 +256,8 @@ public class ListingSettingService {
         return row == null ? 0L : row.getId();
     }
 
-    public ListingSheetBuilder.Pack packageOf(Long erpCategoryId) {
-        ListingPackageDefaultDO d = packageRow(erpCategoryId);
+    public ListingSheetBuilder.Pack packageOf(List<Long> erpCategoryIds) {
+        ListingPackageDefaultDO d = erpCategoryIds.stream().map(this::packageRow).filter(Objects::nonNull).findFirst().orElse(null);
         return d == null ? null : new ListingSheetBuilder.Pack(d.getWeightKg(), d.getLengthCm(), d.getWidthCm(), d.getHeightCm());
     }
 
@@ -344,8 +370,8 @@ public class ListingSettingService {
     public void saveMapping(String platform, Long erpCategoryId, Long categoryId) {
         requirePlatform(platform);
         ProductCategoryDO erp = erpCategoryId == null ? null : erpCategoryMapper.selectById(erpCategoryId);
-        if (erp == null || erp.getDeletedAt() != null || erp.getParentId() == null || erp.getParentId() == 0) {
-            throw new BizException("请选择二级品类");
+        if (erp == null || erp.getDeletedAt() != null) {
+            throw new BizException("请选择品类");
         }
         ListingCategoryMapDO row = mapRow(platform, erpCategoryId);
         if (categoryId == null) {
@@ -688,8 +714,17 @@ public class ListingSettingService {
                 .isNull(ListingPackageDefaultDO::getDeletedAt));
     }
 
+    private Map<Long, ProductCategoryDO> erpCategories(List<Long> ids) {
+        return ids.isEmpty() ? Map.of() : erpCategoryMapper.selectBatchIds(new LinkedHashSet<>(ids)).stream()
+                .collect(Collectors.toMap(ProductCategoryDO::getId, Function.identity()));
+    }
+
     private Map<Long, String> erpNames(List<Long> ids) {
-        return ids.isEmpty() ? Map.of() : erpCategoryMapper.selectBatchIds(new LinkedHashSet<>(ids)).stream().filter(c -> c.getDeletedAt() == null)
+        return names(erpCategories(ids));
+    }
+
+    private static Map<Long, String> names(Map<Long, ProductCategoryDO> rows) {
+        return rows.values().stream().filter(c -> c.getDeletedAt() == null)
                 .collect(Collectors.toMap(ProductCategoryDO::getId, c -> StringUtils.hasText(c.getCategoryNameZh()) ? c.getCategoryNameZh() : c.getCategoryName()));
     }
 

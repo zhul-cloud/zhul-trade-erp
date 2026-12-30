@@ -78,7 +78,6 @@ export type Tone =
 /** 待发布任务的发品单进度（openspec listing-sheet）；没有发品单的平台不用它 */
 const sheetState = (task: ListingTask): [Tone, string] | undefined => {
   if (task.status !== 1) return undefined;
-  if (task.sheetMode === 'level1') return ['gray', '品类待改'];
   if (task.sheetMode === 'pending') return ['gray', '类目待补'];
   if (task.sheetMode !== 'ready') return undefined;
   if (task.sheetProblem) return ['red', '有问题'];

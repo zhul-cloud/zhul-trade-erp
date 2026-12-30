@@ -34,6 +34,9 @@ const PackageTab: React.FC<{
     row: PackageDefault;
     value?: SheetPack;
   }>();
+  // 所属一级品类也在列表里时，缩进在它下面
+  const nested = (p: PackageDefault) =>
+    data.packages.find((x) => x.erpCategoryId === p.parentId);
   const cells = (p: PackageDefault) => [
     p.weightKg,
     p.lengthCm,
@@ -65,13 +68,24 @@ const PackageTab: React.FC<{
           columns={COLS}
           last={i === data.packages.length - 1}
         >
-          <span style={{ color: palette.ink }}>{p.erpCategoryName}</span>
+          <span
+            style={{
+              color: palette.ink,
+              paddingInlineStart: nested(p) ? 20 : 0,
+            }}
+          >
+            {p.erpCategoryName}
+          </span>
           {cells(p).map((v, j) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: 固定四列
             <span key={j} className="num" style={{ textAlign: 'end' }}>
               {v == null ? (
                 j === 0 ? (
-                  <CellAlert>没有设置</CellAlert>
+                  nested(p)?.weightKg != null ? (
+                    <span style={{ color: palette.mute }}>用一级品类的</span>
+                  ) : (
+                    <CellAlert>没有设置</CellAlert>
+                  )
                 ) : (
                   '—'
                 )
