@@ -1,4 +1,5 @@
 import { mergeOptions } from '../../listing-settings/CategoryTab';
+import { withParent } from '../../listing-settings/service';
 import { leadText } from '../../listing-settings/TemplateTab';
 import { taskState } from '../components';
 import {
@@ -123,6 +124,12 @@ describe('发品设置', () => {
       { value: 'C', disabled: false },
       { value: 'A', disabled: true },
     ]);
+  });
+  it('二级品类没有单独设置时用一级的', () => {
+    const ids = { 1: 'a', 2: 'b' };
+    expect(withParent(ids, { erpCategoryId: 2, parentId: 1 })).toBe('b');
+    expect(withParent(ids, { erpCategoryId: 3, parentId: 1 })).toBe('a');
+    expect(withParent(ids, { erpCategoryId: 3 })).toBeUndefined();
   });
   it('发货期写成区间', () => {
     expect(

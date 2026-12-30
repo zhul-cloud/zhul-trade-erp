@@ -1,4 +1,4 @@
-"""发品单原型生成脚本（openspec listing-sheet、listing-sheet-refine）。
+"""发品单原型生成脚本（openspec listing-sheet、listing-sheet-refine、listing-sheet-feedback）。
 python3 build.py 写出 ../发品单.op（直接写节点，不经编辑器保存，避免丢边框）；
 python3 build.py export 再用无界面服务导出 PNG。商品、店铺、人名均为虚构。"""
 import copy, json, os, shutil, subprocess, sys, tempfile, time
@@ -140,8 +140,8 @@ def L2(n):
         fr('尺寸', '—', '没有依据，选填', act='填写', vk='mute'))), gap=12, p=(16, 0))
     return sheet(n, 2, b, body, 1160)
 def L3(n):
-    items = [(a, {'!1': 'ok'}.get(b, b)) for a, b in ST]
-    b = note('warn', 'info', '资料已齐，还有 2 项要确认', box(tx('价格', 13, T['link'], True), tx('包装', 13, T['link'], True), gap=12))
+    items = [(a, '~1' if a == '价格与库存' else 'ok') for a, _ in ST]
+    b = note('warn', 'info', '资料已齐，还有 1 项要确认', box(tx('价格', 13, T['link'], True), gap=12))
     pr = lambda q, off, p, m, k: [tx(q), tx(off, f=CN), tx(p, 14, None, True), tx(m, 14, T[k][0])]
     price = card(box(h16('价格'), pill('参考价，非本公司报价', 'warn'), fill(), tx('改基准价', 14, T['link'], True), gap=12, p=[0, 20]),
         box(col(tx('基准价 USD', 13, T['sub'], f=CN), tx('128.00', 24, None, True), gap=2, w=170), col(tx('没有近 180 天售价和成本价，取平台参考价', 14, T['body'], w='fill_container', f=CN), tx('示例平台 · 全新 · 2026-12-10 取价', 13, T['sub'], w='fill_container', f=CN), gap=2), gap=16, p=[0, 20]),
@@ -149,8 +149,8 @@ def L3(n):
         box(chk(), tx('我已核对，按这个价格发布', 14, None, w='fill_container'), gap=10, p=[0, 20]), gap=14, p=(16, 0))
     pk = card(box(h16('包装与物流'), pill('估算', 'warn'), fill(), tx('改包装', 14, T['link'], True), gap=12, p=[0, 20]),
         box(*[col(tx(a, 13, T['sub'], f=CN), tx(v, 16, None, True), gap=2) for a, v in (('毛重 kg', '4.2'), ('长 cm', '36'), ('宽 cm', '26'), ('高 cm', '22'))], gap=16, p=[0, 20]),
-        box(chk(), tx('通用变频器的默认包装，可以先用；仓库实测后提醒更新', 14, None, w='fill_container'), gap=10, p=[0, 20]), hr(), rows(fr('运费模板', '示例运费模板', '店铺模板'), fr('发货期', '1–5 件 7 天；6–20 件 12 天', '店铺模板')), gap=14, p=(16, 0))
-    stock = card(box(h16('库存'), p=[0, 20]), rows(fr('计量单位', 'Piece', '店铺模板'), fr('可售库存', '12', '库存 · 今天 09:00')), gap=4, p=(16, 0))
+        box(chk(True), tx('使用品类默认包装；仓库实测后提醒更新', 14, None, w='fill_container'), gap=10, p=[0, 20]), hr(), rows(fr('运费模板', '示例运费模板', '店铺模板'), fr('发货期', '1–5 件 7 天；6–20 件 12 天', '店铺模板')), gap=14, p=(16, 0))
+    stock = card(box(h16('库存'), p=[0, 20]), rows(fr('计量单位', 'Piece', '店铺模板'), fr('可售库存', '999', '默认值')), gap=4, p=(16, 0))
     return sheet(n, 5, b, col(price, stock, pk, gap=16), 1180, [btn('更多', 'ellipsis'), btn('审核通过', None, 'dis')], items, pill('待审核', 'warn'), [('阿里国际站', 'warn', '待审核')] + PL[1:])
 def L4(n):
     it = lambda a, v, w: box(ic('circle-check', 18, T['ok'][0]), two(a, w), tx(v, 14, None, True, f=CN), gap=12, p=[12, 0])
@@ -195,9 +195,9 @@ def L9(n):
     right = card(box(h16('对照平台页面核对'), p=[0, 20]), rows(q('型号', 'DEMO-VFD-075'), q('类目', '工业控制 / 变频器'), q('价格', 'USD 128.00 / 125.44 / 122.88'), q('额定功率', '7500W'), q('主图', '6 张，顺序一致')), gap=4, p=(16, 0))
     st = [(a, b, c) for a, b, c in PL]; st[0] = ('阿里国际站', 'warn', '待核实')
     return page(n, 1440, 760, ['工作台', '发品任务', 'DEMO-VFD-075'], '发品任务', head('DEMO-VFD-075', SUB, btn('退回'), btn('核实通过', None, 'pri'), tag=pill('待核实', 'warn')), plats('阿里国际站', st), box(left, right, gap=16, al='start'), btn('查看审核时的发品单', 'file-text'))
-def setpage(n, h, cur, *body):
+def setpage(n, h, cur, *body, gaps=('伺服电机：两个平台的属性表', '伺服驱动器：两个平台的属性表', '中国制造网：运费模板')):
     tb = lambda s: box(tx(s, 14, T['ink'] if s == cur else T['sub'], s == cur), w='fit_content', h=36, p=[0, 16], r=8, bg=T['card'] if s == cur else None, sh=s == cur)
-    return page(n, 1440, h, ['工作台', '发品任务', '发品设置'], '发品设置', head('发品设置', None), note('warn', 'info', '还缺 3 项设置，相关商品不能审核', box(tx('伺服电机：两个平台的属性表', 13, T['link'], True), tx('伺服驱动器：两个平台的属性表', 13, T['link'], True), tx('中国制造网：运费模板', 13, T['link'], True), gap=20)),
+    return page(n, 1440, h, ['工作台', '发品任务', '发品设置'], '发品设置', head('发品设置', None), note('warn', 'info', f'还缺 {len(gaps)} 项设置，相关商品不能审核', box(*[tx(g, 13, T['link'], True) for g in gaps], gap=20)),
         box(box(*[tb(s) for s in ('类目与属性', '店铺模板', '默认包装')], w='fit_content', gap=4, p=4, r=10, bg='#E9ECEF'), fill()), *body)
 def L10(n):
     m = lambda a, b, t, k, on=False: col(box(tx(a, 14, None, on, w='fill_container', f=CN), pill(t, k), gap=8), tx(b, 12, T['sub'], w='fill_container', f=CN), gap=4, p=[12, 14], r=8, bg=T['priSoft'] if on else None)
@@ -218,7 +218,7 @@ def L11(n):
 
 # ---- openspec listing-sheet-refine
 OKS = [(a, 'ok') for a, _ in ST]
-MST = [('目录与基本信息', 'ok'), ('图片与视频', 'ok'), ('系统属性', '~8'), ('自定义属性', 'ok'), ('价格与库存', 'ok'), ('包裹与运费', 'ok'), ('贸易条件', 'ok'), ('详情与问答', 'ok')]
+MST = [('目录与基本信息', 'ok'), ('图片与视频', 'ok'), ('系统属性', '~10'), ('自定义属性', 'ok'), ('价格与库存', 'ok'), ('包裹与运费', 'ok'), ('贸易条件', 'ok'), ('详情与问答', 'ok')]
 READY = lambda s: [btn('AI 填写', 'sparkles'), btn('更多', 'ellipsis'), btn('审核通过', None, s)]
 def okbar(): return note('ok', 'circle-check', '资料已齐，可以审核')
 def full(title, *rs, extra=None): return card(box(h16(title), fill(), extra, gap=12, p=[0, 20]), col(colhead(), rows(*rs)), gap=12, p=(16, 0))
@@ -255,19 +255,19 @@ def L15(n):
         fr('中心词', chips('Inverter'), '取自标题'),
         fr('关键词 1', 'Frequency Inverter', '营销内容', True), fr('关键词 2', '7.5kW VFD', '营销内容'), fr('关键词 3', 'AC Drive', '营销内容'),
         fr('店内分组', 'With VFD / Others', '店铺模板', True), fr('产品型号', 'DEMO-VFD-075', '商品档案', True))
-    b = note('warn', 'info', '资料已齐，还有 8 项要确认', box(tx('系统属性', 13, T['link'], True), gap=12))
+    b = note('warn', 'info', '资料已齐，还有 10 项要确认', box(tx('系统属性', 13, T['link'], True), gap=12))
     return msheet(n, 0, b, body, 940, READY('dis'))
 def L16(n):
     grp = lambda t, d, a: box(col(tx(t, 14, None, True, f=CN), tx(d, 13, T['sub'], f=CN), gap=2), btn(a, 'check', h=32), gap=12, p=[12, 20], bg=T['warn'][1])
-    b = note('warn', 'info', '资料已齐，还有 8 项要确认', tx('参考类似产品 4 项、没有资料填 Other 4 项', 13, T['sub'], f=CN))
+    b = note('warn', 'info', '资料已齐，还有 10 项要确认', tx('参考类似产品 4 项、没有资料填 Other 6 项', 13, T['sub'], f=CN))
     sim = 'DEMO-VFD-055 的资料'
     body = col(card(box(h16('系统属性'), fill(), p=[0, 20]),
         grp('参考类似产品填写 4 项', 'DEMO-VFD-055，同品牌同系列', '确认这 4 项'),
         rows(fr('输出类型', chips('Triple'), sim, act='修改'), fr('工作原理', chips('V/F Control Transducer'), sim, act='修改'), fr('供电电压', chips('Low Voltage Variable-Frequency Drive'), sim, act='修改'), fr('变换环节', chips('AC-DC-AC Variable-Frequency Drive'), sim, act='修改')), gap=8, p=(16, 0)),
-        card(grp('没有资料，填了 Other 4 项', '类似产品也没有写明', '确认这 4 项'),
-        rows(*[fr(x, chips('Other'), '没有资料', act='修改') for x in ('开关方式', '主电路工作方式', '直流电源性质', '功能')]), gap=8, p=(0, 0)),
-        card(rows(fr('应用', chips('General Transducer'), '资料：通用变频器'), fr('规格', '130 x 240 x 180 mm', '资料：本体尺寸'), fr('品牌', '不填', '店铺没有这个品牌的授权', vk='mute'), fr('商标', '不填', '店铺没有这个品牌的授权', vk='mute'), fr('原产地', 'China', '商品档案')), gap=8, p=(8, 0)), gap=16)
-    return msheet(n, 2, b, body, 1240, READY('dis'))
+        card(grp('没有资料，填了 Other 6 项', '资料补齐后点「AI 填写」会换掉', '确认这 6 项'),
+        rows(*[fr(x, chips('Other'), '没有资料', act='修改') for x in ('开关方式', '主电路工作方式', '直流电源性质', '功能', '认证', '运输包装')]), gap=8, p=(0, 0)),
+        card(rows(fr('应用', chips('General Transducer'), '资料：通用变频器'), fr('规格', '130 x 240 x 180 mm', '资料：本体尺寸'), fr('品牌', chips('Other'), '没有授权'), fr('商标', 'Other', '没有授权'), fr('原产地', 'China', '商品档案')), gap=8, p=(8, 0)), gap=16)
+    return msheet(n, 2, b, body, 1340, READY('dis'))
 def L17(n):
     top = lambda s: box(ic('chevron-down', 16, T['sub']), tx(s, 14, None, True, w='fill_container'), tx('添加子组', 13, T['link'], True), ic('pencil', 15, T['sub']), ic('trash-2', 15, T['sub']), h=42, gap=10, p=[0, 12], bg=T['inset'], r=6)
     sub = lambda s: box(tx(s, 14, None, w='fill_container'), ic('pencil', 15, T['sub']), ic('trash-2', 15, T['sub']), h=38, gap=10, p=[0, 12, 0, 38])
@@ -285,8 +285,54 @@ def L18(n):
     return dialog(n, 1000, 640, 820, '阿里国际站 · 公司介绍', box(left, right, gap=28, al='start'), foot=[btn('取消'), btn('保存', None, 'pri')])
 
 
+# ---- openspec listing-sheet-feedback
+def L19(n):
+    grp = box(col(tx('没有资料，填了 Other 3 项', 14, None, True, f=CN), tx('资料补齐后点「AI 填写」会换掉', 13, T['sub'], f=CN), gap=2), btn('确认这 3 项', 'check', h=32), gap=12, p=[12, 20], bg=T['warn'][1])
+    b = note('warn', 'info', '资料已齐，还有 3 项要确认', tx('没有资料填 Other 3 项', 13, T['link'], True, f=CN))
+    body = col(card(box(h16('平台属性'), fill(), p=[0, 20]), grp, rows(fr('控制方式', chips('other'), '没有资料', True), fr('IP 级别', chips('other'), '没有资料'), fr('应用程序', chips('other'), '没有资料')), gap=8, p=(16, 0)),
+        card(rows(fr('额定功率', chips('7500W'), '资料：额定功率 7.5 kW', True), fr('电源相数', chips('Three Phase'), '资料：三相输入', True), fr('标称电压', chips('380 V'), '资料：额定电压 380 V', True), fr('原产地', chips('China'), '商品档案', True), fr('品牌名称', 'Original', '没有授权'), fr('型号', 'DEMO-VFD-075', '商品档案'), fr('类型', chips('AC Drive', 'VFD'), '资料：交流变频器'), fr('尺寸', '130 x 240 x 180 mm', '资料：本体尺寸')), gap=8, p=(8, 0)), gap=16)
+    return sheet(n, 2, b, body, 1060, READY('dis'), [(a, '~3' if a == '平台属性' else 'ok') for a, _ in ST], pill('待审核', 'warn'), [('阿里国际站', 'warn', '待审核')] + PL[1:])
+def guide(title, *s):
+    q = lambda i, x: box(box(tx(str(i), 12, T['ink'], True), w=22, h=22, r=11, ju='center', bg=T['active']), x if isinstance(x, dict) else tx(x, 14, T['ink'], w='fill_container', f=CN), gap=10)
+    return box(box(w=150, h=1), col(tx(title, 14, None, True, f=CN), *[q(i + 1, x) for i, x in enumerate(s)], gap=10, p=[14, 16], r=8, bg=T['inset'], bd=T['line']), gap=16, p=[0, 20, 16, 20], al='start')
+def pwork(n, h, plat, sub, items, *rs):
+    body = card(box(h16('9  详情与问答'), tx(sub, 13, T['sub']), gap=12, p=[0, 20]), col(*rs), hr(), box(btn('报问题', 'flag'), fill(), btn('上一步'), btn('填好了，下一步', None, 'pri'), gap=12, p=[0, 20]), gap=12, p=(16, 0))
+    return page(n, 1440, h, ['工作台', '发品任务', 'DEMO-VFD-075'], '发品任务', head('DEMO-VFD-075', '示例品牌 · 7.5 kW 变频器 · 明天 10:20 前提交', btn('放弃任务'), btn('下载图片', 'download'), tag=pill(plat + ' · 示例店铺 A', 'info')), box(steps(items, 8, True), body, gap=16, al='start'), part=True)
+def L20(n):
+    it = [(a, 'ok' if i < 8 else '') for i, (a, _) in enumerate(PST)]
+    return pwork(n, 980, '阿里国际站', '按店小宝页面从上到下填', it,
+        pr('商品卖点', para('7.5 kW output for pumps, fans and conveyors'), '粘贴', '已复制', True), hr(),
+        pr('公司描述', para('We supply industrial drives and spare parts to distributors and machine builders. Every unit is checked before shipping…'), '粘贴', '复制'),
+        guide('再套上详情模板', '点页面右上角「保存商品」', '点左侧导航「待发布」，选中刚保存的商品', '点商品链接上方的「结构化详情」', '商品介绍：商品图片点「原商品主图」', '公司介绍：模板选「变频器介绍」，点「确认」'), hr(),
+        pr('问题 1', 'Is this drive brand new?', '粘贴', '复制'), hr(), pr('答案 1', para('Yes. It ships in the original packaging.'), '粘贴', '复制'), hr(), pr('提供样品', pick('否'), '点选', need=True))
+def L21(n):
+    it = [('查重', 'ok')] + [(a, 'ok') for a, _ in MST[:-1]] + [('详情与问答', ''), ('检查并发布', ''), ('提交链接', '')]
+    return pwork(n, 900, '中国制造网', '按中国制造网页面从上到下填', it,
+        pr('问题 1', 'Is this drive brand new?', '粘贴', '已复制'), hr(), pr('答案 1', para('Yes. It ships in the original packaging.'), '粘贴', '已复制'), hr(),
+        pr('详情正文', para('DEMO-VFD-075 is a 7.5 kW three phase frequency inverter for pumps, fans and conveyors…'), '粘贴', '复制'),
+        guide('详情正文这样排版', '编辑器选「编辑器 Pro」，点「立即编辑」', '点左侧导航「模板」，选「模板 1」', '点「编辑完成」'))
+def L22(n):
+    m = lambda a, b, t, k, on=False, sub=False: col(box(tx(a, 14, None, on or not sub, w='fill_container', f=CN), pill(t, k), gap=8), tx(b, 12, T['sub'], w='fill_container', f=CN), gap=4, p=[10, 14, 10, 32 if sub else 14], r=8, bg=T['priSoft'] if on else None)
+    left = card(box(h16('品类对应'), fill(), inp('阿里国际站', 130, 'chevron-down', h=32), gap=8), col(m('PLC 与控制器', '工业控制 / PLC', '8 项', 'gray', True), m('I/O 模块', '工业控制 / 输入输出模块', '9 项', 'gray', sub=True), m('变频器与驱动', '工业控制 / 变频器', '11 项', 'gray'), m('伺服与运动', '还没有选平台类目', '待补', 'warn'), gap=4), btn('添加品类', 'plus', h=32), w=340)
+    a = lambda l, nd, k, o, mt: [box(tx(l, 14, None, True), tx('*', 14, T['err'][0]) if nd else None, gap=4), tx(k, 14, T['body']), tx(o, 13, T['body'], w='fill_container', f=NUM if o[0] < '\u2000' else CN), tx(mt, 13, T['sub'], f=CN), tx('修改', 14, T['link'], True)]
+    right = card(box(col(h16('PLC 与控制器'), tx('用于这个一级品类下的全部商品，单独设置的「I/O 模块」除外', 13, T['sub'], w='fill_container', f=CN), gap=2), btn('改类目', h=32), btn('添加属性', 'plus', h=32), gap=12, p=[0, 20]),
+        tbl([('平台属性', 110), ('填法', 50), ('选项', 'fill_container'), ('内容来源', 140), ('', 36, 'r')], a('I/O 编号', 1, '多选', '14、20、32、40… 共 8 项', 'I/O 点数'), a('工作电压', 1, '多选', '110 V、220 V、240 V、other', '工作电压'), a('原产地', 1, '单选', 'China、Japan… 共 257 项', '原产地'), a('通信接口', 0, '多选', 'RS485、RS232… 共 12 项', '通信接口'), a('品牌名称', 0, '文本', '—', '品牌'), h=52), gap=12, p=(16, 0))
+    return setpage(n, 800, '类目与属性', box(left, right, gap=16, al='start'), gaps=('伺服与运动：两个平台的属性表', '中国制造网：运费模板'))
+def L22b(n):
+    op = lambda s, on=False, lv=0: box(tx(s, 14, None, on, w='fill_container', f=CN), ic('check', 16, T['pri']) if on else None, h=38, p=[0, 12, 0, 12 + lv * 20], bg=T['priSoft'] if on else None, r=6)
+    lst = col(op('PLC 与控制器', True), op('PLC CPU/一体机', lv=1), op('I/O 模块', lv=1), op('通讯模块', lv=1), op('低压电器'), p=6, r=8, bd=T['border'], gap=2)
+    return dialog(n, 820, 620, 520, '添加品类', field('公司品类', inp('PLC 与控制器', i='chevron-down'), lst, note='选一级品类时，下面没有单独设置的二级品类都用它'), field('平台类目', inp('电气设备及用品 / 工业控制 / PLC', i='chevron-down')), foot=[btn('取消'), btn('保存', None, 'pri')], sub='阿里国际站')
+def L23(n):
+    kv = lambda a, v, act=None: box(tx(a, 14, T['sub'], w=130), tx(v, 14, None, w='fill_container', f=CN), tx(act, 14, T['link'], True) if act else None, gap=12, p=[8, 0])
+    res = col(box(tx('发布结果', 14, None, True), p=[0, 0, 4, 0]), kv('平台链接', 'https://www.example.com/product/1600123456789'), kv('平台商品编号', '1600123456789'), kv('发布', '吴兼职 · 2026-12-30 09:12'), kv('核实', '林运营 · 2026-12-30 10:05'), p=[14, 16], r=10, bg=T['inset'])
+    med = col(box(tx('发品素材', 16, None, True), tx('6 张图片', 13, T['sub'], f=CN), fill(), btn('全部下载', 'download', h=32), gap=8), box(*[thumb('', s=104) for _ in range(6)], w='fit_content', gap=12), gap=12)
+    body = card(box(tx('阿里国际站', 16, None, True), pill('已发布', 'ok'), fill(), btn('查看审核时的发品单', 'file-text'), btn('修改发布记录', 'pencil'), gap=8), res, med, box(tx('复制助手', 16, None, True)), box(tx('推荐标题', 14, None, True, w='fill_container'), btn('复制', 'copy', h=32), p=[10, 12], r=10, bg=T['inset']), gap=16)
+    return page(n, 1440, 880, ['工作台', '发品任务', 'DEMO-VFD-075'], '发品任务', head('DEMO-VFD-075', SUB, tag=pill('已发布', 'ok')), plats('阿里国际站', [('阿里国际站', 'ok', '已发布')] + PL[1:]), body)
+
+
 BOARDS = [('L1-发品任务-列表-浅色-1440', L1, LIGHT), ('L2-运营发品单-缺项-浅色-1440', L2, LIGHT), ('L3-运营发品单-价格与包装确认-浅色-1440', L3, LIGHT), ('L4-审核确认-浅色', L4, LIGHT), ('L5-兼职-我的任务与领取-浅色-1440', L5, LIGHT), ('L6-兼职-照单发品-浅色-1440', L6, LIGHT), ('L6d-兼职-照单发品-深色-1440', L6, DARK), ('L7-兼职-报问题-浅色', L7, LIGHT), ('L8-兼职-提交结果-浅色', L8, LIGHT), ('L9-运营核实-浅色-1440', L9, LIGHT), ('L10-发品设置-类目与属性-浅色-1440', L10, LIGHT), ('L11-发品设置-店铺模板-浅色-1440', L11, LIGHT),
-          ('L12-国际站-基础信息-浅色-1440', L12, LIGHT), ('L13-国际站-详情与产品图集-浅色-1440', L13, LIGHT), ('L14-选产品图集-浅色', L14, LIGHT), ('L15-制造网-基本信息与中心词-浅色-1440', L15, LIGHT), ('L16-制造网-系统属性-浅色-1440', L16, LIGHT), ('L16d-制造网-系统属性-深色-1440', L16, DARK), ('L17-店内分组-浅色', L17, LIGHT), ('L18-公司介绍-浅色', L18, LIGHT)]
+          ('L12-国际站-基础信息-浅色-1440', L12, LIGHT), ('L13-国际站-详情与产品图集-浅色-1440', L13, LIGHT), ('L14-选产品图集-浅色', L14, LIGHT), ('L15-制造网-基本信息与中心词-浅色-1440', L15, LIGHT), ('L16-制造网-系统属性-浅色-1440', L16, LIGHT), ('L16d-制造网-系统属性-深色-1440', L16, DARK), ('L17-店内分组-浅色', L17, LIGHT), ('L18-公司介绍-浅色', L18, LIGHT),
+          ('L19-国际站-平台属性-浅色-1440', L19, LIGHT), ('L20-兼职-国际站套模板指引-浅色-1440', L20, LIGHT), ('L20d-兼职-国际站套模板指引-深色-1440', L20, DARK), ('L21-兼职-制造网套模板指引-浅色-1440', L21, LIGHT), ('L22-发品设置-一级品类-浅色-1440', L22, LIGHT), ('L22b-添加一级品类-浅色', L22b, LIGHT), ('L23-已发布-查看发品单-浅色-1440', L23, LIGHT)]
 
 
 def main():

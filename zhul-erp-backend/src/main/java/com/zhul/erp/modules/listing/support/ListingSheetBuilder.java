@@ -33,10 +33,14 @@ public final class ListingSheetBuilder {
     /** 改选的公司介绍模板，存在人工值里 */
     public static final String COMPANY_INTRO = "company.intro";
     public static final String ATTR = "attr.";
-    /** 认证没有依据时不参考类似产品，也不填 Other */
+    /** 认证没有依据时不参考类似产品 */
     private static final String CERTIFICATION = "certification";
     /** 选 other 时的实际值，键为「字段键@extra」 */
     public static final String EXTRA = "@extra";
+    /** 详情正文（中国制造网） */
+    public static final String DETAIL = "detail";
+    /** 按订单采购，实际库存多为 0，平台上统一填这个数，运营可以改 */
+    private static final String DEFAULT_STOCK = "999";
 
     /** 步骤：键与标题 */
     public record Step(String key, String title) {
@@ -64,7 +68,7 @@ public final class ListingSheetBuilder {
 
     /**
      * AI 填写的结果；basis 为依据的规格原文，规格改了就不再采用。
-     * model 不为空时依据的是这个类似产品的规格；model、basis 都为空时是没有资料、填的 Other
+     * model 不为空时依据的是这个类似产品的规格；model、basis 都为空是旧数据里没有资料、填的 Other
      */
     public record AiValue(List<String> values, List<String> basis, String model) {
         /** 不是按商品自己的资料填的，资料补齐后可以换掉 */
@@ -80,21 +84,18 @@ public final class ListingSheetBuilder {
         }
     }
 
-    public record Stock(int exact, int blank) {
-    }
-
     /** 图片情况：选中的文件名、是否用参考素材、问题 */
     public record Media(List<String> images, List<String> videos, List<String> gallery, boolean galleryManual, boolean reference, String problem) {
     }
 
-    public record Source(String platform, String categoryPath, boolean categoryReady, boolean categoryChosen, Long erpCategoryId, String erpCategoryName, List<Attribute> attributes, String model,
+    public record Source(String platform, String categoryPath, boolean categoryReady, boolean categoryChosen, List<Long> erpCategoryIds, String erpCategoryName, List<Attribute> attributes, String model,
                          String brand, boolean brandAuthorized, String originIso, String hsCode, boolean dangerous,
                          List<ListingSpecs.Spec> specs, ProductContentVO.PlatformContent content, ListingTemplate template, String group,
-                         String conditionName, Pack measured, Pack defaults, Stock stock, Media media, ListingPrice.Base price,
+                         String conditionName, Pack measured, Pack defaults, Media media, ListingPrice.Base price,
                          BigDecimal floorRate, Map<String, List<String>> overrides, Map<String, AiValue> ai, Map<String, String> confirms) {
     }
 
-    /** 组装结果；estimate 为用了品类默认包装 */
+    /** 组装结果；estimate 为用了品类默认包装。Source 的 erpCategoryIds 为商品的品类和它的上级，近的在前 */
     public record Built(List<ListingFieldVO> fields, List<Tier> tiers, Pack pack, boolean estimate, int missing, int confirm) {
     }
 
@@ -178,7 +179,7 @@ public final class ListingSheetBuilder {
         add(t.getPayments().isEmpty() ? pay.say("店铺模板没有设置") : pay);
         add(text("trade", "hs_code", "海关编码", s.hsCode(), "商品档案").max(10));
         faqs(10, null, null);
-        add(text("detail", "detail", "详情正文", s.content() == null ? null : s.content().getDetail(), "营销内容").area());
+        add(text("detail", DETAIL, "详情正文", s.content() == null ? null : s.content().getDetail(), "营销内容").area());
     }
 
     // ================================================================ 各项
@@ -227,11 +228,11 @@ public final class ListingSheetBuilder {
     /** 公司描述：改选的模板 → 对应品类的模板 → 默认模板 */
     private void company() {
         ListingTemplate.Intro chosen = s.template().intro(first(s.overrides().get(COMPANY_INTRO)));
-        ListingTemplate.Intro i = chosen != null ? chosen : s.template().introOf(s.erpCategoryId());
+        ListingTemplate.Intro i = chosen != null ? chosen : s.template().introOf(s.erpCategoryIds());
         F f = template("detail", COMPANY, "公司描述", i == null ? null : i.getText(), "copy", "textarea").max(2000);
         if (i != null) {
             f.source(chosen != null ? "改选「" + i.getName() + "」"
-                    : i.getCategoryIds().contains(s.erpCategoryId()) ? "按品类「" + s.erpCategoryName() + "」匹配" : "默认公司介绍");
+                    : s.erpCategoryIds().stream().anyMatch(i.getCategoryIds()::contains) ? "按品类「" + s.erpCategoryName() + "」匹配" : "默认公司介绍");
         }
         add(f);
     }
@@ -270,7 +271,7 @@ public final class ListingSheetBuilder {
         }
     }
 
-    /** 品牌、商标：只有店铺模板已授权的才填；留空不算缺项，平台必填时要人工确认 */
+    /** 品牌、商标：店铺模板已授权的填真实品牌；没有授权时国际站填 Original，中国制造网填 Other */
     private void brand(F f, Attribute a) {
         if (s.brandAuthorized()) {
             String option = a.options().stream().filter(o -> o.equalsIgnoreCase(s.brand())).findFirst().orElse(null);
@@ -280,12 +281,10 @@ public final class ListingSheetBuilder {
             }
             return;
         }
-        f.v.setRequired(false);
-        f.source("没有授权，不填");
-        f.blankOk = true;
-        if (a.required()) {
-            f.warn("平台标为必填，店铺没有这个品牌的授权");
-        }
+        f.source("没有授权");
+        String name = alibaba ? "Original" : "Other";
+        List<String> option = a.options().stream().filter(o -> o.equalsIgnoreCase(name)).toList();
+        f.values(a.options().isEmpty() ? List.of(name) : option.isEmpty() ? others(a) : option);
     }
 
     private void origin(F f, Attribute a) {
@@ -319,12 +318,12 @@ public final class ListingSheetBuilder {
         }
     }
 
-    /** 先按规则匹配，匹配不到再用 AI 建议 */
+    /** 先按规则匹配，匹配不到再用 AI 建议；商品没有这一项的资料时填 other，要人工确认 */
     private void spec(F f, Attribute a) {
         if (a.options().isEmpty()) {
             List<ListingSpecs.Spec> hits = ListingSpecs.pick(s.specs(), a.matchSpecs());
             if (hits.isEmpty()) {
-                f.source("没有依据");
+                fillOther(f, List.of(alibaba ? "other" : "Other"));
                 return;
             }
             String text = ListingSpecs.english(hits.get(0).text());
@@ -336,12 +335,15 @@ public final class ListingSheetBuilder {
         }
         ListingSpecs.Match m = ListingSpecs.match(s.specs(), a.matchSpecs(), a.options(), "single".equals(a.control()));
         AiValue ai = m.values().isEmpty() ? usable(s.ai().get(f.v.getKey()), a) : null;
-        if (ai != null && ai.borrowed()) {
-            boolean similar = ai.model() != null;
-            f.values(ai.values()).source(similar ? ai.model() + " 的资料" : "没有资料")
-                    .warn(similar ? "参考类似产品，请核对" : "没有资料，请核对");
-            f.v.setAi(similar);
-            f.v.setFill(similar ? ListingFieldVO.FILL_SIMILAR : ListingFieldVO.FILL_OTHER);
+        if (ai != null && ai.model() != null) {
+            f.values(ai.values()).source(ai.model() + " 的资料").warn("参考类似产品，请核对");
+            f.v.setAi(true);
+            f.v.setFill(ListingFieldVO.FILL_SIMILAR);
+            return;
+        }
+        if (m.values().isEmpty() && (ai == null || ai.borrowed()) && ListingSpecs.pick(s.specs(), a.matchSpecs()).isEmpty()
+                && !others(a).isEmpty()) {
+            fillOther(f, others(a));
             return;
         }
         if (ai != null) {
@@ -360,6 +362,11 @@ public final class ListingSheetBuilder {
         }
     }
 
+    private static void fillOther(F f, List<String> values) {
+        f.values(values).source("没有资料").warn("没有资料，请核对");
+        f.v.setFill(ListingFieldVO.FILL_OTHER);
+    }
+
     /** 选项还在、依据的规格还属于这个商品，才采用 */
     private AiValue usable(AiValue v, Attribute a) {
         boolean ok = v != null && !v.values().isEmpty() && a.options().containsAll(v.values())
@@ -376,7 +383,7 @@ public final class ListingSheetBuilder {
         return s.specs().stream().filter(x -> x.full().equals(full)).map(ListingSpecs.Spec::text).findFirst().orElse(null);
     }
 
-    /** 能不能参考类似产品、填 Other：只有中国制造网，且商品自己没有这一项的资料；认证除外 */
+    /** 能不能参考类似产品：只有中国制造网，且商品自己没有这一项的资料；认证除外 */
     public static boolean borrows(String platform, Attribute a, List<ListingSpecs.Spec> specs) {
         return !ALIBABA.equals(platform) && "spec".equals(a.source()) && !a.options().isEmpty()
                 && !CERTIFICATION.equals(a.key()) && !a.label().contains("认证") && ListingSpecs.pick(specs, a.matchSpecs()).isEmpty();
@@ -488,15 +495,8 @@ public final class ListingSheetBuilder {
     }
 
     private void stock(boolean required) {
-        Stock k = s.stock();
-        int total = k.exact() + k.blank();
-        F f = text("price", "stock", "可售库存", total > 0 ? String.valueOf(total) : null, total > 0 ? "库存" : "没有库存").max(9);
+        F f = text("price", "stock", "可售库存", DEFAULT_STOCK, "默认值").max(9);
         f.v.setRequired(required);
-        if (total <= 0) {
-            f.say("没有可用库存，按能供货的数量填写");
-        } else if (k.blank() > 0) {
-            f.warn("其中 " + k.blank() + " 件没有标成色");
-        }
         add(f);
         if (!f.v.getValues().isEmpty() && !f.v.getValues().get(0).matches("[1-9]\\d{0,8}")) {
             error(f.v, "库存要填大于 0 的整数");
@@ -516,7 +516,7 @@ public final class ListingSheetBuilder {
         } else if (s.defaults() != null) {
             pack = s.defaults();
             estimate = true;
-            f.source("品类默认包装").warn("估算，按品类默认包装");
+            f.source("品类默认包装");
         } else {
             f.say("没有实测包装，也没有设置品类默认包装");
         }
@@ -621,7 +621,7 @@ public final class ListingSheetBuilder {
         } else {
             v.setState(ListingFieldVO.OK);
         }
-        if (v.getValues().isEmpty() && v.isRequired() && !f.blankOk) {
+        if (v.getValues().isEmpty() && v.isRequired()) {
             v.setState(ListingFieldVO.MISSING);
         }
         validate(v);
@@ -685,7 +685,6 @@ public final class ListingSheetBuilder {
     private static final class F {
         private final ListingFieldVO v = new ListingFieldVO();
         private String warning;
-        private boolean blankOk;
 
         F(String step, String key, String label, String action) {
             v.setStep(step);
@@ -755,7 +754,9 @@ public final class ListingSheetBuilder {
     public static Map<String, List<ListingFieldVO>> executeSteps(String platform, List<ListingFieldVO> fields) {
         Map<String, List<ListingFieldVO>> steps = new LinkedHashMap<>();
         steps(platform).forEach(x -> steps.put(x.key(), new ArrayList<>()));
-        fields.stream().filter(f -> !f.isInternal() && !(ListingFieldVO.EMPTY.equals(f.getState()) && !f.getKey().startsWith(ATTR)))
+        // 公司描述、详情正文为空时也列出来：下面有在平台上套模板的步骤
+        fields.stream().filter(f -> !f.isInternal() && (!ListingFieldVO.EMPTY.equals(f.getState()) || f.getKey().startsWith(ATTR)
+                        || COMPANY.equals(f.getKey()) || DETAIL.equals(f.getKey())))
                 .forEach(f -> steps.get(f.getStep()).add(f));
         steps.values().removeIf(List::isEmpty);
         return steps;

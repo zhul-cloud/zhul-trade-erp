@@ -46,7 +46,7 @@ const CONTROLS: { value: AttributeControl; label: string }[] = [
 const SOURCES: { value: AttributeSource; label: string }[] = [
   { value: 'spec', label: '商品规格' },
   { value: 'model', label: '型号' },
-  { value: 'brand', label: '品牌（只填已授权的）' },
+  { value: 'brand', label: '品牌（没有授权填 Original 或 Other）' },
   { value: 'origin', label: '原产地' },
   { value: 'condition', label: '成色' },
 ];
@@ -292,6 +292,14 @@ const AttributeModal: React.FC<{
   );
 };
 
+const isTop = (c: { parentId?: number | null }) => !c.parentId;
+
+/** 一级后面跟着它的二级 */
+const asTree = (list: CategoryOption[]) => {
+  const tops = list.filter(isTop);
+  return tops.flatMap((t) => [t, ...list.filter((c) => c.parentId === t.id)]);
+};
+
 /** 给品类选平台类目；路径没有时直接输入新建 */
 const MappingModal: React.FC<{
   open: boolean;
@@ -315,8 +323,8 @@ const MappingModal: React.FC<{
     );
     if (!mapping)
       categoryApi
-        .options(2)
-        .then(setOptions)
+        .options(0)
+        .then((list) => setOptions(asTree(list)))
         .catch((e) => message.error(readBizError(e).message));
     // 打开那一刻为准
   }, [open]);
@@ -360,19 +368,30 @@ const MappingModal: React.FC<{
               value={erpId}
               status={errs.status('erp')}
               onChange={setErpId}
-              placeholder="选择二级品类"
+              placeholder="选择一级或二级品类"
+              optionRender={(o) => (
+                <span style={{ paddingInlineStart: o.data.top ? 0 : 20 }}>
+                  {o.label}
+                </span>
+              )}
               options={options
-                .filter(
-                  (c) =>
-                    !platform.mappings.some(
-                      (m) => m.erpCategoryId === c.id && m.categoryId,
-                    ),
-                )
-                .map((c) => ({ value: c.id, label: categoryLabel(c) }))}
+                .map((c) => ({
+                  value: c.id,
+                  label: categoryLabel(c),
+                  top: isTop(c),
+                  disabled: platform.mappings.some(
+                    (m) => m.erpCategoryId === c.id && m.categoryId,
+                  ),
+                }))
+                // 已设过的一级留着当分组看，不能再选
+                .filter((o) => o.top || !o.disabled)}
               style={{ width: '100%' }}
               aria-label="品类"
             />
             {errs.error('erp')}
+            <div style={{ marginTop: 8, fontSize: 13, color: palette.mute }}>
+              选一级品类时，下面没有单独设置的二级品类都用它
+            </div>
           </div>
         )}
         <div>
@@ -428,6 +447,7 @@ export const CategoryTab: React.FC<{
   const current =
     p.mappings.find((m) => m.erpCategoryId === erpId) ?? p.mappings[0];
   const category = p.categories.find((c) => c.id === current?.categoryId);
+  const own = p.mappings.filter((m) => m.parentId === current?.erpCategoryId);
   // 没填路径的是等运营补的空位：先选平台类目，再加属性
   const categoryId = category?.path ? category.id : undefined;
   const load = useCallback(() => {
@@ -527,6 +547,9 @@ export const CategoryTab: React.FC<{
           {p.mappings.map((m) => {
             const c = p.categories.find((x) => x.id === m.categoryId);
             const on = m.erpCategoryId === current?.erpCategoryId;
+            const nested = p.mappings.some(
+              (x) => x.erpCategoryId === m.parentId,
+            );
             return (
               <button
                 key={m.erpCategoryId}
@@ -538,6 +561,7 @@ export const CategoryTab: React.FC<{
                   gridTemplateColumns: 'minmax(0, 1fr) auto',
                   gap: '4px 8px',
                   padding: '10px 12px',
+                  paddingInlineStart: nested ? 32 : 12,
                   border: 0,
                   borderRadius: 8,
                   background: on ? palette.primarySoft : 'transparent',
@@ -585,7 +609,15 @@ export const CategoryTab: React.FC<{
       {current && (
         <SheetCard
           title={current.erpCategoryName}
-          meta={category?.path || '还没有选平台类目'}
+          meta={
+            isTop(current)
+              ? `用于这个一级品类下的全部商品${
+                  own.length
+                    ? `，单独设置的「${own.map((m) => m.erpCategoryName).join('」「')}」除外`
+                    : ''
+                }`
+              : category?.path || '还没有选平台类目'
+          }
           extra={
             data.canEdit && (
               <>

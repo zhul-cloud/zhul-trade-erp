@@ -46,9 +46,12 @@ public interface ListingTaskMapper extends BaseMapper<ListingTaskDO> {
      * claimed 发布中（已领取）；problem 执行人报了问题。只看待发布的任务
      */
     String SHEET = " AND l.status = 1 <choose><when test=\"sheet == 'ready' or sheet == 'none'\"> AND EXISTS (SELECT 1 FROM listing_category_map m "
-            + "JOIN product mp ON mp.category_id = m.erp_category_id JOIN listing_platform_category pc ON pc.id = m.category_id "
+            + "JOIN product mp ON mp.id = l.product_id JOIN product_category k ON k.id = mp.category_id JOIN listing_platform_category pc ON pc.id = m.category_id "
             + "AND pc.tenant_id = m.tenant_id AND pc.status = 1 AND pc.deleted_at IS NULL WHERE m.tenant_id = l.tenant_id AND m.platform = l.platform "
-            + "AND m.deleted_at IS NULL AND mp.id = l.product_id)<if test=\"sheet == 'none'\"> AND NOT EXISTS (SELECT 1 FROM listing_sheet s "
+            + "AND m.deleted_at IS NULL "
+            + "AND (m.erp_category_id = k.id OR (m.erp_category_id = k.parent_id AND NOT EXISTS (SELECT 1 FROM listing_category_map o "
+            + "WHERE o.tenant_id = m.tenant_id AND o.platform = m.platform AND o.erp_category_id = k.id AND o.deleted_at IS NULL))))"
+            + "<if test=\"sheet == 'none'\"> AND NOT EXISTS (SELECT 1 FROM listing_sheet s "
             + "WHERE s.tenant_id = l.tenant_id AND s.task_id = l.id AND s.deleted_at IS NULL)</if></when>"
             + "<otherwise> AND EXISTS (SELECT 1 FROM listing_sheet s WHERE s.tenant_id = l.tenant_id AND s.task_id = l.id AND s.deleted_at IS NULL "
             + "<choose><when test=\"sheet == 'incomplete'\"> AND s.status = 1</when><when test=\"sheet == 'review'\"> AND s.status = 2</when>"

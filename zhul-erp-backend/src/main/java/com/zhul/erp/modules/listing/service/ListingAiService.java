@@ -61,8 +61,7 @@ public class ListingAiService implements AiTaskResultHandler {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate tx;
 
-    /** filled 为没有任何资料、不经过 AI 直接填了 Other 的发品单数 */
-    public record Result(int submitted, int filled, List<ListingSheetService.BatchResult> skipped) {
+    public record Result(int submitted, List<ListingSheetService.BatchResult> skipped) {
     }
 
     /** 这一批交给一个 AI 任务；没有要填的、不能改的跳过并说明原因 */
@@ -70,25 +69,16 @@ public class ListingAiService implements AiTaskResultHandler {
         List<Map<String, Object>> products = new ArrayList<>();
         List<Long> sheetIds = new ArrayList<>();
         List<ListingSheetService.BatchResult> skipped = new ArrayList<>();
-        int[] filled = {0};
         for (Long id : ListingSheetService.batch(taskIds)) {
             try {
                 tx.executeWithoutResult(s -> {
                     ListingSheetService.Open o = sheets.open(id);
-                    Map<String, Object> input = input(o);
-                    if (input == null) {
-                        filled[0]++;
-                        return;
-                    }
-                    products.add(input);
+                    products.add(input(o));
                     sheetIds.add(o.sheet().getId());
                 });
             } catch (BizException e) {
                 skipped.add(new ListingSheetService.BatchResult(id, false, e.getMessage()));
             }
-        }
-        if (products.isEmpty() && filled[0] > 0) {
-            return new Result(0, filled[0], skipped);
         }
         if (products.isEmpty()) {
             throw new BizException(skipped.get(0).message());
@@ -96,10 +86,10 @@ public class ListingAiService implements AiTaskResultHandler {
         AiTaskVO task = aiTasks.createAndSubmit(AI_SKILL, json.write(Map.of("products", products)), currentUser.resolve());
         sheetMapper.update(null, new LambdaUpdateWrapper<ListingSheetDO>().in(ListingSheetDO::getId, sheetIds)
                 .set(ListingSheetDO::getAiTaskId, task.getId()));
-        return new Result(products.size(), filled[0], skipped);
+        return new Result(products.size(), skipped);
     }
 
-    /** 还没有值的，以及上次参考类似产品、填了 Other 的（资料补齐后换成自己的）；人工填过的不动 */
+    /** 还没有值的，以及参考类似产品、填了 other 的（资料补齐后换成自己的）；人工填过的不动 */
     private List<ListingSheetBuilder.Attribute> open(ListingTaskDO t, ListingSheetDO sheet, Long categoryId) {
         Set<String> keys = assembler.build(t, sheet, categoryId).built().fields().stream()
                 .filter(f -> f.getKey().startsWith(ListingSheetBuilder.ATTR) && !f.isManual() && (f.getValues().isEmpty() || f.getFill() != null))
@@ -108,7 +98,7 @@ public class ListingAiService implements AiTaskResultHandler {
                 .filter(a -> "spec".equals(a.source()) && !a.options().isEmpty() && keys.contains(ListingSheetBuilder.ATTR + a.key())).toList();
     }
 
-    /** 交给 AI 的一个商品；自己和类似产品都没有规格时直接填 Other，返回 null */
+    /** 交给 AI 的一个商品；自己和类似产品都没有规格时 AI 帮不上，说明原因 */
     private Map<String, Object> input(ListingSheetService.Open o) {
         ListingTaskDO t = o.task();
         ProductDO p = assembler.product(t.getProductId());
@@ -123,8 +113,7 @@ public class ListingAiService implements AiTaskResultHandler {
         }
         List<ListingSheetAssembler.Similar> similar = borrow ? assembler.similar(p) : List.of();
         if (specs.isEmpty() && similar.isEmpty()) {
-            write(o.sheet(), objectMapper.createArrayNode());
-            return null;
+            throw new BizException("商品和类似产品都没有可以作依据的规格");
         }
         List<Map<String, Object>> fields = new ArrayList<>();
         for (ListingSheetBuilder.Attribute a : open) {
@@ -182,7 +171,7 @@ public class ListingAiService implements AiTaskResultHandler {
         }
     }
 
-    /** 先用自己的资料，再用类似产品的，都没有时填 Other；国际站和认证只用自己的 */
+    /** 先用自己的资料，再用类似产品的，都没有时不记，生成发品单时填 other；国际站和认证只用自己的 */
     private void write(ListingSheetDO s, JsonNode fields) {
         ListingTaskDO t = sheets.task(s.getTaskId());
         List<ListingSpecs.Spec> specs = assembler.specs(t.getProductId());
@@ -198,9 +187,6 @@ public class ListingAiService implements AiTaskResultHandler {
             boolean may = ListingSheetBuilder.borrows(t.getPlatform(), a, specs);
             JsonNode f = byKey.get(a.key());
             AiValue v = f == null ? null : accept(a, f, specs, may ? similar : List.of());
-            if (v == null && may && !ListingSheetBuilder.others(a).isEmpty()) {
-                v = new AiValue(ListingSheetBuilder.others(a), List.of(), null);
-            }
             String key = ListingSheetBuilder.ATTR + a.key();
             if (v == null) {
                 values.remove(key);
@@ -214,7 +200,7 @@ public class ListingAiService implements AiTaskResultHandler {
             }
         }
         store.update(s, w -> w.set(ListingSheetDO::getAiValues, json.write(values)));
-        log.info("AI 填写发品属性，taskId={}，AI 返回 {} 项，按自己资料 {} 项，参考类似产品或填 Other {} 项", s.getTaskId(), fields.size(), own, borrowed);
+        log.info("AI 填写发品属性，taskId={}，AI 返回 {} 项，按自己资料 {} 项，参考类似产品 {} 项", s.getTaskId(), fields.size(), own, borrowed);
     }
 
     /** 选项都在字典里、单选只有一个才采用；依据要么全是这个商品的规格，要么全是送出去的类似产品的规格 */

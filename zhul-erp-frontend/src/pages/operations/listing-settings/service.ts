@@ -21,8 +21,17 @@ export interface PlatformCategory {
 export interface CategoryMapping {
   erpCategoryId: number;
   erpCategoryName: string;
+  /** 所属一级品类；自己就是一级时为空 */
+  parentId?: number | null;
   categoryId?: number | null;
 }
+
+/** 二级品类没有单独设置时用所属一级的 */
+export const withParent = <T>(
+  values: Record<string, T>,
+  m: { erpCategoryId: number; parentId?: number | null },
+): T | undefined =>
+  values[m.erpCategoryId] ?? (m.parentId ? values[m.parentId] : undefined);
 
 export interface StoreGroup {
   id: string;
@@ -73,6 +82,7 @@ export interface PlatformSetting {
 export interface PackageDefault {
   erpCategoryId: number;
   erpCategoryName: string;
+  parentId?: number | null;
   weightKg?: number | null;
   lengthCm?: number | null;
   widthCm?: number | null;

@@ -95,6 +95,9 @@ export const SheetBody: React.FC<{
   editable?: boolean;
   onChanged?: (sheet: Sheet) => void;
   mediaSource?: React.ReactNode;
+  /** 取消了「使用品类默认包装」 */
+  packRefused?: boolean;
+  onPackRefuse?: (refused: boolean) => void;
 }> = ({
   sheet,
   platform,
@@ -105,6 +108,8 @@ export const SheetBody: React.FC<{
   editable = false,
   onChanged = () => undefined,
   mediaSource,
+  packRefused = false,
+  onPackRefuse = () => undefined,
 }) => {
   const { palette } = useAppTheme();
   const { message } = App.useApp();
@@ -252,7 +257,14 @@ export const SheetBody: React.FC<{
           />
         )}
         {pack && (
-          <PackCard {...common} field={pack} onEdit={() => setModal('pack')} />
+          <PackCard
+            sheet={sheet}
+            field={pack}
+            editable={editable}
+            refused={packRefused}
+            onRefuse={onPackRefuse}
+            onEdit={() => setModal('pack')}
+          />
         )}
         {images && (
           <ImageCard
@@ -278,7 +290,7 @@ export const SheetBody: React.FC<{
               meta={
                 x.key === 'similar'
                   ? `同品牌同品类：${[...models].join('、')}`
-                  : '类似产品也没有写明'
+                  : '资料补齐后点「AI 填写」会换掉'
               }
               waiting={waiting.length > 0}
               extra={
@@ -442,6 +454,7 @@ const SheetPanel: React.FC<{
   const [step, setStep] = useState<string>();
   const [confirms, setConfirms] = useState<Confirms>({});
   const [reviewing, setReviewing] = useState(false);
+  const [packRefused, setPackRefused] = useState(false);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<string>();
   const preview = useDocPreview();
@@ -543,9 +556,7 @@ const SheetPanel: React.FC<{
           onClick={() =>
             act('ai', async () => {
               const r = await sheetApi.ai([task.id]);
-              if (r.filled > 0)
-                message.info('没有资料可以参考，已填 Other，请确认');
-              else if (r.submitted === 0)
+              if (r.submitted === 0)
                 message.info(r.skipped[0]?.message || '没有需要 AI 填写的内容');
               await load();
             })
@@ -565,7 +576,9 @@ const SheetPanel: React.FC<{
                 ? '店铺模板没有填店铺名称'
                 : waiting.length > 0
                   ? `还有 ${waiting.length} 项要确认`
-                  : undefined
+                  : sheet.estimate && packRefused
+                    ? '没有勾选使用品类默认包装，请先改包装'
+                    : undefined
           }
           onClick={() => setReviewing(true)}
         >
@@ -730,6 +743,8 @@ const SheetPanel: React.FC<{
         onStep={setStep}
         confirms={confirms}
         editable={editable}
+        packRefused={packRefused}
+        onPackRefuse={setPackRefused}
         onConfirm={(f, on) =>
           setConfirms((old) => {
             const next = { ...old };

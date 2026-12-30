@@ -19,21 +19,19 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** 一个任务有没有发品单：看商品的二级品类在这个平台有没有对应的类目，以及类目有没有属性表 */
+/** 一个任务有没有发品单：看商品的品类（没有时看上级品类）在这个平台有没有对应的类目，以及类目有没有属性表 */
 @Component
 @RequiredArgsConstructor
 public class ListingSheetLookup {
 
     /** 没有映射，用复制助手 */
     public static final String NONE = "none";
-    /** 商品挂在一级品类，要先改到二级 */
-    public static final String LEVEL1 = "level1";
     /** 有映射，平台类目还没有属性表 */
     public static final String NO_ATTRIBUTES = "pending";
     public static final String READY = "ready";
@@ -73,21 +71,18 @@ public class ListingSheetLookup {
                         .eq(ListingPlatformCategoryDO::getTenantId, TenantContext.getTenantId()).eq(ListingPlatformCategoryDO::getStatus, 1)
                         .isNull(ListingPlatformCategoryDO::getDeletedAt))
                 .stream().map(ListingPlatformCategoryDO::getId).collect(Collectors.toSet());
-        Map<String, Set<Long>> parents = new HashMap<>();
-        Map<Long, Long> parentOf = erpCategoryMapper.selectBatchIds(maps.stream().map(ListingCategoryMapDO::getErpCategoryId).distinct().toList())
-                .stream().filter(c -> c.getParentId() != null).collect(Collectors.toMap(ProductCategoryDO::getId, ProductCategoryDO::getParentId));
-        maps.forEach(m -> parents.computeIfAbsent(m.getPlatform(), k -> new HashSet<>()).add(parentOf.get(m.getErpCategoryId())));
         Map<Long, Long> productCategory = new HashMap<>();
         productMapper.selectBatchIds(market.stream().map(ListingTaskDO::getProductId).distinct().toList())
                 .forEach((ProductDO p) -> productCategory.put(p.getId(), p.getCategoryId()));
+        List<Long> categoryIds = productCategory.values().stream().filter(Objects::nonNull).distinct().toList();
+        Map<Long, Long> parentOf = categoryIds.isEmpty() ? new HashMap<>() : erpCategoryMapper.selectBatchIds(categoryIds)
+                .stream().filter(c -> c.getParentId() != null).collect(Collectors.toMap(ProductCategoryDO::getId, ProductCategoryDO::getParentId));
         Map<Long, ListingSheetDO> rows = sheets.byTasks(market.stream().map(ListingTaskDO::getId).toList());
         for (ListingTaskDO t : market) {
             Long category = productCategory.get(t.getProductId());
-            Long mapped = byKey.get(t.getPlatform() + category);
+            Long own = byKey.get(t.getPlatform() + category);
+            Long mapped = own != null ? own : byKey.get(t.getPlatform() + parentOf.get(category));
             if (mapped == null) {
-                if (category != null && parents.getOrDefault(t.getPlatform(), Set.of()).contains(category)) {
-                    out.put(t.getId(), new Kind(LEVEL1, null));
-                }
                 continue;
             }
             Long chosen = chosen(rows.get(t.getId()));
